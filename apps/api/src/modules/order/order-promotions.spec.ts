@@ -55,6 +55,7 @@ jest.mock('src/lib/events', () => ({
 
 import { ConflictException, Logger } from '@nestjs/common';
 import { OrderService } from './order.service';
+import { CouponService } from 'src/modules/coupon/coupon.service';
 import { createFakeMoneyDb } from '../../../test/helpers/fake-money-db';
 
 const MANAGER = { role: 'manager' };
@@ -82,6 +83,20 @@ const TERMS = {
   value: 20,
   maxDiscount: null,
   minOrderValue: 100,
+};
+
+/** A second code, for replacing one coupon with another. */
+const TERMS2 = {
+  couponId: 'cp-2',
+  code: 'TEN',
+  type: 'percent',
+  value: 10,
+  maxDiscount: null,
+  minOrderValue: 0,
+};
+const CATALOG: Record<string, typeof TERMS | typeof TERMS2> = {
+  SAVE20: TERMS,
+  TEN: TERMS2,
 };
 
 const seedOrder = (overrides: Record<string, unknown> = {}) => ({
@@ -172,13 +187,20 @@ function setup(
     coupons?: any[];
     balance?: number;
     payments?: any[];
+    /** Wire the real CouponService (on this db) instead of the stub. */
+    realCoupons?: boolean;
   } = {},
 ) {
   const db = createFakeMoneyDb({
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
     restaurants: [
-      { id: 'r-1', currency: 'INR', settings: {}, enabledFeatures: [] },
+      {
+        id: 'r-1',
+        currency: 'INR',
+        settings: {},
+        enabledFeatures: ['coupons'],
+      },
     ],
   });
 
@@ -232,6 +254,8 @@ function setup(
     },
   };
   db.client.coupon = {
+    findFirst: ({ where }: any) =>
+      Promise.resolve(couponRows.find((c) => matches(c, where)) ?? null),
     updateMany: ({ where, data }: any) => {
       const rows = couponRows.filter((c) => matches(c, where));
       for (const c of rows) {
@@ -321,11 +345,15 @@ function setup(
   // saw (transaction, whether the order row exists yet) and writes the use.
   const redeemSeen: Array<{ tx: number | null; orderExists: boolean }> = [];
   const couponService = {
-    validateAndCompute: jest.fn((_b: string, _code: string, ctx: any) => {
-      const discountAmount = Math.min(TERMS.value, ctx.subtotal);
+    validateAndCompute: jest.fn((_b: string, code: string, ctx: any) => {
+      const terms = CATALOG[code.trim().toUpperCase()] ?? TERMS;
+      const discountAmount =
+        terms.type === 'percent'
+          ? Math.round(ctx.subtotal * terms.value) / 100
+          : Math.min(terms.value, ctx.subtotal);
       return Promise.resolve({
         coupon: {},
-        terms: TERMS,
+        terms,
         discountAmount,
         freeDelivery: false,
       });
@@ -343,6 +371,9 @@ function setup(
         discountAmount: input.discountAmount,
         releasedAt: null,
       });
+      // The counter moves as the real one does: +1 per recorded use.
+      const row = couponRows.find((c) => c.id === input.couponId);
+      if (row) row.redemptionCount += 1;
       return Promise.resolve(TERMS);
     }),
   };
@@ -417,7 +448,7 @@ function setup(
     { getMenu: jest.fn().mockResolvedValue(menu) } as never,
     { emit: jest.fn() } as never,
     {} as never,
-    couponService as never,
+    (seed.realCoupons ? new CouponService(db.client) : couponService) as never,
   );
   const order = (id = 'o-1') => db.orders.find((o) => o.id === id);
   return {
@@ -770,6 +801,8 @@ describe('re-pricing settles promotions in the same transaction (BE-CUS-28, D6)'
       releasedAt: expect.any(Date),
     });
     expect(couponRows[0].redemptionCount).toBe(0);
+    // The receipt line goes with the coupon, in the same write.
+    expect(order().discountsApplied).toEqual([]);
     expect(order().auditTrail).toContainEqual(
       expect.objectContaining({
         action: 'order.coupon_dropped',
@@ -806,6 +839,10 @@ describe('re-pricing settles promotions in the same transaction (BE-CUS-28, D6)'
       releasedAt: null,
     });
     expect(couponRows[0].redemptionCount).toBe(1);
+    // The receipt line follows the new amount.
+    expect(order().discountsApplied).toEqual([
+      expect.objectContaining({ couponId: 'cp-1', value: 5, amount: 5 }),
+    ]);
   });
 
   it('points over the cap after an item removal are dropped from the bill and given back', async () => {
@@ -1034,5 +1071,318 @@ describe('completion earns once, in the completing transaction (BE-CUS-19)', () 
       status: 'completed',
     } as never);
     expect(loyalty.earnOnCompletionTx).not.toHaveBeenCalled();
+  });
+});
+
+describe('after a coupon drops, the order is a plain order again (review fix)', () => {
+  it('a manual discount can be applied once the coupon fell off (no COUPON_DISCOUNT_LOCKED)', async () => {
+    const { service, order } = setup({
+      orders: [couponOrder()],
+      redemptions: [liveUse()],
+      coupons: [{ id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 }],
+    });
+    await service.removeItemFromOrder('r-1', 'o-1', 'u-1', 'i-2');
+
+    await service.applyDiscount(
+      'r-1',
+      'o-1',
+      'u-1',
+      { type: 'fixed', value: 5 },
+      MANAGER,
+    );
+
+    // ₹50 − ₹5.
+    expect(order().pricing).toMatchObject({
+      subtotal: 50,
+      discountType: 'fixed',
+      discountAmount: 5,
+      total: 45,
+    });
+    expect(order().pricing.coupon).toBeUndefined();
+    expect(order().discountsApplied).toEqual([
+      expect.objectContaining({ type: 'fixed', value: 5, amount: 5 }),
+    ]);
+  });
+
+  it('STAFF above the discount cap on a coupon order hears COUPON_DISCOUNT_LOCKED, not the cap', async () => {
+    const { service, order } = setup({
+      orders: [couponOrder()],
+      redemptions: [liveUse()],
+    });
+    await expect(
+      service.applyDiscount(
+        'r-1',
+        'o-1',
+        'u-1',
+        { type: 'percentage', value: 50 },
+        { role: 'staff' },
+      ),
+    ).rejects.toMatchObject({
+      status: 409,
+      ...codeOf('COUPON_DISCOUNT_LOCKED'),
+    });
+    expect(order().pricing).toMatchObject({ discountAmount: 20, total: 80 });
+  });
+});
+
+describe('POS create with a free-delivery code (real CouponService)', () => {
+  it.each(['dine_in', 'takeaway'])(
+    'is refused with 422 COUPON_CHANNEL_UNAVAILABLE on a %s order, and nothing is written',
+    async (orderType) => {
+      const { service, db, redemptions, couponRows } = setup({
+        orders: [],
+        realCoupons: true,
+        coupons: [
+          {
+            id: 'cp-fd',
+            restaurantId: 'r-1',
+            code: 'FREEDEL',
+            discountType: 'free_delivery',
+            discountValue: 0,
+            maxDiscount: null,
+            minOrderValue: 0,
+            firstOrderOnly: false,
+            perCustomerLimit: null,
+            totalRedemptionLimit: null,
+            redemptionCount: 0,
+            validFrom: null,
+            validUntil: null,
+            active: true,
+            archivedAt: null,
+            requiresCustomer: false,
+            channels: ['pos', 'qr', 'online'],
+          },
+        ],
+      });
+      await expect(
+        service.createOrder(
+          'r-1',
+          'u-1',
+          'Staff',
+          {
+            orderType,
+            items: [
+              { menuItemId: 'm-1', name: 'Item', quantity: 2, basePrice: 50 },
+            ],
+            couponCode: 'freedel',
+          } as never,
+          { actorRole: 'manager' },
+        ),
+      ).rejects.toMatchObject({
+        status: 422,
+        ...codeOf('COUPON_CHANNEL_UNAVAILABLE'),
+      });
+      expect(db.orders).toHaveLength(0);
+      expect(redemptions).toHaveLength(0);
+      expect(couponRows[0].redemptionCount).toBe(0);
+    },
+  );
+});
+
+describe('setOrderCoupon (BE-CUS-27)', () => {
+  const COUNTERS = () => [
+    { id: 'cp-1', restaurantId: 'r-1', redemptionCount: 1 },
+    { id: 'cp-2', restaurantId: 'r-1', redemptionCount: 0 },
+  ];
+  const liveCount = (rows: any[]) => rows.filter((r) => !r.releasedAt).length;
+
+  it('applies a code: priced from its terms, redeemed in the order transaction as staff', async () => {
+    const { service, order, couponService, redeemSeen, couponRows } = setup({
+      coupons: COUNTERS().map((c) => ({ ...c, redemptionCount: 0 })),
+    });
+
+    await service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: 'save20' });
+
+    expect(couponService.validateAndCompute).toHaveBeenCalledWith(
+      'r-1',
+      'SAVE20',
+      expect.objectContaining({
+        subtotal: 100,
+        channel: 'pos',
+        audience: 'staff',
+      }),
+    );
+    expect(couponService.recordRedemption).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        couponId: 'cp-1',
+        orderId: 'o-1',
+        discountAmount: 20,
+        channel: 'pos',
+        audience: 'staff',
+      }),
+    );
+    expect(redeemSeen[0].tx).toEqual(expect.any(Number));
+    expect(order().pricing).toMatchObject({
+      subtotal: 100,
+      discountAmount: 20,
+      total: 80,
+      coupon: TERMS,
+    });
+    expect(order().balanceDue).toBe(80);
+    expect(order().discountsApplied).toEqual([
+      expect.objectContaining({ couponId: 'cp-1', amount: 20 }),
+    ]);
+    expect(couponRows[0].redemptionCount).toBe(1);
+  });
+
+  it("replaces a coupon: the old use is released ('removed'), the new one recorded, live uses +0", async () => {
+    const { service, order, redemptions, couponRows } = setup({
+      orders: [couponOrder()],
+      redemptions: [liveUse()],
+      coupons: COUNTERS(),
+    });
+    const liveBefore = liveCount(redemptions);
+    const countBefore = couponRows.reduce((s, c) => s + c.redemptionCount, 0);
+
+    await service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: 'TEN' });
+
+    expect(redemptions[0]).toMatchObject({
+      couponId: 'cp-1',
+      releaseReason: 'removed',
+      releasedAt: expect.any(Date),
+    });
+    expect(redemptions[1]).toMatchObject({
+      couponId: 'cp-2',
+      orderId: 'o-1',
+      discountAmount: 10,
+      releasedAt: null,
+    });
+    expect(liveCount(redemptions)).toBe(liveBefore);
+    expect(couponRows.map((c) => c.redemptionCount)).toEqual([0, 1]);
+    expect(couponRows.reduce((s, c) => s + c.redemptionCount, 0)).toBe(
+      countBefore,
+    );
+    // 10% of ₹100, and only the new coupon line on the receipt.
+    expect(order().pricing).toMatchObject({
+      discountAmount: 10,
+      total: 90,
+      coupon: TERMS2,
+    });
+    expect(order().discountsApplied).toEqual([
+      expect.objectContaining({ couponId: 'cp-2', amount: 10 }),
+    ]);
+  });
+
+  it('removes a coupon (code null): released, full price, no coupon line', async () => {
+    const { service, order, redemptions, couponRows, couponService } = setup({
+      orders: [couponOrder()],
+      redemptions: [liveUse()],
+      coupons: COUNTERS(),
+    });
+
+    await service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: null });
+
+    expect(redemptions[0]).toMatchObject({ releaseReason: 'removed' });
+    expect(couponRows[0].redemptionCount).toBe(0);
+    expect(couponService.recordRedemption).not.toHaveBeenCalled();
+    expect(order().pricing.coupon).toBeUndefined();
+    expect(order().pricing).toMatchObject({ discountAmount: 0, total: 100 });
+    expect(order().discountsApplied).toEqual([]);
+  });
+
+  it('the same code again is a no-op', async () => {
+    const { service, order, redemptions, couponRows, couponService } = setup({
+      orders: [couponOrder()],
+      redemptions: [liveUse()],
+      coupons: COUNTERS(),
+    });
+    const before = structuredClone(order().pricing);
+
+    await service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: ' save20 ' });
+
+    expect(couponService.validateAndCompute).not.toHaveBeenCalled();
+    expect(couponService.recordRedemption).not.toHaveBeenCalled();
+    expect(redemptions[0].releasedAt).toBeNull();
+    expect(couponRows[0].redemptionCount).toBe(1);
+    expect(order().pricing).toEqual(before);
+  });
+
+  it('a manual discount on the order is 409 COUPON_DISCOUNT_LOCKED', async () => {
+    const { service, order, couponService } = setup({
+      orders: [
+        seedOrder({
+          pricing: {
+            subtotal: 100,
+            taxRate: 0,
+            taxAmount: 0,
+            discountType: 'fixed',
+            discountValue: 10,
+            discountAmount: 10,
+            serviceCharge: 0,
+            total: 90,
+            ...FLAT,
+          },
+        }),
+      ],
+    });
+    await expect(
+      service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: 'SAVE20' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      ...codeOf('COUPON_DISCOUNT_LOCKED'),
+    });
+    expect(couponService.recordRedemption).not.toHaveBeenCalled();
+    expect(order().pricing.total).toBe(90);
+  });
+
+  it('a paid order is 409 COUPON_NOT_APPLICABLE', async () => {
+    const { service, couponService } = setup({
+      orders: [seedOrder({ paymentStatus: 'paid', balanceDue: 0 })],
+    });
+    await expect(
+      service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: 'SAVE20' }),
+    ).rejects.toMatchObject({
+      status: 409,
+      ...codeOf('COUPON_NOT_APPLICABLE'),
+    });
+    expect(couponService.validateAndCompute).not.toHaveBeenCalled();
+  });
+
+  it('points that no longer fit the cap after the coupon are dropped and given back', async () => {
+    const lr = {
+      customerId: 'cust-1',
+      points: 50,
+      value: 50,
+      rate: RATE,
+      maxPctOfBill: MAX_PCT,
+      seq: 1,
+    };
+    const { service, order, loyalty, account } = setup({
+      balance: 950,
+      orders: [
+        seedOrder({
+          customerId: 'cust-1',
+          pricing: {
+            subtotal: 100,
+            taxRate: 0,
+            taxAmount: 0,
+            discountAmount: 0,
+            pointsDiscount: 50,
+            serviceCharge: 0,
+            total: 50,
+            loyaltyRedemption: lr,
+            ...FLAT,
+          },
+          balanceDue: 50,
+        }),
+      ],
+      coupons: COUNTERS().map((c) => ({ ...c, redemptionCount: 0 })),
+    });
+
+    await service.setOrderCoupon('r-1', 'o-1', 'u-1', { code: 'SAVE20' });
+
+    // 100 − 20 = 80; 50% cap = 40 points < 50: the points come off.
+    expect(order().pricing.loyaltyRedemption).toBeUndefined();
+    expect(order().pricing).toMatchObject({ discountAmount: 20, total: 80 });
+    expect(loyalty.releaseRedemptionTx).toHaveBeenCalledTimes(1);
+    expect(loyalty.releaseRedemptionTx).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        redemption: lr,
+        reason: 'bill changed, points over the cap',
+      }),
+    );
+    expect(account.points).toBe(1000);
   });
 });

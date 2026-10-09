@@ -350,6 +350,10 @@ describe('split with a coupon (BE-CUS-04 / BE-CUS-28)', () => {
       discountAmount: 60,
       releasedAt: null,
     });
+    // The source receipt line follows the re-priced coupon amount.
+    expect(source().discountsApplied).toEqual([
+      expect.objectContaining({ couponId: 'cp-1', value: 60, amount: 60 }),
+    ]);
   });
 
   it('a split that takes the source below the coupon minimum drops and releases the coupon', async () => {
@@ -381,6 +385,9 @@ describe('split with a coupon (BE-CUS-04 / BE-CUS-28)', () => {
       releaseReason: 'removed',
       releasedAt: expect.any(Date),
     });
+    // The coupon line leaves the source receipt with the coupon.
+    expect(source().discountsApplied).toEqual([]);
+    expect(created[0].discountsApplied).toEqual([]);
     expect(couponCounter).toHaveBeenCalledTimes(1);
     expect(couponCounter).toHaveBeenCalledWith({
       where: { id: 'cp-1', restaurantId: 'r-1', redemptionCount: { gt: 0 } },

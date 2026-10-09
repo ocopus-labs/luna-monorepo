@@ -91,10 +91,21 @@ const payment = () => ({
   refunds: [],
 });
 
-function setup(opts: { order?: any; withLoyalty?: boolean } = {}) {
+/** A Razorpay UPI payment: refunds go back through the gateway. */
+const gatewayPayment = () => ({
+  ...payment(),
+  method: 'upi',
+  gateway: 'razorpay',
+  gatewayType: 'razorpay',
+  gatewayPaymentId: 'pay_rzp_1',
+});
+
+function setup(
+  opts: { order?: any; withLoyalty?: boolean; gateway?: boolean } = {},
+) {
   const db = createFakeMoneyDb({
     orders: [opts.order ?? seedOrder()],
-    payments: [payment()],
+    payments: [opts.gateway ? gatewayPayment() : payment()],
     restaurants: [{ id: 'r-1', settings: {} }],
   });
 
@@ -117,6 +128,26 @@ function setup(opts: { order?: any; withLoyalty?: boolean } = {}) {
     const row = await realRefundCreate(args);
     refundWrites.push({ tx: txNow(), id: row.id });
     return row;
+  };
+
+  // The completing write of a gateway refund (pending → completed).
+  const completions: Array<{ tx: number | null }> = [];
+  const realRefundUpdateMany = db.client.refund.updateMany;
+  db.client.refund.updateMany = (args: any) => {
+    if (args.data?.status === 'completed') completions.push({ tx: txNow() });
+    return realRefundUpdateMany(args);
+  };
+  // Savepoints are raw SQL; the fake only records them (and their tx).
+  const rawSql: Array<{ sql: string; tx: number | null }> = [];
+  db.client.$executeRawUnsafe = jest.fn((sql: string) => {
+    rawSql.push({ sql, tx: txNow() });
+    return Promise.resolve(0);
+  });
+  const razorpay = {
+    findRefundByKeyForBusiness: jest.fn().mockResolvedValue(null),
+    createRefundForBusiness: jest
+      .fn()
+      .mockResolvedValue({ id: 'rfnd_1', status: 'processed' }),
   };
 
   const redemptions = [
@@ -172,7 +203,7 @@ function setup(opts: { order?: any; withLoyalty?: boolean } = {}) {
       generateInvoiceNumberInTx: jest.fn().mockResolvedValue(null),
     } as never,
     { recordTransaction: jest.fn().mockResolvedValue(true) } as never,
-    undefined,
+    razorpay as never,
     undefined,
     undefined,
     undefined,
@@ -187,6 +218,9 @@ function setup(opts: { order?: any; withLoyalty?: boolean } = {}) {
     redemptions,
     coupon,
     couponWrites,
+    rawSql,
+    completions,
+    razorpay,
   };
 }
 
@@ -320,5 +354,95 @@ describe('without the loyalty service wired', () => {
     expect(db.orders[0].paymentStatus).toBe('refunded');
     expect(redemptions[0]).toMatchObject({ releaseReason: 'order_refunded' });
     expect(coupon.redemptionCount).toBe(0);
+  });
+});
+
+describe('gateway refund: loyalty settles leniently (the money already went back)', () => {
+  const upi = (amount: number) =>
+    ({
+      amount,
+      reason: 'customer complaint',
+      refundMethod: 'upi',
+      idempotencyKey: `rf-loyalty-gw-${++keySeq}`,
+    }) as never;
+  const sqlOf = (rows: Array<{ sql: string }>) => rows.map((r) => r.sql);
+
+  it('settles inside SAVEPOINT refund_loyalty in the completing transaction, and releases it', async () => {
+    const { db, service, loyalty, settled, rawSql, completions, razorpay } =
+      setup({ gateway: true });
+
+    await service.processRefund('r-1', 'p-1', 'mgr-1', upi(40));
+
+    expect(razorpay.createRefundForBusiness).toHaveBeenCalledTimes(1);
+    expect(db.refunds[0].status).toBe('completed');
+    expect(loyalty.settleRefundsTx).toHaveBeenCalledTimes(1);
+    expect(sqlOf(rawSql)).toEqual([
+      'SAVEPOINT refund_loyalty',
+      'RELEASE SAVEPOINT refund_loyalty',
+    ]);
+    // Savepoint, settle and the pending → completed flip: one transaction.
+    const tx = completions[0].tx;
+    expect(tx).toEqual(expect.any(Number));
+    expect(rawSql.map((r) => r.tx)).toEqual([tx, tx]);
+    expect(settled.map((s) => s.tx)).toEqual([tx]);
+    expect(
+      db.auditLogs.filter((a) => a.action === 'loyalty.refund_settle_pending'),
+    ).toEqual([]);
+  });
+
+  it('a loyalty failure rolls back to the savepoint, audits it as pending, and the refund is still recorded', async () => {
+    const { db, service, loyalty, rawSql, redemptions, coupon } = setup({
+      gateway: true,
+    });
+    loyalty.settleRefundsTx.mockRejectedValueOnce(new Error('ledger down'));
+
+    const res = await service.processRefund('r-1', 'p-1', 'mgr-1', upi(100));
+
+    expect(res).toMatchObject({ message: 'Refund processed successfully' });
+    expect(sqlOf(rawSql)).toEqual([
+      'SAVEPOINT refund_loyalty',
+      'ROLLBACK TO SAVEPOINT refund_loyalty',
+    ]);
+    // The refund is completed and applied to the payment and the order.
+    expect(db.refunds).toHaveLength(1);
+    expect(db.refunds[0]).toMatchObject({ status: 'completed', amount: 100 });
+    expect(db.payments[0].refunds).toHaveLength(1);
+    expect(db.orders[0].paymentStatus).toBe('refunded');
+    expect(db.auditLogs).toContainEqual(
+      expect.objectContaining({
+        restaurantId: 'r-1',
+        action: 'loyalty.refund_settle_pending',
+        resource: 'order',
+        resourceId: 'o-1',
+      }),
+    );
+    // The coupon is still given back on the full refund.
+    expect(redemptions[0]).toMatchObject({ releaseReason: 'order_refunded' });
+    expect(coupon.redemptionCount).toBe(0);
+  });
+
+  it('the cash path takes no savepoint: a loyalty failure there is all or nothing', async () => {
+    const { db, service, loyalty, rawSql } = setup();
+    loyalty.settleRefundsTx.mockRejectedValueOnce(new Error('ledger down'));
+
+    await expect(
+      service.processRefund('r-1', 'p-1', 'mgr-1', cash(40)),
+    ).rejects.toThrow('ledger down');
+
+    expect(rawSql).toEqual([]);
+    expect(db.refunds).toHaveLength(0);
+    expect(
+      db.auditLogs.filter((a) => a.action === 'loyalty.refund_settle_pending'),
+    ).toEqual([]);
+  });
+
+  it('without the loyalty service a gateway refund takes no savepoint and still completes', async () => {
+    const { db, service, rawSql } = setup({
+      gateway: true,
+      withLoyalty: false,
+    });
+    await service.processRefund('r-1', 'p-1', 'mgr-1', upi(40));
+    expect(rawSql).toEqual([]);
+    expect(db.refunds[0].status).toBe('completed');
   });
 });
