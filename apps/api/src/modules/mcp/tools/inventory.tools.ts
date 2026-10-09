@@ -199,8 +199,14 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
       'get-wastage',
       'Waste logged in a period (default this week): item, quantity, reason and, for managers, the value.',
       {
-        from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-        to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+        from: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
+        to: z
+          .string()
+          .regex(/^\d{4}-\d{2}-\d{2}$/)
+          .optional(),
         limit: z.number().min(1).max(100).default(50),
         offset: z.number().min(0).default(0),
       },
@@ -223,8 +229,14 @@ export function registerInventoryTools(server: McpServer, ctx: McpContext) {
         'get-variance-report',
         'Theoretical vs actual stock usage (AvT) for a period, by category and item, with recipe coverage. Default: between the last two posted counts.',
         {
-          from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
-          to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+          from: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/)
+            .optional(),
+          to: z
+            .string()
+            .regex(/^\d{4}-\d{2}-\d{2}$/)
+            .optional(),
           category: z.string().max(50).optional(),
         },
         async (params) => {

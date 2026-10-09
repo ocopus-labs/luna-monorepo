@@ -98,7 +98,10 @@ export class RefundRestockService {
           .reduce((s, r) => s.add(dec(r.qtyBase)), ZERO);
         units = Math.max(
           units,
-          back.div(per).toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP).toNumber(),
+          back
+            .div(per)
+            .toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP)
+            .toNumber(),
         );
       }
       out.set(line.id, units);
@@ -120,7 +123,9 @@ export class RefundRestockService {
       (l) => l.status !== 'cancelled' && (l.stock?.parts?.length ?? 0) > 0,
     );
     const itemIds = [
-      ...new Set(lines.flatMap((l) => l.stock!.parts.map((p) => p.inventoryItemId))),
+      ...new Set(
+        lines.flatMap((l) => l.stock!.parts.map((p) => p.inventoryItemId)),
+      ),
     ];
     const items = itemIds.length
       ? await this.prisma.inventoryItem.findMany({
@@ -155,7 +160,9 @@ export class RefundRestockService {
         quantity: qty,
         restockedQty: restocked,
         maxQty: Math.max(0, qty - restocked),
-        defaultOn: parts.every((p) => byId.get(p.inventoryItemId)?.restockOnReturn),
+        defaultOn: parts.every(
+          (p) => byId.get(p.inventoryItemId)?.restockOnReturn,
+        ),
         parts: parts.map((p) => {
           const i = byId.get(p.inventoryItemId)!;
           return {
@@ -188,7 +195,8 @@ export class RefundRestockService {
     if (!flags.enabled) {
       throw new ForbiddenException({
         code: 'FEATURE_DISABLED',
-        message: 'Inventory is off for this business, so nothing can go back to stock.',
+        message:
+          'Inventory is off for this business, so nothing can go back to stock.',
       });
     }
     const order = await db.order.findFirst({
@@ -334,7 +342,9 @@ export class RefundRestockService {
     return this.availability.recompute(
       tx,
       restaurantId,
-      { inventoryItemIds: [...new Set(movements.map((m) => m.inventoryItemId))] },
+      {
+        inventoryItemIds: [...new Set(movements.map((m) => m.inventoryItemId))],
+      },
       flags.settings.lowPortionThreshold,
     );
   }

@@ -208,7 +208,8 @@ export class VarianceService {
       : [];
     const countStatus = new Map<string, 'within' | 'outside'>();
     for (const l of countedLines) {
-      if (l.withinTolerance === false) countStatus.set(l.inventoryItemId, 'outside');
+      if (l.withinTolerance === false)
+        countStatus.set(l.inventoryItemId, 'outside');
       else if (!countStatus.has(l.inventoryItemId))
         countStatus.set(l.inventoryItemId, 'within');
     }
@@ -235,7 +236,10 @@ export class VarianceService {
       variance = variance.add(vValue);
       waste = waste.add(dec(a.waste_value).neg());
       const cat = byCategory.get(it.category) ?? { v: ZERO, t: ZERO };
-      byCategory.set(it.category, { v: cat.v.add(vValue), t: cat.t.add(tCost) });
+      byCategory.set(it.category, {
+        v: cat.v.add(vValue),
+        t: cat.t.add(tCost),
+      });
       const status = countStatus.get(it.id) ?? 'not_counted';
       rows.push({
         inventoryItemId: it.id,
@@ -265,7 +269,11 @@ export class VarianceService {
     );
 
     const weeklyRows = await this.prisma.$queryRaw<
-      { day: string; theoretical: Prisma.Decimal | null; variance: Prisma.Decimal | null }[]
+      {
+        day: string;
+        theoretical: Prisma.Decimal | null;
+        variance: Prisma.Decimal | null;
+      }[]
     >`
       SELECT to_char((t."performed_at" AT TIME ZONE ${timeZone})::date, 'YYYY-MM-DD') AS day,
         -SUM(t."value") FILTER (WHERE t."kind" IN ('sale', 'sale_reversal')) AS theoretical,
@@ -283,13 +291,16 @@ export class VarianceService {
     for (const r of weeklyRows) {
       const w = mondayOf(r.day);
       const acc = weeks.get(w) ?? { t: ZERO, v: ZERO };
-      weeks.set(w, { t: acc.t.add(dec(r.theoretical)), v: acc.v.add(dec(r.variance)) });
+      weeks.set(w, {
+        t: acc.t.add(dec(r.theoretical)),
+        v: acc.v.add(dec(r.variance)),
+      });
     }
 
-    const [{ total: lineSales, no_recipe: noRecipeSales }] =
-      await this.prisma.$queryRaw<
-        { total: Prisma.Decimal | null; no_recipe: Prisma.Decimal | null }[]
-      >`
+    const [{ total: lineSales, no_recipe: noRecipeSales }] = await this.prisma
+      .$queryRaw<
+      { total: Prisma.Decimal | null; no_recipe: Prisma.Decimal | null }[]
+    >`
         SELECT
           COALESCE(SUM((li->>'totalPrice')::numeric), 0) AS total,
           COALESCE(SUM((li->>'totalPrice')::numeric) FILTER (
@@ -305,7 +316,11 @@ export class VarianceService {
           AND COALESCE(li->>'status', '') <> 'cancelled'
           AND (li->>'totalPrice') ~ '^-?[0-9]+(\\.[0-9]+)?$'`;
     const noRecipe = await this.prisma.$queryRaw<
-      { menu_item_id: string | null; name: string | null; sales: Prisma.Decimal }[]
+      {
+        menu_item_id: string | null;
+        name: string | null;
+        sales: Prisma.Decimal;
+      }[]
     >`
       SELECT li->>'menuItemId' AS menu_item_id, max(li->>'name') AS name,
         SUM((li->>'totalPrice')::numeric) AS sales

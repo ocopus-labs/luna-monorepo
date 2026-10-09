@@ -187,7 +187,8 @@ export class CountService {
         isCountDefault: u.isCountDefault,
       })),
       countedBase: line.countedBase?.toFixed(3) ?? null,
-      countedEntry: (line.countedEntry as unknown as EntryPart[] | null) ?? null,
+      countedEntry:
+        (line.countedEntry as unknown as EntryPart[] | null) ?? null,
       countedBy: line.countedBy,
       countedAt: line.countedAt?.toISOString() ?? null,
       reasonCode: line.reasonCode,
@@ -295,7 +296,7 @@ export class CountService {
       const floor = new Date(Date.now() - NEVER_COUNTED_WINDOW_DAYS * DAY_MS);
       const lower = counted.reduce((min, l) => {
         const prev = l.inventoryItem.lastCountedAt ?? floor;
-        const t = Math.min(prev.getTime(), l.countedAt!.getTime());
+        const t = Math.min(prev.getTime(), l.countedAt.getTime());
         return Math.min(min, t);
       }, Number.POSITIVE_INFINITY);
       const found = await db.stockTransaction.findMany({
@@ -448,7 +449,11 @@ export class CountService {
     actor: Pick<InventoryActor, 'userId' | 'role'>,
   ): Promise<StockCountDetailDto> {
     const flags = await loadInventoryFlags(this.prisma, restaurantId);
-    const { count, lines } = await this.loadCount(this.prisma, restaurantId, id);
+    const { count, lines } = await this.loadCount(
+      this.prisma,
+      restaurantId,
+      id,
+    );
     return this.detail(count, lines, actor, flags.settings, this.prisma);
   }
 
@@ -462,7 +467,7 @@ export class CountService {
     const canSeeCost = canSeeStockCost(actor.role);
     const canSeeExpected = !CountService.blindFor(count, actor.role, settings);
     const posted = count.status === 'posted';
-    const evaluated =
+    const evaluated: Evaluated[] =
       canSeeExpected && !posted
         ? await CountService.evaluate(db, count.restaurantId, lines, settings)
         : lines.map((line) => ({
@@ -513,7 +518,9 @@ export class CountService {
       ),
       lines: dtos,
       canSeeExpected,
-      ...(canSeeExpected && { totals: CountService.totalsOf(dtos, canSeeCost) }),
+      ...(canSeeExpected && {
+        totals: CountService.totalsOf(dtos, canSeeCost),
+      }),
       canPost: postBlockedCode === null,
       postBlockedCode,
       ownerNotified: count.ownerNotified,
@@ -1046,11 +1053,11 @@ export class CountService {
               .filter((e) => e.result && !e.result.varianceBase.isZero())
               .map((e) => {
                 const r = reasons.get(e.line.inventoryItemId);
-                const within = e.result!.withinTolerance;
+                const within = e.result.withinTolerance;
                 return {
                   inventoryItemId: e.line.inventoryItemId,
                   kind: 'count_variance' as const,
-                  qtyBase: e.result!.varianceBase,
+                  qtyBase: e.result.varianceBase,
                   sourceType: 'count_line' as const,
                   sourceId: e.line.id,
                   reasonCode: within ? null : (r?.reasonCode ?? null),
@@ -1072,7 +1079,7 @@ export class CountService {
 
           let total = ZERO;
           for (const e of evaluated) {
-            const r = e.result!;
+            const r = e.result;
             const value = valueOf.get(e.line.inventoryItemId) ?? ZERO;
             total = total.add(value);
             const reason = r.withinTolerance
@@ -1100,10 +1107,10 @@ export class CountService {
                 restaurantId,
                 OR: [
                   { lastCountedAt: null },
-                  { lastCountedAt: { lt: e.line.countedAt! } },
+                  { lastCountedAt: { lt: e.line.countedAt } },
                 ],
               },
-              data: { lastCountedAt: e.line.countedAt! },
+              data: { lastCountedAt: e.line.countedAt },
             });
           }
 

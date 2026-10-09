@@ -12,7 +12,7 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
-import type { UpdateInventorySettingsDto } from './dto';
+import type { ToleranceSettingDto, UpdateInventorySettingsDto } from './dto';
 import { StockAvailabilityService } from './stock-availability.service';
 
 /**
@@ -75,10 +75,10 @@ export class InventorySettingsService {
                 ...Object.fromEntries(
                   Object.entries(tolerances ?? {})
                     .filter(([, v]) => v !== undefined)
-                    .map(([g, v]) => [
-                      g,
-                      v ? { pct: v.pct, absBase: v.absBase } : null,
-                    ]),
+                    .map(([g, v]) => {
+                      const t = v as ToleranceSettingDto | null;
+                      return [g, t ? { pct: t.pct, absBase: t.absBase } : null];
+                    }),
                 ),
               }).filter(([, v]) => v !== null),
             ),

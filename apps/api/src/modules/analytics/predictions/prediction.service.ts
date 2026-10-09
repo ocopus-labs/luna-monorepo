@@ -317,11 +317,12 @@ export class PredictionService {
     );
     const menuNames = new Map<string, string>(
       (
-        ((menu?.categories as { items?: Array<{ id?: string; name?: string }> } | null)
-          ?.items ?? []) as Array<{ id?: string; name?: string }>
-      )
-        .filter((mi) => mi.id && mi.name)
-        .map((mi) => [mi.id!, mi.name!]),
+        ((
+          menu?.categories as {
+            items?: Array<{ id?: string; name?: string }>;
+          } | null
+        )?.items ?? []) as Array<{ id?: string; name?: string }>
+      ).flatMap((mi) => (mi.id && mi.name ? [[mi.id, mi.name] as const] : [])),
     );
     const dishesOf = new Map<string, Set<string>>();
     for (const l of lines) {
@@ -352,7 +353,10 @@ export class PredictionService {
         .div(factor)
         .toDecimalPlaces(0, Prisma.Decimal.ROUND_UP);
       const inDisplay = (v: Prisma.Decimal, dp: number) =>
-        v.div(factor).toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+        v
+          .div(factor)
+          .toDecimalPlaces(dp, Prisma.Decimal.ROUND_HALF_UP)
+          .toNumber();
       suggestions.push({
         inventoryItemId: item.id,
         name: item.name,

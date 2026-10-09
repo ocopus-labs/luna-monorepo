@@ -149,5 +149,8 @@ export function variancePctOfUsage(
 export function pctOf(a: DecimalLike, b: DecimalLike): Decimal | null {
   const d = dec(b);
   if (d.lte(0)) return null;
-  return dec(a).mul(100).div(d).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
+  return dec(a)
+    .mul(100)
+    .div(d)
+    .toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP);
 }
