@@ -92,6 +92,7 @@ function makeMocks(w: World = {}) {
       findMany: jest.fn().mockResolvedValue(customers),
       update: jest.fn().mockResolvedValue({}),
     },
+    couponRedemption: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     loyaltyReferral: {
       findFirst: jest.fn().mockResolvedValue(w.referral ?? null),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -424,7 +425,6 @@ describe('CustomerMergeService.merge', () => {
           points: { increment: 300 },
           lifetimePoints: { increment: 450 },
           tierId: 't-silver',
-          tier: 'silver',
         },
       });
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({

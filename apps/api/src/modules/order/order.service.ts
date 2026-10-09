@@ -59,11 +59,13 @@ import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.se
 import { TableService } from 'src/modules/table/table.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 import type { OrderLoyaltyRedemption } from 'src/modules/loyalty/interfaces';
+// From their files, not the barrel: the barrel loads the coupon controller,
+// and specs stub 'src/lib/common'.
+import { CouponService } from 'src/modules/coupon/coupon.service';
 import {
-  CouponService,
   releaseCouponsForOrderTx,
   syncCouponRedemptionAmountTx,
-} from 'src/modules/coupon';
+} from 'src/modules/coupon/coupon-release';
 import {
   couponDiscount,
   meetsCouponMinimum,
@@ -996,6 +998,16 @@ export class OrderService {
     expectedUpdatedAt: string | undefined,
     code: 'LOYALTY_REDEMPTION_LOCKED' | 'COUPON_NOT_APPLICABLE',
   ) {
+    const locked = () =>
+      code === 'LOYALTY_REDEMPTION_LOCKED'
+        ? new ConflictException({
+            code: 'LOYALTY_REDEMPTION_LOCKED',
+            message: 'This order is paid or closed, so its points can’t change.',
+          })
+        : new ConflictException({
+            code: 'COUPON_NOT_APPLICABLE',
+            message: 'This order is paid or closed, so its coupon can’t change.',
+          });
     if (
       expectedUpdatedAt &&
       new Date(expectedUpdatedAt).getTime() !== order.updatedAt.getTime()
@@ -1006,18 +1018,9 @@ export class OrderService {
       });
     }
     const open = ['active', 'preparing', 'ready', 'serving'].includes(order.status);
-    if (!open || order.paymentStatus !== 'pending') {
-      throw new ConflictException({
-        code,
-        message: 'This order is paid or closed, so its discounts can’t change.',
-      });
-    }
-    if (!(order.pricing as OrderPricing | null)?.taxContext) {
-      throw new ConflictException({
-        code,
-        message: 'This order was priced before coupons and points could be added.',
-      });
-    }
+    if (!open || order.paymentStatus !== 'pending') throw locked();
+    // Priced before per-line tax: no coupon or points re-pricing for it.
+    if (!(order.pricing as OrderPricing | null)?.taxContext) throw locked();
   }
 
   /**
@@ -1137,11 +1140,7 @@ export class OrderService {
         if (code && pricing.coupon?.code === code) {
           return { order: existing, changed: false };
         }
-        if (
-          !code &&
-          !pricing.coupon &&
-          !(await this.hasLiveCoupon(tx, businessId, orderId))
-        ) {
+        if (!code && !pricing.coupon && !OrderService.hasCouponLine(existing)) {
           return { order: existing, changed: false };
         }
         if (code && !pricing.coupon && pricing.discountType && Number(pricing.discountAmount) > 0) {
@@ -2528,12 +2527,15 @@ export class OrderService {
     staffId: string | null,
     reason: 'order_cancelled',
   ): Promise<void> {
-    await releaseCouponsForOrderTx(tx, businessId, orderId, reason);
     const row = await tx.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
-      select: { pricing: true },
+      select: { pricing: true, discountsApplied: true },
     });
-    const lr = (row?.pricing as unknown as OrderPricing | null)?.loyaltyRedemption;
+    const pricing = row?.pricing as unknown as OrderPricing | null;
+    if (pricing?.coupon || (row && OrderService.hasCouponLine(row))) {
+      await releaseCouponsForOrderTx(tx, businessId, orderId, reason);
+    }
+    const lr = pricing?.loyaltyRedemption;
     if (lr) {
       await this.loyaltyService.releaseRedemptionTx(tx, {
         businessId,
@@ -2545,18 +2547,12 @@ export class OrderService {
     }
   }
 
-  /** A live coupon redemption on the order (online orders store no terms). */
-  private async hasLiveCoupon(
-    tx: Prisma.TransactionClient,
-    businessId: string,
-    orderId: string,
-  ): Promise<boolean> {
-    const live = await tx.couponRedemption.findFirst({
-      where: { restaurantId: businessId, orderId, releasedAt: null },
-      select: { id: true },
-    });
-    return live !== null;
+  /** The order carries a coupon line (online orders store no terms). */
+  private static hasCouponLine(order: { discountsApplied?: unknown }): boolean {
+    const lines = (order.discountsApplied ?? []) as OrderDiscount[];
+    return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
   }
+
 
   /**
    * Write an order's new items/pricing (plus whatever else `data` carries)
@@ -4411,10 +4407,7 @@ export class OrderService {
 
         const existingPricing = existing.pricing as unknown as OrderPricing;
         // No stacking with a coupon (BE-CUS-22): remove the coupon first.
-        if (
-          existingPricing.coupon ||
-          (await this.hasLiveCoupon(tx, businessId, orderId))
-        ) {
+        if (existingPricing.coupon || OrderService.hasCouponLine(existing)) {
           throw new ConflictException({
             code: 'COUPON_DISCOUNT_LOCKED',
             message: 'A coupon is applied. Remove the coupon first.',

@@ -202,7 +202,11 @@ function setup(
     emitItemStatusChanged: jest.fn(),
     emitOrderCreated: jest.fn(),
   };
-  const loyalty = { awardPointsForOrder: jest.fn() };
+  const loyalty = {
+    awardPointsForOrder: jest.fn(),
+    earnOnCompletionTx: jest.fn().mockResolvedValue(undefined),
+    releaseRedemptionTx: jest.fn().mockResolvedValue(0),
+  };
   const tableService = {
     findByIdOrFail: jest.fn(async (_b: string, id: string) => ({
       id,
@@ -604,7 +608,14 @@ describe('#6 order status (ORD-14, ORD-16, ORD-11)', () => {
     // reaches it (and reconcile is idempotent anyway, order-inventory.spec).
     expect(inventory.reconcile).toHaveBeenCalledTimes(1);
     expect(order().status).toBe('completed');
-    // No inline loyalty award: the order.completed job is the only path.
+    // The earn runs inside the completing transaction, once (BE-CUS-19);
+    // the refused second completion never reaches it.
+    expect(loyalty.earnOnCompletionTx).toHaveBeenCalledTimes(1);
+    expect(loyalty.earnOnCompletionTx).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      expect.objectContaining({ id: 'o-1', customerId: 'c-1', status: 'completed' }),
+    );
     expect(loyalty.awardPointsForOrder).not.toHaveBeenCalled();
     expect(db.lockLog).toEqual(['orders', 'orders']);
   });

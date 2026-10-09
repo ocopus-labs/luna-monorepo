@@ -27,12 +27,15 @@ import {
 import {
   BusinessRoles,
   clampPagination,
-  CurrentBusinessUser,
   RequireBusinessFeature,
   UserSession,
+} from 'src/lib/common';
+// From their files: specs that load this module stub 'src/lib/common'.
+import { CurrentBusinessUser } from 'src/lib/common/decorators/business-user.decorator';
+import {
   rangeForDateStrings,
   zonedWallClockToUtc,
-} from 'src/lib/common';
+} from 'src/lib/common/utils/date.util';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 

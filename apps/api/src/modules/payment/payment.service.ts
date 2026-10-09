@@ -83,7 +83,7 @@ import {
   type RestockRequest,
 } from 'src/modules/inventory';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
-import { releaseCouponsForOrderTx } from 'src/modules/coupon';
+import { releaseCouponsForOrderTx } from 'src/modules/coupon/coupon-release';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
@@ -195,14 +195,14 @@ export class PaymentService {
   private async settleRefundPromotionsTx(
     tx: Prisma.TransactionClient,
     businessId: string,
-    orderId: string,
+    order: { id: string; pricing: unknown; discountsApplied?: unknown },
     orderPaymentStatus: string | undefined,
   ): Promise<void> {
     if (this.loyalty) {
-      await this.loyalty.settleRefundsTx(tx, businessId, orderId);
+      await this.loyalty.settleRefundsTx(tx, businessId, order.id);
     }
-    if (orderPaymentStatus === 'refunded') {
-      await releaseCouponsForOrderTx(tx, businessId, orderId, 'order_refunded');
+    if (orderPaymentStatus === 'refunded' && orderHasCoupon(order)) {
+      await releaseCouponsForOrderTx(tx, businessId, order.id, 'order_refunded');
     }
   }
 
@@ -1201,7 +1201,7 @@ export class PaymentService {
         await this.settleRefundPromotionsTx(
           tx,
           businessId,
-          payment.orderId,
+          payment.order,
           applied.state.paymentStatus,
         );
 
@@ -1792,7 +1792,7 @@ export class PaymentService {
       await this.settleRefundPromotionsTx(
         tx,
         businessId,
-        payment.orderId,
+        locked.order,
         applied.state.paymentStatus,
       );
       return { ...applied, alreadyFinalised: false, stockStates };
@@ -2831,4 +2831,14 @@ export class PaymentService {
       currency: payment.currency,
     };
   }
+}
+
+/** The order carries a coupon (POS terms, or an online coupon line). */
+function orderHasCoupon(order: {
+  pricing: unknown;
+  discountsApplied?: unknown;
+}): boolean {
+  if ((order.pricing as { coupon?: unknown } | null)?.coupon) return true;
+  const lines = (order.discountsApplied ?? []) as Array<{ couponId?: unknown }>;
+  return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
 }

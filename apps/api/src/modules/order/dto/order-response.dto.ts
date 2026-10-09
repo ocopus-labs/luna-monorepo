@@ -395,6 +395,12 @@ export class OrderReceiptTaxLineDto {
 export class OrderReceiptPricingDto {
   subtotal: number;
   discountAmount: number;
+  /** Points redeemed, in money (its own receipt line). */
+  pointsDiscount: number;
+  /** Points redeemed (0 when none). */
+  pointsRedeemed: number;
+  /** The coupon code when the discount is a coupon. */
+  couponCode: string | null;
   serviceCharge: number;
   deliveryFee: number;
   taxAmount: number;
