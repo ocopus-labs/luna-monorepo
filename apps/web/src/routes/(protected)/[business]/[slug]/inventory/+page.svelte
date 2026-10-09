@@ -41,7 +41,6 @@
     stockStatus,
   } from '$lib/inventory/format';
   import StockSheet from '$lib/inventory/StockSheet.svelte';
-  import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -261,13 +260,16 @@
   {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
-    <InventoryHeader
-      page={p}
-      {access}
-      current="stock"
-      lead="What’s on the shelf, and what the menu takes from it."
-    >
-      {#snippet actions()}
+    <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
+      <div class="flex min-w-0 flex-col gap-1">
+        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+          Inventory
+        </h1>
+        <p class="text-[0.875rem] leading-6 text-muted-foreground">
+          What’s on the shelf, and what the menu takes from it.
+        </p>
+      </div>
+      <div class="flex items-center gap-2">
         {#if access.exportCsv}
           <Button href={exportHref} download variant="outline" class="max-sm:hidden"
             ><Icon name="download" size={16} />Export</Button
@@ -278,8 +280,8 @@
             ><Icon name="plus" size={16} />Add item</Button
           >
         {/if}
-      {/snippet}
-    </InventoryHeader>
+      </div>
+    </header>
 
     {#if access.graceReadOnly}
       <p class="text-sm text-warning-soft-foreground">
