@@ -7,6 +7,7 @@ import { phoneNumber } from 'better-auth/plugins';
 import { PrismaClient } from '@prisma/client';
 import { Logger, HttpException, HttpStatus } from '@nestjs/common';
 import type { SmsSender } from '../sms/sms-sender.interface';
+import { isCustomerPhoneOtpEnabled } from '../sms/sms-boot-check';
 import type { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
 import {
   frontendOrigins,
@@ -119,6 +120,15 @@ export const createCustomerAuthConfig = (
           phoneNumber: string;
           code: string;
         }) => {
+          // CUSTOMER_PHONE_OTP=off switches phone sign-in off (and lets
+          // production boot without a real SMS provider, BE-CUS-10). Refuse
+          // before the limiter so nothing is counted or sent.
+          if (!isCustomerPhoneOtpEnabled()) {
+            throw new APIError('FORBIDDEN', {
+              message: 'Phone sign-in is not available.',
+              code: 'CUSTOMER_PHONE_OTP_DISABLED',
+            });
+          }
           // Better Auth does not pass the request into this callback, so the
           // IP arrives via async context established by
           // createCustomerAuthRequestMiddleware. It is null when the request

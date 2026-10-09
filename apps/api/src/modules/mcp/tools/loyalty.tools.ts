@@ -6,20 +6,12 @@ import { CreatePromotionDto, LoyaltySettings } from 'src/modules/loyalty';
 export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('loyalty')) return;
 
+  // Gates follow customers-brief §3 (BE-CUS-16, BE-CUS-39): tiers and
+  // promotions are readable by every role, ACCOUNTANT included; a customer's
+  // account, history and tier progress need `customers:read` (not
+  // ACCOUNTANT); settings, the leaderboard and every write are MANAGER+
+  // (`loyalty:manage`).
   if (ctx.hasPermission('operations:read')) {
-    server.tool(
-      'get-loyalty-settings',
-      'Get the loyalty program settings (enabled flag, points-per-unit, redemption rate, tier thresholds and multipliers)',
-      {},
-      async () => {
-        const result = await ctx.loyaltyService.getSettings(ctx.businessId);
-        await ctx.audit('loyalty.settings.read', 'loyalty', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
     server.tool(
       'get-loyalty-tiers',
       'List the configured loyalty tiers with their point thresholds, multipliers and perks',
@@ -34,29 +26,35 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
     );
 
     server.tool(
-      'get-loyalty-leaderboard',
-      'Get the top loyalty customers ranked by points balance',
-      {
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .optional()
-          .describe('How many customers to return (default 10)'),
-      },
-      async ({ limit }) => {
-        const result = await ctx.loyaltyService.getLeaderboard(
-          ctx.businessId,
-          limit ?? 10,
-        );
-        await ctx.audit('loyalty.leaderboard.read', 'loyalty', null);
+      'list-active-loyalty-promotions',
+      'List currently active loyalty promotions (running now, within their start/end window)',
+      {},
+      async () => {
+        const result = await ctx.loyaltyService.getPromotions(ctx.businessId);
+        await ctx.audit('loyalty.promotions.list_active', 'loyalty', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
       },
     );
 
+    server.tool(
+      'list-all-loyalty-promotions',
+      'List every loyalty promotion including expired, scheduled and inactive ones',
+      {},
+      async () => {
+        const result = await ctx.loyaltyService.getAllPromotions(
+          ctx.businessId,
+        );
+        await ctx.audit('loyalty.promotions.list_all', 'loyalty', null);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+  }
+
+  if (ctx.hasPermission('customers:read')) {
     server.tool(
       'get-loyalty-account',
       'Get a customer loyalty account: current points balance, lifetime points and tier',
@@ -124,37 +122,46 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
-
-    server.tool(
-      'list-active-loyalty-promotions',
-      'List currently active loyalty promotions (running now, within their start/end window)',
-      {},
-      async () => {
-        const result = await ctx.loyaltyService.getPromotions(ctx.businessId);
-        await ctx.audit('loyalty.promotions.list_active', 'loyalty', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
-    server.tool(
-      'list-all-loyalty-promotions',
-      'List every loyalty promotion including expired, scheduled and inactive ones',
-      {},
-      async () => {
-        const result = await ctx.loyaltyService.getAllPromotions(
-          ctx.businessId,
-        );
-        await ctx.audit('loyalty.promotions.list_all', 'loyalty', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
   }
 
-  if (ctx.hasPermission('billing:create_invoice')) {
+  if (ctx.hasPermission('loyalty:manage')) {
+    server.tool(
+      'get-loyalty-settings',
+      'Get the loyalty program settings (enabled flag, points-per-unit, redemption rate, tier thresholds and multipliers)',
+      {},
+      async () => {
+        const result = await ctx.loyaltyService.getSettings(ctx.businessId);
+        await ctx.audit('loyalty.settings.read', 'loyalty', null);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+
+    server.tool(
+      'get-loyalty-leaderboard',
+      'Get the top loyalty members by lifetime points: name, tier and points only (no contact details)',
+      {
+        limit: z
+          .number()
+          .int()
+          .min(1)
+          .max(100)
+          .optional()
+          .describe('How many customers to return (default 10)'),
+      },
+      async ({ limit }) => {
+        const result = await ctx.loyaltyService.getLeaderboard(
+          ctx.businessId,
+          limit ?? 10,
+        );
+        await ctx.audit('loyalty.leaderboard.read', 'loyalty', null);
+        return {
+          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+        };
+      },
+    );
+
     server.tool(
       'create-loyalty-promotion',
       'Create a loyalty promotion (bonus points, points multiplier or free item) that runs between a start and end date',
@@ -279,9 +286,7 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
-  }
 
-  if (ctx.hasPermission('business:manage_settings')) {
     server.tool(
       'update-loyalty-settings',
       'Update loyalty program settings. Only the fields you pass are changed; omitted fields keep their current values.',
@@ -349,7 +354,7 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('billing:process_payment')) {
+  if (ctx.canDestruct() && ctx.hasPermission('loyalty:redeem')) {
     server.tool(
       'redeem-loyalty-points',
       'DESTRUCTIVE: Burn points from a customer loyalty balance in exchange for discount value. The points are permanently spent and cannot be un-redeemed.',
@@ -377,7 +382,7 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('billing:refund')) {
+  if (ctx.canDestruct() && ctx.hasPermission('loyalty:manage')) {
     server.tool(
       'adjust-loyalty-points',
       'DESTRUCTIVE: Manually adjust a customer points balance. A negative value REMOVES points and destroys real value held by the customer. Requires a reason for the audit trail.',
@@ -411,7 +416,7 @@ export function registerLoyaltyTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('business:manage_settings')) {
+  if (ctx.canDestruct() && ctx.hasPermission('loyalty:manage')) {
     server.tool(
       'configure-loyalty-tiers',
       'DESTRUCTIVE: Replace the ENTIRE loyalty tier set. This is replace-set semantics — any existing tier NOT present in the array you pass is DELETED. Always read the current tiers first with get-loyalty-tiers and send the full list back, including tiers you do not want to change.',

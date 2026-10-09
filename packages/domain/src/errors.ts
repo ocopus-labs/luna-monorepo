@@ -930,6 +930,78 @@ export const ERROR_CODES = {
     description: 'Customer-auth request from an origin that is not allowed.',
   },
 
+  // ── Customers phase A: core, consent, merge, DSR (customers-brief §7) ──
+  CUSTOMER_PHONE_INVALID: {
+    httpStatus: 400,
+    area: 'customer',
+    description: 'The phone is not a valid mobile number (normalised to E.164 in the business region).',
+  },
+  CUSTOMER_PHONE_EXISTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Another customer of this business already has this phone. The body carries `customerId`.',
+  },
+  CUSTOMER_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No such customer in this business.',
+  },
+  CUSTOMER_MERGED: {
+    httpStatus: 410,
+    area: 'customer',
+    description: 'The customer was merged into another; the body carries `mergedInto`.',
+  },
+  CUSTOMER_ERASED: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'The customer was erased; its record can no longer be edited, merged or exported.',
+  },
+  CUSTOMER_HAS_ACTIVITY: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Delete refused: the customer has orders, campaign recipients or referrals. Erase instead.',
+  },
+  CUSTOMER_MERGE_INVALID: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: same customer, or one side is erased or already merged.',
+  },
+  CUSTOMER_MERGE_REFERRAL_CONFLICT: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: one customer referred the other.',
+  },
+  CUSTOMER_HAS_OPEN_ORDERS: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: the duplicate has an order that is not completed or cancelled yet.',
+  },
+  CONSENT_ATTESTATION_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Recording consent needs `attestation: true` (the customer agreed to the notice shown).',
+  },
+  CONSENT_REGRANT_REQUIRES_ATTESTATION: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'The customer unsubscribed; only a fresh staff attestation (not an import) can grant again.',
+  },
+  CONSENT_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Only email marketing consent is collected at launch.',
+  },
+  CONSENT_EMAIL_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Email marketing consent needs an email address on the customer.',
+  },
+  ERASE_CONFIRMATION_MISMATCH: {
+    httpStatus: 422,
+    area: 'customer',
+    description: "Erase needs the customer's name typed exactly.",
+  },
+
   // ── Assistant ────────────────────────────────────────────────────────
   NO_PROVIDER: {
     httpStatus: 503,
@@ -1178,6 +1250,14 @@ export const ERROR_CODES = {
     area: 'inventory',
     description:
       'The actual yield of a prep batch is outside the prep-yield tolerance (default ±5 %), so it needs a note.',
+  },
+
+  // ── Customers phase A: security hardening (customers-brief §7) ──
+  CUSTOMER_PHONE_OTP_DISABLED: {
+    httpStatus: 403,
+    area: 'customer',
+    description:
+      'Customer phone-OTP sign-in is switched off on this deployment (CUSTOMER_PHONE_OTP=off); use another sign-in method.',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

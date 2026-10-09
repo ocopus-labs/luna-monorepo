@@ -67,6 +67,7 @@ export class McpService implements OnModuleDestroy {
       restaurantId: string;
       scopes: string[];
       permissions: string[];
+      role?: string;
       readOnlyScopes?: string[];
       rateLimit: number;
       userName: string;
@@ -180,6 +181,7 @@ export class McpService implements OnModuleDestroy {
     restaurantId: string;
     scopes: string[];
     permissions: string[];
+    role?: string;
     readOnlyScopes?: string[];
     userName: string;
   }): McpServer {
@@ -202,6 +204,7 @@ export class McpService implements OnModuleDestroy {
       userName: apiKeyContext.userName,
       scopes: apiKeyContext.scopes,
       permissions: apiKeyContext.permissions,
+      role: apiKeyContext.role,
       readOnlyScopes: apiKeyContext.readOnlyScopes,
       source: 'mcp',
       apiKeyId: apiKeyContext.id,

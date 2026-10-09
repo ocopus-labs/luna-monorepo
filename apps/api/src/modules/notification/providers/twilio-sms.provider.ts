@@ -6,6 +6,7 @@ import {
 } from './notification-provider.interface';
 import { NotificationConfigService } from '../config/notification.config';
 import Twilio from 'twilio';
+import { maskPhone } from 'src/lib/common/utils/pii-mask';
 
 @Injectable()
 export class TwilioSmsProvider implements NotificationProvider {
@@ -36,12 +37,14 @@ export class TwilioSmsProvider implements NotificationProvider {
         body: payload.body,
       });
 
-      this.logger.log(`SMS sent: ${message.sid} → ${payload.to}`);
+      this.logger.log(`SMS sent: ${message.sid} → ${maskPhone(payload.to)}`);
       return { success: true, providerMessageId: message.sid };
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : 'Unknown error';
-      this.logger.error(`SMS failed → ${payload.to}: ${errorMessage}`);
+      this.logger.error(
+        `SMS failed → ${maskPhone(payload.to)}: ${errorMessage}`,
+      );
       return { success: false, error: errorMessage };
     }
   }

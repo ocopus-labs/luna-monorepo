@@ -3280,26 +3280,33 @@
             "maxLength": 255,
             "type": "string"
           },
+          "marketingConsent": {
+            "description": "Managers only: the customer agreed to receive marketing emails, with the\nnotice shown (an unticked box they ticked). Recorded as an `email`\nconsent from `staff_in_person`. Ignored (and audited) for STAFF.",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 255,
             "type": "string"
           },
           "notes": {
+            "description": "Don't record health or payment details here.",
             "maxLength": 2000,
             "type": "string"
           },
           "phone": {
+            "description": "Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The\nserver normalises to E.164 and refuses anything else with 400\n`CUSTOMER_PHONE_INVALID`.",
             "maxLength": 20,
             "type": "string"
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxId": {
-            "maxLength": 50,
             "type": "string"
           }
         },
@@ -4986,7 +4993,8 @@
             "type": "string"
           },
           "postalCode": {
-            "maxLength": 20,
+            "description": "Indian PIN code (6 digits) at launch.",
+            "pattern": "^\\d{6}$",
             "type": "string"
           },
           "state": {
@@ -4998,6 +5006,449 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CustomerConsentEventDto": {
+        "properties": {
+          "actorName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "actorRole": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "fromState": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "toState": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "fromState",
+          "toState",
+          "source",
+          "noticeVersion",
+          "actorName",
+          "actorRole",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentListResponseDto": {
+        "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "events"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentNoticeDto": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "text"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentStateDto": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedByName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "purpose",
+          "state",
+          "source",
+          "noticeVersion",
+          "updatedAt",
+          "updatedByName"
+        ],
+        "type": "object"
+      },
+      "CustomerDataExportDto": {
+        "properties": {
+          "appointments": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "business": {
+            "nullable": true,
+            "type": "string"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/CustomerConsentListResponseDto"
+          },
+          "exportedAt": {
+            "type": "string"
+          },
+          "loyalty": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOrderRowDto"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "exportedAt",
+          "business",
+          "profile",
+          "consent",
+          "loyalty",
+          "orders",
+          "appointments"
+        ],
+        "type": "object"
+      },
+      "CustomerEmailConsentDto": {
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "source",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerFiguresDto": {
+        "properties": {
+          "avgOrder": {
+            "type": "number"
+          },
+          "firstVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "spendNet": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "spendNet",
+          "orders",
+          "avgOrder",
+          "lastVisitAt",
+          "firstVisitAt"
+        ],
+        "type": "object"
+      },
+      "CustomerInsightsResponseDto": {
+        "properties": {
+          "avgClv": {
+            "type": "number"
+          },
+          "maxClv": {
+            "type": "number"
+          },
+          "newThisMonth": {
+            "type": "number"
+          },
+          "repeatCustomers": {
+            "type": "number"
+          },
+          "retentionRate": {
+            "type": "number"
+          },
+          "topCustomers": {
+            "items": {
+              "$ref": "#/components/schemas/TopCustomerDto"
+            },
+            "type": "array"
+          },
+          "totalCustomers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalCustomers",
+          "newThisMonth",
+          "avgClv",
+          "maxClv",
+          "retentionRate",
+          "repeatCustomers",
+          "topCustomers"
+        ],
+        "type": "object"
+      },
+      "CustomerListResponseDto": {
+        "properties": {
+          "contactMasked": {
+            "description": "True when contact details in the rows are masked (STAFF).",
+            "type": "boolean"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerListRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "loyaltyOn": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "searchKind": {
+            "description": "How a search term was read: name | phone | email | partial_contact.",
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "customers",
+          "total",
+          "limit",
+          "offset",
+          "searchKind",
+          "loyaltyOn",
+          "contactMasked"
+        ],
+        "type": "object"
+      },
+      "CustomerListRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "description": "Full email for managers; null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsent": {
+            "description": "Email marketing consent: granted | withdrawn | unsubscribed | null (none).",
+            "nullable": true,
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com` (empty when none).",
+            "type": "string"
+          },
+          "erasedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasEmail": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "Full E.164 phone for managers; null for STAFF and erased rows.",
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneMasked": {
+            "description": "`•••• 3210` (empty when erased).",
+            "type": "string"
+          },
+          "points": {
+            "description": "Loyalty balance; null when loyalty is off.",
+            "nullable": true,
+            "type": "number"
+          },
+          "spendNet": {
+            "description": "Spend on completed, paid orders net of refunds.",
+            "type": "number"
+          },
+          "status": {
+            "description": "active | inactive | erased",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "visits": {
+            "description": "Completed orders.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "tags",
+          "phone",
+          "email",
+          "phoneMasked",
+          "emailMasked",
+          "hasEmail",
+          "emailConsent",
+          "visits",
+          "spendNet",
+          "lastVisitAt",
+          "points",
+          "tierName",
+          "createdAt",
+          "erasedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerLookupDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "The E.164 number that was looked up.",
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "phone",
+          "phoneMasked"
+        ],
+        "type": "object"
+      },
+      "CustomerLookupResponseDto": {
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/CustomerLookupDto"
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "type": "object"
+      },
+      "CustomerLoyaltySummaryDto": {
+        "properties": {
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "lifetimePoints",
+          "tierName"
+        ],
         "type": "object"
       },
       "CustomerOrderItemDto": {
@@ -5089,6 +5540,59 @@
         },
         "type": "object"
       },
+      "CustomerOrderRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "orderType",
+          "status",
+          "paymentStatus",
+          "total",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerOrdersResponseDto": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOrderRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "total"
+        ],
+        "type": "object"
+      },
       "CustomerPaymentDto": {
         "properties": {
           "amount": {
@@ -5171,6 +5675,123 @@
         ],
         "type": "object"
       },
+      "CustomerProfileRecordDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "erasedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "phone",
+          "phoneMasked",
+          "email",
+          "address",
+          "taxId",
+          "tags",
+          "notes",
+          "createdAt",
+          "updatedAt",
+          "erasedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerProfileResponseDto": {
+        "properties": {
+          "canManage": {
+            "description": "The caller may merge, erase, export and record consent.",
+            "type": "boolean"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerProfileRecordDto"
+          },
+          "emailConsent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerEmailConsentDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/CustomerFiguresDto"
+          },
+          "loyalty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLoyaltySummaryDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "loyaltyOn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customer",
+          "figures",
+          "emailConsent",
+          "loyalty",
+          "loyaltyOn",
+          "canManage"
+        ],
+        "type": "object"
+      },
       "CustomerQuoteDto": {
         "properties": {
           "items": {
@@ -5184,6 +5805,141 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CustomerRecordDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "restaurantId",
+          "name",
+          "phone",
+          "email",
+          "taxId",
+          "address",
+          "notes",
+          "tags",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerRecordResponseDto": {
+        "properties": {
+          "consentRecorded": {
+            "type": "boolean"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRecordDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "type": "object"
+      },
+      "CustomerStatsDto": {
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "emailSubscribers": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "loyaltyMembers": {
+            "nullable": true,
+            "type": "number"
+          },
+          "newThisMonth": {
+            "type": "number"
+          },
+          "possibleDuplicates": {
+            "type": "number"
+          },
+          "returning90dPct": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "inactive",
+          "newThisMonth",
+          "returning90dPct",
+          "emailSubscribers",
+          "loyaltyMembers",
+          "possibleDuplicates"
+        ],
+        "type": "object"
+      },
+      "CustomerStatsResponseDto": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/CustomerStatsDto"
+          }
+        },
+        "required": [
+          "stats"
         ],
         "type": "object"
       },
@@ -5714,6 +6470,63 @@
         ],
         "type": "object"
       },
+      "DuplicateCustomerRefDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phoneMasked",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "DuplicatePairDto": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/DuplicateCustomerRefDto"
+          },
+          "b": {
+            "$ref": "#/components/schemas/DuplicateCustomerRefDto"
+          },
+          "reason": {
+            "description": "same_email | same_name_phone_last4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DuplicatePairsResponseDto": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicatePairDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pairs"
+        ],
+        "type": "object"
+      },
       "EndTableSessionDto": {
         "properties": {
           "notes": {
@@ -5721,6 +6534,58 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "EraseCustomerDto": {
+        "properties": {
+          "confirmName": {
+            "description": "The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`).",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmName"
+        ],
+        "type": "object"
+      },
+      "EraseResultResponseDto": {
+        "properties": {
+          "consentsWithdrawn": {
+            "type": "number"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "deliveries": {
+            "type": "number"
+          },
+          "erased": {
+            "type": "boolean"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "payments": {
+            "type": "number"
+          },
+          "pointsZeroed": {
+            "type": "number"
+          },
+          "receipts": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "erased",
+          "customerId",
+          "consentsWithdrawn",
+          "pointsZeroed",
+          "orders",
+          "payments",
+          "deliveries",
+          "receipts"
+        ],
         "type": "object"
       },
       "ExpectedSettingsVersionsDto": {
@@ -9194,6 +10059,119 @@
         ],
         "type": "object"
       },
+      "MergeBlockersDto": {
+        "properties": {
+          "openOrders": {
+            "type": "number"
+          },
+          "referralBetween": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "openOrders",
+          "referralBetween"
+        ],
+        "type": "object"
+      },
+      "MergeCustomersDto": {
+        "properties": {
+          "duplicateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fieldChoices": {
+            "$ref": "#/components/schemas/MergeFieldChoicesDto"
+          },
+          "idempotencyKey": {
+            "description": "One key per merge attempt; a replay returns the first result.",
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          },
+          "survivorId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "survivorId",
+          "duplicateId",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "MergeFieldChoicesDto": {
+        "properties": {
+          "address": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "phone": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MergeMovedDto": {
+        "properties": {
+          "appointments": {
+            "type": "number"
+          },
+          "consentChannels": {
+            "type": "number"
+          },
+          "loyaltyPoints": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "recipients": {
+            "type": "number"
+          },
+          "referrals": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "appointments",
+          "recipients",
+          "referrals",
+          "loyaltyPoints",
+          "consentChannels"
+        ],
+        "type": "object"
+      },
       "MergeOrderDto": {
         "properties": {
           "sourceOrderId": {
@@ -9202,6 +10180,169 @@
         },
         "required": [
           "sourceOrderId"
+        ],
+        "type": "object"
+      },
+      "MergeOutcomeDto": {
+        "properties": {
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsentFrom": {
+            "description": "Which side the resulting email consent comes from.",
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "orders",
+          "points",
+          "emailConsent",
+          "emailConsentFrom",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "MergePreviewResponseDto": {
+        "properties": {
+          "blockers": {
+            "$ref": "#/components/schemas/MergeBlockersDto"
+          },
+          "duplicate": {
+            "$ref": "#/components/schemas/MergeSideDto"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MergeOutcomeDto"
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergeSideDto"
+          }
+        },
+        "required": [
+          "survivor",
+          "duplicate",
+          "result",
+          "blockers"
+        ],
+        "type": "object"
+      },
+      "MergeResultResponseDto": {
+        "properties": {
+          "mergeId": {
+            "type": "string"
+          },
+          "mergedId": {
+            "type": "string"
+          },
+          "moved": {
+            "$ref": "#/components/schemas/MergeMovedDto"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "survivorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mergeId",
+          "survivorId",
+          "mergedId",
+          "moved",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "MergeSideDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          },
+          "spendNet": {
+            "type": "number"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "phoneMasked",
+          "email",
+          "address",
+          "taxId",
+          "tags",
+          "notes",
+          "createdAt",
+          "orders",
+          "spendNet",
+          "points",
+          "tierName",
+          "emailConsent"
         ],
         "type": "object"
       },
@@ -11898,6 +13039,18 @@
         ],
         "type": "object"
       },
+      "PhoneLookupDto": {
+        "properties": {
+          "phone": {
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "type": "object"
+      },
       "PlanFeaturesDto": {
         "properties": {
           "analytics": {
@@ -13245,6 +14398,74 @@
         ],
         "type": "object"
       },
+      "RecordCustomerConsentDto": {
+        "properties": {
+          "attestation": {
+            "description": "The customer agreed to the notice shown, by a clear affirmative action.\nRequired to grant (422 `CONSENT_ATTESTATION_REQUIRED`).",
+            "type": "boolean"
+          },
+          "channel": {
+            "description": "Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).",
+            "enum": [
+              "email",
+              "sms",
+              "whatsapp"
+            ],
+            "type": "string"
+          },
+          "noticeVersion": {
+            "description": "The notice version the manager showed (the server stamps its own).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "source": {
+            "description": "How the customer told you. Required to grant.",
+            "enum": [
+              "staff_in_person",
+              "staff_phone",
+              "staff_written"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "granted",
+              "withdrawn"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "state"
+        ],
+        "type": "object"
+      },
+      "RecordCustomerConsentResponseDto": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "events",
+          "changed"
+        ],
+        "type": "object"
+      },
       "RedeemPointsDto": {
         "properties": {
           "points": {
@@ -14114,6 +15335,48 @@
         "required": [
           "message",
           "shift"
+        ],
+        "type": "object"
+      },
+      "SearchCustomersDto": {
+        "properties": {
+          "consent": {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "enum": [
+              "none",
+              "subscribed",
+              "unsubscribed"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive",
+              "erased"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "term": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "term"
         ],
         "type": "object"
       },
@@ -16711,6 +17974,33 @@
         },
         "type": "object"
       },
+      "TopCustomerDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lastOrderDate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderCount": {
+            "type": "number"
+          },
+          "totalSpent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "orderCount",
+          "totalSpent",
+          "lastOrderDate"
+        ],
+        "type": "object"
+      },
       "TopItemDto": {
         "properties": {
           "businessName": {
@@ -17128,10 +18418,12 @@
             "type": "string"
           },
           "notes": {
+            "description": "Don't record health or payment details here.",
             "maxLength": 2000,
             "type": "string"
           },
           "phone": {
+            "description": "Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The\nserver normalises to E.164 and refuses anything else with 400\n`CUSTOMER_PHONE_INVALID`.",
             "maxLength": 20,
             "type": "string"
           },
@@ -17140,12 +18432,13 @@
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxId": {
-            "maxLength": 50,
             "type": "string"
           }
         },
@@ -18760,8 +20053,8 @@
           "status": {
             "enum": [
               "active",
-              "suspended",
-              "inactive"
+              "inactive",
+              "suspended"
             ],
             "type": "string"
           }
@@ -24083,7 +25376,7 @@
     },
     "/api/v1/business/{businessId}/customers": {
       "get": {
-        "operationId": "CustomerController_findAll",
+        "operationId": "CustomerController_list",
         "parameters": [
           {
             "in": "path",
@@ -24095,50 +25388,73 @@
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "erased"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "tags",
-            "required": true,
+            "name": "tag",
+            "required": false,
             "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "in": "query",
+            "name": "consent",
+            "required": false,
+            "schema": {
+              "enum": [
+                "none",
+                "subscribed",
+                "unsubscribed"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Filters and paging only; a search term goes in `POST …/search` (D9).",
         "tags": [
           "Customer"
         ]
@@ -24166,10 +25482,79 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/consent-notice": {
+      "get": {
+        "operationId": "CustomerController_consentNotice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerConsentNoticeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The notice shown before recording email consent, for this business.",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/duplicates": {
+      "get": {
+        "operationId": "CustomerController_duplicates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatePairsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Possible duplicate pairs (names and last-4 only).",
         "tags": [
           "Customer"
         ]
@@ -24190,26 +25575,72 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "erased"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
+            "name": "tag",
+            "required": false,
             "schema": {
+              "maxLength": 40,
               "type": "string"
+            }
+          },
+          {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "in": "query",
+            "name": "consent",
+            "required": false,
+            "schema": {
+              "enum": [
+                "none",
+                "subscribed",
+                "unsubscribed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
           }
         },
-        "summary": "Narrower than the class default on purpose: bulk extraction of the whole\ncustomer book to a file is a different risk from looking one person up at\nthe till, so STAFF is left out.",
+        "summary": "Bulk CSV of the customer book: managers only, audited (BE-CUS-36).",
         "tags": [
           "Customer"
         ]
@@ -24230,18 +25661,106 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerInsightsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Not grouped with `stats` despite reading like a sibling: the \"top customers\nby spending\" section selects `c.name, c.phone` and decrypts the phone\nbefore returning it. Aggregate framing, PII payload — so it inherits the\nclass default.",
+        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).",
         "tags": [
           "Customer"
         ]
       }
     },
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
+    "/api/v1/business/{businessId}/customers/lookup": {
+      "post": {
+        "operationId": "CustomerController_lookup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneLookupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLookupResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "POS: find one customer by phone (body, not URL).",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/merge": {
+      "post": {
+        "operationId": "CustomerController_merge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCustomersDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResultResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/merge/preview": {
       "get": {
-        "operationId": "CustomerController_findByPhone",
+        "operationId": "CustomerController_mergePreview",
         "parameters": [
           {
             "in": "path",
@@ -24252,19 +25771,77 @@
             }
           },
           {
-            "in": "path",
-            "name": "phone",
+            "in": "query",
+            "name": "survivorId",
             "required": true,
             "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "duplicateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreviewResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/search": {
+      "post": {
+        "operationId": "CustomerController_search",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCustomersDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Search by name or by the full phone or email. A POST so the term never\nlands in a URL, an access log or the browser history (D9).",
         "tags": [
           "Customer"
         ]
@@ -24463,10 +26040,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerStatsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Four counts and nothing else — total, active, inactive, new this month.\nThe only endpoint here with no personal data in its response, so it keeps\nthe analytics role that could already reach it: ACCOUNTANT holds\n`analytics:view`, and a dashboard tile showing a customer count should not\nneed permission to read the customers.",
+        "summary": "The figure strip: counts only, no personal data, so ACCOUNTANT (who holds\n`analytics:view`) can read it.",
         "tags": [
           "Customer"
         ]
@@ -24498,7 +26082,7 @@
             "description": ""
           }
         },
-        "summary": "Same reasoning as `export`: destroying a record is not till work.",
+        "summary": "Hard delete, only with no history (otherwise 409 → erase).",
         "tags": [
           "Customer"
         ]
@@ -24525,9 +26109,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The profile. Opening it is audited (`customer.view`) and throttled.",
         "tags": [
           "Customer"
         ]
@@ -24564,6 +26156,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24572,9 +26171,9 @@
         ]
       }
     },
-    "/api/v1/business/{businessId}/customers/{customerId}/orders": {
+    "/api/v1/business/{businessId}/customers/{customerId}/consents": {
       "get": {
-        "operationId": "CustomerController_findWithOrders",
+        "operationId": "CustomerController_listConsents",
         "parameters": [
           {
             "in": "path",
@@ -24595,6 +26194,185 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerConsentListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Consent state and history; PII-free, so STAFF read it too.",
+        "tags": [
+          "Customer"
+        ]
+      },
+      "post": {
+        "operationId": "CustomerController_recordConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCustomerConsentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordCustomerConsentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/data-export": {
+      "get": {
+        "operationId": "CustomerController_dataExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDataExportDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Everything held about this customer, as JSON. Never cached.",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/erase": {
+      "post": {
+        "operationId": "CustomerController_erase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EraseResultResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/orders": {
+      "get": {
+        "operationId": "CustomerController_listOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrdersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25823,6 +27601,8 @@
                       "inventory",
                       "expenses",
                       "loyalty",
+                      "coupons",
+                      "campaigns",
                       "team",
                       "analytics",
                       "delivery",
@@ -25889,6 +27669,8 @@
                       "inventory",
                       "expenses",
                       "loyalty",
+                      "coupons",
+                      "campaigns",
                       "team",
                       "analytics",
                       "delivery",
@@ -36813,8 +38595,8 @@
             "schema": {
               "enum": [
                 "active",
-                "suspended",
-                "inactive"
+                "inactive",
+                "suspended"
               ],
               "type": "string"
             }

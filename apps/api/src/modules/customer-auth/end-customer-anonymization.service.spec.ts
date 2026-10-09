@@ -1,18 +1,45 @@
 import { Prisma } from '@prisma/client';
 import { EndCustomerAnonymizationService } from './end-customer-anonymization.service';
+import { blindIndex } from '../../lib/crypto';
 
 /**
  * GDPR erasure (Article 17) for end-customers. Proves the request/cancel grace
- * flow and that anonymization redacts every PII surface (identity, per-business
- * profiles) while deleting auth artifacts — without dropping the account row.
+ * flow and that anonymization redacts every PII surface (identity, linked
+ * per-business profiles through the shared per-row crypto-erase, walk-in
+ * profiles proven to be this person by a VERIFIED phone, the order copies and
+ * saved addresses) while deleting auth artifacts, without dropping the account.
+ *
+ * The profiles must go through `eraseCustomerPii` (one `$executeRaw` with a
+ * per-row `md5(id)` placeholder): the old shared `updateMany` collided on the
+ * phone unique once two profiles existed (BE-CUS-13).
  */
-const makeService = () => {
+
+const TEST_ENC_KEY = '0123456789abcdef'.repeat(4);
+const TEST_INDEX_KEY = 'test-blind-index-key-32-chars-min!!';
+
+const makeService = (
+  walkIns: Array<{ id: string; restaurantId: string }> = [],
+) => {
   const tx = {
     endCustomer: {
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue({}),
     },
-    customer: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    customer: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      findMany: jest.fn().mockResolvedValue(walkIns),
+    },
+    order: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    payment: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    delivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    receiptDelivery: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    endCustomerAddress: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     endCustomerSession: {
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
@@ -31,7 +58,32 @@ const makeService = () => {
   return { service, prisma, tx };
 };
 
+/** Every `$executeRaw` the erase made, rebuilt as SQL text + values. */
+const allStatements = (fn: jest.Mock) =>
+  fn.mock.calls.map((call) => {
+    const [strings, ...values] = call as [TemplateStringsArray, ...unknown[]];
+    return Prisma.sql(strings, ...(values as Prisma.Sql[]));
+  });
+/** Just the PII erases (`eraseCustomerPii`), not the consent/loyalty side. */
+const statements = (fn: jest.Mock) =>
+  allStatements(fn).filter((q) => q.text.includes('md5("id")'));
+
 describe('EndCustomerAnonymizationService', () => {
+  const saved = {
+    FIELD_ENCRYPTION_KEY: process.env.FIELD_ENCRYPTION_KEY,
+    BLIND_INDEX_KEY: process.env.BLIND_INDEX_KEY,
+  };
+  beforeAll(() => {
+    process.env.FIELD_ENCRYPTION_KEY = TEST_ENC_KEY;
+    process.env.BLIND_INDEX_KEY = TEST_INDEX_KEY;
+  });
+  afterAll(() => {
+    for (const [k, v] of Object.entries(saved)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
   it('requestDeletion stamps deletionRequestedAt', async () => {
     const { service, prisma } = makeService();
     await service.requestDeletion('ec-1');
@@ -58,15 +110,16 @@ describe('EndCustomerAnonymizationService', () => {
       await service.anonymizeEndCustomer('ec-gone');
 
       expect(tx.endCustomer.update).not.toHaveBeenCalled();
-      expect(tx.customer.updateMany).not.toHaveBeenCalled();
+      expect(tx.$executeRaw).not.toHaveBeenCalled();
     });
 
-    it('redacts identity + profiles and deletes auth artifacts', async () => {
+    it('redacts identity, erases linked profiles per row and deletes auth artifacts', async () => {
       const { service, tx } = makeService();
       tx.endCustomer.findUnique.mockResolvedValue({
         id: 'ec-1',
         email: 'jane@example.com',
-        phoneNumber: '+15551234567',
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: false,
       });
 
       await service.anonymizeEndCustomer('ec-1');
@@ -81,17 +134,22 @@ describe('EndCustomerAnonymizationService', () => {
       expect(idData.phoneNumberVerified).toBe(false);
       expect(idData.marketingOptIn).toBe(false);
 
-      // Per-business Customer profiles scrubbed (incl. blind indexes).
-      expect(tx.customer.updateMany).toHaveBeenCalledWith({
+      // Linked profiles: the shared per-row erase, not a shared-value updateMany.
+      expect(tx.customer.updateMany).not.toHaveBeenCalled();
+      const sql = statements(tx.$executeRaw);
+      expect(sql).toHaveLength(1);
+      expect(sql[0].text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
+      expect(sql[0].text).toMatch(/WHERE "end_customer_id" = \$\d+/);
+      expect(sql[0].values).toContain('ec-1');
+
+      // Order copies of the linked profiles redacted too.
+      expect(tx.order.findMany.mock.calls[0][0].where).toEqual({
+        customer: { endCustomerId: 'ec-1' },
+      });
+
+      // Saved addresses are the account's own PII.
+      expect(tx.endCustomerAddress.deleteMany).toHaveBeenCalledWith({
         where: { endCustomerId: 'ec-1' },
-        data: expect.objectContaining({
-          name: 'REDACTED',
-          email: null,
-          taxId: null,
-          address: Prisma.JsonNull,
-          phoneIndex: null,
-          emailIndex: null,
-        }),
       });
 
       // Auth artifacts removed; account row itself is kept.
@@ -104,10 +162,93 @@ describe('EndCustomerAnonymizationService', () => {
 
       // Verification tokens purged by the pre-redaction identifiers.
       expect(tx.endCustomerVerification.deleteMany).toHaveBeenCalledWith({
-        where: {
-          identifier: { in: ['jane@example.com', '+15551234567'] },
-        },
+        where: { identifier: { in: ['jane@example.com', '+919876543210'] } },
       });
+    });
+
+    it('an unverified phone does not reach walk-in rows (a typed number proves nothing)', async () => {
+      const { service, tx } = makeService([
+        { id: 'c-walk', restaurantId: 'r-1' },
+      ]);
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: null,
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: false,
+      });
+
+      await service.anonymizeEndCustomer('ec-1');
+
+      expect(tx.customer.findMany).not.toHaveBeenCalled();
+      for (const q of statements(tx.$executeRaw))
+        expect(q.values).not.toContain('c-walk');
+    });
+
+    it('withdraws granted consent (erasure events) and zeroes loyalty before erasing', async () => {
+      const { service, tx } = makeService();
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: 'jane@example.com',
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: false,
+      });
+      await service.anonymizeEndCustomer('ec-1');
+      const sql = allStatements(tx.$executeRaw).map((q) => q.text);
+      const withdraw = sql.findIndex((t) => t.includes('INSERT INTO "customer_consent_events"'));
+      const zero = sql.findIndex((t) => t.includes('INSERT INTO "loyalty_transactions"'));
+      const erase = sql.findIndex((t) => t.includes('md5("id")'));
+      expect(withdraw).toBeGreaterThanOrEqual(0);
+      expect(sql[withdraw]).toContain("'erasure'");
+      expect(zero).toBeGreaterThan(withdraw);
+      expect(sql[zero]).toContain('ON CONFLICT ("idempotency_key") DO NOTHING');
+      expect(erase).toBeGreaterThan(zero);
+    });
+
+    it('a verified phone also erases unlinked walk-in rows with that phone index, per business', async () => {
+      const { service, tx } = makeService([
+        { id: 'c-a', restaurantId: 'r-1' },
+        { id: 'c-b', restaurantId: 'r-2' },
+        { id: 'c-c', restaurantId: 'r-1' },
+      ]);
+      tx.endCustomer.findUnique.mockResolvedValue({
+        id: 'ec-1',
+        email: null,
+        phoneNumber: '+919876543210',
+        phoneNumberVerified: true,
+      });
+
+      await service.anonymizeEndCustomer('ec-1');
+
+      expect(tx.customer.findMany).toHaveBeenCalledWith({
+        where: { phoneIndex: blindIndex('+919876543210'), endCustomerId: null },
+        select: { id: true, restaurantId: true },
+      });
+      const sql = statements(tx.$executeRaw);
+      // Two tenant-bounded walk-in erases plus the linked-profile erase.
+      expect(sql).toHaveLength(3);
+      const byBusiness = sql
+        .filter((q) => /"restaurant_id" = \$\d+ AND "id" IN/.test(q.text))
+        .map((q) =>
+          q.values.filter((v) => typeof v === 'string' && /^(r|c)-/.test(v)),
+        );
+      expect(byBusiness).toEqual(
+        expect.arrayContaining([
+          expect.arrayContaining(['r-1', 'c-a', 'c-c']),
+          expect.arrayContaining(['r-2', 'c-b']),
+        ]),
+      );
+      for (const q of sql) expect(q.text).toContain(`'REDACTED-' || md5("id")`);
+      // Their order copies too, scoped to each business.
+      expect(tx.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { restaurantId: 'r-1', customerId: { in: ['c-a', 'c-c'] } },
+        }),
+      );
+      expect(tx.order.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { restaurantId: 'r-2', customerId: { in: ['c-b'] } },
+        }),
+      );
     });
 
     it('skips the verification purge when there are no identifiers', async () => {
@@ -116,11 +257,13 @@ describe('EndCustomerAnonymizationService', () => {
         id: 'ec-2',
         email: null,
         phoneNumber: null,
+        phoneNumberVerified: false,
       });
 
       await service.anonymizeEndCustomer('ec-2');
 
       expect(tx.endCustomerVerification.deleteMany).not.toHaveBeenCalled();
+      expect(tx.endCustomerAddress.deleteMany).toHaveBeenCalled();
     });
   });
 });

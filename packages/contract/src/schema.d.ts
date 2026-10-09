@@ -1998,9 +1998,44 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findAll"];
+        /** Filters and paging only; a search term goes in `POST …/search` (D9). */
+        get: operations["CustomerController_list"];
         put?: never;
         post: operations["CustomerController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/consent-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notice shown before recording email consent, for this business. */
+        get: operations["CustomerController_consentNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Possible duplicate pairs (names and last-4 only). */
+        get: operations["CustomerController_duplicates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2014,11 +2049,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Narrower than the class default on purpose: bulk extraction of the whole
-         *     customer book to a file is a different risk from looking one person up at
-         *     the till, so STAFF is left out.
-         */
+        /** Bulk CSV of the customer book: managers only, audited (BE-CUS-36). */
         get: operations["CustomerController_exportCsv"];
         put?: never;
         post?: never;
@@ -2036,10 +2067,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Not grouped with `stats` despite reading like a sibling: the "top customers
-         *     by spending" section selects `c.name, c.phone` and decrypts the phone
-         *     before returning it. Aggregate framing, PII payload — so it inherits the
-         *     class default.
+         * Insights: net spend, business-timezone month, top customers by name only
+         *     (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
          */
         get: operations["CustomerController_getInsights"];
         put?: never;
@@ -2050,16 +2079,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
+    "/api/v1/business/{businessId}/customers/lookup": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findByPhone"];
+        get?: never;
+        put?: never;
+        /** POS: find one customer by phone (body, not URL). */
+        post: operations["CustomerController_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/merge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerController_mergePreview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search by name or by the full phone or email. A POST so the term never
+         *     lands in a URL, an access log or the browser history (D9).
+         */
+        post: operations["CustomerController_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2138,11 +2220,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Four counts and nothing else — total, active, inactive, new this month.
-         *     The only endpoint here with no personal data in its response, so it keeps
-         *     the analytics role that could already reach it: ACCOUNTANT holds
-         *     `analytics:view`, and a dashboard tile showing a customer count should not
-         *     need permission to read the customers.
+         * The figure strip: counts only, no personal data, so ACCOUNTANT (who holds
+         *     `analytics:view`) can read it.
          */
         get: operations["CustomerController_getStats"];
         put?: never;
@@ -2160,14 +2239,65 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The profile. Opening it is audited (`customer.view`) and throttled. */
         get: operations["CustomerController_findById"];
         put?: never;
         post?: never;
-        /** Same reasoning as `export`: destroying a record is not till work. */
+        /** Hard delete, only with no history (otherwise 409 → erase). */
         delete: operations["CustomerController_delete"];
         options?: never;
         head?: never;
         patch: operations["CustomerController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consent state and history; PII-free, so STAFF read it too. */
+        get: operations["CustomerController_listConsents"];
+        put?: never;
+        post: operations["CustomerController_recordConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/data-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything held about this customer, as JSON. Never cached. */
+        get: operations["CustomerController_dataExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerController_erase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/customers/{customerId}/orders": {
@@ -2177,7 +2307,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findWithOrders"];
+        get: operations["CustomerController_listOrders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8954,8 +9084,20 @@ export interface components {
             address?: components["schemas"]["CustomerAddressDto"];
             /** Format: email */
             email?: string;
+            /**
+             * @description Managers only: the customer agreed to receive marketing emails, with the
+             *     notice shown (an unticked box they ticked). Recorded as an `email`
+             *     consent from `staff_in_person`. Ignored (and audited) for STAFF.
+             */
+            marketingConsent?: boolean;
             name: string;
+            /** @description Don't record health or payment details here. */
             notes?: string;
+            /**
+             * @description Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The
+             *     server normalises to E.164 and refuses anything else with 400
+             *     `CUSTOMER_PHONE_INVALID`.
+             */
             phone: string;
             tags?: string[];
             taxId?: string;
@@ -9487,9 +9629,127 @@ export interface components {
         };
         CustomerAddressDto: {
             city?: string;
+            /** @description Indian PIN code (6 digits) at launch. */
             postalCode?: string;
             state?: string;
             street?: string;
+        };
+        CustomerConsentEventDto: {
+            actorName: string | null;
+            actorRole: string | null;
+            channel: string;
+            createdAt: string;
+            fromState: string | null;
+            id: string;
+            noticeVersion: string;
+            source: string;
+            toState: string;
+        };
+        CustomerConsentListResponseDto: {
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        CustomerConsentNoticeDto: {
+            text: string;
+            version: string;
+        };
+        CustomerConsentStateDto: {
+            channel: string;
+            noticeVersion: string;
+            purpose: string;
+            source: string;
+            state: string;
+            updatedAt: string;
+            updatedByName: string | null;
+        };
+        CustomerDataExportDto: {
+            appointments: Record<string, never>[];
+            business: string | null;
+            consent: components["schemas"]["CustomerConsentListResponseDto"];
+            exportedAt: string;
+            loyalty: {
+                [key: string]: unknown;
+            } | null;
+            orders: components["schemas"]["CustomerOrderRowDto"][];
+            profile: {
+                [key: string]: unknown;
+            };
+        };
+        CustomerEmailConsentDto: {
+            source: string;
+            state: string;
+            updatedAt: string;
+        };
+        CustomerFiguresDto: {
+            avgOrder: number;
+            firstVisitAt: string | null;
+            lastVisitAt: string | null;
+            orders: number;
+            spendNet: number;
+        };
+        CustomerInsightsResponseDto: {
+            avgClv: number;
+            maxClv: number;
+            newThisMonth: number;
+            repeatCustomers: number;
+            retentionRate: number;
+            topCustomers: components["schemas"]["TopCustomerDto"][];
+            totalCustomers: number;
+        };
+        CustomerListResponseDto: {
+            /** @description True when contact details in the rows are masked (STAFF). */
+            contactMasked: boolean;
+            customers: components["schemas"]["CustomerListRowDto"][];
+            limit: number;
+            loyaltyOn: boolean;
+            offset: number;
+            /** @description How a search term was read: name | phone | email | partial_contact. */
+            searchKind: string | null;
+            total: number;
+        };
+        CustomerListRowDto: {
+            createdAt: string;
+            /** @description Full email for managers; null for STAFF. */
+            email: string | null;
+            /** @description Email marketing consent: granted | withdrawn | unsubscribed | null (none). */
+            emailConsent: string | null;
+            /** @description `a•••@gmail.com` (empty when none). */
+            emailMasked: string;
+            erasedAt: string | null;
+            hasEmail: boolean;
+            id: string;
+            lastVisitAt: string | null;
+            name: string;
+            /** @description Full E.164 phone for managers; null for STAFF and erased rows. */
+            phone: string | null;
+            /** @description `•••• 3210` (empty when erased). */
+            phoneMasked: string;
+            /** @description Loyalty balance; null when loyalty is off. */
+            points: number | null;
+            /** @description Spend on completed, paid orders net of refunds. */
+            spendNet: number;
+            /** @description active | inactive | erased */
+            status: string;
+            tags: string[];
+            tierName: string | null;
+            /** @description Completed orders. */
+            visits: number;
+        };
+        CustomerLookupDto: {
+            id: string;
+            name: string;
+            /** @description The E.164 number that was looked up. */
+            phone: string;
+            phoneMasked: string;
+            status: string;
+        };
+        CustomerLookupResponseDto: {
+            customer: components["schemas"]["CustomerLookupDto"];
+        };
+        CustomerLoyaltySummaryDto: {
+            lifetimePoints: number;
+            points: number;
+            tierName: string | null;
         };
         CustomerOrderItemDto: {
             basePrice: number;
@@ -9510,6 +9770,19 @@ export interface components {
             size?: components["schemas"]["CustomerOrderItemModifierDto"];
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["CustomerOrderItemModifierDto"];
+        };
+        CustomerOrderRowDto: {
+            createdAt: string;
+            id: string;
+            orderNumber: string;
+            orderType: string;
+            paymentStatus: string;
+            status: string;
+            total: number;
+        };
+        CustomerOrdersResponseDto: {
+            orders: components["schemas"]["CustomerOrderRowDto"][];
+            total: number;
         };
         CustomerPaymentDto: {
             amount: number;
@@ -9548,8 +9821,64 @@ export interface components {
              */
             tableToken?: string;
         };
+        CustomerProfileRecordDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            erasedAt: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            phone: string | null;
+            phoneMasked: string;
+            status: string;
+            tags: string[];
+            taxId: string | null;
+            updatedAt: string;
+        };
+        CustomerProfileResponseDto: {
+            /** @description The caller may merge, erase, export and record consent. */
+            canManage: boolean;
+            customer: components["schemas"]["CustomerProfileRecordDto"];
+            emailConsent: components["schemas"]["CustomerEmailConsentDto"] | null;
+            figures: components["schemas"]["CustomerFiguresDto"];
+            loyalty: components["schemas"]["CustomerLoyaltySummaryDto"] | null;
+            loyaltyOn: boolean;
+        };
         CustomerQuoteDto: {
             items: components["schemas"]["CustomerOrderItemDto"][];
+        };
+        CustomerRecordDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            phone: string;
+            restaurantId: string;
+            status: string;
+            tags: string[];
+            taxId: string | null;
+            updatedAt: string;
+        };
+        CustomerRecordResponseDto: {
+            consentRecorded?: boolean;
+            customer: components["schemas"]["CustomerRecordDto"];
+            message?: string;
+        };
+        CustomerStatsDto: {
+            active: number;
+            emailSubscribers: number;
+            inactive: number;
+            loyaltyMembers: number | null;
+            newThisMonth: number;
+            possibleDuplicates: number;
+            returning90dPct: number;
+            total: number;
+        };
+        CustomerStatsResponseDto: {
+            stats: components["schemas"]["CustomerStatsDto"];
         };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
@@ -9693,8 +10022,37 @@ export interface components {
             id: string;
             name: string | null;
         };
+        DuplicateCustomerRefDto: {
+            createdAt: string;
+            id: string;
+            name: string;
+            phoneMasked: string;
+        };
+        DuplicatePairDto: {
+            a: components["schemas"]["DuplicateCustomerRefDto"];
+            b: components["schemas"]["DuplicateCustomerRefDto"];
+            /** @description same_email | same_name_phone_last4 */
+            reason: string;
+        };
+        DuplicatePairsResponseDto: {
+            pairs: components["schemas"]["DuplicatePairDto"][];
+        };
         EndTableSessionDto: {
             notes?: string;
+        };
+        EraseCustomerDto: {
+            /** @description The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`). */
+            confirmName: string;
+        };
+        EraseResultResponseDto: {
+            consentsWithdrawn: number;
+            customerId: string;
+            deliveries: number;
+            erased: boolean;
+            orders: number;
+            payments: number;
+            pointsZeroed: number;
+            receipts: number;
         };
         ExpectedSettingsVersionsDto: {
             appearance?: number;
@@ -10673,8 +11031,79 @@ export interface components {
             itemsCreated: number;
             message: string;
         };
+        MergeBlockersDto: {
+            openOrders: number;
+            referralBetween: boolean;
+        };
+        MergeCustomersDto: {
+            /** Format: uuid */
+            duplicateId: string;
+            fieldChoices?: components["schemas"]["MergeFieldChoicesDto"];
+            /** @description One key per merge attempt; a replay returns the first result. */
+            idempotencyKey: string;
+            /** Format: uuid */
+            survivorId: string;
+        };
+        MergeFieldChoicesDto: {
+            /** @enum {string} */
+            address?: "duplicate" | "survivor";
+            /** @enum {string} */
+            email?: "duplicate" | "survivor";
+            /** @enum {string} */
+            name?: "duplicate" | "survivor";
+            /** @enum {string} */
+            phone?: "duplicate" | "survivor";
+            /** @enum {string} */
+            taxId?: "duplicate" | "survivor";
+        };
+        MergeMovedDto: {
+            appointments: number;
+            consentChannels: number;
+            loyaltyPoints: number;
+            orders: number;
+            recipients: number;
+            referrals: number;
+        };
         MergeOrderDto: {
             sourceOrderId: string;
+        };
+        MergeOutcomeDto: {
+            emailConsent: string | null;
+            /** @description Which side the resulting email consent comes from. */
+            emailConsentFrom: string;
+            orders: number;
+            points: number;
+            tags: string[];
+        };
+        MergePreviewResponseDto: {
+            blockers: components["schemas"]["MergeBlockersDto"];
+            duplicate: components["schemas"]["MergeSideDto"];
+            result: components["schemas"]["MergeOutcomeDto"];
+            survivor: components["schemas"]["MergeSideDto"];
+        };
+        MergeResultResponseDto: {
+            mergeId: string;
+            mergedId: string;
+            moved: components["schemas"]["MergeMovedDto"];
+            replayed: boolean;
+            survivorId: string;
+        };
+        MergeSideDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            emailConsent: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            orders: number;
+            phone: string;
+            phoneMasked: string;
+            points: number;
+            spendNet: number;
+            tags: string[];
+            taxId: string | null;
+            tierName: string | null;
         };
         MessageFeedbackDto: {
             note?: string;
@@ -11502,6 +11931,9 @@ export interface components {
             hour: string;
             orders: number;
         };
+        PhoneLookupDto: {
+            phone: string;
+        };
         PlanFeaturesDto: {
             /** @enum {string} */
             analytics: "basic" | "advanced";
@@ -11887,6 +12319,32 @@ export interface components {
             /** @description Privacy-policy version the user consented against; defaults server-side. */
             version?: string;
         };
+        RecordCustomerConsentDto: {
+            /**
+             * @description The customer agreed to the notice shown, by a clear affirmative action.
+             *     Required to grant (422 `CONSENT_ATTESTATION_REQUIRED`).
+             */
+            attestation?: boolean;
+            /**
+             * @description Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).
+             * @enum {string}
+             */
+            channel: "email" | "sms" | "whatsapp";
+            /** @description The notice version the manager showed (the server stamps its own). */
+            noticeVersion?: string;
+            /**
+             * @description How the customer told you. Required to grant.
+             * @enum {string}
+             */
+            source?: "staff_in_person" | "staff_phone" | "staff_written";
+            /** @enum {string} */
+            state: "granted" | "withdrawn";
+        };
+        RecordCustomerConsentResponseDto: {
+            changed: boolean;
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
+        };
         RedeemPointsDto: {
             points: number;
         };
@@ -12143,6 +12601,19 @@ export interface components {
         ScheduleShiftResponseDto: {
             message: string;
             shift: components["schemas"]["ScheduleShiftDto"];
+        };
+        SearchCustomersDto: {
+            /**
+             * @description Email marketing consent (managers only; ignored for STAFF).
+             * @enum {string}
+             */
+            consent?: "none" | "subscribed" | "unsubscribed";
+            limit?: number;
+            offset?: number;
+            /** @enum {string} */
+            status?: "active" | "inactive" | "erased";
+            tag?: string;
+            term: string;
         };
         SeatReservationDto: {
             /**
@@ -12854,6 +13325,13 @@ export interface components {
             spices?: components["schemas"]["ToleranceSettingResponseDto"];
             vegetables?: components["schemas"]["ToleranceSettingResponseDto"];
         };
+        TopCustomerDto: {
+            id: string;
+            lastOrderDate: string;
+            name: string;
+            orderCount: number;
+            totalSpent: number;
+        };
         TopItemDto: {
             businessName: string;
             name: string;
@@ -12995,7 +13473,13 @@ export interface components {
             /** Format: email */
             email?: string;
             name?: string;
+            /** @description Don't record health or payment details here. */
             notes?: string;
+            /**
+             * @description Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The
+             *     server normalises to E.164 and refuses anything else with 400
+             *     `CUSTOMER_PHONE_INVALID`.
+             */
             phone?: string;
             status?: string;
             tags?: string[];
@@ -13547,7 +14031,7 @@ export interface components {
             /** @enum {string} */
             role?: "staff" | "manager" | "accountant";
             /** @enum {string} */
-            status?: "active" | "suspended" | "inactive";
+            status?: "active" | "inactive" | "suspended";
         };
         UpdateUpiSettingsDto: {
             enabled?: boolean;
@@ -16767,14 +17251,15 @@ export interface operations {
             };
         };
     };
-    CustomerController_findAll: {
+    CustomerController_list: {
         parameters: {
-            query: {
-                search: string;
-                status: string;
-                tags: string;
-                limit: string;
-                offset: string;
+            query?: {
+                status?: "active" | "inactive" | "erased";
+                tag?: string;
+                /** @description Email marketing consent (managers only; ignored for STAFF). */
+                consent?: "none" | "subscribed" | "unsubscribed";
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -16788,7 +17273,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerListResponseDto"];
+                };
             };
         };
     };
@@ -16807,20 +17294,19 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                };
             };
         };
     };
-    CustomerController_exportCsv: {
+    CustomerController_consentNotice: {
         parameters: {
-            query: {
-                status: string;
-                search: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 businessId: string;
@@ -16833,7 +17319,59 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerConsentNoticeDto"];
+                };
+            };
+        };
+    };
+    CustomerController_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatePairsResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_exportCsv: {
+        parameters: {
+            query?: {
+                status?: "active" | "inactive" | "erased";
+                tag?: string;
+                /** @description Email marketing consent (managers only; ignored for STAFF). */
+                consent?: "none" | "subscribed" | "unsubscribed";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
             };
         };
     };
@@ -16852,17 +17390,71 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerInsightsResponseDto"];
+                };
             };
         };
     };
-    CustomerController_findByPhone: {
+    CustomerController_lookup: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 businessId: string;
-                phone: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneLookupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLookupResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCustomersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResultResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_mergePreview: {
+        parameters: {
+            query: {
+                survivorId: string;
+                duplicateId: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
             };
             cookie?: never;
         };
@@ -16872,7 +17464,34 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MergePreviewResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCustomersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerListResponseDto"];
+                };
             };
         };
     };
@@ -17016,7 +17635,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerStatsResponseDto"];
+                };
             };
         };
     };
@@ -17036,7 +17657,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerProfileResponseDto"];
+                };
             };
         };
     };
@@ -17080,11 +17703,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                };
             };
         };
     };
-    CustomerController_findWithOrders: {
+    CustomerController_listConsents: {
         parameters: {
             query?: never;
             header?: never;
@@ -17100,7 +17725,105 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerConsentListResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_recordConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCustomerConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordCustomerConsentResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_dataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDataExportDto"];
+                };
+            };
+        };
+    };
+    CustomerController_erase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseCustomerDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EraseResultResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_listOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrdersResponseDto"];
+                };
             };
         };
     };
@@ -17774,7 +18497,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
                 };
             };
         };
@@ -17800,7 +18523,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
                 };
             };
         };
@@ -24063,7 +24786,7 @@ export interface operations {
     TeamController_findAll: {
         parameters: {
             query?: {
-                status?: "active" | "suspended" | "inactive";
+                status?: "active" | "inactive" | "suspended";
                 /** @description Case-insensitive match on name (and email, for managers and owners). */
                 q?: string;
                 limit?: number;

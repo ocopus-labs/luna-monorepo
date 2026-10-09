@@ -10,7 +10,9 @@ export function generateCsv(headers: string[], rows: any[][]): string {
     // negative amount stays numeric in a spreadsheet (BE-FIN-26).
     const numeric =
       (typeof val === 'number' && Number.isFinite(val)) ||
-      /^-?\d+(\.\d+)?$/.test(str);
+      /^-?\d+(\.\d+)?$/.test(str) ||
+      // An E.164 phone (`+919876543210`) is data, not a formula (BE-CUS-36).
+      /^\+\d{8,15}$/.test(str);
     if (!numeric && /^[=+\-@\t\r]/.test(str)) {
       str = `'${str}`;
     }

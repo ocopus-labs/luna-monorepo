@@ -1,0 +1,64 @@
+import type { CapabilityReason } from '@ocopus/domain';
+import { tenantBase } from '$lib/tenant/paths';
+
+/**
+ * Customers phase A (customers-brief §3), as plain flags computed on the
+ * server from the capability map. STAFF read and edit (masked lists, audited
+ * profiles); managers also merge, erase, export and record consent;
+ * ACCOUNTANT reads the figure strip only.
+ */
+export interface CustomersAccess {
+  readonly read: boolean;
+  readonly reason: CapabilityReason | null;
+  /** The figure strip (ACCOUNTANT too). */
+  readonly stats: boolean;
+  readonly create: boolean;
+  readonly edit: boolean;
+  /** Merge, erase, data export, consent writes, CSV (MANAGER+). */
+  readonly manage: boolean;
+  readonly remove: boolean;
+  readonly exportCsv: boolean;
+  readonly merge: boolean;
+  readonly erase: boolean;
+  readonly dataExport: boolean;
+  readonly recordConsent: boolean;
+  readonly duplicates: boolean;
+}
+
+export interface CustomersPage {
+  readonly businessId: string;
+  readonly businessName: string;
+  readonly tenant: string;
+  readonly timezone: string;
+  readonly currency: string;
+  readonly role: string;
+  /** Vertical label for "customers" (Members for a gym, Patients for a clinic). */
+  readonly noun: string;
+}
+
+export function customersPage(data: {
+  outcome: string;
+  context?: {
+    role: string;
+    business: {
+      id: string;
+      name: string;
+      type: string;
+      slug: string;
+      timezone: string;
+      currency: string;
+    };
+  };
+}): CustomersPage | null {
+  if (data.outcome !== 'ok' || !data.context) return null;
+  const b = data.context.business;
+  return {
+    businessId: b.id,
+    businessName: b.name,
+    tenant: tenantBase(b.type, b.slug),
+    timezone: b.timezone,
+    currency: b.currency,
+    role: data.context.role,
+    noun: b.type === 'gym' ? 'Members' : b.type === 'clinic' ? 'Patients' : 'Customers',
+  };
+}

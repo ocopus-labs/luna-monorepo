@@ -18,6 +18,8 @@ import {
   GLOBAL_PREFIX_OPTIONS,
 } from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
+import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
+import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 
 dotenv.config();
 
@@ -78,6 +80,16 @@ function validateEnv() {
   if (indexKey && indexKey.length < 32) {
     throw new Error('BLIND_INDEX_KEY must be at least 32 characters.');
   }
+
+  // Both PII keys or neither, in every environment (BE-CUS-14): one without
+  // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
+  assertPiiKeysConsistent(process.env);
+
+  // The console SMS sender can't deliver OTPs and never logs them, so in
+  // production customer phone sign-in is refused until a real provider is
+  // wired (fail closed, BE-CUS-10). Say so loudly at boot.
+  const smsWarning = smsSenderBootWarning(process.env);
+  if (smsWarning) logger.error(smsWarning);
 
   const missingRecommended = RECOMMENDED_ENV_VARS.filter(
     (key) => !process.env[key],

@@ -1,6 +1,8 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
+import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
+import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   paginatedTableResult,
   recordResult,
@@ -18,6 +20,50 @@ import {
 const CUSTOMER_COLUMNS: ColumnOptions = {
   prefer: ['name', 'phone', 'email', 'status', 'tags', 'createdAt'],
 };
+
+/**
+ * Whether the caller sees full contact details in list rows (customers-brief
+ * §3, D8). MANAGER and above hold `customers:export`; STAFF don't, so their
+ * list rows and the insights top list carry `•••• 3210` / `a•••@domain`
+ * instead. A STAFF caller still sees the full record when opening one
+ * customer (`get-customer`), as the REST profile does.
+ */
+function seesFullContact(ctx: McpContext): boolean {
+  return ctx.hasPermission('customers:export');
+}
+
+/**
+ * Who is acting, as `CustomerService` records it. The role is the caller's
+ * when the transport knows it, but never more than the key's permissions
+ * allow: without `customers:export` the service treats the call as STAFF
+ * (e.g. a manager's key minted without it can't set marketing consent).
+ */
+function customerViewer(ctx: McpContext): { userId: string; role: string } {
+  const manager = seesFullContact(ctx);
+  const role = manager ? (ctx.role ?? USER_ROLES.MANAGER) : USER_ROLES.STAFF;
+  return { userId: ctx.userId, role };
+}
+
+/** A customer row with the phone and email masked and the address/tax id dropped. */
+export function maskCustomerRow<T>(row: T): T {
+  if (!row || typeof row !== 'object') return row;
+  const {
+    address: _address,
+    taxId: _taxId,
+    ...rest
+  } = row as Record<string, unknown>;
+  void _address;
+  void _taxId;
+  return {
+    ...rest,
+    ...('phone' in rest
+      ? { phone: maskPhone(rest.phone as string | null | undefined) }
+      : {}),
+    ...('email' in rest
+      ? { email: maskEmail(rest.email as string | null | undefined) }
+      : {}),
+  } as T;
+}
 
 const addressSchema = z
   .object({
@@ -51,7 +97,11 @@ const segmentRulesSchema = z
 export function registerCustomerTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('customers')) return;
 
-  if (ctx.hasPermission('operations:read')) {
+  // BE-CUS-16: customer tools check the customer permissions REST mirrors
+  // (customers-brief §3), not `operations:*` — ACCOUNTANT holds
+  // `operations:read` but may not read customer PII, and STAFF hold
+  // `operations:create/update` but may not build segments or campaigns.
+  if (ctx.hasPermission('customers:read')) {
     server.tool(
       'list-customers',
       'List customers with optional search, status, tag filters and pagination',
@@ -84,8 +134,20 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
           limit: params.limit,
           offset: params.offset,
         });
-        await ctx.audit('customer.list', 'customer', null, { filters: params });
-        return paginatedTableResult(result, 'customers', {
+        // Filters only: a search term may be a full phone or email (§10).
+        await ctx.audit('customer.list', 'customer', null, {
+          filters: {
+            status: params.status ?? null,
+            tags: params.tags ?? null,
+            searched: !!params.search,
+            limit: params.limit,
+            offset: params.offset,
+          },
+        });
+        const rows = seesFullContact(ctx)
+          ? result
+          : { ...result, customers: result.customers.map(maskCustomerRow) };
+        return paginatedTableResult(rows, 'customers', {
           ...CUSTOMER_COLUMNS,
           title: 'Customers',
         });
@@ -164,6 +226,34 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
     );
 
     server.tool(
+      'get-customer-insights',
+      'Get customer insights: top spenders, at-risk customers, and behaviour trends',
+      {},
+      async () => {
+        const result = await ctx.customerService.getCustomerInsights(
+          ctx.businessId,
+        );
+        await ctx.audit('customer.insights', 'customer', null);
+        // STAFF get the top list without phone numbers (customers-brief §3).
+        const shown = seesFullContact(ctx)
+          ? result
+          : {
+              ...result,
+              topCustomers: (result.topCustomers ?? []).map(maskCustomerRow),
+            };
+        return {
+          content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }],
+        };
+      },
+    );
+  }
+
+  // Figures only, no PII: ACCOUNTANT reads these too, as over REST.
+  if (
+    ctx.hasPermission('customers:read') ||
+    ctx.hasPermission('operations:read')
+  ) {
+    server.tool(
       'get-customer-stats',
       'Get aggregate customer statistics (totals, new, active, repeat rate)',
       {},
@@ -176,22 +266,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         });
       },
     );
+  }
 
-    server.tool(
-      'get-customer-insights',
-      'Get customer insights: top spenders, at-risk customers, and behaviour trends',
-      {},
-      async () => {
-        const result = await ctx.customerService.getCustomerInsights(
-          ctx.businessId,
-        );
-        await ctx.audit('customer.insights', 'customer', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
+  // Segments and campaigns are MANAGER+ (customers-brief §3).
+  if (ctx.hasPermission('campaigns:manage')) {
     server.tool(
       'list-customer-segments',
       'List all customer segments with their rules and matched customer counts',
@@ -289,7 +367,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('operations:create')) {
+  if (ctx.hasPermission('customers:write')) {
     server.tool(
       'create-customer',
       'Create a new customer record',
@@ -316,13 +394,13 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
             tags: params.tags,
             taxId: params.taxId,
           },
-          ctx.userId,
+          customerViewer(ctx),
         );
         await ctx.audit(
           'customer.create',
           'customer',
           result?.customer?.id ?? null,
-          { name: params.name },
+          { fields: ['name', 'phone', ...(params.email ? ['email'] : [])] },
         );
         return recordResult(result?.customer, {
           ...CUSTOMER_COLUMNS,
@@ -331,7 +409,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         });
       },
     );
+  }
 
+  if (ctx.hasPermission('campaigns:manage')) {
     server.tool(
       'create-customer-segment',
       'Create a saved customer segment from a set of matching rules',
@@ -404,7 +484,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('operations:update')) {
+  if (ctx.hasPermission('customers:write')) {
     server.tool(
       'update-customer',
       'Update an existing customer record',
@@ -417,7 +497,10 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         notes: z.string().optional().describe('Free-form notes'),
         tags: z.array(z.string()).optional().describe('Tags to attach'),
         taxId: z.string().optional().describe('Tax identification number'),
-        status: z.string().optional().describe('Status: active or inactive'),
+        status: z
+          .enum(['active', 'inactive'])
+          .optional()
+          .describe('Status: active or inactive (erase and merge are separate, manager-only actions)'),
       },
       async (params) => {
         const result = await ctx.customerService.update(
@@ -433,7 +516,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
             taxId: params.taxId,
             status: params.status,
           },
-          ctx.userId,
+          customerViewer(ctx),
         );
         await ctx.audit('customer.update', 'customer', params.customerId);
         return {
@@ -441,7 +524,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
+  }
 
+  if (ctx.hasPermission('campaigns:manage')) {
     server.tool(
       'refresh-customer-segment',
       'Recompute a segment membership against the current customer base',
@@ -463,7 +548,8 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('operations:update')) {
+  // Delete sits with erase and data export: MANAGER+ (customers-brief §3).
+  if (ctx.canDestruct() && ctx.hasPermission('customers:export')) {
     server.tool(
       'delete-customer',
       'IRREVERSIBLE. Permanently delete a customer record and its PII. This is a hard delete, not a deactivation.',
@@ -480,7 +566,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
+  }
 
+  if (ctx.canDestruct() && ctx.hasPermission('campaigns:manage')) {
     server.tool(
       'delete-customer-segment',
       'IRREVERSIBLE. Permanently delete a customer segment.',

@@ -47,13 +47,55 @@ describe('EndCustomerRetentionService.executeRetentionPolicies', () => {
 
     await service.executeRetentionPolicies();
 
-    // Only past-grace accounts are selected.
+    // Only past-grace accounts that are not already anonymised are selected.
     expect(prisma.endCustomer.findMany).toHaveBeenCalledWith({
-      where: { deletionRequestedAt: { lt: expect.any(Date) } },
+      where: {
+        deletionRequestedAt: { lt: expect.any(Date) },
+        OR: [
+          { email: null },
+          { NOT: { email: { endsWith: '@redacted.local' } } },
+        ],
+      },
       select: { id: true },
     });
     expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledWith('ec-1');
     expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledWith('ec-2');
+  });
+
+  it('skips accounts an earlier run already anonymised (BE-CUS-52)', async () => {
+    const { service, prisma, anonymization } = makeService();
+    const rows = [
+      { id: 'ec-anon', email: 'deleted-abc123@redacted.local' },
+      { id: 'ec-phone-only', email: null },
+      { id: 'ec-live', email: 'asha@gmail.com' },
+    ];
+    // Evaluate the where clause the service sends, the way Postgres would.
+    prisma.endCustomer.findMany.mockImplementation(
+      ({ where }: { where: { OR: Array<Record<string, any>> } }) =>
+        Promise.resolve(
+          rows
+            .filter((r) =>
+              where.OR.some((cond) =>
+                'email' in cond
+                  ? r.email === cond.email
+                  : r.email !== null &&
+                    !r.email.endsWith(cond.NOT.email.endsWith),
+              ),
+            )
+            .map(({ id }) => ({ id })),
+        ),
+    );
+
+    await service.executeRetentionPolicies();
+
+    expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledTimes(2);
+    expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledWith(
+      'ec-phone-only',
+    );
+    expect(anonymization.anonymizeEndCustomer).toHaveBeenCalledWith('ec-live');
+    expect(anonymization.anonymizeEndCustomer).not.toHaveBeenCalledWith(
+      'ec-anon',
+    );
   });
 
   it('continues the batch when one anonymization fails', async () => {

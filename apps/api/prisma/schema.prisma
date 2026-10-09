@@ -53,6 +53,7 @@ model Restaurant {
   gatewayAttempts       PendingGatewayAttempt[]
   qrBlocks              QrBlock[]
   customers             Customer[]
+  customerMerges        CustomerMerge[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
   inventoryItems        InventoryItem[]
@@ -670,28 +671,125 @@ model Customer {
   notes            String?  @db.Text
   tags             String[] @default([])
   stripeCustomerId String?  @map("stripe_customer_id")
-  status           String   @default("active") // active | inactive
+  /// active | inactive | erased | merged (CHECK in 20261017100000_customers_core)
+  status           String   @default("active")
   createdBy        String   @map("created_by")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   endCustomerId String? @map("end_customer_id")
 
-  restaurant         Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  endCustomer        EndCustomer?        @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
+  /// Plaintext last four digits of the phone, for masked display and the
+  /// duplicate hint without decrypting every row. Not identifying alone.
+  phoneLast4       String?   @map("phone_last4")
+  /// Set by the phone-index backfill when a legacy phone won't parse as E.164.
+  phoneNeedsReview Boolean   @default(false) @map("phone_needs_review")
+  /// Set on the duplicate when it is merged; reads redirect to the survivor.
+  mergedIntoId     String?   @map("merged_into_id")
+  /// Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.
+  erasedAt         DateTime? @map("erased_at")
+  erasedBy         String?   @map("erased_by")
+
+  restaurant         Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  endCustomer        EndCustomer?           @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
   orders             Order[]
   loyaltyAccount     LoyaltyAccount?
   campaignRecipients CampaignRecipient[]
-  referralsMade      LoyaltyReferral[]   @relation("Referrer")
-  referralsReceived  LoyaltyReferral[]   @relation("Referred")
+  referralsMade      LoyaltyReferral[]      @relation("Referrer")
+  referralsReceived  LoyaltyReferral[]      @relation("Referred")
   appointments       Appointment[]
+  mergedInto         Customer?              @relation("CustomerMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom         Customer[]             @relation("CustomerMerge")
+  consents           CustomerConsent[]
+  consentEvents      CustomerConsentEvent[]
 
-  @@unique([restaurantId, phone])
+  // No unique over `phone`: it is AES-GCM ciphertext with a random IV, so a
+  // unique there never matches two encryptions of one number. Dedup is
+  // `phone_index` only (BE-CUS-14).
+  @@unique([restaurantId, id])
   @@unique([restaurantId, phoneIndex])
+  @@index([restaurantId, status])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([restaurantId, emailIndex])
   @@index([endCustomerId])
   @@map("customers")
+}
+
+/// Current marketing-consent state, one row per customer x channel x purpose
+/// (customers-brief §6.2). No row means no consent. Only `email` is accepted
+/// by the API at launch; the column stays generic.
+model CustomerConsent {
+  id            String   @id @default(uuid())
+  restaurantId  String   @map("restaurant_id")
+  customerId    String   @map("customer_id")
+  /// email | sms | whatsapp
+  channel       String
+  /// marketing
+  purpose       String   @default("marketing")
+  /// granted | withdrawn | unsubscribed
+  state         String
+  /// staff_in_person | staff_phone | staff_written | online_checkout | qr |
+  /// unsubscribe_link | import | merge | erasure
+  source        String
+  noticeVersion String   @map("notice_version")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [restaurantId, customerId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@unique([restaurantId, customerId, channel, purpose])
+  @@index([restaurantId, channel, purpose, state])
+  @@map("customer_consents")
+}
+
+/// Append-only proof of every consent change (DPDP §6(10), customers-brief
+/// §6.3). Never updated or deleted; erase keeps them (the customer row is
+/// anonymised, so they no longer identify anyone).
+model CustomerConsentEvent {
+  id              String   @id @default(uuid())
+  restaurantId    String   @map("restaurant_id")
+  customerId      String   @map("customer_id")
+  channel         String
+  purpose         String
+  fromState       String?  @map("from_state")
+  toState         String   @map("to_state")
+  source          String
+  noticeVersion   String   @map("notice_version")
+  /// SHA-256 of the exact notice text shown.
+  noticeTextHash  String?  @map("notice_text_hash")
+  actorUserId     String?  @map("actor_user_id")
+  actorRole       String?  @map("actor_role")
+  campaignId      String?  @map("campaign_id")
+  /// HMAC of the client IP for public sources; never the raw IP.
+  ipHash          String?  @map("ip_hash")
+  userAgentFamily String?  @map("user_agent_family")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [restaurantId, customerId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@index([restaurantId, customerId, createdAt(sort: Desc)])
+  @@map("customer_consent_events")
+}
+
+/// Audit of a customer merge (customers-brief §6.4). Counts and field names
+/// only, never values.
+model CustomerMerge {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  survivorId     String   @map("survivor_id")
+  mergedId       String   @map("merged_id")
+  moved          Json
+  fieldChoices   Json     @map("field_choices")
+  performedBy    String   @map("performed_by")
+  idempotencyKey String   @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, survivorId])
+  @@map("customer_merges")
 }
 
 model EndCustomer {
@@ -962,6 +1060,7 @@ model Order {
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
   @@index([customerId])
+  @@index([restaurantId, customerId, status])
   @@index([tableId])
   @@index([staffId])
   @@index([status])

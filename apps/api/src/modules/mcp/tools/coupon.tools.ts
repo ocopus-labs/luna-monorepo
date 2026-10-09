@@ -105,7 +105,9 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('catalog:create')) {
+  // Writes are MANAGER+ (customers-brief §3, BE-CUS-16); the reads stay on
+  // `catalog:read` so STAFF can look a code up for the till.
+  if (ctx.hasPermission('coupons:manage')) {
     server.tool(
       'create-coupon',
       'Create a new discount coupon (flat amount, percentage, or free delivery)',
@@ -131,7 +133,7 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('catalog:update')) {
+  if (ctx.hasPermission('coupons:manage')) {
     server.tool(
       'update-coupon',
       'Update an existing coupon. Only the fields you pass are changed.',
@@ -166,7 +168,7 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('catalog:delete')) {
+  if (ctx.canDestruct() && ctx.hasPermission('coupons:manage')) {
     server.tool(
       'delete-coupon',
       'DESTRUCTIVE: Permanently delete a coupon. This is a hard delete — the coupon row and its configuration are removed and cannot be restored. Consider updating the coupon to active=false instead.',

@@ -150,6 +150,38 @@ export const PERMISSIONS = {
     EXPORT: 'inventory:export',
   },
 
+  // ==================== CUSTOMERS (customers-brief §3, BE-CUS-16) ====================
+  // The per-business customer list (Members for a gym, Patients for a clinic).
+  // REST gates these routes on `CUSTOMER_PII_ROLES` / `CUSTOMER_MANAGER_ROLES`;
+  // MCP and the assistant check these permissions, so the two agree.
+  CUSTOMERS: {
+    /** List, search and open a profile (decrypted PII). Not ACCOUNTANT. */
+    READ: 'customers:read',
+    /** Create and edit a customer. */
+    WRITE: 'customers:write',
+    /** CSV export, data-subject export, erase, merge, delete (MANAGER+). */
+    EXPORT: 'customers:export',
+    /** Record or withdraw marketing consent (MANAGER+). */
+    CONSENT: 'customers:consent',
+  },
+
+  LOYALTY: {
+    /** Redeem points on a bill. */
+    REDEEM: 'loyalty:redeem',
+    /** Programme settings, tiers, promotions, referrals, adjustments, leaderboard (MANAGER+). */
+    MANAGE: 'loyalty:manage',
+  },
+
+  COUPONS: {
+    /** Create, edit and delete coupons (MANAGER+). */
+    MANAGE: 'coupons:manage',
+  },
+
+  CAMPAIGNS: {
+    /** Segments and campaigns: create, send, delete (MANAGER+). */
+    MANAGE: 'campaigns:manage',
+  },
+
   // ==================== SCHEDULING ====================
   // Generic: Tables (Restaurant), Appointments (Salon), Class Slots (Gym), etc.
   SCHEDULING: {
@@ -223,6 +255,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     ...Object.values(PERMISSIONS.BILLING),
     ...Object.values(PERMISSIONS.CATALOG),
     ...Object.values(PERMISSIONS.INVENTORY),
+    ...Object.values(PERMISSIONS.CUSTOMERS),
+    ...Object.values(PERMISSIONS.LOYALTY),
+    ...Object.values(PERMISSIONS.COUPONS),
+    ...Object.values(PERMISSIONS.CAMPAIGNS),
     ...Object.values(PERMISSIONS.SCHEDULING),
     ...Object.values(PERMISSIONS.EXPENSE),
     ...Object.values(PERMISSIONS.ANALYTICS),
@@ -251,6 +287,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     ...Object.values(PERMISSIONS.BILLING),
     ...Object.values(PERMISSIONS.CATALOG),
     ...Object.values(PERMISSIONS.INVENTORY),
+    ...Object.values(PERMISSIONS.CUSTOMERS),
+    ...Object.values(PERMISSIONS.LOYALTY),
+    ...Object.values(PERMISSIONS.COUPONS),
+    ...Object.values(PERMISSIONS.CAMPAIGNS),
     ...Object.values(PERMISSIONS.SCHEDULING),
     ...Object.values(PERMISSIONS.EXPENSE),
     ...Object.values(PERMISSIONS.ANALYTICS),
@@ -273,6 +313,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     ...Object.values(PERMISSIONS.BILLING),
     ...Object.values(PERMISSIONS.CATALOG),
     ...Object.values(PERMISSIONS.INVENTORY),
+    ...Object.values(PERMISSIONS.CUSTOMERS),
+    ...Object.values(PERMISSIONS.LOYALTY),
+    ...Object.values(PERMISSIONS.COUPONS),
+    ...Object.values(PERMISSIONS.CAMPAIGNS),
     ...Object.values(PERMISSIONS.SCHEDULING),
     ...Object.values(PERMISSIONS.EXPENSE),
     ...Object.values(PERMISSIONS.ANALYTICS),
@@ -309,6 +353,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.INVENTORY.POST_COUNT,
     PERMISSIONS.INVENTORY.VIEW_COST,
     PERMISSIONS.INVENTORY.EXPORT,
+    // Customers, loyalty, coupons and campaigns: all of it (customers-brief §3).
+    ...Object.values(PERMISSIONS.CUSTOMERS),
+    ...Object.values(PERMISSIONS.LOYALTY),
+    ...Object.values(PERMISSIONS.COUPONS),
+    ...Object.values(PERMISSIONS.CAMPAIGNS),
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.UPDATE,
     PERMISSIONS.SCHEDULING.RESERVE,
@@ -331,12 +380,18 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.OPERATIONS.COMPLETE,
     PERMISSIONS.BILLING.READ_INVOICE,
     PERMISSIONS.CATALOG.READ,
-    // Inventory-brief �3: STAFF add stock (no cost), log waste and count;
+    // Inventory-brief §3: STAFF add stock (no cost), log waste and count;
     // remove/adjust and costs are MANAGER+.
     PERMISSIONS.INVENTORY.READ,
     PERMISSIONS.INVENTORY.MANAGE_STOCK,
     PERMISSIONS.INVENTORY.WASTE,
     PERMISSIONS.INVENTORY.COUNT,
+    // Customers-brief §3: STAFF look up, create and edit customers and redeem
+    // points on a bill; export, erase, merge, consent, loyalty settings,
+    // coupons and campaigns are MANAGER+.
+    PERMISSIONS.CUSTOMERS.READ,
+    PERMISSIONS.CUSTOMERS.WRITE,
+    PERMISSIONS.LOYALTY.REDEEM,
     PERMISSIONS.SCHEDULING.READ,
     PERMISSIONS.SCHEDULING.RESERVE,
     // Staff read and add expenses (finance-brief §3), so the assistant/MCP
@@ -359,10 +414,13 @@ export const ROLE_PERMISSIONS: Record<UserRole, string[]> = {
     PERMISSIONS.EXPENSE.READ,
     PERMISSIONS.ANALYTICS.VIEW,
     PERMISSIONS.ANALYTICS.EXPORT,
-    // Inventory read + export with costs (inventory-brief �3), no writes.
+    // Inventory read + export with costs (inventory-brief §3), no writes.
     PERMISSIONS.INVENTORY.READ,
     PERMISSIONS.INVENTORY.VIEW_COST,
     PERMISSIONS.INVENTORY.EXPORT,
+    // No customers:* / loyalty:* / coupons:* / campaigns:* (customers-brief
+    // §3, BE-CUS-16): REST refuses ACCOUNTANT the customer list and profiles,
+    // so MCP and the assistant must too.
   ],
 };
 
@@ -410,6 +468,31 @@ export const OWNER_ROLES: readonly UserRole[] = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
+];
+
+/**
+ * Roles that may see decrypted customer PII: the customer list, a profile,
+ * create and edit (customers-brief §3). Not ACCOUNTANT. The REST customer
+ * controller uses this as its class floor; MCP checks `customers:read`, which
+ * exactly these roles hold.
+ */
+export const CUSTOMER_PII_ROLES: readonly UserRole[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+];
+
+/**
+ * "M+" for customers (customers-brief §3): export, erase, data export, merge,
+ * delete, consent, loyalty management, coupons and campaigns.
+ */
+export const CUSTOMER_MANAGER_ROLES: readonly UserRole[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
 ];
 
 /** True for `super_admin`, `franchise_owner` and `restaurant_owner`. */

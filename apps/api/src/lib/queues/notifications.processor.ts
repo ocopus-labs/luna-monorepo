@@ -2,6 +2,7 @@ import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { MailService } from 'src/modules/mail/mail.service';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 
 export interface OrderConfirmationJobData {
   type: 'order.confirmation';
@@ -61,7 +62,7 @@ export class NotificationsProcessor extends WorkerHost {
       });
     } catch (err) {
       this.logger.warn(
-        `Order confirmation email failed for ${data.email} (order ${data.orderNumber}): ${err}`,
+        `Order confirmation email failed for ${maskEmail(data.email)} (order ${data.orderNumber}): ${err}`,
       );
       throw err; // Rethrow so BullMQ can retry via backoff
     }
@@ -77,7 +78,7 @@ export class NotificationsProcessor extends WorkerHost {
       });
     } catch (err) {
       this.logger.warn(
-        `Daily summary email failed for ${data.email} (business ${data.businessId}): ${err}`,
+        `Daily summary email failed for ${maskEmail(data.email)} (business ${data.businessId}): ${err}`,
       );
       throw err; // Rethrow so BullMQ can retry via backoff
     }

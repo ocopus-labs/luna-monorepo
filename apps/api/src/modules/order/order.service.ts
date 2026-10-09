@@ -63,6 +63,7 @@ import {
   type TaxContext,
 } from 'src/modules/tax/utils/order-pricing';
 import { resolvePlaceOfSupply } from 'src/modules/tax/utils/place-of-supply';
+import { decryptField } from 'src/lib/crypto';
 // From its file, not the barrel: specs stub 'src/lib/common', which the
 // inventory controllers (re-exported by the barrel's module) decorate with.
 import {
@@ -242,6 +243,23 @@ const SETTLED_ORDER_PAYMENT_STATUSES = [
   'partially_refunded',
   'refunded',
 ];
+
+/**
+ * The customer's GSTIN in plaintext, or null (BE-CUS-09). `Customer.taxId` is
+ * AES-GCM ciphertext at rest (`iv:tag:data`), and the place-of-supply state
+ * code is the first two digits of the *plaintext*, so it is decrypted first,
+ * as `tax/utils/return-data.ts` does. A failed decrypt (wrong key) hands back
+ * the `iv:tag:data` value; that is treated as unknown (null, a local buyer)
+ * rather than letting base64 that happens to start with two digits pick a
+ * random state.
+ */
+export function plainCustomerGstin(
+  stored: string | null | undefined,
+): string | null {
+  if (!stored) return null;
+  const plain = decryptField(stored);
+  return plain.includes(':') ? null : plain;
+}
 
 @Injectable()
 export class OrderService {
@@ -653,7 +671,7 @@ export class OrderService {
           placeOfSupply: resolvePlaceOfSupply({
             businessRegionCode: taxSettings.regionCode,
             businessType: restaurant?.type,
-            customerGstin: customer?.taxId,
+            customerGstin: plainCustomerGstin(customer?.taxId),
           }),
         };
         regimeDefaultRate = taxSettings.defaultTaxRate;

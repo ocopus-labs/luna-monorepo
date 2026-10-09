@@ -7,6 +7,11 @@ import { McpContext } from '../interfaces';
  * They are keyed on `userId` (and `removeDevice(userId, token)` takes no
  * businessId at all), so an MCP key scoped to one business could register or
  * deregister push tokens for users outside its own tenant.
+ *
+ * `send-sms` is removed at launch (customers-brief BE-CUS-16): it texted any
+ * free-typed number, with no customer, no consent and no cost cap, and SMS is
+ * deferred (brief §2.3). If it comes back it takes a `customerId` from this
+ * business, decrypts that customer's phone server-side and checks SMS consent.
  */
 export function registerNotificationTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('notifications')) return;
@@ -46,41 +51,6 @@ export function registerNotificationTools(server: McpServer, ctx: McpContext) {
   }
 
   if (ctx.canDestruct() && ctx.hasPermission('business:update')) {
-    server.tool(
-      'send-sms',
-      'IRREVERSIBLE AND COSTS MONEY. Sends a real SMS to a real phone number via the paid SMS provider. The message cannot be recalled once queued. Confirm the recipient and body before calling.',
-      {
-        to: z
-          .string()
-          .describe(
-            'Destination phone number in E.164 format, e.g. +919876543210',
-          ),
-        body: z.string().describe('The SMS message text to send'),
-        recipientId: z
-          .string()
-          .optional()
-          .describe(
-            'Optional internal recipient id to attach to the log entry',
-          ),
-      },
-      async ({ to, body, recipientId }) => {
-        const result = await ctx.notificationService.sendSms(
-          ctx.businessId,
-          to,
-          body,
-          recipientId,
-        );
-        await ctx.audit(
-          'notification.send_sms',
-          'notification',
-          recipientId ?? null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
     server.tool(
       'send-push',
       'IRREVERSIBLE. Sends a real push notification to every registered device of the target user. It cannot be recalled once queued.',

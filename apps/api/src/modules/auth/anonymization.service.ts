@@ -7,6 +7,11 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import {
+  eraseCustomerPii,
+  redactCustomerCopies,
+  withdrawAndZeroForErase,
+} from 'src/lib/crypto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 /** Days between a deletion request and anonymisation. */
@@ -95,19 +100,14 @@ export class AnonymizationService {
       const businessIds = businesses.map((b) => b.id);
 
       if (businessIds.length > 0) {
-        await tx.customer.updateMany({
-          where: { restaurantId: { in: businessIds } },
-          data: {
-            name: 'REDACTED',
-            phone: `REDACTED-${idHash}`,
-            email: null,
-            taxId: null,
-            address: Prisma.JsonNull,
-            notes: null,
-            phoneIndex: null,
-            emailIndex: null,
-          },
-        });
+        // One statement with a per-row placeholder: the old updateMany wrote
+        // the same `REDACTED-<hash>` phone into every row, which violated the
+        // (now dropped) phone unique and rolled the whole erasure back once a
+        // business had two customers (BE-CUS-13). The order/payment/delivery
+        // copies of their contact details go too (BE-CUS-15).
+        await redactCustomerCopies(tx, { restaurantIds: businessIds });
+        await withdrawAndZeroForErase(tx, { restaurantIds: businessIds });
+        await eraseCustomerPii(tx, { restaurantIds: businessIds }, null);
       }
 
       // 4. Delete auth artifacts

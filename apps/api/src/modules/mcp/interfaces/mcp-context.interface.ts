@@ -52,6 +52,12 @@ export interface McpContext {
   scopes: string[];
   permissions: string[];
   /**
+   * The caller's business role, when the transport knows it (the API-key
+   * path does). Tools gate on `permissions`; this only feeds services that
+   * record who acted (e.g. `CustomerViewer`). Absent means "unknown".
+   */
+  role?: string;
+  /**
    * Scopes whose tool groups register read tools only — the business is in
    * its feature grace period (L3). Absent/empty means no restriction.
    */

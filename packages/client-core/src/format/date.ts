@@ -237,3 +237,12 @@ export function zonedDayStart(key: string, timeZone: string): string {
   start = guess - zoneOffsetMs(start, timeZone);
   return new Date(start).toISOString();
 }
+
+/** `Mar 2025` in the business zone ("Customer since Mar 2025"). */
+export function formatMonthYear(value: Instant, options: DateFormatOptions = {}): string {
+  return new Intl.DateTimeFormat(locale(options), {
+    timeZone: zone(options),
+    month: 'short',
+    year: 'numeric',
+  }).format(toDate(value));
+}

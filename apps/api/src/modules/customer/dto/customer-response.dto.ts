@@ -1,0 +1,309 @@
+/**
+ * Response shapes for customers phase A (customers-brief §5.1-5.2), for the
+ * OpenAPI document. Money is a number in the business currency, rounded to
+ * the paisa; every figure is a server figure. STAFF list rows carry
+ * `phone`/`email` as null and only the masked forms (D8).
+ */
+import { CustomerAddressDto } from './create-customer.dto';
+
+export class CustomerListRowDto {
+  id: string;
+  name: string;
+  /** active | inactive | erased */
+  status: string;
+  tags: string[];
+  /** Full E.164 phone for managers; null for STAFF and erased rows. */
+  phone: string | null;
+  /** Full email for managers; null for STAFF. */
+  email: string | null;
+  /** `•••• 3210` (empty when erased). */
+  phoneMasked: string;
+  /** `a•••@gmail.com` (empty when none). */
+  emailMasked: string;
+  hasEmail: boolean;
+  /** Email marketing consent: granted | withdrawn | unsubscribed | null (none). */
+  emailConsent: string | null;
+  /** Completed orders. */
+  visits: number;
+  /** Spend on completed, paid orders net of refunds. */
+  spendNet: number;
+  lastVisitAt: string | null;
+  /** Loyalty balance; null when loyalty is off. */
+  points: number | null;
+  tierName: string | null;
+  createdAt: string;
+  erasedAt: string | null;
+}
+
+export class CustomerListResponseDto {
+  customers: CustomerListRowDto[];
+  total: number;
+  limit: number;
+  offset: number;
+  /** How a search term was read: name | phone | email | partial_contact. */
+  searchKind: string | null;
+  loyaltyOn: boolean;
+  /** True when contact details in the rows are masked (STAFF). */
+  contactMasked: boolean;
+}
+
+export class CustomerStatsDto {
+  total: number;
+  active: number;
+  inactive: number;
+  newThisMonth: number;
+  returning90dPct: number;
+  emailSubscribers: number;
+  loyaltyMembers: number | null;
+  possibleDuplicates: number;
+}
+
+export class CustomerStatsResponseDto {
+  stats: CustomerStatsDto;
+}
+
+/** A decrypted customer record (create/update/lookup). */
+export class CustomerRecordDto {
+  id: string;
+  restaurantId: string;
+  name: string;
+  phone: string;
+  email: string | null;
+  taxId: string | null;
+  address: CustomerAddressDto | null;
+  notes: string | null;
+  tags: string[];
+  status: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export class CustomerRecordResponseDto {
+  message?: string;
+  customer: CustomerRecordDto;
+  consentRecorded?: boolean;
+}
+
+export class CustomerProfileRecordDto {
+  id: string;
+  name: string;
+  status: string;
+  phone: string | null;
+  phoneMasked: string;
+  email: string | null;
+  address: CustomerAddressDto | null;
+  taxId: string | null;
+  tags: string[];
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+  erasedAt: string | null;
+}
+
+export class CustomerFiguresDto {
+  spendNet: number;
+  orders: number;
+  avgOrder: number;
+  lastVisitAt: string | null;
+  firstVisitAt: string | null;
+}
+
+export class CustomerEmailConsentDto {
+  state: string;
+  source: string;
+  updatedAt: string;
+}
+
+export class CustomerLoyaltySummaryDto {
+  points: number;
+  lifetimePoints: number;
+  tierName: string | null;
+}
+
+export class CustomerProfileResponseDto {
+  customer: CustomerProfileRecordDto;
+  figures: CustomerFiguresDto;
+  emailConsent: CustomerEmailConsentDto | null;
+  loyalty: CustomerLoyaltySummaryDto | null;
+  loyaltyOn: boolean;
+  /** The caller may merge, erase, export and record consent. */
+  canManage: boolean;
+}
+
+export class CustomerOrderRowDto {
+  id: string;
+  orderNumber: string;
+  orderType: string;
+  status: string;
+  paymentStatus: string;
+  total: number;
+  createdAt: string;
+}
+
+export class CustomerOrdersResponseDto {
+  orders: CustomerOrderRowDto[];
+  total: number;
+}
+
+export class CustomerConsentStateDto {
+  channel: string;
+  purpose: string;
+  state: string;
+  source: string;
+  noticeVersion: string;
+  updatedAt: string;
+  updatedByName: string | null;
+}
+
+export class CustomerConsentEventDto {
+  id: string;
+  channel: string;
+  fromState: string | null;
+  toState: string;
+  source: string;
+  noticeVersion: string;
+  actorName: string | null;
+  actorRole: string | null;
+  createdAt: string;
+}
+
+export class CustomerConsentListResponseDto {
+  consents: CustomerConsentStateDto[];
+  events: CustomerConsentEventDto[];
+}
+
+export class RecordCustomerConsentResponseDto extends CustomerConsentListResponseDto {
+  changed: boolean;
+}
+
+export class CustomerConsentNoticeDto {
+  version: string;
+  text: string;
+}
+
+export class DuplicateCustomerRefDto {
+  id: string;
+  name: string;
+  phoneMasked: string;
+  createdAt: string;
+}
+
+export class DuplicatePairDto {
+  a: DuplicateCustomerRefDto;
+  b: DuplicateCustomerRefDto;
+  /** same_email | same_name_phone_last4 */
+  reason: string;
+}
+
+export class DuplicatePairsResponseDto {
+  pairs: DuplicatePairDto[];
+}
+
+export class MergeSideDto {
+  id: string;
+  name: string;
+  phone: string;
+  phoneMasked: string;
+  email: string | null;
+  address: CustomerAddressDto | null;
+  taxId: string | null;
+  tags: string[];
+  notes: string | null;
+  createdAt: string;
+  orders: number;
+  spendNet: number;
+  points: number;
+  tierName: string | null;
+  emailConsent: string | null;
+}
+
+export class MergeOutcomeDto {
+  orders: number;
+  points: number;
+  emailConsent: string | null;
+  /** Which side the resulting email consent comes from. */
+  emailConsentFrom: string;
+  tags: string[];
+}
+
+export class MergeBlockersDto {
+  openOrders: number;
+  referralBetween: boolean;
+}
+
+export class MergePreviewResponseDto {
+  survivor: MergeSideDto;
+  duplicate: MergeSideDto;
+  result: MergeOutcomeDto;
+  blockers: MergeBlockersDto;
+}
+
+export class MergeMovedDto {
+  orders: number;
+  appointments: number;
+  recipients: number;
+  referrals: number;
+  loyaltyPoints: number;
+  consentChannels: number;
+}
+
+export class MergeResultResponseDto {
+  mergeId: string;
+  survivorId: string;
+  mergedId: string;
+  moved: MergeMovedDto;
+  replayed: boolean;
+}
+
+export class EraseResultResponseDto {
+  erased: boolean;
+  customerId: string;
+  consentsWithdrawn: number;
+  pointsZeroed: number;
+  orders: number;
+  payments: number;
+  deliveries: number;
+  receipts: number;
+}
+
+export class TopCustomerDto {
+  id: string;
+  name: string;
+  orderCount: number;
+  totalSpent: number;
+  lastOrderDate: string;
+}
+
+export class CustomerInsightsResponseDto {
+  totalCustomers: number;
+  newThisMonth: number;
+  avgClv: number;
+  maxClv: number;
+  retentionRate: number;
+  repeatCustomers: number;
+  topCustomers: TopCustomerDto[];
+}
+
+/** The per-customer data-subject export (JSON download). */
+export class CustomerDataExportDto {
+  exportedAt: string;
+  business: string | null;
+  profile: Record<string, unknown>;
+  consent: CustomerConsentListResponseDto;
+  loyalty: Record<string, unknown> | null;
+  orders: CustomerOrderRowDto[];
+  appointments: Record<string, unknown>[];
+}
+
+export class CustomerLookupDto {
+  id: string;
+  name: string;
+  status: string;
+  /** The E.164 number that was looked up. */
+  phone: string;
+  phoneMasked: string;
+}
+
+export class CustomerLookupResponseDto {
+  customer: CustomerLookupDto;
+}

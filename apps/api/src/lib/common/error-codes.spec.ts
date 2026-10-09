@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { ERROR_CODES } from '@ocopus/domain';
+import { consentTransitionError, ERROR_CODES } from '@ocopus/domain';
 
 /**
  * Every machine-readable error code the API emits must be in the shared
@@ -37,8 +37,41 @@ function emittedCodes(): Map<string, string[]> {
   return found;
 }
 
+/**
+ * Codes the API emits through a variable (`code: refused`) because a shared
+ * `@ocopus/domain` rule decides them, so the literal grep can't see them. Each
+ * entry is verified, not trusted: the emitting file must still contain the
+ * `code: <variable>` site, and the domain rule must still return the code.
+ */
+const DYNAMIC: Record<
+  string,
+  { file: string; site: RegExp; produce: () => unknown }
+> = {
+  CONSENT_REGRANT_REQUIRES_ATTESTATION: {
+    file: 'modules/customer/customer-consent.service.ts',
+    site: /const refused = consentTransitionError\([\s\S]*?code:\s*refused\b/,
+    produce: () => consentTransitionError('unsubscribed', 'granted', 'import'),
+  },
+};
+
 describe('error-code registry (@ocopus/domain ERROR_CODES)', () => {
-  const emitted = emittedCodes();
+  const literal = emittedCodes();
+  const emitted = new Map(literal);
+  for (const [code, d] of Object.entries(DYNAMIC)) {
+    const text = fs.readFileSync(path.join(SRC, d.file), 'utf8');
+    if (d.site.test(text) && d.produce() === code) emitted.set(code, [d.file]);
+  }
+
+  it.each(Object.entries(DYNAMIC))(
+    '%s is really emitted dynamically (site present, rule returns it)',
+    (code, d) => {
+      const text = fs.readFileSync(path.join(SRC, d.file), 'utf8');
+      expect(text).toMatch(d.site);
+      expect(d.produce()).toBe(code);
+      // If it ever becomes a literal, drop it from DYNAMIC.
+      expect(literal.has(code)).toBe(false);
+    },
+  );
 
   it('finds the codes it is supposed to scan', () => {
     // Guards against the grep silently matching nothing after a refactor.

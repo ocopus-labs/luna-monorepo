@@ -1,5 +1,6 @@
 import { NotFoundException } from '@nestjs/common';
 import { EndCustomerDataExportService } from './end-customer-data-export.service';
+import { encryptField } from '../../lib/crypto';
 
 /**
  * GDPR data portability (Article 20) for end-customers. Proves the export
@@ -12,6 +13,7 @@ const makeService = () => {
     endCustomerSession: { findMany: jest.fn().mockResolvedValue([]) },
     customer: { findMany: jest.fn().mockResolvedValue([]) },
     order: { findMany: jest.fn().mockResolvedValue([]) },
+    endCustomerAddress: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new EndCustomerDataExportService(prisma as any);
   return { service, prisma };
@@ -82,5 +84,62 @@ describe('EndCustomerDataExportService.generateExport', () => {
     expect(result.businessProfiles).toMatchObject({ count: 2 });
     expect(result.orders).toMatchObject({ count: 1 });
     expect(result.exportedAt).toEqual(expect.any(String));
+  });
+
+  it('includes the saved addresses, scoped to this account', async () => {
+    const { service, prisma } = makeService();
+    prisma.endCustomer.findUnique.mockResolvedValue(profile);
+    prisma.endCustomerAddress.findMany.mockResolvedValue([
+      { id: 'a-1', line1: '12 MG Road' },
+    ]);
+
+    const result = await service.generateExport('ec-1');
+
+    expect(prisma.endCustomerAddress.findMany).toHaveBeenCalledWith({
+      where: { endCustomerId: 'ec-1' },
+    });
+    expect(result.addresses).toEqual({
+      count: 1,
+      records: [{ id: 'a-1', line1: '12 MG Road' }],
+    });
+  });
+
+  describe('with encryption enabled (BE-CUS-30)', () => {
+    const saved = {
+      fk: process.env.FIELD_ENCRYPTION_KEY,
+      bk: process.env.BLIND_INDEX_KEY,
+    };
+    beforeAll(() => {
+      process.env.FIELD_ENCRYPTION_KEY = '0123456789abcdef'.repeat(4);
+      process.env.BLIND_INDEX_KEY = 'test-blind-index-key-32-chars-min!!';
+    });
+    afterAll(() => {
+      if (saved.fk === undefined) delete process.env.FIELD_ENCRYPTION_KEY;
+      else process.env.FIELD_ENCRYPTION_KEY = saved.fk;
+      if (saved.bk === undefined) delete process.env.BLIND_INDEX_KEY;
+      else process.env.BLIND_INDEX_KEY = saved.bk;
+    });
+
+    it('decrypts each business profile, never exporting ciphertext', async () => {
+      const { service, prisma } = makeService();
+      prisma.endCustomer.findUnique.mockResolvedValue(profile);
+      prisma.customer.findMany.mockResolvedValue([
+        {
+          id: 'c-1',
+          restaurantId: 'r-1',
+          phone: encryptField('+919876543210'),
+          email: encryptField('jane@example.com'),
+        },
+      ]);
+
+      const result = await service.generateExport('ec-1');
+
+      expect(
+        (result.businessProfiles as { records: unknown[] }).records[0],
+      ).toMatchObject({
+        phone: '+919876543210',
+        email: 'jane@example.com',
+      });
+    });
   });
 });

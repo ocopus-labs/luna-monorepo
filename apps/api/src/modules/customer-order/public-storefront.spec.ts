@@ -68,6 +68,7 @@ import {
 import { resolveBusinessPalette } from '@ocopus/domain';
 import { OnlineOrderService } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
+import { blindIndex } from 'src/lib/crypto';
 
 const none = {} as never;
 
@@ -470,8 +471,14 @@ describe('CUS-09: QR self-order writes encrypted Customer PII', () => {
     } as never);
 
     // Lookup by blind index, never by plaintext equality on `phone`.
+    // The index is over the E.164 form, so the spaced input finds the same
+    // row a POS-typed `9876543210` would (BE-CUS-12); live rows only.
     expect(customer.findFirst).toHaveBeenCalledWith({
-      where: { restaurantId: 'r-1', phoneIndex: expect.any(String) },
+      where: {
+        restaurantId: 'r-1',
+        phoneIndex: blindIndex('+919876543210'),
+        status: { in: ['active', 'inactive'] },
+      },
     });
     expect(customer.findUnique).not.toHaveBeenCalled();
     const written = customer.create.mock.calls[0][0].data;

@@ -77,6 +77,18 @@ describe('MCP destructive gating', () => {
     });
   });
 
+  it('lists the campaign and segment deletes as destructive (BE-CUS-16)', () => {
+    const tools = DESTRUCTIVE_CASES.map((c) => c.tool);
+    expect(tools).toEqual(
+      expect.arrayContaining([
+        'delete-campaign',
+        'delete-customer-segment',
+        'configure-loyalty-tiers',
+      ]),
+    );
+    expect(tools).not.toContain('send-sms');
+  });
+
   it('registers nothing at all for a key with no scopes', () => {
     expect(register([], [])).toHaveLength(0);
   });
@@ -92,14 +104,14 @@ describe('MCP destructive gating', () => {
     // destructive tools, since it lacks the loyalty scope.
     const names = register(
       ['customers', 'destructive'],
-      ['operations:update', 'billing:refund'],
+      ['customers:export', 'loyalty:manage', 'billing:refund'],
     );
     expect(names).toContain('delete-customer');
     expect(names).not.toContain('adjust-loyalty-points');
   });
 
   it('still registers ordinary read tools without the destructive scope', () => {
-    const names = register(['customers'], ['operations:read']);
+    const names = register(['customers'], ['customers:read']);
     expect(names).toContain('list-customers');
     expect(names).not.toContain('delete-customer');
   });
@@ -166,6 +178,14 @@ describe('MCP destructive gating', () => {
       'franchise:manage_businesses',
       'franchise:manage_franchise_staff',
       'restaurant:manage_tables',
+      'customers:read',
+      'customers:write',
+      'customers:export',
+      'customers:consent',
+      'loyalty:redeem',
+      'loyalty:manage',
+      'coupons:manage',
+      'campaigns:manage',
     ];
     const names = register(everyScope, everyPermission);
 
@@ -180,5 +200,7 @@ describe('MCP destructive gating', () => {
     expect(names).not.toContain('change-plan');
     // Bulk PII export.
     expect(names).not.toContain('export-customers-csv');
+    // Free-number SMS: removed at launch (BE-CUS-16).
+    expect(names).not.toContain('send-sms');
   });
 });

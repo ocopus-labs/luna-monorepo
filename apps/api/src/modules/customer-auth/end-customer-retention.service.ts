@@ -6,6 +6,9 @@ import { EndCustomerAnonymizationService } from './end-customer-anonymization.se
 
 const GRACE_PERIOD_MS = 30 * 24 * 60 * 60 * 1000;
 
+/** The email domain EndCustomerAnonymizationService writes on anonymisation. */
+const ANONYMISED_EMAIL_SUFFIX = '@redacted.local';
+
 /**
  * Retention sweep for the end-customer identity system (GDPR Article 5(1)(e),
  * storage limitation). Complements the staff-side DataRetentionService, which
@@ -51,7 +54,18 @@ export class EndCustomerRetentionService {
     // 3. Anonymize accounts past the 30-day erasure grace period.
     const cutoff = new Date(now.getTime() - GRACE_PERIOD_MS);
     const pending = await this.prisma.endCustomer.findMany({
-      where: { deletionRequestedAt: { lt: cutoff } },
+      where: {
+        deletionRequestedAt: { lt: cutoff },
+        // Skip accounts anonymised on an earlier run (BE-CUS-52): anonymisation
+        // keeps deletionRequestedAt and rewrites email to
+        // `deleted-<hash>@redacted.local`. email is nullable (phone-only
+        // sign-ups) and a bare NOT would drop NULL rows in SQL, so a NULL email
+        // counts as not yet anonymised.
+        OR: [
+          { email: null },
+          { NOT: { email: { endsWith: ANONYMISED_EMAIL_SUFFIX } } },
+        ],
+      },
       select: { id: true },
     });
 

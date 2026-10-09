@@ -1,6 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
+import {
+  customerPhoneIndex,
+  eraseCustomerPii,
+  redactCustomerCopies,
+  withdrawAndZeroForErase,
+} from '../../lib/crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { TenantContext } from '../../lib/tenant';
 
@@ -83,20 +89,26 @@ export class EndCustomerAnonymizationService {
         });
 
         // 2. Redact the per-business Customer profiles that reference this
-        // account (name/contact/tax/address + the searchable blind indexes).
-        await tx.customer.updateMany({
-          where: { endCustomerId },
-          data: {
-            name: 'REDACTED',
-            phone: `REDACTED-${idHash}`,
-            email: null,
-            taxId: null,
-            address: Prisma.JsonNull,
-            notes: null,
-            phoneIndex: null,
-            emailIndex: null,
-          },
-        });
+        // account, plus walk-in profiles with the same phone that were never
+        // linked (matched on the global phone blind index), and the copies
+        // orders, payments, deliveries and receipts made of them (BE-CUS-30).
+        // Per-row placeholders, so two profiles never collide (BE-CUS-13).
+        // Only a verified phone proves the walk-in rows are this person's.
+        const walkInIds = await this.walkInCustomerIds(
+          tx,
+          ec.phoneNumberVerified ? ec.phoneNumber : null,
+        );
+        await redactCustomerCopies(tx, { endCustomerId });
+        for (const [restaurantId, ids] of walkInIds) {
+          await redactCustomerCopies(tx, { restaurantId, customerIds: ids });
+          await withdrawAndZeroForErase(tx, { restaurantId, customerIds: ids });
+          await eraseCustomerPii(tx, { restaurantId, customerIds: ids }, null);
+        }
+        await withdrawAndZeroForErase(tx, { endCustomerId });
+        await eraseCustomerPii(tx, { endCustomerId }, null);
+
+        // 2b. Saved addresses are the account's own PII.
+        await tx.endCustomerAddress.deleteMany({ where: { endCustomerId } });
 
         // 3. Delete auth artifacts (sessions, OAuth/password accounts). Both
         // cascade on account delete, but the account row is retained, so remove
@@ -119,5 +131,27 @@ export class EndCustomerAnonymizationService {
         );
       }),
     );
+  }
+
+  /**
+   * Walk-in `Customer` rows (no end-customer link) with this phone, grouped by
+   * business. Matched on the blind index, which is global by design
+   * (BE-CUS-53), so this finds the person's walk-in records everywhere.
+   */
+  private async walkInCustomerIds(
+    tx: Prisma.TransactionClient,
+    phone: string | null,
+  ): Promise<Map<string, string[]>> {
+    const out = new Map<string, string[]>();
+    const idx = phone ? customerPhoneIndex(phone) : '';
+    if (!idx) return out;
+    const rows = await tx.customer.findMany({
+      where: { phoneIndex: idx, endCustomerId: null },
+      select: { id: true, restaurantId: true },
+    });
+    for (const r of rows) {
+      out.set(r.restaurantId, [...(out.get(r.restaurantId) ?? []), r.id]);
+    }
+    return out;
   }
 }

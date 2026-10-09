@@ -4,23 +4,21 @@ import { BUSINESS_ROLES_KEY } from 'src/lib/common/decorators/business-roles.dec
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 
 /**
- * Who may read a customer's personal data.
- *
- * Six endpoints here carried no `@BusinessRoles` at all, and
- * `BusinessAccessGuard` treats absent metadata as "no restriction" — so any
- * member of the business, read-only roles included, could list every customer, look one
- * up by phone, and read the insights panel. All three return PII decrypted from
- * AES-256-GCM on the way out.
+ * Who may reach which customer endpoint (customers-brief §3, D8, BE-CUS-23).
  *
  * These assert the metadata the guard actually resolves, using the same
- * `getAllAndOverride([handler, class])` lookup it performs, rather than
- * re-testing the guard. A handler added without a decorator now inherits the
- * class floor instead of inheriting nothing.
+ * `getAllAndOverride([handler, class])` lookup `BusinessAccessGuard` performs,
+ * rather than re-testing the guard. `BusinessAccessGuard` treats absent
+ * metadata as "no restriction", so the class-level floor is what keeps a
+ * handler added tomorrow from being open to every member.
+ *
+ * The floor is the till: SA/FO/OWNER/MANAGER/STAFF (STAFF looks customers up
+ * at the POS, masked in lists). Bulk extraction, DSR, merge, consent writes
+ * and delete are manager-only. ACCOUNTANT reaches the figure strip only.
  */
 
 const reflector = new Reflector();
 
-/** Exactly what `checkRolesAndPermissions` reads for a given handler. */
 function rolesFor(method: keyof CustomerController): string[] | undefined {
   return reflector.getAllAndOverride<string[]>(BUSINESS_ROLES_KEY, [
     CustomerController.prototype[method],
@@ -28,93 +26,180 @@ function rolesFor(method: keyof CustomerController): string[] | undefined {
   ]);
 }
 
+const R = USER_ROLES;
+const FLOOR = [
+  R.SUPER_ADMIN,
+  R.FRANCHISE_OWNER,
+  R.RESTAURANT_OWNER,
+  R.MANAGER,
+  R.STAFF,
+];
+const MANAGERS = [
+  R.SUPER_ADMIN,
+  R.FRANCHISE_OWNER,
+  R.RESTAURANT_OWNER,
+  R.MANAGER,
+];
+
 /** Every route on the controller, so a new one cannot slip past unlisted. */
 const ALL_ROUTES = [
   'create',
-  'findAll',
+  'list',
+  'search',
+  'lookup',
   'getStats',
   'getInsights',
   'exportCsv',
-  'findByPhone',
+  'duplicates',
+  'consentNotice',
+  'mergePreview',
+  'merge',
   'findById',
-  'findWithOrders',
+  'listOrders',
+  'listConsents',
+  'recordConsent',
+  'dataExport',
+  'erase',
   'update',
+  'delete',
+] as const satisfies readonly (keyof CustomerController)[];
+
+const MANAGER_ONLY = [
+  'exportCsv',
+  'duplicates',
+  'mergePreview',
+  'merge',
+  'recordConsent',
+  'dataExport',
+  'erase',
   'delete',
 ] as const;
 
-/** The routes whose response contains decrypted customer PII. */
-const PII_ROUTES = [
-  'create',
-  'findAll',
-  'getInsights',
-  'exportCsv',
-  'findByPhone',
-  'findById',
-  'findWithOrders',
-  'update',
-] as const;
+const TILL = ALL_ROUTES.filter(
+  (m) => m !== 'getStats' && !(MANAGER_ONLY as readonly string[]).includes(m),
+);
 
 describe('CustomerController — role metadata', () => {
-  it.each(ALL_ROUTES)('%s requires a role at all', (method) => {
-    // The bug in one assertion: `undefined` here means the guard applies no
-    // restriction whatsoever.
-    const roles = rolesFor(method);
-    expect(roles).toBeDefined();
-    expect(roles?.length).toBeGreaterThan(0);
+  it('ALL_ROUTES lists every handler on the controller', () => {
+    const methods = Object.getOwnPropertyNames(
+      CustomerController.prototype,
+    ).filter((n) => n !== 'constructor');
+    expect([...methods].sort()).toEqual([...ALL_ROUTES].sort());
   });
 
-  it.each(ALL_ROUTES)('%s names no removed viewer role', (method) => {
-    expect(rolesFor(method)).not.toContain('viewer');
+  it('the class floor is SA/FO/OWNER/MANAGER/STAFF', () => {
+    expect(
+      reflector.get<string[]>(BUSINESS_ROLES_KEY, CustomerController),
+    ).toEqual(FLOOR);
   });
 
-  it.each(PII_ROUTES)('%s is closed to an accountant', (method) => {
-    // ACCOUNTANT's remit is billing and expenses. It holds no customer
-    // permission, so it has no business reading the customer book either.
-    expect(rolesFor(method)).not.toContain(USER_ROLES.ACCOUNTANT);
+  it.each(ALL_ROUTES)(
+    '%s requires a role and names no removed viewer role',
+    (method) => {
+      const roles = rolesFor(method);
+      expect(roles?.length).toBeGreaterThan(0);
+      expect(roles).not.toContain('viewer');
+    },
+  );
+
+  it.each(TILL)('%s is the till floor (STAFF included)', (method) => {
+    expect(rolesFor(method)).toEqual(FLOOR);
   });
 
-  it.each(PII_ROUTES)('%s is open to a manager', (method) => {
-    // The other half of the guard: locking it down must not lock out the
-    // people who run the business.
-    expect(rolesFor(method)).toContain(USER_ROLES.MANAGER);
+  it.each(MANAGER_ONLY)(
+    '%s is manager-only: no STAFF, no ACCOUNTANT',
+    (method) => {
+      expect(rolesFor(method)).toEqual(MANAGERS);
+      expect(rolesFor(method)).not.toContain(R.STAFF);
+    },
+  );
+
+  it('stats adds ACCOUNTANT to the floor', () => {
+    expect(rolesFor('getStats')).toEqual([...FLOOR, R.ACCOUNTANT]);
   });
 
-  describe('the till', () => {
-    // STAFF operates the POS customer picker, which searches by phone, and can
-    // already create and update customers. Excluding it would break checkout.
-    it.each([
-      'create',
-      'findAll',
-      'findByPhone',
-      'findById',
-      'update',
-    ] as const)('leaves %s open to staff', (method) => {
-      expect(rolesFor(method)).toContain(USER_ROLES.STAFF);
-    });
+  it('stats is the only route the accountant can reach', () => {
+    const reachable = ALL_ROUTES.filter((m) =>
+      rolesFor(m)?.includes(R.ACCOUNTANT),
+    );
+    expect(reachable).toEqual(['getStats']);
+  });
+});
 
-    it.each(['exportCsv', 'delete'] as const)(
-      'keeps %s away from staff',
-      (method) => {
-        // Bulk extraction to a file, and destroying a record, are not till
-        // work — a narrower set than the class default on purpose.
-        expect(rolesFor(method)).not.toContain(USER_ROLES.STAFF);
-      },
+describe('CustomerController — delegation', () => {
+  const session = { user: { id: 'u-1' } } as never;
+  const make = () => {
+    const customerService = {
+      list: jest.fn().mockResolvedValue({}),
+      exportCsv: jest.fn().mockResolvedValue([
+        {
+          name: 'Asha',
+          phone: '+919876543210',
+          phoneLast4: '3210',
+          email: 'a@x.in',
+          emailMarketing: 'granted',
+          status: 'active',
+          tags: ['vip'],
+          createdAt: new Date('2026-10-01T00:00:00Z'),
+        },
+      ]),
+    };
+    const ctrl = new CustomerController(
+      customerService as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    return { ctrl, customerService };
+  };
+
+  it("list passes the caller's business role, so masking is decided server-side", async () => {
+    const { ctrl, customerService } = make();
+    await ctrl.list('r-1', {} as never, session, { role: 'staff' } as never);
+    expect(customerService.list).toHaveBeenCalledWith(
+      'r-1',
+      {},
+      { userId: 'u-1', role: 'staff' },
     );
   });
 
-  describe('stats', () => {
-    // Four counts, no personal data. The one endpoint the accountant keeps,
-    // because it holds `analytics:view` and a dashboard tile showing a
-    // customer count should not require permission to read the customers.
-    it('stays open to accountant', () => {
-      expect(rolesFor('getStats')).toContain(USER_ROLES.ACCOUNTANT);
-    });
+  it('search moves the term out of the filters', async () => {
+    const { ctrl, customerService } = make();
+    await ctrl.search(
+      'r-1',
+      { term: '9876543210', limit: 10 } as never,
+      session,
+      { role: 'manager' } as never,
+    );
+    expect(customerService.list).toHaveBeenCalledWith(
+      'r-1',
+      { limit: 10 },
+      { userId: 'u-1', role: 'manager' },
+      '9876543210',
+    );
+  });
 
-    it('is the only route the accountant can reach', () => {
-      const reachable = ALL_ROUTES.filter((method) =>
-        rolesFor(method)?.includes(USER_ROLES.ACCOUNTANT),
-      );
-      expect(reachable).toEqual(['getStats']);
-    });
+  it('export is no-store and keeps an E.164 phone as data (no formula-guard quote)', async () => {
+    const { ctrl } = make();
+    const res = { set: jest.fn(), send: jest.fn((b: string) => b) };
+    await ctrl.exportCsv(
+      'r-1',
+      {} as never,
+      session,
+      { role: 'manager' } as never,
+      { ip: '1', headers: {} },
+      res as never,
+    );
+    expect(res.set).toHaveBeenCalledWith(
+      expect.objectContaining({ 'Cache-Control': 'no-store' }),
+    );
+    const csv = res.send.mock.calls[0][0];
+    expect(csv.split('\n')[0]).toBe(
+      'Name,Phone,Phone last 4,Email,Email marketing,Status,Tags,Created',
+    );
+    expect(csv).toContain(
+      'Asha,+919876543210,3210,a@x.in,granted,active,vip,2026-10-01',
+    );
+    expect(csv).not.toContain("'+91");
   });
 });

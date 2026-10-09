@@ -3,6 +3,7 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { TwilioSmsProvider } from 'src/modules/notification/providers/twilio-sms.provider';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { maskPhone } from 'src/lib/common/utils/pii-mask';
 
 export interface SmsJobData {
   restaurantId: string;
@@ -25,7 +26,7 @@ export class SmsProcessor extends WorkerHost {
 
   async process(job: Job<SmsJobData>): Promise<void> {
     const { to, body, notificationLogId } = job.data;
-    this.logger.log(`Processing SMS job ${job.id} → ${to}`);
+    this.logger.log(`Processing SMS job ${job.id} → ${maskPhone(to)}`);
 
     const result = await this.smsProvider.send({ to, body });
 
