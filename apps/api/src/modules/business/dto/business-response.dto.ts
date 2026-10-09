@@ -8,6 +8,13 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
 
+/** The tax switches the shell reads (the GST nav entry, finance-brief §2.1). */
+export class BusinessTaxFlagsDto {
+  enabled?: boolean;
+  /** `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
+  regime?: string;
+}
+
 /**
  * The business settings JSON. Typed fields are the ones the web shell reads;
  * the blob carries others (payment methods, hours, tax config) as well.
@@ -16,6 +23,8 @@ export class BusinessSettingsDto {
   /** Web app colour palette; `ledger` when the owner hasn't chosen one. */
   @ApiProperty({ enum: BUSINESS_PALETTES, default: 'ledger' })
   palette: BusinessPalette;
+  /** Tax settings; only these two fields are typed here. */
+  tax?: BusinessTaxFlagsDto;
   timezone?: string;
   currency?: string;
   taxRate?: string;

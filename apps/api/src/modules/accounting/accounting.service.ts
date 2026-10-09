@@ -1,10 +1,28 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
+  InternalServerErrorException,
   Logger,
   NotFoundException,
-  BadRequestException,
 } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  ACCOUNTING_PROVIDER_IDS,
+  EXPENSE_STATUSES,
+  RECEIVED_PAYMENT_STATUSES,
+  type AccountingProviderId,
+} from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
+import { orderTaxableValue } from 'src/modules/tax';
+import {
+  businessFinanceContext,
+  parseFinanceRange,
+  type FinanceRange,
+} from 'src/lib/common/utils/finance-range.util';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { recordExportAudit } from 'src/lib/common/utils/export-audit.util';
 import type {
   AccountingProvider,
   AccountingExportData,
@@ -19,15 +37,59 @@ import { TallyProvider } from './providers/tally.provider';
 import { XeroProvider } from './providers/xero.provider';
 import { ZohoProvider } from './providers/zoho.provider';
 
-const SUPPORTED_PROVIDERS = [
-  'generic',
-  'quickbooks',
-  'tally',
-  'xero',
-  'zoho',
-] as const;
-type ProviderName = (typeof SUPPORTED_PROVIDERS)[number];
+/** The providers the API builds files for (`ACCOUNTING_PROVIDERS` in @ocopus/domain). */
+export const SUPPORTED_PROVIDERS = ACCOUNTING_PROVIDER_IDS;
 
+const D = (v: unknown): Prisma.Decimal => {
+  const n = Number(v);
+  return new Prisma.Decimal(Number.isFinite(n) ? String(n) : '0');
+};
+const money = (d: Prisma.Decimal): number =>
+  d.toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
+
+/** A calendar date key as the `@db.Date` value Prisma stores (UTC midnight). */
+const dateOfKey = (key: string): Date => new Date(`${key}T00:00:00.000Z`);
+const keyOfDate = (d: Date): string => d.toISOString().slice(0, 10);
+
+export interface AccountingExportRow {
+  id: string;
+  provider: string;
+  format: string;
+  /** First and last day, inclusive (`YYYY-MM-DD`, business timezone). */
+  from: string;
+  to: string;
+  /** Legacy: the same dates as stored (`@db.Date`). */
+  startDate: Date;
+  endDate: Date;
+  status: string;
+  recordCount: number | null;
+  error: string | null;
+  createdBy: string;
+  createdByName: string | null;
+  createdAt: Date;
+  downloadedAt: Date | null;
+  downloadCount: number;
+}
+
+export interface AccountingActor {
+  userId: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+/**
+ * Accounting-software exports (finance-brief §5.5, BE-FIN-05/-07/-18/-19/-30).
+ *
+ *  - The range is two calendar dates in the business timezone, inclusive;
+ *    one day is fine (BE-FIN-18).
+ *  - Sales are invoiced orders only, dated by their invoice date, with tax,
+ *    discount, service charge and the CGST/SGST/IGST split from the stored
+ *    pricing keys (BE-FIN-07). Payments are the ones that took money;
+ *    expenses approved and paid only; refunds completed only, on the day
+ *    they were made.
+ *  - A ready file downloads any number of times; each download is counted
+ *    and audited (BE-FIN-19, -30).
+ */
 @Injectable()
 export class AccountingService {
   private readonly logger = new Logger(AccountingService.name);
@@ -45,116 +107,156 @@ export class AccountingService {
   async createExport(
     businessId: string,
     providerName: string,
-    startDate: Date,
-    endDate: Date,
-    userId: string,
-  ) {
-    if (!SUPPORTED_PROVIDERS.includes(providerName as ProviderName)) {
-      throw new BadRequestException(
-        `Unsupported provider: ${providerName}. Supported: ${SUPPORTED_PROVIDERS.join(', ')}`,
-      );
+    from: string,
+    to: string,
+    actor: AccountingActor,
+  ): Promise<AccountingExportRow> {
+    if (!SUPPORTED_PROVIDERS.includes(providerName as AccountingProviderId)) {
+      throw new BadRequestException({
+        code: 'ACCOUNTING_PROVIDER_UNSUPPORTED',
+        message: `Unsupported provider: ${providerName}. Supported: ${SUPPORTED_PROVIDERS.join(', ')}`,
+        details: { supported: [...SUPPORTED_PROVIDERS] },
+      });
     }
-
-    if (startDate >= endDate) {
-      throw new BadRequestException('Start date must be before end date');
-    }
-
+    const context = await businessFinanceContext(this.prisma, businessId);
+    const range = parseFinanceRange(from, to, context.timeZone);
     const provider = this.providers.get(providerName);
 
-    // Create the export record in "generating" status
     const exportRecord = await this.prisma.accountingExport.create({
       data: {
         restaurantId: businessId,
         provider: providerName,
         format: provider.format,
-        startDate,
-        endDate,
+        startDate: dateOfKey(range.from),
+        endDate: dateOfKey(range.to),
         status: 'generating',
-        createdBy: userId,
+        createdBy: actor.userId,
       },
     });
 
-    // Generate the export (synchronous for now; can be moved to a queue later)
+    let recordCount: number;
+    let fileUrl: string;
     try {
       const data = await this.fetchFinancialData(
         businessId,
-        startDate,
-        endDate,
+        range,
+        context.currency,
       );
       const buffer = await provider.generateExport(data);
-
-      const recordCount =
+      recordCount =
         data.orders.length +
         data.payments.length +
         data.expenses.length +
         data.refunds.length;
-
-      // Store the file content as a base64 data URL (in production, upload to object storage)
-      const mimeType = this.getMimeType(provider.format);
-      const fileUrl = `data:${mimeType};base64,${buffer.toString('base64')}`;
-
-      const updated = await this.prisma.accountingExport.update({
-        where: { id: exportRecord.id },
-        data: {
-          status: 'ready',
-          fileUrl,
-          recordCount,
-        },
-      });
-
-      this.logger.log(
-        `Accounting export ${updated.id} generated for business ${businessId} (${providerName}, ${recordCount} records)`,
-      );
-
-      return updated;
+      // The file is stored in the row as a data URL (object storage later).
+      fileUrl = `data:${this.getMimeType(provider.format)};base64,${buffer.toString('base64')}`;
     } catch (err) {
-      await this.prisma.accountingExport.update({
-        where: { id: exportRecord.id },
-        data: {
-          status: 'failed',
-          error: err instanceof Error ? err.message : String(err),
-        },
+      const reason = err instanceof Error ? err.message : String(err);
+      await this.prisma.accountingExport.updateMany({
+        where: { id: exportRecord.id, restaurantId: businessId },
+        data: { status: 'failed', error: reason.slice(0, 500) },
       });
-
       this.logger.error(
-        `Accounting export ${exportRecord.id} failed: ${err instanceof Error ? err.message : String(err)}`,
+        `Accounting export ${exportRecord.id} failed: ${reason}`,
       );
-
-      throw new BadRequestException(
-        `Export generation failed: ${err instanceof Error ? err.message : 'Unknown error'}`,
-      );
+      throw new InternalServerErrorException({
+        code: 'ACCOUNTING_EXPORT_FAILED',
+        message: 'The export file could not be built. Try again.',
+        details: { exportId: exportRecord.id },
+      });
     }
+
+    await this.prisma.accountingExport.updateMany({
+      where: { id: exportRecord.id, restaurantId: businessId },
+      data: { status: 'ready', fileUrl, recordCount },
+    });
+    await recordExportAudit(this.prisma, {
+      restaurantId: businessId,
+      userId: actor.userId,
+      kind: 'accounting',
+      from: range.from,
+      to: range.to,
+      format: provider.format,
+      provider: providerName,
+      rows: recordCount,
+      exportId: exportRecord.id,
+      ipAddress: actor.ipAddress,
+      userAgent: actor.userAgent,
+    });
+    this.logger.log(
+      `Accounting export ${exportRecord.id} generated for business ${businessId} (${providerName}, ${recordCount} records)`,
+    );
+
+    const [row] = await this.listRows(businessId, { id: exportRecord.id });
+    return row;
   }
 
-  async getExports(businessId: string, limit: number = 20, offset: number = 0) {
-    const [exports, total] = await this.prisma.$transaction([
-      this.prisma.accountingExport.findMany({
-        where: { restaurantId: businessId },
-        orderBy: { createdAt: 'desc' },
-        take: limit,
-        skip: offset,
-        select: {
-          id: true,
-          provider: true,
-          format: true,
-          startDate: true,
-          endDate: true,
-          status: true,
-          recordCount: true,
-          error: true,
-          createdBy: true,
-          createdAt: true,
-        },
-      }),
+  async getExports(
+    businessId: string,
+    limit: number = 20,
+    offset: number = 0,
+  ): Promise<{ exports: AccountingExportRow[]; total: number }> {
+    const [exports, total] = await Promise.all([
+      this.listRows(businessId, {}, limit, offset),
       this.prisma.accountingExport.count({
         where: { restaurantId: businessId },
       }),
     ]);
-
     return { exports, total };
   }
 
-  async downloadExport(businessId: string, exportId: string) {
+  private async listRows(
+    businessId: string,
+    where: { id?: string },
+    limit = 1,
+    offset = 0,
+  ): Promise<AccountingExportRow[]> {
+    const rows = await this.prisma.accountingExport.findMany({
+      where: { restaurantId: businessId, ...where },
+      orderBy: { createdAt: 'desc' },
+      take: limit,
+      skip: offset,
+      select: {
+        id: true,
+        provider: true,
+        format: true,
+        startDate: true,
+        endDate: true,
+        status: true,
+        recordCount: true,
+        error: true,
+        createdBy: true,
+        createdAt: true,
+        downloadedAt: true,
+        downloadCount: true,
+      },
+    });
+    const userIds = [...new Set(rows.map((r) => r.createdBy))];
+    const users =
+      userIds.length > 0
+        ? await this.prisma.user.findMany({
+            where: {
+              id: { in: userIds },
+              // Only names of people in this business.
+              businessUsers: { some: { restaurantId: businessId } },
+            },
+            select: { id: true, name: true },
+          })
+        : [];
+    const names = new Map(users.map((u) => [u.id, u.name] as const));
+    return rows.map((r) => ({
+      ...r,
+      from: keyOfDate(r.startDate),
+      to: keyOfDate(r.endDate),
+      createdByName: names.get(r.createdBy) ?? null,
+    }));
+  }
+
+  async downloadExport(
+    businessId: string,
+    exportId: string,
+    actor?: AccountingActor,
+  ) {
     const exportRecord = await this.prisma.accountingExport.findFirst({
       where: { id: exportId, restaurantId: businessId },
     });
@@ -163,154 +265,241 @@ export class AccountingService {
       throw new NotFoundException('Export not found');
     }
 
-    if (exportRecord.status !== 'ready') {
-      throw new BadRequestException(
-        `Export is not ready for download (status: ${exportRecord.status})`,
-      );
+    // `downloaded` is only on rows from before BE-FIN-19; both serve the file.
+    if (
+      !['ready', 'downloaded'].includes(exportRecord.status) ||
+      !exportRecord.fileUrl
+    ) {
+      throw new ConflictException({
+        code: 'ACCOUNTING_EXPORT_NOT_READY',
+        message:
+          exportRecord.status === 'failed'
+            ? 'This export failed. Generate it again.'
+            : 'This export is still being generated.',
+        details: { status: exportRecord.status },
+      });
     }
 
-    if (!exportRecord.fileUrl) {
-      throw new BadRequestException('Export file is not available');
-    }
-
-    // Update status to downloaded
-    await this.prisma.accountingExport.update({
-      where: { id: exportId },
-      data: { status: 'downloaded' },
-    });
-
-    // Parse the data URL
     const matches = exportRecord.fileUrl.match(/^data:([^;]+);base64,(.+)$/);
     if (!matches) {
-      throw new BadRequestException('Invalid file data');
+      throw new ConflictException({
+        code: 'ACCOUNTING_EXPORT_NOT_READY',
+        message: 'This export has no file. Generate it again.',
+        details: { status: exportRecord.status },
+      });
+    }
+
+    await this.prisma.accountingExport.updateMany({
+      where: { id: exportId, restaurantId: businessId },
+      data: { downloadedAt: new Date(), downloadCount: { increment: 1 } },
+    });
+    if (actor) {
+      await recordExportAudit(this.prisma, {
+        restaurantId: businessId,
+        userId: actor.userId,
+        kind: 'accounting',
+        action: 'download',
+        from: keyOfDate(exportRecord.startDate),
+        to: keyOfDate(exportRecord.endDate),
+        format: exportRecord.format,
+        provider: exportRecord.provider,
+        rows: exportRecord.recordCount ?? 0,
+        exportId,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
     }
 
     const mimeType = matches[1];
     const buffer = Buffer.from(matches[2], 'base64');
     const extension = this.getExtension(exportRecord.format);
-    const filename = `accounting-export-${exportRecord.provider}-${exportRecord.startDate.toISOString().split('T')[0]}-to-${exportRecord.endDate.toISOString().split('T')[0]}.${extension}`;
+    const filename = `accounting-${exportRecord.provider}-${keyOfDate(exportRecord.startDate)}-to-${keyOfDate(exportRecord.endDate)}.${extension}`;
 
     return { buffer, mimeType, filename };
   }
 
-  private async fetchFinancialData(
+  /** Exposed for the provider specs: the export's rows for a range. */
+  async fetchFinancialData(
     businessId: string,
-    startDate: Date,
-    endDate: Date,
+    range: FinanceRange,
+    currency: string,
   ): Promise<AccountingExportData> {
-    // Fetch business info
+    const window = { gte: range.start, lt: range.end };
+    const tz = range.timeZone;
+
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
       select: { name: true },
     });
 
-    // Fetch orders in date range
+    // Sales: invoiced orders in the business currency, by invoice date (D10).
     const orders = await this.prisma.order.findMany({
       where: {
         restaurantId: businessId,
         deletedAt: null,
-        createdAt: { gte: startDate, lte: endDate },
+        currency,
+        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
+        OR: [{ invoicedAt: window }, { invoicedAt: null, createdAt: window }],
       },
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ invoicedAt: 'asc' }, { createdAt: 'asc' }],
+      select: {
+        orderNumber: true,
+        invoiceNumber: true,
+        invoicedAt: true,
+        createdAt: true,
+        pricing: true,
+        customerInfo: true,
+        status: true,
+        paymentStatus: true,
+        orderType: true,
+      },
     });
 
-    // Fetch payments in date range
+    // Payments that took money, taken in the range.
     const payments = await this.prisma.payment.findMany({
       where: {
         restaurantId: businessId,
         deletedAt: null,
-        createdAt: { gte: startDate, lte: endDate },
+        currency,
+        status: { in: [...RECEIVED_PAYMENT_STATUSES] },
+        createdAt: window,
       },
-      include: {
-        order: { select: { orderNumber: true } },
+      select: {
+        paymentNumber: true,
+        orderNumber: true,
+        createdAt: true,
+        amount: true,
+        method: true,
+        status: true,
+        taxDetails: true,
+        order: { select: { orderNumber: true, pricing: true } },
       },
       orderBy: { createdAt: 'asc' },
     });
 
-    // Fetch expenses in date range
+    // Spend in the books: approved and paid, on the receipt's calendar date.
     const expenses = await this.prisma.expense.findMany({
       where: {
         restaurantId: businessId,
-        expenseDate: { gte: startDate, lte: endDate },
+        status: { in: [EXPENSE_STATUSES.APPROVED, EXPENSE_STATUSES.PAID] },
+        expenseDate: { gte: dateOfKey(range.from), lte: dateOfKey(range.to) },
       },
-      include: { category: true },
+      select: {
+        expenseDate: true,
+        title: true,
+        vendorName: true,
+        amount: true,
+        taxAmount: true,
+        paymentMethod: true,
+        status: true,
+        category: { select: { name: true } },
+      },
       orderBy: { expenseDate: 'asc' },
     });
 
-    // Fetch refunds in date range
+    // Money actually returned, on the day it was returned (D2).
     const refunds = await this.prisma.refund.findMany({
       where: {
         restaurantId: businessId,
-        // Only money actually returned: a gateway refund is `pending` until
-        // the gateway confirms it, and may end `failed`.
         status: 'completed',
-        refundedAt: { gte: startDate, lte: endDate },
+        refundedAt: window,
       },
-      include: {
+      select: {
+        refundedAt: true,
+        amount: true,
+        reason: true,
+        method: true,
         payment: { select: { paymentNumber: true } },
       },
       orderBy: { refundedAt: 'asc' },
     });
 
-    // Map to export format
     const mappedOrders: AccountingOrder[] = orders.map((o) => {
-      const pricing = o.pricing as Record<string, unknown> | null;
-      const customerInfo = o.customerInfo as Record<string, unknown> | null;
+      const p = (o.pricing ?? {}) as Record<string, unknown> & {
+        taxBreakdown?: { componentTotals?: Record<string, unknown> };
+      };
+      const c = p.taxBreakdown?.componentTotals ?? {};
+      const subtotal = D(p.subtotal);
+      const discount = D(p.discountAmount ?? p.discount);
+      const serviceCharge = D(p.serviceCharge);
+      const info = (o.customerInfo ?? {}) as Record<string, unknown>;
       return {
         orderNumber: o.orderNumber,
-        date: o.createdAt,
-        subtotal: Number(pricing?.subtotal ?? 0),
-        tax: Number(pricing?.tax ?? 0),
-        discount: Number(pricing?.discount ?? 0),
-        total: Number(pricing?.total ?? pricing?.grandTotal ?? 0),
+        invoiceNumber: o.invoiceNumber ?? '',
+        dateKey: formatDateOnlyInTz(o.invoicedAt ?? o.createdAt, tz),
+        subtotal: money(subtotal),
+        discount: money(discount),
+        serviceCharge: money(serviceCharge),
+        // What the tax was computed on (BE-FIN-06), as the GST return says.
+        taxableValue: money(orderTaxableValue(o.pricing)),
+        tax: money(D(p.taxAmount)),
+        cgst: money(D(c.CGST)),
+        sgst: money(D(c.SGST)),
+        igst: money(D(c.IGST)),
+        total: money(D(p.total)),
         status: o.status,
         paymentStatus: o.paymentStatus,
         orderType: o.orderType,
         customerName:
-          typeof customerInfo?.name === 'string'
-            ? customerInfo.name
-            : typeof customerInfo?.customerName === 'string'
-              ? customerInfo.customerName
+          typeof info.name === 'string' && info.name
+            ? info.name
+            : typeof info.customerName === 'string' && info.customerName
+              ? info.customerName
               : 'Walk-in',
       };
     });
 
     const mappedPayments: AccountingPayment[] = payments.map((p) => {
-      const taxDetails = p.taxDetails as Record<string, unknown> | null;
+      const amount = D(p.amount);
+      const pricing = (p.order?.pricing ?? {}) as Record<string, unknown>;
+      const details = (p.taxDetails ?? {}) as Record<string, unknown>;
+      const recorded = D(details.totalTax ?? details.taxAmount);
+      const total = D(pricing.total);
+      // The tax inside this payment: recorded on it, else the order's tax
+      // pro-rata to the share of the order this payment paid.
+      const tax = recorded.greaterThan(0)
+        ? recorded
+        : total.greaterThan(0)
+          ? D(pricing.taxAmount).times(
+              Prisma.Decimal.min(1, amount.dividedBy(total)),
+            )
+          : new Prisma.Decimal(0);
       return {
         paymentNumber: p.paymentNumber,
-        date: p.createdAt,
+        dateKey: formatDateOnlyInTz(p.createdAt, tz),
         orderNumber: p.order?.orderNumber || p.orderNumber,
-        amount: Number(p.amount),
+        amount: money(amount),
         method: p.method,
         status: p.status,
-        taxAmount: Number(taxDetails?.totalTax ?? taxDetails?.taxAmount ?? 0),
+        taxAmount: money(tax),
       };
     });
 
     const mappedExpenses: AccountingExpense[] = expenses.map((e) => ({
-      date: e.expenseDate,
+      dateKey: keyOfDate(e.expenseDate),
       title: e.title,
       category: e.category?.name || 'Uncategorized',
       vendor: e.vendorName || '',
-      amount: Number(e.amount),
-      taxAmount: Number(e.taxAmount ?? 0),
+      amount: money(D(e.amount)),
+      taxAmount: money(D(e.taxAmount ?? 0)),
       paymentMethod: e.paymentMethod,
       status: e.status,
     }));
 
     const mappedRefunds: AccountingRefund[] = refunds.map((r) => ({
-      date: r.refundedAt,
+      dateKey: formatDateOnlyInTz(r.refundedAt, tz),
       paymentNumber: r.payment?.paymentNumber || '',
-      amount: Number(r.amount),
-      reason: r.reason,
+      amount: money(D(r.amount)),
+      reason: r.reason ?? '',
       method: r.method,
     }));
 
     return {
       businessName: business?.name || 'Unknown Business',
-      startDate,
-      endDate,
+      currency,
+      timeZone: tz,
+      from: range.from,
+      to: range.to,
       orders: mappedOrders,
       payments: mappedPayments,
       expenses: mappedExpenses,

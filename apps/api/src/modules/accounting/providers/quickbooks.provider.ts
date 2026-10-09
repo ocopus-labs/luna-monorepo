@@ -1,6 +1,7 @@
-import type {
-  AccountingProvider,
-  AccountingExportData,
+import {
+  dateKeyParts,
+  type AccountingProvider,
+  type AccountingExportData,
 } from './accounting-provider.interface';
 
 /**
@@ -31,9 +32,7 @@ export class QuickBooksProvider implements AccountingProvider {
 
     // Payment transactions (revenue entries)
     for (const payment of data.payments) {
-      if (payment.status !== 'completed') continue;
-
-      const date = this.formatDate(payment.date);
+      const date = this.formatDate(payment.dateKey);
       const netAmount = payment.amount - payment.taxAmount;
 
       // Debit Cash, Credit Revenue + Tax
@@ -53,7 +52,7 @@ export class QuickBooksProvider implements AccountingProvider {
 
     // Expense transactions
     for (const expense of data.expenses) {
-      const date = this.formatDate(expense.date);
+      const date = this.formatDate(expense.dateKey);
 
       // Debit Expense, Credit Cash
       lines.push(
@@ -67,7 +66,7 @@ export class QuickBooksProvider implements AccountingProvider {
 
     // Refund transactions
     for (const refund of data.refunds) {
-      const date = this.formatDate(refund.date);
+      const date = this.formatDate(refund.dateKey);
 
       // Debit Refunds Given, Credit Cash
       lines.push(
@@ -82,11 +81,9 @@ export class QuickBooksProvider implements AccountingProvider {
     return Promise.resolve(Buffer.from(lines.join('\r\n'), 'utf-8'));
   }
 
-  private formatDate(date: Date): string {
-    const m = date.getMonth() + 1;
-    const d = date.getDate();
-    const y = date.getFullYear();
-    return `${m}/${d}/${y}`;
+  private formatDate(key: string): string {
+    const { y, m, d } = dateKeyParts(key);
+    return `${Number(m)}/${Number(d)}/${y}`;
   }
 
   private escapeIif(val: string): string {

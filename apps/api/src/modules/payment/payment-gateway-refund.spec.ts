@@ -604,6 +604,28 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     expect(db.invoiceCounters[0].lastNumber).toBe(1);
   });
 
+  it('D10: the order is invoiced when it becomes fully paid, and a later payment never moves the date', async () => {
+    const { service, order } = setup({ orders: [pendingOrder()] });
+
+    await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 60,
+      method: 'card',
+      idempotencyKey: 'k-part',
+    });
+    expect(order().invoicedAt ?? null).toBeNull();
+
+    const before = Date.now();
+    await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 40,
+      method: 'upi',
+      idempotencyKey: 'k-rest',
+    });
+    expect(order().paymentStatus).toBe('paid');
+    expect(+order().invoicedAt).toBeGreaterThanOrEqual(before);
+  });
+
   it('ORD-24: a payment tx that fails afterwards does not burn an invoice number', async () => {
     const { db, service, order } = setup({ orders: [pendingOrder()] });
     db.client.auditLog.create = () => {

@@ -1,19 +1,39 @@
+/**
+ * What an accounting export carries (finance-brief §5.5, BE-FIN-05/-07).
+ * Every row has a `dateKey` (`YYYY-MM-DD`) already in the business timezone:
+ * providers format that key and never read a clock or a server-local date.
+ * Amounts are numbers rounded to the paisa by the service.
+ */
 export interface AccountingExportData {
   businessName: string;
-  startDate: Date;
-  endDate: Date;
+  currency: string;
+  timeZone: string;
+  /** First and last day, inclusive. */
+  from: string;
+  to: string;
+  /** Invoiced orders (settled), dated by their invoice date (D10). */
   orders: AccountingOrder[];
+  /** Payments that took money (completed, refunded since or not). */
   payments: AccountingPayment[];
+  /** Approved and paid expenses only. */
   expenses: AccountingExpense[];
+  /** Completed refunds, dated when refunded. */
   refunds: AccountingRefund[];
 }
 
 export interface AccountingOrder {
   orderNumber: string;
-  date: Date;
+  invoiceNumber: string;
+  dateKey: string;
   subtotal: number;
-  tax: number;
   discount: number;
+  serviceCharge: number;
+  /** subtotal − discount + service charge: what the tax was computed on. */
+  taxableValue: number;
+  tax: number;
+  cgst: number;
+  sgst: number;
+  igst: number;
   total: number;
   status: string;
   paymentStatus: string;
@@ -23,16 +43,17 @@ export interface AccountingOrder {
 
 export interface AccountingPayment {
   paymentNumber: string;
-  date: Date;
+  dateKey: string;
   orderNumber: string;
   amount: number;
   method: string;
   status: string;
+  /** The tax inside this payment: the order's tax pro-rata to amount / total. */
   taxAmount: number;
 }
 
 export interface AccountingExpense {
-  date: Date;
+  dateKey: string;
   title: string;
   category: string;
   vendor: string;
@@ -43,7 +64,7 @@ export interface AccountingExpense {
 }
 
 export interface AccountingRefund {
-  date: Date;
+  dateKey: string;
   paymentNumber: string;
   amount: number;
   reason: string;
@@ -54,4 +75,10 @@ export interface AccountingProvider {
   readonly name: string;
   readonly format: string;
   generateExport(data: AccountingExportData): Promise<Buffer>;
+}
+
+/** `YYYY-MM-DD` → its parts, for providers' own date formats. */
+export function dateKeyParts(key: string): { y: string; m: string; d: string } {
+  const [y = '0000', m = '01', d = '01'] = key.split('-');
+  return { y, m, d };
 }

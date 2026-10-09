@@ -7,6 +7,10 @@ import {
   ForbiddenException,
   PayloadTooLargeException,
 } from '@nestjs/common';
+import {
+  recordExportAudit,
+  type FinanceExportAudit,
+} from 'src/lib/common/utils/export-audit.util';
 import { Prisma } from '@prisma/client';
 import { canDecideExpense, FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -1140,6 +1144,11 @@ export class ExpenseService {
       })),
       categories: new Map(categories.map((c) => [c.id, c])),
     });
+  }
+
+  /** One audit row for a finance export (BE-FIN-30). */
+  recordExport(e: FinanceExportAudit): Promise<void> {
+    return recordExportAudit(this.prisma, e);
   }
 
   /**

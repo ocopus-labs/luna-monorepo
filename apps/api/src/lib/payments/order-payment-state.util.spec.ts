@@ -1,6 +1,7 @@
 import {
   deriveOrderPaymentState,
   grossSettled,
+  invoicedAtStamp,
   netSettled,
   overpaymentPortionOfRefund,
   recomputeOrderPaymentState,
@@ -183,5 +184,61 @@ describe('recomputeOrderPaymentState (writer)', () => {
       paymentStatus: 'partial',
       balanceDue: 60,
     });
+  });
+});
+
+describe('invoicedAt (D10, BE-FIN-20)', () => {
+  const at = new Date('2026-10-31T18:40:00Z');
+
+  it('is stamped the first time an order is settled, and never moved', () => {
+    expect(invoicedAtStamp('paid', { invoicedAt: null }, at)).toEqual({
+      invoicedAt: at,
+    });
+    expect(
+      invoicedAtStamp('paid', { invoicedAt: new Date('2026-10-01') }, at),
+    ).toEqual({});
+    // A later refund keeps the original invoice date.
+    expect(
+      invoicedAtStamp(
+        'partially_refunded',
+        { invoicedAt: new Date('2026-10-01') },
+        at,
+      ),
+    ).toEqual({});
+    expect(invoicedAtStamp('partial', { invoicedAt: null }, at)).toEqual({});
+    expect(invoicedAtStamp('pending', { invoicedAt: null }, at)).toEqual({});
+  });
+
+  it('the recompute writer stamps an order that becomes settled', async () => {
+    const db = createFakeMoneyDb({
+      orders: [
+        {
+          id: 'o-1',
+          restaurantId: 'r-1',
+          paymentStatus: 'partial',
+          balanceDue: 60,
+          invoicedAt: null,
+          pricing: { total: 160 },
+        },
+      ],
+      payments: [
+        {
+          id: 'p-1',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 100,
+          status: 'completed',
+        },
+      ],
+    });
+    // An item is cancelled: the order total drops to what is already paid.
+    await recomputeOrderPaymentState(db.client, {
+      id: 'o-1',
+      restaurantId: 'r-1',
+      pricing: { total: 100 },
+      invoicedAt: null,
+    });
+    expect(db.orders[0].paymentStatus).toBe('paid');
+    expect(db.orders[0].invoicedAt).toBeInstanceOf(Date);
   });
 });

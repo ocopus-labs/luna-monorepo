@@ -57,8 +57,12 @@ function cmp(actual: any, expected: any): boolean {
 }
 
 function makePrisma(orders: Row[], payments: Row[], refunds: Row[]) {
-  const orderMatches = (o: Row, where: Row) =>
-    Object.entries(where).every(([k, v]) => cmp(o[k], v));
+  const orderMatches = (o: Row, where: Row): boolean =>
+    Object.entries(where).every(([k, v]) =>
+      k === 'OR'
+        ? (v as Row[]).some((cond) => orderMatches(o, cond))
+        : cmp(o[k], v),
+    );
   return {
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({
@@ -134,8 +138,10 @@ const order = (id: string, paymentStatus: string, extra: Row = {}) => ({
   status: 'completed',
   paymentStatus,
   deletedAt: null,
+  currency: 'INR',
   customerId: 'c-1',
   createdAt: day(3),
+  invoicedAt: extra.createdAt ?? day(3),
   items: [],
   customerInfo: {},
   pricing: {
@@ -434,7 +440,10 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
       expect.objectContaining({
         where: expect.objectContaining({
           payment: {
+            restaurantId: 'r-1',
             order: {
+              restaurantId: 'r-1',
+              currency: 'INR',
               OR: [
                 { invoiceNumber: { not: null } },
                 {
@@ -456,6 +465,7 @@ describe('negative net tax liability (round 2, item 8)', () => {
     // Invoiced last month; refunded in full this month.
     const orders: Row[] = [order('old', 'refunded', { createdAt: day(1) })];
     orders[0].createdAt = new Date(Date.UTC(2026, 8, 20));
+    orders[0].invoicedAt = orders[0].createdAt;
     const payments = [{ id: 'p-old', orderId: 'old' }];
     const refunds: Row[] = [
       {

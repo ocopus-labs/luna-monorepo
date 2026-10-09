@@ -1,11 +1,22 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
+import { ACCOUNTING_PROVIDER_IDS } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Accounting exports. Same rules as REST (finance-brief §3, D3): MANAGER+
+ * and ACCOUNTANT list, generate and download. `analytics:view` is the
+ * permission exactly those roles hold (STAFF never does), so the tools
+ * register for the same people the routes admit. Dates are calendar dates in
+ * the business timezone, both inclusive (BE-FIN-05, -18).
+ */
 export function registerAccountingTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('accounting')) return;
+  if (!ctx.hasPermission('analytics:view')) return;
 
-  if (ctx.hasPermission('billing:view_reports')) {
+  {
     server.tool(
       'list-accounting-exports',
       'List previously generated accounting exports with their provider, period and status',
@@ -35,30 +46,32 @@ export function registerAccountingTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('analytics:export')) {
+  {
     server.tool(
       'create-accounting-export',
       'Generate an accounting export of financial data for a date range, formatted for the given accounting provider',
       {
         provider: z
-          .enum(['generic', 'quickbooks', 'tally', 'xero', 'zoho'])
+          .enum(ACCOUNTING_PROVIDER_IDS as [string, ...string[]])
           .describe('Target accounting provider format'),
         startDate: z
           .string()
-          .describe('Start of the export period as an ISO date string'),
+          .regex(DATE_KEY)
+          .describe('First day, YYYY-MM-DD, inclusive (business timezone)'),
         endDate: z
           .string()
+          .regex(DATE_KEY)
           .describe(
-            'End of the export period as an ISO date string (must be after startDate)',
+            'Last day, YYYY-MM-DD, inclusive; may equal startDate (at most 366 days)',
           ),
       },
       async ({ provider, startDate, endDate }) => {
         const result = await ctx.accountingService.createExport(
           ctx.businessId,
           provider,
-          new Date(startDate),
-          new Date(endDate),
-          ctx.userId,
+          startDate,
+          endDate,
+          { userId: ctx.userId },
         );
         await ctx.audit('accounting.create_export', 'accounting_export', null, {
           provider,
@@ -73,7 +86,7 @@ export function registerAccountingTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'download-accounting-export',
-      "Retrieve the metadata for a ready accounting export's file (filename, MIME type, size in bytes). The file bytes themselves are not returned. NOTE: this call is not idempotent — it flips the export's status from 'ready' to 'downloaded'.",
+      "Retrieve the metadata for a ready accounting export's file (filename, MIME type, size in bytes). The file bytes themselves are not returned. The export stays downloadable; each call is counted.",
       { exportId: z.string().describe('The accounting export UUID') },
       async ({ exportId }) => {
         const result = await ctx.accountingService.downloadExport(

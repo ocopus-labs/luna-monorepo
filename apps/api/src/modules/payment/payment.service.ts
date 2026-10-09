@@ -9,6 +9,10 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import {
+  recordExportAudit,
+  type FinanceExportAudit,
+} from 'src/lib/common/utils/export-audit.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CreatePaymentDto,
@@ -57,6 +61,7 @@ import {
   clearGatewayAttempts,
   closedSelfReportIdempotencyKey,
   deriveOrderPaymentState,
+  invoicedAtStamp,
   GatewayCredentialsMissingException,
   gatewayErrorMessage,
   isDefinitiveGatewayRejection,
@@ -354,6 +359,7 @@ export class PaymentService {
             paymentStatus: newPaymentStatus,
             auditTrail: existingAuditTrail as unknown as object[],
             ...(invoiceNumber && { invoiceNumber }),
+            ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
 
@@ -673,6 +679,7 @@ export class PaymentService {
             paymentStatus: newPaymentStatus,
             auditTrail: existingAuditTrail as unknown as object[],
             ...(invoiceNumber && { invoiceNumber }),
+            ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
 
@@ -1836,6 +1843,7 @@ export class PaymentService {
           paymentStatus: newPaymentStatus,
           auditTrail: auditTrail as unknown as object[],
           ...(invoiceNumber && { invoiceNumber }),
+          ...invoicedAtStamp(newPaymentStatus, order),
         },
       });
 
@@ -2253,6 +2261,11 @@ export class PaymentService {
       ...(options.scope && { scope: options.scope }),
       ...(window && { window }),
     };
+  }
+
+  /** One audit row for a finance export (BE-FIN-30). */
+  recordExport(e: FinanceExportAudit): Promise<void> {
+    return recordExportAudit(this.prisma, e);
   }
 
   /**

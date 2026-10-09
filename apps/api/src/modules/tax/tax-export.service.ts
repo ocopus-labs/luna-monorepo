@@ -1,60 +1,35 @@
-import {
-  Injectable,
-  Logger,
-  NotFoundException,
-  BadRequestException,
-} from '@nestjs/common';
+import { ConflictException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-// The file, not the barrel: keeps this service cheap to unit-test.
-import { decryptCustomerPii } from 'src/lib/crypto/customer-pii';
-import { TaxService } from './tax.service';
 import {
-  loadCreditNotes,
-  netTaxLiabilityLabel,
-  type CreditNoteSummary,
-} from './utils/credit-notes';
-import { INVOICED_PAYMENT_STATUSES } from 'src/lib/payments';
-import type { TaxSettings, TaxRegime, TaxBreakdown } from './interfaces';
-
-interface OrderForExport {
-  id: string;
-  orderNumber: string;
-  invoiceNumber: string | null;
-  customerId: string | null;
-  customerInfo: Record<string, unknown>;
-  items: Array<{
-    name: string;
-    quantity: number;
-    basePrice: number;
-    totalPrice: number;
-    taxCode?: string;
-    taxCategory?: string;
-    taxRate?: number;
-  }>;
-  pricing: {
-    subtotal: number;
-    taxRate: number;
-    taxAmount: number;
-    total: number;
-    taxBreakdown?: TaxBreakdown;
-  };
-  status: string;
-  paymentStatus: string;
-  createdAt: Date;
-}
-
-interface CustomerForExport {
-  id: string;
-  name: string;
-  taxId: string | null;
-}
+  businessFinanceContext,
+  parseFinanceRange,
+  type FinanceRange,
+} from 'src/lib/common/utils/finance-range.util';
+import { recordExportAudit } from 'src/lib/common/utils/export-audit.util';
+import { TaxService } from './tax.service';
+import { loadCreditNotes, type CreditNoteSummary } from './utils/credit-notes';
+import {
+  buildGstReturn,
+  type GstFigures,
+  type GstReturn,
+} from './utils/gst-return';
+import {
+  loadBuyers,
+  loadReturnInvoices,
+  type ReturnInvoice,
+} from './utils/return-data';
+import { orderTax, orderTaxableValue, money, dec } from './utils/tax-value';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import type { TaxSettings, TaxRegime } from './interfaces';
 
 // ==================== EXPORT RESULT TYPES ====================
 
 export interface TaxReportSummary {
   regime: string;
   regimeName: string;
-  period: { from: string; to: string };
+  /** Inclusive `YYYY-MM-DD` dates in `timeZone` (BE-FIN-05, -31). */
+  period: { from: string; to: string; timeZone: string };
+  currency: string;
   businessInfo: {
     registrationNumber: string;
     legalName: string;
@@ -62,6 +37,7 @@ export interface TaxReportSummary {
     regionName: string;
   };
   totalInvoices: number;
+  /** After discount, service charge included (BE-FIN-06). */
   totalTaxableValue: number;
   totalTaxCollected: number;
   totalGrossValue: number;
@@ -73,11 +49,13 @@ export interface TaxReportSummary {
     invoiceCount: number;
   }>;
   /** Completed refunds in the period, reported as credit notes. */
-  creditNotes?: CreditNoteSummary;
+  creditNotes: CreditNoteSummary;
+  /** Invoices minus credit notes. */
+  net: GstFigures;
   /** Tax on invoices minus tax on credit notes (may be negative). */
-  netTaxLiability?: number;
+  netTaxLiability: number;
   /** 'adjustment carried forward' when netTaxLiability is negative. */
-  netTaxLiabilityLabel?: 'payable' | 'adjustment carried forward';
+  netTaxLiabilityLabel: 'payable' | 'adjustment carried forward';
 }
 
 interface GstrB2BEntry {
@@ -87,43 +65,34 @@ interface GstrB2BEntry {
     invoiceNumber: string;
     invoiceDate: string;
     taxableValue: number;
-    rate: number;
     cgst: number;
     sgst: number;
     igst: number;
+    totalTax: number;
     total: number;
   }>;
 }
 
-interface GstrHsnEntry {
-  hsnCode: string;
-  description: string;
-  quantity: number;
-  taxableValue: number;
-  rate: number;
-  cgst: number;
-  sgst: number;
-  igst: number;
-  totalTax: number;
-}
-
 export interface GstReport extends TaxReportSummary {
+  supplies: GstReturn['supplies'];
   b2b: GstrB2BEntry[];
   b2cLarge: Array<{
     invoiceNumber: string;
     invoiceDate: string;
     placeOfSupply: string;
     taxableValue: number;
-    rate: number;
     igst: number;
+    total: number;
   }>;
   b2cSmall: {
+    invoiceCount: number;
     taxableValue: number;
     cgst: number;
     sgst: number;
+    igst: number;
     totalTax: number;
   };
-  hsnSummary: GstrHsnEntry[];
+  hsnSummary: GstReturn['hsnSummary'];
 }
 
 export interface VatReport extends TaxReportSummary {
@@ -132,15 +101,8 @@ export interface VatReport extends TaxReportSummary {
     invoiceDate: string;
     customerName: string;
     taxableValue: number;
-    vatRate: number;
     vatAmount: number;
     total: number;
-  }>;
-  ecSalesList?: Array<{
-    customerVatId: string;
-    customerName: string;
-    country: string;
-    totalValue: number;
   }>;
 }
 
@@ -156,6 +118,20 @@ export interface SalesTaxReport extends TaxReportSummary {
 type TaxExportResult =
   GstReport | VatReport | SalesTaxReport | TaxReportSummary;
 
+export interface TaxExportActor {
+  userId: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+/**
+ * The tax-return export (finance-brief §5.5, BE-FIN-05/-06/-20/-21/-30/-31).
+ * GST serialises the same `GstReturn` the GST summary shows, so the JSON and
+ * CSV totals, credit notes and net liability equal `gst-summary` exactly.
+ * Other regimes fold the same invoices and credit notes with the same
+ * builder. Dates are business-timezone date keys; the filename is built from
+ * the parsed range, never from raw input.
+ */
 @Injectable()
 export class TaxExportService {
   private readonly logger = new Logger(TaxExportService.name);
@@ -167,467 +143,251 @@ export class TaxExportService {
 
   async exportTaxReport(
     businessId: string,
-    from: string,
-    to: string,
+    from: string | undefined,
+    to: string | undefined,
     format: 'json' | 'csv' = 'json',
-  ): Promise<{ data: TaxExportResult; csv?: string }> {
-    const taxSettings = await this.taxService.getSettings(businessId);
-
-    if (!taxSettings.enabled) {
-      throw new BadRequestException('Tax is not enabled for this business');
-    }
-
-    const fromDate = new Date(from);
-    const toDate = new Date(to);
-    toDate.setHours(23, 59, 59, 999);
-
-    if (isNaN(fromDate.getTime()) || isNaN(toDate.getTime())) {
-      throw new BadRequestException('Invalid date range');
-    }
-
-    // Invoices: every settled order (paid, partially refunded, refunded) at
-    // invoice value; refunds are reported as credit notes below.
-    const orders = await this.prisma.order.findMany({
-      where: {
-        restaurantId: businessId,
-        paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] },
-        createdAt: { gte: fromDate, lte: toDate },
-        deletedAt: null,
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-
-    // Fetch customers for B2B matching
-    const customerIds = [
-      ...new Set(orders.map((o) => o.customerId).filter(Boolean)),
-    ] as string[];
-    const customers =
-      customerIds.length > 0
-        ? await this.prisma.customer.findMany({
-            where: { id: { in: customerIds }, restaurantId: businessId },
-            // Only what the return needs: name and GSTIN (no phone).
-            select: { id: true, name: true, taxId: true },
-          })
-        : [];
-
-    // `taxId` is encrypted at rest (random IV): decrypt before it is printed
-    // or used as the B2B grouping key, and normalise it so one GSTIN typed
-    // two ways is still one buyer.
-    const customerMap = new Map(
-      customers.map((c) => {
-        const plain = decryptCustomerPii(c);
-        const taxId =
-          typeof plain.taxId === 'string' && plain.taxId.trim()
-            ? plain.taxId.trim().toUpperCase()
-            : null;
-        return [c.id, { id: c.id, name: plain.name, taxId }] as const;
-      }),
-    );
-
-    const typedOrders: OrderForExport[] = orders.map((o) => ({
-      id: o.id,
-      orderNumber: o.orderNumber,
-      invoiceNumber: o.invoiceNumber,
-      customerId: o.customerId,
-      customerInfo: (o.customerInfo || {}) as Record<string, unknown>,
-      items: (o.items as unknown as OrderForExport['items']) || [],
-      pricing: (o.pricing as unknown as OrderForExport['pricing']) || {
-        subtotal: 0,
-        taxRate: 0,
-        taxAmount: 0,
-        total: 0,
-      },
-      status: o.status,
-      paymentStatus: o.paymentStatus,
-      createdAt: o.createdAt,
-    }));
-
-    let report: TaxExportResult;
-
-    switch (taxSettings.regime) {
-      case 'gst_india':
-        report = this.buildGstReport(
-          typedOrders,
-          customerMap,
-          taxSettings,
-          from,
-          to,
-        );
-        break;
-      case 'vat_eu':
-      case 'vat_uk':
-        report = this.buildVatReport(
-          typedOrders,
-          customerMap,
-          taxSettings,
-          from,
-          to,
-        );
-        break;
-      case 'sales_tax_us':
-        report = this.buildSalesTaxReport(
-          typedOrders,
-          customerMap,
-          taxSettings,
-          from,
-          to,
-        );
-        break;
-      default:
-        report = this.buildGenericReport(typedOrders, taxSettings, from, to);
-    }
-
-    const creditNotes = await loadCreditNotes(
+    actor?: TaxExportActor,
+  ): Promise<{ data: TaxExportResult; csv?: string; filename: string }> {
+    const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
       businessId,
-      fromDate,
-      toDate,
     );
-    report.creditNotes = creditNotes;
-    report.netTaxLiability = this.round(
-      report.totalTaxCollected - creditNotes.totalTax,
-    );
-    report.netTaxLiabilityLabel = netTaxLiabilityLabel(report.netTaxLiability);
-
-    if (format === 'csv') {
-      const csv = this.convertToCsv(report, taxSettings.regime);
-      return { data: report, csv };
+    const range = parseFinanceRange(from, to, timeZone);
+    const settings = await this.taxService.getSettings(businessId);
+    if (!settings.enabled) {
+      throw new ConflictException({
+        code: 'TAX_NOT_ENABLED',
+        message:
+          'Tax is turned off for this business, so there is no tax return to export.',
+      });
     }
 
-    return { data: report };
+    let report: TaxExportResult;
+    if (settings.regime === 'gst_india') {
+      const ret = await this.taxService.loadGstReturn(
+        businessId,
+        range,
+        settings,
+        currency,
+      );
+      report = this.buildGstReport(ret, settings, range, currency);
+    } else {
+      const invoices = await loadReturnInvoices(
+        this.prisma,
+        businessId,
+        range,
+        currency,
+      );
+      const buyers = await loadBuyers(
+        this.prisma,
+        businessId,
+        invoices.map((o) => o.customerId),
+      );
+      const creditNotes = await loadCreditNotes(this.prisma, businessId, {
+        start: range.start,
+        end: range.end,
+        timeZone: range.timeZone,
+        currency,
+      });
+      const ret = buildGstReturn({
+        invoices,
+        creditNotes,
+        buyers,
+        timeZone: range.timeZone,
+        placeOfSupply: settings.regionCode || '',
+      });
+      const summary = this.buildSummary(ret, settings, range, currency);
+      switch (settings.regime) {
+        case 'vat_eu':
+        case 'vat_uk':
+          report = {
+            ...summary,
+            domesticSales: this.domesticSales(invoices, buyers, timeZone),
+          };
+          break;
+        case 'sales_tax_us':
+          report = {
+            ...summary,
+            stateBreakdown: [
+              {
+                state: settings.regionCode || 'Unknown',
+                taxableValue: ret.invoices.taxableValue,
+                taxAmount: ret.invoices.totalTax,
+                invoiceCount: ret.invoices.invoiceCount,
+              },
+            ],
+          };
+          break;
+        default:
+          report = summary;
+      }
+    }
+
+    const filename = `tax-return-${range.from}-to-${range.to}.csv`;
+    const csv =
+      format === 'csv' ? this.convertToCsv(report, settings.regime) : undefined;
+
+    if (actor) {
+      await recordExportAudit(this.prisma, {
+        restaurantId: businessId,
+        userId: actor.userId,
+        kind: 'tax_return',
+        from: range.from,
+        to: range.to,
+        format,
+        rows: report.totalInvoices + report.creditNotes.count,
+        ipAddress: actor.ipAddress,
+        userAgent: actor.userAgent,
+      });
+    }
+
+    return { data: report, ...(csv !== undefined && { csv }), filename };
   }
 
   // ==================== GST INDIA ====================
 
   private buildGstReport(
-    orders: OrderForExport[],
-    customerMap: Map<string, CustomerForExport>,
+    ret: GstReturn,
     settings: TaxSettings,
-    from: string,
-    to: string,
+    range: FinanceRange,
+    currency: string,
   ): GstReport {
-    const summary = this.buildSummary(orders, settings, from, to);
-
-    // B2B: Orders with customer having GSTIN
-    const b2bMap = new Map<string, GstrB2BEntry>();
-    const b2cLargeInvoices: GstReport['b2cLarge'] = [];
-    const b2cSmall = { taxableValue: 0, cgst: 0, sgst: 0, totalTax: 0 };
-
-    for (const order of orders) {
-      const customer = order.customerId
-        ? customerMap.get(order.customerId)
-        : null;
-      const breakdown = order.pricing.taxBreakdown;
-      const componentTotals = breakdown?.componentTotals || {};
-
-      const cgst = componentTotals['CGST'] || 0;
-      const sgst = componentTotals['SGST'] || 0;
-      const igst = componentTotals['IGST'] || 0;
-      const isInterState = igst > 0;
-
-      if (customer?.taxId) {
-        // B2B transaction
-        let entry = b2bMap.get(customer.taxId);
-        if (!entry) {
-          entry = {
-            customerTaxId: customer.taxId,
-            customerName: customer.name,
-            invoices: [],
-          };
-          b2bMap.set(customer.taxId, entry);
-        }
-        entry.invoices.push({
-          invoiceNumber: order.invoiceNumber || order.orderNumber,
-          invoiceDate: order.createdAt.toISOString().split('T')[0],
-          taxableValue: order.pricing.subtotal,
-          rate: order.pricing.taxRate,
-          cgst,
-          sgst,
-          igst,
-          total: order.pricing.total,
-        });
-      } else if (isInterState && order.pricing.total > 250000) {
-        // B2C Large (inter-state > 2.5 lakh)
-        b2cLargeInvoices.push({
-          invoiceNumber: order.invoiceNumber || order.orderNumber,
-          invoiceDate: order.createdAt.toISOString().split('T')[0],
-          placeOfSupply:
-            settings.gstConfig?.placeOfSupply || settings.regionCode,
-          taxableValue: order.pricing.subtotal,
-          rate: order.pricing.taxRate,
-          igst,
-        });
-      } else {
-        // B2C Small
-        b2cSmall.taxableValue += order.pricing.subtotal;
-        b2cSmall.cgst += cgst;
-        b2cSmall.sgst += sgst;
-        b2cSmall.totalTax += cgst + sgst + igst;
-      }
-    }
-
-    // HSN Summary
-    const hsnMap = new Map<string, GstrHsnEntry>();
-    for (const order of orders) {
-      const breakdown = order.pricing.taxBreakdown;
-      if (!breakdown) continue;
-
-      for (const itemBreakdown of breakdown.items) {
-        const hsnCode = itemBreakdown.taxCode || 'NA';
-        let entry = hsnMap.get(hsnCode);
-        if (!entry) {
-          entry = {
-            hsnCode,
-            description: itemBreakdown.itemName,
-            quantity: 0,
-            taxableValue: 0,
-            rate: itemBreakdown.taxRate,
-            cgst: 0,
-            sgst: 0,
-            igst: 0,
-            totalTax: 0,
-          };
-          hsnMap.set(hsnCode, entry);
-        }
-        entry.quantity += 1;
-        entry.taxableValue += itemBreakdown.taxableValue;
-        for (const comp of itemBreakdown.components) {
-          if (comp.name === 'CGST') entry.cgst += comp.amount;
-          else if (comp.name === 'SGST') entry.sgst += comp.amount;
-          else if (comp.name === 'IGST') entry.igst += comp.amount;
-        }
-        entry.totalTax += itemBreakdown.totalTax;
-      }
-    }
-
-    return {
-      ...summary,
-      b2b: Array.from(b2bMap.values()),
-      b2cLarge: b2cLargeInvoices,
-      b2cSmall,
-      hsnSummary: Array.from(hsnMap.values()),
-    };
-  }
-
-  // ==================== VAT EU/UK ====================
-
-  private buildVatReport(
-    orders: OrderForExport[],
-    customerMap: Map<string, CustomerForExport>,
-    settings: TaxSettings,
-    from: string,
-    to: string,
-  ): VatReport {
-    const summary = this.buildSummary(orders, settings, from, to);
-
-    const domesticSales: VatReport['domesticSales'] = [];
-    const ecSalesMap = new Map<
-      string,
-      {
-        customerVatId: string;
-        customerName: string;
-        country: string;
-        totalValue: number;
-      }
-    >();
-
-    for (const order of orders) {
-      const customer = order.customerId
-        ? customerMap.get(order.customerId)
-        : null;
-      const customerName =
-        customer?.name || (order.customerInfo?.name as string) || 'Walk-in';
-      const breakdown = order.pricing.taxBreakdown;
-      const vatAmount =
-        breakdown?.componentTotals?.['VAT'] || order.pricing.taxAmount;
-
-      domesticSales.push({
-        invoiceNumber: order.invoiceNumber || order.orderNumber,
-        invoiceDate: order.createdAt.toISOString().split('T')[0],
-        customerName,
-        taxableValue: order.pricing.subtotal,
-        vatRate: order.pricing.taxRate,
-        vatAmount,
-        total: order.pricing.total,
-      });
-
-      // EC Sales List for cross-border EU sales
-      if (
-        settings.regime === 'vat_eu' &&
-        customer?.taxId &&
-        breakdown?.metadata?.isInterState
-      ) {
-        const existing = ecSalesMap.get(customer.taxId);
-        if (existing) {
-          existing.totalValue += order.pricing.subtotal;
-        } else {
-          ecSalesMap.set(customer.taxId, {
-            customerVatId: customer.taxId,
-            customerName: customer.name,
-            country: (breakdown.metadata?.placeOfSupply as string) || '',
-            totalValue: order.pricing.subtotal,
-          });
-        }
-      }
-    }
-
-    return {
-      ...summary,
-      domesticSales,
-      ecSalesList:
-        ecSalesMap.size > 0 ? Array.from(ecSalesMap.values()) : undefined,
-    };
-  }
-
-  // ==================== US SALES TAX ====================
-
-  private buildSalesTaxReport(
-    orders: OrderForExport[],
-    _customerMap: Map<string, CustomerForExport>,
-    settings: TaxSettings,
-    from: string,
-    to: string,
-  ): SalesTaxReport {
-    const summary = this.buildSummary(orders, settings, from, to);
-
-    const stateMap = new Map<
-      string,
-      {
-        state: string;
-        taxableValue: number;
-        taxAmount: number;
-        invoiceCount: number;
-      }
-    >();
-
-    for (const order of orders) {
-      const state = settings.regionCode || 'Unknown';
-      let entry = stateMap.get(state);
+    const b2b = new Map<string, GstrB2BEntry>();
+    for (const inv of ret.b2bInvoices) {
+      let entry = b2b.get(inv.buyerGstin);
       if (!entry) {
-        entry = { state, taxableValue: 0, taxAmount: 0, invoiceCount: 0 };
-        stateMap.set(state, entry);
+        entry = {
+          customerTaxId: inv.buyerGstin,
+          customerName: inv.buyerName,
+          invoices: [],
+        };
+        b2b.set(inv.buyerGstin, entry);
       }
-      entry.taxableValue += order.pricing.subtotal;
-      entry.taxAmount += order.pricing.taxAmount;
-      entry.invoiceCount += 1;
+      entry.invoices.push({
+        invoiceNumber: inv.invoiceNumber,
+        invoiceDate: inv.invoiceDate,
+        taxableValue: inv.taxableValue,
+        cgst: inv.cgst,
+        sgst: inv.sgst,
+        igst: inv.igst,
+        totalTax: inv.totalTax,
+        total: inv.invoiceValue,
+      });
     }
-
+    const small = ret.supplies.b2cSmall;
     return {
-      ...summary,
-      stateBreakdown: Array.from(stateMap.values()),
+      ...this.buildSummary(ret, settings, range, currency),
+      supplies: ret.supplies,
+      b2b: [...b2b.values()],
+      b2cLarge: ret.b2cLargeInvoices.map((i) => ({
+        invoiceNumber: i.invoiceNumber,
+        invoiceDate: i.invoiceDate,
+        placeOfSupply: i.placeOfSupply,
+        taxableValue: i.taxableValue,
+        igst: i.igst,
+        total: i.invoiceValue,
+      })),
+      b2cSmall: {
+        invoiceCount: small.invoiceCount,
+        taxableValue: small.taxableValue,
+        cgst: small.cgst,
+        sgst: small.sgst,
+        igst: small.igst,
+        totalTax: small.totalTax,
+      },
+      hsnSummary: ret.hsnSummary,
     };
   }
 
-  // ==================== GENERIC ====================
+  // ==================== VAT ====================
 
-  private buildGenericReport(
-    orders: OrderForExport[],
-    settings: TaxSettings,
-    from: string,
-    to: string,
-  ): TaxReportSummary {
-    return this.buildSummary(orders, settings, from, to);
+  private domesticSales(
+    invoices: readonly ReturnInvoice[],
+    buyers: ReadonlyMap<string, { name: string }>,
+    timeZone: string,
+  ): VatReport['domesticSales'] {
+    return invoices.map((o) => {
+      const info = (o.customerInfo ?? {}) as { name?: unknown };
+      const buyer = o.customerId ? buyers.get(o.customerId) : undefined;
+      const tax = orderTax(o.pricing);
+      return {
+        invoiceNumber: o.invoiceNumber || o.orderNumber,
+        invoiceDate: formatDateOnlyInTz(o.invoicedAt, timeZone),
+        customerName:
+          buyer?.name ||
+          (typeof info.name === 'string' && info.name) ||
+          'Walk-in',
+        taxableValue: money(orderTaxableValue(o.pricing)),
+        vatAmount: money(tax.components.VAT ?? tax.total),
+        total: money(dec((o.pricing as { total?: unknown } | null)?.total)),
+      };
+    });
   }
 
   // ==================== COMMON ====================
 
   private buildSummary(
-    orders: OrderForExport[],
+    ret: GstReturn,
     settings: TaxSettings,
-    from: string,
-    to: string,
+    range: FinanceRange,
+    currency: string,
   ): TaxReportSummary {
-    let totalTaxableValue = 0;
-    let totalTaxCollected = 0;
-    let totalGrossValue = 0;
-    const componentTotals: Record<string, number> = {};
-    const rateMap = new Map<
-      number,
-      { taxableValue: number; taxAmount: number; invoiceCount: number }
-    >();
-
-    for (const order of orders) {
-      totalTaxableValue += order.pricing.subtotal;
-      totalTaxCollected += order.pricing.taxAmount;
-      totalGrossValue += order.pricing.total;
-
-      const breakdown = order.pricing.taxBreakdown;
-      if (breakdown) {
-        for (const [name, amount] of Object.entries(
-          breakdown.componentTotals,
-        )) {
-          componentTotals[name] = (componentTotals[name] || 0) + amount;
-        }
-      }
-
-      const rate = order.pricing.taxRate || 0;
-      const existing = rateMap.get(rate);
-      if (existing) {
-        existing.taxableValue += order.pricing.subtotal;
-        existing.taxAmount += order.pricing.taxAmount;
-        existing.invoiceCount += 1;
-      } else {
-        rateMap.set(rate, {
-          taxableValue: order.pricing.subtotal,
-          taxAmount: order.pricing.taxAmount,
-          invoiceCount: 1,
-        });
-      }
-    }
-
     const regimeConfig = this.taxService.getRegimeConfig(settings.regime);
-
     return {
       regime: settings.regime,
       regimeName: regimeConfig.name,
-      period: { from, to },
+      period: { from: range.from, to: range.to, timeZone: range.timeZone },
+      currency,
       businessInfo: {
         registrationNumber: settings.registrationNumber,
         legalName: settings.legalName,
         regionCode: settings.regionCode,
         regionName: settings.regionName,
       },
-      totalInvoices: orders.length,
-      totalTaxableValue: this.round(totalTaxableValue),
-      totalTaxCollected: this.round(totalTaxCollected),
-      totalGrossValue: this.round(totalGrossValue),
-      componentTotals: Object.fromEntries(
-        Object.entries(componentTotals).map(([k, v]) => [k, this.round(v)]),
-      ),
-      rateSummary: Array.from(rateMap.entries())
-        .map(([rate, data]) => ({
-          rate,
-          taxableValue: this.round(data.taxableValue),
-          taxAmount: this.round(data.taxAmount),
-          invoiceCount: data.invoiceCount,
-        }))
-        .sort((a, b) => a.rate - b.rate),
+      totalInvoices: ret.invoices.invoiceCount,
+      totalTaxableValue: ret.invoices.taxableValue,
+      totalTaxCollected: ret.invoices.totalTax,
+      totalGrossValue: ret.invoices.invoiceValue,
+      componentTotals: ret.componentTotals,
+      rateSummary: ret.rateSummary.map((r) => ({
+        rate: r.rate,
+        taxableValue: r.taxableValue,
+        taxAmount: r.totalTax,
+        invoiceCount: r.invoiceCount,
+      })),
+      creditNotes: ret.creditNotes,
+      net: ret.net,
+      netTaxLiability: ret.netTaxLiability,
+      netTaxLiabilityLabel: ret.netTaxLiabilityLabel,
     };
   }
 
   // ==================== CSV CONVERSION ====================
 
   private convertToCsv(report: TaxExportResult, regime: TaxRegime): string {
+    const e = (v: string | null | undefined) => this.csvEscape(v);
     const lines: string[] = [];
 
-    // Header info
-    lines.push(`Tax Report - ${report.regimeName}`);
+    lines.push(`Tax Report - ${e(report.regimeName)}`);
     lines.push(`Period,${report.period.from},${report.period.to}`);
-    lines.push(`Registration,${report.businessInfo.registrationNumber}`);
-    lines.push(`Legal Name,${report.businessInfo.legalName}`);
+    lines.push(`Time zone,${e(report.period.timeZone)}`);
+    lines.push(`Currency,${e(report.currency)}`);
+    lines.push(`Registration,${e(report.businessInfo.registrationNumber)}`);
+    lines.push(`Legal Name,${e(report.businessInfo.legalName)}`);
     lines.push(`Total Invoices,${report.totalInvoices}`);
     lines.push(`Total Taxable Value,${report.totalTaxableValue}`);
     lines.push(`Total Tax Collected,${report.totalTaxCollected}`);
     lines.push(`Total Gross Value,${report.totalGrossValue}`);
-    if (report.creditNotes) {
-      lines.push(`Credit Notes Tax,${report.creditNotes.totalTax}`);
-      lines.push(
-        `Net Tax Liability,${report.netTaxLiability},${report.netTaxLiabilityLabel ?? ''}`,
-      );
-    }
+    lines.push(`Credit Notes,${report.creditNotes.count}`);
+    lines.push(`Credit Notes Taxable Value,${report.creditNotes.taxableValue}`);
+    lines.push(`Credit Notes Tax,${report.creditNotes.totalTax}`);
+    lines.push(`Net Taxable Value,${report.net.taxableValue}`);
+    lines.push(
+      `Net Tax Liability,${report.netTaxLiability},${report.netTaxLiabilityLabel}`,
+    );
     lines.push('');
 
-    if (report.creditNotes && report.creditNotes.count > 0) {
+    if (report.creditNotes.count > 0) {
       const componentNames = Object.keys(report.creditNotes.componentTotals);
       lines.push('Credit Notes (refunds)');
       lines.push(
@@ -638,15 +398,15 @@ export class TaxExportService {
           'Credit Note Value',
           'Taxable Value',
           'Tax',
-          ...componentNames,
+          ...componentNames.map((c) => e(c)),
         ].join(','),
       );
       for (const n of report.creditNotes.notes) {
         lines.push(
           [
-            n.refundId,
-            n.refundedAt.split('T')[0],
-            this.csvEscape(n.invoiceNumber),
+            e(n.refundId),
+            n.refundDate,
+            e(n.invoiceNumber),
             n.value,
             n.taxableValue,
             n.totalTax,
@@ -657,15 +417,13 @@ export class TaxExportService {
       lines.push('');
     }
 
-    // Component totals
     lines.push('Tax Component Totals');
     lines.push('Component,Amount');
     for (const [name, amount] of Object.entries(report.componentTotals)) {
-      lines.push(`${name},${amount}`);
+      lines.push(`${e(name)},${amount}`);
     }
     lines.push('');
 
-    // Rate summary
     lines.push('Rate Summary');
     lines.push('Rate (%),Taxable Value,Tax Amount,Invoice Count');
     for (const rs of report.rateSummary) {
@@ -675,40 +433,64 @@ export class TaxExportService {
     }
     lines.push('');
 
-    // Regime-specific sections
     if (regime === 'gst_india' && 'b2b' in report) {
       const gst = report;
 
-      lines.push('B2B Transactions');
+      lines.push('B2B Invoices');
       lines.push(
-        'Customer GSTIN,Customer Name,Invoice Number,Invoice Date,Taxable Value,Rate (%),CGST,SGST,IGST,Total',
+        'Customer GSTIN,Customer Name,Invoice Number,Invoice Date,Taxable Value,CGST,SGST,IGST,Total Tax,Invoice Value',
       );
       for (const entry of gst.b2b) {
         for (const inv of entry.invoices) {
           lines.push(
-            `${this.csvEscape(entry.customerTaxId)},${this.csvEscape(entry.customerName)},${this.csvEscape(inv.invoiceNumber)},${inv.invoiceDate},${inv.taxableValue},${inv.rate},${inv.cgst},${inv.sgst},${inv.igst},${inv.total}`,
+            [
+              e(entry.customerTaxId),
+              e(entry.customerName),
+              e(inv.invoiceNumber),
+              inv.invoiceDate,
+              inv.taxableValue,
+              inv.cgst,
+              inv.sgst,
+              inv.igst,
+              inv.totalTax,
+              inv.total,
+            ].join(','),
           );
         }
       }
       lines.push('');
 
       if (gst.b2cLarge.length > 0) {
-        lines.push('B2C Large (Inter-state > 2.5L)');
+        lines.push('B2C Large (inter-state, above the B2CL limit)');
         lines.push(
-          'Invoice Number,Invoice Date,Place of Supply,Taxable Value,Rate (%),IGST',
+          'Invoice Number,Invoice Date,Place of Supply,Taxable Value,IGST,Invoice Value',
         );
         for (const inv of gst.b2cLarge) {
           lines.push(
-            `${this.csvEscape(inv.invoiceNumber)},${inv.invoiceDate},${this.csvEscape(inv.placeOfSupply)},${inv.taxableValue},${inv.rate},${inv.igst}`,
+            [
+              e(inv.invoiceNumber),
+              inv.invoiceDate,
+              e(inv.placeOfSupply),
+              inv.taxableValue,
+              inv.igst,
+              inv.total,
+            ].join(','),
           );
         }
         lines.push('');
       }
 
-      lines.push('B2C Small (Aggregate)');
-      lines.push('Taxable Value,CGST,SGST,Total Tax');
+      lines.push('B2C Small (aggregate)');
+      lines.push('Invoices,Taxable Value,CGST,SGST,IGST,Total Tax');
       lines.push(
-        `${gst.b2cSmall.taxableValue},${gst.b2cSmall.cgst},${gst.b2cSmall.sgst},${gst.b2cSmall.totalTax}`,
+        [
+          gst.b2cSmall.invoiceCount,
+          gst.b2cSmall.taxableValue,
+          gst.b2cSmall.cgst,
+          gst.b2cSmall.sgst,
+          gst.b2cSmall.igst,
+          gst.b2cSmall.totalTax,
+        ].join(','),
       );
       lines.push('');
 
@@ -719,7 +501,17 @@ export class TaxExportService {
         );
         for (const h of gst.hsnSummary) {
           lines.push(
-            `${h.hsnCode},${this.csvEscape(h.description)},${h.quantity},${h.taxableValue},${h.rate},${h.cgst},${h.sgst},${h.igst},${h.totalTax}`,
+            [
+              e(h.hsnCode),
+              e(h.description),
+              h.quantity,
+              h.taxableValue,
+              h.rate,
+              h.cgst,
+              h.sgst,
+              h.igst,
+              h.totalTax,
+            ].join(','),
           );
         }
       }
@@ -727,36 +519,28 @@ export class TaxExportService {
       (regime === 'vat_eu' || regime === 'vat_uk') &&
       'domesticSales' in report
     ) {
-      const vat = report;
-
       lines.push('Domestic Sales');
       lines.push(
-        'Invoice Number,Invoice Date,Customer Name,Taxable Value,VAT Rate (%),VAT Amount,Total',
+        'Invoice Number,Invoice Date,Customer Name,Taxable Value,VAT Amount,Total',
       );
-      for (const sale of vat.domesticSales) {
+      for (const sale of report.domesticSales) {
         lines.push(
-          `${this.csvEscape(sale.invoiceNumber)},${sale.invoiceDate},${this.csvEscape(sale.customerName)},${sale.taxableValue},${sale.vatRate},${sale.vatAmount},${sale.total}`,
+          [
+            e(sale.invoiceNumber),
+            sale.invoiceDate,
+            e(sale.customerName),
+            sale.taxableValue,
+            sale.vatAmount,
+            sale.total,
+          ].join(','),
         );
       }
-      lines.push('');
-
-      if (vat.ecSalesList && vat.ecSalesList.length > 0) {
-        lines.push('EC Sales List');
-        lines.push('Customer VAT ID,Customer Name,Country,Total Value');
-        for (const ec of vat.ecSalesList) {
-          lines.push(
-            `${this.csvEscape(ec.customerVatId)},${this.csvEscape(ec.customerName)},${ec.country},${ec.totalValue}`,
-          );
-        }
-      }
     } else if (regime === 'sales_tax_us' && 'stateBreakdown' in report) {
-      const st = report;
-
       lines.push('State Breakdown');
       lines.push('State,Taxable Value,Tax Amount,Invoice Count');
-      for (const entry of st.stateBreakdown) {
+      for (const entry of report.stateBreakdown) {
         lines.push(
-          `${entry.state},${entry.taxableValue},${entry.taxAmount},${entry.invoiceCount}`,
+          `${e(entry.state)},${entry.taxableValue},${entry.taxAmount},${entry.invoiceCount}`,
         );
       }
     }
@@ -776,9 +560,5 @@ export class TaxExportService {
       return `"${v.replace(/"/g, '""')}"`;
     }
     return v;
-  }
-
-  private round(value: number): number {
-    return Math.round(value * 100) / 100;
   }
 }

@@ -45,6 +45,11 @@ export interface BusinessView extends BusinessSummary {
   readonly currency: string;
   readonly enabledFeatures: readonly string[];
   readonly featureGraceExpiresAt: string | null;
+  /**
+   * GST-registered: tax is on and the regime is `gst_india`. The GST page and
+   * its nav entry exist only then (finance-brief §2.1, §5.4).
+   */
+  readonly gst: boolean;
 }
 
 export interface SubscriptionView {
@@ -74,6 +79,10 @@ type BusinessListItemDto = Schema<'BusinessListItemDto'>;
 export type BusinessContextResponse = Schema<'BusinessContextResponseDto'>;
 export type BusinessListResponse = Schema<'BusinessListResponseDto'>;
 
+function isGstBusiness(settings: { tax?: { enabled?: boolean; regime?: string } } | undefined) {
+  return settings?.tax?.enabled === true && settings.tax.regime === 'gst_india';
+}
+
 function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   return {
     id: b.id,
@@ -87,6 +96,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     currency: b.currency || LAUNCH_CONFIG.defaultCurrency,
     enabledFeatures: b.enabledFeatures,
     featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
+    gst: isGstBusiness(b.settings),
     palette: resolveBusinessPalette(b.settings?.palette),
   };
 }

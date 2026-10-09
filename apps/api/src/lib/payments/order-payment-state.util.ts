@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { INVOICED_PAYMENT_STATUSES } from '@ocopus/domain';
 import { roundMoney } from './order-payment.util';
 
 /**
@@ -239,7 +240,12 @@ export function loadOrderPayments(
  */
 export async function recomputeOrderPaymentState(
   tx: RecomputeClient,
-  order: { id: string; restaurantId: string; pricing: unknown },
+  order: {
+    id: string;
+    restaurantId: string;
+    pricing: unknown;
+    invoicedAt?: Date | null;
+  },
   /**
    * Other columns to write in the same update (new items, pricing, audit
    * trail…). Receives the derived state so the caller can, e.g., record a
@@ -258,7 +264,45 @@ export async function recomputeOrderPaymentState(
       ...(extraData ? extraData(state) : {}),
       balanceDue: state.balanceDue,
       paymentStatus: state.paymentStatus,
+      // A row read in full says whether it was invoiced already.
+      ...('invoicedAt' in order
+        ? invoicedAtStamp(state.paymentStatus, order)
+        : {}),
     },
   });
+  // A partial read (no `invoicedAt`): stamp only an order never invoiced.
+  if (
+    !('invoicedAt' in order) &&
+    (INVOICED_PAYMENT_STATUSES as readonly string[]).includes(
+      state.paymentStatus,
+    )
+  ) {
+    await tx.order.updateMany({
+      where: {
+        id: order.id,
+        restaurantId: order.restaurantId,
+        invoicedAt: null,
+      },
+      data: { invoicedAt: new Date() },
+    });
+  }
   return state;
+}
+
+/**
+ * The invoice date (D10, BE-FIN-20): the moment an order first becomes fully
+ * paid, which is when its invoice number is assigned. Spread into the order
+ * update that settles it; an order invoiced before keeps its date (a later
+ * refund or re-payment never moves it).
+ */
+export function invoicedAtStamp(
+  paymentStatus: string,
+  order: { invoicedAt?: Date | null },
+  now: Date = new Date(),
+): { invoicedAt?: Date } {
+  return (INVOICED_PAYMENT_STATUSES as readonly string[]).includes(
+    paymentStatus,
+  ) && !order.invoicedAt
+    ? { invoicedAt: now }
+    : {};
 }

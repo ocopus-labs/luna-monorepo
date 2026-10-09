@@ -140,6 +140,120 @@
         ],
         "type": "object"
       },
+      "AccountingExportDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "createdByName": {
+            "description": "The creator's name, when they are still in this business.",
+            "nullable": true,
+            "type": "string"
+          },
+          "downloadCount": {
+            "type": "number"
+          },
+          "downloadedAt": {
+            "description": "Last download; the file can be downloaded again (BE-FIN-19).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "endDate": {
+            "description": "Legacy: the stored last day.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "description": "Why it failed (`failed` only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "format": {
+            "description": "`xml`, `csv` or `iif`.",
+            "type": "string"
+          },
+          "from": {
+            "description": "First day, inclusive (`YYYY-MM-DD`, business timezone).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "provider": {
+            "enum": [
+              "tally",
+              "zoho",
+              "generic",
+              "quickbooks",
+              "xero"
+            ],
+            "type": "string"
+          },
+          "recordCount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "startDate": {
+            "description": "Legacy: the stored first day.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "generating",
+              "ready",
+              "downloaded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day, inclusive.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "status",
+          "id",
+          "format",
+          "from",
+          "to",
+          "startDate",
+          "endDate",
+          "recordCount",
+          "error",
+          "createdBy",
+          "createdByName",
+          "createdAt",
+          "downloadedAt",
+          "downloadCount"
+        ],
+        "type": "object"
+      },
+      "AccountingExportListResponseDto": {
+        "properties": {
+          "exports": {
+            "items": {
+              "$ref": "#/components/schemas/AccountingExportDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "exports",
+          "total"
+        ],
+        "type": "object"
+      },
       "ActivityEventDto": {
         "properties": {
           "amount": {
@@ -1188,6 +1302,14 @@
             "nullable": true,
             "type": "number"
           },
+          "tax": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessTaxFlagsDto"
+              }
+            ],
+            "description": "Tax settings; only these two fields are typed here."
+          },
           "taxRate": {
             "type": "string"
           },
@@ -1373,6 +1495,18 @@
           "lastActivityMinutesAgo",
           "currency"
         ],
+        "type": "object"
+      },
+      "BusinessTaxFlagsDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "regime": {
+            "description": "`gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`.",
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "CancelItemDto": {
@@ -2398,6 +2532,21 @@
         ],
         "type": "object"
       },
+      "CreateAccountingExportResponseDto": {
+        "properties": {
+          "export": {
+            "$ref": "#/components/schemas/AccountingExportDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "export"
+        ],
+        "type": "object"
+      },
       "CreateAddressDto": {
         "properties": {
           "city": {
@@ -3016,12 +3165,23 @@
       "CreateExportDto": {
         "properties": {
           "endDate": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           },
           "provider": {
+            "enum": [
+              "generic",
+              "quickbooks",
+              "tally",
+              "xero",
+              "zoho"
+            ],
             "type": "string"
           },
           "startDate": {
+            "description": "First day, inclusive (`YYYY-MM-DD`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           }
         },
@@ -6410,6 +6570,430 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "GstCreditNoteRowDto": {
+        "properties": {
+          "components": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "invoiceNumber": {
+            "description": "The invoice the credit note is against.",
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "refundDate": {
+            "description": "`YYYY-MM-DD`, business timezone.",
+            "type": "string"
+          },
+          "refundId": {
+            "type": "string"
+          },
+          "refundedAt": {
+            "type": "string"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Credit-note value, tax inclusive.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "components",
+          "refundId",
+          "refundedAt",
+          "refundDate",
+          "orderId",
+          "invoiceNumber",
+          "value",
+          "taxableValue",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "GstCreditNotesDto": {
+        "properties": {
+          "componentTotals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "count": {
+            "type": "number"
+          },
+          "notes": {
+            "items": {
+              "$ref": "#/components/schemas/GstCreditNoteRowDto"
+            },
+            "type": "array"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "componentTotals",
+          "count",
+          "value",
+          "taxableValue",
+          "totalTax",
+          "notes"
+        ],
+        "type": "object"
+      },
+      "GstFiguresDto": {
+        "properties": {
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "otherTax": {
+            "description": "Components other than CGST/SGST/IGST (cess), summed.",
+            "type": "number"
+          },
+          "sgst": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "otherTax",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "GstHsnRowDto": {
+        "properties": {
+          "cgst": {
+            "type": "number"
+          },
+          "description": {
+            "type": "string"
+          },
+          "hsnCode": {
+            "type": "string"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "otherTax": {
+            "description": "Components other than CGST/SGST/IGST (cess), summed.",
+            "type": "number"
+          },
+          "quantity": {
+            "description": "Sum of line quantities.",
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "sgst": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "hsnCode",
+          "description",
+          "rate",
+          "quantity",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "otherTax",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "GstPeriodDto": {
+        "properties": {
+          "endDate": {
+            "description": "Legacy name of `to`.",
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "startDate": {
+            "description": "Legacy name of `from`.",
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "startDate",
+          "endDate",
+          "from",
+          "to",
+          "timeZone"
+        ],
+        "type": "object"
+      },
+      "GstRateSlabDto": {
+        "properties": {
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "invoiceCount": {
+            "description": "Invoices with at least one line at this rate.",
+            "type": "number"
+          },
+          "orderCount": {
+            "description": "Legacy name of `invoiceCount`.",
+            "type": "number"
+          },
+          "otherTax": {
+            "description": "Components other than CGST/SGST/IGST (cess), summed.",
+            "type": "number"
+          },
+          "rate": {
+            "type": "number"
+          },
+          "sgst": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rate",
+          "invoiceCount",
+          "orderCount",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "otherTax",
+          "totalTax"
+        ],
+        "type": "object"
+      },
+      "GstSummaryDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "cgstCollected": {
+            "type": "number"
+          },
+          "creditNotes": {
+            "$ref": "#/components/schemas/GstCreditNotesDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "hsnSummary": {
+            "items": {
+              "$ref": "#/components/schemas/GstHsnRowDto"
+            },
+            "type": "array"
+          },
+          "igstCollected": {
+            "type": "number"
+          },
+          "invoiceValue": {
+            "type": "number"
+          },
+          "net": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GstFiguresDto"
+              }
+            ],
+            "description": "Invoices minus credit notes."
+          },
+          "netTaxLiability": {
+            "description": "Tax on invoices minus tax on credit notes; negative is carried forward.",
+            "type": "number"
+          },
+          "netTaxLiabilityLabel": {
+            "enum": [
+              "payable",
+              "adjustment carried forward"
+            ],
+            "type": "string"
+          },
+          "orderCount": {
+            "description": "Invoices: settled orders dated by when they were fully paid (D10).",
+            "type": "number"
+          },
+          "otherTaxCollected": {
+            "type": "number"
+          },
+          "period": {
+            "$ref": "#/components/schemas/GstPeriodDto"
+          },
+          "rateSummary": {
+            "items": {
+              "$ref": "#/components/schemas/GstRateSlabDto"
+            },
+            "type": "array"
+          },
+          "sgstCollected": {
+            "type": "number"
+          },
+          "supplies": {
+            "$ref": "#/components/schemas/GstSuppliesDto"
+          },
+          "totalTaxCollected": {
+            "type": "number"
+          },
+          "totalTaxableValue": {
+            "description": "After discount, service charge included (BE-FIN-06).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "netTaxLiabilityLabel",
+          "period",
+          "currency",
+          "asOf",
+          "orderCount",
+          "invoiceValue",
+          "totalTaxableValue",
+          "cgstCollected",
+          "sgstCollected",
+          "igstCollected",
+          "otherTaxCollected",
+          "totalTaxCollected",
+          "rateSummary",
+          "hsnSummary",
+          "supplies",
+          "creditNotes",
+          "net",
+          "netTaxLiability"
+        ],
+        "type": "object"
+      },
+      "GstSummaryResponseDto": {
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/GstSummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "GstSuppliesDto": {
+        "properties": {
+          "b2b": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GstSupplyBucketDto"
+              }
+            ],
+            "description": "Invoices to buyers with a GSTIN (GSTR-1 B2B)."
+          },
+          "b2cLarge": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GstSupplyBucketDto"
+              }
+            ],
+            "description": "Inter-state invoices to unregistered buyers above the B2CL limit."
+          },
+          "b2cSmall": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GstSupplyBucketDto"
+              }
+            ],
+            "description": "Everything else to unregistered buyers, in aggregate."
+          }
+        },
+        "required": [
+          "b2b",
+          "b2cLarge",
+          "b2cSmall"
+        ],
+        "type": "object"
+      },
+      "GstSupplyBucketDto": {
+        "properties": {
+          "cgst": {
+            "type": "number"
+          },
+          "igst": {
+            "type": "number"
+          },
+          "invoiceCount": {
+            "type": "number"
+          },
+          "invoiceValue": {
+            "type": "number"
+          },
+          "otherTax": {
+            "description": "Components other than CGST/SGST/IGST (cess), summed.",
+            "type": "number"
+          },
+          "sgst": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          },
+          "totalTax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "invoiceCount",
+          "invoiceValue",
+          "taxableValue",
+          "cgst",
+          "sgst",
+          "igst",
+          "otherTax",
+          "totalTax"
+        ],
         "type": "object"
       },
       "ImpersonationStateDto": {
@@ -11794,6 +12378,117 @@
         },
         "type": "object"
       },
+      "TaxReportDto": {
+        "properties": {
+          "componentTotals": {
+            "additionalProperties": {
+              "type": "number"
+            },
+            "type": "object"
+          },
+          "creditNotes": {
+            "$ref": "#/components/schemas/GstCreditNotesDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "hsnSummary": {
+            "description": "GST only.",
+            "items": {
+              "$ref": "#/components/schemas/GstHsnRowDto"
+            },
+            "type": "array"
+          },
+          "net": {
+            "$ref": "#/components/schemas/GstFiguresDto"
+          },
+          "netTaxLiability": {
+            "type": "number"
+          },
+          "netTaxLiabilityLabel": {
+            "enum": [
+              "payable",
+              "adjustment carried forward"
+            ],
+            "type": "string"
+          },
+          "period": {
+            "$ref": "#/components/schemas/TaxReportPeriodDto"
+          },
+          "regime": {
+            "type": "string"
+          },
+          "regimeName": {
+            "type": "string"
+          },
+          "supplies": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GstSuppliesDto"
+              }
+            ],
+            "description": "GST only: the GSTR-1 split."
+          },
+          "totalGrossValue": {
+            "type": "number"
+          },
+          "totalInvoices": {
+            "type": "number"
+          },
+          "totalTaxCollected": {
+            "type": "number"
+          },
+          "totalTaxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "componentTotals",
+          "netTaxLiabilityLabel",
+          "regime",
+          "regimeName",
+          "period",
+          "currency",
+          "totalInvoices",
+          "totalTaxableValue",
+          "totalTaxCollected",
+          "totalGrossValue",
+          "creditNotes",
+          "net",
+          "netTaxLiability"
+        ],
+        "type": "object"
+      },
+      "TaxReportPeriodDto": {
+        "properties": {
+          "from": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone"
+        ],
+        "type": "object"
+      },
+      "TaxReportResponseDto": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/TaxReportDto"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
       "TaxSettingsResponseDto": {
         "properties": {
           "settings": {
@@ -16918,6 +17613,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateAccountingExportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -16941,7 +17643,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -16949,7 +17651,7 @@
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -16957,6 +17659,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountingExportListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -16991,6 +17700,7 @@
             "description": ""
           }
         },
+        "summary": "The file, any number of times (BE-FIN-19); each download is audited.",
         "tags": [
           "Accounting"
         ]
@@ -29651,26 +30361,35 @@
             }
           },
           {
+            "description": "First day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
+            "description": "Last day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": true,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
+            "description": "`json` (preview) or `csv` (download). Default `json`.",
             "in": "query",
             "name": "format",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "json",
+                "csv"
+              ],
               "type": "string"
             }
           }
@@ -29680,14 +30399,19 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/TaxReportResponseDto"
+                }
+              },
+              "text/csv": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaxReportResponseDto"
                 }
               }
             },
             "description": ""
           }
         },
-        "summary": "GST return data. Accountants file returns, so they export too (BE-30, Q67).",
+        "summary": "The tax return as JSON (preview) or CSV (download). Accountants file\nreturns, so they export too (BE-30, Q67, D3). The filename comes from the\nparsed range (BE-FIN-31); each export leaves an audit row (BE-FIN-30).",
         "tags": [
           "Tax"
         ]
@@ -29706,27 +30430,59 @@
             }
           },
           {
+            "description": "First day, inclusive (`YYYY-MM-DD`). Sent with `to`.",
             "in": "query",
-            "name": "startDate",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
+            "description": "Last day, inclusive (`YYYY-MM-DD`). Sent with `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy name of `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Legacy name of `to`.",
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GstSummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The month's (or any range's) GST return in brief (finance-brief §5.4):\ninvoices dated by when they were fully paid, credit notes by when they\nwere refunded, net liability. Accountants read it without tax settings\n(FIN-FR-47). 409 `GST_NOT_ENABLED` for a business not on GST.",
         "tags": [
           "Tax"
         ]
@@ -29986,8 +30742,8 @@
                 "expired",
                 "pending",
                 "cancelled",
-                "all",
-                "accepted"
+                "accepted",
+                "all"
               ],
               "type": "string"
             }

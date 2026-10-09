@@ -1,6 +1,7 @@
-import type {
-  AccountingProvider,
-  AccountingExportData,
+import {
+  dateKeyParts,
+  type AccountingProvider,
+  type AccountingExportData,
 } from './accounting-provider.interface';
 
 /**
@@ -32,8 +33,7 @@ export class XeroProvider implements AccountingProvider {
 
     // Payment transactions (Sales)
     for (const payment of data.payments) {
-      if (payment.status !== 'completed') continue;
-      const date = this.formatDate(payment.date);
+      const date = this.formatDate(payment.dateKey);
       const netAmount = payment.amount - payment.taxAmount;
       const narration = `Sale - ${payment.orderNumber}`;
 
@@ -85,7 +85,7 @@ export class XeroProvider implements AccountingProvider {
 
     // Expense transactions
     for (const expense of data.expenses) {
-      const date = this.formatDate(expense.date);
+      const date = this.formatDate(expense.dateKey);
       const narration = `Expense - ${expense.title}`;
 
       // Debit: Expense
@@ -120,7 +120,7 @@ export class XeroProvider implements AccountingProvider {
 
     // Refund transactions
     for (const refund of data.refunds) {
-      const date = this.formatDate(refund.date);
+      const date = this.formatDate(refund.dateKey);
       const narration = `Refund - ${refund.paymentNumber}`;
 
       // Debit: Refunds
@@ -170,10 +170,8 @@ export class XeroProvider implements AccountingProvider {
     return val;
   }
 
-  private formatDate(date: Date): string {
-    const d = String(date.getDate()).padStart(2, '0');
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const y = date.getFullYear();
+  private formatDate(key: string): string {
+    const { y, m, d } = dateKeyParts(key);
     return `${d}/${m}/${y}`;
   }
 }

@@ -20,3 +20,5 @@ export {
   type PricingLine,
   type PricedOrder,
 } from './utils/order-pricing';
+export { orderTaxableValue, orderTax } from './utils/tax-value';
+export { buildGstReturn, type GstReturn } from './utils/gst-return';
