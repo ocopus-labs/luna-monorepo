@@ -20,10 +20,12 @@
     format: (key: string) => string;
     onchange: (key: string) => void;
     min?: string;
+    /** Last selectable day (finance: today). */
+    max?: string;
     class?: string;
   }
 
-  let { value, today, format, onchange, min, class: className }: Props = $props();
+  let { value, today, format, onchange, min, max, class: className }: Props = $props();
   let open = $state(false);
 
   function shift(days: number) {
@@ -32,12 +34,19 @@
     d.setUTCDate(d.getUTCDate() + days);
     const next = d.toISOString().slice(0, 10);
     if (min && next < min) return;
+    if (max && next > max) return;
     onchange(next);
   }
 </script>
 
 <div class={cn('flex items-center gap-1', className)} role="group" aria-label="Day">
-  <IconButton label="Previous day" icon="chevron-left" variant="ghost" onclick={() => shift(-1)} disabled={!!min && value <= min} />
+  <IconButton
+    label="Previous day"
+    icon="chevron-left"
+    variant="ghost"
+    onclick={() => shift(-1)}
+    disabled={!!min && value <= min}
+  />
   <Popover.Root bind:open>
     <Popover.Trigger>
       {#snippet child({ props })}
@@ -52,11 +61,12 @@
       <Input
         type="date"
         aria-label="Date"
-        value={value}
+        {value}
         {min}
+        {max}
         onchange={(e) => {
           const v = (e.currentTarget as HTMLInputElement).value;
-          if (v) {
+          if (v && (!min || v >= min) && (!max || v <= max)) {
             onchange(v);
             open = false;
           }
@@ -64,8 +74,16 @@
       />
     </Popover.Content>
   </Popover.Root>
-  <IconButton label="Next day" icon="chevron-right" variant="ghost" onclick={() => shift(1)} />
+  <IconButton
+    label="Next day"
+    icon="chevron-right"
+    variant="ghost"
+    onclick={() => shift(1)}
+    disabled={!!max && value >= max}
+  />
   {#if value !== today}
-    <Button variant="ghost" size="sm" class="text-primary" onclick={() => onchange(today)}>Today</Button>
+    <Button variant="ghost" size="sm" class="text-primary" onclick={() => onchange(today)}
+      >Today</Button
+    >
   {/if}
 </div>

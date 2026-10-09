@@ -1,7 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
-import type { DrawerAccess, PaymentsAccess } from '$lib/finance/access';
+import type { DrawerAccess, ExpensesAccess, PaymentsAccess } from '$lib/finance/access';
 
 /**
  * What the caller may do in Finance phase A (finance-brief §3), from the
@@ -35,5 +35,35 @@ export function drawerAccess(context: BusinessContext): DrawerAccess {
     history: check(businessRoute('cash-drawer/history')).allowed,
     // D7: STAFF count blind; managers and owners see the expected amount while counting.
     blindCount: context.role === 'staff',
+  };
+}
+
+/**
+ * Expenses (finance-brief §3, §5.3): every member of a business with the
+ * `expenses` feature reads; STAFF add; MANAGER+ edit, approve, reject and
+ * manage categories; owners mark paid and delete; ACCOUNTANT reads and
+ * exports (D3). A feature in grace keeps reads and disables every write.
+ */
+export function expensesAccess(context: BusinessContext): ExpensesAccess {
+  const ctx = capabilityContext(context);
+  const check = (route: RouteRef) => can(ctx, { route, write: route.method !== 'GET' });
+  const read = check(businessRoute('expenses'));
+  const create = check(businessRoute('expenses', 'POST'));
+  const approve = check(businessRoute('expenses/:id/approve', 'POST'));
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    graceReadOnly: read.allowed && !create.allowed && create.reason === 'grace_readonly',
+    create: create.allowed,
+    edit: check(businessRoute('expenses/:id', 'PATCH')).allowed,
+    approve: approve.allowed,
+    queue: check(businessRoute('expenses/pending')).allowed,
+    markPaid: check(businessRoute('expenses/:id/mark-paid', 'POST')).allowed,
+    remove: check(businessRoute('expenses/:id', 'DELETE')).allowed,
+    stopRepeat: check(businessRoute('expenses/:id/recurring', 'PATCH')).allowed,
+    categories: check(businessRoute('expenses/categories', 'POST')).allowed,
+    deleteCategory: check(businessRoute('expenses/categories/:id', 'DELETE')).allowed,
+    exportCsv: check(businessRoute('expenses/export')).allowed,
+    canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
   };
 }

@@ -35,6 +35,16 @@
           Inter by Rasmus Andersson, under the SIL Open Font License 1.1.
         </dd>
       </div>
+      <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">Charts</dt>
+        <dd class="text-sm leading-6 text-muted-foreground">
+          <a
+            class="font-medium text-primary underline-offset-4 hover:underline"
+            href="https://github.com/mielsense/evilcharts-sv">EvilCharts SV</a
+          >
+          by miel, a port of EvilCharts by Gurbinder, drawn with LayerChart, all under the MIT licence.
+        </dd>
+      </div>
     </dl>
   </main>
 </div>

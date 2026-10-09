@@ -5,6 +5,9 @@
   import LedgerTable from './LedgerTable.svelte';
   import PeriodStepper from './PeriodStepper.svelte';
   import StackedBar from '../charts/StackedBar.svelte';
+  import BarChart from '../charts/BarChart.svelte';
+  import BarList from '../charts/BarList.svelte';
+  import StatusTimeline from './StatusTimeline.svelte';
 
   const { Story } = defineMeta({ title: 'Finance/Components', tags: ['autodocs'] });
 
@@ -135,6 +138,120 @@
         ]}
         bind:counts
         lineTotal={(k, n) => `₹${((VALUES[k] ?? 0) * n).toLocaleString('en-IN')}.00`}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="BarList">
+  {#snippet template()}
+    <div class="max-w-2xl">
+      <BarList
+        label="Spend by category, October 2026"
+        total={184000}
+        items={[
+          {
+            id: 'rent',
+            label: 'Rent',
+            value: 90000,
+            display: '₹90,000.00',
+            tone: 1,
+            hint: '2 expenses',
+          },
+          {
+            id: 'veg',
+            label: 'Groceries',
+            value: 39180,
+            display: '₹39,180.00',
+            tone: 2,
+            hint: '10 expenses',
+          },
+          {
+            id: 'util',
+            label: 'Utilities',
+            value: 32690,
+            display: '₹32,690.00',
+            tone: 3,
+            hint: '7 expenses',
+          },
+          {
+            id: 'staff',
+            label: 'Staff meals',
+            value: 4360,
+            display: '₹4,360.00',
+            tone: 5,
+            hint: '4 expenses',
+          },
+        ]}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="BarChart (monthly trend, pending hatched)">
+  {#snippet template()}
+    <div class="max-w-2xl">
+      <BarChart
+        label="Spend by month, last 90 days"
+        stacked
+        series={[
+          { key: 'paid', label: 'Paid', tone: 1 },
+          { key: 'approved', label: 'Approved', tone: 3 },
+          { key: 'pending', label: 'Pending', tone: 'warning', pending: true },
+        ]}
+        data={[
+          {
+            id: '2026-08',
+            label: 'Aug',
+            longLabel: 'August 2026',
+            values: { paid: 31000, approved: 0, pending: 0 },
+            display: { paid: '₹31,000.00', approved: '₹0.00', pending: '₹0.00' },
+          },
+          {
+            id: '2026-09',
+            label: 'Sep',
+            longLabel: 'September 2026',
+            values: { paid: 52000, approved: 9000, pending: 0 },
+            display: { paid: '₹52,000.00', approved: '₹9,000.00', pending: '₹0.00' },
+          },
+          {
+            id: '2026-10',
+            label: 'Oct',
+            longLabel: 'October 2026',
+            values: { paid: 1850, approved: 13220, pending: 51460 },
+            display: { paid: '₹1,850.00', approved: '₹13,220.00', pending: '₹51,460.00' },
+          },
+        ]}
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="StatusTimeline">
+  {#snippet template()}
+    <div class="flex max-w-md flex-col gap-8">
+      <StatusTimeline
+        steps={[
+          { id: 'a', label: 'Added', detail: '3 Oct 2026, 10:12 by Priya Sharma', tone: 'done' },
+          {
+            id: 'p',
+            label: 'Approved',
+            detail: '3 Oct 2026, 18:40 by Ravi Menon',
+            tone: 'success',
+          },
+          { id: 'u', label: 'Not paid yet', tone: 'waiting' },
+        ]}
+      />
+      <StatusTimeline
+        steps={[
+          { id: 'a', label: 'Added', detail: '3 Oct 2026, 10:12 by Priya Sharma', tone: 'done' },
+          {
+            id: 'r',
+            label: 'Rejected: already paid from petty cash',
+            detail: '3 Oct 2026, 18:40 by Ravi Menon',
+            tone: 'destructive',
+          },
+        ]}
       />
     </div>
   {/snippet}
