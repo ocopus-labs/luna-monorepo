@@ -272,6 +272,8 @@ export class ExpenseController {
   async exportExpenses(
     @Param('businessId') businessId: string,
     @Query() query: ExpenseExportQueryDto,
+    @Session() session: UserSession,
+    @Req() req: AuditRequest,
     @Res() res: Response,
   ) {
     const { rows, range, timeZone } = await this.expenseService.exportExpenses(
@@ -318,6 +320,17 @@ export class ExpenseController {
     ]);
 
     const csv = generateCsv(headers, csvRows);
+    // BE-FIN-30: who exported which range, never the rows themselves.
+    await this.expenseService.recordExport({
+      restaurantId: businessId,
+      userId: session.user.id,
+      kind: 'expenses',
+      from: range?.from ?? null,
+      to: range?.to ?? null,
+      format: 'csv',
+      rows: rows.length,
+      ...ctxOf(req),
+    });
     const stamp = range
       ? `${range.from}_to_${range.to}`
       : formatDateOnlyInTz(new Date(), timeZone);

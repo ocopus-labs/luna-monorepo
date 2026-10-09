@@ -1,8 +1,9 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  Injectable,
+  InternalServerErrorException,
+  Logger,
+} from '@nestjs/common';
 import { tokens, BrandContext, platformBrand } from '../../branding/brand';
-
-// pdfmake is CJS, import dynamically
-let PdfPrinter: any;
 
 export interface InvoicePdfData {
   businessName: string;
@@ -54,21 +55,77 @@ const COLORS = {
   band: '#F4F4F5',
 };
 
+/**
+ * The fonts every document uses: the PDF standard 14 Helvetica family, which
+ * pdfkit carries built in (no font files to read). The docs name `Helvetica`
+ * as their default font; without this table pdfmake rejects with "Font
+ * 'Helvetica' not defined".
+ */
+export const PDF_FONTS = {
+  Helvetica: {
+    normal: 'Helvetica',
+    bold: 'Helvetica-Bold',
+    italics: 'Helvetica-Oblique',
+    bolditalics: 'Helvetica-BoldOblique',
+  },
+} as const;
+
+const STANDARD_FONT_FILES = new Set<string>(
+  Object.values(PDF_FONTS).flatMap((f) => Object.values(f)),
+);
+
+interface PdfMake {
+  setFonts(fonts: unknown): void;
+  setUrlAccessPolicy(callback: (url: string) => boolean): void;
+  setLocalAccessPolicy(callback: (path: string) => boolean): void;
+  createPdf(doc: unknown): { getBuffer(): Promise<Buffer> };
+}
+
+let pdfmakeInstance: PdfMake | null = null;
+
+/**
+ * pdfmake's server build (0.3): fonts defined, no network access and no disk
+ * access beyond the standard fonts (documents embed only the logo data URL
+ * they are given).
+ */
+async function loadPdfMake(): Promise<PdfMake> {
+  if (!pdfmakeInstance) {
+    const mod = (await import('pdfmake')) as unknown as
+      PdfMake | { default: PdfMake };
+    const pdfmake = 'createPdf' in mod ? mod : mod.default;
+    pdfmake.setFonts(PDF_FONTS);
+    pdfmake.setUrlAccessPolicy(() => false);
+    // The only "files" a document may name are the standard fonts (pdfkit
+    // resolves them to its built-in metrics).
+    pdfmake.setLocalAccessPolicy((path) => STANDARD_FONT_FILES.has(path));
+    pdfmakeInstance = pdfmake;
+  }
+  return pdfmakeInstance;
+}
+
 @Injectable()
 export class PdfService {
   private readonly logger = new Logger(PdfService.name);
-  private printer: any = null;
 
-  private async getPrinter() {
-    if (!this.printer) {
-      const pdfmake = await import('pdfmake/build/pdfmake.js');
-      const vfsFonts = await import('pdfmake/build/vfs_fonts.js');
-      PdfPrinter = pdfmake.default || pdfmake;
-      if (vfsFonts?.pdfMake?.vfs) {
-        PdfPrinter.vfs = vfsFonts.pdfMake.vfs;
-      }
+  /**
+   * Render a document. pdfmake 0.3 returns a promise from `getBuffer()`
+   * (callbacks are ignored), so the promise is awaited here: a render error
+   * is a 500 `PDF_RENDER_FAILED` for this request, never an unhandled
+   * rejection that takes the API down.
+   */
+  async render(docDefinition: unknown): Promise<Buffer> {
+    try {
+      const pdfmake = await loadPdfMake();
+      return await pdfmake.createPdf(docDefinition).getBuffer();
+    } catch (err) {
+      this.logger.error(
+        `PDF render failed: ${err instanceof Error ? err.message : String(err)}`,
+      );
+      throw new InternalServerErrorException({
+        code: 'PDF_RENDER_FAILED',
+        message: 'The PDF could not be created. Try again.',
+      });
     }
-    return PdfPrinter;
   }
 
   private formatCurrency(amount: number, currency = 'INR'): string {
@@ -196,7 +253,6 @@ export class PdfService {
   }
 
   async generateInvoice(data: InvoicePdfData): Promise<Buffer> {
-    const printer = await this.getPrinter();
     const brand: BrandContext = data.brand || {
       ...platformBrand(),
       appName: data.businessName,
@@ -390,17 +446,10 @@ export class PdfService {
       ],
     };
 
-    return new Promise((resolve, reject) => {
-      const pdfDoc = printer.createPdf(docDefinition);
-      pdfDoc.getBuffer(
-        (buffer: Buffer) => resolve(buffer),
-        (err: any) => reject(err),
-      );
-    });
+    return this.render(docDefinition);
   }
 
   async generateReport(data: ReportPdfData): Promise<Buffer> {
-    const printer = await this.getPrinter();
     const brand: BrandContext = data.brand || {
       ...platformBrand(),
       appName: data.businessName,
@@ -486,12 +535,6 @@ export class PdfService {
       content,
     };
 
-    return new Promise((resolve, reject) => {
-      const pdfDoc = printer.createPdf(docDefinition);
-      pdfDoc.getBuffer(
-        (buffer: Buffer) => resolve(buffer),
-        (err: any) => reject(err),
-      );
-    });
+    return this.render(docDefinition);
   }
 }

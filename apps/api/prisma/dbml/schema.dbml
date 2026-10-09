@@ -541,7 +541,9 @@ Table end_customer_verifications {
 Table orders {
   id String [pk]
   orderNumber String [unique, not null]
-  invoiceNumber String [unique]
+  invoiceNumber String [note: 'Unique per business (two businesses may both use the INV prefix).']
+  invoicedAt DateTime [note: 'D10 / BE-FIN-20: the moment the order became fully paid (when its
+invoice number is assigned), the GST invoice date. Null until then.']
   restaurantId String [not null]
   customerId String
   tableId String
@@ -602,6 +604,7 @@ can\'t accept it until it is paid.']
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, invoiceNumber) [unique]
     (restaurantId, businessDay, dailyNumber) [unique]
   }
 }
@@ -1937,6 +1940,8 @@ Table accounting_exports {
   error String
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
+  downloadedAt DateTime [note: 'BE-FIN-19: a ready export downloads any number of times; these record it.']
+  downloadCount Int [not null, default: 0]
   restaurant restaurants [not null]
 }
 

@@ -1152,6 +1152,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The file, any number of times (BE-FIN-19); each download is audited. */
         get: operations["AccountingController_downloadExport"];
         put?: never;
         post?: never;
@@ -5474,7 +5475,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** GST return data. Accountants file returns, so they export too (BE-30, Q67). */
+        /**
+         * The tax return as JSON (preview) or CSV (download). Accountants file
+         *     returns, so they export too (BE-30, Q67, D3). The filename comes from the
+         *     parsed range (BE-FIN-31); each export leaves an audit row (BE-FIN-30).
+         */
         get: operations["TaxController_exportReport"];
         put?: never;
         post?: never;
@@ -5491,6 +5496,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The month's (or any range's) GST return in brief (finance-brief §5.4):
+         *     invoices dated by when they were fully paid, credit notes by when they
+         *     were refunded, net liability. Accountants read it without tax settings
+         *     (FIN-FR-47). 409 `GST_NOT_ENABLED` for a business not on GST.
+         */
         get: operations["TaxController_getGstSummary"];
         put?: never;
         post?: never;
@@ -7563,6 +7574,47 @@ export interface components {
             refunds: components["schemas"]["MetricValueDto"];
             revenue: components["schemas"]["MetricValueDto"];
         };
+        AccountingExportDto: {
+            /** Format: date-time */
+            createdAt: string;
+            createdBy: string;
+            /** @description The creator's name, when they are still in this business. */
+            createdByName: string | null;
+            downloadCount: number;
+            /**
+             * Format: date-time
+             * @description Last download; the file can be downloaded again (BE-FIN-19).
+             */
+            downloadedAt: string | null;
+            /**
+             * Format: date-time
+             * @description Legacy: the stored last day.
+             */
+            endDate: string;
+            /** @description Why it failed (`failed` only). */
+            error: string | null;
+            /** @description `xml`, `csv` or `iif`. */
+            format: string;
+            /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
+            from: string;
+            id: string;
+            /** @enum {string} */
+            provider: "tally" | "zoho" | "generic" | "quickbooks" | "xero";
+            recordCount: number | null;
+            /**
+             * Format: date-time
+             * @description Legacy: the stored first day.
+             */
+            startDate: string;
+            /** @enum {string} */
+            status: "generating" | "ready" | "downloaded" | "failed";
+            /** @description Last day, inclusive. */
+            to: string;
+        };
+        AccountingExportListResponseDto: {
+            exports: components["schemas"]["AccountingExportDto"][];
+            total: number;
+        };
         ActivityEventDto: {
             amount?: number;
             businessName: string;
@@ -7901,6 +7953,8 @@ export interface components {
             paymentMethods?: string[];
             /** @description Service charge percent; absent or 0 = none. */
             serviceCharge?: number | null;
+            /** @description Tax settings; only these two fields are typed here. */
+            tax?: components["schemas"]["BusinessTaxFlagsDto"];
             taxRate?: string;
             timezone?: string;
             /**
@@ -7961,6 +8015,13 @@ export interface components {
             staffCount: number;
             todayOrders: number;
             todayRevenue: number;
+        };
+        BusinessTaxFlagsDto: {
+            enabled?: boolean;
+            /** @description Month (1–12) the financial year starts in; India: 4 (April). */
+            financialYearStart?: number;
+            /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
+            regime?: string;
         };
         CancelItemDto: {
             note?: string;
@@ -8263,6 +8324,10 @@ export interface components {
             clockOutAt?: string;
             reason: string;
         };
+        CreateAccountingExportResponseDto: {
+            export: components["schemas"]["AccountingExportDto"];
+            message: string;
+        };
         CreateAddressDto: {
             city: string;
             contactName?: string;
@@ -8450,8 +8515,11 @@ export interface components {
             vendorName?: string;
         };
         CreateExportDto: {
+            /** @description Last day, inclusive (`YYYY-MM-DD`). */
             endDate: string;
-            provider: string;
+            /** @enum {string} */
+            provider: "generic" | "quickbooks" | "tally" | "xero" | "zoho";
+            /** @description First day, inclusive (`YYYY-MM-DD`). */
             startDate: string;
         };
         CreateFloorAreaDto: {
@@ -9429,6 +9497,125 @@ export interface components {
             compositionScheme?: boolean;
             eInvoiceEnabled?: boolean;
             placeOfSupply?: string;
+        };
+        GstCreditNoteRowDto: {
+            components: {
+                [key: string]: number;
+            };
+            /** @description The invoice the credit note is against. */
+            invoiceNumber: string;
+            orderId: string;
+            /** @description `YYYY-MM-DD`, business timezone. */
+            refundDate: string;
+            refundId: string;
+            refundedAt: string;
+            taxableValue: number;
+            totalTax: number;
+            /** @description Credit-note value, tax inclusive. */
+            value: number;
+        };
+        GstCreditNotesDto: {
+            componentTotals: {
+                [key: string]: number;
+            };
+            count: number;
+            notes: components["schemas"]["GstCreditNoteRowDto"][];
+            taxableValue: number;
+            totalTax: number;
+            value: number;
+        };
+        GstFiguresDto: {
+            cgst: number;
+            igst: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstHsnRowDto: {
+            cgst: number;
+            description: string;
+            hsnCode: string;
+            igst: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            /** @description Sum of line quantities. */
+            quantity: number;
+            rate: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstPeriodDto: {
+            /** @description Legacy name of `to`. */
+            endDate: string;
+            from: string;
+            /** @description Legacy name of `from`. */
+            startDate: string;
+            timeZone: string;
+            to: string;
+        };
+        GstRateSlabDto: {
+            cgst: number;
+            igst: number;
+            /** @description Invoices with at least one line at this rate. */
+            invoiceCount: number;
+            /** @description Legacy name of `invoiceCount`. */
+            orderCount: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            rate: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
+        };
+        GstSummaryDto: {
+            asOf: string;
+            cgstCollected: number;
+            creditNotes: components["schemas"]["GstCreditNotesDto"];
+            currency: string;
+            hsnSummary: components["schemas"]["GstHsnRowDto"][];
+            igstCollected: number;
+            invoiceValue: number;
+            /** @description Invoices minus credit notes. */
+            net: components["schemas"]["GstFiguresDto"];
+            /** @description Tax on invoices minus tax on credit notes; negative is carried forward. */
+            netTaxLiability: number;
+            /** @enum {string} */
+            netTaxLiabilityLabel: "payable" | "adjustment carried forward";
+            /** @description Invoices: settled orders dated by when they were fully paid (D10). */
+            orderCount: number;
+            otherTaxCollected: number;
+            period: components["schemas"]["GstPeriodDto"];
+            rateSummary: components["schemas"]["GstRateSlabDto"][];
+            sgstCollected: number;
+            supplies: components["schemas"]["GstSuppliesDto"];
+            totalTaxCollected: number;
+            /** @description After discount, service charge included (BE-FIN-06). */
+            totalTaxableValue: number;
+        };
+        GstSummaryResponseDto: {
+            summary: components["schemas"]["GstSummaryDto"];
+        };
+        GstSuppliesDto: {
+            /** @description Invoices to buyers with a GSTIN (GSTR-1 B2B). */
+            b2b: components["schemas"]["GstSupplyBucketDto"];
+            /** @description Inter-state invoices to unregistered buyers above the B2CL limit. */
+            b2cLarge: components["schemas"]["GstSupplyBucketDto"];
+            /** @description Everything else to unregistered buyers, in aggregate. */
+            b2cSmall: components["schemas"]["GstSupplyBucketDto"];
+        };
+        GstSupplyBucketDto: {
+            cgst: number;
+            igst: number;
+            invoiceCount: number;
+            invoiceValue: number;
+            /** @description Components other than CGST/SGST/IGST (cess), summed. */
+            otherTax: number;
+            sgst: number;
+            taxableValue: number;
+            totalTax: number;
         };
         ImpersonationStateDto: {
             active: boolean;
@@ -11075,6 +11262,50 @@ export interface components {
             maxPartySize?: number;
             minPartySize?: number;
             notes?: string;
+        };
+        TaxReportBusinessInfoDto: {
+            legalName: string;
+            regionCode: string;
+            regionName: string;
+            registrationNumber: string;
+        };
+        TaxReportDto: {
+            businessInfo: components["schemas"]["TaxReportBusinessInfoDto"];
+            componentTotals: {
+                [key: string]: number;
+            };
+            creditNotes: components["schemas"]["GstCreditNotesDto"];
+            currency: string;
+            /** @description GST only. */
+            hsnSummary?: components["schemas"]["GstHsnRowDto"][];
+            net: components["schemas"]["GstFiguresDto"];
+            netTaxLiability: number;
+            /** @enum {string} */
+            netTaxLiabilityLabel: "payable" | "adjustment carried forward";
+            period: components["schemas"]["TaxReportPeriodDto"];
+            rateSummary: components["schemas"]["TaxReportRateDto"][];
+            regime: string;
+            regimeName: string;
+            /** @description GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`. */
+            supplies?: components["schemas"]["GstSuppliesDto"];
+            totalGrossValue: number;
+            totalInvoices: number;
+            totalTaxCollected: number;
+            totalTaxableValue: number;
+        };
+        TaxReportPeriodDto: {
+            from: string;
+            timeZone: string;
+            to: string;
+        };
+        TaxReportRateDto: {
+            invoiceCount: number;
+            rate: number;
+            taxAmount: number;
+            taxableValue: number;
+        };
+        TaxReportResponseDto: {
+            report: components["schemas"]["TaxReportDto"];
         };
         TaxSettingsResponseDto: {
             settings: components["schemas"]["TaxSettingsViewDto"];
@@ -13608,15 +13839,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CreateAccountingExportResponseDto"];
+                };
             };
         };
     };
     AccountingController_getExports: {
         parameters: {
-            query: {
-                limit: string;
-                offset: string;
+            query?: {
+                limit?: string;
+                offset?: string;
             };
             header?: never;
             path: {
@@ -13630,7 +13863,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AccountingExportListResponseDto"];
+                };
             };
         };
     };
@@ -13646,11 +13881,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description The export file (Tally XML, CSV, or QuickBooks IIF). */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/xml": string;
+                    "text/csv": string;
+                    "text/plain": string;
+                };
             };
         };
     };
@@ -21185,9 +21425,40 @@ export interface operations {
     TaxController_exportReport: {
         parameters: {
             query: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). */
                 from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
                 to: string;
-                format: string;
+                /** @description `json` (preview) or `csv` (download). Default `json`. */
+                format?: "json" | "csv";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description `format=json`: the return; `format=csv`: the same as a CSV file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TaxReportResponseDto"];
+                    "text/csv": string;
+                };
+            };
+        };
+    };
+    TaxController_getGstSummary: {
+        parameters: {
+            query: {
+                /** @description First day, inclusive (`YYYY-MM-DD`). */
+                from: string;
+                /** @description Last day, inclusive (`YYYY-MM-DD`). */
+                to: string;
             };
             header?: never;
             path: {
@@ -21202,30 +21473,8 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["GstSummaryResponseDto"];
                 };
-            };
-        };
-    };
-    TaxController_getGstSummary: {
-        parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
-            };
-            header?: never;
-            path: {
-                businessId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -21371,7 +21620,7 @@ export interface operations {
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
+                status?: "expired" | "pending" | "cancelled" | "accepted" | "all";
             };
             header?: never;
             path: {

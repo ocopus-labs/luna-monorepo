@@ -138,6 +138,9 @@ export const ICON_REGISTRY = {
   cash: 'banknote',
   receipts: 'bill-list',
   reports: 'document-text',
+  // Finance phase C: GST return and the exports page.
+  tax: 'bill-check',
+  exports: 'file-download',
   analytics: 'graph-up',
   reservations: 'calendar-mark',
   scheduling: 'calendar',

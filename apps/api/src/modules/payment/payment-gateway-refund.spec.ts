@@ -604,6 +604,28 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     expect(db.invoiceCounters[0].lastNumber).toBe(1);
   });
 
+  it('D10: the order is invoiced when it becomes fully paid, and a later payment never moves the date', async () => {
+    const { service, order } = setup({ orders: [pendingOrder()] });
+
+    await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 60,
+      method: 'card',
+      idempotencyKey: 'k-part',
+    });
+    expect(order().invoicedAt ?? null).toBeNull();
+
+    const before = Date.now();
+    await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 40,
+      method: 'upi',
+      idempotencyKey: 'k-rest',
+    });
+    expect(order().paymentStatus).toBe('paid');
+    expect(+order().invoicedAt).toBeGreaterThanOrEqual(before);
+  });
+
   it('ORD-24: a payment tx that fails afterwards does not burn an invoice number', async () => {
     const { db, service, order } = setup({ orders: [pendingOrder()] });
     db.client.auditLog.create = () => {
@@ -668,6 +690,8 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     ]);
     expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
     expect(order().invoiceNumber).toMatch(/^INV\//);
+    // D10: invoiced in the same transaction as the split that settled it.
+    expect(order().invoicedAt).toBeInstanceOf(Date);
   });
 
   it('ORD-18: split rejects cash received below the cash portion, an empty split and a cancelled order', async () => {
@@ -1093,5 +1117,43 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
       }),
     ).rejects.toBeInstanceOf(UnprocessableEntityException);
     expect(db.refunds[0]).toMatchObject({ status: 'failed' });
+  });
+});
+
+describe('invoice numbers are per business (phase C)', () => {
+  it('the schema makes (restaurantId, invoiceNumber) unique, not the number alone', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    const schema = readFileSync(
+      `${__dirname}/../../../prisma/schema.prisma`,
+      'utf8',
+    );
+    const order = schema.slice(
+      schema.indexOf('model Order {'),
+      schema.indexOf('@@map("orders")'),
+    );
+    expect(order).toMatch(/@@unique\(\[restaurantId, invoiceNumber\]\)/);
+    expect(order).not.toMatch(/invoiceNumber\s+String\?\s+@unique/);
+  });
+
+  it('a unique clash on the invoice number is not reported as a duplicate payment', () => {
+    const { service } = setup({ orders: [seedOrder()] });
+    const isConflict = (e: unknown) =>
+      (
+        service as unknown as { isIdempotencyConflict(e: unknown): boolean }
+      ).isIdempotencyConflict(e);
+    expect(
+      isConflict({
+        code: 'P2002',
+        meta: { target: ['restaurant_id', 'idempotency_key'] },
+      }),
+    ).toBe(true);
+    expect(
+      isConflict({
+        code: 'P2002',
+        meta: { target: ['restaurant_id', 'invoice_number'] },
+      }),
+    ).toBe(false);
+    expect(isConflict({ code: 'P2025' })).toBe(false);
   });
 });

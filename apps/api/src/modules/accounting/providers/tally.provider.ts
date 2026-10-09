@@ -1,6 +1,8 @@
-import type {
-  AccountingProvider,
-  AccountingExportData,
+import { Prisma } from '@prisma/client';
+import {
+  dateKeyParts,
+  type AccountingProvider,
+  type AccountingExportData,
 } from './accounting-provider.interface';
 
 /**
@@ -28,9 +30,10 @@ export class TallyProvider implements AccountingProvider {
 
     // Payment vouchers (Sales)
     for (const payment of data.payments) {
-      if (payment.status !== 'completed') continue;
-      const date = this.formatTallyDate(payment.date);
-      const netAmount = payment.amount - payment.taxAmount;
+      const date = this.formatTallyDate(payment.dateKey);
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
 
       lines.push('        <TALLYMESSAGE xmlns:UDF="TallyUDF">');
       lines.push('          <VOUCHER VCHTYPE="Sales" ACTION="Create">');
@@ -71,7 +74,7 @@ export class TallyProvider implements AccountingProvider {
 
     // Expense vouchers (Payments)
     for (const expense of data.expenses) {
-      const date = this.formatTallyDate(expense.date);
+      const date = this.formatTallyDate(expense.dateKey);
 
       lines.push('        <TALLYMESSAGE xmlns:UDF="TallyUDF">');
       lines.push('          <VOUCHER VCHTYPE="Payment" ACTION="Create">');
@@ -101,7 +104,7 @@ export class TallyProvider implements AccountingProvider {
 
     // Refund vouchers (Credit Notes)
     for (const refund of data.refunds) {
-      const date = this.formatTallyDate(refund.date);
+      const date = this.formatTallyDate(refund.dateKey);
 
       lines.push('        <TALLYMESSAGE xmlns:UDF="TallyUDF">');
       lines.push('          <VOUCHER VCHTYPE="Credit Note" ACTION="Create">');
@@ -133,10 +136,8 @@ export class TallyProvider implements AccountingProvider {
     return Promise.resolve(Buffer.from(lines.join('\n'), 'utf-8'));
   }
 
-  private formatTallyDate(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
+  private formatTallyDate(key: string): string {
+    const { y, m, d } = dateKeyParts(key);
     return `${y}${m}${d}`;
   }
 

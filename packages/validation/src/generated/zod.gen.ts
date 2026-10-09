@@ -2,6 +2,40 @@
 
 import * as z from 'zod';
 
+export const zAccountingExportDto = z.object({
+    createdAt: z.iso.datetime(),
+    createdBy: z.string(),
+    createdByName: z.string().nullable(),
+    downloadCount: z.number(),
+    downloadedAt: z.iso.datetime().nullable(),
+    endDate: z.iso.datetime(),
+    error: z.string().nullable(),
+    format: z.string(),
+    from: z.string(),
+    id: z.string(),
+    provider: z.enum([
+        'tally',
+        'zoho',
+        'generic',
+        'quickbooks',
+        'xero'
+    ]),
+    recordCount: z.number().nullable(),
+    startDate: z.iso.datetime(),
+    status: z.enum([
+        'generating',
+        'ready',
+        'downloaded',
+        'failed'
+    ]),
+    to: z.string()
+});
+
+export const zAccountingExportListResponseDto = z.object({
+    exports: z.array(zAccountingExportDto),
+    total: z.number()
+});
+
 export const zActivityEventDto = z.object({
     amount: z.number().optional(),
     businessName: z.string(),
@@ -187,6 +221,54 @@ export const zBusinessPerformanceDto = z.object({
     statusNote: z.string().optional()
 });
 
+export const zBusinessSubscriptionPlanDto = z.object({
+    currency: z.string(),
+    displayName: z.string(),
+    features: z.record(z.string(), z.unknown()),
+    id: z.string(),
+    maxLocations: z.number(),
+    maxOrdersPerMonth: z.number(),
+    maxTeamMembers: z.number(),
+    name: z.string(),
+    priceMonthly: z.string(),
+    slug: z.string()
+});
+
+export const zBusinessSubscriptionDto = z.object({
+    cancelAtPeriodEnd: z.boolean(),
+    canceledAt: z.iso.datetime().nullish(),
+    currentPeriodEnd: z.iso.datetime(),
+    currentPeriodStart: z.iso.datetime(),
+    id: z.string(),
+    plan: zBusinessSubscriptionPlanDto,
+    status: z.string()
+});
+
+export const zBusinessSummaryDto = z.object({
+    activeStaffNow: z.number(),
+    alerts: z.array(zBusinessAlertDto),
+    businessId: z.string(),
+    currency: z.string(),
+    isOpenNow: z.boolean(),
+    lastActivityMinutesAgo: z.number().nullable(),
+    pendingOrders: z.number(),
+    revenueChange: z.number(),
+    sparkline: z.array(z.number()),
+    staffCount: z.number(),
+    todayOrders: z.number(),
+    todayRevenue: z.number()
+});
+
+export const zBusinessSummariesResponseDto = z.object({
+    summaries: z.array(zBusinessSummaryDto)
+});
+
+export const zBusinessTaxFlagsDto = z.object({
+    enabled: z.boolean().optional(),
+    financialYearStart: z.number().optional(),
+    regime: z.string().optional()
+});
+
 export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
@@ -197,6 +279,7 @@ export const zBusinessSettingsDto = z.object({
     ]).default('ledger'),
     paymentMethods: z.array(z.string()).optional(),
     serviceCharge: z.number().nullish(),
+    tax: zBusinessTaxFlagsDto.optional(),
     taxRate: z.string().optional(),
     timezone: z.string().optional(),
     versions: z.record(z.string(), z.number()).optional()
@@ -254,48 +337,6 @@ export const zBusinessListItemDto = z.object({
 
 export const zBusinessListResponseDto = z.object({
     businesses: z.array(zBusinessListItemDto)
-});
-
-export const zBusinessSubscriptionPlanDto = z.object({
-    currency: z.string(),
-    displayName: z.string(),
-    features: z.record(z.string(), z.unknown()),
-    id: z.string(),
-    maxLocations: z.number(),
-    maxOrdersPerMonth: z.number(),
-    maxTeamMembers: z.number(),
-    name: z.string(),
-    priceMonthly: z.string(),
-    slug: z.string()
-});
-
-export const zBusinessSubscriptionDto = z.object({
-    cancelAtPeriodEnd: z.boolean(),
-    canceledAt: z.iso.datetime().nullish(),
-    currentPeriodEnd: z.iso.datetime(),
-    currentPeriodStart: z.iso.datetime(),
-    id: z.string(),
-    plan: zBusinessSubscriptionPlanDto,
-    status: z.string()
-});
-
-export const zBusinessSummaryDto = z.object({
-    activeStaffNow: z.number(),
-    alerts: z.array(zBusinessAlertDto),
-    businessId: z.string(),
-    currency: z.string(),
-    isOpenNow: z.boolean(),
-    lastActivityMinutesAgo: z.number().nullable(),
-    pendingOrders: z.number(),
-    revenueChange: z.number(),
-    sparkline: z.array(z.number()),
-    staffCount: z.number(),
-    todayOrders: z.number(),
-    todayRevenue: z.number()
-});
-
-export const zBusinessSummariesResponseDto = z.object({
-    summaries: z.array(zBusinessSummaryDto)
 });
 
 export const zCancelItemDto = z.object({
@@ -582,6 +623,11 @@ export const zCorrectClockShiftDto = z.object({
     reason: z.string().max(500)
 });
 
+export const zCreateAccountingExportResponseDto = z.object({
+    export: zAccountingExportDto,
+    message: z.string()
+});
+
 export const zCreateAddressDto = z.object({
     city: z.string().max(100),
     contactName: z.string().max(100).optional(),
@@ -756,9 +802,15 @@ export const zCreateExpenseDto = z.object({
 });
 
 export const zCreateExportDto = z.object({
-    endDate: z.string(),
-    provider: z.string(),
-    startDate: z.string()
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    provider: z.enum([
+        'generic',
+        'quickbooks',
+        'tally',
+        'xero',
+        'zoho'
+    ]),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
 
 export const zCreateFloorAreaDto = z.object({
@@ -1606,6 +1658,111 @@ export const zGstConfigDto = z.object({
     compositionScheme: z.boolean().optional(),
     eInvoiceEnabled: z.boolean().optional(),
     placeOfSupply: z.string().optional()
+});
+
+export const zGstCreditNoteRowDto = z.object({
+    components: z.record(z.string(), z.number()),
+    invoiceNumber: z.string(),
+    orderId: z.string(),
+    refundDate: z.string(),
+    refundId: z.string(),
+    refundedAt: z.string(),
+    taxableValue: z.number(),
+    totalTax: z.number(),
+    value: z.number()
+});
+
+export const zGstCreditNotesDto = z.object({
+    componentTotals: z.record(z.string(), z.number()),
+    count: z.number(),
+    notes: z.array(zGstCreditNoteRowDto),
+    taxableValue: z.number(),
+    totalTax: z.number(),
+    value: z.number()
+});
+
+export const zGstFiguresDto = z.object({
+    cgst: z.number(),
+    igst: z.number(),
+    otherTax: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstHsnRowDto = z.object({
+    cgst: z.number(),
+    description: z.string(),
+    hsnCode: z.string(),
+    igst: z.number(),
+    otherTax: z.number(),
+    quantity: z.number(),
+    rate: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstPeriodDto = z.object({
+    endDate: z.string(),
+    from: z.string(),
+    startDate: z.string(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zGstRateSlabDto = z.object({
+    cgst: z.number(),
+    igst: z.number(),
+    invoiceCount: z.number(),
+    orderCount: z.number(),
+    otherTax: z.number(),
+    rate: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstSupplyBucketDto = z.object({
+    cgst: z.number(),
+    igst: z.number(),
+    invoiceCount: z.number(),
+    invoiceValue: z.number(),
+    otherTax: z.number(),
+    sgst: z.number(),
+    taxableValue: z.number(),
+    totalTax: z.number()
+});
+
+export const zGstSuppliesDto = z.object({
+    b2b: zGstSupplyBucketDto,
+    b2cLarge: zGstSupplyBucketDto,
+    b2cSmall: zGstSupplyBucketDto
+});
+
+export const zGstSummaryDto = z.object({
+    asOf: z.string(),
+    cgstCollected: z.number(),
+    creditNotes: zGstCreditNotesDto,
+    currency: z.string(),
+    hsnSummary: z.array(zGstHsnRowDto),
+    igstCollected: z.number(),
+    invoiceValue: z.number(),
+    net: zGstFiguresDto,
+    netTaxLiability: z.number(),
+    netTaxLiabilityLabel: z.enum(['payable', 'adjustment carried forward']),
+    orderCount: z.number(),
+    otherTaxCollected: z.number(),
+    period: zGstPeriodDto,
+    rateSummary: z.array(zGstRateSlabDto),
+    sgstCollected: z.number(),
+    supplies: zGstSuppliesDto,
+    totalTaxCollected: z.number(),
+    totalTaxableValue: z.number()
+});
+
+export const zGstSummaryResponseDto = z.object({
+    summary: zGstSummaryDto
 });
 
 export const zImpersonationStateDto = z.object({
@@ -3348,6 +3505,50 @@ export const zCreateTableDto = z.object({
     tableNumber: z.string()
 });
 
+export const zTaxReportBusinessInfoDto = z.object({
+    legalName: z.string(),
+    regionCode: z.string(),
+    regionName: z.string(),
+    registrationNumber: z.string()
+});
+
+export const zTaxReportPeriodDto = z.object({
+    from: z.string(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zTaxReportRateDto = z.object({
+    invoiceCount: z.number(),
+    rate: z.number(),
+    taxAmount: z.number(),
+    taxableValue: z.number()
+});
+
+export const zTaxReportDto = z.object({
+    businessInfo: zTaxReportBusinessInfoDto,
+    componentTotals: z.record(z.string(), z.number()),
+    creditNotes: zGstCreditNotesDto,
+    currency: z.string(),
+    hsnSummary: z.array(zGstHsnRowDto).optional(),
+    net: zGstFiguresDto,
+    netTaxLiability: z.number(),
+    netTaxLiabilityLabel: z.enum(['payable', 'adjustment carried forward']),
+    period: zTaxReportPeriodDto,
+    rateSummary: z.array(zTaxReportRateDto),
+    regime: z.string(),
+    regimeName: z.string(),
+    supplies: zGstSuppliesDto.optional(),
+    totalGrossValue: z.number(),
+    totalInvoices: z.number(),
+    totalTaxCollected: z.number(),
+    totalTaxableValue: z.number()
+});
+
+export const zTaxReportResponseDto = z.object({
+    report: zTaxReportDto
+});
+
 export const zTeamInvitationInviterDto = z.object({
     id: z.string(),
     name: z.string().nullable()
@@ -4688,19 +4889,28 @@ export const zAccountingControllerCreateExportPath = z.object({
     businessId: z.string()
 });
 
+export const zAccountingControllerCreateExportResponse = zCreateAccountingExportResponseDto;
+
 export const zAccountingControllerGetExportsPath = z.object({
     businessId: z.string()
 });
 
 export const zAccountingControllerGetExportsQuery = z.object({
-    limit: z.string(),
-    offset: z.string()
+    limit: z.string().optional(),
+    offset: z.string().optional()
 });
+
+export const zAccountingControllerGetExportsResponse = zAccountingExportListResponseDto;
 
 export const zAccountingControllerDownloadExportPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+/**
+ * The export file (Tally XML, CSV, or QuickBooks IIF).
+ */
+export const zAccountingControllerDownloadExportResponse = z.string();
 
 export const zAgentControllerRateMessageBody = zMessageFeedbackDto;
 
@@ -7176,21 +7386,26 @@ export const zTaxControllerExportReportPath = z.object({
 });
 
 export const zTaxControllerExportReportQuery = z.object({
-    from: z.string(),
-    to: z.string(),
-    format: z.string()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    format: z.enum(['json', 'csv']).optional()
 });
 
-export const zTaxControllerExportReportResponse = z.record(z.string(), z.unknown());
+/**
+ * `format=json`: the return; `format=csv`: the same as a CSV file.
+ */
+export const zTaxControllerExportReportResponse = zTaxReportResponseDto;
 
 export const zTaxControllerGetGstSummaryPath = z.object({
     businessId: z.string()
 });
 
 export const zTaxControllerGetGstSummaryQuery = z.object({
-    startDate: z.string(),
-    endDate: z.string()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 });
+
+export const zTaxControllerGetGstSummaryResponse = zGstSummaryResponseDto;
 
 export const zTaxControllerGetRegimesPath = z.object({
     businessId: z.string()
@@ -7253,8 +7468,8 @@ export const zTeamControllerListInvitationsQuery = z.object({
         'expired',
         'pending',
         'cancelled',
-        'all',
-        'accepted'
+        'accepted',
+        'all'
     ]).optional()
 });
 

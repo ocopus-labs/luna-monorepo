@@ -1210,6 +1210,8 @@ export class OrderService {
           discountsApplied: discountsApplied as unknown as object[],
           // A zero-total order (100% discount) has nothing to collect.
           paymentStatus: pricing.total > 0 ? 'pending' : 'paid',
+          // D10: a zero-total order is settled, so invoiced, as it is placed.
+          ...(pricing.total > 0 ? {} : { invoicedAt: new Date() }),
           balanceDue: pricing.total,
           status: 'active',
           priority: dto.priority || 'normal',
@@ -1920,10 +1922,7 @@ export class OrderService {
     // BE-OO-29: a staff reject with reason "spam".
     const spamReject = opts?.decision === 'reject' && isSpamReason(dto.reason);
     const { order, previousStatus, existing, tableFreed, qrPaused } =
-      await this.withLockedOrder(
-      businessId,
-      orderId,
-      async (tx, existing) => {
+      await this.withLockedOrder(businessId, orderId, async (tx, existing) => {
         if (opts?.decision && existing.status !== 'pending_approval') {
           throw new ConflictException({
             code: 'ORDER_ALREADY_DECIDED',
@@ -2265,8 +2264,7 @@ export class OrderService {
           tableFreed,
           qrPaused,
         };
-      },
-    );
+      });
 
     // Emit events — listeners handle WebSocket, loyalty, coupons and
     // notifications asynchronously. Loyalty is awarded by the order.completed
@@ -3346,6 +3344,7 @@ export class OrderService {
             pricing: newPricing as unknown as object,
             discountsApplied: [],
             paymentStatus: newPricing.total > 0 ? 'pending' : 'paid',
+            ...(newPricing.total > 0 ? {} : { invoicedAt: new Date() }),
             balanceDue: newPricing.total,
             status: sourceOrder.status,
             priority: sourceOrder.priority,

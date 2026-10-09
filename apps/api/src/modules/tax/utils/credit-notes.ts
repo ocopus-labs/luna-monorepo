@@ -1,12 +1,15 @@
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { INVOICED_PAYMENT_STATUSES, creditNoteValue } from 'src/lib/payments';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { ZERO, dec, money, orderTax, orderTaxableValue } from './tax-value';
 
 /**
  * Credit notes for tax reporting. Orders are reported at their invoice value
  * (paid, partially refunded or refunded); every COMPLETED refund in the
  * period is a credit note against its order's invoice, dated by when it was
- * refunded. Its tax portion is pro-rata to the invoice (tax / total), split
- * across components (CGST/SGST/IGST/VAT…) the same way.
+ * refunded (D2: a September sale refunded in October reduces October). Its
+ * taxable value and tax are pro-rata to the invoice, split across components
+ * (CGST/SGST/IGST/VAT…) the same way.
  *
  *   net tax liability = tax on invoices − tax on credit notes
  */
@@ -14,6 +17,8 @@ import { INVOICED_PAYMENT_STATUSES, creditNoteValue } from 'src/lib/payments';
 export interface CreditNoteRow {
   refundId: string;
   refundedAt: string;
+  /** `YYYY-MM-DD` in the business timezone: the credit note's date. */
+  refundDate: string;
   orderId: string;
   invoiceNumber: string;
   /** Credit-note value (tax inclusive). */
@@ -32,8 +37,6 @@ export interface CreditNoteSummary {
   notes: CreditNoteRow[];
 }
 
-const round = (v: number) => Math.round(v * 100) / 100;
-
 interface RefundWithOrder {
   id: string;
   amount: unknown;
@@ -49,31 +52,48 @@ interface RefundWithOrder {
   };
 }
 
-export function creditNoteFor(refund: RefundWithOrder): CreditNoteRow | null {
-  const value = creditNoteValue(refund);
-  if (!(value > 0)) return null;
+/**
+ * One credit note: its value is the refund's credit-note value; its taxable
+ * value and tax are the invoice's (BE-FIN-06: taxable after discount, service
+ * charge included) pro-rata to value / invoice total, each component the same
+ * way. Anything outside the taxable value (a delivery fee) stays outside.
+ */
+export function creditNoteFor(
+  refund: RefundWithOrder,
+  timeZone = 'UTC',
+): CreditNoteRow | null {
+  const value = dec(creditNoteValue(refund));
+  if (!value.greaterThan(0)) return null;
   const order = refund.payment.order;
-  const pricing = (order.pricing ?? {}) as {
-    total?: number;
-    taxAmount?: number;
-    taxBreakdown?: { componentTotals?: Record<string, number> };
-  };
-  const total = Number(pricing.total ?? 0);
-  const ratio = total > 0 ? Math.min(1, value / total) : 0;
-  const totalTax = round(Number(pricing.taxAmount ?? 0) * ratio);
+  const pricing = (order.pricing ?? {}) as { total?: unknown };
+  const total = dec(pricing.total);
+  const ratio = total.greaterThan(0)
+    ? Prisma.Decimal.min(1, value.dividedBy(total))
+    : ZERO();
+  const tax = orderTax(order.pricing);
+  const totalTax = money(tax.total.times(ratio));
+  // Each component pro-rata, rounded; any rounding paisa goes to the last one
+  // so CGST + SGST always equals the credit note's tax.
   const components: Record<string, number> = {};
-  for (const [name, amount] of Object.entries(
-    pricing.taxBreakdown?.componentTotals ?? {},
-  )) {
-    components[name] = round(Number(amount) * ratio);
-  }
+  const names = Object.keys(tax.components);
+  let allocated = ZERO();
+  names.forEach((name, i) => {
+    const share =
+      i === names.length - 1
+        ? dec(totalTax).minus(allocated)
+        : dec(money(tax.components[name].times(ratio)));
+    components[name] = money(share);
+    allocated = allocated.plus(share);
+  });
+  const refundedAt = new Date(refund.refundedAt);
   return {
     refundId: refund.id,
-    refundedAt: new Date(refund.refundedAt).toISOString(),
+    refundedAt: refundedAt.toISOString(),
+    refundDate: formatDateOnlyInTz(refundedAt, timeZone),
     orderId: order.id,
     invoiceNumber: order.invoiceNumber || order.orderNumber,
-    value,
-    taxableValue: round(value - totalTax),
+    value: money(value),
+    taxableValue: money(orderTaxableValue(order.pricing).times(ratio)),
     totalTax,
     components,
   };
@@ -81,42 +101,57 @@ export function creditNoteFor(refund: RefundWithOrder): CreditNoteRow | null {
 
 export function summariseCreditNotes(
   refunds: RefundWithOrder[],
+  timeZone = 'UTC',
 ): CreditNoteSummary {
   const notes = refunds
-    .map(creditNoteFor)
+    .map((r) => creditNoteFor(r, timeZone))
     .filter((n): n is CreditNoteRow => n !== null);
-  const componentTotals: Record<string, number> = {};
+  const componentTotals: Record<string, Prisma.Decimal> = {};
+  let value = ZERO();
+  let taxableValue = ZERO();
+  let totalTax = ZERO();
   for (const n of notes) {
+    value = value.plus(dec(n.value));
+    taxableValue = taxableValue.plus(dec(n.taxableValue));
+    totalTax = totalTax.plus(dec(n.totalTax));
     for (const [k, v] of Object.entries(n.components)) {
-      componentTotals[k] = round((componentTotals[k] ?? 0) + v);
+      componentTotals[k] = (componentTotals[k] ?? ZERO()).plus(dec(v));
     }
   }
   return {
     count: notes.length,
-    value: round(notes.reduce((s, n) => s + n.value, 0)),
-    taxableValue: round(notes.reduce((s, n) => s + n.taxableValue, 0)),
-    totalTax: round(notes.reduce((s, n) => s + n.totalTax, 0)),
-    componentTotals,
+    value: money(value),
+    taxableValue: money(taxableValue),
+    totalTax: money(totalTax),
+    componentTotals: Object.fromEntries(
+      Object.entries(componentTotals).map(([k, v]) => [k, money(v)]),
+    ),
     notes,
   };
 }
 
-/** Completed refunds of this business refunded within [from, to]. */
+/**
+ * Completed refunds of this business refunded within `[start, end)` (a
+ * `FinanceRange`: `end` is midnight after the last day, business timezone).
+ */
 export async function loadCreditNotes(
   prisma: { refund: Pick<Prisma.TransactionClient['refund'], 'findMany'> },
   restaurantId: string,
-  from: Date,
-  to: Date,
+  range: { start: Date; end: Date; timeZone?: string; currency?: string },
 ): Promise<CreditNoteSummary> {
   const refunds = await prisma.refund.findMany({
     where: {
       restaurantId,
       status: 'completed',
-      refundedAt: { gte: from, lte: to },
+      refundedAt: { gte: range.start, lt: range.end },
       // Only invoiced orders get credit notes: a refunded deposit on an order
       // that was never fully paid (and so never invoiced) is not one.
       payment: {
+        restaurantId,
         order: {
+          restaurantId,
+          deletedAt: null,
+          ...(range.currency ? { currency: range.currency } : {}),
           OR: [
             { invoiceNumber: { not: null } },
             { paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] } },
@@ -144,7 +179,7 @@ export async function loadCreditNotes(
       },
     },
   });
-  return summariseCreditNotes(refunds);
+  return summariseCreditNotes(refunds, range.timeZone ?? 'UTC');
 }
 
 /**

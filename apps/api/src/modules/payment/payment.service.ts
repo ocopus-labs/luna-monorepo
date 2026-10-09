@@ -9,6 +9,10 @@ import {
   ServiceUnavailableException,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import {
+  recordExportAudit,
+  type FinanceExportAudit,
+} from 'src/lib/common/utils/export-audit.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   CreatePaymentDto,
@@ -57,6 +61,7 @@ import {
   clearGatewayAttempts,
   closedSelfReportIdempotencyKey,
   deriveOrderPaymentState,
+  invoicedAtStamp,
   GatewayCredentialsMissingException,
   gatewayErrorMessage,
   isDefinitiveGatewayRejection,
@@ -199,12 +204,17 @@ export class PaymentService {
    * pre-check `findFirst` above only catches the common serial-retry case.
    */
   private isIdempotencyConflict(error: unknown): boolean {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === 'P2002'
-    );
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      (error as { code?: string }).code !== 'P2002'
+    ) {
+      return false;
+    }
+    // Only the idempotency key: a clash on another unique column (an invoice
+    // number) is a real failure, not a replayed request.
+    const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
+    return !/invoice_?number/i.test(meta);
   }
 
   /**
@@ -354,6 +364,7 @@ export class PaymentService {
             paymentStatus: newPaymentStatus,
             auditTrail: existingAuditTrail as unknown as object[],
             ...(invoiceNumber && { invoiceNumber }),
+            ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
 
@@ -673,6 +684,7 @@ export class PaymentService {
             paymentStatus: newPaymentStatus,
             auditTrail: existingAuditTrail as unknown as object[],
             ...(invoiceNumber && { invoiceNumber }),
+            ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
 
@@ -1836,6 +1848,7 @@ export class PaymentService {
           paymentStatus: newPaymentStatus,
           auditTrail: auditTrail as unknown as object[],
           ...(invoiceNumber && { invoiceNumber }),
+          ...invoicedAtStamp(newPaymentStatus, order),
         },
       });
 
@@ -2253,6 +2266,11 @@ export class PaymentService {
       ...(options.scope && { scope: options.scope }),
       ...(window && { window }),
     };
+  }
+
+  /** One audit row for a finance export (BE-FIN-30). */
+  recordExport(e: FinanceExportAudit): Promise<void> {
+    return recordExportAudit(this.prisma, e);
   }
 
   /**

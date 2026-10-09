@@ -159,7 +159,7 @@ test('STAFF: no Payments nav entry, /payments is their own shift with one scoped
   const rows = page.getByRole('table', { name: 'Your payments' }).getByRole('row');
   await expect(rows).toHaveCount(2); // header + Priya's one UPI payment
   await expect(page.getByText('Net takings')).toHaveCount(0);
-  await expect(page.getByRole('link', { name: /Export/ })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: /^Export( payments|$)/ })).toHaveCount(0);
   const api = requests.filter((u) => u.includes('/api/v1/'));
   expect(api.some((u) => u.includes('/payments/summary'))).toBe(false);
   expect(
@@ -198,7 +198,7 @@ test('accountant: full payments with export, no refund, drawer read-only', async
   await expect(page.getByRole('link', { name: 'Payments' }).first()).toBeAttached();
   await expect(page.getByRole('link', { name: 'Cash drawer' }).first()).toBeAttached();
   await expect(page.getByText('Net takings')).toBeVisible();
-  await expect(page.getByRole('link', { name: /Export/ }).first()).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Export', exact: true })).toBeVisible();
   await expectNoA11yViolations(page);
 
   await page.goto(`${host.business.base}/payments?payment=${paid.paymentId}`);

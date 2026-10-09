@@ -1,3 +1,4 @@
+import { Prisma } from '@prisma/client';
 import type {
   AccountingProvider,
   AccountingExportData,
@@ -32,10 +33,11 @@ export class ZohoProvider implements AccountingProvider {
 
     // Payment transactions (Sales)
     for (const payment of data.payments) {
-      if (payment.status !== 'completed') continue;
-      const date = this.formatDate(payment.date);
+      const date = this.formatDate(payment.dateKey);
       const jnl = `JNL-${String(journalCounter++).padStart(5, '0')}`;
-      const netAmount = payment.amount - payment.taxAmount;
+      const netAmount = new Prisma.Decimal(payment.amount)
+        .minus(payment.taxAmount)
+        .toNumber();
 
       // Debit: Cash/Bank
       lines.push(
@@ -82,7 +84,7 @@ export class ZohoProvider implements AccountingProvider {
 
     // Expense transactions
     for (const expense of data.expenses) {
-      const date = this.formatDate(expense.date);
+      const date = this.formatDate(expense.dateKey);
       const jnl = `JNL-${String(journalCounter++).padStart(5, '0')}`;
 
       // Debit: Expense
@@ -115,7 +117,7 @@ export class ZohoProvider implements AccountingProvider {
 
     // Refund transactions
     for (const refund of data.refunds) {
-      const date = this.formatDate(refund.date);
+      const date = this.formatDate(refund.dateKey);
       const jnl = `JNL-${String(journalCounter++).padStart(5, '0')}`;
 
       // Debit: Sales Returns
@@ -163,10 +165,7 @@ export class ZohoProvider implements AccountingProvider {
     return val;
   }
 
-  private formatDate(date: Date): string {
-    const y = date.getFullYear();
-    const m = String(date.getMonth() + 1).padStart(2, '0');
-    const d = String(date.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  private formatDate(key: string): string {
+    return key;
   }
 }

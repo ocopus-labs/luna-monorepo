@@ -166,3 +166,44 @@ export function canDecideExpense(
   if (approver === 'owner') return (EXPENSE_SELF_APPROVING_ROLES as readonly string[]).includes(r);
   return (EXPENSE_APPROVER_ROLES as readonly string[]).includes(r);
 }
+
+// ── Phase C: GST and exports (finance-brief §5.4, §5.5) ────────────────
+
+/**
+ * GSTR-1 B2C large (B2CL): an inter-state invoice to an unregistered buyer
+ * whose invoice value is above this, in rupees, is reported invoice by
+ * invoice; everything else unregistered is B2C small, in aggregate. ₹1 lakh
+ * since 1 August 2024 (it was ₹2.5 lakh). A restaurant is intra-state, so this
+ * rarely applies.
+ */
+export const GST_B2CL_INVOICE_THRESHOLD = 100_000;
+
+/**
+ * Accounting-software export targets, in the order the Exports page offers
+ * them (Tally first for India). The API accepts exactly these
+ * (`AccountingService.SUPPORTED_PROVIDERS`).
+ */
+export const ACCOUNTING_PROVIDERS = [
+  { id: 'tally', label: 'Tally (XML)', format: 'xml', extension: 'xml' },
+  { id: 'zoho', label: 'Zoho Books (CSV)', format: 'csv', extension: 'csv' },
+  { id: 'generic', label: 'Generic CSV', format: 'csv', extension: 'csv' },
+  { id: 'quickbooks', label: 'QuickBooks (IIF)', format: 'iif', extension: 'iif' },
+  { id: 'xero', label: 'Xero (CSV)', format: 'csv', extension: 'csv' },
+] as const;
+export type AccountingProviderId = (typeof ACCOUNTING_PROVIDERS)[number]['id'];
+export const ACCOUNTING_PROVIDER_IDS: readonly AccountingProviderId[] = ACCOUNTING_PROVIDERS.map(
+  (p) => p.id,
+);
+
+/**
+ * An accounting export's state: `generating` while it is built, `ready` once
+ * the file is stored (it stays downloadable after the first download,
+ * BE-FIN-19; `downloaded` is only on rows from before that), `failed` with a
+ * reason.
+ */
+export const ACCOUNTING_EXPORT_STATUSES = ['generating', 'ready', 'downloaded', 'failed'] as const;
+export type AccountingExportStatus = (typeof ACCOUNTING_EXPORT_STATUSES)[number];
+
+/** Tax-return export formats (`GET …/tax/export?format=`). */
+export const TAX_EXPORT_FORMATS = ['json', 'csv'] as const;
+export type TaxExportFormat = (typeof TAX_EXPORT_FORMATS)[number];

@@ -28,6 +28,8 @@ const context = (
           'menu',
         ],
         featureGraceExpiresAt: null,
+        gst: false,
+        fyStartMonth: 1,
       },
       userRole: overrides.role ?? 'staff',
       subscription: overrides.subscription ?? null,

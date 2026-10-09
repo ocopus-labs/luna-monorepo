@@ -1713,8 +1713,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager",
         "accountant"
       ],
@@ -1739,8 +1740,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager",
         "accountant"
       ],
@@ -1765,8 +1767,9 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager",
         "accountant"
       ],

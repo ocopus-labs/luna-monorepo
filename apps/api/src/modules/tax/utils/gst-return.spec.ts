@@ -1,0 +1,324 @@
+import { priceOrder } from './order-pricing';
+import { buildGstReturn, type InvoiceForReturn } from './gst-return';
+import { orderTaxableValue } from './tax-value';
+import { creditNoteFor, summariseCreditNotes } from './credit-notes';
+import { financialYearFor } from './invoice-number';
+
+/**
+ * The GST return fold (finance-brief §5.4, BE-FIN-06/-20/-21/-27): taxable
+ * value after discount with service charge, slabs and HSN per line, the
+ * B2B / B2C split, credit notes pro-rata to the invoice, and net liability.
+ */
+
+const GST_INTRA = {
+  mode: 'regime' as const,
+  regime: 'gst_india' as const,
+  regionCode: '29',
+  placeOfSupply: '29',
+};
+const GST_INTER = { ...GST_INTRA, placeOfSupply: '27' };
+
+const EMPTY_CN = summariseCreditNotes([]);
+
+let n = 0;
+function invoice(
+  pricing: unknown,
+  extra: Partial<InvoiceForReturn> = {},
+): InvoiceForReturn {
+  n += 1;
+  return {
+    id: `o-${n}`,
+    orderNumber: `ORD-${n}`,
+    invoiceNumber: `INV/2026-27/${String(n).padStart(4, '0')}`,
+    invoicedAt: new Date('2026-10-10T06:00:00Z'),
+    customerId: null,
+    pricing,
+    items: [],
+    ...extra,
+  };
+}
+
+const build = (
+  invoices: InvoiceForReturn[],
+  opts: Partial<Parameters<typeof buildGstReturn>[0]> = {},
+) =>
+  buildGstReturn({
+    invoices,
+    creditNotes: EMPTY_CN,
+    buyers: new Map(),
+    timeZone: 'Asia/Kolkata',
+    placeOfSupply: '29',
+    ...opts,
+  });
+
+describe('BE-FIN-06: taxable value is what the tax was computed on', () => {
+  // subtotal 1000, discount 100, service charge 10% (90), GST 5%.
+  const pricing = priceOrder({
+    lines: [{ id: 'thali', name: 'Thali', amount: 1000, taxRate: 5 }],
+    discount: { type: 'fixed', value: 100 },
+    serviceChargeRate: 10,
+    tax: GST_INTRA,
+  });
+
+  it('prices the order as the brief states', () => {
+    expect(pricing).toMatchObject({
+      subtotal: 1000,
+      discountAmount: 100,
+      serviceCharge: 90,
+      taxAmount: 49.5,
+    });
+  });
+
+  it('the return reports taxable 990 and tax 49.50, split CGST/SGST', () => {
+    const ret = build([invoice(pricing)]);
+    expect(ret.invoices).toMatchObject({
+      invoiceCount: 1,
+      taxableValue: 990,
+      totalTax: 49.5,
+      cgst: 24.75,
+      sgst: 24.75,
+      igst: 0,
+      invoiceValue: 1039.5,
+    });
+    expect(ret.rateSummary).toEqual([
+      expect.objectContaining({ rate: 5, taxableValue: 990, totalTax: 49.5 }),
+    ]);
+    expect(ret.netTaxLiability).toBe(49.5);
+    expect(ret.netTaxLiabilityLabel).toBe('payable');
+  });
+
+  it('a legacy row without a breakdown falls back to subtotal − discount + service charge', () => {
+    expect(
+      orderTaxableValue({
+        subtotal: 1000,
+        discountAmount: 100,
+        serviceCharge: 90,
+        taxAmount: 49.5,
+      }).toNumber(),
+    ).toBe(990);
+    // The very old key name for the discount still counts.
+    expect(orderTaxableValue({ subtotal: 500, discount: 50 }).toNumber()).toBe(
+      450,
+    );
+  });
+
+  it('never the pre-discount subtotal', () => {
+    const ret = build([invoice(pricing)]);
+    expect(ret.invoices.taxableValue).not.toBe(1000);
+  });
+});
+
+describe('BE-FIN-27: slabs and HSN per line', () => {
+  const pricing = priceOrder({
+    lines: [
+      {
+        id: 'veg',
+        name: 'Veg thali',
+        amount: 300,
+        taxRate: 5,
+        taxCode: '9963',
+      },
+      { id: 'cola', name: 'Cola', amount: 100, taxRate: 18, taxCode: '2202' },
+    ],
+    tax: GST_INTRA,
+  });
+  const items = [
+    { id: 'veg', name: 'Veg thali', quantity: 3, totalPrice: 300 },
+    { id: 'cola', name: 'Cola', quantity: 2, totalPrice: 100 },
+  ];
+
+  it('a 5 % + 18 % order lands in two slabs, each with its own lines', () => {
+    const ret = build([invoice(pricing, { items })]);
+    expect(ret.rateSummary).toEqual([
+      expect.objectContaining({
+        rate: 5,
+        invoiceCount: 1,
+        taxableValue: 300,
+        totalTax: 15,
+      }),
+      expect.objectContaining({
+        rate: 18,
+        invoiceCount: 1,
+        taxableValue: 100,
+        totalTax: 18,
+      }),
+    ]);
+  });
+
+  it('HSN quantity is the item quantity, not the line count', () => {
+    const ret = build([
+      invoice(pricing, { items }),
+      invoice(pricing, { items }),
+    ]);
+    const veg = ret.hsnSummary.find((h) => h.hsnCode === '9963')!;
+    const cola = ret.hsnSummary.find((h) => h.hsnCode === '2202')!;
+    expect(veg).toMatchObject({ quantity: 6, rate: 5, taxableValue: 600 });
+    expect(cola).toMatchObject({ quantity: 4, rate: 18, taxableValue: 200 });
+    // Two invoices with a line at each rate.
+    expect(ret.rateSummary.map((r) => r.invoiceCount)).toEqual([2, 2]);
+  });
+});
+
+describe('GSTR-1 split: B2B, B2C large, B2C small', () => {
+  it('a buyer with a GSTIN is B2B; the rest is B2C small', () => {
+    const p = priceOrder({
+      lines: [{ id: 'a', name: 'A', amount: 1000, taxRate: 5 }],
+      tax: GST_INTRA,
+    });
+    const ret = build(
+      [invoice(p, { customerId: 'c-reg' }), invoice(p), invoice(p)],
+      {
+        buyers: new Map([
+          ['c-reg', { name: 'Acme Foods LLP', gstin: '29ABCDE1234F1Z5' }],
+        ]),
+      },
+    );
+    expect(ret.supplies.b2b).toMatchObject({
+      invoiceCount: 1,
+      taxableValue: 1000,
+    });
+    expect(ret.supplies.b2cSmall).toMatchObject({
+      invoiceCount: 2,
+      taxableValue: 2000,
+    });
+    expect(ret.supplies.b2cLarge.invoiceCount).toBe(0);
+    expect(ret.b2bInvoices).toEqual([
+      expect.objectContaining({
+        buyerGstin: '29ABCDE1234F1Z5',
+        buyerName: 'Acme Foods LLP',
+        invoiceDate: '2026-10-10',
+        taxableValue: 1000,
+      }),
+    ]);
+  });
+
+  it('an inter-state invoice above the B2CL limit is B2C large; at or below it, small', () => {
+    const big = priceOrder({
+      lines: [{ id: 'a', name: 'Catering', amount: 120_000, taxRate: 5 }],
+      tax: GST_INTER,
+    });
+    const small = priceOrder({
+      lines: [{ id: 'a', name: 'Catering', amount: 90_000, taxRate: 5 }],
+      tax: GST_INTER,
+    });
+    const ret = build([invoice(big), invoice(small)], { placeOfSupply: '27' });
+    expect(ret.supplies.b2cLarge).toMatchObject({
+      invoiceCount: 1,
+      igst: 6000,
+    });
+    expect(ret.b2cLargeInvoices[0]).toMatchObject({
+      placeOfSupply: '27',
+      igst: 6000,
+    });
+    expect(ret.supplies.b2cSmall).toMatchObject({
+      invoiceCount: 1,
+      igst: 4500,
+    });
+  });
+});
+
+describe('credit notes and net liability', () => {
+  const pricing = priceOrder({
+    lines: [{ id: 'a', name: 'A', amount: 1000, taxRate: 5 }],
+    discount: { type: 'fixed', value: 100 },
+    serviceChargeRate: 10,
+    tax: GST_INTRA,
+  });
+  const refund = (amount: number, refundedAt: string) => ({
+    id: `rf-${amount}`,
+    amount,
+    creditNoteAmount: null,
+    refundedAt: new Date(refundedAt),
+    payment: {
+      order: {
+        id: 'o-x',
+        orderNumber: 'ORD-X',
+        invoiceNumber: 'INV/2026-27/0042',
+        pricing,
+      },
+    },
+  });
+
+  it('a half refund credits half the post-discount taxable value and half the tax', () => {
+    // Invoice value 1039.50; half = 519.75.
+    const note = creditNoteFor(
+      refund(519.75, '2026-10-12T08:00:00Z'),
+      'Asia/Kolkata',
+    )!;
+    expect(note).toMatchObject({
+      value: 519.75,
+      taxableValue: 495,
+      totalTax: 24.75,
+      // The rounding paisa goes to the last component: 12.38 + 12.37 = 24.75.
+      components: { CGST: 12.38, SGST: 12.37 },
+      invoiceNumber: 'INV/2026-27/0042',
+    });
+  });
+
+  it('components always add up to the credit note tax (a third of CGST/SGST 2.50 each)', () => {
+    const p5 = priceOrder({
+      lines: [{ id: 'a', name: 'A', amount: 100, taxRate: 5 }],
+      tax: GST_INTRA,
+    });
+    const third = creditNoteFor(
+      {
+        id: 'rf-3',
+        amount: 35,
+        creditNoteAmount: null,
+        refundedAt: new Date('2026-10-12T08:00:00Z'),
+        payment: {
+          order: { id: 'o', orderNumber: 'O', invoiceNumber: 'I', pricing: p5 },
+        },
+      },
+      'Asia/Kolkata',
+    );
+    expect(third).not.toBeNull();
+    const { CGST, SGST } = third?.components ?? {};
+    expect(third?.totalTax).toBe(1.67);
+    expect(Math.round((CGST + SGST) * 100)).toBe(167);
+  });
+
+  it('dates the credit note in the business timezone', () => {
+    // 19:00 UTC on 31 Oct is 00:30 IST on 1 Nov.
+    const note = creditNoteFor(
+      refund(100, '2026-10-31T19:00:00Z'),
+      'Asia/Kolkata',
+    )!;
+    expect(note.refundDate).toBe('2026-11-01');
+  });
+
+  it('net = invoices − credit notes; more credited than invoiced is carried forward, unclamped', () => {
+    const cn = summariseCreditNotes(
+      [refund(1039.5, '2026-10-12T08:00:00Z')],
+      'Asia/Kolkata',
+    );
+    const ret = build([], { creditNotes: cn });
+    expect(ret.net).toMatchObject({ taxableValue: -990, totalTax: -49.5 });
+    expect(ret.netTaxLiability).toBe(-49.5);
+    expect(ret.netTaxLiabilityLabel).toBe('adjustment carried forward');
+  });
+
+  it('sums in decimals: 0.1 + 0.2 is 0.3', () => {
+    const ret = build([
+      invoice({ subtotal: 0.1, taxAmount: 0.01, total: 0.11 }),
+      invoice({ subtotal: 0.2, taxAmount: 0.02, total: 0.22 }),
+    ]);
+    expect(ret.invoices.taxableValue).toBe(0.3);
+    expect(ret.invoices.totalTax).toBe(0.03);
+    expect(ret.invoices.invoiceValue).toBe(0.33);
+  });
+});
+
+describe('D10: the invoice financial year is the business’s', () => {
+  it('an invoice at 00:10 IST on 1 April 2027 is in FY 2027-28', () => {
+    // 18:40 UTC on 31 March = 00:10 IST on 1 April.
+    const at = new Date('2027-03-31T18:40:00Z');
+    expect(financialYearFor(4, at, 'Asia/Kolkata')).toBe('2027-28');
+    expect(financialYearFor(4, at, 'UTC')).toBe('2026-27');
+  });
+
+  it('a January financial year is the calendar year in the zone', () => {
+    const at = new Date('2026-12-31T19:00:00Z'); // 1 Jan 2027 in IST
+    expect(financialYearFor(1, at, 'Asia/Kolkata')).toBe('2027');
+  });
+});

@@ -155,3 +155,4 @@ export * from './schedule/logic';
 export * from './finance/api';
 export * from './finance/period';
 export * from './finance/expenses';
+export * from './finance/tax';

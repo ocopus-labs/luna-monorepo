@@ -11,10 +11,19 @@ const REGIMES = [
   'custom',
 ] as const;
 
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Tax tools. Same role rules as REST (finance-brief §3): settings, regimes
+ * and validation are MANAGER+ (`billing:create_invoice`, which STAFF and
+ * ACCOUNTANT never hold); the GST summary, the tax-return export and the
+ * e-invoice status are MANAGER+ and ACCOUNTANT (`analytics:view`, which
+ * STAFF never holds). Dates are calendar dates in the business timezone.
+ */
 export function registerTaxTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('tax')) return;
 
-  if (ctx.hasPermission('billing:read_invoice')) {
+  if (ctx.hasPermission('billing:create_invoice')) {
     server.tool(
       'get-tax-settings',
       'Get the tax configuration for this business — regime, registration number, legal name, region, default rate and invoice numbering prefix',
@@ -73,7 +82,9 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
+  }
 
+  if (ctx.hasPermission('analytics:view')) {
     server.tool(
       'get-einvoice-status',
       'Get the e-invoice status for an order — whether an IRN or e-way bill has been generated and its current state',
@@ -89,40 +100,44 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
-  }
-
-  if (ctx.hasPermission('analytics:view')) {
     server.tool(
       'get-gst-summary',
-      'Get a GST summary for a date range — taxable value, CGST/SGST/IGST totals and an HSN-wise breakdown',
+      'Get the GST summary for a range of days — invoices (dated when fully paid), credit notes (dated when refunded), taxable value after discount, CGST/SGST/IGST, rate slabs, HSN and the net liability. Only for a GST-registered business.',
       {
-        startDate: z.string().describe('Start of the period, ISO-8601 date'),
-        endDate: z.string().describe('End of the period, ISO-8601 date'),
+        from: z
+          .string()
+          .regex(DATE_KEY)
+          .describe('First day, YYYY-MM-DD, inclusive (business timezone)'),
+        to: z
+          .string()
+          .regex(DATE_KEY)
+          .describe('Last day, YYYY-MM-DD, inclusive (at most 366 days)'),
       },
-      async ({ startDate, endDate }) => {
+      async ({ from, to }) => {
         const result = await ctx.taxService.getGstSummary(
           ctx.businessId,
-          startDate,
-          endDate,
+          from,
+          to,
         );
-        await ctx.audit('tax.gst_summary.read', 'tax', null, {
-          startDate,
-          endDate,
-        });
+        await ctx.audit('tax.gst_summary.read', 'tax', null, { from, to });
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };
       },
     );
-  }
 
-  if (ctx.hasPermission('billing:view_reports')) {
     server.tool(
       'export-tax-report',
-      'Export a filing-ready tax report for a date range, as structured JSON or CSV',
+      'Export a filing-ready tax report for a range of days, as structured JSON or CSV. Its totals equal get-gst-summary for the same days.',
       {
-        from: z.string().describe('Start of the period, ISO-8601 date'),
-        to: z.string().describe('End of the period, ISO-8601 date'),
+        from: z
+          .string()
+          .regex(DATE_KEY)
+          .describe('First day, YYYY-MM-DD, inclusive (business timezone)'),
+        to: z
+          .string()
+          .regex(DATE_KEY)
+          .describe('Last day, YYYY-MM-DD, inclusive (at most 366 days)'),
         format: z
           .enum(['json', 'csv'])
           .optional()
@@ -134,6 +149,7 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
           from,
           to,
           format ?? 'json',
+          { userId: ctx.userId },
         );
         await ctx.audit('tax.report.export', 'tax', null, { from, to, format });
         return {
@@ -143,7 +159,7 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('business:manage_settings')) {
+  if (ctx.hasPermission('billing:create_invoice')) {
     server.tool(
       'update-tax-settings',
       'Update the tax configuration. Only the fields you pass are changed; omitted fields keep their current values. Changing the regime or invoice prefix affects how future invoices are numbered and taxed.',

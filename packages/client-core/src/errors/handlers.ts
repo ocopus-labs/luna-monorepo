@@ -124,6 +124,15 @@ export const ERROR_HANDLERS = {
   },
   FINANCE_RANGE_INVALID: { kind: 'inline' },
   EXPORT_TOO_LARGE: { kind: 'inline' },
+  TAX_NOT_ENABLED: { kind: 'inline', message: 'Tax is turned off for this business' },
+  GST_NOT_ENABLED: { kind: 'inline', message: 'GST is for GST-registered businesses' },
+  ACCOUNTING_PROVIDER_UNSUPPORTED: { kind: 'inline' },
+  ACCOUNTING_EXPORT_NOT_READY: {
+    kind: 'conflict',
+    message: 'This export isn’t ready yet. Wait for it, or generate it again',
+  },
+  ACCOUNTING_EXPORT_FAILED: { kind: 'server' },
+  PDF_RENDER_FAILED: { kind: 'server' },
   EXPENSE_SELF_APPROVAL: {
     kind: 'inline',
     message: 'Someone else needs to approve expenses you added or edited',

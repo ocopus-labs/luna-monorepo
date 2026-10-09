@@ -841,6 +841,44 @@ export const ERROR_CODES = {
       'The export would exceed the row limit. `details` = {limit, rows}; narrow the range.',
   },
 
+  // ── Finance: GST and exports (PRD 13 §5.4–5.5, finance-brief phase C) ─
+  TAX_NOT_ENABLED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The business has tax turned off, so there is no tax return to export. An owner or manager turns it on in Settings → Tax.',
+  },
+  GST_NOT_ENABLED: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The GST summary is for a GST-registered business: tax is off or the regime is not `gst_india`. `details.regime` is the current regime.',
+  },
+  ACCOUNTING_PROVIDER_UNSUPPORTED: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'The accounting export provider is not one of `ACCOUNTING_PROVIDER_IDS`. `details.supported` lists them.',
+  },
+  ACCOUNTING_EXPORT_NOT_READY: {
+    httpStatus: 409,
+    area: 'finance',
+    description:
+      'The accounting export is still generating or has failed, so there is no file yet. `details.status` is its state.',
+  },
+  ACCOUNTING_EXPORT_FAILED: {
+    httpStatus: 500,
+    area: 'finance',
+    description:
+      'Building the accounting export file failed; the export row is kept as `failed` with the reason. `details.exportId` is the row.',
+  },
+  PDF_RENDER_FAILED: {
+    httpStatus: 500,
+    area: 'finance',
+    description:
+      'Rendering a PDF (invoice or report) failed. The request fails; the API keeps running.',
+  },
+
   // ── Finance: expenses (PRD 13 §5.3, finance-brief phase B) ───────────
   EXPENSE_SELF_APPROVAL: {
     httpStatus: 403,

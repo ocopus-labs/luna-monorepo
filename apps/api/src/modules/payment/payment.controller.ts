@@ -14,7 +14,8 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
+import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
 import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
@@ -172,6 +173,8 @@ export class PaymentController {
   async exportPayments(
     @Param('businessId') businessId: string,
     @Query() query: PaymentExportQueryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
     @Res() res: Response,
   ) {
     const { rows, timeZone, range } = await this.paymentService.exportPayments(
@@ -214,6 +217,21 @@ export class PaymentController {
     ]);
 
     const csv = generateCsv(headers, csvRows);
+    // BE-FIN-30: who exported which range, never the rows themselves.
+    await this.paymentService.recordExport({
+      restaurantId: businessId,
+      userId: session.user.id,
+      kind: 'payments',
+      from: range?.from ?? null,
+      to: range?.to ?? null,
+      format: 'csv',
+      rows: rows.length,
+      ipAddress: resolveClientIp(req) ?? undefined,
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : undefined,
+    });
     const stamp = range
       ? `${range.from}_to_${range.to}`
       : formatDateOnlyInTz(new Date(), timeZone);

@@ -1,7 +1,13 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
-import type { DrawerAccess, ExpensesAccess, PaymentsAccess } from '$lib/finance/access';
+import type {
+  DrawerAccess,
+  ExpensesAccess,
+  ExportsAccess,
+  GstAccess,
+  PaymentsAccess,
+} from '$lib/finance/access';
 
 /**
  * What the caller may do in Finance phase A (finance-brief §3), from the
@@ -65,5 +71,47 @@ export function expensesAccess(context: BusinessContext): ExpensesAccess {
     deleteCategory: check(businessRoute('expenses/categories/:id', 'DELETE')).allowed,
     exportCsv: check(businessRoute('expenses/export')).allowed,
     canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,
+  };
+}
+
+/**
+ * GST (finance-brief §5.4): MANAGER+ and ACCOUNTANT read the summary; it
+ * exists only for a GST-registered business. "Tax settings" links for whoever
+ * may save them (MANAGER+, never the accountant).
+ */
+export function gstAccess(context: BusinessContext): GstAccess {
+  const ctx = capabilityContext(context);
+  const read = can(ctx, { route: businessRoute('tax/gst-summary') });
+  return {
+    read: read.allowed,
+    reason: read.allowed ? null : read.reason,
+    registered: context.business.gst,
+    exportCsv: can(ctx, { route: businessRoute('tax/export') }).allowed,
+    settings: can(ctx, { route: businessRoute('tax/settings', 'PUT'), write: true }).allowed,
+  };
+}
+
+/**
+ * Exports (finance-brief §5.5, D3, D16): one page for every finance export,
+ * each section shown only when its route admits the caller.
+ */
+export function exportsAccess(context: BusinessContext): ExportsAccess {
+  const ctx = capabilityContext(context);
+  const check = (route: RouteRef) => can(ctx, { route, write: route.method !== 'GET' });
+  const accounting = check(businessRoute('accounting/exports'));
+  const taxReturn = check(businessRoute('tax/export'));
+  const payments = check(businessRoute('payments/export'));
+  const expenses = can(ctx, { route: businessRoute('expenses/export'), features: ['expenses'] });
+  const any = accounting.allowed || taxReturn.allowed || payments.allowed || expenses.allowed;
+  return {
+    read: any,
+    reason: any ? null : (accounting.reason ?? taxReturn.reason),
+    gst: context.business.gst,
+    taxReturn: taxReturn.allowed,
+    payments: payments.allowed,
+    expenses: expenses.allowed,
+    accounting: accounting.allowed,
+    generate: check(businessRoute('accounting/export', 'POST')).allowed,
+    taxSettings: check(businessRoute('tax/settings', 'PUT')).allowed,
   };
 }
