@@ -1119,3 +1119,41 @@ describe('gateway call timeouts and missing credentials (round 2, item 4)', () =
     expect(db.refunds[0]).toMatchObject({ status: 'failed' });
   });
 });
+
+describe('invoice numbers are per business (phase C)', () => {
+  it('the schema makes (restaurantId, invoiceNumber) unique, not the number alone', () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { readFileSync } = require('node:fs') as typeof import('node:fs');
+    const schema = readFileSync(
+      `${__dirname}/../../../prisma/schema.prisma`,
+      'utf8',
+    );
+    const order = schema.slice(
+      schema.indexOf('model Order {'),
+      schema.indexOf('@@map("orders")'),
+    );
+    expect(order).toMatch(/@@unique\(\[restaurantId, invoiceNumber\]\)/);
+    expect(order).not.toMatch(/invoiceNumber\s+String\?\s+@unique/);
+  });
+
+  it('a unique clash on the invoice number is not reported as a duplicate payment', () => {
+    const { service } = setup({ orders: [seedOrder()] });
+    const isConflict = (e: unknown) =>
+      (
+        service as unknown as { isIdempotencyConflict(e: unknown): boolean }
+      ).isIdempotencyConflict(e);
+    expect(
+      isConflict({
+        code: 'P2002',
+        meta: { target: ['restaurant_id', 'idempotency_key'] },
+      }),
+    ).toBe(true);
+    expect(
+      isConflict({
+        code: 'P2002',
+        meta: { target: ['restaurant_id', 'invoice_number'] },
+      }),
+    ).toBe(false);
+    expect(isConflict({ code: 'P2025' })).toBe(false);
+  });
+});

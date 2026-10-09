@@ -204,12 +204,17 @@ export class PaymentService {
    * pre-check `findFirst` above only catches the common serial-retry case.
    */
   private isIdempotencyConflict(error: unknown): boolean {
-    return (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      (error as { code?: string }).code === 'P2002'
-    );
+    if (
+      typeof error !== 'object' ||
+      error === null ||
+      (error as { code?: string }).code !== 'P2002'
+    ) {
+      return false;
+    }
+    // Only the idempotency key: a clash on another unique column (an invoice
+    // number) is a real failure, not a replayed request.
+    const meta = JSON.stringify((error as { meta?: unknown }).meta ?? {});
+    return !/invoice_?number/i.test(meta);
   }
 
   /**

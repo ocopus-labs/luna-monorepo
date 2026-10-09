@@ -541,7 +541,7 @@ Table end_customer_verifications {
 Table orders {
   id String [pk]
   orderNumber String [unique, not null]
-  invoiceNumber String [unique]
+  invoiceNumber String [note: 'Unique per business (two businesses may both use the INV prefix).']
   invoicedAt DateTime [note: 'D10 / BE-FIN-20: the moment the order became fully paid (when its
 invoice number is assigned), the GST invoice date. Null until then.']
   restaurantId String [not null]
@@ -604,6 +604,7 @@ can\'t accept it until it is paid.']
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
+    (restaurantId, invoiceNumber) [unique]
     (restaurantId, businessDay, dailyNumber) [unique]
   }
 }

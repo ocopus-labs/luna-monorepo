@@ -57,3 +57,11 @@ ALTER TABLE "accounting_exports" ADD COLUMN IF NOT EXISTS "download_count" INTEG
 UPDATE "accounting_exports"
 SET "download_count" = 1
 WHERE "status" = 'downloaded' AND "download_count" = 0;
+
+-- 3. Invoice numbers are unique per business, not across the platform: every
+--    business numbers its own series (default prefix INV), so the second
+--    business to invoice INV/2026-27/0001 hit the global unique index and its
+--    payment failed (reported as a duplicate payment).
+DROP INDEX IF EXISTS "orders_invoice_number_key";
+CREATE UNIQUE INDEX IF NOT EXISTS "orders_restaurant_id_invoice_number_key"
+    ON "orders" ("restaurant_id", "invoice_number");

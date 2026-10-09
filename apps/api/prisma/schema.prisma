@@ -649,7 +649,8 @@ model EndCustomerVerification {
 model Order {
   id                      String                 @id @default(uuid())
   orderNumber             String                 @unique @map("order_number")
-  invoiceNumber           String?                @unique @map("invoice_number")
+  /// Unique per business (two businesses may both use the INV prefix).
+  invoiceNumber           String?                @map("invoice_number")
   /// D10 / BE-FIN-20: the moment the order became fully paid (when its
   /// invoice number is assigned), the GST invoice date. Null until then.
   invoicedAt              DateTime?              @map("invoiced_at")
@@ -727,6 +728,7 @@ model Order {
   gatewayAttempt          PendingGatewayAttempt?
 
   @@unique([restaurantId, idempotencyKey])
+  @@unique([restaurantId, invoiceNumber])
   @@unique([restaurantId, businessDay, dailyNumber])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
