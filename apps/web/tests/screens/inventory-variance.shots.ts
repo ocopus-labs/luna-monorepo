@@ -15,6 +15,7 @@ import {
   startCount,
   type CountDetail,
 } from '../e2e/inventory-variance-fixtures';
+import { allItems, orderStatus, orderTotal, payCash } from '../e2e/orders-fixtures';
 import { passConsent, settle, signIn } from '../e2e/support';
 import { proPlan } from '../e2e/team-fixtures';
 
@@ -157,10 +158,9 @@ const shots: Shot[] = [
     widths: [768, 1280],
     as: 'owner',
     act: async (p) => {
-      await p
-        .getByRole('button', { name: /^Refund/ })
-        .first()
-        .click();
+      await p.getByText('Paid in full').waitFor();
+      await p.getByRole('button', { name: /^More for the Cash payment/ }).click();
+      await p.getByRole('menuitem', { name: 'Refund' }).click();
       await p.getByRole('dialog').getByText('Return to stock').waitFor();
     },
   },
@@ -209,7 +209,7 @@ async function seed(): Promise<{ ctx: Ctx; emails: Record<Who, string> }> {
   await postCount(f.host.call, biz, opening.id);
 
   // Service: sales, waste.
-  const order = await sellOnPos(f.host, [
+  await sellOnPos(f.host, [
     { menuItemId: f.menu.tikka, name: 'Paneer Tikka', quantity: 20, basePrice: 299 },
     { menuItemId: f.menu.salad, name: 'Kachumber salad', quantity: 30, basePrice: 149 },
     { menuItemId: f.menu.cokeItem, name: 'Coke (can)', quantity: 6, basePrice: 60 },
@@ -239,6 +239,7 @@ async function seed(): Promise<{ ctx: Ctx; emails: Record<Who, string> }> {
   ]);
   await postCount(mgrCall, biz, weekly.id, [
     { inventoryItemId: f.stock.paneer, reasonCode: 'over_portioning' },
+    { inventoryItemId: f.stock.onion, reasonCode: 'spillage' },
     { inventoryItemId: f.stock.coke, reasonCode: 'not_logged_waste' },
     { inventoryItemId: f.stock.mozzarella, reasonCode: 'spillage' },
   ]);
@@ -283,21 +284,16 @@ async function seed(): Promise<{ ctx: Ctx; emails: Record<Who, string> }> {
   ]);
 
   // A paid order with a stock item, for the refund dialog.
-  const { order: placed } = await f.host.call<{ order: { balanceDue: number | string } }>(
-    'GET',
-    `/api/v1/business/${biz}/orders/${order.id}`,
-  );
-  await f.host
-    .call('POST', `/api/v1/business/${biz}/payments`, {
-      orderId: order.id,
-      method: 'cash',
-      amount: Number(placed.balanceDue),
-      idempotencyKey: `shots-pay-${Date.now()}`,
-    })
-    .catch((e) => console.warn('payment seed:', String(e).slice(0, 200)));
+  const drinks = await sellOnPos(f.host, [
+    { menuItemId: f.menu.cokeItem, name: 'Coke (can)', quantity: 3, basePrice: 60 },
+    { menuItemId: f.menu.pizza, name: 'Margherita', quantity: 1, basePrice: 399 },
+  ]);
+  await allItems(f.host, drinks as never, 'ready');
+  await orderStatus(f.host, drinks.id, 'completed');
+  await payCash(f.host, drinks.id, await orderTotal(f.host, drinks.id));
 
   return {
-    ctx: { f, entering, review, orderId: order.id },
+    ctx: { f, entering, review, orderId: drinks.id },
     emails: { owner: f.host.email, manager: mgr.email, staff: staff.email },
   };
 }

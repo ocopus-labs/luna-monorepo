@@ -344,42 +344,44 @@
           />
         </div>
         {#if restockOrderId && restockLines.length}
-          <fieldset class="flex flex-col gap-1 border-t pt-4">
-            <legend class="mb-1 text-sm font-medium text-foreground">Return to stock</legend>
-            <p class="mb-2 text-[0.8125rem] text-muted-foreground">
-              Put sealed items back on the shelf. Cooked food stays used.
-            </p>
-            <ul class="divide-y">
-              {#each restockLines as l (l.orderLineId)}
-                {@const on = (restock[l.orderLineId] ?? 0) > 0}
-                <li class="flex min-h-12 items-center justify-between gap-3 py-1">
-                  <Field.Root orientation="horizontal" class="items-center gap-3">
-                    <Checkbox
-                      checked={on}
-                      onCheckedChange={(v) =>
-                        (restock = { ...restock, [l.orderLineId]: v === true ? l.maxQty : 0 })}
-                    />
-                    <Field.Label class="font-normal"
-                      >{l.name}<span class="text-muted-foreground tabular-nums">
-                        · {l.maxQty} can go back{l.restockedQty
-                          ? ` (${l.restockedQty} already)`
-                          : ''}</span
-                      ></Field.Label
-                    >
-                  </Field.Root>
-                  {#if on && l.maxQty > 1}
-                    <QuantityStepper
-                      value={restock[l.orderLineId] ?? 1}
-                      min={1}
-                      max={l.maxQty}
-                      label="Return {l.name} to stock"
-                      onValueChange={(v) => (restock = { ...restock, [l.orderLineId]: v })}
-                    />
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          </fieldset>
+          <div class="border-t pt-4">
+            <fieldset class="flex flex-col gap-1">
+              <legend class="mb-1 text-sm font-medium text-foreground">Return to stock</legend>
+              <p class="mb-2 text-[0.8125rem] text-muted-foreground">
+                Put sealed items back on the shelf. Cooked food stays used.
+              </p>
+              <ul class="divide-y">
+                {#each restockLines as l (l.orderLineId)}
+                  {@const on = (restock[l.orderLineId] ?? 0) > 0}
+                  <li class="flex min-h-12 items-center justify-between gap-3 py-1">
+                    <Field.Root orientation="horizontal" class="items-center gap-3">
+                      <Checkbox
+                        checked={on}
+                        onCheckedChange={(v) =>
+                          (restock = { ...restock, [l.orderLineId]: v === true ? l.maxQty : 0 })}
+                      />
+                      <Field.Label class="font-normal"
+                        >{l.name}<span class="text-muted-foreground tabular-nums"
+                          >{' · '}{l.maxQty} can go back{l.restockedQty
+                            ? ` (${l.restockedQty} already)`
+                            : ''}</span
+                        ></Field.Label
+                      >
+                    </Field.Root>
+                    {#if on && l.maxQty > 1}
+                      <QuantityStepper
+                        value={restock[l.orderLineId] ?? 1}
+                        min={1}
+                        max={l.maxQty}
+                        label="Return {l.name} to stock"
+                        onValueChange={(v) => (restock = { ...restock, [l.orderLineId]: v })}
+                      />
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            </fieldset>
+          </div>
         {/if}
         <ReasonField
           bind:value={reason}

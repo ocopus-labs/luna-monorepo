@@ -418,68 +418,73 @@
           <thead>
             <tr class="border-b text-left text-xs text-muted-foreground">
               <th scope="col" class="py-2 pr-3 font-medium">Group</th>
-              <th scope="col" class="w-32 py-2 pr-3 font-medium">% of usage</th>
-              <th scope="col" class="w-36 py-2 pr-3 font-medium">Fixed amount</th>
-              <th scope="col" class="py-2 font-medium max-sm:hidden"
-                ><span class="sr-only">Default</span></th
-              >
+              <th scope="col" class="py-2 pr-3 font-medium">% of usage</th>
+              <th scope="col" class="py-2 font-medium">Or at least</th>
             </tr>
           </thead>
           <tbody class="divide-y">
             {#each TOLERANCE_GROUPS as g (g)}
               {@const t = d.tolerances[g]}
+              {@const unit = g === 'count_items' ? 'pc' : 'g / ml'}
               <tr>
-                <th scope="row" class="py-2 pr-3 text-left font-normal text-foreground"
-                  >{TOLERANCE_GROUP_LABELS[g]}</th
-                >
+                <th scope="row" class="py-2 pr-3 text-left font-normal">
+                  <span class="block text-foreground">{TOLERANCE_GROUP_LABELS[g]}</span>
+                  {#if isDefault(g, t)}<span class="text-xs text-muted-foreground">Default</span
+                    >{/if}
+                </th>
                 <td class="py-2 pr-3">
                   {#if form.editable}
                     <Field.Root invalid={!!errors[`tol.${g}.pct`]}>
                       <Field.Label class="sr-only"
                         >{TOLERANCE_GROUP_LABELS[g]}: % of usage</Field.Label
                       >
-                      <Input
-                        value={t.pct}
-                        oninput={(e) =>
-                          (form.draft = {
-                            ...d,
-                            tolerances: {
-                              ...d.tolerances,
-                              [g]: { ...t, pct: e.currentTarget.value },
-                            },
-                          })}
-                        inputmode="decimal"
-                        class="tabular-nums"
-                      />
+                      <div class="flex items-center gap-2">
+                        <Input
+                          value={t.pct}
+                          oninput={(e) =>
+                            (form.draft = {
+                              ...d,
+                              tolerances: {
+                                ...d.tolerances,
+                                [g]: { ...t, pct: e.currentTarget.value },
+                              },
+                            })}
+                          inputmode="decimal"
+                          class="w-20 tabular-nums"
+                        />
+                        <span class="text-muted-foreground" aria-hidden="true">%</span>
+                      </div>
                       <Field.Error message={errors[`tol.${g}.pct`]} />
                     </Field.Root>
                   {:else}<span class="tabular-nums">{t.pct}%</span>{/if}
                 </td>
-                <td class="py-2 pr-3">
+                <td class="py-2">
                   {#if form.editable}
                     <Field.Root invalid={!!errors[`tol.${g}.abs`]}>
                       <Field.Label class="sr-only"
-                        >{TOLERANCE_GROUP_LABELS[g]}: fixed amount</Field.Label
+                        >{TOLERANCE_GROUP_LABELS[g]}: at least, in {unit}</Field.Label
                       >
-                      <Input
-                        value={t.absBase}
-                        oninput={(e) =>
-                          (form.draft = {
-                            ...d,
-                            tolerances: {
-                              ...d.tolerances,
-                              [g]: { ...t, absBase: e.currentTarget.value },
-                            },
-                          })}
-                        inputmode="decimal"
-                        class="tabular-nums"
-                      />
+                      <div class="flex items-center gap-2">
+                        <Input
+                          value={t.absBase}
+                          oninput={(e) =>
+                            (form.draft = {
+                              ...d,
+                              tolerances: {
+                                ...d.tolerances,
+                                [g]: { ...t, absBase: e.currentTarget.value },
+                              },
+                            })}
+                          inputmode="decimal"
+                          class="w-24 tabular-nums"
+                        />
+                        <span class="whitespace-nowrap text-muted-foreground" aria-hidden="true"
+                          >{unit}</span
+                        >
+                      </div>
                       <Field.Error message={errors[`tol.${g}.abs`]} />
                     </Field.Root>
-                  {:else}<span class="tabular-nums">{t.absBase}</span>{/if}
-                </td>
-                <td class="py-2 text-xs text-muted-foreground max-sm:hidden">
-                  {g === 'count_items' ? 'pieces' : 'g or ml'}{isDefault(g, t) ? ' · default' : ''}
+                  {:else}<span class="tabular-nums">{t.absBase} {unit}</span>{/if}
                 </td>
               </tr>
             {/each}

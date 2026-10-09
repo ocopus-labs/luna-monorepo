@@ -5,7 +5,8 @@
     countKeys,
     dateKey,
     fetchWastage,
-    formatDateTime,
+    formatTime,
+    shortDay,
     formatMoney,
     formatQuantity,
     periodFromParams,
@@ -126,7 +127,8 @@
       ? chartNumber(r?.totalValue)
       : (r?.byReason ?? []).reduce((s, g) => s + g.count, 0),
   );
-  const clock = (iso: string) => formatDateTime(iso, { timeZone: p?.timezone });
+  const clock = (iso: string) =>
+    `${shortDay(dateKey(iso, { timeZone: p?.timezone }))}, ${formatTime(iso, { timeZone: p?.timezone })}`;
 </script>
 
 <svelte:head><title>Wastage · Inventory{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
@@ -155,7 +157,7 @@
     <InventoryHeader page={p} {access} current="wastage" lead="What was thrown away, and why.">
       {#snippet actions()}
         {#if access.move}
-          <Button variant="destructive" onclick={() => (logging = true)} class="max-sm:hidden"
+          <Button onclick={() => (logging = true)} class="max-sm:hidden"
             ><Icon name="trash" size={16} />Log waste</Button
           >
         {/if}
@@ -210,7 +212,7 @@
       {#snippet empty()}{/snippet}
       {#snippet data(d)}
         <div class={cn('flex flex-col gap-10', report.isFetching && 'opacity-70')}>
-          <FigureStrip label="Wastage, {label}" caption={label} loading={false} {lead} {figures} />
+          <FigureStrip label="Wastage, {label}" loading={false} {lead} {figures} />
           {#if d.total === 0}
             <EmptyState
               icon="inventory"
@@ -225,7 +227,7 @@
               {/snippet}
             </EmptyState>
           {:else}
-            <div class="grid gap-10 lg:grid-cols-[minmax(0,22rem)_1fr]">
+            <div class="grid gap-10 xl:grid-cols-[minmax(0,20rem)_1fr]">
               <section aria-labelledby="reason-h" class="flex flex-col gap-3">
                 <h2 id="reason-h" class="text-base font-semibold text-foreground">By reason</h2>
                 <BarList label="Waste by reason, {label}" items={reasons} total={reasonTotal} />
@@ -241,7 +243,7 @@
                         <th scope="col" class="py-2 pr-3 font-medium">Item</th>
                         <th scope="col" class="py-2 pr-3 text-right font-medium">Qty</th>
                         <th scope="col" class="py-2 pr-3 font-medium">Reason</th>
-                        <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">By</th>
+                        <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">By</th>
                         {#if access.seeCost}<th scope="col" class="py-2 text-right font-medium"
                             >₹</th
                           >{/if}
@@ -339,7 +341,7 @@
 
   {#if access.move}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="touch" variant="destructive" onclick={() => (logging = true)}
+      <Button class="w-full" size="touch" onclick={() => (logging = true)}
         ><Icon name="trash" size={16} />Log waste</Button
       >
     </div>

@@ -204,7 +204,10 @@
                   </td>
                   {#if access.seeCost}
                     <td class="py-3 pr-3 text-right font-medium text-foreground tabular-nums">
-                      {c.varianceValue ? signedMoneyLabel(c.varianceValue, p.currency) : '—'}
+                      {#if c.varianceValue}{signedMoneyLabel(
+                          c.varianceValue,
+                          p.currency,
+                        )}{:else}<span class="font-normal text-muted-foreground">—</span>{/if}
                     </td>
                   {/if}
                   <td class="py-3 text-right text-muted-foreground tabular-nums max-lg:hidden">

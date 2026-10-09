@@ -9,7 +9,7 @@
     type StockCountLine,
   } from '@ocopus/client-core';
   import { COUNT_VARIANCE_REASON_LABELS, COUNT_VARIANCE_REASONS } from '@ocopus/domain';
-  import { Button, Field, Icon, Select, Textarea, ToleranceVerdict, cn } from '@ocopus/ui';
+  import { Button, Field, Icon, Input, Select, ToleranceVerdict, cn } from '@ocopus/ui';
 
   /**
    * Count review (inventory-brief §5.4, §9.1): every counted line with
@@ -73,15 +73,16 @@
     <div class="flex flex-col">
       <dt class="text-xs text-muted-foreground">Variance</dt>
       <dd class="font-medium text-foreground tabular-nums">
-        {signed(l.varianceBase, l)}{#if seeCost}<span class="text-muted-foreground">
-            · {money(l.varianceValue)}</span
+        {signed(l.varianceBase, l)}{#if seeCost}<span class="text-muted-foreground"
+            >{' · '}{money(l.varianceValue)}</span
           >{/if}
       </dd>
     </div>
     <div class="flex flex-col">
       <dt class="text-xs text-muted-foreground">Used since last count</dt>
       <dd class="text-muted-foreground tabular-nums">
-        {qty(l.usageBase, l)}{#if l.variancePctOfUsage}<span> · {l.variancePctOfUsage}%</span>{/if}
+        {qty(l.usageBase, l)}{#if l.variancePctOfUsage}<span>{' · '}{l.variancePctOfUsage}%</span
+          >{/if}
       </dd>
     </div>
   </dl>
@@ -141,11 +142,11 @@
                   required={r.reasonCode === 'other'}
                 >
                   <Field.Label>Note{r.reasonCode === 'other' ? '' : ' (optional)'}</Field.Label>
-                  <Textarea
+                  <Input
                     value={r.note ?? ''}
                     oninput={(e) => setReason(l.inventoryItemId, { note: e.currentTarget.value })}
-                    rows={1}
                     maxlength={500}
+                    autocomplete="off"
                   />
                   <Field.Error
                     message={needs && r.reasonCode === 'other' ? 'Say what happened.' : undefined}
@@ -181,8 +182,9 @@
       <span id="within-h" class="flex items-center gap-3">
         <ToleranceVerdict verdict="within" compact />
         <span class="text-sm text-foreground tabular-nums">
-          {buckets.within.length} absorbed{#if seeCost && count.totals?.withinValue}
-            · {money(count.totals.withinValue)}{/if}
+          {buckets.within.length} absorbed{#if seeCost && count.totals?.withinValue}{' · '}{money(
+              count.totals.withinValue,
+            )}{/if}
         </span>
       </span>
       <Icon

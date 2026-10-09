@@ -127,7 +127,10 @@
   function askPost() {
     showMissing = true;
     if (missing.length) {
-      error = `${missing.length} line${missing.length === 1 ? '' : 's'} outside tolerance still need a reason.`;
+      error =
+        missing.length === 1
+          ? 'One line outside tolerance still needs a reason.'
+          : `${missing.length} lines outside tolerance still need a reason.`;
       return;
     }
     error = null;

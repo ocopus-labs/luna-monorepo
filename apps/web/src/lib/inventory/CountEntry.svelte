@@ -249,6 +249,7 @@
                     variant="ghost"
                     size="touch"
                     class="text-muted-foreground"
+                    aria-label="Add a unit for {l.name}"
                     onclick={() => addPart(l)}><Icon name="plus" size={16} />Unit</Button
                   >
                 {/if}

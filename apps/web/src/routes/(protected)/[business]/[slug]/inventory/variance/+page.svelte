@@ -75,7 +75,7 @@
   );
   const label = $derived(
     r?.range.preset === 'since_last_count'
-      ? `Since last count, ${shortDay(r.range.from)} – ${shortDay(r.range.to)}`
+      ? `Since last count, ${shortDay(r.range.from)}${r.range.from === r.range.to ? '' : ` – ${shortDay(r.range.to)}`}`
       : periodLabel(period, today),
   );
   const presets = [{ id: 'since_last_count', label: 'Since last count' }, ...PERIOD_PRESETS];
@@ -229,9 +229,9 @@
       {#if r}
         <p class="text-sm text-muted-foreground">
           {#if r.range.exact}
-            Exact between counts on {shortDay(r.counts[0]?.date ?? r.range.from)} and {shortDay(
-              r.range.to,
-            )}.
+            {r.counts.length > 1 && r.counts[0]!.date !== r.range.to
+              ? `Exact between the counts on ${shortDay(r.counts[0]!.date)} and ${shortDay(r.range.to)}.`
+              : `Exact: the counts posted on ${shortDay(r.range.to)}.`}
           {:else if r.counts.length}
             {r.counts.length} count{r.counts.length === 1 ? '' : 's'} posted in this range. Items counted
             on other days use their own dates.
