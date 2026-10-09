@@ -180,12 +180,15 @@ export class InventoryController {
     @Req() req: InventoryRequest,
   ) {
     const { timeZone } = await businessFinanceContext(this.prisma, businessId);
-    const { category, status } = query;
+    const { category, status, q } = query;
+    const kind = query.kind as InventoryKind | undefined;
     const { items, total } = await this.inventoryService.findAll(
       businessId,
       {
         category,
         status,
+        kind,
+        q,
         isActive: true,
         limit: INVENTORY_EXPORT_MAX_ROWS + 1,
         offset: 0,

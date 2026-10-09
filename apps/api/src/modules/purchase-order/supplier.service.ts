@@ -294,8 +294,8 @@ export class SupplierService {
 
   /**
    * An active supplier of this business (PO create/send, reorder rules), or
-   * 400 `SUPPLIER_INVALID`. `allowInactive` keeps an archived supplier on an
-   * existing PO valid (INV-FR-19).
+   * 400 `SUPPLIER_INVALID`.  An archived supplier already on a draft is left as
+   * it is by the caller (INV-FR-19).
    */
   async assertUsable(
     db: Pick<Prisma.TransactionClient, 'supplier'>,

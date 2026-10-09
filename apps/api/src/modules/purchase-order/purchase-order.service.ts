@@ -723,7 +723,9 @@ export class PurchaseOrderService {
           details: { status: po.status },
         });
       }
-      if (dto.supplierId) {
+      // An archived supplier already on the draft stays valid (INV-FR-19);
+      // only a newly named one must be active. Sending still needs active.
+      if (dto.supplierId && dto.supplierId !== po.supplierId) {
         await this.suppliers.assertUsable(tx, businessId, dto.supplierId);
       }
       const orderDate = dto.orderDate
