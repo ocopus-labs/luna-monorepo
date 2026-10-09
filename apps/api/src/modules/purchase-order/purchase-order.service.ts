@@ -67,8 +67,10 @@ const OPEN_FOR_RECEIVE = [PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED];
 export interface PurchaseActor {
   userId: string;
   name: string;
-  /** Business role; null/undefined = system or an agent with full scope. */
+  /** Business role; null/undefined = system or an agent (see `canSeeCost`). */
   role?: string | null;
+  /** Overrides the role for cost visibility (agents: `inventory:view_cost`). */
+  canSeeCost?: boolean;
   context?: { ipAddress?: string; userAgent?: string };
 }
 
@@ -117,8 +119,17 @@ type LoadedReceipt = Prisma.PurchaseReceiptGetPayload<{
 }>;
 
 /** No role = the system or an owner-scoped agent: sees costs. */
-const seesCost = (role: string | null | undefined): boolean =>
-  role == null ? true : canSeeStockCost(role);
+const seesCost = (actor: Pick<PurchaseActor, 'role' | 'canSeeCost'>): boolean =>
+  actor.canSeeCost ?? (actor.role == null ? true : canSeeStockCost(actor.role));
+
+/** A resolved line for a nested `items.create` (the tenant comes from the PO). */
+const nested = <T extends { restaurantId: string }>(
+  l: T,
+): Omit<T, 'restaurantId'> => {
+  const { restaurantId, ...rest } = l;
+  void restaurantId;
+  return rest;
+};
 
 const dateKey = (d: Date | null): string | null =>
   d ? d.toISOString().slice(0, 10) : null;
@@ -271,11 +282,7 @@ export class PurchaseOrderService {
    * A business-tz calendar date from `YYYY-MM-DD` (as is) or an ISO instant
    * (read in the business's zone, BE-INV-31), as the `@db.Date` value.
    */
-  private static dateOf(
-    input: string,
-    timeZone: string,
-    field: string,
-  ): Date {
+  private static dateOf(input: string, timeZone: string, field: string): Date {
     const s = input.trim();
     let key: string | null = null;
     if (DATE_KEY.test(s)) key = s;
@@ -380,7 +387,9 @@ export class PurchaseOrderService {
         receivedQuantity: '0',
         unit: custom
           ? custom.name
-          : (STANDARD_UNITS[unit.toLowerCase()] ? unit.toLowerCase() : unit),
+          : STANDARD_UNITS[unit.toLowerCase()]
+            ? unit.toLowerCase()
+            : unit,
         factorBase: factor.toFixed(6),
         qtyBase: roundQty(qty.mul(factor)).toFixed(3),
         sortOrder: index,
@@ -465,10 +474,20 @@ export class PurchaseOrderService {
       }),
       this.prisma.purchaseOrder.count({ where }),
     ]);
-    const values = canSeeCost ? await this.receivedValues(businessId, orders.map((o) => o.id)) : new Map<string, Decimal>();
+    const values = canSeeCost
+      ? await this.receivedValues(
+          businessId,
+          orders.map((o) => o.id),
+        )
+      : new Map<string, Decimal>();
     return {
       orders: orders.map((o) =>
-        PurchaseOrderService.poView(o, canSeeCost, [], values.get(o.id) ?? ZERO),
+        PurchaseOrderService.poView(
+          o,
+          canSeeCost,
+          [],
+          values.get(o.id) ?? ZERO,
+        ),
       ),
       total,
     };
@@ -524,7 +543,12 @@ export class PurchaseOrderService {
   ): Promise<{ purchaseOrder: PurchaseOrderDto; idempotentReplay?: boolean }> {
     const requestHash = requestFingerprint(dto);
     if (dto.idempotencyKey) {
-      const prior = await this.replayOf(businessId, dto.idempotencyKey, requestHash);
+      const prior = await this.replayOf(
+        businessId,
+        dto.idempotencyKey,
+        requestHash,
+        seesCost(actor),
+      );
       if (prior) return prior;
     }
     const send = dto.status === 'sent';
@@ -576,7 +600,7 @@ export class PurchaseOrderService {
             idempotencyKey: dto.idempotencyKey ?? null,
             requestHash: dto.idempotencyKey ? requestHash : null,
             ...(send && { sentAt: now, sentBy: actor.userId }),
-            items: { create: lines.map(({ restaurantId: _r, ...l }) => l) },
+            items: { create: lines.map(nested) },
           },
           select: { id: true },
         });
@@ -605,7 +629,12 @@ export class PurchaseOrderService {
         // The same key twice at once (replay the winner), or two creates
         // racing for a number (try again).
         if (dto.idempotencyKey) {
-          const prior = await this.replayOf(businessId, dto.idempotencyKey, requestHash);
+          const prior = await this.replayOf(
+            businessId,
+            dto.idempotencyKey,
+            requestHash,
+            seesCost(actor),
+          );
           if (prior) return prior;
         }
         return this.create(businessId, dto, actor);
@@ -614,11 +643,7 @@ export class PurchaseOrderService {
     }
     this.logger.log(`Purchase order ${id} created for business ${businessId}`);
     return {
-      purchaseOrder: await this.findById(
-        businessId,
-        id,
-        seesCost(actor.role),
-      ),
+      purchaseOrder: await this.findById(businessId, id, seesCost(actor)),
     };
   }
 
@@ -626,7 +651,11 @@ export class PurchaseOrderService {
     businessId: string,
     key: string,
     requestHash: string,
-  ): Promise<{ purchaseOrder: PurchaseOrderDto; idempotentReplay: true } | null> {
+    canSeeCost: boolean,
+  ): Promise<{
+    purchaseOrder: PurchaseOrderDto;
+    idempotentReplay: true;
+  } | null> {
     const prior = await this.prisma.purchaseOrder.findFirst({
       where: { restaurantId: businessId, idempotencyKey: key },
       select: { id: true, requestHash: true },
@@ -640,7 +669,7 @@ export class PurchaseOrderService {
       });
     }
     return {
-      purchaseOrder: await this.findById(businessId, prior.id),
+      purchaseOrder: await this.findById(businessId, prior.id, canSeeCost),
       idempotentReplay: true,
     };
   }
@@ -676,7 +705,11 @@ export class PurchaseOrderService {
         dto.expectedDate === null
           ? null
           : dto.expectedDate
-            ? PurchaseOrderService.dateOf(dto.expectedDate, timeZone, 'expectedDate')
+            ? PurchaseOrderService.dateOf(
+                dto.expectedDate,
+                timeZone,
+                'expectedDate',
+              )
             : po.expectedDate;
       PurchaseOrderService.assertDates(orderDate, expectedDate);
       let totalAmount: string | undefined;
@@ -691,7 +724,11 @@ export class PurchaseOrderService {
         });
       }
       const moved = await tx.purchaseOrder.updateMany({
-        where: { id: poId, restaurantId: businessId, status: PO_STATUSES.DRAFT },
+        where: {
+          id: poId,
+          restaurantId: businessId,
+          status: PO_STATUSES.DRAFT,
+        },
         data: {
           ...(dto.supplierId !== undefined && { supplierId: dto.supplierId }),
           orderDate,
@@ -703,7 +740,8 @@ export class PurchaseOrderService {
       if (moved.count !== 1) {
         throw new ConflictException({
           code: 'PO_STATUS_CHANGED',
-          message: 'This purchase order changed while you were editing it. Reload it.',
+          message:
+            'This purchase order changed while you were editing it. Reload it.',
         });
       }
       await tx.auditLog.create({
@@ -726,7 +764,7 @@ export class PurchaseOrderService {
         },
       });
     });
-    return this.findById(businessId, poId, seesCost(actor.role));
+    return this.findById(businessId, poId, seesCost(actor));
   }
 
   /**
@@ -763,7 +801,11 @@ export class PurchaseOrderService {
       }
       await this.suppliers.assertUsable(tx, businessId, target);
       const sent = await tx.purchaseOrder.updateMany({
-        where: { id: poId, restaurantId: businessId, status: PO_STATUSES.DRAFT },
+        where: {
+          id: poId,
+          restaurantId: businessId,
+          status: PO_STATUSES.DRAFT,
+        },
         data: {
           status: PO_STATUSES.SENT,
           supplierId: target,
@@ -795,7 +837,7 @@ export class PurchaseOrderService {
         },
       });
     });
-    return this.findById(businessId, poId, seesCost(actor.role));
+    return this.findById(businessId, poId, seesCost(actor));
   }
 
   /**
@@ -823,7 +865,7 @@ export class PurchaseOrderService {
     receipt: PurchaseReceiptDto | null;
     idempotentReplay?: boolean;
   }> {
-    const canSeeCost = seesCost(actor.role);
+    const canSeeCost = seesCost(actor);
     const seen = new Set<string>();
     for (const r of dto.items) {
       if (seen.has(r.purchaseOrderItemId)) {
@@ -851,7 +893,11 @@ export class PurchaseOrderService {
         });
       }
     }
-    const requestHash = requestFingerprint({ poId, items: dto.items, note: dto.note ?? null });
+    const requestHash = requestFingerprint({
+      poId,
+      items: dto.items,
+      note: dto.note ?? null,
+    });
     const flags = await loadInventoryFlags(this.prisma, businessId);
     const rules = {
       enforced: flags.settings.receivingToleranceEnforced,
@@ -868,7 +914,12 @@ export class PurchaseOrderService {
             items: {
               include: {
                 inventoryItem: {
-                  select: { id: true, baseUnit: true, trackStock: true, name: true },
+                  select: {
+                    id: true,
+                    baseUnit: true,
+                    trackStock: true,
+                    name: true,
+                  },
                 },
               },
             },
@@ -878,18 +929,28 @@ export class PurchaseOrderService {
 
         if (dto.idempotencyKey) {
           const prior = await tx.purchaseReceipt.findFirst({
-            where: { restaurantId: businessId, idempotencyKey: dto.idempotencyKey },
+            where: {
+              restaurantId: businessId,
+              idempotencyKey: dto.idempotencyKey,
+            },
             select: { id: true, purchaseOrderId: true, requestHash: true },
           });
           if (prior) {
-            if (prior.purchaseOrderId !== poId || prior.requestHash !== requestHash) {
+            if (
+              prior.purchaseOrderId !== poId ||
+              prior.requestHash !== requestHash
+            ) {
               throw new ConflictException({
                 code: 'IDEMPOTENCY_KEY_REUSED',
                 message:
                   'This receive key was already used for a different delivery. Start a new receive.',
               });
             }
-            return { replayReceiptId: prior.id, receiptId: prior.id, stockStates: [] as never[] };
+            return {
+              replayReceiptId: prior.id,
+              receiptId: prior.id,
+              stockStates: [] as never[],
+            };
           }
         }
 
@@ -923,7 +984,8 @@ export class PurchaseOrderService {
           if (!line) {
             throw new UnprocessableEntityException({
               code: 'RECEIVE_LINE_INVALID',
-              message: 'A line isn’t on this purchase order any more. Reload it.',
+              message:
+                'A line isn’t on this purchase order any more. Reload it.',
               details: { purchaseOrderItemId: r.purchaseOrderItemId },
             });
           }
@@ -939,7 +1001,10 @@ export class PurchaseOrderService {
             throw new UnprocessableEntityException({
               code: 'RECEIVE_LINE_INVALID',
               message: `Enter what arrived for ${line.inventoryItem.name}, or close it short.`,
-              details: { purchaseOrderItemId: line.id, field: 'receivedQuantity' },
+              details: {
+                purchaseOrderItemId: line.id,
+                field: 'receivedQuantity',
+              },
             });
           }
           const factor = dec(line.factorBase ?? 1);
@@ -967,7 +1032,9 @@ export class PurchaseOrderService {
           }
           if (v.needsReason) {
             const allowed: readonly string[] =
-              v.verdict === 'over' ? RECEIVE_OVER_REASONS : RECEIVE_SHORT_REASONS;
+              v.verdict === 'over'
+                ? RECEIVE_OVER_REASONS
+                : RECEIVE_SHORT_REASONS;
             if (!r.reasonCode || !allowed.includes(r.reasonCode)) {
               throw new UnprocessableEntityException({
                 code: 'RECEIVE_REASON_REQUIRED',
@@ -975,7 +1042,11 @@ export class PurchaseOrderService {
                   v.verdict === 'over'
                     ? `Say why more ${line.inventoryItem.name} arrived than was ordered.`
                     : `Say why ${line.inventoryItem.name} is closed short.`,
-                details: { purchaseOrderItemId: line.id, verdict: v.verdict, allowed },
+                details: {
+                  purchaseOrderItemId: line.id,
+                  verdict: v.verdict,
+                  allowed,
+                },
               });
             }
             if (r.reasonCode === 'other' && !r.note?.trim()) {
@@ -993,7 +1064,12 @@ export class PurchaseOrderService {
 
           // Increment on the locked row; never set from a snapshot.
           await tx.purchaseOrderItem.updateMany({
-            where: { id: line.id, purchaseOrderId: poId, restaurantId: businessId, closedAt: null },
+            where: {
+              id: line.id,
+              purchaseOrderId: poId,
+              restaurantId: businessId,
+              closedAt: null,
+            },
             data: {
               receivedQuantity: { increment: qty.toFixed(3) },
               receivedBase: { increment: qtyBase.toFixed(3) },
@@ -1050,7 +1126,9 @@ export class PurchaseOrderService {
           select: { closedAt: true },
         });
         const done = after.every((i) => i.closedAt !== null);
-        const status = done ? PO_STATUSES.RECEIVED : PO_STATUSES.PARTIALLY_RECEIVED;
+        const status = done
+          ? PO_STATUSES.RECEIVED
+          : PO_STATUSES.PARTIALLY_RECEIVED;
         const moved = await tx.purchaseOrder.updateMany({
           where: {
             id: poId,
@@ -1090,7 +1168,11 @@ export class PurchaseOrderService {
           { inventoryItemIds: movements.map((m) => m.inventoryItemId) },
           flags.settings.lowPortionThreshold,
         );
-        return { replayReceiptId: null as string | null, receiptId: receipt.id, stockStates };
+        return {
+          replayReceiptId: null as string | null,
+          receiptId: receipt.id,
+          stockStates,
+        };
       })
       .catch((err: unknown) => {
         // The same key on another PO at the same moment: the unique index.
@@ -1141,7 +1223,11 @@ export class PurchaseOrderService {
           id: poId,
           restaurantId: businessId,
           status: {
-            in: [PO_STATUSES.DRAFT, PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED],
+            in: [
+              PO_STATUSES.DRAFT,
+              PO_STATUSES.SENT,
+              PO_STATUSES.PARTIALLY_RECEIVED,
+            ],
           },
         },
         data: {
@@ -1177,7 +1263,7 @@ export class PurchaseOrderService {
         },
       });
     });
-    return this.findById(businessId, poId, seesCost(actor.role));
+    return this.findById(businessId, poId, seesCost(actor));
   }
 
   // ─── Auto-Reorder Rules (INV-FR-31, BE-INV-17) ───────────────────────
@@ -1185,7 +1271,9 @@ export class PurchaseOrderService {
   private static ruleView(
     r: Prisma.AutoReorderRuleGetPayload<{
       include: {
-        inventoryItem: { select: { name: true; isActive: true; displayUnit: true } };
+        inventoryItem: {
+          select: { name: true; isActive: true; displayUnit: true };
+        };
         supplier: { select: { id: true; name: true; status: true } };
       };
     }>,
@@ -1215,11 +1303,15 @@ export class PurchaseOrderService {
   }
 
   private static readonly RULE_INCLUDE = {
-    inventoryItem: { select: { name: true, isActive: true, displayUnit: true } },
+    inventoryItem: {
+      select: { name: true, isActive: true, displayUnit: true },
+    },
     supplier: { select: { id: true, name: true, status: true } },
   } as const;
 
-  async findAutoReorderRules(businessId: string): Promise<AutoReorderRuleDto[]> {
+  async findAutoReorderRules(
+    businessId: string,
+  ): Promise<AutoReorderRuleDto[]> {
     const rules = await this.prisma.autoReorderRule.findMany({
       where: { restaurantId: businessId },
       include: PurchaseOrderService.RULE_INCLUDE,
@@ -1241,13 +1333,19 @@ export class PurchaseOrderService {
       throw new NotFoundException('Inventory item not found');
     }
     if (dto.supplierId) {
-      await this.suppliers.assertUsable(this.prisma, businessId, dto.supplierId);
+      await this.suppliers.assertUsable(
+        this.prisma,
+        businessId,
+        dto.supplierId,
+      );
     }
     const data = {
       reorderPoint: roundQty(dec(dto.reorderPoint)).toFixed(3),
       reorderQuantity: roundQty(dec(dto.reorderQuantity)).toFixed(3),
       enabled: dto.enabled ?? true,
-      ...(dto.supplierId !== undefined && { supplierId: dto.supplierId || null }),
+      ...(dto.supplierId !== undefined && {
+        supplierId: dto.supplierId || null,
+      }),
     };
     const rule = await this.prisma.autoReorderRule.upsert({
       where: {
@@ -1340,7 +1438,11 @@ export class PurchaseOrderService {
           purchaseOrder: {
             restaurantId: businessId,
             status: {
-              in: [PO_STATUSES.DRAFT, PO_STATUSES.SENT, PO_STATUSES.PARTIALLY_RECEIVED],
+              in: [
+                PO_STATUSES.DRAFT,
+                PO_STATUSES.SENT,
+                PO_STATUSES.PARTIALLY_RECEIVED,
+              ],
             },
           },
         },
@@ -1361,7 +1463,9 @@ export class PurchaseOrderService {
           continue;
         }
         const supplierKey =
-          rule.supplier && rule.supplier.status === 'active' ? rule.supplier.id : '';
+          rule.supplier && rule.supplier.status === 'active'
+            ? rule.supplier.id
+            : '';
         const list = groups.get(supplierKey) ?? [];
         list.push({
           inventoryItemId: rule.inventoryItemId,
@@ -1372,7 +1476,11 @@ export class PurchaseOrderService {
       }
       for (const [supplierKey, items] of groups) {
         try {
-          await this.createAutoReorderDraft(businessId, supplierKey || null, items);
+          await this.createAutoReorderDraft(
+            businessId,
+            supplierKey || null,
+            items,
+          );
           created++;
         } catch (error) {
           this.logger.error(
@@ -1395,7 +1503,11 @@ export class PurchaseOrderService {
   ) {
     const timeZone = await this.timeZoneOf(businessId);
     await this.prisma.$transaction(async (tx) => {
-      const { lines, totalAmount } = await this.resolveLines(tx, businessId, items);
+      const { lines, totalAmount } = await this.resolveLines(
+        tx,
+        businessId,
+        items,
+      );
       const [{ next }] = await tx.$queryRaw<{ next: number }[]>`
         SELECT coalesce(max("number"), 0)::int + 1 AS next
         FROM "purchase_orders" WHERE "restaurant_id" = ${businessId}`;
@@ -1408,11 +1520,13 @@ export class PurchaseOrderService {
           number: next,
           orderNumber,
           status: PO_STATUSES.DRAFT,
-          orderDate: new Date(`${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`),
+          orderDate: new Date(
+            `${formatDateOnlyInTz(new Date(), timeZone)}T00:00:00.000Z`,
+          ),
           totalAmount,
           notes: 'Auto-generated by reorder rules',
           createdBy: 'system',
-          items: { create: lines.map(({ restaurantId: _r, ...l }) => l) },
+          items: { create: lines.map(nested) },
         },
         select: { id: true },
       });
@@ -1449,7 +1563,10 @@ export class PurchaseOrderService {
         restaurantId: businessId,
         inventoryItemId: { in: [...inventoryItemIds] },
         closedAt: null,
-        purchaseOrder: { restaurantId: businessId, status: { in: OPEN_FOR_RECEIVE } },
+        purchaseOrder: {
+          restaurantId: businessId,
+          status: { in: OPEN_FOR_RECEIVE },
+        },
       },
       select: {
         id: true,
@@ -1459,5 +1576,4 @@ export class PurchaseOrderService {
       },
     });
   }
-
 }

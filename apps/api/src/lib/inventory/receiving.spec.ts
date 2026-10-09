@@ -49,9 +49,9 @@ describe('receiving tolerance (inventory-brief §9.3 C, D14, BE-INV-14)', () => 
   });
 
   it('+10 % is the limit; 11.20 kg (+12 %) is refused', () => {
-    expect(
-      receiveVerdict({ ...kg10, qtyBase: '11000' }, ON).overLimit,
-    ).toBe(false);
+    expect(receiveVerdict({ ...kg10, qtyBase: '11000' }, ON).overLimit).toBe(
+      false,
+    );
     const v = receiveVerdict({ ...kg10, qtyBase: '11200' }, ON);
     expect(v.overLimit).toBe(true);
     expect(v.variancePct.toFixed(2)).toBe('12.00');

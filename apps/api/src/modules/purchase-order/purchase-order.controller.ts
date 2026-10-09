@@ -62,8 +62,7 @@ const actorOf = (session: UserSession, req: PoRequest): PurchaseActor => ({
   },
 });
 
-const seesCost = (req: PoRequest) =>
-  canSeeStockCost(req?.businessUser?.role);
+const seesCost = (req: PoRequest) => canSeeStockCost(req?.businessUser?.role);
 
 /**
  * Purchase orders (PRD 09 §5.3, inventory-brief §3, §5.7). Reads for any
