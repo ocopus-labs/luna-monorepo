@@ -188,10 +188,18 @@ export class CartState {
       this.quoteStatus = 'error';
       if (err instanceof ApiError) {
         const details = (err.details ?? {}) as { lineIndex?: number };
-        if (err.code === 'ORDER_ITEM_INVALID' && typeof details.lineIndex === 'number') {
+        // A line the menu refuses, or one that sold out by stock (auto-86):
+        // the message lands on that line.
+        if (
+          (err.code === 'ORDER_ITEM_INVALID' || err.code === 'ITEM_OUT_OF_STOCK') &&
+          typeof details.lineIndex === 'number'
+        ) {
           const line = lines[details.lineIndex];
           if (line) this.lineErrors = { [line.key]: err.message };
-          this.quoteError = 'Fix the highlighted item to see your total.';
+          this.quoteError =
+            err.code === 'ITEM_OUT_OF_STOCK'
+              ? 'Something in your cart just sold out. Remove it to see your total.'
+              : 'Fix the highlighted item to see your total.';
           return;
         }
         if (err.status === 429) {

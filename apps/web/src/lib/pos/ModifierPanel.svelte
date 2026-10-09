@@ -43,6 +43,8 @@
     focusNote?: boolean;
     onSubmit: (choices: LineChoices, quantity: number) => void;
     onBack: () => void;
+    /** Stock says this option is out (still pickable: the till confirms, D5). */
+    optionOut?: (optionId: string) => boolean;
   }
 
   let {
@@ -53,6 +55,7 @@
     focusNote = false,
     onSubmit,
     onBack,
+    optionOut = () => false,
   }: Props = $props();
 
   // svelte-ignore state_referenced_locally
@@ -70,8 +73,12 @@
   const valid = $derived(Object.keys(errors).length === 0);
   const unit = $derived(unitMenuPriceMinor(item, choices));
   const m = (minor: bigint) => money(minor, currency);
-  const detail = (o: PosOption) =>
-    !o.isAvailable ? 'Not today' : o.priceMinor > 0n ? `+${m(o.priceMinor)}` : undefined;
+  const detail = (o: PosOption) => {
+    if (!o.isAvailable) return 'Not today';
+    const price = o.priceMinor > 0n ? `+${m(o.priceMinor)}` : undefined;
+    if (optionOut(o.id)) return price ? `Out · ${price}` : 'Out';
+    return price;
+  };
   const opts = (list: readonly PosOption[], full = false, picked: readonly string[] = []) =>
     list.map((o) => ({
       value: o.id,

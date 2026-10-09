@@ -29,6 +29,8 @@ export interface CartLine extends LineChoices {
   readonly resolvedAt: MenuVersion;
   /** Set when the line can't be sent as is ("Choose again", POS-FR-11, -19). */
   readonly issue: string | null;
+  /** Sold over an out-of-stock state after the cashier confirmed (inventory D5). */
+  readonly stockOverride?: boolean;
 }
 
 export interface CartDiscount {
@@ -283,6 +285,7 @@ export function buildOrderItems(cart: PosCart, menu: PosMenu): OrderItemDto[] {
         quantity: line.quantity,
         basePrice: toApiAmount(item.priceMinor, menu.currency),
         ...(Object.keys(modifiers).length ? { modifiers } : {}),
+        ...(line.stockOverride ? { stockOverride: true } : {}),
       },
     ];
   });
