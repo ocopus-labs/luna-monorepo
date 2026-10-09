@@ -65,7 +65,7 @@
   const view = $derived(searchParamsToTableState(page.url.searchParams, URL_STATE));
   const filterValue = (id: string) => view.columnFilters.find((f) => f.id === id)?.value;
   // Recipe coverage (inventory on, D16): a filter over the server summary.
-  // It narrows one large page, so paging is off while it's set.
+  // It narrows one large page (the API's 200 maximum), so paging is off while it's set.
   const stock = $derived(catalog.stock);
   const recipeFilter = $derived(
     stock && ['has', 'none'].includes(page.url.searchParams.get('recipe') ?? '')
@@ -77,7 +77,7 @@
     const isAvailable = filterValue('isAvailable');
     const q = access.search ? (view.globalFilter ?? '').trim() : '';
     return {
-      limit: recipeFilter ? 500 : view.pagination.pageSize,
+      limit: recipeFilter ? 200 : view.pagination.pageSize,
       offset: recipeFilter ? 0 : view.pagination.pageIndex * view.pagination.pageSize,
       ...(typeof categoryId === 'string' && categoryId ? { categoryId } : {}),
       ...(q ? { q } : {}),

@@ -130,8 +130,9 @@
                 {#if line.fullYield}
                   Uses 100 % here
                 {:else}
-                  {pct(line.yieldPct)} % usable{#if line.grossBase}
-                    · {formatQuantity(line.grossBase, line.baseUnit, line.unit)} from stock{/if}
+                  <span
+                    >{`${pct(line.yieldPct)} % usable${line.grossBase ? ` · ${formatQuantity(line.grossBase, line.baseUnit, line.unit)} from stock` : ''}`}</span
+                  >
                 {/if}
                 {#if !readOnly}
                   <Button
