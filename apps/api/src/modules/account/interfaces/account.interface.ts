@@ -123,11 +123,13 @@ export interface BusinessSummary {
   businessId: string;
   /** Derived from `settings.businessHours` in the outlet's own timezone. */
   isOpenNow: boolean;
-  todayRevenue: number;
+  /** Today's net sales; null where the caller's role there can't see money. */
+  todayRevenue: number | null;
+  /** Bills today (invoices). */
   todayOrders: number;
-  /** Signed % vs the same elapsed slice of yesterday. */
-  revenueChange: number;
-  /** Last 7 days of revenue, oldest -> newest. */
+  /** Signed % vs the same elapsed slice of yesterday; null without money. */
+  revenueChange: number | null;
+  /** Last 7 days of net sales, oldest -> newest; empty without money. */
   sparkline: number[];
   staffCount: number;
   activeStaffNow: number;

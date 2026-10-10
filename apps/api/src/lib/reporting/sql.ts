@@ -1,0 +1,212 @@
+import { Prisma } from '@prisma/client';
+import { INVOICED_PAYMENT_STATUSES } from '@ocopus/domain';
+
+/**
+ * SQL building blocks for the one definition of sales (analytics-brief §3,
+ * §7.1). Every money figure in the API that claims to be "sales" is built
+ * from these, so the home, analytics, orders/stats, inventory variance and
+ * the account rollup agree with the GST return to the paisa.
+ *
+ * Aliases are fixed: `o` is `orders`, `rf` is `refunds`, `p` is `payments`.
+ * Fragments that take no values are plain `Prisma.raw`-free `Prisma.sql`
+ * pieces, safe to repeat inside one statement.
+ */
+
+/** Restaurants a query is scoped to (one business, or an account's outlets). */
+export type RestaurantScope = string | readonly string[];
+
+/** A half-open instant window `[start, end)`. */
+export interface InstantWindow {
+  start: Date;
+  end: Date;
+}
+
+const idsOf = (scope: RestaurantScope): string[] =>
+  typeof scope === 'string' ? [scope] : [...scope];
+
+/** `<column> IN (...)` for the scope; an empty scope matches nothing. */
+export function inScope(
+  column: Prisma.Sql,
+  scope: RestaurantScope,
+): Prisma.Sql {
+  const ids = idsOf(scope);
+  if (ids.length === 0) return Prisma.sql`FALSE`;
+  return Prisma.sql`${column} IN (${Prisma.join(ids)})`;
+}
+
+/**
+ * A number from order JSON as `numeric`, the way `tax-value.ts` `dec()`
+ * reads it: a JSON number, or a numeric string; anything else (missing,
+ * null, junk) is 0. Never a cast error on a bad row.
+ */
+export function jsonNumeric(json: Prisma.Sql): Prisma.Sql {
+  return Prisma.sql`(CASE jsonb_typeof(${json})
+    WHEN 'number' THEN (${json})::numeric
+    WHEN 'string' THEN (CASE WHEN (${json} #>> '{}') ~ '^\\s*[-+]?([0-9]+(\\.[0-9]*)?|\\.[0-9]+)([eE][-+]?[0-9]+)?\\s*$'
+      THEN trim(${json} #>> '{}')::numeric ELSE 0 END)
+    ELSE 0 END)`;
+}
+
+/** Invoice value: `pricing.total` (items − discount + service charge + tax + fees). */
+export const ORDER_TOTAL_SQL = jsonNumeric(Prisma.sql`o.pricing->'total'`);
+
+/** Tax on the invoice: `pricing.taxAmount`. */
+export const ORDER_TAX_SQL = jsonNumeric(Prisma.sql`o.pricing->'taxAmount'`);
+
+/** Order-level discount (`discountAmount`, or the legacy `discount` key). */
+export const ORDER_DISCOUNT_SQL = jsonNumeric(
+  Prisma.sql`COALESCE(NULLIF(o.pricing->'discountAmount', 'null'::jsonb), o.pricing->'discount')`,
+);
+
+/** Service charge on the invoice. */
+export const ORDER_SERVICE_CHARGE_SQL = jsonNumeric(
+  Prisma.sql`o.pricing->'serviceCharge'`,
+);
+
+/**
+ * Taxable value of an order (BE-FIN-06), exactly `orderTaxableValue()`: the
+ * sum of the tax breakdown's per-line taxable values when there is a
+ * breakdown, else `subtotal − discount + service charge`, floored at 0.
+ */
+export const ORDER_TAXABLE_SQL = Prisma.sql`(CASE
+    WHEN jsonb_typeof(o.pricing->'taxBreakdown'->'items') = 'array'
+     AND jsonb_array_length(o.pricing->'taxBreakdown'->'items') > 0
+    THEN (SELECT COALESCE(SUM(${jsonNumeric(Prisma.sql`bi->'taxableValue'`)}), 0)
+          FROM jsonb_array_elements(o.pricing->'taxBreakdown'->'items') bi)
+    ELSE GREATEST(0, ${jsonNumeric(Prisma.sql`o.pricing->'subtotal'`)} - ${ORDER_DISCOUNT_SQL} + ${ORDER_SERVICE_CHARGE_SQL})
+  END)`;
+
+/** When an invoice was issued (D10); unstamped legacy rows fall back to creation. */
+export const INVOICE_TIME_SQL = Prisma.sql`COALESCE(o.invoiced_at, o.created_at)`;
+
+/**
+ * The invoices of a window, exactly `invoiceWindowWhere()` minus the
+ * currency (callers filter or count it): orders not deleted whose invoice
+ * date falls in `[start, end)`, or settled orders never stamped created in it.
+ */
+export function invoiceWindowSql(
+  scope: RestaurantScope,
+  w: InstantWindow,
+): Prisma.Sql {
+  return Prisma.sql`${inScope(Prisma.sql`o.restaurant_id`, scope)}
+    AND o.deleted_at IS NULL
+    AND (
+      (o.invoiced_at >= ${w.start} AND o.invoiced_at < ${w.end})
+      OR (o.invoiced_at IS NULL
+          AND o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])})
+          AND o.created_at >= ${w.start} AND o.created_at < ${w.end})
+    )`;
+}
+
+/**
+ * Credit notes of a window, exactly `loadCreditNotes()`: COMPLETED refunds
+ * refunded in `[start, end)` against an invoiced order of the same tenant
+ * (the refund, its payment and its order all carry the restaurant). Needs
+ * `refunds rf JOIN payments p ON p.id = rf.payment_id JOIN orders o ON o.id = p.order_id`.
+ */
+export function creditNoteWindowSql(
+  scope: RestaurantScope,
+  w: InstantWindow,
+): Prisma.Sql {
+  return Prisma.sql`${inScope(Prisma.sql`rf.restaurant_id`, scope)}
+    AND rf.status = 'completed'
+    AND rf.refunded_at >= ${w.start} AND rf.refunded_at < ${w.end}
+    AND p.restaurant_id = rf.restaurant_id
+    AND o.restaurant_id = rf.restaurant_id
+    AND o.deleted_at IS NULL
+    AND (o.invoice_number IS NOT NULL
+         OR o.payment_status IN (${Prisma.join([...INVOICED_PAYMENT_STATUSES])}))`;
+}
+
+/** Credit-note value of a refund (`creditNoteValue()`): legacy rows count in full. */
+export const CREDIT_NOTE_VALUE_SQL = Prisma.sql`ROUND(COALESCE(rf.credit_note_amount, rf.amount)::numeric, 2)`;
+
+/**
+ * A credit note's share of its invoice (`creditNoteFor()`): value ÷ invoice
+ * total, capped at 1; 0 when the invoice total is not positive.
+ */
+export const CREDIT_NOTE_RATIO_SQL = Prisma.sql`(CASE WHEN ${ORDER_TOTAL_SQL} > 0
+    THEN LEAST(1, ${CREDIT_NOTE_VALUE_SQL} / ${ORDER_TOTAL_SQL}) ELSE 0 END)`;
+
+/**
+ * Credit notes as rows: `cv` (value), `cn_tax` and `cn_taxable` (pro-rata,
+ * each rounded to the paisa per note as the GST return rounds them), the
+ * order's currency, source and staff, and when it was refunded. Zero-value
+ * refunds are not credit notes.
+ */
+export function creditNoteRowsSql(
+  scope: RestaurantScope,
+  w: InstantWindow,
+): Prisma.Sql {
+  return Prisma.sql`
+    SELECT rf.restaurant_id AS rid,
+           o.currency,
+           o.order_source,
+           o.staff_id,
+           rf.refunded_at AS ts,
+           ${CREDIT_NOTE_VALUE_SQL} AS cv,
+           ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2) AS cn_tax,
+           ROUND(${ORDER_TAXABLE_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2) AS cn_taxable
+    FROM refunds rf
+    JOIN payments p ON p.id = rf.payment_id
+    JOIN orders o ON o.id = p.order_id
+    WHERE ${creditNoteWindowSql(scope, w)}
+      AND ${CREDIT_NOTE_VALUE_SQL} > 0`;
+}
+
+/** Invoices as rows: value, tax, taxable value, discount, service charge. */
+export function invoiceRowsSql(
+  scope: RestaurantScope,
+  w: InstantWindow,
+): Prisma.Sql {
+  return Prisma.sql`
+    SELECT o.restaurant_id AS rid,
+           o.currency,
+           o.order_source,
+           o.staff_id,
+           ${INVOICE_TIME_SQL} AS ts,
+           ${ORDER_TOTAL_SQL} AS total,
+           ${ORDER_TAX_SQL} AS tax,
+           ${ORDER_TAXABLE_SQL} AS taxable,
+           ${ORDER_DISCOUNT_SQL} AS discount,
+           ${ORDER_SERVICE_CHARGE_SQL} AS service_charge
+    FROM orders o
+    WHERE ${invoiceWindowSql(scope, w)}`;
+}
+
+/** `YYYY-MM-DD` of a UTC-instant column on the business's wall clock (D5). */
+export function localDaySql(ts: Prisma.Sql, timeZone: string): Prisma.Sql {
+  return Prisma.sql`to_char((${ts}) AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD')`;
+}
+
+/** Hour 0–23 of a UTC-instant column on the business's wall clock. */
+export function localHourSql(ts: Prisma.Sql, timeZone: string): Prisma.Sql {
+  return Prisma.sql`EXTRACT(HOUR FROM (${ts}) AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone})::int`;
+}
+
+/** A line that still counts (BE-ANA-05): cancelled lines never do. */
+export const LIVE_LINE_SQL = Prisma.sql`COALESCE(li->>'status', '') <> 'cancelled'`;
+
+/** The order's lines, `li`, tolerant of a non-array `items`. */
+export const ORDER_LINES_SQL = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_typeof(o.items) = 'array' THEN o.items ELSE '[]'::jsonb END) li`;
+
+/**
+ * Per order: the credit-note value of its COMPLETED refunds, as a LATERAL
+ * subquery yielding `credited` (tenant-scoped on payment and refund;
+ * soft-deleted payments skipped). The per-order net-spend building block
+ * the customer aggregates use (`customer-view.ts`): a customer's lifetime
+ * spend, netted on the order. Deliberately not the period credit note
+ * above (`creditNoteWindowSql`, the GST rule), which dates a refund by when
+ * it was made and, like the return, does not skip a deleted payment (only a
+ * payment holding no money can be deleted).
+ */
+export const ORDER_CREDITED_LATERAL_SQL = Prisma.sql`LEFT JOIN LATERAL (
+      SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited
+      FROM refunds rf
+      JOIN payments p ON p.id = rf.payment_id
+      WHERE p.order_id = o.id
+        AND p.restaurant_id = o.restaurant_id
+        AND p.deleted_at IS NULL
+        AND rf.restaurant_id = o.restaurant_id
+        AND rf.status = 'completed'
+    ) r ON TRUE`;

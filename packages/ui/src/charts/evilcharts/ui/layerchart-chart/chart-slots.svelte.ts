@@ -3,6 +3,8 @@ export type TooltipSlot = {
 	roundness?: 'sm' | 'md' | 'lg' | 'xl';
 	defaultIndex?: number;
 	cursor?: boolean;
+	/** ocopus edit: a preformatted value per series ("₹1,250.00"), never raw numbers. */
+	valueFormatter?: (value: unknown, dataKey: string, row: Record<string, unknown>) => string;
 };
 
 export type LegendSlot = {

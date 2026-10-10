@@ -1,6 +1,19 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
+  businessFinanceContext,
+  parseFinanceRange,
+} from 'src/lib/common/utils/finance-range.util';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import {
+  itemSales,
+  menuCategoryNames,
+  placedOrdersByHour,
+  resolveAnalyticsRange,
+  salesByDay,
+  salesFigures,
+} from 'src/lib/reporting';
+import {
   Injectable,
   Logger,
   NotFoundException,
@@ -127,8 +140,6 @@ import {
   lockOrderForPayment,
   INVOICED_PAYMENT_STATUSES,
   MAX_REVENUE_WINDOW_DAYS,
-  netRevenueByDay,
-  sumNetRevenue,
   recomputeOrderPaymentState,
   roundMoney,
   gatewayPaymentInFlight,
@@ -2227,8 +2238,10 @@ export class OrderService {
    * Money counts only for invoiced orders (`completed`, payment status
    * `paid` / `partially_refunded` / `refunded`). Refunds are the credit-note
    * value (`coalesce(credit_note_amount, amount)`) of COMPLETED refunds on
-   * the order's live payments, capped per order at its total, so `net` is the
-   * same figure `sumNetRevenue` gives the stats tile for those orders.
+   * the order's live payments, capped per order at its total. This is an
+   * order-list filter aggregate (orders dated by creation, refunds netted on
+   * their own order), deliberately not period net sales (analytics-brief
+   * BE-ANA-01 (c)): that is `salesFigures` in `src/lib/reporting`.
    */
   async getOrdersSummary(businessId: string, filters?: OrderListFilters) {
     const rows = await this.prisma.$queryRaw<
@@ -4565,198 +4578,207 @@ export class OrderService {
     }
   }
 
-  async getOrderStats(businessId: string, date?: Date, period?: string) {
-    let startOfDay: Date;
-    let endOfDay: Date;
-
-    if (period && !date) {
-      const now = new Date();
-      endOfDay = new Date(now);
-      endOfDay.setHours(23, 59, 59, 999);
-      startOfDay = new Date(now);
-      startOfDay.setHours(0, 0, 0, 0);
-
-      switch (period) {
-        case 'yesterday':
-          startOfDay.setDate(startOfDay.getDate() - 1);
-          endOfDay.setDate(endOfDay.getDate() - 1);
-          break;
-        case 'week':
-          startOfDay.setDate(startOfDay.getDate() - 7);
-          break;
-        case 'month':
-          startOfDay.setMonth(startOfDay.getMonth() - 1);
-          break;
-        case 'quarter':
-          startOfDay.setMonth(startOfDay.getMonth() - 3);
-          break;
-        case 'year':
-          startOfDay.setFullYear(startOfDay.getFullYear() - 1);
-          break;
-        // 'today' or default: keep as-is (today only)
-      }
-    } else {
-      startOfDay = date
-        ? new Date(new Date(date).setHours(0, 0, 0, 0))
-        : new Date(new Date().setHours(0, 0, 0, 0));
-      endOfDay = new Date(startOfDay);
-      endOfDay.setDate(endOfDay.getDate() + 1);
-    }
-
-    if (date && Number.isNaN(date.getTime())) {
-      throw new BadRequestException('Invalid date');
-    }
-    OrderService.assertWindow(
-      Math.max(
-        1,
-        Math.floor((endOfDay.getTime() - startOfDay.getTime()) / 86_400_000),
-      ),
-    );
-
-    const result = await this.prisma.$queryRaw<
-      [
-        {
-          total: bigint;
-          completed: bigint;
-          cancelled: bigint;
-          active: bigint;
-        },
-      ]
-    >`
-      SELECT
-        COUNT(*) as total,
-        COUNT(*) FILTER (WHERE status = 'completed') as completed,
-        COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled,
-        COUNT(*) FILTER (WHERE status = 'active') as active
-      FROM orders
-      WHERE restaurant_id = ${businessId}
-        AND deleted_at IS NULL
-        AND created_at >= ${startOfDay} AND created_at < ${endOfDay}
-    `;
-
-    // Revenue: completed orders that are paid or partially refunded, net of
-    // completed refunds' credit-note value — netted in SQL.
-    const { revenue: totalRevenue } = await sumNetRevenue(
+  /**
+   * The business's reporting context and a window of whole business days
+   * (BE-ANA-03): `date` is a `YYYY-MM-DD` day in the business timezone; a
+   * `period` is that many days ending today (`yesterday` the day before).
+   */
+  private async statsRange(
+    businessId: string,
+    date?: string,
+    period?: string,
+    now: Date = new Date(),
+  ) {
+    const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
       businessId,
-      startOfDay,
-      endOfDay,
     );
+    if (date !== undefined && date !== '') {
+      const key = date.trim().slice(0, 10);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(key)) {
+        throw new BadRequestException('Invalid date');
+      }
+      return {
+        timeZone,
+        currency,
+        range: parseFinanceRange(key, key, timeZone),
+      };
+    }
+    return {
+      timeZone,
+      currency,
+      range: resolveAnalyticsRange(
+        { period: period || 'today' },
+        timeZone,
+        now,
+      ),
+    };
+  }
 
-    const row = result[0];
-    const completedOrders = Number(row?.completed ?? 0);
+  /** Whole business days ending today: `days` of them (top items, trends). */
+  private async daysWindow(businessId: string, days: number) {
+    OrderService.assertWindow(days);
+    const { timeZone, currency } = await businessFinanceContext(
+      this.prisma,
+      businessId,
+    );
+    const today = formatDateOnlyInTz(new Date(), timeZone);
+    const from = new Date(
+      Date.parse(`${today}T00:00:00Z`) - (days - 1) * 86_400_000,
+    )
+      .toISOString()
+      .slice(0, 10);
+    return {
+      timeZone,
+      currency,
+      range: parseFinanceRange(from, today, timeZone),
+    };
+  }
 
+  /**
+   * Order counts by creation (M10/M11) and sales on the one definition
+   * (analytics-brief §3, BE-ANA-01/-06): `totalRevenue` is **net sales**
+   * (bills settled in the window minus refunds made in it, business
+   * currency) and `averageOrderValue` is gross ÷ bills, so the tile equals
+   * the home and the GST page. Business-timezone days (BE-ANA-03).
+   */
+  async getOrderStats(businessId: string, date?: string, period?: string) {
+    const { currency, range } = await this.statsRange(businessId, date, period);
+    const [counts, sales] = await Promise.all([
+      this.prisma.$queryRaw<
+        [
+          {
+            total: bigint;
+            completed: bigint;
+            cancelled: bigint;
+            active: bigint;
+          },
+        ]
+      >`
+        SELECT
+          COUNT(*) as total,
+          COUNT(*) FILTER (WHERE status = 'completed') as completed,
+          COUNT(*) FILTER (WHERE status = 'cancelled') as cancelled,
+          COUNT(*) FILTER (WHERE status = 'active') as active
+        FROM orders
+        WHERE restaurant_id = ${businessId}
+          AND deleted_at IS NULL
+          AND created_at >= ${range.start} AND created_at < ${range.end}
+      `,
+      salesFigures(this.prisma, {
+        scope: businessId,
+        currency,
+        window: range,
+      }),
+    ]);
+
+    const row = counts[0];
     return {
       stats: {
         totalOrders: Number(row?.total ?? 0),
         activeOrders: Number(row?.active ?? 0),
-        completedOrders,
+        completedOrders: Number(row?.completed ?? 0),
         cancelledOrders: Number(row?.cancelled ?? 0),
-        totalRevenue,
-        averageOrderValue:
-          completedOrders > 0 ? totalRevenue / completedOrders : 0,
+        totalRevenue: sales.netSales,
+        averageOrderValue: sales.averageBill ?? 0,
       },
     };
   }
 
+  /**
+   * Top items over the last `days` business days: item sales on the
+   * window's invoices, cancelled lines excluded (BE-ANA-05), grouped by
+   * menu item with its latest name (M16).
+   */
   async getTopSellingItems(
     businessId: string,
     limit: number = 5,
     days: number = 7,
   ) {
-    OrderService.assertWindow(days);
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-    startDate.setHours(0, 0, 0, 0);
-
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        id: string;
-        name: string;
-        category: string;
-        quantity_sold: Prisma.Decimal;
-        revenue: Prisma.Decimal;
-      }>
-    >`
-      SELECT
-        COALESCE(item->>'menuItemId', item->>'id', 'unknown') as id,
-        COALESCE(item->>'name', 'Unknown') as name,
-        COALESCE(item->>'category', 'Menu Item') as category,
-        SUM(COALESCE((item->>'quantity')::int, 1)) as quantity_sold,
-        SUM(COALESCE((item->>'totalPrice')::numeric, 0)) as revenue
-      FROM orders, jsonb_array_elements(items) as item
-      WHERE restaurant_id = ${businessId}
-        AND status = 'completed'
-        AND deleted_at IS NULL
-        AND created_at >= ${startDate}
-      GROUP BY item->>'menuItemId', item->>'id', item->>'name', item->>'category'
-      ORDER BY quantity_sold DESC
-      LIMIT ${limit}
-    `;
-
+    const { currency, range } = await this.daysWindow(businessId, days);
+    const [r, names] = await Promise.all([
+      itemSales(this.prisma, {
+        restaurantId: businessId,
+        currency,
+        window: range,
+        limit: Math.max(1, Math.min(limit, 100)),
+      }),
+      menuCategoryNames(this.prisma, businessId),
+    ]);
     return {
-      items: rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        category: row.category,
-        quantitySold: Number(row.quantity_sold),
-        revenue: Number(row.revenue),
+      items: r.items.map((i) => ({
+        id: i.menuItemId ?? i.key,
+        name: i.name,
+        // The category's current name, as before (the line stamps its id).
+        category: i.categoryId
+          ? (names.get(i.categoryId) ?? 'Removed category')
+          : 'Menu Item',
+        quantitySold: i.quantity,
+        revenue: i.value,
       })),
     };
   }
 
+  /**
+   * The busiest hours over the last `days` business days, on the business
+   * clock (BE-ANA-03): orders placed (cancelled and deleted excluded) and
+   * their gross value, the six busiest.
+   */
   async getPeakHours(businessId: string, days: number = 7) {
-    OrderService.assertWindow(days);
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-    startDate.setHours(0, 0, 0, 0);
-
-    const rows = await this.prisma.$queryRaw<
-      Array<{
-        hour_value: number;
-        order_count: bigint;
-        revenue: Prisma.Decimal;
-      }>
-    >`
-      SELECT
-        EXTRACT(HOUR FROM created_at)::int as hour_value,
-        COUNT(*) as order_count,
-        COALESCE(SUM((pricing->>'total')::numeric), 0) as revenue
-      FROM orders
-      WHERE restaurant_id = ${businessId}
-        AND status = 'completed'
-        AND deleted_at IS NULL
-        AND created_at >= ${startDate}
-      GROUP BY EXTRACT(HOUR FROM created_at)
-      ORDER BY order_count DESC
-      LIMIT 6
-    `;
+    const { timeZone, currency, range } = await this.daysWindow(
+      businessId,
+      days,
+    );
+    const buckets = await placedOrdersByHour(this.prisma, {
+      restaurantId: businessId,
+      currency,
+      timeZone,
+      window: range,
+    });
 
     const formatHour = (hour: number): string => {
-      const period = hour >= 12 ? 'PM' : 'AM';
+      const suffix = hour >= 12 ? 'PM' : 'AM';
       const displayHour = hour % 12 || 12;
-      return `${displayHour}:00 ${period}`;
+      return `${displayHour}:00 ${suffix}`;
     };
 
     return {
-      hours: rows.map((row) => ({
-        hour: formatHour(row.hour_value),
-        hourValue: row.hour_value,
-        orderCount: Number(row.order_count),
-        revenue: Number(row.revenue),
-      })),
+      hours: buckets
+        .filter((b) => b.orders > 0)
+        .sort((a, b) => b.orders - a.orders || a.hour - b.hour)
+        .slice(0, 6)
+        .map((b) => ({
+          hour: formatHour(b.hour),
+          hourValue: b.hour,
+          orderCount: b.orders,
+          revenue: b.value,
+        })),
     };
   }
 
+  /**
+   * Net sales per business day over the last `days` days (M1 per day, every
+   * day present); `orders` is that day's bills.
+   */
   async getRevenueTrends(businessId: string, days: number = 30) {
-    OrderService.assertWindow(days);
-    const startDate = new Date();
-    startDate.setDate(startDate.getDate() - days);
-    startDate.setHours(0, 0, 0, 0);
-
-    // Same revenue rule as getOrderStats, netted in SQL, per UTC day.
+    const { timeZone, currency, range } = await this.daysWindow(
+      businessId,
+      days,
+    );
+    const rows = await salesByDay(this.prisma, {
+      scope: businessId,
+      currency,
+      window: range,
+      timeZone,
+      from: range.from,
+      to: range.to,
+    });
     return {
-      trends: await netRevenueByDay(this.prisma, businessId, startDate),
+      trends: rows.map((d) => ({
+        date: d.date,
+        revenue: d.netSales,
+        orders: d.bills,
+      })),
     };
   }
 

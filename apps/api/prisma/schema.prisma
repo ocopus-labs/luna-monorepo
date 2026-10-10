@@ -1282,6 +1282,9 @@ model Refund {
   @@index([paymentId, refundedAt(sort: Desc)])
   @@index([restaurantId])
   @@index([refundedAt(sort: Desc)])
+  /// Credit notes of a window (analytics-brief §7.3): completed refunds by when
+  /// they were refunded, per business.
+  @@index([restaurantId, status, refundedAt])
   @@map("refunds")
 }
 

@@ -1,0 +1,117 @@
+import { readFileSync } from 'node:fs';
+import { describe, expect, it } from 'vitest';
+import { chartHours, comparisonLabel, deltaView, lowStockWords, minutesWords } from '../src';
+
+describe('comparison labels (analytics-brief D4)', () => {
+  it('today reads as the same weekday last week up to now', () => {
+    // 10 Oct 2026 is a Saturday; the comparison day is 3 Oct, also a Saturday.
+    expect(
+      comparisonLabel({
+        mode: 'same_weekday',
+        from: '2026-10-03',
+        to: '2026-10-03',
+        cutoff: '14:05',
+      }),
+    ).toBe('vs last Sat by 14:05');
+  });
+
+  it('keys are business days, so the browser zone never shifts the weekday', () => {
+    const before = process.env.TZ;
+    for (const tz of ['Asia/Kolkata', 'America/Los_Angeles']) {
+      process.env.TZ = tz;
+      expect(
+        comparisonLabel({
+          mode: 'same_weekday',
+          from: '2026-10-02',
+          to: '2026-10-02',
+          cutoff: '09:30',
+        }),
+      ).toBe('vs last Fri by 09:30');
+    }
+    process.env.TZ = before;
+  });
+
+  it('another day or a range reads as the previous period', () => {
+    expect(
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-10-08',
+        to: '2026-10-08',
+        cutoff: null,
+      }),
+    ).toBe('vs Thu, 8 Oct');
+    expect(
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-09-27',
+        to: '2026-10-03',
+        cutoff: null,
+      }),
+    ).toBe('vs previous 7 days');
+  });
+});
+
+describe('deltaView', () => {
+  it('states direction and amount in words, tone by meaning', () => {
+    expect(deltaView({ previous: 100, change: 12, changePct: 12 })).toEqual({
+      direction: 'up',
+      amount: '12%',
+      tone: 'success',
+    });
+    expect(deltaView({ previous: 100, change: -4.5, changePct: -4.5 })).toMatchObject({
+      direction: 'down',
+      amount: '4.5%',
+      tone: 'destructive',
+    });
+    // More refunds is worse.
+    expect(
+      deltaView({ previous: 10, change: 5, changePct: 50 }, { higherIsBetter: false })?.tone,
+    ).toBe('destructive');
+  });
+
+  it('a zero base is "new", never an infinite percentage', () => {
+    expect(deltaView({ previous: 0, change: 250, changePct: null })?.amount).toBe('new');
+    expect(deltaView({ previous: 0, change: 0, changePct: null })?.direction).toBe('flat');
+    expect(deltaView(null)).toBeNull();
+  });
+});
+
+describe('chartHours', () => {
+  const empty = Array.from({ length: 24 }, (_, hour) => ({ hour, orders: 0, previousOrders: 0 }));
+  it('pads trading hours by one and includes the current hour', () => {
+    expect(chartHours(empty, { first: 9, last: 21 }, 14)).toEqual(
+      Array.from({ length: 15 }, (_, i) => 8 + i),
+    );
+    expect(chartHours(empty, { first: 9, last: 21 }, 23).at(-1)).toBe(23);
+  });
+
+  it('widens to any hour with orders and defaults to 08–22', () => {
+    const late = empty.map((b) => (b.hour === 1 ? { ...b, previousOrders: 2 } : b));
+    expect(chartHours(late, { first: 9, last: 21 }, null)[0]).toBe(1);
+    expect(chartHours(empty, null, null)).toEqual(Array.from({ length: 15 }, (_, i) => 8 + i));
+  });
+});
+
+describe('words', () => {
+  it('minutes and low-stock lines', () => {
+    expect(minutesWords(18)).toBe('18 min');
+    expect(minutesWords(65)).toBe('1 h 05 min');
+    expect(
+      lowStockWords([
+        { name: 'Paneer', quantity: 0.4, unit: 'kg' },
+        { name: 'Milk', quantity: 2, unit: 'l' },
+        { name: 'Cups', quantity: 40, unit: 'piece' },
+        { name: 'Rice', quantity: 1, unit: 'kg' },
+      ]),
+    ).toBe('Paneer 0.4 kg, Milk 2 L, Cups 40');
+  });
+});
+
+describe('no client-side money arithmetic (FIN-FR-38)', () => {
+  it('the analytics view models never reduce over values', () => {
+    for (const f of ['../src/analytics/api.ts', '../src/analytics/home.ts']) {
+      const src = readFileSync(new URL(f, import.meta.url), 'utf8');
+      expect(src).not.toMatch(/\.reduce\(/);
+    }
+  });
+});

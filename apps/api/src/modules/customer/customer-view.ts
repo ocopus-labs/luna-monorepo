@@ -6,6 +6,10 @@ import {
   maskPhoneLast4,
 } from '@ocopus/domain';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
+import {
+  ORDER_CREDITED_LATERAL_SQL,
+  ORDER_TOTAL_SQL,
+} from 'src/lib/reporting/sql';
 
 /**
  * Managers (SA/FO/OWNER/MANAGER) see full contact details in lists and can
@@ -59,22 +63,13 @@ export function customerNetSpendSql(
            COUNT(*) AS visits,
            COALESCE(SUM(
              CASE WHEN o.payment_status IN (${Prisma.join([...REVENUE_PAYMENT_STATUSES])})
-               THEN GREATEST(0, COALESCE((o.pricing->>'total')::numeric, 0) - COALESCE(r.credited, 0))
+               THEN GREATEST(0, ${ORDER_TOTAL_SQL} - COALESCE(r.credited, 0))
                ELSE 0 END
            ), 0) AS spend_net,
            MAX(o.created_at) AS last_visit_at,
            MIN(o.created_at) AS first_visit_at
     FROM orders o
-    LEFT JOIN LATERAL (
-      SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited
-      FROM refunds rf
-      JOIN payments p ON p.id = rf.payment_id
-      WHERE p.order_id = o.id
-        AND p.restaurant_id = o.restaurant_id
-        AND p.deleted_at IS NULL
-        AND rf.restaurant_id = o.restaurant_id
-        AND rf.status = 'completed'
-    ) r ON TRUE
+    ${ORDER_CREDITED_LATERAL_SQL}
     WHERE o.restaurant_id = ${restaurantId}
       AND o.customer_id IS NOT NULL
       ${narrow}

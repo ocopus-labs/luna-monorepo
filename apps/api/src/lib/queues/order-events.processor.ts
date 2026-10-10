@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
-import { AnalyticsService } from 'src/modules/analytics/analytics.service';
 
 export interface OrderEventJobData {
   type: 'order.created' | 'order.completed' | 'order.status_changed';
@@ -23,7 +22,6 @@ export class OrderEventsProcessor extends WorkerHost {
   constructor(
     private readonly usageTrackingService: UsageTrackingService,
     private readonly loyaltyService: LoyaltyService,
-    private readonly analyticsService: AnalyticsService,
   ) {
     super();
   }
@@ -79,23 +77,15 @@ export class OrderEventsProcessor extends WorkerHost {
       }
     }
 
-    // Trigger daily analytics regeneration for today
-    try {
-      await this.analyticsService.generateDailyAnalytics(
-        data.businessId,
-        new Date(),
-      );
-    } catch (err) {
-      this.logger.warn(
-        `Analytics update failed for order ${data.orderId}: ${err}`,
-      );
-    }
+    // The daily analytics snapshot is no longer rebuilt here (BE-ANA-10):
+    // every figure is read live from `src/lib/reporting`, so a refund or a
+    // cancellation of a past day can never leave a stale snapshot behind.
   }
 
   private handleOrderStatusChanged(data: OrderEventJobData): Promise<void> {
     // Deliberately nothing for `completed`: every completion also emits
-    // `order.completed`, whose job is the single loyalty/analytics path.
-    // Re-running it here awarded points (and rebuilt analytics) twice per
+    // `order.completed`, whose job is the single loyalty path.
+    // Re-running it here awarded points twice per
     // completion (INF-08 / CUS-11). Cancellation reversals are handled by
     // LoyaltyOrderListener / CouponOrderListener.
     this.logger.debug(

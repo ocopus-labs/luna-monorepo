@@ -641,7 +641,7 @@ export class ActiveOrdersQueryDto {
 
 /** `GET …/orders/stats`. */
 export class OrderStatsQueryDto {
-  /** A day (its server-local calendar day); wins over `period`. */
+  /** A `YYYY-MM-DD` business day (business timezone); wins over `period`. */
   @IsOptional()
   @IsISO8601()
   date?: string;

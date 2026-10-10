@@ -12,18 +12,20 @@
 	let {
 		variant,
 		roundness,
-		defaultIndex
+		defaultIndex,
+		valueFormatter
 	}: {
 		variant?: TooltipVariant; // visual style of the tooltip surface
 		roundness?: TooltipRoundness; // border-radius of the tooltip
 		defaultIndex?: number; // data index shown by default with no hover
+		valueFormatter?: (value: unknown, dataKey: string, row: Record<string, unknown>) => string; // ocopus edit
 	} = $props();
 
 	const chart = useBarChart();
 	const token = $props.id();
 
 	$effect.pre(() => {
-		chart.slots.registerTooltip(token, { variant, roundness, defaultIndex, cursor: false });
+		chart.slots.registerTooltip(token, { variant, roundness, defaultIndex, cursor: false, valueFormatter });
 		return () => chart.slots.unregisterTooltip(token);
 	});
 </script>

@@ -3,18 +3,17 @@
 // ledger that applies the same FILTERs, with the window read from the query's
 // own Date parameters, so the specs prove what the service does with them:
 // the default range, the totals equalling the rows (items, categories,
-// weeks), the role gate, and the cost shape for STAFF.
+// weeks), the role gate, and the cost shape for STAFF. "% of sales" runs on
+// the real shared reporting library (`salesFigures`): its one aggregate is
+// answered with a canned invoices/credit-notes row, so the spec proves the
+// figure is M4 taxable net sales, not gross and not tax-inclusive net.
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
-}));
-jest.mock('src/lib/payments', () => ({
-  sumNetRevenue: jest.fn().mockResolvedValue({ revenue: 10000, orders: 5 }),
 }));
 
 import { Prisma } from '@prisma/client';
 import { USER_ROLES } from '@ocopus/domain';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
-import { sumNetRevenue } from 'src/lib/payments';
 import { VarianceService } from './variance.service';
 
 const D = (v: string | number) => new Prisma.Decimal(v);
@@ -130,6 +129,27 @@ function daily(start: Date, end: Date) {
     .map(([day, a]) => ({ day, theoretical: a.t, variance: a.v }));
 }
 
+/**
+ * The window's invoices and credit notes, as `salesAggSql` returns them
+ * (numeric strings). Gross 11,800 incl. 1,800 tax; one credit note of 590
+ * (500 taxable + 90 tax). Taxable net sales (M4) = 10,500 − 500 = 10,000;
+ * tax-inclusive net sales (M1) would be 11,210 and gross 11,800 — either
+ * of those in `netSales` means the wrong definition was used.
+ */
+const SALES_ROW = {
+  k: '',
+  bills: 5,
+  gross: '11800.00',
+  tax: '1800.00',
+  taxable: '10500.00',
+  discount: '0',
+  service_charge: '0',
+  notes: 1,
+  cn_value: '590.00',
+  cn_tax: '90.00',
+  cn_taxable: '500.00',
+};
+
 function makeMocks(opts: { posted?: typeof COUNTS } = {}) {
   const posted = opts.posted ?? COUNTS;
   const queries: Array<{ sql: string; values: unknown[] }> = [];
@@ -180,6 +200,11 @@ function makeMocks(opts: { posted?: typeof COUNTS } = {}) {
       const [a, b] = [dates[0], dates[dates.length - 1]];
       const start = a < b ? a : b;
       const end = a < b ? b : a;
+      // The shared sales aggregate (`salesAggSql`), then its excluded-rows twin.
+      if (sql.includes('WITH inv AS')) return [SALES_ROW];
+      if (sql.includes('array_agg(DISTINCT x.currency)')) {
+        return [{ count: 0, currencies: [] }];
+      }
       if (sql.includes('since_start')) return aggregate(start, end);
       if (sql.includes('AS day')) return daily(start, end);
       if (sql.includes('no_recipe')) {
@@ -247,13 +272,19 @@ describe('VarianceService.report', () => {
         take: 2,
       }),
     );
-    // The window is the business day, in IST.
-    expect(sumNetRevenue).toHaveBeenCalledWith(
-      m.prisma,
-      'r-1',
-      ist('2026-10-01T00:00:00'),
-      ist('2026-10-08T00:00:00'),
+    // Sales are read over the same window, on IST business days, in the
+    // business currency.
+    const sales = m.queries.find((q) => q.sql.includes('WITH inv AS'));
+    expect(sales).toBeDefined();
+    const dates = sales.values.filter((v): v is Date => v instanceof Date);
+    expect(dates.map((d) => d.toISOString())).toEqual(
+      expect.arrayContaining([
+        ist('2026-10-01T00:00:00').toISOString(),
+        ist('2026-10-08T00:00:00').toISOString(),
+      ]),
     );
+    expect(new Set(dates.map((d) => d.toISOString())).size).toBe(2);
+    expect(sales.values).toEqual(expect.arrayContaining(['r-1', 'INR']));
     expect(rep.counts.map((c) => c.id)).toEqual(['c1', 'c2']);
   });
 
@@ -278,6 +309,7 @@ describe('VarianceService.report', () => {
       theoreticalCost: '704.00',
       actualCost: '799.84',
       wasteValue: '4.00',
+      // M4 taxable net sales (10,500 − 500), not 11,210 or 11,800.
       netSales: '10000.00',
       variancePctOfSales: '-0.96',
       varianceTargetPct: 3,

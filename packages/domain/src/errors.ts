@@ -1331,7 +1331,13 @@ export const ERROR_CODES = {
     httpStatus: 410,
     area: 'customer',
     description:
-      "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption).",
+      "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption; `analytics/{dashboard,payments,hourly,daily/*}` → `home` + `analytics/overview`, analytics-brief D14).",
+  },
+  HOME_LINE_FAILED: {
+    httpStatus: null,
+    area: 'business',
+    description:
+      'One live line of `GET …/home` (orders, tables, drawer, approvals, low stock, reservations, on duty) failed to load; it is null and listed in `errors[]` with this code. The rest of the response is valid.',
   },
   COUPON_INVALID: {
     httpStatus: 422,

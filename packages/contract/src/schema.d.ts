@@ -1297,7 +1297,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["AnalyticsController_generateDailyAnalytics"];
+        post: operations["AnalyticsController_generateDaily"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1311,7 +1311,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AnalyticsController_getDailyAnalytics"];
+        get: operations["AnalyticsController_getDaily"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1327,7 +1327,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AnalyticsController_getDashboardStats"];
+        get: operations["AnalyticsController_getDashboard"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1343,7 +1343,24 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AnalyticsController_getHourlyBreakdown"];
+        get: operations["AnalyticsController_getHourly"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The home's money (an01). Uncached: a refund shows on the next read. */
+        get: operations["AnalyticsController_getOverview"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1359,7 +1376,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AnalyticsController_getPaymentBreakdown"];
+        get: operations["AnalyticsController_getPayments"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2969,6 +2986,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/home": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["HomeController_getHome"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/inventory": {
         parameters: {
             query?: never;
@@ -4455,10 +4488,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);
-         *     the cache key includes the role, so a stripped copy is never shared.
-         */
+        /** Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33). */
         get: operations["OrderController_getTopSellingItems"];
         put?: never;
         post?: never;
@@ -8524,6 +8554,66 @@ export interface components {
              */
             regenerateFromMessageId?: string;
         };
+        AnalyticsAverageFigureDto: {
+            compare: components["schemas"]["AnalyticsChangeDto"] | null;
+            /** @description Null with no bills. */
+            value: number | null;
+        };
+        AnalyticsChangeDto: {
+            change: number;
+            /** @description One decimal; null when the base is 0 ("new"). */
+            changePct: number | null;
+            previous: number;
+        };
+        AnalyticsComparisonDto: {
+            /** @description `HH:mm` the comparison stops at, business clock; null for ranges. */
+            cutoff: string | null;
+            from: string;
+            /**
+             * @description `same_weekday`: today vs the same weekday last week up to `cutoff` (D4).
+             * @enum {string}
+             */
+            mode: "same_weekday" | "previous_period";
+            to: string;
+        };
+        AnalyticsCountFigureDto: {
+            compare: components["schemas"]["AnalyticsChangeDto"];
+            value: number;
+        };
+        AnalyticsExcludedDto: {
+            /** @description Invoices and credit notes in the range in another currency. */
+            count: number;
+            currencies: string[];
+        };
+        AnalyticsMoneyFigureDto: {
+            compare: components["schemas"]["AnalyticsChangeDto"];
+            value: number;
+        };
+        AnalyticsOverviewResponseDto: {
+            asOf: string;
+            categories: components["schemas"]["OverviewCategoryDto"][];
+            comparison: components["schemas"]["AnalyticsComparisonDto"];
+            currency: string;
+            drawer: components["schemas"]["OverviewDrawerDto"] | null;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            figures: components["schemas"]["OverviewFiguresDto"];
+            hours: components["schemas"]["OverviewHourDto"][];
+            /** @description OWN/FO/MGR/SA with `expenses` on; null otherwise. */
+            profit: components["schemas"]["OverviewProfitDto"] | null;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description Amounts of the home's recent orders (same window, same order). */
+            recentOrders: components["schemas"]["OverviewRecentOrderAmountDto"][];
+            /** @description Net sales per day, the 14 days ending `range.to`. */
+            spark: components["schemas"]["OverviewSparkPointDto"][];
+            topItems: components["schemas"]["OverviewItemsDto"];
+        };
+        AnalyticsRangeDto: {
+            /** @description `YYYY-MM-DD`, inclusive. */
+            from: string;
+            timeZone: string;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            to: string;
+        };
         ApplicableCouponDto: {
             code: string;
             description: string | null;
@@ -8883,12 +8973,14 @@ export interface components {
             isOpenNow: boolean;
             lastActivityMinutesAgo: number | null;
             pendingOrders: number;
-            revenueChange: number;
-            /** @description Last 7 days of revenue, oldest to newest. */
+            revenueChange: number | null;
+            /** @description Last 7 days of net sales, oldest to newest; empty without money. */
             sparkline: number[];
             staffCount: number;
+            /** @description Bills today. */
             todayOrders: number;
-            todayRevenue: number;
+            /** @description Today's net sales; null where the caller's role there can't see money (BE-ANA-02). */
+            todayRevenue: number | null;
         };
         BusinessTaxFlagsDto: {
             enabled?: boolean;
@@ -10428,6 +10520,13 @@ export interface components {
         CustomerStatsResponseDto: {
             stats: components["schemas"]["CustomerStatsDto"];
         };
+        DailySalesRowDto: {
+            bills: number;
+            date: string;
+            grossSales: number;
+            netSales: number;
+            refunds: number;
+        };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
             data: {
@@ -10952,10 +11051,6 @@ export interface components {
             /** @description The placed order to collect for; its balance due is the QR amount. */
             trackingToken?: string;
         };
-        GenerateDailyReportDto: {
-            /** Format: date-time */
-            date: string;
-        };
         GeneratePaymentQrDto: {
             amount: number;
             transactionNote?: string;
@@ -11088,6 +11183,140 @@ export interface components {
             sgst: number;
             taxableValue: number;
             totalTax: number;
+        };
+        HomeApprovalsDto: {
+            pending: number;
+        };
+        HomeBookingDto: {
+            partySize: number;
+            tableNumber: string | null;
+            /** @description `HH:mm`, business clock. */
+            time: string;
+        };
+        HomeDrawerDto: {
+            closedAt: string | null;
+            openedAt: string | null;
+            openedBy: string | null;
+            /** @enum {string} */
+            status: "open" | "closed";
+        };
+        HomeFeaturesDto: {
+            expenses: boolean;
+            inventory: boolean;
+            kds: boolean;
+            qrOrdering: boolean;
+            reservations: boolean;
+            tables: boolean;
+            team: boolean;
+        };
+        HomeHourDto: {
+            hour: number;
+            orders: number;
+            /** @description The comparison window's orders in the same hour. */
+            previousOrders: number;
+        };
+        HomeHoursDto: {
+            /** @description All 24 hours, business clock, by time ordered (D6). */
+            buckets: components["schemas"]["HomeHourDto"][];
+            comparison: components["schemas"]["AnalyticsComparisonDto"];
+            /** @description The current hour on the business clock when the range is today, else null. */
+            currentHour: number | null;
+            /** @description Trading hours seen in the last 28 days (first, last), for the axis; null with no orders. */
+            tradingHours: components["schemas"]["HomeTradingHoursDto"] | null;
+        };
+        HomeKitchenDto: {
+            oldestAt: string | null;
+            oldestMinutes: number | null;
+            /** @description Minutes after which a ticket is late (KDS setting, default 20). */
+            slaMinutes: number;
+            /** @description Kitchen tickets: open orders with a line still pending or preparing. */
+            tickets: number;
+        };
+        HomeLineErrorDto: {
+            code: string;
+            line: string;
+        };
+        HomeLiveDto: {
+            approvals: components["schemas"]["HomeApprovalsDto"] | null;
+            /** @description Null for a business that has never opened a drawer. */
+            drawer: components["schemas"]["HomeDrawerDto"] | null;
+            kitchen: components["schemas"]["HomeKitchenDto"] | null;
+            lowStock: components["schemas"]["HomeLowStockDto"] | null;
+            onDuty: components["schemas"]["HomeOnDutyDto"] | null;
+            openOrders: number;
+            reservations: components["schemas"]["HomeReservationsDto"] | null;
+            tables: components["schemas"]["HomeTablesDto"] | null;
+        };
+        HomeLowStockDto: {
+            count: number;
+            /** @description The first five, lowest first. Names and quantities only; no cost. */
+            items: components["schemas"]["HomeLowStockItemDto"][];
+        };
+        HomeLowStockItemDto: {
+            id: string;
+            name: string;
+            /** @description In the item's display unit, as the inventory list shows it. */
+            quantity: number;
+            unit: string;
+        };
+        HomeOnDutyDto: {
+            count: number;
+        };
+        HomeOrderCountsDto: {
+            cancelled: number;
+            completed: number;
+            open: number;
+            /** @description M10: created in the range, not cancelled, not deleted. */
+            orders: number;
+        };
+        HomeRecentOrderDto: {
+            createdAt: string;
+            /** @description The day's call number, when stamped. */
+            dailyNumber: number | null;
+            id: string;
+            orderNumber: string;
+            orderSource: string;
+            orderType: string;
+            paymentStatus: string;
+            status: string;
+            tableNumber: string | null;
+        };
+        HomeReservationsDto: {
+            next: components["schemas"]["HomeBookingDto"] | null;
+            /** @description Holding bookings still to come today. */
+            remainingToday: number;
+        };
+        HomeResponseDto: {
+            asOf: string;
+            /** @description Lines that failed to load (each line is null then). */
+            errors: components["schemas"]["HomeLineErrorDto"][];
+            features: components["schemas"]["HomeFeaturesDto"];
+            /** @description The business's first order ever; null until it has one (an04). */
+            firstOrderAt: string | null;
+            hours: components["schemas"]["HomeHoursDto"];
+            isToday: boolean;
+            live: components["schemas"]["HomeLiveDto"];
+            orders: components["schemas"]["HomeOrderCountsDto"];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            recentOrders: components["schemas"]["HomeRecentOrderDto"][];
+            topItems: components["schemas"]["HomeTopItemDto"][];
+            /** @description Quantity over every item sold in the range (the top items' basis). */
+            topItemsTotalQuantity: number;
+        };
+        HomeTablesDto: {
+            occupied: number;
+            occupiedSeats: number;
+            total: number;
+            totalSeats: number;
+        };
+        HomeTopItemDto: {
+            key: string;
+            name: string;
+            quantity: number;
+        };
+        HomeTradingHoursDto: {
+            first: number;
+            last: number;
         };
         ImpersonationStateDto: {
             active: boolean;
@@ -12429,13 +12658,16 @@ export interface components {
         };
         OrderStatsDto: {
             activeOrders: number;
+            /** @description Average bill (M9): gross sales ÷ bills; 0 with no bills. */
             averageOrderValue?: number;
             cancelledOrders: number;
             completedOrders: number;
             totalOrders: number;
             /**
-             * @description Net revenue of completed orders. Revenue fields are only sent to MANAGER+
-             *     and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+             * @description Net sales (analytics-brief M1): bills settled in the window minus refunds
+             *     made in it, business currency; equals the home and the GST page.
+             *     Revenue fields are only sent to MANAGER+ and ACCOUNTANT (Q33,
+             *     BE-ORD-09); absent for STAFF.
              */
             totalRevenue?: number;
         };
@@ -12523,6 +12755,73 @@ export interface components {
             entries: components["schemas"]["OvertimeEntryDto"][];
             totalExtraHours: number;
             totalExtraMinutes: number;
+        };
+        OverviewCategoryDto: {
+            categoryId: string | null;
+            name: string;
+            quantity: number;
+            value: number;
+        };
+        OverviewDrawerDto: {
+            expectedAmount: number;
+        };
+        OverviewFiguresDto: {
+            averageBill: components["schemas"]["AnalyticsAverageFigureDto"];
+            bills: components["schemas"]["AnalyticsCountFigureDto"];
+            discounts: number;
+            grossSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            moneyTaken: components["schemas"]["OverviewMoneyTakenDto"];
+            netSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            refunds: components["schemas"]["AnalyticsMoneyFigureDto"];
+            serviceCharge: number;
+            tax: number;
+            taxableValue: number;
+        };
+        OverviewHourDto: {
+            hour: number;
+            orders: number;
+            previousOrders: number;
+            previousValue: number;
+            /** @description Gross value of the orders placed in the hour. */
+            value: number;
+        };
+        OverviewItemDto: {
+            key: string;
+            name: string;
+            quantity: number;
+            /** @description Before order discounts and refunds, excl. tax. */
+            value: number;
+        };
+        OverviewItemsDto: {
+            items: components["schemas"]["OverviewItemDto"][];
+            totalQuantity: number;
+            totalValue: number;
+        };
+        OverviewMoneyTakenDto: {
+            pending: components["schemas"]["OverviewPendingDto"];
+            /** @description M13: the payments summary `netAmount` for the range (cash basis). */
+            value: number;
+        };
+        OverviewPendingDto: {
+            refundAmount: number;
+            selfReportAmount: number;
+            selfReportCount: number;
+        };
+        OverviewProfitDto: {
+            /** @description M21: approved + paid expenses dated in the range. */
+            expenses: number;
+            /** @description M22 without stock cost (D7): taxable net sales − expenses. */
+            profitBeforeStockCost: number;
+        };
+        OverviewRecentOrderAmountDto: {
+            currency: string;
+            id: string;
+            /** @description The bill total in `currency` (the order's own; may differ from the business's). */
+            total: number;
+        };
+        OverviewSparkPointDto: {
+            date: string;
+            netSales: number;
         };
         PaymentActorDto: {
             id: string;
@@ -13321,6 +13620,35 @@ export interface components {
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
         };
+        SalesFiguresDto: {
+            averageBill: number | null;
+            bills: number;
+            creditNotes: number;
+            discounts: number;
+            grossSales: number;
+            netSales: number;
+            refunds: number;
+            serviceCharge: number;
+            tax: number;
+            taxableValue: number;
+        };
+        SalesReportResponseDto: {
+            asOf: string;
+            currency: string;
+            daily: components["schemas"]["DailySalesRowDto"][];
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            staff: components["schemas"]["StaffSalesRowDto"][];
+            summary: components["schemas"]["SalesFiguresDto"];
+            topItems: components["schemas"]["OverviewItemDto"][];
+        };
+        SalesSummaryResponseDto: {
+            asOf: string;
+            currency: string;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            summary: components["schemas"]["SalesFiguresDto"];
+        };
         SalesTaxConfigDto: {
             nexusStates?: string[];
             taxExemptionId?: string;
@@ -13623,6 +13951,22 @@ export interface components {
             /** @enum {string} */
             method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
             transactionReference?: string;
+        };
+        StaffSalesResponseDto: {
+            asOf: string;
+            currency: string;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            staff: components["schemas"]["StaffSalesRowDto"][];
+        };
+        StaffSalesRowDto: {
+            averageBill: number | null;
+            bills: number;
+            grossSales: number;
+            /** @description From the current user record; "Removed staff" for a deleted member. */
+            name: string;
+            netSales: number;
+            /** @description Null: orders taken without a staff member ("No staff"). */
+            staffId: string | null;
         };
         StartTableSessionDto: {
             /** @description Guests at the table (1–50). */
@@ -14223,6 +14567,14 @@ export interface components {
             name: string;
             quantity: number;
             revenue: number;
+        };
+        TopItemsResponseDto: {
+            asOf: string;
+            currency: string;
+            items: components["schemas"]["OverviewItemDto"][];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            totalQuantity: number;
+            totalValue: number;
         };
         TransferOrderDto: {
             targetTableId: string;
@@ -15144,6 +15496,12 @@ export interface components {
             actualCost: string;
             /** @description Line sales in the period (the coverage base). */
             lineSales: string;
+            /**
+             * @description Taxable net sales (analytics-brief M4): the period's invoices minus its
+             *     credit notes, before tax, business currency, the same figure food cost
+             *     % uses. Before analytics phase A this was tax-inclusive net revenue by
+             *     order creation. Can be negative in a refund-heavy window.
+             */
             netSales: string;
             /** @description % of line sales whose dish has a recipe; null without sales. */
             recipeCoveragePct: string | null;
@@ -17144,22 +17502,17 @@ export interface operations {
             };
         };
     };
-    AnalyticsController_generateDailyAnalytics: {
+    AnalyticsController_generateDaily: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                businessId: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["GenerateDailyReportDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            201: {
+            /** @description ENDPOINT_REMOVED: the daily snapshot is no longer written */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17167,13 +17520,75 @@ export interface operations {
             };
         };
     };
-    AnalyticsController_getDailyAnalytics: {
+    AnalyticsController_getDaily: {
         parameters: {
             query?: never;
             header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ENDPOINT_REMOVED: the daily snapshot is no longer written */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AnalyticsController_getDashboard: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ENDPOINT_REMOVED: use home + overview */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AnalyticsController_getHourly: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ENDPOINT_REMOVED: use overview hours */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AnalyticsController_getOverview: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
             path: {
                 businessId: string;
-                date: string;
             };
             cookie?: never;
         };
@@ -17183,60 +17598,23 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
-            };
-        };
-    };
-    AnalyticsController_getDashboardStats: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                businessId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
+                content: {
+                    "application/json": components["schemas"]["AnalyticsOverviewResponseDto"];
                 };
-                content?: never;
             };
         };
     };
-    AnalyticsController_getHourlyBreakdown: {
+    AnalyticsController_getPayments: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                businessId: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    AnalyticsController_getPaymentBreakdown: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                businessId: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
+            /** @description ENDPOINT_REMOVED: use payments/summary */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17303,7 +17681,16 @@ export interface operations {
     };
     AnalyticsController_getReport: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -17316,7 +17703,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SalesReportResponseDto"];
+                };
             };
         };
     };
@@ -17461,7 +17850,16 @@ export interface operations {
     };
     AnalyticsController_getSalesSummary: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -17474,13 +17872,24 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SalesSummaryResponseDto"];
+                };
             };
         };
     };
     AnalyticsController_getStaffPerformance: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -17493,13 +17902,25 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StaffSalesResponseDto"];
+                };
             };
         };
     };
     AnalyticsController_getTopItems: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                limit?: string;
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -17512,7 +17933,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TopItemsResponseDto"];
+                };
             };
         };
     };
@@ -20045,6 +20468,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["FloorAreaEnvelopeDto"];
+                };
+            };
+        };
+    };
+    HomeController_getHome: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HomeResponseDto"];
                 };
             };
         };
@@ -23103,7 +23556,7 @@ export interface operations {
     OrderController_getOrderStats: {
         parameters: {
             query?: {
-                /** @description A day (its server-local calendar day); wins over `period`. */
+                /** @description A `YYYY-MM-DD` business day (business timezone); wins over `period`. */
                 date?: string;
                 period?: "today" | "yesterday" | "week" | "month" | "quarter" | "year";
             };

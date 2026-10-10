@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { loadImpersonationState, startOfDayOffsetInTz } from 'src/lib/common';
+import { canSeeRevenue } from '@ocopus/domain';
+import { salesFiguresBy } from 'src/lib/reporting';
 import {
   AccountDashboard,
   ActivityEvent,
@@ -49,6 +51,8 @@ const LIVE_ORDER_SQL = Prisma.sql`o.status <> 'cancelled' AND o.deleted_at IS NU
 
 interface OutletRow {
   id: string;
+  /** The caller's role in this outlet: money only where `canSeeRevenue`. */
+  role: string;
   name: string;
   type: string;
   currency: string;
@@ -61,19 +65,26 @@ interface OutletRow {
 interface DayAggregateRow {
   restaurantId: string;
   day: string;
+  /** Bills (invoices). */
   orders: number;
+  /** Net sales. */
   revenue: number;
+  /** Gross sales: the average bill's numerator (D3). */
+  gross?: number;
 }
 
 interface TotalAggregateRow {
   restaurantId: string;
   orders: number;
   revenue: number;
+  gross?: number;
 }
 
 interface HourAggregateRow {
   hour: number;
   orders: number;
+  /** Gross sales in the hour (sales rows only). */
+  gross?: number;
   revenue: number;
 }
 
@@ -117,11 +128,12 @@ export class AccountService {
   private async getAccessibleOutlets(userId: string): Promise<OutletRow[]> {
     const memberships = await this.prisma.businessUser.findMany({
       where: { userId, status: 'active' },
-      select: { restaurantId: true },
+      select: { restaurantId: true, role: true },
     });
     if (!memberships.length) return [];
+    const roleOf = new Map(memberships.map((m) => [m.restaurantId, m.role]));
 
-    return this.prisma.restaurant.findMany({
+    const rows = await this.prisma.restaurant.findMany({
       where: {
         id: { in: memberships.map((m) => m.restaurantId) },
         status: { not: 'deleted' },
@@ -137,6 +149,7 @@ export class AccountService {
         configSource: true,
       },
     });
+    return rows.map((r) => ({ ...r, role: roleOf.get(r.id) ?? '' }));
   }
 
   private businessHoursOf(settings: Prisma.JsonValue): BusinessHours | null {
@@ -171,7 +184,12 @@ export class AccountService {
     period: DashboardPeriod,
     now: Date = new Date(),
   ): Promise<AccountDashboard | null> {
-    const outlets = await this.getAccessibleOutlets(userId);
+    // BE-ANA-02 (b): the rollup is money, so it covers only the outlets where
+    // the caller holds a revenue role (MANAGER+ or ACCOUNTANT there). A STAFF
+    // member of outlet A who owns outlet B sees B's figures, never A's.
+    const outlets = (await this.getAccessibleOutlets(userId)).filter((o) =>
+      canSeeRevenue(o.role),
+    );
     if (!outlets.length) return null;
 
     const timeZone = this.dominantTimeZone(outlets);
@@ -191,6 +209,7 @@ export class AccountService {
       dayRows,
       previousRows,
       hourRows,
+      salesHourRows,
       sparklineRows,
       newCustomerRows,
       previousNewCustomers,
@@ -202,6 +221,7 @@ export class AccountService {
       this.aggregateByDay(ids, currency, range, timeZone),
       this.aggregateTotals(ids, currency, previous),
       this.aggregateByHour(ids, currency, range, timeZone),
+      this.salesByHour(ids, currency, range, timeZone),
       this.aggregateSparklines(ids, currency, timeZone, now),
       this.countNewCustomersByDay(ids, range, timeZone),
       this.countNewCustomers(ids, previous),
@@ -214,10 +234,15 @@ export class AccountService {
     const days = dayKeysInRange(range, timeZone);
     const buckets = bucketsForPeriod(period, days);
 
-    const revenueSeries =
+    // Today's series is net sales by the hour invoiced, so its bars tie to
+    // the headline (the busiest-hours chart stays by time ordered, D6).
+    const series =
       period === 'today'
-        ? this.hourlySeries(hourRows)
+        ? this.hourlySeries(salesHourRows)
         : this.bucketedSeries(buckets, dayRows);
+    const revenueSeries: RevenuePoint[] = series.map(
+      ({ gross: _gross, ...point }) => point,
+    );
 
     const byBusiness = this.buildLeaderboard(
       scoped,
@@ -237,8 +262,18 @@ export class AccountService {
     const newCustomers = newCustomerRows.reduce((sum, r) => sum + r.count, 0);
     const refunds = refundRows.reduce((sum, r) => sum + r.count, 0);
 
-    const previousAov = previousOrders ? previousRevenue / previousOrders : 0;
-    const currentAov = totalOrders ? totalRevenue / totalOrders : 0;
+    // Average bill = gross ÷ bills (analytics-brief D3): a refund of last
+    // week's bill doesn't shrink today's average.
+    const totalGross = dayRows.reduce(
+      (sum, r) => sum + (r.gross ?? r.revenue),
+      0,
+    );
+    const previousGross = previousRows.reduce(
+      (sum, r) => sum + (r.gross ?? r.revenue),
+      0,
+    );
+    const previousAov = previousOrders ? previousGross / previousOrders : 0;
+    const currentAov = totalOrders ? totalGross / totalOrders : 0;
 
     const totals = {
       revenue: {
@@ -254,8 +289,9 @@ export class AccountService {
       avgOrderValue: {
         value: Math.round(currentAov),
         change: percentChange(currentAov, previousAov),
-        sparkline: revenueSeries.map((p) =>
-          p.orders ? Math.round(p.revenue / p.orders) : 0,
+        // Gross ÷ bills per bucket, like the headline (D3).
+        sparkline: series.map((p) =>
+          p.orders ? Math.round(p.gross / p.orders) : 0,
         ),
       },
       newCustomers: this.countMetric(
@@ -335,46 +371,71 @@ export class AccountService {
 
   // ---- aggregate queries --------------------------------------------------
 
-  private aggregateByDay(
+  /**
+   * Net sales and bills per outlet per business day, on the one definition
+   * of sales (analytics-brief §3: invoices by `invoicedAt`, credit notes in
+   * the day they were made, `currency` only).
+   */
+  private async aggregateByDay(
     ids: string[],
     currency: string,
     range: { start: Date; end: Date },
     timeZone: string,
   ): Promise<DayAggregateRow[]> {
-    return this.prisma.$queryRaw<DayAggregateRow[]>(Prisma.sql`
-      SELECT
-        o.restaurant_id AS "restaurantId",
-        to_char(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${timeZone}, 'YYYY-MM-DD') AS "day",
-        COUNT(*)::int AS "orders",
-        COALESCE(SUM((o.pricing->>'total')::numeric), 0)::float8 AS "revenue"
-      FROM orders o
-      WHERE o.restaurant_id IN (${Prisma.join(ids)})
-        AND o.currency = ${currency}
-        AND ${LIVE_ORDER_SQL}
-        AND o.created_at >= ${range.start}
-        AND o.created_at < ${range.end}
-      GROUP BY 1, 2
-    `);
+    const byKey = await salesFiguresBy(
+      this.prisma,
+      { scope: ids, currency, window: range },
+      { by: 'restaurant_day', timeZone },
+    );
+    return [...byKey.entries()].map(([k, f]) => {
+      const [restaurantId, day] = k.split('|');
+      return {
+        restaurantId,
+        day,
+        orders: f.bills,
+        revenue: f.netSales,
+        gross: f.grossSales,
+      };
+    });
   }
 
-  private aggregateTotals(
+  /** Net sales and bills per outlet over a window (same definition). */
+  private async aggregateTotals(
     ids: string[],
     currency: string,
     range: { start: Date; end: Date },
   ): Promise<TotalAggregateRow[]> {
-    return this.prisma.$queryRaw<TotalAggregateRow[]>(Prisma.sql`
-      SELECT
-        o.restaurant_id AS "restaurantId",
-        COUNT(*)::int AS "orders",
-        COALESCE(SUM((o.pricing->>'total')::numeric), 0)::float8 AS "revenue"
-      FROM orders o
-      WHERE o.restaurant_id IN (${Prisma.join(ids)})
-        AND o.currency = ${currency}
-        AND ${LIVE_ORDER_SQL}
-        AND o.created_at >= ${range.start}
-        AND o.created_at < ${range.end}
-      GROUP BY 1
-    `);
+    const byKey = await salesFiguresBy(
+      this.prisma,
+      { scope: ids, currency, window: range },
+      { by: 'restaurant' },
+    );
+    return [...byKey.entries()].map(([restaurantId, f]) => ({
+      restaurantId,
+      orders: f.bills,
+      revenue: f.netSales,
+      gross: f.grossSales,
+    }));
+  }
+
+  /** Net sales and bills per business-clock hour invoiced (same definition). */
+  private async salesByHour(
+    ids: string[],
+    currency: string,
+    range: { start: Date; end: Date },
+    timeZone: string,
+  ): Promise<HourAggregateRow[]> {
+    const byKey = await salesFiguresBy(
+      this.prisma,
+      { scope: ids, currency, window: range },
+      { by: 'hour', timeZone },
+    );
+    return [...byKey.entries()].map(([hour, f]) => ({
+      hour: Number(hour),
+      orders: f.bills,
+      revenue: f.netSales,
+      gross: f.grossSales,
+    }));
   }
 
   private aggregateByHour(
@@ -454,6 +515,7 @@ export class AccountService {
         COUNT(*)::int AS "count"
       FROM refunds r
       WHERE r.restaurant_id IN (${Prisma.join(ids)})
+        AND r.status = 'completed'
         AND r.refunded_at >= ${range.start}
         AND r.refunded_at < ${range.end}
       GROUP BY 1
@@ -520,6 +582,7 @@ export class AccountService {
         AND o.created_at < ${range.end}
         AND jsonb_typeof(o.items) = 'array'
         AND item->>'name' IS NOT NULL
+        AND ${Prisma.sql`COALESCE(item->>'status', '') <> 'cancelled'`}
       GROUP BY 1, 2
       ORDER BY "revenue" DESC
       LIMIT ${TOP_ITEM_LIMIT}
@@ -554,36 +617,53 @@ export class AccountService {
   private bucketedSeries(
     buckets: DayBucket[],
     rows: DayAggregateRow[],
-  ): RevenuePoint[] {
-    const byDay = new Map<string, { revenue: number; orders: number }>();
+  ): Array<RevenuePoint & { gross: number }> {
+    const byDay = new Map<
+      string,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of rows) {
-      const entry = byDay.get(row.day) ?? { revenue: 0, orders: 0 };
+      const entry = byDay.get(row.day) ?? { revenue: 0, orders: 0, gross: 0 };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       byDay.set(row.day, entry);
     }
 
     return buckets.map((bucket) => {
       let revenue = 0;
       let orders = 0;
+      let gross = 0;
       for (const day of bucket.days) {
         const entry = byDay.get(day);
         if (entry) {
           revenue += entry.revenue;
           orders += entry.orders;
+          gross += entry.gross;
         }
       }
-      return { date: bucket.label, revenue: Math.round(revenue), orders };
+      return {
+        date: bucket.label,
+        revenue: Math.round(revenue),
+        orders,
+        gross,
+      };
     });
   }
 
-  private hourlySeries(rows: HourAggregateRow[]): RevenuePoint[] {
-    const byHour = new Map<number, { revenue: number; orders: number }>();
+  private hourlySeries(
+    rows: HourAggregateRow[],
+  ): Array<RevenuePoint & { gross: number }> {
+    const byHour = new Map<
+      number,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of rows) {
       const hour = clampToRenderedHour(row.hour);
-      const entry = byHour.get(hour) ?? { revenue: 0, orders: 0 };
+      const entry = byHour.get(hour) ?? { revenue: 0, orders: 0, gross: 0 };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       byHour.set(hour, entry);
     }
 
@@ -593,6 +673,7 @@ export class AccountService {
         date: hourLabel(hour),
         revenue: Math.round(entry?.revenue ?? 0),
         orders: entry?.orders ?? 0,
+        gross: entry?.gross ?? 0,
       };
     });
   }
@@ -639,11 +720,19 @@ export class AccountService {
     timeZone: string,
     now: Date,
   ): BusinessPerformance[] {
-    const totals = new Map<string, { revenue: number; orders: number }>();
+    const totals = new Map<
+      string,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of dayRows) {
-      const entry = totals.get(row.restaurantId) ?? { revenue: 0, orders: 0 };
+      const entry = totals.get(row.restaurantId) ?? {
+        revenue: 0,
+        orders: 0,
+        gross: 0,
+      };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       totals.set(row.restaurantId, entry);
     }
 
@@ -673,7 +762,11 @@ export class AccountService {
 
     return outlets
       .map((outlet) => {
-        const total = totals.get(outlet.id) ?? { revenue: 0, orders: 0 };
+        const total = totals.get(outlet.id) ?? {
+          revenue: 0,
+          orders: 0,
+          gross: 0,
+        };
         const prior = previous.get(outlet.id);
         const byDay = sparkIndex.get(outlet.id);
         const lowStockCount = lowStock.get(outlet.id) ?? 0;
@@ -696,7 +789,7 @@ export class AccountService {
           share: portfolioRevenue ? total.revenue / portfolioRevenue : 0,
           orders: total.orders,
           avgOrderValue: total.orders
-            ? Math.round(total.revenue / total.orders)
+            ? Math.round(total.gross / total.orders)
             : 0,
           sparkline: sparkDays.map((day) => Math.round(byDay?.get(day) ?? 0)),
           status,
@@ -830,6 +923,7 @@ export class AccountService {
     // and joined in SQL rather than applying one range to all of them.
     const windows = outlets.map((outlet) => ({
       id: outlet.id,
+      currency: outlet.currency,
       todayStart: startOfDayOffsetInTz(now, 0, outlet.timezone),
       yesterdayStart: startOfDayOffsetInTz(now, -1, outlet.timezone),
       sparklineStart: startOfDayOffsetInTz(now, -6, outlet.timezone),
@@ -850,6 +944,7 @@ export class AccountService {
       this.windowedTotals(
         windows.map((w) => ({
           id: w.id,
+          currency: w.currency,
           start: w.todayStart,
           end: w.tomorrowStart,
         })),
@@ -859,6 +954,7 @@ export class AccountService {
       this.windowedTotals(
         windows.map((w) => ({
           id: w.id,
+          currency: w.currency,
           start: w.yesterdayStart,
           end: new Date(
             w.yesterdayStart.getTime() +
@@ -888,6 +984,8 @@ export class AccountService {
       );
       const lastAt = lastOrder.get(outlet.id);
       const lowStockCount = lowStock.get(outlet.id) ?? 0;
+      // BE-ANA-02 (b): money only where the caller holds a revenue role.
+      const money = canSeeRevenue(outlet.role);
 
       const outletAlerts: BusinessAlert[] = [];
       if (lowStockCount) {
@@ -902,13 +1000,12 @@ export class AccountService {
       return {
         businessId: outlet.id,
         isOpenNow: open,
-        todayRevenue: Math.round(todayTotal.revenue),
+        todayRevenue: money ? Math.round(todayTotal.revenue) : null,
         todayOrders: todayTotal.orders,
-        revenueChange: percentChange(
-          todayTotal.revenue,
-          yesterdayTotal.revenue,
-        ),
-        sparkline: sparklines.get(outlet.id) ?? [],
+        revenueChange: money
+          ? percentChange(todayTotal.revenue, yesterdayTotal.revenue)
+          : null,
+        sparkline: money ? (sparklines.get(outlet.id) ?? []) : [],
         staffCount: staff.get(outlet.id) ?? 0,
         activeStaffNow: activeStaff.get(outlet.id) ?? 0,
         pendingOrders: pending.get(outlet.id) ?? 0,
@@ -928,95 +1025,89 @@ export class AccountService {
   }
 
   /**
-   * Revenue and order counts for a *different* window per outlet, in one
-   * query. The per-outlet windows are joined as a VALUES list so the grid stays
-   * a single round trip instead of one query per business.
+   * Net sales and bills for a *different* window per outlet, on the one
+   * definition of sales, each in its own currency. Outlets sharing a window
+   * and currency (most accounts: one timezone, one currency) share a query.
    */
   private async windowedTotals(
-    windows: { id: string; start: Date; end: Date }[],
+    windows: { id: string; currency: string; start: Date; end: Date }[],
   ): Promise<Map<string, { revenue: number; orders: number }>> {
-    if (!windows.length) return new Map();
-
-    const values = Prisma.join(
-      windows.map(
-        (w) =>
-          Prisma.sql`(${w.id}::text, ${w.start}::timestamp, ${w.end}::timestamp)`,
-      ),
+    const groups = new Map<string, typeof windows>();
+    for (const w of windows) {
+      const key = `${w.currency}|${w.start.getTime()}|${w.end.getTime()}`;
+      const group = groups.get(key);
+      if (group) group.push(w);
+      else groups.set(key, [w]);
+    }
+    const out = new Map<string, { revenue: number; orders: number }>();
+    await Promise.all(
+      [...groups.values()].map(async (group) => {
+        const byOutlet = await salesFiguresBy(
+          this.prisma,
+          {
+            scope: group.map((g) => g.id),
+            currency: group[0].currency,
+            window: { start: group[0].start, end: group[0].end },
+          },
+          { by: 'restaurant' },
+        );
+        for (const [id, f] of byOutlet) {
+          out.set(id, { revenue: f.netSales, orders: f.bills });
+        }
+      }),
     );
-
-    const rows = await this.prisma.$queryRaw<TotalAggregateRow[]>(Prisma.sql`
-      SELECT
-        o.restaurant_id AS "restaurantId",
-        COUNT(*)::int AS "orders",
-        COALESCE(SUM((o.pricing->>'total')::numeric), 0)::float8 AS "revenue"
-      FROM orders o
-      JOIN (VALUES ${values}) AS w(rid, wstart, wend)
-        ON o.restaurant_id = w.rid
-       AND o.created_at >= w.wstart
-       AND o.created_at < w.wend
-      WHERE ${LIVE_ORDER_SQL}
-      GROUP BY 1
-    `);
-
-    return new Map(
-      rows.map((r) => [
-        r.restaurantId,
-        { revenue: r.revenue, orders: r.orders },
-      ]),
-    );
+    return out;
   }
 
-  /** Last 7 days of revenue per outlet, each bucketed in its own timezone. */
+  /**
+   * Last 7 days of net sales per outlet, each bucketed in its own timezone
+   * and currency (same definition). Only outlets the caller sees money for.
+   */
   private async summarySparklines(
-    windows: { id: string; sparklineStart: Date; tomorrowStart: Date }[],
+    windows: {
+      id: string;
+      currency: string;
+      sparklineStart: Date;
+      tomorrowStart: Date;
+    }[],
     outlets: OutletRow[],
   ): Promise<Map<string, number[]>> {
     const zoneById = new Map(outlets.map((o) => [o.id, o.timezone]));
+    const revenueIds = new Set(
+      outlets.filter((o) => canSeeRevenue(o.role)).map((o) => o.id),
+    );
     const result = new Map<string, number[]>();
 
-    // Outlets sharing a timezone can share a query; most accounts have one.
-    const byZone = new Map<string, typeof windows>();
+    const groups = new Map<string, typeof windows>();
     for (const window of windows) {
-      const zone = zoneById.get(window.id) ?? 'UTC';
-      const group = byZone.get(zone);
+      if (!revenueIds.has(window.id)) continue;
+      const key = `${zoneById.get(window.id) ?? 'UTC'}|${window.currency}`;
+      const group = groups.get(key);
       if (group) group.push(window);
-      else byZone.set(zone, [window]);
+      else groups.set(key, [window]);
     }
 
     await Promise.all(
-      [...byZone.entries()].map(async ([zone, group]) => {
+      [...groups.entries()].map(async ([key, group]) => {
+        const zone = key.slice(0, key.lastIndexOf('|'));
         const start = group[0].sparklineStart;
         const end = group[0].tomorrowStart;
-        const rows = await this.prisma.$queryRaw<DayAggregateRow[]>(Prisma.sql`
-          SELECT
-            o.restaurant_id AS "restaurantId",
-            to_char(o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${zone}, 'YYYY-MM-DD') AS "day",
-            COUNT(*)::int AS "orders",
-            COALESCE(SUM((o.pricing->>'total')::numeric), 0)::float8 AS "revenue"
-          FROM orders o
-          WHERE o.restaurant_id IN (${Prisma.join(group.map((g) => g.id))})
-            AND ${LIVE_ORDER_SQL}
-            AND o.created_at >= ${start}
-            AND o.created_at < ${end}
-          GROUP BY 1, 2
-        `);
-
+        const byKey = await salesFiguresBy(
+          this.prisma,
+          {
+            scope: group.map((g) => g.id),
+            currency: group[0].currency,
+            window: { start, end },
+          },
+          { by: 'restaurant_day', timeZone: zone },
+        );
         const days = dayKeysInRange({ start, end }, zone);
-        const index = new Map<string, Map<string, number>>();
-        for (const row of rows) {
-          let byDay = index.get(row.restaurantId);
-          if (!byDay) {
-            byDay = new Map();
-            index.set(row.restaurantId, byDay);
-          }
-          byDay.set(row.day, (byDay.get(row.day) ?? 0) + row.revenue);
-        }
-
         for (const window of group) {
-          const byDay = index.get(window.id);
           result.set(
             window.id,
-            days.map((day) => Math.round(byDay?.get(day) ?? 0)),
+            days.map((day) =>
+              Math.round(byKey.get(`${window.id}|${day}`)?.netSales ?? 0),
+            ),
           );
         }
       }),

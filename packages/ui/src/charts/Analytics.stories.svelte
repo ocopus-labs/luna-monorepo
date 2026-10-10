@@ -1,0 +1,135 @@
+<script module lang="ts">
+  import { defineMeta } from '@storybook/addon-svelte-csf';
+  import ComparisonBars from './ComparisonBars.svelte';
+  import TrendChart from './TrendChart.svelte';
+  import Sparkline from './Sparkline.svelte';
+  import DeltaText from './DeltaText.svelte';
+  import FigureStrip from '../finance/FigureStrip.svelte';
+  import LiveList from '../live-list/LiveList.svelte';
+
+  const { Story } = defineMeta({ title: 'Analytics/Chart kit', tags: ['autodocs'] });
+
+  const HOURS = [9, 10, 11, 12, 13, 14, 15];
+  const TODAY = [3, 6, 9, 18, 22, 11, 0];
+  const LAST = [4, 5, 11, 15, 25, 19, 9];
+</script>
+
+<Story name="FigureStrip with delta and spark">
+  {#snippet template()}
+    <FigureStrip
+      label="Sales, Today"
+      caption="Today · as of 14:05"
+      lead={{ id: 'net', label: 'Net sales', value: '₹48,250.00' }}
+      figures={[
+        { id: 'orders', label: 'Orders', value: '132', hint: '18 open' },
+        { id: 'avg', label: 'Average bill', value: '₹365.53' },
+        {
+          id: 'taken',
+          label: 'Money taken',
+          value: '₹46,900.00',
+          hint: '₹600 awaiting',
+          pending: true,
+        },
+      ]}
+    >
+      {#snippet delta()}
+        <DeltaText direction="up" amount="12%" tone="success" context="vs last Sat by 14:05" />
+      {/snippet}
+      {#snippet spark()}
+        <Sparkline values={[31, 28, 40, 36, 44, 39, 52, 47, 41, 38, 45, 50, 43, 48]} />
+      {/snippet}
+    </FigureStrip>
+  {/snippet}
+</Story>
+
+<Story name="DeltaText">
+  {#snippet template()}
+    <div class="flex flex-col gap-2">
+      <DeltaText direction="up" amount="12%" tone="success" context="vs last Sat by 14:05" />
+      <DeltaText direction="down" amount="4.5%" tone="destructive" context="vs previous 7 days" />
+      <DeltaText direction="new" amount="new" context="vs last Sat by 14:05" />
+      <DeltaText direction="flat" amount="no change" />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="ComparisonBars (hour chart)">
+  {#snippet template()}
+    <ComparisonBars
+      label="Orders by hour, today vs last Sat"
+      categoryLabel="Hour"
+      valueLabel="Today"
+      ghostLabel="Last Sat"
+      data={HOURS.map((h, i) => ({
+        id: `h-${h}`,
+        label: `${String(h).padStart(2, '0')}:00`,
+        value: TODAY[i] ?? 0,
+        ghost: LAST[i] ?? 0,
+        pending: h === 14,
+        display: { value: `${TODAY[i]} orders`, ghost: `${LAST[i]} orders` },
+      }))}
+    />
+  {/snippet}
+</Story>
+
+<Story name="TrendChart">
+  {#snippet template()}
+    <TrendChart
+      label="Net sales by day"
+      categoryLabel="Day"
+      valueLabel="Net sales"
+      ghostLabel="Previous 7 days"
+      pendingTail
+      formatTick={(v) => `₹${Math.round(v / 1000)}k`}
+      data={[4, 5, 6, 7, 8, 9, 10].map((d, i) => ({
+        id: `d${d}`,
+        label: `${d} Oct`,
+        value: [41000, 38000, 45000, 50000, 43000, 48000, 21000][i] ?? 0,
+        ghost: [39000, 40000, 42000, 47000, 45000, 44000, 46000][i] ?? 0,
+        display: { value: 'see table', ghost: 'see table' },
+      }))}
+    />
+  {/snippet}
+</Story>
+
+<Story name="LiveList">
+  {#snippet template()}
+    <LiveList
+      label="Now"
+      items={[
+        {
+          id: 'k',
+          icon: 'kitchen',
+          label: 'In the kitchen',
+          value: '7 · oldest 24 min',
+          status: { word: 'Late', tone: 'warning' },
+          href: '#',
+        },
+        { id: 'o', icon: 'open-orders', label: 'Open orders', value: '11', href: '#' },
+        { id: 't', icon: 'tables', label: 'Tables', value: '9 of 14 occupied', href: '#' },
+        {
+          id: 'd',
+          icon: 'cash',
+          label: 'Drawer',
+          value: 'Open since 09:02',
+          hint: 'Expected ₹7,820.00',
+          href: '#',
+        },
+        {
+          id: 's',
+          icon: 'inventory',
+          label: 'Low stock',
+          value: '8 items',
+          hint: 'Paneer 0.4 kg, Milk 2 L, Cups 40',
+          href: '#',
+        },
+      ]}
+    />
+  {/snippet}
+</Story>
+
+<Story name="LiveList loading">
+  {#snippet template()}
+    <LiveList label="Now" items={[]} loading />
+  {/snippet}
+</Story>

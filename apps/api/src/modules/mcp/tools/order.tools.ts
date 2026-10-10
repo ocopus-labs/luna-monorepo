@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { canSeeRevenue } from '@ocopus/domain';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import {
@@ -138,15 +139,22 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
         date: z
           .string()
           .optional()
-          .describe('Date (ISO 8601), defaults to today'),
+          .describe('Business day, YYYY-MM-DD; defaults to today'),
       },
       async ({ date }) => {
         const result = await ctx.orderService.getOrderStats(
           ctx.businessId,
-          date ? new Date(date) : undefined,
+          date,
         );
         await ctx.audit('order.stats', 'order', null, { date });
-        return recordResult(result.stats, {
+        // Q33: revenue only for MANAGER+ and ACCOUNTANT, as over REST.
+        const {
+          totalRevenue: _rev,
+          averageOrderValue: _aov,
+          ...counts
+        } = result.stats;
+        const stats = canSeeRevenue(ctx.role) ? result.stats : counts;
+        return recordResult(stats, {
           title: 'Order statistics',
           max: 10,
         });

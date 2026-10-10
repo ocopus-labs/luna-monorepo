@@ -85,7 +85,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     label: 'Dashboard',
     path: '/dashboard',
     icon: 'LayoutDashboard',
-    route: biz('analytics/dashboard'),
+    // Member-readable and money-free (analytics-brief BE-ANA-07), so STAFF
+    // keep Home; the money is `analytics/overview`, for revenue roles.
+    route: biz('home'),
   },
   {
     id: 'assistant',

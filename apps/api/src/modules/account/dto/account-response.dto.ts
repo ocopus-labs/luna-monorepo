@@ -111,10 +111,12 @@ export class BusinessAlertDto implements BusinessAlert {
 export class BusinessSummaryDto implements BusinessSummary {
   businessId: string;
   isOpenNow: boolean;
-  todayRevenue: number;
+  /** Today's net sales; null where the caller's role there can't see money (BE-ANA-02). */
+  todayRevenue: number | null;
+  /** Bills today. */
   todayOrders: number;
-  revenueChange: number;
-  /** Last 7 days of revenue, oldest to newest. */
+  revenueChange: number | null;
+  /** Last 7 days of net sales, oldest to newest; empty without money. */
   sparkline: number[];
   staffCount: number;
   activeStaffNow: number;

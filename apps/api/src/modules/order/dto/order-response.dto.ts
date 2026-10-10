@@ -252,10 +252,13 @@ export class OrderStatsDto {
   completedOrders: number;
   cancelledOrders: number;
   /**
-   * Net revenue of completed orders. Revenue fields are only sent to MANAGER+
-   * and ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.
+   * Net sales (analytics-brief M1): bills settled in the window minus refunds
+   * made in it, business currency; equals the home and the GST page.
+   * Revenue fields are only sent to MANAGER+ and ACCOUNTANT (Q33,
+   * BE-ORD-09); absent for STAFF.
    */
   totalRevenue?: number;
+  /** Average bill (M9): gross sales ÷ bills; 0 with no bills. */
   averageOrderValue?: number;
 }
 
