@@ -166,7 +166,7 @@
       </div>
 
       <div class="grid gap-5 sm:grid-cols-2">
-        <Field.Root invalid={!!windowError}>
+        <Field.Root>
           <Field.Label>Starts</Field.Label>
           <Input type="datetime-local" bind:value={starts} />
           <Field.Description>Empty: now. Your time ({zone}).</Field.Description>

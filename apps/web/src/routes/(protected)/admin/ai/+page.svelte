@@ -226,7 +226,8 @@
                       href={p.keyUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      class="text-primary hover:underline">Get a key</a
+                      class="inline-flex min-h-11 items-center text-primary hover:underline"
+                      >Get a key</a
                     >
                   </span>
                 {/if}

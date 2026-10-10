@@ -65,8 +65,7 @@
 
   const figures = $derived.by((): { lead: Figure; rest: Figure[] } => {
     const d = live.data;
-    const val = (f: (x: NonNullable<typeof d>) => string) =>
-      d ? f(d) : live.isError ? null : null;
+    const val = (f: (x: NonNullable<typeof d>) => string) => (d ? f(d) : null);
     const inr = d?.tenantSalesToday.find((b) => b.currency === 'INR');
     const others = d?.tenantSalesToday.filter((b) => b.currency !== 'INR') ?? [];
     return {
@@ -245,7 +244,9 @@
             <dt class="text-muted-foreground">Webhooks failed</dt>
             <dd class="font-medium tabular-nums {h.failedWebhooks > 0 ? 'text-destructive' : ''}">
               {#if h.failedWebhooks > 0}
-                <a href="/admin/webhooks?status=needs_attention" class="hover:underline"
+                <a
+                  href="/admin/webhooks?status=needs_attention"
+                  class="inline-flex min-h-11 items-center hover:underline"
                   >{count(h.failedWebhooks)}</a
                 >
               {:else}0{/if}
@@ -291,6 +292,15 @@
       {/if}
     {:else if liveSection.current.status === 'loading'}
       <Skeleton class="h-20 w-full rounded-lg" />
+    {:else if liveSection.current.status === 'error'}
+      <ErrorState
+        level={3}
+        title="Webhook stats aren’t loading"
+        message={liveSection.current.error.message}
+        onRetry={() => live.refetch()}
+        retrying={live.isFetching}
+        class="items-start text-left"
+      />
     {/if}
   </section>
 </div>

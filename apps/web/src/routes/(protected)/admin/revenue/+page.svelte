@@ -262,6 +262,15 @@
     </div>
     {#if seriesSection.current.status === 'loading'}
       <Skeleton class="h-56 w-full rounded-lg" />
+    {:else if seriesSection.current.status === 'error'}
+      <ErrorState
+        level={3}
+        title="Couldn’t load movement"
+        message={seriesSection.current.error.message}
+        onRetry={() => series.refetch()}
+        retrying={series.isFetching}
+        class="items-start text-left"
+      />
     {:else if series.data}
       <ComparisonBars
         label="MRR added and lost each month, last 12 months"
@@ -353,7 +362,7 @@
           : 'Every business paying on the 1st is still paying.'}
       </p>
     {:else if churn.data}
-      <Table.Root label="Businesses that stopped paying in {monthLabel(month)}">
+      <Table.Root label="Businesses that stopped paying in {monthLabel(month)}" rowNavigation>
         <Table.Header>
           <tr class="border-b">
             <Table.Head>Business</Table.Head>
@@ -369,6 +378,7 @@
                 {#if row.businessId}
                   <a
                     href="/admin/businesses/{row.businessId}?tab=billing"
+                    data-row-primary
                     class="text-sm font-medium text-foreground hover:underline"
                     >{row.businessName ?? 'Unnamed business'}</a
                   >

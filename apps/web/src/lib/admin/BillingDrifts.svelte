@@ -59,8 +59,12 @@
     reason = '';
     open = true;
   }
+  const reasonError = $derived(
+    reason.trim().length < 3 ? 'Say what you did, in a few words.' : null,
+  );
   async function acknowledge() {
     if (!target) return;
+    if (reasonError) throw new Error(reasonError);
     // A failure stays in the dialog (ConfirmDialog shows it inline).
     await acknowledgeBillingDrift(client, target.id, reason.trim());
     toast.success('Finding closed');
@@ -167,9 +171,13 @@
   confirmLabel="Acknowledge"
   onConfirm={acknowledge}
 >
-  <Field.Root required>
+  <Field.Root required invalid={!!reason && !!reasonError}>
     <Field.Label>What you did</Field.Label>
     <Textarea bind:value={reason} rows={3} maxlength={500} />
-    <Field.Description>Goes on the audit trail. No emails or phone numbers.</Field.Description>
+    {#if reason && reasonError}
+      <Field.Error>{reasonError}</Field.Error>
+    {:else}
+      <Field.Description>Goes on the audit trail. No emails or phone numbers.</Field.Description>
+    {/if}
   </Field.Root>
 </ConfirmDialog>

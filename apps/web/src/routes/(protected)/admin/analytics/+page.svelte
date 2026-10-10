@@ -360,6 +360,15 @@
         headers={['Business', 'Type', 'Bills', 'Net sales']}
         rows={5}
       />
+    {:else if section.current.status === 'error'}
+      <ErrorState
+        level={3}
+        title="Couldn’t load top businesses"
+        message={section.current.error.message}
+        onRetry={() => data.refetch()}
+        retrying={data.isFetching}
+        class="items-start text-left"
+      />
     {:else if data.data}
       {#if data.data.top.length === 0}
         <p class="border-y py-4 text-sm text-muted-foreground">
