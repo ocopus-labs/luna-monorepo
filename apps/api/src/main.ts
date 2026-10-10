@@ -24,6 +24,7 @@ import {
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
+import { configureKeepAlive } from './lib/common/utils/http-server.util';
 
 dotenv.config();
 
@@ -258,6 +259,11 @@ async function bootstrap() {
   // Global API prefix; Better Auth, webhook and health routes are excluded
   // (see lib/common/utils/global-prefix.ts).
   app.setGlobalPrefix(GLOBAL_PREFIX, GLOBAL_PREFIX_OPTIONS);
+
+  // Idle keep-alive must outlast the reverse proxy's pooled-connection
+  // timeout (Node's 5 s default causes 502s behind Traefik/ALB and a
+  // reconnect per request for clients that pause between calls).
+  configureKeepAlive(app.getHttpServer());
 
   const port = process.env.PORT ?? 3000;
   await app.listen(port);

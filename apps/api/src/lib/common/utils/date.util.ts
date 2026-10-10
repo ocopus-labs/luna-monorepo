@@ -72,13 +72,27 @@ function formatterFor(timeZone: string): Intl.DateTimeFormat {
  * a user-supplied value -- an unknown zone makes every later call throw.
  */
 export function isValidTimeZone(timeZone: string): boolean {
+  // Constructing an Intl.DateTimeFormat costs ~50 µs and this runs several
+  // times per request on hot paths (order numbers, stats, home), so answers
+  // are memoised. Bounded, because the argument can come from a request.
+  const known = TIME_ZONE_VALIDITY.get(timeZone);
+  if (known !== undefined) return known;
+  let valid: boolean;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone });
-    return true;
+    valid = true;
   } catch {
-    return false;
+    valid = false;
   }
+  if (TIME_ZONE_VALIDITY.size >= TIME_ZONE_VALIDITY_MAX) {
+    TIME_ZONE_VALIDITY.clear();
+  }
+  TIME_ZONE_VALIDITY.set(timeZone, valid);
+  return valid;
 }
+
+const TIME_ZONE_VALIDITY = new Map<string, boolean>();
+const TIME_ZONE_VALIDITY_MAX = 1000;
 
 /** Wall-clock reading of `instant` as observed in `timeZone`. */
 function zonedPartsOf(instant: Date, timeZone: string): ZonedParts {
