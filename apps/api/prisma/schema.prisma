@@ -2522,6 +2522,36 @@ model PlatformAuditLog {
   @@map("platform_audit_logs")
 }
 
+/// Daily Dodo reconcile (platform-admin brief §5, phase C): one row per
+/// field where our subscription row and Dodo disagree. Never a fix: an admin
+/// acknowledges it after correcting the row through the billing actions. A
+/// finding Dodo and we agree on again at the next run is closed `cleared`.
+/// At most one open finding per (subscription, field) (partial unique index).
+model BillingDrift {
+  id                 String    @id @default(uuid())
+  subscriptionId     String?   @map("subscription_id")
+  restaurantId       String?   @map("restaurant_id")
+  dodoSubscriptionId String?   @map("dodo_subscription_id")
+  /// status | plan | amount | cancel_at_period_end | period_end |
+  /// scheduled_change | ledger_mrr | missing_at_dodo
+  field              String
+  /// Our value and Dodo's, as display strings (PII-free).
+  ours               String?
+  theirs             String?
+  firstSeenAt        DateTime  @default(now()) @map("first_seen_at")
+  lastSeenAt         DateTime  @default(now()) @map("last_seen_at")
+  resolvedAt         DateTime? @map("resolved_at")
+  /// cleared (agree again) | acknowledged (an admin, with a reason)
+  resolution         String?
+  resolvedBy         String?   @map("resolved_by")
+  resolutionReason   String?   @map("resolution_reason")
+
+  @@index([resolvedAt, lastSeenAt(sort: Desc)])
+  @@index([subscriptionId])
+  @@index([restaurantId])
+  @@map("billing_drifts")
+}
+
 /// Billing notices, once per (notice key, user) (§11). A suppressed send
 /// (MAIL_DELIVERY=off) is still recorded, so turning mail on never resends.
 model NoticeDelivery {

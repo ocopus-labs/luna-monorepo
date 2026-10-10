@@ -74,6 +74,7 @@ function makeService(tx: Record<string, any>, root: Record<string, any> = {}) {
     {} as never,
     {} as never,
     {} as never,
+    {} as never,
   );
   return { service, prisma, betterAuth };
 }

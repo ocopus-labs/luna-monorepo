@@ -4,6 +4,7 @@ import {
   removeStored,
   writeStored,
   type StorageAreas,
+  type StorageKeyDef,
 } from '../storage/registry';
 
 /** Device preferences for the orders area and the kitchen display (brief §9, §12). */
@@ -12,19 +13,32 @@ export type KdsTheme = 'dark' | 'light';
 export type KdsTextSize = 'm' | 'l' | 'xl';
 export type PendingView = 'table' | 'by-table';
 
-export const readKdsTheme = (a: StorageAreas): KdsTheme =>
-  readStored<unknown>(a, STORAGE_KEYS.kdsTheme) === 'light' ? 'light' : 'dark';
-export function writeKdsTheme(a: StorageAreas, theme: KdsTheme): void {
-  if (theme === 'dark') removeStored(a, STORAGE_KEYS.kdsTheme);
-  else writeStored(a, STORAGE_KEYS.kdsTheme, theme);
+/**
+ * A work surface's own theme, per device. `app` (nothing stored) follows the
+ * app's light/dark mode; `dark`/`light` is a choice made on that screen.
+ */
+export type KdsThemePref = KdsTheme | 'app';
+
+function readSurfaceTheme(a: StorageAreas, key: StorageKeyDef): KdsThemePref {
+  const v = readStored<unknown>(a, key);
+  return v === 'light' || v === 'dark' ? v : 'app';
+}
+function writeSurfaceTheme(a: StorageAreas, key: StorageKeyDef, theme: KdsThemePref): void {
+  if (theme === 'app') removeStored(a, key);
+  else writeStored(a, key, theme);
 }
 
-/** The hall board's own theme, per device (dark unless set to light). */
-export const readHallTheme = (a: StorageAreas): KdsTheme =>
-  readStored<unknown>(a, STORAGE_KEYS.hallTheme) === 'light' ? 'light' : 'dark';
-export function writeHallTheme(a: StorageAreas, theme: KdsTheme): void {
-  if (theme === 'dark') removeStored(a, STORAGE_KEYS.hallTheme);
-  else writeStored(a, STORAGE_KEYS.hallTheme, theme);
+export const readKdsTheme = (a: StorageAreas): KdsThemePref =>
+  readSurfaceTheme(a, STORAGE_KEYS.kdsTheme);
+export function writeKdsTheme(a: StorageAreas, theme: KdsThemePref): void {
+  writeSurfaceTheme(a, STORAGE_KEYS.kdsTheme, theme);
+}
+
+/** The hall board's own theme, per device (follows the app unless set). */
+export const readHallTheme = (a: StorageAreas): KdsThemePref =>
+  readSurfaceTheme(a, STORAGE_KEYS.hallTheme);
+export function writeHallTheme(a: StorageAreas, theme: KdsThemePref): void {
+  writeSurfaceTheme(a, STORAGE_KEYS.hallTheme, theme);
 }
 
 export function readKdsTextSize(a: StorageAreas): KdsTextSize | null {

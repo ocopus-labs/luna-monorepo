@@ -23,7 +23,7 @@ export class AdminOverviewFiguresDto {
 }
 
 export class AdminAttentionItemDto {
-  /** on_hold | past_due_ending | webhook | */
+  /** on_hold | past_due_ending | webhook | billing_drift */
   kind: string;
   id: string;
   label: string;

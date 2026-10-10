@@ -157,6 +157,7 @@ export class FakeBillingGateway implements BillingGateway {
       pricePaise: null,
       currency: 'INR',
       recurring: true,
+      interval: productId.includes('yearly') ? 'year' : 'month',
     };
   }
 

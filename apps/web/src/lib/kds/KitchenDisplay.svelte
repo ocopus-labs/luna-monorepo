@@ -23,6 +23,7 @@
     writeKdsTheme,
     type KdsTextSize,
     type KdsTheme,
+    type KdsThemePref,
     type OrderLine,
     type OrderView,
   } from '@ocopus/client-core';
@@ -109,11 +110,12 @@
   const wideTv = new MediaQuery('min-width: 1600px', false);
 
   // ── Device preferences ───────────────────────────────────────────────
-  let theme = $state<KdsTheme>(readKdsTheme(storage));
+  let themePref = $state<KdsThemePref>(readKdsTheme(storage));
   let textPref = $state<KdsTextSize | null>(readKdsTextSize(storage));
   let muted = $state(readFlag(storage, 'kdsMuted'));
   let allDayOpen = $state(readFlag(storage, 'kdsAllDay'));
-  useSurfaceTheme(() => theme);
+  const surface = useSurfaceTheme(() => themePref);
+  const theme = $derived(surface.effective);
   const sounds = useAlertSounds(() => muted);
   const size = $derived<KdsTextSize>(textPref ?? autoKdsTextSize(wideTv.current ? 1920 : 1280));
 
@@ -468,7 +470,7 @@
     writeFlag(storage, 'kdsAllDay', allDayOpen);
   }
   function setTheme(t: KdsTheme) {
-    theme = t;
+    themePref = t;
     writeKdsTheme(storage, t);
   }
   function setText(s: KdsTextSize | null) {

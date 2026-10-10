@@ -150,7 +150,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Re-seed static catalogs and re-pull OpenRouter's free tool-capable list. */
+        /**
+         * Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.
+         *     New models arrive enabled (AI-11); models no longer free are disabled.
+         */
         post: operations["AiAdminController_syncModels"];
         delete?: never;
         options?: never;
@@ -229,7 +232,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AdminController_getPlatformAnalytics"];
+        /**
+         * pa11: tenant sales per currency with the previous range, top businesses
+         *     per currency, new users/businesses (BE-PA-27, BE-PA-31: ≤ 366 days,
+         *     per-currency ranking, cancelled orders never counted).
+         */
+        get: operations["AdminMetricsController_analytics"];
         put?: never;
         post?: never;
         delete?: never;
@@ -245,10 +253,9 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all announcements (paginated, includes inactive/expired) */
+        /** All announcements (paginated, includes inactive/expired). */
         get: operations["AdminAnnouncementController_getAll"];
         put?: never;
-        /** Create a new announcement */
         post: operations["AdminAnnouncementController_create"];
         delete?: never;
         options?: never;
@@ -266,11 +273,9 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        /** Delete an announcement */
         delete: operations["AdminAnnouncementController_remove"];
         options?: never;
         head?: never;
-        /** Update an announcement */
         patch: operations["AdminAnnouncementController_update"];
         trace?: never;
     };
@@ -287,7 +292,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Toggle publish status (isActive) */
+        /** Toggle publish status (isActive). */
         patch: operations["AdminAnnouncementController_togglePublish"];
         trace?: never;
     };
@@ -351,6 +356,56 @@ export interface paths {
         get: operations["AdminController_exportPlatformAudit"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing-drift": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminMetricsController_drifts"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing-drift/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the reconcile now (reads Dodo; writes findings only). */
+        post: operations["AdminMetricsController_run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing-drift/{id}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Close a finding after fixing the row; changes no billing state. */
+        post: operations["AdminMetricsController_acknowledge"];
         delete?: never;
         options?: never;
         head?: never;
@@ -529,7 +584,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AdminController_getSystemHealth"];
+        /** pa12: process and database health. */
+        get: operations["AdminMetricsController_health"];
         put?: never;
         post?: never;
         delete?: never;
@@ -561,7 +617,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["AdminController_getLiveStats"];
+        /** pa12: today in IST, per-currency tenant sales, the last 24 IST hours. */
+        get: operations["AdminMetricsController_liveStats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -580,6 +637,91 @@ export interface paths {
         get: operations["AdminController_getMaintenance"];
         /** Turning maintenance on needs step-up; off doesn't. Audited. */
         put: operations["AdminController_setMaintenance"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/churn": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** P4–P6 and the churned businesses of one IST month (pa10). */
+        get: operations["AdminMetricsController_churn"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/collected": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** P9 cash collected (ex-GST and incl. GST) over IST days. */
+        get: operations["AdminMetricsController_collected"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/mrr": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** P1 per month and P2 movement, IST months (pa10). */
+        get: operations["AdminMetricsController_mrr"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** P1, P3, P7, P8, P10, P12 + webhook health and open reconcile findings. */
+        get: operations["AdminMetricsController_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/metrics/tenant-sales": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** P11 tenant sales per currency, ≤ 366 days (never "revenue"). */
+        get: operations["AdminMetricsController_tenantSales"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -681,6 +823,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Retired (410)
+         * @deprecated
+         */
         get: operations["AdminController_getRevenueBreakdown"];
         put?: never;
         post?: never;
@@ -717,6 +863,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Retired (410)
+         * @deprecated
+         */
         get: operations["AdminController_getPlatformStats"];
         put?: never;
         post?: never;
@@ -1188,7 +1338,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get active announcements for the current user */
+        /** Active announcements for the current user, targeted by their business roles and plans. */
         get: operations["UserAnnouncementController_getActive"];
         put?: never;
         post?: never;
@@ -1207,7 +1357,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Dismiss an announcement for the current user */
+        /** Dismiss an announcement for the current user. */
         post: operations["UserAnnouncementController_dismiss"];
         delete?: never;
         options?: never;
@@ -8954,6 +9104,13 @@ export interface components {
             exports: components["schemas"]["AccountingExportDto"][];
             total: number;
         };
+        AcknowledgeDriftDto: {
+            /** @description What the admin did about it (3 to 500 characters). No emails or phone numbers: it goes on the audit trail. */
+            reason: string;
+        };
+        ActiveAnnouncementsDto: {
+            announcements: components["schemas"]["PublicAnnouncementDto"][];
+        };
         ActivityEventDto: {
             amount?: number;
             businessName: string;
@@ -9002,13 +9159,25 @@ export interface components {
             points: number;
             reason: string;
         };
+        AdminAnalyticsDto: {
+            /** Format: date-time */
+            asOf: string;
+            buckets: components["schemas"]["TenantSalesBucketDto"][];
+            newBusinesses: components["schemas"]["GrowthCountDto"];
+            newUsers: components["schemas"]["GrowthCountDto"];
+            previous: components["schemas"]["InstantWindowDto"];
+            previousBuckets: components["schemas"]["TenantSalesBucketDto"][];
+            range: components["schemas"]["InstantWindowDto"];
+            series: components["schemas"]["TenantSalesSeriesDto"][];
+            top: components["schemas"]["TenantSalesTopDto"][];
+        };
         AdminAttentionItemDto: {
             /** Format: date-time */
             at: string | null;
             businessId: string | null;
             businessName: string | null;
             id: string;
-            /** @description on_hold | past_due_ending | webhook | */
+            /** @description on_hold | past_due_ending | webhook | billing_drift */
             kind: string;
             label: string;
             /** @description Subscription id (billing items) or webhook id. */
@@ -9190,9 +9359,44 @@ export interface components {
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
         };
+        AdminHealthDatabaseDto: {
+            connected: boolean;
+            latencyMs: number;
+        };
+        AdminHealthDto: {
+            /** Format: date-time */
+            asOf: string;
+            database: components["schemas"]["AdminHealthDatabaseDto"];
+            failedWebhooks: number;
+            memory: components["schemas"]["AdminHealthMemoryDto"];
+            pendingWebhooks: number;
+            /** @description healthy | degraded */
+            status: string;
+            uptimeSeconds: number;
+        };
+        AdminHealthMemoryDto: {
+            percentage: number;
+            totalMb: number;
+            usedMb: number;
+        };
         AdminImpersonationTargetDto: {
             id: string;
             name: string | null;
+        };
+        AdminLiveStatsDto: {
+            /** Format: date-time */
+            asOf: string;
+            newBusinessesToday: number;
+            newUsersToday: number;
+            orders: components["schemas"]["LiveOrdersDto"];
+            /** @description The last 24 IST hours, oldest first, every hour present. */
+            ordersByHour: components["schemas"]["LiveHourDto"][];
+            recentErrors: components["schemas"]["LiveErrorDto"][];
+            /** @description P11 for today, per currency (each business's own day). */
+            tenantSalesToday: components["schemas"]["TenantSalesBucketDto"][];
+            /** @description `YYYY-MM-DD` IST. */
+            today: string;
+            webhooks: components["schemas"]["LiveWebhooksDto"];
         };
         AdminMaskedCustomerDto: {
             hasDeliveryAddress: boolean;
@@ -9700,6 +9904,74 @@ export interface components {
              */
             regenerateFromMessageId?: string;
         };
+        AiGatewayStatusDto: {
+            accountEnv: string;
+            authenticated: boolean;
+            configured: boolean;
+            gatewayEnv: string;
+            tokenEnv: string;
+        };
+        AiModelDto: {
+            contextWindow: number | null;
+            /** Format: date-time */
+            createdAt: string;
+            enabled: boolean;
+            id: string;
+            isDefault: boolean;
+            isFree: boolean;
+            label: string;
+            /** @description text | transcription | speech */
+            modality: string;
+            modelId: string;
+            providerSlug: string;
+            supportsTools: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AiModelListDto: {
+            models: components["schemas"]["AiModelDto"][];
+        };
+        AiModelMutationDto: {
+            model: components["schemas"]["AiModelDto"];
+        };
+        AiModelSyncDto: {
+            openrouter: components["schemas"]["AiSyncCountsDto"];
+            total: number;
+        };
+        AiProviderListDto: {
+            gateway: components["schemas"]["AiGatewayStatusDto"];
+            providers: components["schemas"]["AiProviderViewDto"][];
+        };
+        AiProviderMutationDto: {
+            provider: components["schemas"]["AiProviderViewDto"];
+        };
+        AiProviderTestDto: {
+            error?: string;
+            ok: boolean;
+            status: string;
+        };
+        AiProviderViewDto: {
+            enabled: boolean;
+            /** @description The env var that holds the key (its name, never its value). */
+            envVar: string;
+            fallbackOrder: number;
+            hasKey: boolean;
+            keyUrl: string;
+            label: string;
+            /** Format: date-time */
+            lastCheckAt: string | null;
+            lastError: string | null;
+            modalities: string[];
+            modelCount: number;
+            notes?: string;
+            slug: string;
+            /** @description NO_KEY | GATEWAY_UNCONFIGURED | HEALTHY | DEGRADED | ERROR */
+            status: string;
+        };
+        AiSyncCountsDto: {
+            skipped: number;
+            synced: number;
+        };
         AnalyticsAverageFigureDto: {
             compare: components["schemas"]["AnalyticsChangeDto"] | null;
             /** @description Null with no bills. */
@@ -9830,6 +10102,51 @@ export interface components {
             /** @description M1–M9 over the range (equals Σ points and the overview). */
             total: components["schemas"]["SalesFiguresDto"];
         };
+        AnnouncementCreatorDto: {
+            id: string;
+            name: string | null;
+        };
+        AnnouncementDto: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            creator: components["schemas"]["AnnouncementCreatorDto"] | null;
+            /** @description People who dismissed it (admin list only). */
+            dismissals?: number;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            isActive: boolean;
+            isPinned: boolean;
+            /** Format: date-time */
+            publishAt: string | null;
+            /** @description all | business_owners | staff | specific_plan */
+            target: string;
+            targetMeta: components["schemas"]["AnnouncementTargetMetaResponseDto"] | null;
+            title: string;
+            /** @description info | warning | critical | maintenance */
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AnnouncementListDto: {
+            data: components["schemas"]["AnnouncementDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AnnouncementMutationDto: {
+            announcement: components["schemas"]["AnnouncementDto"];
+            message: string;
+        };
+        AnnouncementTargetMetaDto: {
+            /** @description Plan slugs (`specific_plan` only). */
+            planSlugs?: string[];
+        };
+        AnnouncementTargetMetaResponseDto: {
+            planSlugs?: string[];
+        };
         ApplicableCouponDto: {
             code: string;
             description: string | null;
@@ -9941,6 +10258,29 @@ export interface components {
         BillingDetailsResponseDto: {
             details: components["schemas"]["BillingDetailsDto"];
         };
+        BillingDriftListDto: {
+            data: components["schemas"]["BillingDriftRowDto"][];
+            /** Format: date-time */
+            lastRunAt: string | null;
+        };
+        BillingDriftRowDto: {
+            businessId: string | null;
+            businessName: string | null;
+            dodoSubscriptionId: string | null;
+            field: string;
+            /** Format: date-time */
+            firstSeenAt: string;
+            id: string;
+            /** Format: date-time */
+            lastSeenAt: string;
+            ours: string | null;
+            resolution: string | null;
+            resolutionReason: string | null;
+            /** Format: date-time */
+            resolvedAt: string | null;
+            subscriptionId: string | null;
+            theirs: string | null;
+        };
         BillingInvoiceDto: {
             /** @description Charged, including GST, in paise. */
             amountPaise: number;
@@ -9970,6 +10310,15 @@ export interface components {
             /** @description null = unlimited. */
             maxTeamMembers: number | null;
             slug: string;
+        };
+        BillingReconcileResultDto: {
+            checked: number;
+            cleared: number;
+            drifts: number;
+            /** @description Rows Dodo couldn't be asked about (left as they were). */
+            skipped: number;
+            /** Format: date-time */
+            startedAt: string;
         };
         BranchSessionDto: {
             messageId: string;
@@ -10706,6 +11055,14 @@ export interface components {
              */
             role: "user" | "assistant";
         };
+        ChurnedBusinessDto: {
+            businessId: string | null;
+            businessName: string | null;
+            /** Format: date-time */
+            churnedAt: string | null;
+            mrrStartPaise: number;
+            planName: string | null;
+        };
         ClearGatewayAttemptDto: {
             /** @description Why it is safe to take another payment (required, ≤ 500). */
             reason: string;
@@ -10780,6 +11137,21 @@ export interface components {
              *     `DRAWER_NOT_OPEN` instead of closing a session nobody counted.
              */
             sessionId?: string;
+        };
+        CollectedBucketDto: {
+            currency: string;
+            /** @description paid − refunded, ex-GST. */
+            netExGstPaise: number;
+            /** @description paid − refunded, incl. GST. */
+            netPaise: number;
+            /** @description Charged, ex-GST, paise. */
+            paidExGstPaise: number;
+            /** @description Charged, incl. GST, paise. */
+            paidPaise: number;
+            payments: number;
+            refundedExGstPaise: number;
+            refundedPaise: number;
+            refunds: number;
         };
         ComboComponentDto: {
             /** @description Another item of this business's menu; never the combo itself. */
@@ -10937,17 +11309,17 @@ export interface components {
         };
         CreateAnnouncementDto: {
             content: string;
-            expiresAt?: string;
+            /** @description ISO date-time, after `publishAt`; omitted = never. */
+            expiresAt?: string | null;
             isPinned?: boolean;
-            publishAt?: string;
-            /** @default all */
-            target: string;
-            targetMeta?: {
-                [key: string]: unknown;
-            };
+            /** @description ISO date-time; empty/omitted = now. */
+            publishAt?: string | null;
+            /** @enum {string} */
+            target?: "staff" | "all" | "business_owners" | "specific_plan";
+            targetMeta?: components["schemas"]["AnnouncementTargetMetaDto"] | null;
             title: string;
-            /** @default info */
-            type: string;
+            /** @enum {string} */
+            type?: "info" | "warning" | "maintenance" | "critical";
         };
         CreateApiKeyDto: {
             expiresAt?: string;
@@ -11118,7 +11490,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "weekly" | "daily" | "monthly" | "yearly";
+            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -12228,7 +12600,7 @@ export interface components {
             receiptUrl: string | null;
             recurringEndDate: string | null;
             /** @enum {string|null} */
-            recurringFrequency: "weekly" | "daily" | "monthly" | "yearly" | null;
+            recurringFrequency: "yearly" | "daily" | "weekly" | "monthly" | null;
             /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
             recurringSourceId: string | null;
             rejectionReason: string | null;
@@ -12459,6 +12831,10 @@ export interface components {
         GroupRecipesResponseDto: {
             groupId: string;
             options: components["schemas"]["OptionRecipeDto"][];
+        };
+        GrowthCountDto: {
+            current: number;
+            previous: number;
         };
         GstConfigDto: {
             autoGenerateEinvoice?: boolean;
@@ -12759,6 +13135,18 @@ export interface components {
         };
         IncompleteOnboardingListDto: {
             businesses: components["schemas"]["IncompleteOnboardingBusinessDto"][];
+        };
+        InstantWindowDto: {
+            /**
+             * Format: date-time
+             * @description Exclusive.
+             */
+            end: string;
+            /** @description `YYYY-MM-DD` (IST), inclusive. */
+            from: string;
+            /** Format: date-time */
+            start: string;
+            to: string;
         };
         InventoryAvailabilityDto: {
             /**
@@ -13064,6 +13452,37 @@ export interface components {
         LeaveRequestResponseDto: {
             leaveRequest: components["schemas"]["LeaveRequestDto"];
             message: string;
+        };
+        LiveErrorDto: {
+            message: string;
+            source: string;
+            /** Format: date-time */
+            timestamp: string;
+        };
+        LiveHourDto: {
+            /** @description `HH:00` IST. */
+            label: string;
+            /** @description Placed orders, cancelled excluded. */
+            orders: number;
+            /**
+             * Format: date-time
+             * @description Start of the IST hour.
+             */
+            start: string;
+        };
+        LiveOrdersDto: {
+            /** @description Businesses with a placed order today. */
+            businesses: number;
+            cancelled: number;
+            /** @description Orders placed since 00:00 IST, cancelled excluded. */
+            placed: number;
+        };
+        LiveWebhooksDto: {
+            failed: number;
+            needsAttention: number;
+            pending: number;
+            /** @description Last 24 hours, by status. */
+            processed: number;
         };
         LoyaltyAdjustResponseDto: {
             account: components["schemas"]["LoyaltyAdjustedAccountDto"];
@@ -13512,6 +13931,96 @@ export interface components {
             sparkline: number[];
             value: number;
         };
+        MetricsChurnDto: {
+            /** @description P7 at the month's end (or now). */
+            arpbPaise: number | null;
+            /** Format: date-time */
+            asOf: string;
+            churned: components["schemas"]["ChurnedBusinessDto"][];
+            currency: string;
+            /** Format: date-time */
+            end: string;
+            /** @description P5, 0..1, start cohort only; null with no MRR at the start. */
+            grossMrrChurnRate: number | null;
+            /** @description P4, 0..1; null with nobody paying at the start. */
+            logoChurnRate: number | null;
+            month: string;
+            movement: components["schemas"]["MrrMovementDto"];
+            mrrEndPaise: number;
+            mrrStartPaise: number;
+            /** @description P6, a fraction (1.04 = 104 %); null with no MRR at the start. */
+            netMrrRetention: number | null;
+            partial: boolean;
+            payingAtEnd: number;
+            payingAtStart: number;
+            /** Format: date-time */
+            start: string;
+            /** @description Churn + contraction of the businesses paying at the start (P5's numerator). */
+            startCohortLossPaise: number;
+        };
+        MetricsCollectedDto: {
+            /** Format: date-time */
+            asOf: string;
+            buckets: components["schemas"]["CollectedBucketDto"][];
+            previous: components["schemas"]["InstantWindowDto"];
+            previousBuckets: components["schemas"]["CollectedBucketDto"][];
+            range: components["schemas"]["InstantWindowDto"];
+        };
+        MetricsMrrDto: {
+            /** Format: date-time */
+            asOf: string;
+            currency: string;
+            from: string;
+            /** Format: date-time */
+            ledgerStartsAt: string | null;
+            months: components["schemas"]["MrrMonthDto"][];
+            to: string;
+        };
+        MetricsOverviewDto: {
+            /** @description P10: active businesses with an invoice in the 30 days to `asOf`. */
+            activeBusinesses: number;
+            /** @description P8: trials running at `asOf`. */
+            activeTrials: number;
+            /** @description P7, paise; null with nobody paying. */
+            arpbPaise: number | null;
+            /**
+             * Format: date-time
+             * @description The instant the ledger figures are for.
+             */
+            asOf: string;
+            /** @description Platform billing bucket ("INR"). */
+            currency: string;
+            /** Format: date-time */
+            currentAsOf: string;
+            /**
+             * Format: date-time
+             * @description First ledger instant: movement is exact from here ("Movement from …").
+             */
+            ledgerStartsAt: string | null;
+            /** @description P1, paise ex-GST. */
+            mrrPaise: number;
+            onHold: number;
+            /** @description What the on-hold rows would bill a month (not in MRR). */
+            onHoldRecurringPaise: number;
+            openBillingDrifts: number;
+            /** @description Other currencies present in the ledger, never added to `mrrPaise`. */
+            otherCurrencies: string[];
+            /** @description P12 (current state, at `currentAsOf`). */
+            pastDue: number;
+            pastDueMrrPaise: number;
+            /** @description P3. */
+            payingBusinesses: number;
+            webhooksNeedingAttention: number;
+        };
+        MetricsTenantSalesDto: {
+            /** Format: date-time */
+            asOf: string;
+            buckets: components["schemas"]["TenantSalesBucketDto"][];
+            previous: components["schemas"]["InstantWindowDto"];
+            previousBuckets: components["schemas"]["TenantSalesBucketDto"][];
+            range: components["schemas"]["InstantWindowDto"];
+            top: components["schemas"]["TenantSalesTopDto"][];
+        };
         ModifierGroupListResponseDto: {
             modifierGroups: components["schemas"]["CatalogModifierGroup"][];
         };
@@ -13541,6 +14050,32 @@ export interface components {
         };
         MovePlanResponseDto: {
             primaryBusinessId: string;
+        };
+        MrrMonthDto: {
+            /** Format: date-time */
+            end: string;
+            /** @description `YYYY-MM` (IST). */
+            month: string;
+            movement: components["schemas"]["MrrMovementDto"];
+            mrrEndPaise: number;
+            mrrStartPaise: number;
+            /** @description The month isn't over: `end` figures are as of now. */
+            partial: boolean;
+            payingEnd: number;
+            payingStart: number;
+            /** Format: date-time */
+            start: string;
+        };
+        MrrMovementDto: {
+            churnPaise: number;
+            contractionPaise: number;
+            expansionPaise: number;
+            /** @description New + Expansion + Reactivation − Contraction − Churn (+ transfers). */
+            netNewPaise: number;
+            newPaise: number;
+            reactivationPaise: number;
+            /** @description Plan moves between one owner's businesses (signed; normally 0). */
+            transfersPaise: number;
         };
         NoRecipeSaleDto: {
             menuItemId: string | null;
@@ -14659,6 +15194,20 @@ export interface components {
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
             minOrderAmount?: number;
+        };
+        PublicAnnouncementDto: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            isPinned: boolean;
+            /** Format: date-time */
+            publishAt: string | null;
+            title: string;
+            /** @description info | warning | critical | maintenance */
+            type: string;
         };
         PurchaseOrderDto: {
             cancelledAt: string | null;
@@ -16284,6 +16833,38 @@ export interface components {
         TeamStatsResponseDto: {
             stats: components["schemas"]["TeamStatsDto"];
         };
+        TenantSalesBucketDto: {
+            /** @description M8 invoices. */
+            bills: number;
+            /** @description Businesses with any sale or credit note in the range. */
+            businesses: number;
+            currency: string;
+            grossSales: string;
+            /** @description Σ per-business M1 net sales, decimal string. */
+            netSales: string;
+            refunds: string;
+        };
+        TenantSalesBusinessDto: {
+            bills: number;
+            businessId: string;
+            businessName: string;
+            businessType: string;
+            currency: string;
+            netSales: string;
+        };
+        TenantSalesDayDto: {
+            /** @description `YYYY-MM-DD` (each business's own day, D5). */
+            date: string;
+            netSales: string;
+        };
+        TenantSalesSeriesDto: {
+            currency: string;
+            days: components["schemas"]["TenantSalesDayDto"][];
+        };
+        TenantSalesTopDto: {
+            businesses: components["schemas"]["TenantSalesBusinessDto"][];
+            currency: string;
+        };
         TierDto: {
             color?: string;
             /** Format: uuid */
@@ -16430,17 +17011,17 @@ export interface components {
         };
         UpdateAnnouncementDto: {
             content?: string;
-            expiresAt?: string;
+            /** @description ISO date-time, after `publishAt`; omitted = never. */
+            expiresAt?: string | null;
             isPinned?: boolean;
-            publishAt?: string;
-            /** @default all */
-            target: string;
-            targetMeta?: {
-                [key: string]: unknown;
-            };
+            /** @description ISO date-time; empty/omitted = now. */
+            publishAt?: string | null;
+            /** @enum {string} */
+            target?: "staff" | "all" | "business_owners" | "specific_plan";
+            targetMeta?: components["schemas"]["AnnouncementTargetMetaDto"] | null;
             title?: string;
-            /** @default info */
-            type: string;
+            /** @enum {string} */
+            type?: "info" | "warning" | "maintenance" | "critical";
         };
         UpdateAppointmentStatusDto: {
             reason?: string;
@@ -16627,7 +17208,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "weekly" | "daily" | "monthly" | "yearly";
+            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -17574,7 +18155,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiModelListDto"];
+                };
             };
         };
     };
@@ -17587,11 +18170,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiModelSyncDto"];
+                };
             };
         };
     };
@@ -17614,7 +18199,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiModelMutationDto"];
+                };
             };
         };
     };
@@ -17631,7 +18218,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiProviderListDto"];
+                };
             };
         };
     };
@@ -17654,7 +18243,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiProviderMutationDto"];
+                };
             };
         };
     };
@@ -17669,19 +18260,23 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AiProviderTestDto"];
+                };
             };
         };
     };
-    AdminController_getPlatformAnalytics: {
+    AdminMetricsController_analytics: {
         parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
+            query?: {
+                /** @description `YYYY-MM-DD`, inclusive. */
+                from?: string;
+                /** @description `YYYY-MM-DD`, inclusive; at most 366 days after `from`. */
+                to?: string;
             };
             header?: never;
             path?: never;
@@ -17693,15 +18288,17 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminAnalyticsDto"];
+                };
             };
         };
     };
     AdminAnnouncementController_getAll: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                page?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -17713,7 +18310,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnnouncementListDto"];
+                };
             };
         };
     };
@@ -17730,11 +18329,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnnouncementMutationDto"];
+                };
             };
         };
     };
@@ -17776,7 +18377,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnnouncementMutationDto"];
+                };
             };
         };
     };
@@ -17795,7 +18398,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AnnouncementMutationDto"];
+                };
             };
         };
     };
@@ -17899,6 +18504,71 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminMetricsController_drifts: {
+        parameters: {
+            query?: {
+                status?: "open" | "resolved";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDriftListDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_run: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingReconcileResultDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AcknowledgeDriftDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDriftRowDto"];
+                };
             };
         };
     };
@@ -18185,7 +18855,7 @@ export interface operations {
             };
         };
     };
-    AdminController_getSystemHealth: {
+    AdminMetricsController_health: {
         parameters: {
             query?: never;
             header?: never;
@@ -18198,7 +18868,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminHealthDto"];
+                };
             };
         };
     };
@@ -18221,7 +18893,7 @@ export interface operations {
             };
         };
     };
-    AdminController_getLiveStats: {
+    AdminMetricsController_liveStats: {
         parameters: {
             query?: never;
             header?: never;
@@ -18235,7 +18907,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AdminLiveStatsDto"];
                 };
             };
         };
@@ -18278,6 +18950,124 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MaintenanceStatusDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_churn: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM` (IST). Default: this month. */
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsChurnDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_collected: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM-DD`, inclusive. */
+                from?: string;
+                /** @description `YYYY-MM-DD`, inclusive; at most 366 days after `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsCollectedDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_mrr: {
+        parameters: {
+            query?: {
+                /** @description First month, `YYYY-MM` (IST). Default: 11 months before `to`. */
+                from?: string;
+                /** @description Last month, `YYYY-MM` (IST). Default: this month. */
+                to?: string;
+                /** @description Only `month` at launch. */
+                grain?: "month";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsMrrDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_overview: {
+        parameters: {
+            query?: {
+                /** @description ISO instant; default now. Never in the future. */
+                at?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsOverviewDto"];
+                };
+            };
+        };
+    };
+    AdminMetricsController_tenantSales: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM-DD`, inclusive. */
+                from?: string;
+                /** @description `YYYY-MM-DD`, inclusive; at most 366 days after `from`. */
+                to?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MetricsTenantSalesDto"];
                 };
             };
         };
@@ -18433,17 +19223,14 @@ export interface operations {
     };
     AdminController_getRevenueBreakdown: {
         parameters: {
-            query: {
-                startDate: string;
-                endDate: string;
-            };
+            query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18496,7 +19283,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -19227,7 +20014,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ActiveAnnouncementsDto"];
+                };
             };
         };
     };

@@ -1,18 +1,42 @@
-import { createAlertSounds, type AlertSounds, type SoundState } from '@ocopus/client-core';
+import {
+  createAlertSounds,
+  type AlertSounds,
+  type KdsTheme,
+  type KdsThemePref,
+  type SoundState,
+} from '@ocopus/client-core';
+import { themeMode } from '$lib/shell/theme';
 
 /**
- * Work-surface theme (decision 2026-10-07): the KDS and the hall board are
- * dark by default whatever the app theme, with a device toggle to light.
- * While the surface is mounted it owns `<html class="dark">`; on the way out
- * the app's own theme comes back.
+ * Work-surface theme: the KDS and the hall board follow the app's own
+ * light/dark mode unless this device picked a screen theme. While a picked
+ * theme is applied the surface owns `<html class="dark">`; on the way out the
+ * app's theme is re-derived from its stored mode (never from a captured
+ * class), so a remount or a fast navigation can't leave the app dark.
  */
-export function useSurfaceTheme(theme: () => 'dark' | 'light'): void {
+function appIsDark(): boolean {
+  const mode = themeMode();
+  return (
+    mode === 'dark' ||
+    (mode === 'system' && (window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false))
+  );
+}
+
+export function useSurfaceTheme(pref: () => KdsThemePref): { readonly effective: KdsTheme } {
+  let appDark = $state(typeof window !== 'undefined' && appIsDark());
   $effect(() => {
+    const p = pref();
     const root = document.documentElement;
-    const before = root.classList.contains('dark');
-    root.classList.toggle('dark', theme() === 'dark');
-    return () => root.classList.toggle('dark', before);
+    appDark = appIsDark();
+    if (p !== 'app') root.classList.toggle('dark', p === 'dark');
+    return () => root.classList.toggle('dark', appIsDark());
   });
+  return {
+    get effective(): KdsTheme {
+      const p = pref();
+      return p === 'app' ? (appDark ? 'dark' : 'light') : p;
+    },
+  };
 }
 
 /**

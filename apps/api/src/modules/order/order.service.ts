@@ -2829,7 +2829,9 @@ export class OrderService {
     const validTransitions: Record<string, string[]> = {
       pending_approval: ['active', 'cancelled'],
       active: ['preparing', 'completed', 'cancelled'],
-      preparing: ['ready', 'cancelled'],
+      // Without a kitchen display nothing marks items ready, so a started
+      // order must still be completable; completing serves every live item.
+      preparing: ['ready', 'completed', 'cancelled'],
       ready: ['serving', 'completed', 'cancelled'],
       serving: ['completed', 'cancelled'],
       completed: [],

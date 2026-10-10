@@ -1,3 +1,9 @@
+import {
+  churnBetween,
+  movementBetween,
+  mrrAt,
+  replayLedger,
+} from 'src/lib/billing/metrics';
 jest.mock('src/modules/tax', () => ({
   validateRegistrationNumber: jest.requireActual(
     'src/modules/tax/utils/tax-validators',
@@ -540,6 +546,81 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
     expect(t.db.tables.subscription.every((r: any) => !!r.restaurantId)).toBe(
       true,
     );
+  });
+
+  it('moves the MRR with the subscription: a tagged pair, no churn left behind', async () => {
+    const t = moveWorld();
+    const paid = t.db.tables.subscription.find((r: any) => r.id === 'paid');
+    paid.recurringAmountPaise = 99900;
+    t.db.tables.subscriptionMrrEvent.push({
+      id: 'm0',
+      restaurantId: 'biz-1',
+      subscriptionId: 'paid',
+      kind: 'new',
+      mrrBeforePaise: 0,
+      mrrAfterPaise: 99900,
+      currency: 'INR',
+      occurredAt: new Date('2026-10-01'),
+      createdAt: new Date('2026-10-01'),
+      cause: 'backfill',
+      backfill: true,
+    });
+    await t.service.movePlan('u-owner', 'biz-2', NOW);
+    const moved = t.db.tables.subscriptionMrrEvent.filter(
+      (e: any) => e.cause === 'billing.plan_moved',
+    );
+    expect(moved).toEqual([
+      expect.objectContaining({
+        restaurantId: 'biz-1',
+        subscriptionId: 'paid',
+        mrrBeforePaise: 99900,
+        mrrAfterPaise: 0,
+        occurredAt: NOW,
+      }),
+      expect.objectContaining({
+        restaurantId: 'biz-2',
+        subscriptionId: 'paid',
+        mrrBeforePaise: 0,
+        mrrAfterPaise: 99900,
+        occurredAt: NOW,
+      }),
+    ]);
+    // The metrics read the pair as a transfer: MRR and paying count unchanged.
+    const r = replayLedger(t.db.tables.subscriptionMrrEvent as never);
+    const after = new Date(NOW.getTime() + 1);
+    expect(mrrAt(r, after)).toEqual({ mrrPaise: 99900, payingBusinesses: 1 });
+    const mv = movementBetween(r, new Date('2026-10-02'), after);
+    expect(mv).toMatchObject({ churn: 0, new: 0, transfers: 0, netNew: 0 });
+    expect(churnBetween(r, new Date('2026-10-02'), after).churned).toEqual([]);
+  });
+
+  it('the pair nets to zero even when the row and the ledger disagree', async () => {
+    const t = moveWorld();
+    const paid = t.db.tables.subscription.find((r: any) => r.id === 'paid');
+    // The row says 1,499 but the ledger last recorded 999.
+    paid.recurringAmountPaise = 149900;
+    t.db.tables.subscriptionMrrEvent.push({
+      id: 'm0',
+      restaurantId: 'biz-1',
+      subscriptionId: 'paid',
+      kind: 'new',
+      mrrBeforePaise: 0,
+      mrrAfterPaise: 99900,
+      currency: 'INR',
+      occurredAt: new Date('2026-10-01'),
+      createdAt: new Date('2026-10-01'),
+      cause: 'backfill',
+      backfill: true,
+    });
+    await t.service.movePlan('u-owner', 'biz-2', NOW);
+    const r = replayLedger(t.db.tables.subscriptionMrrEvent as never);
+    const mv = movementBetween(
+      r,
+      new Date('2026-10-02'),
+      new Date(NOW.getTime() + 1),
+    );
+    expect(mv.transfers).toBe(0);
+    expect(mv.netNew).toBe(0);
   });
 
   it('only once', async () => {
