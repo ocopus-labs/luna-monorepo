@@ -83,6 +83,82 @@ export function resolveClientIp(req: IpBearingRequest): string | null {
   return ip;
 }
 
+/**
+ * Express's compiled `trust proxy` predicate (`app.get('trust proxy fn')`):
+ * whether the address at hop `i` (0 = the socket peer) is a trusted proxy.
+ */
+export type TrustProxyFn = (addr: string, i: number) => boolean;
+
+const TRUST_NOTHING: TrustProxyFn = () => false;
+
+let socketTrustProxy: TrustProxyFn = TRUST_NOTHING;
+
+/**
+ * Hand the HTTP app's `trust proxy` predicate to the socket path.
+ *
+ * A Socket.IO handshake is a raw Node request that engine.io answers before
+ * Express sees it, so it has no `req.ip`. `main.ts` registers Express's own
+ * compiled predicate here, right after setting `trust proxy`, so a socket's
+ * client IP is resolved by exactly the same TRUST_PROXY rules as an HTTP
+ * request. Until then (and in tests) nothing is trusted: the socket peer
+ * address is used and `X-Forwarded-For` is ignored.
+ */
+export function setSocketTrustProxy(fn: TrustProxyFn | undefined): void {
+  socketTrustProxy = fn ?? TRUST_NOTHING;
+}
+
+/**
+ * `proxy-addr`'s algorithm (what Express's `req.ip` runs): walk from the
+ * socket peer back through `X-Forwarded-For`, right to left, and stop at the
+ * first address that is not a trusted proxy.
+ */
+function proxiedAddress(
+  remoteAddress: string | undefined,
+  forwardedFor: string | undefined,
+  trust: TrustProxyFn,
+): string | undefined {
+  if (!remoteAddress) return undefined;
+  const forwarded = (forwardedFor ?? '')
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .reverse();
+  const addrs = [remoteAddress, ...forwarded];
+  for (let i = 0; i < addrs.length - 1; i++) {
+    if (!trust(addrs[i], i)) return addrs[i];
+  }
+  return addrs[addrs.length - 1];
+}
+
+/** The parts of a Socket.IO `socket.handshake` the resolver reads. */
+export interface SocketHandshakeLike {
+  address?: string;
+  headers?: Record<string, string | string[] | undefined>;
+}
+
+/**
+ * {@link resolveClientIp} for a Socket.IO handshake: the same
+ * CF-Connecting-IP, trust-proxy and loopback rules as HTTP, with `req.ip`
+ * computed from the handshake's peer address and `X-Forwarded-For` under the
+ * predicate registered by {@link setSocketTrustProxy}.
+ */
+export function resolveSocketClientIp(
+  handshake: SocketHandshakeLike | undefined,
+): string | null {
+  if (!handshake) return null;
+  const headers = handshake.headers ?? {};
+  const ip = proxiedAddress(
+    handshake.address,
+    firstHeader(headers['x-forwarded-for']),
+    socketTrustProxy,
+  );
+  return resolveClientIp({
+    ip,
+    headers,
+    socket: { remoteAddress: handshake.address },
+  });
+}
+
 /** Test seam — the loopback warning is emitted once per process. */
 export function resetLoopbackWarningForTests(): void {
   loopbackWarningIssued = false;

@@ -5,6 +5,9 @@ import {
   resetLoopbackWarningForTests,
   clientIpHeaderMiddleware,
   CLIENT_IP_HEADER,
+  resolveSocketClientIp,
+  setSocketTrustProxy,
+  type TrustProxyFn,
 } from './client-ip.util';
 
 describe('resolveClientIp', () => {
@@ -121,5 +124,93 @@ describe('clientIpHeaderMiddleware + trust proxy = 1 (INF-05/06)', () => {
   it('removes the header when only loopback is known', async () => {
     const res = await request(app).get('/').set(CLIENT_IP_HEADER, '6.6.6.6');
     expect((res.body as IpEcho).header).toBeNull();
+  });
+});
+
+/**
+ * A Socket.IO handshake never reaches Express, so it has no `req.ip`. The
+ * socket path must still land on the same address an HTTP request from the
+ * same client would — it keys the WebSocket throttle.
+ */
+describe('resolveSocketClientIp', () => {
+  const trustFnFor = (setting: unknown): TrustProxyFn => {
+    const app = express();
+    app.set('trust proxy', setting);
+    return app.get('trust proxy fn') as TrustProxyFn;
+  };
+
+  beforeEach(() => resetLoopbackWarningForTests());
+  afterEach(() => {
+    setSocketTrustProxy(undefined);
+    delete process.env.TRUST_CF_CONNECTING_IP;
+  });
+
+  it('uses the peer address and ignores X-Forwarded-For until a trust predicate is registered', () => {
+    expect(
+      resolveSocketClientIp({
+        address: '::ffff:198.51.100.7',
+        headers: { 'x-forwarded-for': '6.6.6.6' },
+      }),
+    ).toBe('198.51.100.7');
+  });
+
+  it('is null for a loopback peer with no trust boundary, never a shared placeholder', () => {
+    expect(
+      resolveSocketClientIp({
+        address: '127.0.0.1',
+        headers: { 'x-forwarded-for': '6.6.6.6' },
+      }),
+    ).toBeNull();
+    expect(resolveSocketClientIp({ headers: {} })).toBeNull();
+    expect(resolveSocketClientIp(undefined)).toBeNull();
+  });
+
+  it('honours CF-Connecting-IP only when TRUST_CF_CONNECTING_IP=true', () => {
+    const handshake = {
+      address: '127.0.0.1',
+      headers: { 'cf-connecting-ip': '203.0.113.9' },
+    };
+    expect(resolveSocketClientIp(handshake)).toBeNull();
+    process.env.TRUST_CF_CONNECTING_IP = 'true';
+    expect(resolveSocketClientIp(handshake)).toBe('203.0.113.9');
+  });
+
+  /**
+   * Parity with Express: for each TRUST_PROXY shape, the socket resolver and
+   * `req.ip` (behind the same `trust proxy` setting) agree on the client.
+   */
+  describe.each<[string, unknown]>([
+    ['a hop count', 1],
+    ['two hops', 2],
+    ['loopback', 'loopback'],
+    ['true', true],
+    ['false', false],
+    ['a CIDR list', '127.0.0.1/8, 10.0.0.0/8'],
+  ])('with trust proxy = %s', (_label, setting) => {
+    let app: express.Express;
+
+    beforeEach(() => {
+      app = express();
+      app.set('trust proxy', setting);
+      app.get('/', (req, res) => {
+        res.json({ ip: req.ip ?? null });
+      });
+      setSocketTrustProxy(trustFnFor(setting));
+    });
+
+    it.each([
+      ['198.51.100.7'],
+      ['6.6.6.6, 198.51.100.7'],
+      ['6.6.6.6, 10.1.2.3, 198.51.100.7'],
+    ])('X-Forwarded-For: %s', async (xff) => {
+      const res = await request(app).get('/').set('X-Forwarded-For', xff);
+      const expressIp = (res.body as { ip: string | null }).ip;
+      // supertest connects over loopback, like the handshake below.
+      const viaSocket = resolveSocketClientIp({
+        address: '::ffff:127.0.0.1',
+        headers: { 'x-forwarded-for': xff },
+      });
+      expect(viaSocket).toBe(resolveClientIp({ ip: expressIp ?? undefined }));
+    });
   });
 });
