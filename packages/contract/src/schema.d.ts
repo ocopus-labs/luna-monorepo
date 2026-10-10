@@ -8685,6 +8685,11 @@ export interface components {
             /** Format: date-time */
             pastDueEndsAt: string | null;
             pendingPlan: components["schemas"]["BillingPlanRefDto"] | null;
+            /**
+             * Format: date-time
+             * @description When the scheduled downgrade takes effect.
+             */
+            pendingPlanEffectiveAt: string | null;
             plan: components["schemas"]["BillingPlanRefDto"];
             slug: string;
             /** @enum {string} */

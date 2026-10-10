@@ -85,6 +85,12 @@
             "nullable": true,
             "type": "object"
           },
+          "pendingPlanEffectiveAt": {
+            "description": "When the scheduled downgrade takes effect.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "plan": {
             "$ref": "#/components/schemas/BillingPlanRefDto"
           },
@@ -140,6 +146,7 @@
           "compUntil",
           "pastDueEndsAt",
           "pendingPlan",
+          "pendingPlanEffectiveAt",
           "monthlyPaise",
           "currency",
           "holdsMigratedPlan"

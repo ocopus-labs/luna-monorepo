@@ -30,6 +30,8 @@ export interface BillingConfig {
   noticePerMinute: number;
   /** `dodo` (default) or `fake` (e2e only; refused in production). */
   gateway: 'dodo' | 'fake';
+  /** `BILLING_GATEWAY=fake` was asked for under NODE_ENV=production. */
+  fakeRefused: boolean;
 }
 
 function bool(name: string, fallback: boolean): boolean {
@@ -60,6 +62,7 @@ export function billingConfig(): BillingConfig {
     noticePerMinute: int('BILLING_NOTICE_PER_MINUTE', 60, 1),
     gateway:
       wantsFake && process.env.NODE_ENV !== 'production' ? 'fake' : 'dodo',
+    fakeRefused: wantsFake && process.env.NODE_ENV === 'production',
   };
 }
 
