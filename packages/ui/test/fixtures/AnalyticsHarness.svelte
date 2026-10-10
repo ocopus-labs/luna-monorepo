@@ -18,7 +18,7 @@
       href: '/kitchen-display',
     },
     { id: 'open', icon: 'open-orders', label: 'Open orders', value: '11', href: '/orders' },
-    { id: 'tables', icon: 'tables', label: 'Tables', value: null, onRetry },
+    { id: 'tables', icon: 'tables', label: 'Tables', value: null, onRetry: () => onRetry() },
   ];
 </script>
 
