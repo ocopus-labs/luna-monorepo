@@ -175,11 +175,16 @@ const globalPrefix = evaluate(prefixCall.getArguments()[0]);
 const prefixOptions = prefixCall.getArguments()[1] ? evaluate(prefixCall.getArguments()[1]) : {};
 const exclusions = (prefixOptions.exclude ?? []).map((p) => {
   if (typeof p !== 'string') throw new Error('main.ts: only string prefix exclusions are supported');
+  // Wildcards: path-to-regexp v8's `/{*name}` is optional (it also matches
+  // the bare prefix); the legacy `(.*)` matches anything after the prefix.
   const body = p
     .replace(/^\//, '')
-    .split('(.*)')
-    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]\w*/g, '[^/]+'))
-    .join('.*');
+    .split(/(\/\{\*[A-Za-z_]\w*\}|\(\.\*\))/)
+    .map((s, i) => {
+      if (i % 2 === 1) return s === '(.*)' ? '.*' : '(?:/.*)?';
+      return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]\w*/g, '[^/]+');
+    })
+    .join('');
   return { pattern: p, re: new RegExp(`^${body}$`) };
 });
 

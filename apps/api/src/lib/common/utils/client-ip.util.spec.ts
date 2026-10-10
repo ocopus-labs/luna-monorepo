@@ -1,9 +1,11 @@
+import { Logger } from '@nestjs/common';
 import express from 'express';
 import request from 'supertest';
 import {
   resolveClientIp,
   resetLoopbackWarningForTests,
   clientIpHeaderMiddleware,
+  ignoredForwardedClient,
   CLIENT_IP_HEADER,
 } from './client-ip.util';
 
@@ -43,6 +45,120 @@ describe('resolveClientIp', () => {
 
   it('returns null when no address is available at all', () => {
     expect(resolveClientIp({ headers: {} })).toBeNull();
+  });
+});
+
+describe('loopback misconfiguration warning (bench bug #10)', () => {
+  let warn: jest.SpyInstance<void, [message: unknown, ...rest: unknown[]]>;
+
+  beforeEach(() => {
+    resetLoopbackWarningForTests();
+    warn = jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => {});
+  });
+  afterEach(() => {
+    warn.mockRestore();
+    delete process.env.TRUST_CF_CONNECTING_IP;
+  });
+
+  it('stays quiet for a direct loopback request with no forwarding header (health probe, local curl)', () => {
+    expect(resolveClientIp({ ip: '127.0.0.1', headers: {} })).toBeNull();
+    expect(
+      resolveClientIp({ headers: {}, socket: { remoteAddress: '::1' } }),
+    ).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('stays quiet when the nearest proxy itself reports a loopback client', () => {
+    // A client-prepended left-most entry says nothing about our config.
+    expect(
+      resolveClientIp({
+        ip: '127.0.0.1',
+        headers: { 'x-forwarded-for': '6.6.6.6, 127.0.0.1' },
+      }),
+    ).toBeNull();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once when a proxy forwarded a real address that trust proxy ignored', () => {
+    const req = {
+      ip: '127.0.0.1',
+      headers: { 'x-forwarded-for': '203.0.113.9' },
+    };
+    expect(resolveClientIp(req)).toBeNull();
+    expect(resolveClientIp(req)).toBeNull();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('X-Forwarded-For');
+    expect(warn.mock.calls[0][0]).toContain('TRUST_PROXY');
+  });
+
+  it('warns about an untrusted CF-Connecting-IP and names TRUST_CF_CONNECTING_IP', () => {
+    resolveClientIp({
+      ip: '127.0.0.1',
+      headers: { 'cf-connecting-ip': '203.0.113.9' },
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain('TRUST_CF_CONNECTING_IP');
+  });
+
+  it('a direct probe first does not use up the one-time warning', () => {
+    resolveClientIp({ ip: '127.0.0.1', headers: {} });
+    resolveClientIp({
+      ip: '127.0.0.1',
+      headers: { 'x-forwarded-for': '203.0.113.9' },
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('never warns when the address resolved, i.e. trust proxy did its job', () => {
+    expect(
+      resolveClientIp({
+        ip: '203.0.113.9',
+        headers: { 'x-forwarded-for': '203.0.113.9' },
+      }),
+    ).toBe('203.0.113.9');
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  describe('ignoredForwardedClient', () => {
+    it('reads the right-most X-Forwarded-For entry (the nearest proxy)', () => {
+      expect(
+        ignoredForwardedClient({
+          headers: { 'x-forwarded-for': '127.0.0.1, ::ffff:198.51.100.7' },
+        }),
+      ).toEqual({ header: 'X-Forwarded-For', address: '198.51.100.7' });
+    });
+
+    it('returns undefined without forwarding evidence', () => {
+      expect(ignoredForwardedClient({ headers: {} })).toBeUndefined();
+      expect(
+        ignoredForwardedClient({ headers: { 'x-forwarded-for': ' , ' } }),
+      ).toBeUndefined();
+    });
+  });
+
+  describe('end to end with Express', () => {
+    function appWith(trustProxy: number | boolean) {
+      const app = express();
+      app.set('trust proxy', trustProxy);
+      app.use(clientIpHeaderMiddleware);
+      app.get('/', (_req, res) => {
+        res.json({});
+      });
+      return app;
+    }
+
+    it('TRUST_PROXY=1: a loopback probe, then proxied traffic, logs nothing', async () => {
+      const app = appWith(1);
+      await request(app).get('/');
+      await request(app).get('/').set('X-Forwarded-For', '203.0.113.9');
+      expect(warn).not.toHaveBeenCalled();
+    });
+
+    it('trust proxy off: proxied traffic from loopback logs the warning', async () => {
+      const app = appWith(false);
+      await request(app).get('/').set('X-Forwarded-For', '203.0.113.9');
+      expect(warn).toHaveBeenCalledTimes(1);
+    });
   });
 });
 
