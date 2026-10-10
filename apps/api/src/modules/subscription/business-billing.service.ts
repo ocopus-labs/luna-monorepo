@@ -844,6 +844,7 @@ export class BusinessBillingService {
           compUntil: e.compUntil,
           pastDueEndsAt: e.pastDueEndsAt,
           pendingPlan: e.pendingPlan ? planRefDto(e.pendingPlan) : null,
+          pendingPlanEffectiveAt: e.pendingPlanEffectiveAt,
           monthlyPaise:
             row && row.source === 'dodo' && e.entitled !== 'free'
               ? monthlyPaise(row.recurringAmountPaise, row.billingInterval)

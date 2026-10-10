@@ -1431,6 +1431,8 @@ export class AdminService {
       }),
       this.prisma.platformAuditLog.findMany({
         where: {
+          // Admin reads are audited but aren't events in the timeline.
+          NOT: { action: { startsWith: 'admin.read.' } },
           OR: [
             { targetType: 'subscription', targetId: id },
             ...(sub.restaurantId

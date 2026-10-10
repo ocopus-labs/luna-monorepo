@@ -38,8 +38,17 @@ import { billingConfig } from 'src/lib/billing';
     {
       // Dodo, or the network-free fake for e2e (never in production).
       provide: BILLING_GATEWAY,
-      useFactory: (dodo: DodoService) =>
-        billingConfig().gateway === 'fake' ? new FakeBillingGateway() : dodo,
+      useFactory: (dodo: DodoService) => {
+        const cfg = billingConfig();
+        // Fail closed: asking for the fake in production must stop the boot,
+        // never fall back to the real Dodo while a test believes it's fake.
+        if (cfg.fakeRefused) {
+          throw new Error(
+            'BILLING_GATEWAY=fake is refused when NODE_ENV=production. Start the API with NODE_ENV=development for e2e.',
+          );
+        }
+        return cfg.gateway === 'fake' ? new FakeBillingGateway() : dodo;
+      },
       inject: [DodoService],
     },
   ],

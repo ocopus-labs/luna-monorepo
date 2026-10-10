@@ -224,6 +224,8 @@ export class AccountBillingRowDto {
   compUntil: Date | null;
   pastDueEndsAt: Date | null;
   pendingPlan: BillingPlanRefDto | null;
+  /** When the scheduled downgrade takes effect. */
+  pendingPlanEffectiveAt: Date | null;
   /** What this business pays per month, ex-GST, in paise; 0 on Free, trial and comp. */
   monthlyPaise: number;
   currency: string;

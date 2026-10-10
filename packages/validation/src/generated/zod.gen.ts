@@ -388,6 +388,7 @@ export const zAccountBillingRowDto = z.object({
     name: z.string(),
     pastDueEndsAt: z.iso.datetime().nullable(),
     pendingPlan: zBillingPlanRefDto.nullable(),
+    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
     plan: zBillingPlanRefDto,
     slug: z.string(),
     source: z.enum([
