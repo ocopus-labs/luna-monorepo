@@ -8,8 +8,6 @@ import { IsOptional, IsString, Matches } from 'class-validator';
  * `home` carries no money at all (BE-ANA-02): STAFF read it.
  */
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * An analytics range: two inclusive `YYYY-MM-DD` keys in the business
  * timezone (`parseFinanceRange`: ≤ 366 days, `from ≤ to`, both or neither).
@@ -19,12 +17,13 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export class AnalyticsRangeQueryDto {
   @IsOptional()
   @IsString()
-  @Matches(DATE_KEY, { message: 'from must be a YYYY-MM-DD date' })
+  // Inline, so the swagger plugin carries the pattern into the contract.
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be a YYYY-MM-DD date' })
   from?: string;
 
   @IsOptional()
   @IsString()
-  @Matches(DATE_KEY, { message: 'to must be a YYYY-MM-DD date' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be a YYYY-MM-DD date' })
   to?: string;
 
   /** Deprecated: use `from`. */

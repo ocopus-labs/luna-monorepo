@@ -7565,8 +7565,8 @@ export const zAnalyticsControllerGetBreakdownPath = z.object({
 });
 
 export const zAnalyticsControllerGetBreakdownQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional(),
@@ -7588,8 +7588,8 @@ export const zAnalyticsControllerGetHeatmapPath = z.object({
 });
 
 export const zAnalyticsControllerGetHeatmapQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7602,8 +7602,8 @@ export const zAnalyticsControllerGetOverviewPath = z.object({
 });
 
 export const zAnalyticsControllerGetOverviewQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7628,8 +7628,8 @@ export const zAnalyticsControllerGetReportPath = z.object({
 });
 
 export const zAnalyticsControllerGetReportQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7668,8 +7668,8 @@ export const zAnalyticsControllerGetSalesSummaryPath = z.object({
 });
 
 export const zAnalyticsControllerGetSalesSummaryQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional(),
@@ -7683,8 +7683,8 @@ export const zAnalyticsControllerGetStaffPerformancePath = z.object({
 });
 
 export const zAnalyticsControllerGetStaffPerformanceQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7697,8 +7697,8 @@ export const zAnalyticsControllerGetTopItemsPath = z.object({
 });
 
 export const zAnalyticsControllerGetTopItemsQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional(),
@@ -7712,8 +7712,8 @@ export const zAnalyticsControllerGetTrendPath = z.object({
 });
 
 export const zAnalyticsControllerGetTrendQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional(),
@@ -8655,8 +8655,8 @@ export const zHomeControllerGetHomePath = z.object({
 });
 
 export const zHomeControllerGetHomeQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
