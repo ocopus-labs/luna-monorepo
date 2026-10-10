@@ -69,21 +69,68 @@ export function resolveClientIp(req: IpBearingRequest): string | null {
 
   const ip = normalize(candidate);
   if (isLoopback(ip)) {
-    if (!loopbackWarningIssued) {
-      loopbackWarningIssued = true;
-      logger.warn(
-        'Client IP resolved to loopback: no CF-Connecting-IP header and no ' +
-          'trust-proxy boundary. IP-scoped rate limits will be skipped. Set ' +
-          'TRUST_PROXY if this app sits behind a reverse proxy.',
-      );
-    }
+    warnIfForwardedClientIgnored(req);
     return null;
   }
 
   return ip;
 }
 
-/** Test seam — the loopback warning is emitted once per process. */
+/**
+ * The non-loopback client address a proxy reported in a header we did not
+ * honour, or `undefined` when the request carries no such evidence.
+ *
+ * A loopback `req.ip` on its own is not a misconfiguration: health probes,
+ * readiness checks and local tooling hit the app directly with no forwarding
+ * header, and with `trust proxy` set correctly a proxied request never
+ * resolves to loopback at all. The broken setup is the one where a proxy *did*
+ * forward a real client address and it was ignored:
+ *  - `X-Forwarded-For`: the right-most entry is the address the nearest proxy
+ *    appended. If that is a real address yet `req.ip` is still loopback,
+ *    `trust proxy` does not cover the proxy. (Left-most entries are
+ *    client-controlled and say nothing about our configuration.)
+ *  - `CF-Connecting-IP` with `TRUST_CF_CONNECTING_IP` unset.
+ */
+export function ignoredForwardedClient(
+  req: IpBearingRequest,
+): { header: string; address: string } | undefined {
+  const xff = firstHeader(req.headers?.['x-forwarded-for']);
+  const nearestHop = xff
+    ?.split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .pop();
+  if (nearestHop && !isLoopback(normalize(nearestHop))) {
+    return { header: 'X-Forwarded-For', address: normalize(nearestHop) };
+  }
+
+  const cfIp = firstHeader(req.headers?.['cf-connecting-ip'])?.trim();
+  if (cfIp && !isLoopback(normalize(cfIp))) {
+    return { header: 'CF-Connecting-IP', address: normalize(cfIp) };
+  }
+
+  return undefined;
+}
+
+function warnIfForwardedClientIgnored(req: IpBearingRequest): void {
+  if (loopbackWarningIssued) return;
+  const ignored = ignoredForwardedClient(req);
+  if (!ignored) return;
+
+  loopbackWarningIssued = true;
+  const fix =
+    ignored.header === 'CF-Connecting-IP'
+      ? 'Set TRUST_CF_CONNECTING_IP=true if the origin only accepts Cloudflare traffic, or set TRUST_PROXY to cover the proxy.'
+      : 'Set TRUST_PROXY to cover the reverse proxy in front of this app.';
+  logger.warn(
+    `A request from loopback carried a forwarded client address ` +
+      `(${ignored.header}) that the trust-proxy settings ignore, so its ` +
+      `client IP is unknown and IP-scoped rate limits are skipped for it. ` +
+      `${fix} (Logged once per process.)`,
+  );
+}
+
+/** Test seam — the misconfiguration warning is emitted once per process. */
 export function resetLoopbackWarningForTests(): void {
   loopbackWarningIssued = false;
 }

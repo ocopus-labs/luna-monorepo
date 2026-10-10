@@ -21,7 +21,15 @@ import { PrismaService } from '../prisma/prisma.service';
       imports: [PrismaModule, MailModule],
       useFactory: (prisma: PrismaService, mailService: MailService) => ({
         auth: createAuthConfig(prisma, mailService),
-        disableBodyParser: true,
+        // No body parsing from the Better Auth module: the handlers need the
+        // raw request stream, and main.ts installs its own parsers (raw-body
+        // capture for the payment webhooks, JSON/urlencoded for the rest of
+        // /api). Replaces the deprecated `disableBodyParser: true`, which
+        // resolved to exactly these two flags.
+        bodyParser: {
+          json: { enabled: false },
+          urlencoded: { enabled: false },
+        },
         disableTrustedOriginsCors: true,
         // AppModule registers `AuthGuard` itself. Registered from here it lands
         // after AppModule's own APP_GUARDs — including BusinessAccessGuard,

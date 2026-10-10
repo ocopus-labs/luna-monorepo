@@ -248,6 +248,11 @@ export class AppModule implements NestModule, OnApplicationShutdown {
     // request so it wraps guards, handlers, and all Prisma calls. It only
     // seeds a restaurantId for `business/:businessId` routes; everything else
     // runs unscoped (the tenant extension is a no-op without an active tenant).
-    consumer.apply(TenantContextMiddleware).forRoutes('*');
+    //
+    // `/{*path}` is path-to-regexp v8's named, optional catch-all. Nest treats
+    // it as a wildcard exactly like the legacy `'*'` (prefixed to
+    // `/api/v1/{*path}`, plus every global-prefix exclusion), without the
+    // boot-time LegacyRouteConverter warning for `/api/v1/*`.
+    consumer.apply(TenantContextMiddleware).forRoutes('/{*path}');
   }
 }
