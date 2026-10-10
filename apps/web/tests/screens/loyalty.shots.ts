@@ -39,18 +39,30 @@ interface Shot {
 const biz = (c: Ctx) => c.f.host.business.base;
 const profile = (c: Ctx, id: string) => `${biz(c)}/customers?customer=${id}`;
 
-/** The till with Asha attached, a coupon and points on the bill. */
+/** The till with Asha attached and two thalis on the bill. */
 async function tillWithPromotions(p: Page, c: Ctx) {
-  // Add two thalis to the cart.
-  const tile = p.getByRole('button', { name: /Veg Thali/ }).first();
+  await p.getByRole('searchbox', { name: 'Search the menu' }).waitFor();
+  // Start from an empty order: the till keeps the cart in browser storage.
+  if (await p.getByRole('list', { name: 'Items on the order' }).first().isVisible()) {
+    await p.evaluate(() => {
+      localStorage.clear();
+      sessionStorage.clear();
+    });
+    await p.reload();
+    await p.getByRole('searchbox', { name: 'Search the menu' }).waitFor();
+  }
+  const tile = p.locator('[data-tile-button]').filter({ hasText: 'Veg thali' }).filter({ visible: true }).first();
   await tile.click();
   await tile.click();
-  // Attach Asha by phone.
-  await p.getByRole('button', { name: /Add customer|Customer/ }).first().click();
-  const sheet = p.getByRole('dialog').last();
-  await sheet.getByRole('textbox').first().fill(c.f.asha.phone.slice(3));
-  await p.waitForTimeout(1200);
-  await sheet.getByRole('button', { name: /Asha Rao|Attach|Use/ }).first().click();
+  const add = p.getByRole('button', { name: 'Add customer' }).first();
+  if (await add.isVisible()) {
+    await add.click();
+    const sheet = p.getByRole('dialog').last();
+    await sheet.getByRole('textbox', { name: /Mobile number/ }).fill(c.f.asha.phone.slice(3));
+    await sheet.getByRole('button', { name: 'Find customer' }).click();
+    await sheet.getByRole('button', { name: 'Attach to sale' }).click();
+  }
+  await p.locator('[data-customer-loyalty]').first().waitFor();
   await p.waitForTimeout(800);
 }
 
@@ -80,11 +92,11 @@ const shots: Shot[] = [
     as: 'manager',
     act: async (p, c) => {
       await tillWithPromotions(p, c);
-      await p.getByRole('button', { name: /Apply coupon|Coupon/ }).first().click();
+      await p.getByRole('button', { name: 'Apply coupon' }).first().click();
       const d = p.getByRole('dialog').last();
-      await d.getByRole('textbox').first().fill('WELCOME10');
+      await d.getByRole('textbox', { name: /Coupon code/ }).fill('WELCOME10');
       await d.getByRole('button', { name: /^Apply/ }).click();
-      await p.waitForTimeout(1200);
+      await p.waitForTimeout(1500);
     },
   },
   { name: 'cus11a-loyalty-overview', path: (c) => `${biz(c)}/loyalty`, widths: ALL, as: 'manager' },
@@ -137,7 +149,10 @@ const shots: Shot[] = [
     widths: [375, 768, 1280],
     as: 'manager',
     act: async (p) => {
-      await p.getByRole('heading', { name: 'Loyalty' }).first().scrollIntoViewIfNeeded();
+      await p
+        .getByRole('heading', { name: 'Loyalty' })
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await p.waitForTimeout(400);
     },
   },
@@ -157,7 +172,10 @@ const shots: Shot[] = [
     widths: [375, 1280],
     as: 'staff',
     act: async (p) => {
-      await p.getByRole('heading', { name: 'Loyalty' }).first().scrollIntoViewIfNeeded();
+      await p
+        .getByRole('heading', { name: 'Loyalty' })
+        .first()
+        .evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await p.waitForTimeout(400);
     },
   },
@@ -199,7 +217,7 @@ async function shoot(browser: Browser, list: Shot[], ctx: Ctx, email: string) {
         try {
           await shot.act?.(page, ctx);
         } catch (error) {
-          console.warn(`${shot.name} @${width}: ${String(error).split('\n')[0]}`);
+          console.warn(`${shot.name} @${width}: ${String(error).split('\n').slice(0, 4).join(' | ')}`);
         }
         await page.waitForTimeout(500);
         await page.screenshot({ path: `${ROOT}${shot.name}-${width}-${theme}.png` });

@@ -115,7 +115,7 @@ export async function generateLoyaltyReferral(
   await unwrap(
     client.api.POST('/api/v1/business/{businessId}/loyalty/referrals', {
       ...biz(businessId),
-      body: { customerId } as never,
+      body: { customerId },
     }),
   );
 }

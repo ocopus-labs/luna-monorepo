@@ -1,5 +1,11 @@
 import type { Schema } from '@ocopus/contract';
-import { minorFromApi, orderOptionNames, parsePricing, type PosPricing, type TaxLine } from './model';
+import {
+  minorFromApi,
+  orderOptionNames,
+  parsePricing,
+  type PosPricing,
+  type TaxLine,
+} from './model';
 import { dailyOf } from './till';
 
 /**
@@ -38,7 +44,9 @@ export interface PosQuoteLoyalty {
   readonly minimumRedemption: number;
   readonly maxPctOfBill: number;
   readonly oncePerDay: boolean;
-  /** Most points this bill takes; 0 when below the minimum. */
+  /** Once a day is on and the customer already redeemed today. */
+  readonly redeemedToday: boolean;
+  /** Most points this bill takes; 0 when below the minimum or redeemed today. */
   readonly maxPoints: number;
   readonly maxValueMinor: bigint;
 }
@@ -63,6 +71,7 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
           minimumRedemption: Math.max(0, Math.trunc(Number(l.minimumRedemption) || 0)),
           maxPctOfBill: Number(l.maxPctOfBill) || 0,
           oncePerDay: l.oncePerDay === true,
+          redeemedToday: l.redeemedToday === true,
           maxPoints: Math.max(0, Math.trunc(Number(l.maxPoints) || 0)),
           maxValueMinor: m(l.maxValue),
         }
@@ -264,7 +273,12 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
       .map((i) => {
         const mods = isRecord(i.modifiers) ? i.modifiers : {};
         const note = typeof mods.specialInstructions === 'string' ? mods.specialInstructions : '';
-        return { name: i.name, quantity: i.quantity, details: orderOptionNames(mods), note: note || null };
+        return {
+          name: i.name,
+          quantity: i.quantity,
+          details: orderOptionNames(mods),
+          note: note || null,
+        };
       }),
   };
 }

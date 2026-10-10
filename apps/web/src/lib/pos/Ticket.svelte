@@ -188,15 +188,17 @@
   const redeemWhy = $derived(
     !offer || canRedeem || !offer.enabled
       ? null
-      : offer.balance < Math.max(1, offer.minimumRedemption)
-        ? `From ${formatPoints(Math.max(1, offer.minimumRedemption))}`
-        : 'None on this bill',
+      : offer.redeemedToday
+        ? 'Already redeemed today'
+        : offer.balance < Math.max(1, offer.minimumRedemption)
+          ? `From ${formatPoints(Math.max(1, offer.minimumRedemption))}`
+          : 'None on this bill',
   );
   /** The quote was refused because of the coupon or the points on it. */
   const promoError = $derived(
     quote.status !== 'error'
       ? null
-      : isCouponErrorCode(quote.code) && couponCode
+      : (isCouponErrorCode(quote.code) || quote.code === 'FEATURE_DISABLED') && couponCode
         ? ('coupon' as const)
         : isLoyaltyErrorCode(quote.code) && pointsOnBill
           ? ('points' as const)
@@ -686,7 +688,9 @@
                 variant="ghost"
                 size="touch"
                 disabled={readOnly}
-                aria-label={promoError === 'coupon' ? `Change coupon ${couponCode ?? ''}`.trim() : 'Change points'}
+                aria-label={promoError === 'coupon'
+                  ? `Change coupon ${couponCode ?? ''}`.trim()
+                  : 'Change points'}
                 onclick={promoError === 'coupon' ? onCoupon : onRedeem}>Change</Button
               >
             </div>

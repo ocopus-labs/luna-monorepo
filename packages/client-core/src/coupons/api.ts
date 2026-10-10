@@ -13,20 +13,8 @@ export type CouponDetail = Schema<'CouponDetailResponseDto'>;
 export type CouponRedemptionRow = Schema<'CouponRedemptionRowDto'>;
 export type ApplicableCoupon = Schema<'ApplicableCouponDto'>;
 export type CouponInput = Schema<'CreateCouponDto'>;
-/**
- * A patch. The API clears a nullable rule on `null` (no cap, no limit, no
- * end date), which the generated DTO type doesn't say, so it is widened here.
- */
-export type CouponPatch = Omit<
-  Schema<'UpdateCouponDto'>,
-  'maxDiscount' | 'totalRedemptionLimit' | 'perCustomerLimit' | 'validUntil' | 'validFrom'
-> & {
-  maxDiscount?: number | null;
-  totalRedemptionLimit?: number | null;
-  perCustomerLimit?: number | null;
-  validFrom?: string | null;
-  validUntil?: string | null;
-};
+/** A patch; `null` clears a rule (no cap, no limit, no end date). */
+export type CouponPatch = Schema<'UpdateCouponDto'>;
 export type CouponStatusFilter = 'active' | 'scheduled' | 'expired' | 'inactive' | 'archived';
 
 export const couponKeys = {
@@ -101,7 +89,7 @@ export async function updateCoupon(
   return unwrap(
     client.api.PATCH('/api/v1/business/{businessId}/coupons/{id}', {
       params: { path: { businessId, id } },
-      body: body as Schema<'UpdateCouponDto'>,
+      body,
     }),
   );
 }

@@ -27,10 +27,21 @@ const menu = parsePosMenu(
     totalCategories: 1,
     totalItems: 1,
     totalModifierGroups: 0,
-    categories: [{ id: 'c', name: 'Mains', sortOrder: 0, isActive: true, createdAt: '', updatedAt: '' }],
+    categories: [
+      { id: 'c', name: 'Mains', sortOrder: 0, isActive: true, createdAt: '', updatedAt: '' },
+    ],
     modifierGroups: [],
     items: [
-      { id: 'i-thali', name: 'Thali', price: 250, categoryId: 'c', isAvailable: true, sortOrder: 0, createdAt: '', updatedAt: '' },
+      {
+        id: 'i-thali',
+        name: 'Thali',
+        price: 250,
+        categoryId: 'c',
+        isAvailable: true,
+        sortOrder: 0,
+        createdAt: '',
+        updatedAt: '',
+      },
     ],
   },
   'INR',
@@ -61,9 +72,16 @@ describe('cart: coupon and points', () => {
     let cart = withLine(setContext(emptyCart('takeaway'), { customerId: 'cus-1' }));
     cart = setContext(cart, { couponCode: ' welcome10 ', pointsToRedeem: 500 });
     const body = quoteBody(cart, menu);
-    expect(body).toMatchObject({ customerId: 'cus-1', couponCode: 'WELCOME10', loyaltyRedemption: { points: 500 } });
+    expect(body).toMatchObject({
+      customerId: 'cus-1',
+      couponCode: 'WELCOME10',
+      loyaltyRedemption: { points: 500 },
+    });
     expect(body).not.toHaveProperty('discount');
-    expect(createBody(cart, menu, 'k1')).toMatchObject({ couponCode: 'WELCOME10', loyaltyRedemption: { points: 500 } });
+    expect(createBody(cart, menu, 'k1')).toMatchObject({
+      couponCode: 'WELCOME10',
+      loyaltyRedemption: { points: 500 },
+    });
   });
 
   it('a manual discount replaces the coupon, and a coupon replaces the discount', () => {
@@ -71,14 +89,18 @@ describe('cart: coupon and points', () => {
     const coupon = setContext(base, { couponCode: 'WELCOME10' });
     const discounted = setContext(coupon, { discount: { type: 'percentage', value: '10' } });
     expect(discounted.couponCode).toBeNull();
-    expect(quoteBody(discounted, menu)).toMatchObject({ discount: { type: 'percentage', value: 10 } });
+    expect(quoteBody(discounted, menu)).toMatchObject({
+      discount: { type: 'percentage', value: 10 },
+    });
     const back = setContext(discounted, { couponCode: 'WELCOME10' });
     expect(back.discount).toBeNull();
     expect(quoteBody(back, menu)).not.toHaveProperty('discount');
   });
 
   it('points go with the customer: a different or removed customer clears them', () => {
-    const cart = withLine(setContext(emptyCart('takeaway'), { customerId: 'cus-1', pointsToRedeem: 200 }));
+    const cart = withLine(
+      setContext(emptyCart('takeaway'), { customerId: 'cus-1', pointsToRedeem: 200 }),
+    );
     expect(cart.pointsToRedeem).toBe(200);
     expect(setContext(cart, { customerId: 'cus-2' }).pointsToRedeem).toBeNull();
     expect(setContext(cart, { customerId: null }).pointsToRedeem).toBeNull();
@@ -92,7 +114,9 @@ describe('cart: coupon and points', () => {
     const plain = cartHash(cart, 1);
     expect(cartHash({ ...cart, couponCode: null, pointsToRedeem: null }, 1)).toBe(plain);
     expect(cartHash({ ...cart, couponCode: 'A' }, 1)).not.toBe(plain);
-    expect(cartHash({ ...cart, pointsToRedeem: 100 }, 1)).not.toBe(cartHash({ ...cart, pointsToRedeem: 200 }, 1));
+    expect(cartHash({ ...cart, pointsToRedeem: 100 }, 1)).not.toBe(
+      cartHash({ ...cart, pointsToRedeem: 200 }, 1),
+    );
   });
 });
 
@@ -104,20 +128,50 @@ describe('server figures', () => {
         subtotal: 500,
         discountAmount: 50,
         pointsDiscount: 50,
-        loyaltyRedemption: { customerId: 'cus-1', points: 500, value: 50, rate: 0.1, maxPctOfBill: 50, seq: 1 },
-        coupon: { code: 'WELCOME10', couponId: 'cp1', type: 'percent', value: 10, minOrderValue: 300, maxDiscount: null },
+        loyaltyRedemption: {
+          customerId: 'cus-1',
+          points: 500,
+          value: 50,
+          rate: 0.1,
+          maxPctOfBill: 50,
+          seq: 1,
+        },
+        coupon: {
+          code: 'WELCOME10',
+          couponId: 'cp1',
+          type: 'percent',
+          value: 10,
+          minOrderValue: 300,
+          maxDiscount: null,
+        },
         taxAmount: 20,
         taxRate: 5,
         total: 420,
       },
       lines: [],
-      loyalty: { enabled: true, balance: 1250, rate: 0.1, minimumRedemption: 100, maxPctOfBill: 50, oncePerDay: false, maxPoints: 1250, maxValue: 125 },
+      loyalty: {
+        enabled: true,
+        balance: 1250,
+        rate: 0.1,
+        minimumRedemption: 100,
+        maxPctOfBill: 50,
+        oncePerDay: false,
+        redeemedToday: false,
+        maxPoints: 1250,
+        maxValue: 125,
+      },
     });
     expect(q.pricing).toMatchObject({
       discountMinor: 5000n,
       pointsDiscountMinor: 5000n,
       pointsRedeemed: 500,
-      coupon: { code: 'WELCOME10', type: 'percent', value: 10, minOrderMinor: 30000n, maxDiscountMinor: null },
+      coupon: {
+        code: 'WELCOME10',
+        type: 'percent',
+        value: 10,
+        minOrderMinor: 30000n,
+        maxDiscountMinor: null,
+      },
       totalMinor: 42000n,
     });
     expect(q.loyalty).toEqual({
@@ -127,6 +181,7 @@ describe('server figures', () => {
       minimumRedemption: 100,
       maxPctOfBill: 50,
       oncePerDay: false,
+      redeemedToday: false,
       maxPoints: 1250,
       maxValueMinor: 12500n,
     });
@@ -146,16 +201,39 @@ describe('server figures', () => {
     const r = parseReceipt({
       receipt: {
         business: { name: 'Chai Point' },
-        order: { id: 'o1', orderNumber: 'ORD-1', orderType: 'takeaway', status: 'active', paymentStatus: 'paid', currency: 'INR', createdAt: '' },
+        order: {
+          id: 'o1',
+          orderNumber: 'ORD-1',
+          orderType: 'takeaway',
+          status: 'active',
+          paymentStatus: 'paid',
+          currency: 'INR',
+          createdAt: '',
+        },
         lines: [],
         discounts: [{ type: 'fixed', value: 45, amount: 45, code: 'WELCOME10', reason: 'coupon' }],
-        pricing: { subtotal: 450, discountAmount: 45, pointsDiscount: 50, pointsRedeemed: 500, couponCode: 'WELCOME10', serviceCharge: 0, deliveryFee: 0, taxAmount: 0, taxLines: [], total: 355 },
+        pricing: {
+          subtotal: 450,
+          discountAmount: 45,
+          pointsDiscount: 50,
+          pointsRedeemed: 500,
+          couponCode: 'WELCOME10',
+          serviceCharge: 0,
+          deliveryFee: 0,
+          taxAmount: 0,
+          taxLines: [],
+          total: 355,
+        },
         payments: [],
         totals: { paid: 355, refunded: 0, netPaid: 355, tips: 0, balanceDue: 0 },
       },
     } as never);
     expect(r.discounts).toEqual([{ label: 'Coupon WELCOME10', amountMinor: 4500n }]);
-    expect(r).toMatchObject({ couponCode: 'WELCOME10', pointsDiscountMinor: 5000n, pointsRedeemed: 500 });
+    expect(r).toMatchObject({
+      couponCode: 'WELCOME10',
+      pointsDiscountMinor: 5000n,
+      pointsRedeemed: 500,
+    });
   });
 
   it('shows what points are worth, rounded like the server (half up, to the paisa)', () => {
@@ -176,6 +254,7 @@ describe('refusals in words', () => {
     minimumRedemption: 100,
     maxPctOfBill: 50,
     oncePerDay: false,
+    redeemedToday: false,
     maxPoints: 300,
     maxValueMinor: 15000n,
   };
@@ -186,35 +265,59 @@ describe('refusals in words', () => {
     expect(promotionErrorMessage(err('LOYALTY_REDEMPTION_CAP'), { currency: 'INR', loyalty })).toBe(
       'Up to ₹150.00 (50 % of the bill)',
     );
-    expect(promotionErrorMessage(err('LOYALTY_REDEMPTION_CAP'), { currency: 'INR' })).toBe('server words');
+    expect(promotionErrorMessage(err('LOYALTY_REDEMPTION_CAP'), { currency: 'INR' })).toBe(
+      'server words',
+    );
   });
 
   it('says a coupon minimum with the currency when the picker knows it', () => {
     expect(
-      promotionErrorMessage(err('COUPON_MIN_ORDER_NOT_MET'), { currency: 'INR', minOrderMinor: 50000n }),
+      promotionErrorMessage(err('COUPON_MIN_ORDER_NOT_MET'), {
+        currency: 'INR',
+        minOrderMinor: 50000n,
+      }),
     ).toBe('The order needs to be at least ₹500.00 for this coupon.');
-    expect(promotionErrorMessage(err('COUPON_EXPIRED', 'This coupon has expired.'), { currency: 'INR' })).toBe(
-      'This coupon has expired.',
-    );
+    expect(
+      promotionErrorMessage(err('COUPON_EXPIRED', 'This coupon has expired.'), { currency: 'INR' }),
+    ).toBe('This coupon has expired.');
   });
 });
 
 describe('open orders', () => {
-  const order = { order: { id: 'o1', orderNumber: 'ORD-1', currency: 'INR', pricing: { subtotal: 100, total: 90, pointsDiscount: 10 }, items: [] } };
+  const order = {
+    order: {
+      id: 'o1',
+      orderNumber: 'ORD-1',
+      currency: 'INR',
+      pricing: { subtotal: 100, total: 90, pointsDiscount: 10 },
+      items: [],
+    },
+  };
 
   it('sets and removes points with one PATCH', async () => {
     const seen: { url: string; method: string; body: unknown }[] = [];
     const fetch = vi.fn(async (req: Request) => {
       seen.push({ url: new URL(req.url).pathname, method: req.method, body: await req.json() });
-      return new Response(JSON.stringify(order), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(order), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
     });
     const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
     const o = await setOrderLoyaltyRedemption(client, 'b1', 'o1', 100, '2026-10-10T10:00:00.000Z');
     await setOrderLoyaltyRedemption(client, 'b1', 'o1', 0);
     expect(o.pricing.pointsDiscountMinor).toBe(1000n);
     expect(seen).toEqual([
-      { url: '/api/v1/business/b1/orders/o1/loyalty-redemption', method: 'PATCH', body: { points: 100, expectedUpdatedAt: '2026-10-10T10:00:00.000Z' } },
-      { url: '/api/v1/business/b1/orders/o1/loyalty-redemption', method: 'PATCH', body: { points: 0 } },
+      {
+        url: '/api/v1/business/b1/orders/o1/loyalty-redemption',
+        method: 'PATCH',
+        body: { points: 100, expectedUpdatedAt: '2026-10-10T10:00:00.000Z' },
+      },
+      {
+        url: '/api/v1/business/b1/orders/o1/loyalty-redemption',
+        method: 'PATCH',
+        body: { points: 0 },
+      },
     ]);
   });
 
@@ -222,7 +325,10 @@ describe('open orders', () => {
     const bodies: unknown[] = [];
     const fetch = vi.fn(async (req: Request) => {
       bodies.push(await req.json());
-      return new Response(JSON.stringify(order), { status: 200, headers: { 'content-type': 'application/json' } });
+      return new Response(JSON.stringify(order), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
     });
     const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
     await setOrderCoupon(client, 'b1', 'o1', ' welcome10');
