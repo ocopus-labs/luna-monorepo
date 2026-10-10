@@ -841,6 +841,12 @@ export const ERROR_CODES = {
     description:
       'A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.',
   },
+  ANALYTICS_COMPARE_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'An analytics `compare` is not `prev` or `week`, or `week` was asked for a range longer than 7 days (analytics-brief an09).',
+  },
   EXPORT_TOO_LARGE: {
     httpStatus: 413,
     area: 'finance',
@@ -1332,6 +1338,18 @@ export const ERROR_CODES = {
     area: 'customer',
     description:
       "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption; `analytics/{dashboard,payments,hourly,daily/*}` → `home` + `analytics/overview`, analytics-brief D14).",
+  },
+  REPORT_QUERY_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'A report-builder query names an unknown or incompatible dimension, metric, filter or sort (item dimensions take item metrics only; item figures cannot be split by payment method). The message says which.',
+  },
+  REPORT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'finance',
+    description:
+      'The saved report does not exist in this business, or it is a colleague’s private report (run: yours or shared; delete: yours only).',
   },
   HOME_LINE_FAILED: {
     httpStatus: null,

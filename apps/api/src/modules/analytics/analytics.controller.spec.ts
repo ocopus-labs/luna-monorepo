@@ -20,7 +20,10 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
  * the money routes being closed are both properties of this metadata.
  *
  *  - overview (the home's money): revenue roles — MANAGER+ and ACCOUNTANT.
- *  - sales / top-items / staff / report (the analytics page): MANAGER+.
+ *  - sales / trend / breakdown / heatmap / top-items / staff (the analytics
+ *    page): MANAGER+, never STAFF or ACCOUNTANT (§4, D9).
+ *  - report and report/export (the reports hub): revenue roles; ACCOUNTANT
+ *    gets the summary only (D9, enforced in the service).
  *  - home: every member (it carries no money).
  *  - dashboard / payments / hourly / daily/:date / daily/generate: 410
  *    `ENDPOINT_REMOVED`.
@@ -45,10 +48,15 @@ const MANAGERS = [
 
 const MONEY_ROUTES = [
   'getSalesSummary',
+  'getTrend',
+  'getBreakdown',
+  'getHeatmap',
   'getTopItems',
   'getStaffPerformance',
-  'getReport',
 ] as const;
+
+/** The reports hub: MANAGER+ and ACCOUNTANT (summary only, D9). */
+const REPORT_ROUTES = ['getReport', 'exportReport'] as const;
 
 const RETIRED_ROUTES = [
   'getDashboard',
@@ -67,6 +75,15 @@ describe('AnalyticsController role metadata', () => {
     expect(roles).not.toContain(R.STAFF);
   });
 
+  it.each(REPORT_ROUTES)(
+    '%s: revenue roles (ACCOUNTANT yes, STAFF no)',
+    (method) => {
+      const roles = rolesFor(method);
+      expect(new Set(roles)).toEqual(new Set([...MANAGERS, R.ACCOUNTANT]));
+      expect(roles).not.toContain(R.STAFF);
+    },
+  );
+
   it.each(MONEY_ROUTES)('%s: MANAGER and above only', (method) => {
     const roles = rolesFor(method);
     expect(roles).toBeDefined();
@@ -83,7 +100,9 @@ describe('AnalyticsController role metadata', () => {
     const live = methods.filter((m) => !retired.has(m));
     // The listed routes are the whole controller: a new one must be added
     // here with its role decision.
-    expect(new Set(live)).toEqual(new Set(['getOverview', ...MONEY_ROUTES]));
+    expect(new Set(live)).toEqual(
+      new Set(['getOverview', ...MONEY_ROUTES, ...REPORT_ROUTES]),
+    );
     for (const m of live) {
       expect(rolesFor(m)?.length ?? 0).toBeGreaterThan(0);
       expect(rolesFor(m)).not.toContain(R.STAFF);
@@ -143,7 +162,19 @@ describe('AnalyticsController retired endpoints', () => {
     getStaffPerformance: jest.fn(),
     getDateRangeReport: jest.fn(),
   };
-  const controller = new AnalyticsController(analytics as any);
+  const trends = {
+    getSales: jest.fn(),
+    getTrend: jest.fn(),
+    getBreakdown: jest.fn(),
+    getHeatmap: jest.fn(),
+  };
+  const reports = { getReport: jest.fn(), toCsv: jest.fn() };
+  const controller = new AnalyticsController(
+    analytics as never,
+    trends as never,
+    reports as never,
+    {} as never,
+  );
 
   it.each(RETIRED_ROUTES)(
     '%s throws 410 GoneException with code ENDPOINT_REMOVED',
@@ -159,7 +190,11 @@ describe('AnalyticsController retired endpoints', () => {
       expect(err.getStatus()).toBe(410);
       expect(err.getResponse()).toMatchObject({ code: 'ENDPOINT_REMOVED' });
       // Retiring a route never reaches the service.
-      for (const fn of Object.values(analytics)) {
+      for (const fn of [
+        ...Object.values(analytics),
+        ...Object.values(trends),
+        ...Object.values(reports),
+      ]) {
         expect(fn).not.toHaveBeenCalled();
       }
     },
@@ -195,5 +230,33 @@ describe('AnalyticsController retired endpoints', () => {
       },
     );
     expect(analytics.getOverview).toHaveBeenCalledWith('r-1', {}, R.ACCOUNTANT);
+  });
+
+  it.each([
+    ['getSalesSummary', 'getSales'],
+    ['getTrend', 'getTrend'],
+    ['getBreakdown', 'getBreakdown'],
+    ['getHeatmap', 'getHeatmap'],
+  ] as const)(
+    '%s passes the query and the membership role (the cache key) through',
+    async (route, method) => {
+      trends[method].mockResolvedValue({});
+      const query = { from: '2026-10-01', to: '2026-10-07' } as never;
+      await (controller[route] as (...a: unknown[]) => Promise<unknown>)(
+        'r-1',
+        query,
+        { businessUser: { role: R.MANAGER } },
+      );
+      expect(trends[method]).toHaveBeenCalledWith('r-1', query, R.MANAGER);
+    },
+  );
+
+  it('report passes the membership role (ACCOUNTANT → summary) through', async () => {
+    reports.getReport.mockResolvedValue({});
+    const query = { from: '2026-10-01', to: '2026-10-31' } as never;
+    await controller.getReport('r-1', query, {
+      businessUser: { role: R.ACCOUNTANT },
+    });
+    expect(reports.getReport).toHaveBeenCalledWith('r-1', query, R.ACCOUNTANT);
   });
 });

@@ -16,10 +16,22 @@ import {
   BadRequestException,
   ParseUUIDPipe,
 } from '@nestjs/common';
-import { Response } from 'express';
+import type { Request, Response } from 'express';
+import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
+import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
+import {
+  formatDateOnlyInTz,
+  formatTimeInTz,
+} from 'src/lib/common/utils/date.util';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { Throttle } from '@nestjs/throttler';
-import { ApiBody, ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiBody,
+  ApiCreatedResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
+import { SalesExportQueryDto } from './dto/sales-export.dto';
 import {
   CreateOrderResponseDto,
   KotPrintResponseDto,
@@ -265,7 +277,7 @@ export class OrderController {
     return { items: result.items.map(({ revenue: _r, ...rest }) => rest) };
   }
 
-  /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
+  /** Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
   @Get('analytics/peak-hours')
   // Uncached: the same sales definition as the home, which a refund moves at once.
   async getPeakHours(
@@ -279,7 +291,10 @@ export class OrderController {
       parseDays(days, 7),
     );
     if (canSeeRevenue(actorOf(req).role)) return result;
-    return { hours: result.hours.map(({ revenue: _r, ...rest }) => rest) };
+    return {
+      hours: result.hours.map(({ revenue: _r, ...rest }) => rest),
+      busiest: result.busiest,
+    };
   }
 
   /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */
@@ -300,59 +315,90 @@ export class OrderController {
     return this.orderService.getRevenueTrends(businessId, parseDays(days, 30));
   }
 
+  /**
+   * The sales register as CSV (BE-ANA-16, analytics-brief §11): the
+   * period's invoices and credit notes on the one definition of sales, so Σ
+   * Net is the period's Net sales per currency. Business-timezone dates and
+   * filename; every row (413 `EXPORT_TOO_LARGE` above 50,000, never a silent
+   * cap); customer by name only. ACCOUNTANT may download it (D9). Audited.
+   */
   @Get('export')
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.ACCOUNTANT,
   )
+  @ApiProduces('text/csv')
   async exportOrders(
     @Param('businessId') businessId: string,
-    @Query('status') status?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Res() res?: Response,
+    @Query() query: SalesExportQueryDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+    @Res() res: Response,
   ) {
-    const { orders } = await this.orderService.getOrders(businessId, {
-      status,
-      fromDate: startDate ? new Date(startDate) : undefined,
-      toDate: endDate ? new Date(endDate) : undefined,
-      limit: 10000,
-      offset: 0,
-    });
-
+    const { rows, timeZone, range } = await this.orderService.exportSales(
+      businessId,
+      query.from ?? query.startDate,
+      query.to ?? query.endDate,
+    );
     const headers = [
-      'Order #',
+      'Document',
+      'Invoice no',
       'Date',
-      'Customer',
+      'Time',
+      'Order no',
+      'Source',
       'Type',
-      'Items Count',
-      'Subtotal',
-      'Tax',
-      'Total',
       'Status',
-      'Payment Status',
+      'Gross',
+      'Discount',
+      'Service charge',
+      'Tax',
+      'Refunded',
+      'Net',
+      'Currency',
+      'Customer',
     ];
-    const rows = orders.map((order: any) => [
-      order.orderNumber || '',
-      order.createdAt
-        ? new Date(order.createdAt).toISOString().split('T')[0]
-        : '',
-      order.customerInfo?.name || 'Walk-in',
-      order.orderType || '',
-      Array.isArray(order.items) ? order.items.length : 0,
-      order.pricing?.subtotal ?? 0,
-      order.pricing?.taxAmount ?? 0,
-      order.pricing?.total ?? 0,
-      order.status || '',
-      order.paymentStatus || '',
+    const amount = (v: number | null) => (v === null ? '' : v.toFixed(2));
+    const csvRows = rows.map((r) => [
+      r.document,
+      r.invoiceNumber ?? '',
+      formatDateOnlyInTz(r.at, timeZone),
+      formatTimeInTz(r.at, timeZone),
+      r.orderNumber,
+      ORDER_SOURCE_LABELS[r.source] ?? r.source,
+      r.orderType ?? '',
+      r.status,
+      amount(r.gross),
+      amount(r.discount),
+      amount(r.serviceCharge),
+      amount(r.tax),
+      amount(r.refunded),
+      amount(r.net),
+      r.currency,
+      r.customer,
     ]);
-
-    const csv = generateCsv(headers, rows);
+    const csv = generateCsv(headers, csvRows);
+    await this.orderService.recordSalesExport({
+      restaurantId: businessId,
+      userId: session.user.id,
+      kind: 'sales',
+      from: range.from,
+      to: range.to,
+      format: 'csv',
+      rows: rows.length,
+      ipAddress: resolveClientIp(req) ?? undefined,
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : undefined,
+    });
     res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="orders-${new Date().toISOString().split('T')[0]}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="sales-${range.from}-to-${range.to}.csv"`,
+      'Cache-Control': 'no-store',
     });
     return res.send(csv);
   }

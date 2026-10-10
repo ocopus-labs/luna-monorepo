@@ -559,6 +559,16 @@ describe('#4 createOrder: tax and service charge from settings, ids within the t
     expect(created.balanceDue).toBe(115.5);
   });
 
+  it('a new order marks the sales rollup in its transaction (BE-ANA-10)', async () => {
+    const { service, db } = setup({ orders: [] });
+    await service.createOrder('r-1', 'u-1', 'Staff', dto(), {
+      actorRole: 'staff',
+    });
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', db.orders[0].id]),
+    );
+  });
+
   it("another tenant's tableId is refused", async () => {
     const { service, db } = setup({
       orders: [],

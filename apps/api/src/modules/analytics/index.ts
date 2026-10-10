@@ -1,9 +1,13 @@
 export { AnalyticsModule } from './analytics.module';
 export { AnalyticsService } from './analytics.service';
 export { HomeService } from './home.service';
+export { AnalyticsTrendsService } from './trends.service';
+export { AnalyticsCacheService } from './analytics-cache.service';
 export { AnalyticsController, HomeController } from './analytics.controller';
 export { ReportBuilderService } from './reports/report-builder.service';
 export { ReportBuilderController } from './reports/report-builder.controller';
+export { ReportsService } from './reports/reports.service';
+export { SalesRollupService } from './sales-rollup.service';
 export { PredictionService } from './predictions/prediction.service';
 export { PredictionController } from './predictions/prediction.controller';
 export * from './dto';

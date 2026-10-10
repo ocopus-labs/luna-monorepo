@@ -2,6 +2,35 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import { recordResult, seriesResult, tableResult, toPoints } from './envelope';
+import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { canSeeAnalyticsPage } from 'src/modules/analytics/trends.service';
+
+const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Business-timezone `YYYY-MM-DD` keys for a tool's range (BE-ANA-24): the
+ * explicit dates when given, else the last `days` days ending today on the
+ * business's calendar. `parseFinanceRange` validates them downstream.
+ */
+async function rangeKeys(
+  ctx: McpContext,
+  days: number,
+  startDate?: string,
+  endDate?: string,
+): Promise<{ from: string; to: string }> {
+  if (startDate || endDate) {
+    return {
+      from: (startDate ?? '').slice(0, 10),
+      to: (endDate ?? '').slice(0, 10),
+    };
+  }
+  const { timeZone } = await ctx.analyticsService.context(ctx.businessId);
+  const to = formatDateOnlyInTz(new Date(), timeZone);
+  const from = new Date(Date.parse(`${to}T00:00:00Z`) - (days - 1) * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  return { from, to };
+}
 
 export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('analytics')) return;
@@ -48,7 +77,7 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
       async ({ startDate, endDate }) => {
         const result = await ctx.analyticsService.getSalesSummary(
           ctx.businessId,
-          { startDate, endDate },
+          { from: startDate.slice(0, 10), to: endDate.slice(0, 10) },
         );
         await ctx.audit('analytics.sales_summary', 'analytics', null, {
           startDate,
@@ -76,7 +105,7 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'get-top-selling-items',
-      'Get top selling menu items over a period',
+      'Get the best-selling menu items over a period: quantity sold and item sales (line value before order discounts and refunds, excluding tax) on settled bills, cancelled lines excluded',
       {
         limit: z
           .number()
@@ -87,39 +116,77 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
         days: z
           .number()
           .min(1)
-          .max(365)
+          .max(366)
           .default(7)
-          .describe('Number of days to look back'),
+          .describe('Days to look back, ending today (ignored with dates)'),
+        startDate: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('Start date, YYYY-MM-DD (business timezone)'),
+        endDate: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('End date, YYYY-MM-DD, inclusive'),
       },
-      async ({ limit, days }) => {
-        const result = await ctx.orderService.getTopSellingItems(
-          ctx.businessId,
-          limit,
-          days,
-        );
+      async ({ limit, days, startDate, endDate }) => {
+        const keys = await rangeKeys(ctx, days, startDate, endDate);
         await ctx.audit('analytics.top_items', 'analytics', null, {
           limit,
-          days,
+          ...keys,
         });
-        return tableResult(result.items, {
-          prefer: ['name', 'category', 'quantitySold', 'revenue'],
-          formats: { quantitySold: 'number', revenue: 'money' },
-          labels: { quantitySold: 'Sold' },
-          title: `Top selling items — last ${days} days`,
-        });
+        const table = (rows: Array<Record<string, unknown>>) =>
+          tableResult(rows, {
+            prefer: ['name', 'quantity', 'value'],
+            formats: { quantity: 'number', value: 'money' },
+            labels: { quantity: 'Sold', value: 'Item sales' },
+            title: `Top items, ${keys.from} to ${keys.to}`,
+          });
+        // The analytics page's routes are MANAGER+ (§4); ACCOUNTANT keys keep
+        // the revenue-role services they had.
+        const trends = canSeeAnalyticsPage(ctx.role)
+          ? ctx.analyticsTrendsService
+          : undefined;
+        if (!trends) {
+          const result = await ctx.analyticsService.getTopSellingItems(
+            ctx.businessId,
+            keys,
+            limit,
+          );
+          return table(
+            result.items.map((i) => ({
+              name: i.name,
+              quantity: i.quantity,
+              value: i.value,
+            })),
+          );
+        }
+        const result = await trends.getBreakdown(
+          ctx.businessId,
+          { ...keys, by: 'item', limit: String(limit) },
+          ctx.role ?? '',
+        );
+        return table(
+          result.rows.map((r) => ({
+            name: r.label,
+            quantity: r.quantity,
+            value: r.value,
+          })),
+        );
       },
     );
 
     server.tool(
       'get-peak-hours',
-      'Get peak hours analysis showing order volume and revenue by hour',
+      'Get orders placed by hour of day (business timezone, cancelled orders excluded) and their gross value, over a period',
       {
         days: z
           .number()
           .min(1)
-          .max(365)
+          .max(366)
           .default(7)
-          .describe('Number of days to analyze'),
+          .describe('Number of days to analyze, ending today'),
       },
       async ({ days }) => {
         const result = await ctx.orderService.getPeakHours(
@@ -127,45 +194,101 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           days,
         );
         await ctx.audit('analytics.peak_hours', 'analytics', null, { days });
-        // A table, not a series, even though the x axis is hours: the service
-        // returns the *top six* hours by volume, so the points are neither
-        // contiguous nor in time order. Drawing that as a line would assert a
-        // trend across hours that were never measured next to each other.
-        return tableResult(result.hours, {
-          prefer: ['hour', 'orderCount', 'revenue'],
-          formats: { orderCount: 'number', revenue: 'money' },
-          labels: { hour: 'Hour', orderCount: 'Orders' },
-          title: `Peak hours — last ${days} days`,
-        });
+        // All 24 hours in order now (BE-ANA-22), so this is a genuine series.
+        const points = toPoints(result.hours, 'hourValue', 'orderCount');
+        return points
+          ? seriesResult(points, 'count', {
+              title: `Orders by hour — last ${days} days`,
+              meta: { hours: result.hours, busiest: result.busiest },
+            })
+          : tableResult(result.hours, {
+              prefer: ['hour', 'orderCount', 'revenue'],
+              formats: { orderCount: 'number', revenue: 'money' },
+              labels: { hour: 'Hour', orderCount: 'Orders' },
+              title: `Orders by hour — last ${days} days`,
+            });
       },
     );
 
     server.tool(
       'get-revenue-trends',
-      'Get daily revenue trends over a period',
+      'Get net sales per day (bills settled minus refunds made that day, incl. GST; equals the GST return) over a period; for managers and owners also the previous period of the same length for comparison',
       {
-        days: z.number().min(1).max(365).default(30).describe('Number of days'),
+        days: z.number().min(1).max(366).default(30).describe('Number of days'),
+        startDate: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('Start date, YYYY-MM-DD (business timezone)'),
+        endDate: z
+          .string()
+          .regex(DATE_KEY)
+          .optional()
+          .describe('End date, YYYY-MM-DD, inclusive'),
       },
-      async ({ days }) => {
-        const result = await ctx.orderService.getRevenueTrends(
+      async ({ days, startDate, endDate }) => {
+        const keys = await rangeKeys(ctx, days, startDate, endDate);
+        await ctx.audit('analytics.revenue_trends', 'analytics', null, keys);
+        const title = `Net sales, ${keys.from} to ${keys.to}`;
+        // The analytics page's routes are MANAGER+ (§4); ACCOUNTANT keys keep
+        // the revenue-role services they had.
+        const trends = canSeeAnalyticsPage(ctx.role)
+          ? ctx.analyticsTrendsService
+          : undefined;
+        if (!trends) {
+          // The same days, on the same definition, without the comparison.
+          const report = await ctx.analyticsService.getDateRangeReport(
+            ctx.businessId,
+            keys,
+          );
+          const daily = report.daily.map((d) => ({
+            date: d.date,
+            netSales: d.netSales,
+            bills: d.bills,
+          }));
+          const pts = toPoints(daily, 'date', 'netSales');
+          return pts
+            ? seriesResult(pts, 'money', {
+                title,
+                meta: {
+                  trends: daily,
+                  total: report.summary.netSales,
+                  currency: report.currency,
+                },
+              })
+            : tableResult(daily, { title });
+        }
+        const result = await trends.getTrend(
           ctx.businessId,
-          days,
+          { ...keys, grain: 'day', compare: 'prev' },
+          ctx.role ?? '',
         );
-        await ctx.audit('analytics.revenue_trends', 'analytics', null, {
-          days,
-        });
+        const rows = result.points.map((p) => ({
+          date: p.from,
+          netSales: p.netSales,
+          bills: p.bills,
+          previousNetSales: p.previous.netSales,
+        }));
         // A genuine time series: one contiguous point per day, in date order.
-        const points = toPoints(result.trends, 'date', 'revenue');
+        const points = toPoints(rows, 'date', 'netSales');
         return points
           ? seriesResult(points, 'money', {
-              title: `Revenue — last ${days} days`,
-              // The daily order count rides along so a follow-up question
-              // about volume doesn't cost a second tool call.
-              meta: { trends: result.trends },
+              title,
+              // Bills and the comparison ride along so a follow-up question
+              // about volume or "vs before" doesn't cost a second call.
+              meta: {
+                trends: rows,
+                total: result.total.netSales,
+                previousTotal: result.previousTotal.netSales,
+                changePct: result.netSalesChange.changePct,
+                currency: result.currency,
+              },
             })
-          : tableResult(result.trends, {
-              prefer: ['date', 'revenue', 'orders'],
-              title: `Revenue — last ${days} days`,
+          : tableResult(rows, {
+              prefer: ['date', 'netSales', 'bills'],
+              formats: { netSales: 'money', bills: 'number' },
+              labels: { netSales: 'Net sales', bills: 'Bills' },
+              title,
             });
       },
     );

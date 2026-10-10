@@ -75,7 +75,7 @@ export interface SalesFigures {
   excluded: ExcludedRows;
 }
 
-type Num = Prisma.Decimal | number | string | null | undefined;
+export type Num = Prisma.Decimal | number | string | null | undefined;
 
 const D = (v: Num): Prisma.Decimal => {
   if (v instanceof Prisma.Decimal) return v;
@@ -87,7 +87,8 @@ const D = (v: Num): Prisma.Decimal => {
 export const money = (v: Num): number =>
   D(v).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
-interface SalesAggRow {
+/** Raw per-key sums of one sales statement (unrounded `numeric` as text). */
+export interface SalesAggRow {
   k: string | null;
   bills: number | bigint | null;
   gross: Num;
@@ -109,7 +110,13 @@ export type SalesKey =
   | { by: 'restaurant_day'; timeZone: string }
   | { by: 'source' }
   | { by: 'staff' }
-  | { by: 'hour'; timeZone: string };
+  | { by: 'hour'; timeZone: string }
+  /**
+   * Fixed-length buckets counted from `origin` (a `YYYY-MM-DD` business
+   * day): key `n` is days `origin + n·days … + days − 1`. The trend's weekly
+   * grain uses it so a range and its comparison bucket identically.
+   */
+  | { by: 'bucket'; timeZone: string; origin: string; days: number };
 
 function keySql(key: SalesKey): Prisma.Sql {
   switch (key.by) {
@@ -127,6 +134,8 @@ function keySql(key: SalesKey): Prisma.Sql {
       return Prisma.sql`COALESCE(x.staff_id, '')`;
     case 'hour':
       return Prisma.sql`(${localHourSql(Prisma.sql`x.ts`, key.timeZone)})::text`;
+    case 'bucket':
+      return Prisma.sql`(floor(((${localDaySql(Prisma.sql`x.ts`, key.timeZone)})::date - ${key.origin}::date)::numeric / ${Math.max(1, Math.trunc(key.days))}))::int::text`;
   }
 }
 
@@ -169,9 +178,32 @@ function excludedSql(q: SalesQuery): Prisma.Sql {
     ) x`;
 }
 
-const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
+export const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
 
-function figuresOf(
+/**
+ * Invoices and credit notes of the window in another currency (BE-ANA-04),
+ * for figures that sum the business currency without `salesFigures` (item
+ * and category breakdowns), so they can say what they left out.
+ */
+export async function excludedRows(
+  prisma: ReportingClient,
+  q: SalesQuery,
+): Promise<ExcludedRows> {
+  const rows = await prisma.$queryRaw<
+    Array<{ count: number; currencies: string[] | null }>
+  >(excludedSql(q));
+  const ex = rows[0];
+  return {
+    count: Number(ex?.count ?? 0),
+    currencies: [...(ex?.currencies ?? [])].sort(),
+  };
+}
+
+/**
+ * Figures from raw sums, rounded once (also used by the rollup, which adds
+ * raw sums from `sales_daily` and live windows before rounding).
+ */
+export function figuresOf(
   row: SalesAggRow | undefined,
   excluded: ExcludedRows,
 ): SalesFigures {
@@ -201,6 +233,15 @@ function figuresOf(
   };
 }
 
+/** Raw sums per key for one window (the rollup combines these before rounding). */
+export async function salesAggRows(
+  prisma: ReportingClient,
+  q: SalesQuery,
+  key: SalesKey,
+): Promise<SalesAggRow[]> {
+  return prisma.$queryRaw<SalesAggRow[]>(salesAggSql(q, key));
+}
+
 /** M1–M9 for one window (one business or an explicit set of outlets). */
 export async function salesFigures(
   prisma: ReportingClient,
@@ -208,15 +249,9 @@ export async function salesFigures(
 ): Promise<SalesFigures> {
   const [rows, excluded] = await Promise.all([
     prisma.$queryRaw<SalesAggRow[]>(salesAggSql(q, { by: 'none' })),
-    prisma.$queryRaw<Array<{ count: number; currencies: string[] | null }>>(
-      excludedSql(q),
-    ),
+    excludedRows(prisma, q),
   ]);
-  const ex = excluded[0];
-  return figuresOf(rows[0], {
-    count: Number(ex?.count ?? 0),
-    currencies: [...(ex?.currencies ?? [])].sort(),
-  });
+  return figuresOf(rows[0], excluded);
 }
 
 /**

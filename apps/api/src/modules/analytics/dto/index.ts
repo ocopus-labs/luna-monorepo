@@ -3,9 +3,7 @@ export {
   GenerateDailyReportDto,
   ComparePeriodsDto,
 } from './analytics.dto';
-export {
-  ReportQueryDto,
-  ReportFilterDto,
-  SaveReportDto,
-} from './report-builder.dto';
+export * from './report-builder.dto';
+export * from './reports.dto';
 export * from './home.dto';
+export * from './trends.dto';

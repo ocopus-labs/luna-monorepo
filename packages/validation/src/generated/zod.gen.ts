@@ -108,7 +108,11 @@ export const zAnalyticsAverageFigureDto = z.object({
 export const zAnalyticsComparisonDto = z.object({
     cutoff: z.string().nullable(),
     from: z.string(),
-    mode: z.enum(['same_weekday', 'previous_period']),
+    mode: z.enum([
+        'same_weekday',
+        'previous_week',
+        'previous_period'
+    ]),
     to: z.string()
 });
 
@@ -207,6 +211,53 @@ export const zBillingPortalResponseDto = z.object({
 export const zBranchSessionDto = z.object({
     messageId: z.string(),
     title: z.string().min(1).optional()
+});
+
+export const zBreakdownOtherDto = z.object({
+    quantity: z.number().nullable(),
+    rows: z.number(),
+    value: z.number()
+});
+
+export const zBreakdownRowDto = z.object({
+    averageBill: z.number().nullable(),
+    count: z.number().nullable(),
+    grossSales: z.number().nullable(),
+    key: z.string(),
+    label: z.string(),
+    quantity: z.number().nullable(),
+    refunds: z.number().nullable(),
+    share: z.number().nullable(),
+    value: z.number()
+});
+
+export const zBreakdownTotalDto = z.object({
+    count: z.number().nullable(),
+    grossSales: z.number().nullable(),
+    quantity: z.number().nullable(),
+    value: z.number()
+});
+
+export const zAnalyticsBreakdownResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'method',
+        'category',
+        'source',
+        'staff',
+        'item'
+    ]),
+    currency: z.string(),
+    excluded: zAnalyticsExcludedDto.nullable(),
+    metric: z.enum([
+        'net_sales',
+        'item_sales',
+        'money_taken'
+    ]),
+    other: zBreakdownOtherDto.nullable(),
+    range: zAnalyticsRangeDto,
+    rows: z.array(zBreakdownRowDto),
+    total: zBreakdownTotalDto
 });
 
 export const zBulkAvailabilityDto = z.object({
@@ -1592,6 +1643,10 @@ export const zDataExportResponseDto = z.object({
     message: z.string()
 });
 
+export const zDeleteSavedReportResponseDto = z.object({
+    message: z.string()
+});
+
 export const zDeletionBlockerDto = z.object({
     id: z.string(),
     name: z.string(),
@@ -1884,8 +1939,8 @@ export const zExpenseRowDto = z.object({
     rejectionReason: z.string().nullable(),
     status: z.enum([
         'approved',
-        'pending',
         'paid',
+        'pending',
         'rejected'
     ]),
     tags: z.array(z.string()),
@@ -2270,6 +2325,26 @@ export const zGstSummaryDto = z.object({
 
 export const zGstSummaryResponseDto = z.object({
     summary: zGstSummaryDto
+});
+
+export const zHeatCellDto = z.object({
+    hour: z.number(),
+    orders: z.number(),
+    value: z.number(),
+    weekday: z.number()
+});
+
+export const zAnalyticsHeatmapResponseDto = z.object({
+    asOf: z.string(),
+    cells: z.array(zHeatCellDto),
+    currency: z.string(),
+    daysWithOrders: z.number(),
+    enoughHistory: z.boolean(),
+    firstOrderOn: z.string().nullable(),
+    range: zAnalyticsRangeDto,
+    totalOrders: z.number(),
+    totalValue: z.number(),
+    weekdayDays: z.array(z.number())
 });
 
 export const zHomeApprovalsDto = z.object({
@@ -3600,11 +3675,11 @@ export const zOrderDetailDto = z.object({
         'takeaway'
     ]),
     paymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]),
     payments: z.array(z.record(z.string(), z.unknown())),
     prepayRequired: z.boolean(),
@@ -3626,10 +3701,10 @@ export const zOrderDetailDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
+        'refunded',
         'ready',
         'cancelled',
         'completed',
-        'refunded',
         'preparing',
         'serving',
         'pending_approval'
@@ -3672,11 +3747,11 @@ export const zOrderDto = z.object({
         'takeaway'
     ]),
     paymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]),
     prepayRequired: z.boolean(),
     pricing: zOrderPricingDto,
@@ -3692,10 +3767,10 @@ export const zOrderDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
+        'refunded',
         'ready',
         'cancelled',
         'completed',
-        'refunded',
         'preparing',
         'serving',
         'pending_approval'
@@ -3740,6 +3815,33 @@ export const zOrderingSettingsViewDto = z.object({
 
 export const zOrderingSettingsResponseDto = z.object({
     settings: zOrderingSettingsViewDto
+});
+
+export const zOutletTodayDto = z.object({
+    bills: z.number().nullable(),
+    businessId: z.string(),
+    currency: z.string(),
+    date: z.string(),
+    isOpenNow: z.boolean(),
+    money: z.boolean(),
+    name: z.string(),
+    netSales: z.number().nullable(),
+    orders: z.number(),
+    role: z.string(),
+    slug: z.string(),
+    timeZone: z.string(),
+    type: z.string()
+});
+
+export const zOutletsTotalDto = z.object({
+    currency: z.string(),
+    netSales: z.number()
+});
+
+export const zOutletsTodayResponseDto = z.object({
+    asOf: z.string(),
+    outlets: z.array(zOutletTodayDto),
+    total: zOutletsTotalDto.nullable()
 });
 
 export const zOvertimeShiftRefDto = z.object({
@@ -3902,12 +4004,12 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
+        'partially_refunded',
+        'refunded',
         'pending',
         'cancelled',
         'failed',
-        'completed',
-        'partially_refunded',
-        'refunded'
+        'completed'
     ]),
     updatedAt: z.iso.datetime()
 });
@@ -3915,11 +4017,11 @@ export const zPaymentDto = z.object({
 export const zConfirmSelfReportResponseDto = z.object({
     message: z.string(),
     orderPaymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]),
     payment: zPaymentDto,
     remainingBalance: z.number()
@@ -3930,11 +4032,11 @@ export const zCreatePaymentResponseDto = z.object({
     drawerRecorded: z.boolean().optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]),
     payment: zPaymentDto,
     remainingBalance: z.number()
@@ -3959,12 +4061,12 @@ export const zPaymentListRowDto = z.object({
     refundedAmount: z.number(),
     selfReport: z.boolean(),
     status: z.enum([
+        'partially_refunded',
+        'refunded',
         'pending',
         'cancelled',
         'failed',
-        'completed',
-        'partially_refunded',
-        'refunded'
+        'completed'
     ]),
     transactionReference: z.string().nullable()
 });
@@ -4574,11 +4676,11 @@ export const zRefundResponseDto = z.object({
     idempotentReplay: z.boolean().optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]).optional(),
     payment: zPaymentDto,
     refundAmount: z.number(),
@@ -4664,20 +4766,176 @@ export const zReorderCategoriesDto = z.object({
     categoryIds: z.array(z.string()).min(1).max(500)
 });
 
+export const zReportCategoryRowDto = z.object({
+    categoryId: z.string().nullable(),
+    name: z.string(),
+    quantity: z.number(),
+    value: z.number()
+});
+
+export const zReportColumnDto = z.object({
+    additive: z.boolean(),
+    format: z.enum([
+        'number',
+        'currency',
+        'text'
+    ]),
+    key: z.string(),
+    kind: z.enum(['metric', 'dimension']),
+    label: z.string()
+});
+
+export const zReportDimensionDto = z.object({
+    description: z.string(),
+    family: z.enum([
+        'time',
+        'order',
+        'item'
+    ]),
+    key: z.string(),
+    label: z.string()
+});
+
+export const zReportExcludedDto = z.object({
+    count: z.number(),
+    currencies: z.array(z.string())
+});
+
 export const zReportFilterDto = z.object({
-    category: z.string().optional(),
-    endDate: z.string().optional(),
+    category: z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/).optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    orderSource: z.string().optional(),
     orderStatus: z.string().optional(),
     paymentMethod: z.string().optional(),
-    staffId: z.string().optional(),
-    startDate: z.string().optional()
+    staffId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const zReportItemRowDto = z.object({
+    categoryId: z.string().nullable(),
+    key: z.string(),
+    name: z.string(),
+    quantity: z.number(),
+    value: z.number()
+});
+
+export const zReportMetricDto = z.object({
+    additive: z.boolean(),
+    description: z.string(),
+    family: z.enum(['order', 'item']),
+    format: z.enum(['number', 'currency']),
+    key: z.string(),
+    label: z.string()
+});
+
+export const zReportDimensionsResponseDto = z.object({
+    dimensions: z.array(zReportDimensionDto),
+    maxRows: z.number(),
+    metrics: z.array(zReportMetricDto)
+});
+
+export const zReportMetricsResponseDto = z.object({
+    metrics: z.array(zReportMetricDto)
+});
+
+export const zReportPaymentMethodRowDto = z.object({
+    count: z.number(),
+    gross: z.number(),
+    key: z.string(),
+    label: z.string(),
+    net: z.number(),
+    refunds: z.number()
+});
+
+export const zReportPaymentsDto = z.object({
+    grossAmount: z.number(),
+    methods: z.array(zReportPaymentMethodRowDto),
+    netAmount: z.number(),
+    refundedAmount: z.number()
 });
 
 export const zReportQueryDto = z.object({
-    dimensions: z.array(z.string()).min(1),
+    dimensions: z.array(z.string()).min(1).max(2),
     filters: zReportFilterDto.optional(),
     metrics: z.array(z.string()).min(1),
-    sortBy: z.array(z.string()).optional()
+    sortBy: z.array(z.string()).max(3).optional()
+});
+
+export const zReportReconciliationDto = z.object({
+    discounts: z.number(),
+    itemSales: z.number(),
+    netSales: z.number(),
+    other: z.number(),
+    refunds: z.number(),
+    serviceCharge: z.number(),
+    tax: z.number()
+});
+
+export const zReportResultMetaDto = z.object({
+    currency: z.string(),
+    dimensions: z.array(z.string()),
+    excluded: zReportExcludedDto,
+    executedAt: z.string(),
+    from: z.string(),
+    limit: z.number(),
+    metrics: z.array(z.string()),
+    rowCount: z.number(),
+    timeZone: z.string(),
+    to: z.string(),
+    totalRows: z.number(),
+    truncated: z.boolean()
+});
+
+export const zReportRowDto = z.object({
+    keys: z.array(z.string()),
+    labels: z.array(z.string()),
+    metrics: z.record(z.string(), z.number().nullable())
+});
+
+export const zReportResultDto = z.object({
+    columns: z.array(zReportColumnDto),
+    meta: zReportResultMetaDto,
+    rows: z.array(zReportRowDto),
+    totals: z.record(z.string(), z.number().nullable())
+});
+
+export const zReportQueryResponseDto = z.object({
+    result: zReportResultDto
+});
+
+export const zReportSourceDto = z.object({
+    liveDays: z.number(),
+    rolledDays: z.number()
+});
+
+export const zReportSourceRowDto = z.object({
+    bills: z.number(),
+    grossSales: z.number(),
+    key: z.string(),
+    label: z.string(),
+    netSales: z.number(),
+    refunds: z.number()
+});
+
+export const zReportSummaryDto = z.object({
+    averageBill: z.number().nullable(),
+    bills: z.number(),
+    creditNoteTax: z.number(),
+    creditNotes: z.number(),
+    discounts: z.number(),
+    grossSales: z.number(),
+    invoiceTax: z.number(),
+    netSales: z.number(),
+    refunds: z.number(),
+    serviceCharge: z.number(),
+    tax: z.number(),
+    taxableValue: z.number()
+});
+
+export const zReportTotalsDto = z.object({
+    count: z.number(),
+    quantity: z.number(),
+    value: z.number()
 });
 
 export const zRequestManagerApprovalDto = z.object({
@@ -4726,6 +4984,35 @@ export const zRevenuePointDto = z.object({
     revenue: z.number()
 });
 
+export const zSalesCancellationDto = z.object({
+    cancelled: z.number(),
+    compare: zAnalyticsChangeDto.nullable(),
+    created: z.number(),
+    value: z.number().nullable()
+});
+
+export const zSalesCostsDto = z.object({
+    costOfSales: z.number().nullable(),
+    costOfSalesPartial: z.boolean(),
+    expenses: z.number().nullable(),
+    foodCostPct: z.number().nullable(),
+    profit: z.number().nullable(),
+    profitIncludesStockCost: z.boolean(),
+    wastage: z.number().nullable()
+});
+
+export const zSalesCustomersDto = z.object({
+    customers: z.number(),
+    newCustomers: z.number(),
+    returningCustomers: z.number(),
+    walkInBills: z.number()
+});
+
+export const zSalesFeaturesDto = z.object({
+    expenses: z.boolean(),
+    inventory: z.boolean()
+});
+
 export const zSalesFiguresDto = z.object({
     averageBill: z.number().nullable(),
     bills: z.number(),
@@ -4739,17 +5026,46 @@ export const zSalesFiguresDto = z.object({
     taxableValue: z.number()
 });
 
-export const zSalesSummaryResponseDto = z.object({
-    asOf: z.string(),
-    currency: z.string(),
-    excluded: zAnalyticsExcludedDto,
-    range: zAnalyticsRangeDto,
-    summary: zSalesFiguresDto
+export const zSalesOrderCountsDto = z.object({
+    cancelled: z.number(),
+    completed: z.number(),
+    open: z.number(),
+    orders: z.number()
+});
+
+export const zSalesStripDto = z.object({
+    averageBill: zAnalyticsAverageFigureDto,
+    bills: zAnalyticsCountFigureDto,
+    cancellationRate: zSalesCancellationDto,
+    grossSales: zAnalyticsMoneyFigureDto,
+    netSales: zAnalyticsMoneyFigureDto,
+    refunds: zAnalyticsMoneyFigureDto
 });
 
 export const zSalesTaxConfigDto = z.object({
     nexusStates: z.array(z.string()).optional(),
     taxExemptionId: z.string().optional()
+});
+
+export const zSalesVoidsDto = z.object({
+    lines: z.number(),
+    quantity: z.number(),
+    value: z.number()
+});
+
+export const zAnalyticsSalesResponseDto = z.object({
+    asOf: z.string(),
+    comparison: zAnalyticsComparisonDto,
+    costs: zSalesCostsDto.nullable(),
+    currency: z.string(),
+    customers: zSalesCustomersDto,
+    excluded: zAnalyticsExcludedDto,
+    features: zSalesFeaturesDto,
+    figures: zSalesStripDto,
+    orders: zSalesOrderCountsDto,
+    range: zAnalyticsRangeDto,
+    summary: zSalesFiguresDto,
+    voids: zSalesVoidsDto
 });
 
 export const zSaveGroupOptionRecipeDto = z.object({
@@ -4787,7 +5103,31 @@ export const zSavePrepRecipeDto = z.object({
 export const zSaveReportDto = z.object({
     config: zReportQueryDto,
     isShared: z.boolean().optional(),
+    name: z.string().min(1).max(100)
+});
+
+export const zSavedReportDto = z.object({
+    config: z.record(z.string(), z.unknown()),
+    createdAt: z.string(),
+    createdBy: z.string(),
+    creatorName: z.string(),
+    id: z.string(),
+    isShared: z.boolean(),
+    mine: z.boolean(),
     name: z.string()
+});
+
+export const zSavedReportResponseDto = z.object({
+    report: zSavedReportDto
+});
+
+export const zSavedReportRunResponseDto = z.object({
+    report: zSavedReportDto,
+    result: zReportResultDto
+});
+
+export const zSavedReportsResponseDto = z.object({
+    reports: z.array(zSavedReportDto)
 });
 
 export const zScanReceiveItemDto = z.object({
@@ -5136,15 +5476,23 @@ export const zStaffSalesRowDto = z.object({
     staffId: z.string().nullable()
 });
 
-export const zSalesReportResponseDto = z.object({
+export const zReportHubResponseDto = z.object({
     asOf: z.string(),
+    categories: z.array(zReportCategoryRowDto).nullable(),
+    categoriesTotal: zReportTotalsDto.nullable(),
     currency: z.string(),
-    daily: z.array(zDailySalesRowDto),
+    daily: z.array(zDailySalesRowDto).nullable(),
     excluded: zAnalyticsExcludedDto,
+    items: z.array(zReportItemRowDto).nullable(),
+    itemsTotal: zReportTotalsDto.nullable(),
+    payments: zReportPaymentsDto.nullable(),
     range: zAnalyticsRangeDto,
-    staff: z.array(zStaffSalesRowDto),
-    summary: zSalesFiguresDto,
-    topItems: z.array(zOverviewItemDto)
+    reconciliation: zReportReconciliationDto,
+    source: zReportSourceDto,
+    sources: z.array(zReportSourceRowDto).nullable(),
+    staff: z.array(zStaffSalesRowDto).nullable(),
+    summary: zReportSummaryDto,
+    view: z.enum(['full', 'summary'])
 });
 
 export const zStaffSalesResponseDto = z.object({
@@ -5912,6 +6260,39 @@ export const zTransferOrderDto = z.object({
     targetTableId: z.string()
 });
 
+export const zTrendValuesDto = z.object({
+    bills: z.number(),
+    from: z.string(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    refunds: z.number(),
+    to: z.string()
+});
+
+export const zTrendPointDto = z.object({
+    bills: z.number(),
+    from: z.string(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    previous: zTrendValuesDto,
+    refunds: z.number(),
+    to: z.string()
+});
+
+export const zAnalyticsTrendResponseDto = z.object({
+    asOf: z.string(),
+    comparison: zAnalyticsComparisonDto,
+    currency: z.string(),
+    excluded: zAnalyticsExcludedDto,
+    grain: z.enum(['day', 'week']),
+    netSalesChange: zAnalyticsChangeDto,
+    open: z.boolean(),
+    points: z.array(zTrendPointDto),
+    previousTotal: zSalesFiguresDto,
+    range: zAnalyticsRangeDto,
+    total: zSalesFiguresDto
+});
+
 export const zUnsubscribeResultDto = z.object({
     alreadyUnsubscribed: z.boolean(),
     businessName: z.string(),
@@ -6061,7 +6442,7 @@ export const zUpdateCouponDto = z.object({
 export const zUpdateCredentialDto = z.object({
     enabled: z.boolean().optional(),
     keyId: z.string().optional(),
-    mode: z.enum(['test', 'live']).optional(),
+    mode: z.enum(['live', 'test']).optional(),
     publishableKey: z.string().optional(),
     secretKey: z.string().optional(),
     webhookSecret: z.string().optional()
@@ -6379,10 +6760,10 @@ export const zUpdateOrderStatusDto = z.object({
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',
+        'refunded',
         'ready',
         'cancelled',
         'completed',
-        'refunded',
         'preparing',
         'serving'
     ])
@@ -6952,6 +7333,8 @@ export const zAccountControllerGetDashboardResponse = zAccountDashboardResponseD
 
 export const zAccountControllerGetImpersonationResponse = zImpersonationStatusResponseDto;
 
+export const zAccountControllerGetOutletsTodayResponse = zOutletsTodayResponseDto;
+
 export const zAdminControllerGetActivityFeedQuery = z.object({
     limit: z.number(),
     since: z.string()
@@ -7393,18 +7776,55 @@ export const zAgentControllerGetUsagePath = z.object({
 export const zAgentControllerGetUsageQuery = z.object({
     from: z.string().optional(),
     to: z.string().optional(),
-    scope: z.enum(['me', 'business']).optional()
+    scope: z.enum(['business', 'me']).optional()
 });
 
 export const zAgentControllerGetUsageResponse = z.record(z.string(), z.unknown());
+
+export const zAnalyticsControllerGetBreakdownPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetBreakdownQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'method',
+        'category',
+        'source',
+        'staff',
+        'item'
+    ]),
+    limit: z.string().regex(/^\d{1,2}$/).optional(),
+    sort: z.enum(['quantity', 'value']).optional()
+});
+
+export const zAnalyticsControllerGetBreakdownResponse = zAnalyticsBreakdownResponseDto;
+
+export const zAnalyticsControllerGetHeatmapPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetHeatmapQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zAnalyticsControllerGetHeatmapResponse = zAnalyticsHeatmapResponseDto;
 
 export const zAnalyticsControllerGetOverviewPath = z.object({
     businessId: z.string()
 });
 
 export const zAnalyticsControllerGetOverviewQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7429,14 +7849,38 @@ export const zAnalyticsControllerGetReportPath = z.object({
 });
 
 export const zAnalyticsControllerGetReportQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
 });
 
-export const zAnalyticsControllerGetReportResponse = zSalesReportResponseDto;
+export const zAnalyticsControllerGetReportResponse = zReportHubResponseDto;
+
+export const zAnalyticsControllerExportReportPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerExportReportQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zReportBuilderControllerGetDimensionsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReportBuilderControllerGetDimensionsResponse = zReportDimensionsResponseDto;
+
+export const zReportBuilderControllerGetMetricsPath = z.object({
+    businessId: z.string()
+});
+
+export const zReportBuilderControllerGetMetricsResponse = zReportMetricsResponseDto;
 
 export const zReportBuilderControllerExecuteQueryBody = zReportQueryDto;
 
@@ -7444,9 +7888,19 @@ export const zReportBuilderControllerExecuteQueryPath = z.object({
     businessId: z.string()
 });
 
+export const zReportBuilderControllerExecuteQueryResponse = zReportQueryResponseDto;
+
+export const zReportBuilderControllerExportQueryBody = zReportQueryDto;
+
+export const zReportBuilderControllerExportQueryPath = z.object({
+    businessId: z.string()
+});
+
 export const zReportBuilderControllerGetSavedReportsPath = z.object({
     businessId: z.string()
 });
+
+export const zReportBuilderControllerGetSavedReportsResponse = zSavedReportsResponseDto;
 
 export const zReportBuilderControllerSaveReportBody = zSaveReportDto;
 
@@ -7454,37 +7908,44 @@ export const zReportBuilderControllerSaveReportPath = z.object({
     businessId: z.string()
 });
 
+export const zReportBuilderControllerSaveReportResponse = zSavedReportResponseDto;
+
 export const zReportBuilderControllerDeleteSavedReportPath = z.object({
     businessId: z.string(),
     reportId: z.string()
 });
+
+export const zReportBuilderControllerDeleteSavedReportResponse = zDeleteSavedReportResponseDto;
 
 export const zReportBuilderControllerRunSavedReportPath = z.object({
     businessId: z.string(),
     reportId: z.string()
 });
 
+export const zReportBuilderControllerRunSavedReportResponse = zSavedReportRunResponseDto;
+
 export const zAnalyticsControllerGetSalesSummaryPath = z.object({
     businessId: z.string()
 });
 
 export const zAnalyticsControllerGetSalesSummaryQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
-    period: z.string().optional()
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional()
 });
 
-export const zAnalyticsControllerGetSalesSummaryResponse = zSalesSummaryResponseDto;
+export const zAnalyticsControllerGetSalesSummaryResponse = zAnalyticsSalesResponseDto;
 
 export const zAnalyticsControllerGetStaffPerformancePath = z.object({
     businessId: z.string()
 });
 
 export const zAnalyticsControllerGetStaffPerformanceQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -7497,8 +7958,8 @@ export const zAnalyticsControllerGetTopItemsPath = z.object({
 });
 
 export const zAnalyticsControllerGetTopItemsQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional(),
@@ -7506,6 +7967,22 @@ export const zAnalyticsControllerGetTopItemsQuery = z.object({
 });
 
 export const zAnalyticsControllerGetTopItemsResponse = zTopItemsResponseDto;
+
+export const zAnalyticsControllerGetTrendPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetTrendQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional(),
+    grain: z.enum(['day', 'week']).optional()
+});
+
+export const zAnalyticsControllerGetTrendResponse = zAnalyticsTrendResponseDto;
 
 export const zApiKeyControllerListPath = z.object({
     businessId: z.string()
@@ -8439,8 +8916,8 @@ export const zHomeControllerGetHomePath = z.object({
 });
 
 export const zHomeControllerGetHomeQuery = z.object({
-    from: z.string().optional(),
-    to: z.string().optional(),
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
     period: z.string().optional()
@@ -9420,20 +9897,20 @@ export const zOrderControllerGetOrdersQuery = z.object({
     offset: z.number().gte(0).optional(),
     status: z.enum([
         'active',
+        'refunded',
         'ready',
         'cancelled',
         'completed',
-        'refunded',
         'preparing',
         'serving',
         'pending_approval'
     ]).optional(),
     paymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]).optional(),
     orderType: z.enum([
         'delivery',
@@ -9508,9 +9985,10 @@ export const zOrderControllerExportOrdersPath = z.object({
 });
 
 export const zOrderControllerExportOrdersQuery = z.object({
-    status: z.string(),
-    startDate: z.string(),
-    endDate: z.string()
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}/).optional(),
+    endDate: z.string().regex(/^\d{4}-\d{2}-\d{2}/).optional()
 });
 
 export const zOrderControllerQuoteOrderBody = zQuoteOrderDto;
@@ -9546,20 +10024,20 @@ export const zOrderControllerGetOrdersSummaryPath = z.object({
 export const zOrderControllerGetOrdersSummaryQuery = z.object({
     status: z.enum([
         'active',
+        'refunded',
         'ready',
         'cancelled',
         'completed',
-        'refunded',
         'preparing',
         'serving',
         'pending_approval'
     ]).optional(),
     paymentStatus: z.enum([
-        'pending',
+        'paid',
         'partially_refunded',
         'refunded',
-        'partial',
-        'paid'
+        'pending',
+        'partial'
     ]).optional(),
     orderType: z.enum([
         'delivery',
@@ -9821,12 +10299,12 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'wallet'
     ]).optional(),
     status: z.enum([
+        'partially_refunded',
+        'refunded',
         'pending',
         'cancelled',
         'failed',
-        'completed',
-        'partially_refunded',
-        'refunded'
+        'completed'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -9861,12 +10339,12 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'wallet'
     ]).optional(),
     status: z.enum([
+        'partially_refunded',
+        'refunded',
         'pending',
         'cancelled',
         'failed',
-        'completed',
-        'partially_refunded',
-        'refunded'
+        'completed'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

@@ -11,6 +11,7 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import {
   AccountDashboardResponseDto,
   BusinessSummariesResponseDto,
+  OutletsTodayResponseDto,
   GetAccountDashboardDto,
   ImpersonationStatusResponseDto,
 } from './dto';
@@ -52,6 +53,18 @@ export class AccountController {
       query.period ?? '7d',
     );
     return { dashboard };
+  }
+
+  /**
+   * The home's multi-outlet strip (an08): each outlet today on its own
+   * clock and currency; money only where the caller's role there allows.
+   */
+  @Get('outlets/today')
+  @ApiOkResponse({ type: OutletsTodayResponseDto })
+  getOutletsToday(
+    @Session() session: UserSession,
+  ): Promise<OutletsTodayResponseDto> {
+    return this.accountService.getOutletsToday(session.user.id);
   }
 
   @Get('businesses/summary')

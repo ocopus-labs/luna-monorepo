@@ -495,6 +495,76 @@
         ],
         "type": "object"
       },
+      "AnalyticsBreakdownResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "method",
+              "category",
+              "source",
+              "staff",
+              "item"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsExcludedDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "metric": {
+            "enum": [
+              "net_sales",
+              "item_sales",
+              "money_taken"
+            ],
+            "type": "string"
+          },
+          "other": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BreakdownOtherDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/BreakdownTotalDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "by",
+          "metric",
+          "rows",
+          "total",
+          "other",
+          "excluded"
+        ],
+        "type": "object"
+      },
       "AnalyticsChangeDto": {
         "properties": {
           "change": {
@@ -527,9 +597,10 @@
             "type": "string"
           },
           "mode": {
-            "description": "`same_weekday`: today vs the same weekday last week up to `cutoff` (D4).",
+            "description": "`same_weekday`: a day vs the same weekday a week earlier (today: up to\n`cutoff`, D4); `previous_week`: 2–7 days vs the same days a week earlier;\n`previous_period`: the range of the same length just before.",
             "enum": [
               "same_weekday",
+              "previous_week",
               "previous_period"
             ],
             "type": "string"
@@ -577,6 +648,65 @@
         "required": [
           "count",
           "currencies"
+        ],
+        "type": "object"
+      },
+      "AnalyticsHeatmapResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "cells": {
+            "description": "168 cells, Monday 00:00 first, by time ordered (D6).",
+            "items": {
+              "$ref": "#/components/schemas/HeatCellDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daysWithOrders": {
+            "type": "number"
+          },
+          "enoughHistory": {
+            "description": "At least 14 days between the first order and the range end.",
+            "type": "boolean"
+          },
+          "firstOrderOn": {
+            "description": "The business's first order, `YYYY-MM-DD`; null with none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "totalOrders": {
+            "description": "Σ cells (M10).",
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          },
+          "weekdayDays": {
+            "description": "How many Mondays … Sundays the range holds (index 0 = Monday).",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "cells",
+          "weekdayDays",
+          "daysWithOrders",
+          "totalOrders",
+          "totalValue",
+          "firstOrderOn",
+          "enoughHistory"
         ],
         "type": "object"
       },
@@ -699,6 +829,147 @@
           "from",
           "to",
           "timeZone"
+        ],
+        "type": "object"
+      },
+      "AnalyticsSalesResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "costs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesCostsDto"
+              }
+            ],
+            "description": "Null when neither `expenses` nor `inventory` is on.",
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customers": {
+            "$ref": "#/components/schemas/SalesCustomersDto"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "features": {
+            "$ref": "#/components/schemas/SalesFeaturesDto"
+          },
+          "figures": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesStripDto"
+              }
+            ],
+            "description": "The an09 strip, each with its server delta."
+          },
+          "orders": {
+            "$ref": "#/components/schemas/SalesOrderCountsDto"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "M1–M9 for the whole range (equals the overview and GST)."
+          },
+          "voids": {
+            "$ref": "#/components/schemas/SalesVoidsDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "comparison",
+          "summary",
+          "figures",
+          "orders",
+          "voids",
+          "customers",
+          "costs",
+          "features",
+          "excluded"
+        ],
+        "type": "object"
+      },
+      "AnalyticsTrendResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "grain": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "type": "string"
+          },
+          "netSalesChange": {
+            "$ref": "#/components/schemas/AnalyticsChangeDto"
+          },
+          "open": {
+            "description": "The range ends today: the last point is still accumulating.",
+            "type": "boolean"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TrendPointDto"
+            },
+            "type": "array"
+          },
+          "previousTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "The comparison window's figures, cut at the same time when open (what\n`netSalesChange` compares). The ghost points cover the whole previous\nperiod, so on an open range they can add up to more than this."
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "M1–M9 over the range (equals Σ points and the overview)."
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "comparison",
+          "grain",
+          "points",
+          "total",
+          "previousTotal",
+          "netSalesChange",
+          "open",
+          "excluded"
         ],
         "type": "object"
       },
@@ -1042,6 +1313,111 @@
         },
         "required": [
           "messageId"
+        ],
+        "type": "object"
+      },
+      "BreakdownOtherDto": {
+        "properties": {
+          "quantity": {
+            "nullable": true,
+            "type": "number"
+          },
+          "rows": {
+            "description": "How many rows are folded into \"Other\".",
+            "type": "number"
+          },
+          "value": {
+            "description": "`total − Σ listed`, computed on the server.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "value",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "BreakdownRowDto": {
+        "properties": {
+          "averageBill": {
+            "description": "Staff: gross ÷ bills.",
+            "nullable": true,
+            "type": "number"
+          },
+          "count": {
+            "description": "Bills (source, staff), payments (method).",
+            "nullable": true,
+            "type": "number"
+          },
+          "grossSales": {
+            "description": "Source, staff, method.",
+            "nullable": true,
+            "type": "number"
+          },
+          "key": {
+            "description": "Stable id: menu item, category, source, staff member or method.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Items and categories.",
+            "nullable": true,
+            "type": "number"
+          },
+          "refunds": {
+            "nullable": true,
+            "type": "number"
+          },
+          "share": {
+            "description": "Share of `total.value`, %, one decimal; null when the total isn't positive.",
+            "nullable": true,
+            "type": "number"
+          },
+          "value": {
+            "description": "The ranked figure: net sales (source, staff), item sales (item,\ncategory: before discounts and refunds, excl. tax), money taken (method).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "share",
+          "quantity",
+          "count",
+          "grossSales",
+          "refunds",
+          "averageBill"
+        ],
+        "type": "object"
+      },
+      "BreakdownTotalDto": {
+        "properties": {
+          "count": {
+            "nullable": true,
+            "type": "number"
+          },
+          "grossSales": {
+            "description": "Source, staff: gross sales; method: payments taken before refunds.",
+            "nullable": true,
+            "type": "number"
+          },
+          "quantity": {
+            "nullable": true,
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "quantity",
+          "count",
+          "grossSales"
         ],
         "type": "object"
       },
@@ -3439,11 +3815,11 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "pending",
+              "paid",
               "partially_refunded",
               "refunded",
-              "partial",
-              "paid"
+              "pending",
+              "partial"
             ],
             "type": "string"
           },
@@ -5354,11 +5730,11 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "pending",
+              "paid",
               "partially_refunded",
               "refunded",
-              "partial",
-              "paid"
+              "pending",
+              "partial"
             ],
             "type": "string"
           },
@@ -7105,6 +7481,17 @@
         ],
         "type": "object"
       },
+      "DeleteSavedReportResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
       "DeletionBlockerDto": {
         "properties": {
           "id": {
@@ -8176,8 +8563,8 @@
           "status": {
             "enum": [
               "approved",
-              "pending",
               "paid",
+              "pending",
               "rejected"
             ],
             "type": "string"
@@ -9481,6 +9868,32 @@
           "igst",
           "otherTax",
           "totalTax"
+        ],
+        "type": "object"
+      },
+      "HeatCellDto": {
+        "properties": {
+          "hour": {
+            "description": "0–23 on the business clock.",
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Gross value of those orders, business currency.",
+            "type": "number"
+          },
+          "weekday": {
+            "description": "ISO weekday on the business clock: 1 = Monday … 7 = Sunday.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "orders",
+          "value"
         ],
         "type": "object"
       },
@@ -13606,11 +14019,11 @@
           },
           "paymentStatus": {
             "enum": [
-              "pending",
+              "paid",
               "partially_refunded",
               "refunded",
-              "partial",
-              "paid"
+              "pending",
+              "partial"
             ],
             "type": "string"
           },
@@ -13678,10 +14091,10 @@
           "status": {
             "enum": [
               "active",
+              "refunded",
               "ready",
               "cancelled",
               "completed",
-              "refunded",
               "preparing",
               "serving",
               "pending_approval"
@@ -13825,11 +14238,11 @@
           },
           "paymentStatus": {
             "enum": [
-              "pending",
+              "paid",
               "partially_refunded",
               "refunded",
-              "partial",
-              "paid"
+              "pending",
+              "partial"
             ],
             "type": "string"
           },
@@ -13870,10 +14283,10 @@
           "status": {
             "enum": [
               "active",
+              "refunded",
               "ready",
               "cancelled",
               "completed",
-              "refunded",
               "preparing",
               "serving",
               "pending_approval"
@@ -14790,6 +15203,119 @@
         ],
         "type": "object"
       },
+      "OutletTodayDto": {
+        "properties": {
+          "bills": {
+            "description": "Bills today (M8); null without a revenue role.",
+            "nullable": true,
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "date": {
+            "description": "This outlet's business day, `YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "isOpenNow": {
+            "description": "From its business hours; true when it has none set.",
+            "type": "boolean"
+          },
+          "money": {
+            "description": "Whether money below is present for the caller's role.",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "netSales": {
+            "description": "Net sales today (M1), in `currency`; null without a revenue role.",
+            "nullable": true,
+            "type": "number"
+          },
+          "orders": {
+            "description": "Orders placed today, not cancelled (M10; every member).",
+            "type": "number"
+          },
+          "role": {
+            "description": "The caller's role in this outlet.",
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "type": {
+            "description": "The business type (the URL's first segment).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "name",
+          "slug",
+          "type",
+          "role",
+          "currency",
+          "timeZone",
+          "date",
+          "isOpenNow",
+          "orders",
+          "money",
+          "netSales",
+          "bills"
+        ],
+        "type": "object"
+      },
+      "OutletsTodayResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "outlets": {
+            "items": {
+              "$ref": "#/components/schemas/OutletTodayDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OutletsTotalDto"
+              }
+            ],
+            "description": "Σ net sales over the money outlets, only when they share one currency\n(`soleCurrency`); null otherwise, never a cross-currency sum.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "asOf",
+          "outlets",
+          "total"
+        ],
+        "type": "object"
+      },
+      "OutletsTotalDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "netSales": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "netSales"
+        ],
+        "type": "object"
+      },
       "OvertimeEntryDto": {
         "properties": {
           "approved": {
@@ -15251,12 +15777,12 @@
           },
           "status": {
             "enum": [
+              "partially_refunded",
+              "refunded",
               "pending",
               "cancelled",
               "failed",
-              "completed",
-              "partially_refunded",
-              "refunded"
+              "completed"
             ],
             "type": "string"
           },
@@ -15398,12 +15924,12 @@
           },
           "status": {
             "enum": [
+              "partially_refunded",
+              "refunded",
               "pending",
               "cancelled",
               "failed",
-              "completed",
-              "partially_refunded",
-              "refunded"
+              "completed"
             ],
             "type": "string"
           },
@@ -17331,11 +17857,11 @@
           "orderPaymentStatus": {
             "description": "Absent when a resumed gateway refund had already been finalised.",
             "enum": [
-              "pending",
+              "paid",
               "partially_refunded",
               "refunded",
-              "partial",
-              "paid"
+              "pending",
+              "partial"
             ],
             "type": "string"
           },
@@ -17571,12 +18097,152 @@
         ],
         "type": "object"
       },
+      "ReportCategoryRowDto": {
+        "properties": {
+          "categoryId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "name",
+          "quantity",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ReportColumnDto": {
+        "properties": {
+          "additive": {
+            "description": "For metrics: whether the TOTAL row may show it for this query.",
+            "type": "boolean"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "currency",
+              "text"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "metric",
+              "dimension"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "kind",
+          "format",
+          "additive"
+        ],
+        "type": "object"
+      },
+      "ReportDimensionDto": {
+        "properties": {
+          "description": {
+            "type": "string"
+          },
+          "family": {
+            "description": "`item` dimensions take item metrics only.",
+            "enum": [
+              "time",
+              "order",
+              "item"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "family"
+        ],
+        "type": "object"
+      },
+      "ReportDimensionsResponseDto": {
+        "properties": {
+          "dimensions": {
+            "items": {
+              "$ref": "#/components/schemas/ReportDimensionDto"
+            },
+            "type": "array"
+          },
+          "maxRows": {
+            "type": "number"
+          },
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ReportMetricDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "dimensions",
+          "metrics",
+          "maxRows"
+        ],
+        "type": "object"
+      },
+      "ReportExcludedDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "currencies"
+        ],
+        "type": "object"
+      },
       "ReportFilterDto": {
         "properties": {
           "category": {
+            "description": "A menu category id (the id stamped on order lines).",
+            "pattern": "^[A-Za-z0-9_.:-]{1,100}$",
             "type": "string"
           },
-          "endDate": {
+          "from": {
+            "description": "Inclusive `YYYY-MM-DD` in the business timezone (≤ 366 days with `to`).",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+            "type": "string"
+          },
+          "orderSource": {
             "type": "string"
           },
           "orderStatus": {
@@ -17586,22 +18252,284 @@
             "type": "string"
           },
           "staffId": {
+            "description": "The order taker (`Order.staffId`).",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "type": "string"
           },
-          "startDate": {
+          "to": {
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
             "type": "string"
           }
         },
         "type": "object"
       },
+      "ReportHubResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/ReportCategoryRowDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "categoriesTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailySalesRowDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportItemRowDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "itemsTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportTotalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "payments": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportPaymentsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "reconciliation": {
+            "$ref": "#/components/schemas/ReportReconciliationDto"
+          },
+          "source": {
+            "$ref": "#/components/schemas/ReportSourceDto"
+          },
+          "sources": {
+            "items": {
+              "$ref": "#/components/schemas/ReportSourceRowDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffSalesRowDto"
+            },
+            "nullable": true,
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/ReportSummaryDto"
+          },
+          "view": {
+            "description": "`full` for MANAGER and above; `summary` for ACCOUNTANT (D9).",
+            "enum": [
+              "full",
+              "summary"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "view",
+          "summary",
+          "excluded",
+          "reconciliation",
+          "source",
+          "daily",
+          "items",
+          "itemsTotal",
+          "categories",
+          "categoriesTotal",
+          "sources",
+          "payments",
+          "staff"
+        ],
+        "type": "object"
+      },
+      "ReportItemRowDto": {
+        "properties": {
+          "categoryId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Σ line totals: before order discounts and refunds, excl. tax.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "categoryId",
+          "quantity",
+          "value"
+        ],
+        "type": "object"
+      },
+      "ReportMetricDto": {
+        "properties": {
+          "additive": {
+            "description": "Summing the rows gives the total (the TOTAL row shows only these).",
+            "type": "boolean"
+          },
+          "description": {
+            "type": "string"
+          },
+          "family": {
+            "enum": [
+              "order",
+              "item"
+            ],
+            "type": "string"
+          },
+          "format": {
+            "enum": [
+              "number",
+              "currency"
+            ],
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "description",
+          "format",
+          "additive",
+          "family"
+        ],
+        "type": "object"
+      },
+      "ReportMetricsResponseDto": {
+        "properties": {
+          "metrics": {
+            "items": {
+              "$ref": "#/components/schemas/ReportMetricDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "ReportPaymentMethodRowDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "gross": {
+            "type": "number"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "net": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "count",
+          "gross",
+          "refunds",
+          "net"
+        ],
+        "type": "object"
+      },
+      "ReportPaymentsDto": {
+        "properties": {
+          "grossAmount": {
+            "type": "number"
+          },
+          "methods": {
+            "description": "All 8 buckets, `other` always listed (Finance's cash-basis summary).",
+            "items": {
+              "$ref": "#/components/schemas/ReportPaymentMethodRowDto"
+            },
+            "type": "array"
+          },
+          "netAmount": {
+            "description": "\"Money taken\": settled payments − refunds made in the range.",
+            "type": "number"
+          },
+          "refundedAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "methods",
+          "netAmount",
+          "grossAmount",
+          "refundedAmount"
+        ],
+        "type": "object"
+      },
       "ReportQueryDto": {
         "properties": {
           "dimensions": {
+            "description": "At most two (an17).",
             "items": {
               "type": "string"
             },
+            "maxItems": 2,
             "minItems": 1,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "filters": {
             "$ref": "#/components/schemas/ReportFilterDto"
@@ -17611,18 +18539,326 @@
               "type": "string"
             },
             "minItems": 1,
-            "type": "array"
+            "type": "array",
+            "uniqueItems": true
           },
           "sortBy": {
+            "description": "Dimension or metric keys of this query, `-` prefix for descending.",
             "items": {
               "type": "string"
             },
+            "maxItems": 3,
             "type": "array"
           }
         },
         "required": [
+          "dimensions",
+          "metrics"
+        ],
+        "type": "object"
+      },
+      "ReportQueryResponseDto": {
+        "properties": {
+          "result": {
+            "$ref": "#/components/schemas/ReportResultDto"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "ReportReconciliationDto": {
+        "properties": {
+          "discounts": {
+            "type": "number"
+          },
+          "itemSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "other": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "itemSales",
+          "discounts",
+          "serviceCharge",
+          "tax",
+          "refunds",
+          "other",
+          "netSales"
+        ],
+        "type": "object"
+      },
+      "ReportResultDto": {
+        "properties": {
+          "columns": {
+            "items": {
+              "$ref": "#/components/schemas/ReportColumnDto"
+            },
+            "type": "array"
+          },
+          "meta": {
+            "$ref": "#/components/schemas/ReportResultMetaDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/ReportRowDto"
+            },
+            "type": "array"
+          },
+          "totals": {
+            "additionalProperties": {
+              "nullable": true,
+              "type": "number"
+            },
+            "description": "Over every row, not only the shown ones; null where not defined.",
+            "type": "object"
+          }
+        },
+        "required": [
+          "totals",
+          "columns",
+          "rows",
+          "meta"
+        ],
+        "type": "object"
+      },
+      "ReportResultMetaDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "dimensions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "excluded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportExcludedDto"
+              }
+            ],
+            "description": "Invoices and credit notes in another currency, left out (BE-ANA-04)."
+          },
+          "executedAt": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "metrics": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "rowCount": {
+            "description": "Rows in this response (≤ `limit`).",
+            "type": "number"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "totalRows": {
+            "description": "Rows the query produced; `truncated` when larger than `rowCount`.",
+            "type": "number"
+          },
+          "truncated": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dimensions",
           "metrics",
-          "dimensions"
+          "from",
+          "to",
+          "timeZone",
+          "currency",
+          "rowCount",
+          "totalRows",
+          "truncated",
+          "limit",
+          "executedAt",
+          "excluded"
+        ],
+        "type": "object"
+      },
+      "ReportRowDto": {
+        "properties": {
+          "keys": {
+            "description": "Dimension keys, in `columns` order (stable ids: a staff id, a day).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "labels": {
+            "description": "Dimension labels, in `columns` order (\"Mon\", \"09:00\", a name).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "metrics": {
+            "additionalProperties": {
+              "nullable": true,
+              "type": "number"
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "metrics",
+          "keys",
+          "labels"
+        ],
+        "type": "object"
+      },
+      "ReportSourceDto": {
+        "properties": {
+          "liveDays": {
+            "description": "Days read live (today, and any day not yet computed).",
+            "type": "number"
+          },
+          "rolledDays": {
+            "description": "Closed days read from the rollup.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rolledDays",
+          "liveDays"
+        ],
+        "type": "object"
+      },
+      "ReportSourceRowDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "bills",
+          "grossSales",
+          "refunds",
+          "netSales"
+        ],
+        "type": "object"
+      },
+      "ReportSummaryDto": {
+        "properties": {
+          "averageBill": {
+            "nullable": true,
+            "type": "number"
+          },
+          "bills": {
+            "type": "number"
+          },
+          "creditNoteTax": {
+            "description": "Tax reversed by the period's credit notes.",
+            "type": "number"
+          },
+          "creditNotes": {
+            "type": "number"
+          },
+          "discounts": {
+            "type": "number"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "invoiceTax": {
+            "description": "Tax on the period's invoices, before credit notes (the GST order).",
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "netSales",
+          "grossSales",
+          "refunds",
+          "taxableValue",
+          "tax",
+          "discounts",
+          "serviceCharge",
+          "bills",
+          "creditNotes",
+          "averageBill",
+          "invoiceTax",
+          "creditNoteTax"
+        ],
+        "type": "object"
+      },
+      "ReportTotalsDto": {
+        "properties": {
+          "count": {
+            "description": "Rows with sales in the range (the listed ones may be fewer).",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "quantity",
+          "value",
+          "count"
         ],
         "type": "object"
       },
@@ -17824,6 +19060,125 @@
         ],
         "type": "object"
       },
+      "SalesCancellationDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "compare": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsChangeDto"
+              }
+            ],
+            "description": "In percentage points; null when either side has no orders.",
+            "nullable": true,
+            "type": "object"
+          },
+          "created": {
+            "description": "Every order created in the range, cancelled included.",
+            "type": "number"
+          },
+          "value": {
+            "description": "Cancelled ÷ every order created in the range, %, one decimal; null with none.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "cancelled",
+          "created",
+          "compare"
+        ],
+        "type": "object"
+      },
+      "SalesCostsDto": {
+        "properties": {
+          "costOfSales": {
+            "description": "M23; null when `inventory` is off or nothing sold was costed.",
+            "nullable": true,
+            "type": "number"
+          },
+          "costOfSalesPartial": {
+            "description": "Some items sold in the range have no cost, so the cost of sales is\nunderstated: profit is then \"before stock cost\" and food cost is null.",
+            "type": "boolean"
+          },
+          "expenses": {
+            "description": "M21: approved + paid expenses dated in the range; null when `expenses` is off.",
+            "nullable": true,
+            "type": "number"
+          },
+          "foodCostPct": {
+            "description": "M24: cost of sales ÷ taxable net sales, %, one decimal.",
+            "nullable": true,
+            "type": "number"
+          },
+          "profit": {
+            "description": "M22: taxable net sales − expenses − cost of sales (when costed); null\nwhen `expenses` is off (never \"profit = sales\").",
+            "nullable": true,
+            "type": "number"
+          },
+          "profitIncludesStockCost": {
+            "description": "True when the profit has the cost of sales taken off (D7).",
+            "type": "boolean"
+          },
+          "wastage": {
+            "description": "M25; null when `inventory` is off.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "expenses",
+          "profit",
+          "profitIncludesStockCost",
+          "costOfSales",
+          "costOfSalesPartial",
+          "foodCostPct",
+          "wastage"
+        ],
+        "type": "object"
+      },
+      "SalesCustomersDto": {
+        "properties": {
+          "customers": {
+            "description": "M26, counts only: distinct customers with a bill (merged as their survivor).",
+            "type": "number"
+          },
+          "newCustomers": {
+            "type": "number"
+          },
+          "returningCustomers": {
+            "type": "number"
+          },
+          "walkInBills": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "customers",
+          "newCustomers",
+          "returningCustomers",
+          "walkInBills"
+        ],
+        "type": "object"
+      },
+      "SalesFeaturesDto": {
+        "properties": {
+          "expenses": {
+            "type": "boolean"
+          },
+          "inventory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expenses",
+          "inventory"
+        ],
+        "type": "object"
+      },
       "SalesFiguresDto": {
         "properties": {
           "averageBill": {
@@ -17872,78 +19227,59 @@
         ],
         "type": "object"
       },
-      "SalesReportResponseDto": {
+      "SalesOrderCountsDto": {
         "properties": {
-          "asOf": {
-            "type": "string"
+          "cancelled": {
+            "description": "M11.",
+            "type": "number"
           },
-          "currency": {
-            "type": "string"
+          "completed": {
+            "type": "number"
           },
-          "daily": {
-            "items": {
-              "$ref": "#/components/schemas/DailySalesRowDto"
-            },
-            "type": "array"
+          "open": {
+            "type": "number"
           },
-          "excluded": {
-            "$ref": "#/components/schemas/AnalyticsExcludedDto"
-          },
-          "range": {
-            "$ref": "#/components/schemas/AnalyticsRangeDto"
-          },
-          "staff": {
-            "items": {
-              "$ref": "#/components/schemas/StaffSalesRowDto"
-            },
-            "type": "array"
-          },
-          "summary": {
-            "$ref": "#/components/schemas/SalesFiguresDto"
-          },
-          "topItems": {
-            "items": {
-              "$ref": "#/components/schemas/OverviewItemDto"
-            },
-            "type": "array"
+          "orders": {
+            "description": "M10: created in the range, not cancelled, not deleted.",
+            "type": "number"
           }
         },
         "required": [
-          "asOf",
-          "currency",
-          "range",
-          "summary",
-          "excluded",
-          "daily",
-          "topItems",
-          "staff"
+          "orders",
+          "open",
+          "completed",
+          "cancelled"
         ],
         "type": "object"
       },
-      "SalesSummaryResponseDto": {
+      "SalesStripDto": {
         "properties": {
-          "asOf": {
-            "type": "string"
+          "averageBill": {
+            "$ref": "#/components/schemas/AnalyticsAverageFigureDto"
           },
-          "currency": {
-            "type": "string"
+          "bills": {
+            "$ref": "#/components/schemas/AnalyticsCountFigureDto"
           },
-          "excluded": {
-            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          "cancellationRate": {
+            "$ref": "#/components/schemas/SalesCancellationDto"
           },
-          "range": {
-            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          "grossSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
           },
-          "summary": {
-            "$ref": "#/components/schemas/SalesFiguresDto"
+          "netSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
           }
         },
         "required": [
-          "asOf",
-          "currency",
-          "range",
-          "summary",
-          "excluded"
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills",
+          "averageBill",
+          "cancellationRate"
         ],
         "type": "object"
       },
@@ -17959,6 +19295,27 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SalesVoidsDto": {
+        "properties": {
+          "lines": {
+            "description": "M12: cancelled lines on live orders created in the range.",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Their gross line value, business currency.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lines",
+          "quantity",
+          "value"
+        ],
         "type": "object"
       },
       "SaveFloorLayoutDto": {
@@ -18120,12 +19477,96 @@
             "type": "boolean"
           },
           "name": {
+            "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           }
         },
         "required": [
           "name",
           "config"
+        ],
+        "type": "object"
+      },
+      "SavedReportDto": {
+        "properties": {
+          "config": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "creatorName": {
+            "description": "The creator's current name; \"Removed staff\" once they've left.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isShared": {
+            "type": "boolean"
+          },
+          "mine": {
+            "description": "The caller created it (only they may delete it, ANL-FR-48).",
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "config",
+          "id",
+          "name",
+          "isShared",
+          "createdBy",
+          "creatorName",
+          "mine",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "SavedReportResponseDto": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/SavedReportDto"
+          }
+        },
+        "required": [
+          "report"
+        ],
+        "type": "object"
+      },
+      "SavedReportRunResponseDto": {
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/SavedReportDto"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ReportResultDto"
+          }
+        },
+        "required": [
+          "report",
+          "result"
+        ],
+        "type": "object"
+      },
+      "SavedReportsResponseDto": {
+        "properties": {
+          "reports": {
+            "items": {
+              "$ref": "#/components/schemas/SavedReportDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "reports"
         ],
         "type": "object"
       },
@@ -21308,6 +22749,79 @@
         ],
         "type": "object"
       },
+      "TrendPointDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "previous": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrendValuesDto"
+              }
+            ],
+            "description": "The comparison period's bucket at the same position (the ghost)."
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous",
+          "from",
+          "to",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
+        ],
+        "type": "object"
+      },
+      "TrendValuesDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
+        ],
+        "type": "object"
+      },
       "UnsubscribeResultDto": {
         "properties": {
           "alreadyUnsubscribed": {
@@ -21783,8 +23297,8 @@
           },
           "mode": {
             "enum": [
-              "test",
-              "live"
+              "live",
+              "test"
             ],
             "type": "string"
           },
@@ -22798,10 +24312,10 @@
           "status": {
             "enum": [
               "active",
+              "refunded",
               "ready",
               "cancelled",
               "completed",
-              "refunded",
               "preparing",
               "serving"
             ],
@@ -24500,6 +26014,28 @@
           }
         },
         "summary": "Whether the current session is an admin impersonation (BE-08). Every\nprotected shell renders its banner from this, never from a cookie. Not\nbusiness-scoped and keyed to the caller's own session id.",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/account/outlets/today": {
+      "get": {
+        "operationId": "AccountController_getOutletsToday",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OutletsTodayResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The home's multi-outlet strip (an08): each outlet today on its own\nclock and currency; money only where the caller's role there allows.",
         "tags": [
           "Account"
         ]
@@ -27214,8 +28750,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "me",
-                "business"
+                "business",
+                "me"
               ],
               "type": "string"
             }
@@ -27236,6 +28772,120 @@
         "summary": "What the assistant has consumed, by business-local day.\n\nDefaults to the caller's own usage. `scope=business` is the commercial\nnumber and is refused to the roles that do not carry the bill — checked\nhere rather than in the service so the authorisation decision sits next to\nthe `@BusinessRoles` guard that frames it.",
         "tags": [
           "Agent"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/breakdown": {
+      "get": {
+        "operationId": "AnalyticsController_getBreakdown",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "enum": [
+                "method",
+                "category",
+                "source",
+                "staff",
+                "item"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows to list before \"Other\" (1–50, default 10). Ignored for `method`.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Items and categories: rank by `quantity` (items' default) or `value`.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "quantity",
+                "value"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsBreakdownResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an10–an12: ranked rows by item, category, source, staff or payment method.",
+        "tags": [
+          "Analytics"
         ]
       }
     },
@@ -27281,6 +28931,82 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/analytics/heatmap": {
+      "get": {
+        "operationId": "AnalyticsController_getHeatmap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsHeatmapResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an11: orders placed by weekday × hour on the business clock (M19, D6).",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/analytics/hourly": {
       "get": {
         "operationId": "AnalyticsController_getHourly",
@@ -27312,6 +29038,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27320,6 +29047,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27469,6 +29197,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27477,6 +29206,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27513,13 +29243,83 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalesReportResponseDto"
+                  "$ref": "#/components/schemas/ReportHubResponseDto"
                 }
               }
             },
             "description": ""
           }
         },
+        "summary": "The reports hub (an13; ACCOUNTANT: summary only, an16, D9). Closed days\nfrom the `sales_daily` rollup, today live (D8); uncached.",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/report/export": {
+      "get": {
+        "operationId": "AnalyticsController_exportReport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The report as CSV (§11, ANL-FR-27): built on the server from the same\npayload; first line names the period and timezone. Audited.",
         "tags": [
           "Analytics"
         ]
@@ -27528,12 +29328,29 @@
     "/api/v1/business/{businessId}/analytics/reports/dimensions": {
       "get": {
         "operationId": "ReportBuilderController_getDimensions",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportDimensionsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Dimensions and metrics (with labels, formats, additivity) in one call.",
         "tags": [
           "ReportBuilder"
         ]
@@ -27542,9 +29359,25 @@
     "/api/v1/business/{businessId}/analytics/reports/metrics": {
       "get": {
         "operationId": "ReportBuilderController_getMetrics",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportMetricsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27577,10 +29410,51 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportQueryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "ReportBuilder"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/reports/query/export": {
+      "post": {
+        "operationId": "ReportBuilderController_exportQuery",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReportQueryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "The shown result as CSV (ANL-FR-36): the rows the builder shows plus the\nserver TOTAL row (additive metrics only); a truncated result says so on\nits first line. Audited (who, range, rows), never the content.",
         "tags": [
           "ReportBuilder"
         ]
@@ -27601,6 +29475,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27631,7 +29512,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27663,6 +29551,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteSavedReportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27694,6 +29589,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavedReportRunResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27719,6 +29621,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27727,6 +29630,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27756,6 +29660,19 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27763,7 +29680,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalesSummaryResponseDto"
+                  "$ref": "#/components/schemas/AnalyticsSalesResponseDto"
                 }
               }
             },
@@ -27792,6 +29709,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27800,6 +29718,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27865,6 +29784,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27873,6 +29793,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -27925,6 +29846,108 @@
             "description": ""
           }
         },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/trend": {
+      "get": {
+        "operationId": "AnalyticsController_getTrend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default: `day` up to 92 days, `week` beyond.",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "week"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsTrendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an10: net/gross/refunds/bills per day (or week) with the comparison period.",
         "tags": [
           "Analytics"
         ]
@@ -32445,6 +34468,7 @@
             "name": "from",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -32453,6 +34477,7 @@
             "name": "to",
             "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
@@ -37340,10 +39365,10 @@
             "schema": {
               "enum": [
                 "active",
+                "refunded",
                 "ready",
                 "cancelled",
                 "completed",
-                "refunded",
                 "preparing",
                 "serving",
                 "pending_approval"
@@ -37358,11 +39383,11 @@
             "required": false,
             "schema": {
               "enum": [
-                "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
-                "partial",
-                "paid"
+                "pending",
+                "partial"
               ],
               "type": "string"
             }
@@ -37543,7 +39568,7 @@
             "description": ""
           }
         },
-        "summary": "Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT.",
+        "summary": "Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT.",
         "tags": [
           "Order"
         ]
@@ -37704,25 +39729,39 @@
           },
           {
             "in": "query",
-            "name": "status",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
               "type": "string"
             }
           },
           {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
             "in": "query",
             "name": "startDate",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}",
               "type": "string"
             }
           },
           {
+            "description": "Deprecated: use `to`.",
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}",
               "type": "string"
             }
           }
@@ -37732,6 +39771,7 @@
             "description": ""
           }
         },
+        "summary": "The sales register as CSV (BE-ANA-16, analytics-brief §11): the\nperiod's invoices and credit notes on the one definition of sales, so Σ\nNet is the period's Net sales per currency. Business-timezone dates and\nfilename; every row (413 `EXPORT_TOO_LARGE` above 50,000, never a silent\ncap); customer by name only. ACCOUNTANT may download it (D9). Audited.",
         "tags": [
           "Order"
         ]
@@ -37853,10 +39893,10 @@
             "schema": {
               "enum": [
                 "active",
+                "refunded",
                 "ready",
                 "cancelled",
                 "completed",
-                "refunded",
                 "preparing",
                 "serving",
                 "pending_approval"
@@ -37871,11 +39911,11 @@
             "required": false,
             "schema": {
               "enum": [
-                "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
-                "partial",
-                "paid"
+                "pending",
+                "partial"
               ],
               "type": "string"
             }
@@ -39298,12 +41338,12 @@
             "required": false,
             "schema": {
               "enum": [
+                "partially_refunded",
+                "refunded",
                 "pending",
                 "cancelled",
                 "failed",
-                "completed",
-                "partially_refunded",
-                "refunded"
+                "completed"
               ],
               "type": "string"
             }
@@ -39449,12 +41489,12 @@
             "required": false,
             "schema": {
               "enum": [
+                "partially_refunded",
+                "refunded",
                 "pending",
                 "cancelled",
                 "failed",
-                "completed",
-                "partially_refunded",
-                "refunded"
+                "completed"
               ],
               "type": "string"
             }

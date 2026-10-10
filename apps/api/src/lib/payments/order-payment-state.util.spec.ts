@@ -283,3 +283,42 @@ describe('invoicedAt (D10, BE-FIN-20)', () => {
     expect(db.orders[1].invoicedAt).toBe(stamped);
   });
 });
+
+describe('recomputeOrderPaymentState marks the rollup (BE-ANA-10)', () => {
+  const order = { id: 'o-1', restaurantId: 'r-1', pricing: { total: 100 } };
+  const tx = (exec: jest.Mock) => ({
+    payment: { findMany: jest.fn().mockResolvedValue([]) },
+    order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    $executeRaw: exec,
+  });
+
+  it('appends the order’s sales days in the same transaction, under a savepoint', async () => {
+    const exec = jest.fn((q: { text: string; values: unknown[] }) =>
+      Promise.resolve(q.values.length),
+    );
+    await recomputeOrderPaymentState(tx(exec), order);
+    const calls = exec.mock.calls;
+    const texts = calls.map(([q]) => q.text);
+    expect(texts[0]).toContain('SAVEPOINT sales_rollup_mark');
+    expect(texts[1]).toContain('INSERT INTO sales_daily_events');
+    expect(calls[1][0].values).toEqual(expect.arrayContaining(['o-1', 'r-1']));
+    expect(texts[2]).toContain('RELEASE SAVEPOINT sales_rollup_mark');
+  });
+
+  it('a failing marker rolls back to the savepoint and never fails the payment', async () => {
+    const exec = jest
+      .fn()
+      .mockResolvedValueOnce(0) // SAVEPOINT
+      .mockRejectedValueOnce(
+        new Error('relation "sales_daily_events" does not exist'),
+      )
+      .mockResolvedValue(0); // ROLLBACK TO SAVEPOINT
+    await expect(
+      recomputeOrderPaymentState(tx(exec) as never, order),
+    ).resolves.toMatchObject({ paymentStatus: 'pending', balanceDue: 100 });
+    const calls = exec.mock.calls as Array<[{ text: string }]>;
+    expect(calls[2][0].text).toContain(
+      'ROLLBACK TO SAVEPOINT sales_rollup_mark',
+    );
+  });
+});

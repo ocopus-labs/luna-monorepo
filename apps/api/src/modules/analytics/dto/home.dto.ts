@@ -8,8 +8,6 @@ import { IsOptional, IsString, Matches } from 'class-validator';
  * `home` carries no money at all (BE-ANA-02): STAFF read it.
  */
 
-const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
-
 /**
  * An analytics range: two inclusive `YYYY-MM-DD` keys in the business
  * timezone (`parseFinanceRange`: ≤ 366 days, `from ≤ to`, both or neither).
@@ -19,12 +17,13 @@ const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 export class AnalyticsRangeQueryDto {
   @IsOptional()
   @IsString()
-  @Matches(DATE_KEY, { message: 'from must be a YYYY-MM-DD date' })
+  // Inline, so the swagger plugin carries the pattern into the contract.
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'from must be a YYYY-MM-DD date' })
   from?: string;
 
   @IsOptional()
   @IsString()
-  @Matches(DATE_KEY, { message: 'to must be a YYYY-MM-DD date' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'to must be a YYYY-MM-DD date' })
   to?: string;
 
   /** Deprecated: use `from`. */
@@ -59,8 +58,12 @@ export class AnalyticsRangeDto {
 }
 
 export class AnalyticsComparisonDto {
-  /** `same_weekday`: today vs the same weekday last week up to `cutoff` (D4). */
-  mode: 'same_weekday' | 'previous_period';
+  /**
+   * `same_weekday`: a day vs the same weekday a week earlier (today: up to
+   * `cutoff`, D4); `previous_week`: 2–7 days vs the same days a week earlier;
+   * `previous_period`: the range of the same length just before.
+   */
+  mode: 'same_weekday' | 'previous_week' | 'previous_period';
   from: string;
   to: string;
   /** `HH:mm` the comparison stops at, business clock; null for ranges. */

@@ -82,44 +82,102 @@
     const d = row._d as TrendDatum['display'] | undefined;
     return (key === 'ghost' ? d?.ghost : d?.value) ?? '';
   };
+
+  // Keyboard read-out (the tooltip for keyboard users): the chart is one tab
+  // stop; ←/→ (Home/End) step through the points and the value is shown
+  // under the chart and announced.
+  let focused = $state(false);
+  let at = $state<number | null>(null);
+  const point = $derived(at === null ? null : (data[at] ?? null));
+  const readout = $derived.by(() => {
+    if (!point) return '';
+    const open = tail && at === data.length - 1 ? ', so far' : '';
+    const parts = [
+      `${point.longLabel ?? point.label}`,
+      `${valueLabel} ${point.display.value}${open}`,
+    ];
+    if (hasGhost && point.display.ghost) parts.push(`${ghostLabel} ${point.display.ghost}`);
+    return parts.join(' · ');
+  });
+  function onKeydown(e: KeyboardEvent) {
+    if (data.length === 0) return;
+    const last = data.length - 1;
+    const i = at ?? last;
+    const next =
+      e.key === 'ArrowRight'
+        ? Math.min(last, at === null ? last : i + 1)
+        : e.key === 'ArrowLeft'
+          ? Math.max(0, at === null ? last : i - 1)
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    at = next;
+  }
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} data-trend-chart>
-  <div aria-hidden="true">
-    <EvilAreaChart
-      {config}
-      data={rows}
-      xDataKey="label"
-      curveType="monotone"
-      animationType="left-to-right"
-      class="aspect-auto h-56 w-full"
-      initialDimension={{ width: 640, height: 224 }}
-    >
-      <EvilAreaChart.Grid />
-      <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
-      <EvilAreaChart.YAxis
-        tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-      />
-      <EvilAreaChart.Tooltip valueFormatter={formatValue} />
-      {#if hasGhost}
-        <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
-      {/if}
-      <EvilAreaChart.Area
-        dataKey="value"
-        variant="gradient"
-        strokeVariant="solid"
-        strokeWidth={1.5}
-      />
-      {#if tail}
+  <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    role="group"
+    tabindex={data.length ? 0 : -1}
+    aria-label="{label}. Use the arrow keys to read each value."
+    class="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    onkeydown={onKeydown}
+    onfocus={() => (focused = true)}
+    onblur={() => {
+      focused = false;
+      at = null;
+    }}
+  >
+    <div aria-hidden="true">
+      <EvilAreaChart
+        {config}
+        data={rows}
+        xDataKey="label"
+        curveType="monotone"
+        animationType="left-to-right"
+        class="aspect-auto h-56 w-full"
+        initialDimension={{ width: 640, height: 224 }}
+      >
+        <EvilAreaChart.Grid />
+        <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
+        <EvilAreaChart.YAxis
+          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+        />
+        <EvilAreaChart.Tooltip valueFormatter={formatValue} />
+        {#if hasGhost}
+          <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
+        {/if}
         <EvilAreaChart.Area
-          dataKey="pending"
-          variant="dotted"
-          strokeVariant="dashed"
+          dataKey="value"
+          variant="gradient"
+          strokeVariant="solid"
           strokeWidth={1.5}
         />
-      {/if}
-    </EvilAreaChart>
+        {#if tail}
+          <EvilAreaChart.Area
+            dataKey="pending"
+            variant="dotted"
+            strokeVariant="dashed"
+            strokeWidth={1.5}
+          />
+        {/if}
+      </EvilAreaChart>
+    </div>
   </div>
+  <!-- Always mounted, so the first value is announced; hidden until focused. -->
+  <p
+    class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
+    aria-live="polite"
+    data-chart-readout
+  >
+    {focused ? readout || 'Use ← and → to read each value' : ''}
+  </p>
   {#if hasGhost}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
       <li class="flex items-center gap-1.5">

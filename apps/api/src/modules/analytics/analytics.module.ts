@@ -2,8 +2,12 @@ import { Module } from '@nestjs/common';
 import { AnalyticsController, HomeController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
 import { HomeService } from './home.service';
+import { AnalyticsTrendsService } from './trends.service';
+import { AnalyticsCacheService } from './analytics-cache.service';
 import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportBuilderService } from './reports/report-builder.service';
+import { ReportsService } from './reports/reports.service';
+import { SalesRollupService } from './sales-rollup.service';
 import { PredictionController } from './predictions/prediction.controller';
 import { PredictionService } from './predictions/prediction.service';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -34,14 +38,22 @@ import { TeamModule } from '../team/team.module';
   ],
   providers: [
     AnalyticsService,
+    AnalyticsTrendsService,
+    AnalyticsCacheService,
     HomeService,
     ReportBuilderService,
+    ReportsService,
+    SalesRollupService,
     PredictionService,
   ],
   exports: [
     AnalyticsService,
+    AnalyticsTrendsService,
+    AnalyticsCacheService,
     HomeService,
     ReportBuilderService,
+    ReportsService,
+    SalesRollupService,
     PredictionService,
   ],
 })
