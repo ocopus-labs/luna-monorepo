@@ -148,7 +148,6 @@
     `${n(count)} ${count === 1 ? one : many}`;
   const r = $derived(report.data);
   const asOf = $derived(r ? formatTime(r.asOf, { timeZone: tz }) : null);
-  const itemsWord = $derived(access?.labels.catalog ?? 'Items');
 
   // an13: the summary in the GST order.
   type SummaryRow = { label: string; value: string; hint?: string; strong?: boolean };
@@ -610,7 +609,7 @@
         <section aria-labelledby="items-title" class="flex flex-col gap-4" data-section="items">
           {@render sectionHead(
             'items-title',
-            `Top ${itemsWord.toLowerCase()}`,
+            'Top items',
             'Before order discounts and refunds, excluding tax',
           )}
           <SectionView
@@ -623,7 +622,7 @@
             {#snippet empty()}{/snippet}
             {#snippet data(d)}
               {#if !d.items?.length}
-                {@render quiet(`No ${itemsWord.toLowerCase()} sold in this period.`)}
+                {@render quiet('No items sold in this period.')}
               {:else}
                 <Table.Root caption="Item sales, {rangeText}">
                   <Table.Header>
@@ -709,7 +708,7 @@
       </div>
 
       <!-- Payment methods (Finance's cash basis) and sources. -->
-      <div class={showSources ? 'grid gap-12 xl:grid-cols-2 xl:gap-10' : 'grid gap-12'}>
+      <div class="grid gap-12">
         <section aria-labelledby="methods-title" class="flex flex-col gap-4" data-section="methods">
           {@render sectionHead(
             'methods-title',

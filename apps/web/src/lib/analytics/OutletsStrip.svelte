@@ -75,25 +75,26 @@
     </div>
     <ul class="flex flex-col divide-y border-y">
       {#each others as o (o.businessId)}
-        <li class="flex flex-wrap items-center gap-x-6 gap-y-1 py-2.5">
-          <div class="flex min-w-0 flex-1 flex-col">
+        <li class="flex items-center gap-4 py-2.5">
+          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
             <span class="truncate font-medium text-foreground">{o.name}</span>
-            <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <span
+              class="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground tabular-nums"
+            >
               <span
                 class="size-1.5 rounded-full {o.isOpenNow ? 'bg-success' : 'bg-muted-foreground'}"
                 aria-hidden="true"
               ></span>
-              {o.isOpenNow ? 'Open' : 'Closed'} · {ordersWords(o)}
+              {o.isOpenNow ? 'Open' : 'Closed'} · {ordersWords(o)} ·
+              {#if o.netSales !== null}
+                <span class="font-medium text-foreground"
+                  >{formatMoney(o.netSales, o.currency)}</span
+                > net sales
+              {:else}
+                sales not shown for your role
+              {/if}
             </span>
           </div>
-          <span class="shrink-0 text-right tabular-nums">
-            {#if o.netSales !== null}
-              <span class="font-medium text-foreground">{formatMoney(o.netSales, o.currency)}</span>
-              <span class="block text-xs text-muted-foreground">net sales</span>
-            {:else}
-              <span class="text-xs text-muted-foreground">Sales not shown for your role</span>
-            {/if}
-          </span>
           <Button
             href="{tenantBase(o.type, o.slug)}/dashboard"
             variant="ghost"

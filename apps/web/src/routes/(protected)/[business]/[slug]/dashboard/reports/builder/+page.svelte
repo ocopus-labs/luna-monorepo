@@ -464,10 +464,10 @@
                   <Field.Root
                     orientation="horizontal"
                     disabled={off}
-                    class="min-h-11 items-start gap-3 py-1.5"
+                    class="min-h-11 flex-nowrap items-start gap-3 py-1.5"
                   >
                     <Checkbox
-                      class="mt-0.5"
+                      class="mt-0.5 shrink-0"
                       checked={metrics.includes(mt.key) && !off}
                       onCheckedChange={(v) => {
                         metrics = v
@@ -475,7 +475,7 @@
                           : metrics.filter((k) => k !== mt.key);
                       }}
                     />
-                    <div class="flex min-w-0 flex-col">
+                    <div class="flex min-w-0 flex-1 flex-col">
                       <Field.Label>{mt.label}</Field.Label>
                       <Field.Description>{mt.description}</Field.Description>
                     </div>
