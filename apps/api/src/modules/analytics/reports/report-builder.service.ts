@@ -629,8 +629,18 @@ export class ReportBuilderService {
       creatorName: names.get(r.createdBy) || 'Removed staff',
       mine: r.createdBy === userId,
       createdAt: r.createdAt.toISOString(),
-      config: isRecord(r.config) ? r.config : {},
+      // Normalised (legacy metric keys mapped onto §3), so the builder opens
+      // an old saved report with its figures; {} when it no longer validates.
+      config: this.presentConfig(r.config),
     }));
+  }
+
+  private presentConfig(raw: Prisma.JsonValue): Record<string, unknown> {
+    try {
+      return { ...this.normalise(raw) };
+    } catch {
+      return isRecord(raw) ? raw : {};
+    }
   }
 
   /** The shown result as CSV rows (an17 Export): truncation stated first. */
