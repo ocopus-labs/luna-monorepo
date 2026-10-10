@@ -173,7 +173,8 @@
       }}
     >
       <div role="row" class="contents">
-        <span role="columnheader" class="sr-only">{rowLabel}</span>
+        <!-- A real grid cell (an sr-only span would leave the grid and shift every column). -->
+        <span role="columnheader"><span class="sr-only">{rowLabel}</span></span>
         {#each columns as col, c (col.id)}
           <span
             role="columnheader"
