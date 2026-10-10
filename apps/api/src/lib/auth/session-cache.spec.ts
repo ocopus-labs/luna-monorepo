@@ -29,7 +29,10 @@ describe('sessionCacheKey', () => {
 
   it('uses exactly the cookie Better Auth authenticates', () => {
     expect(
-      sessionCacheKey(headers({ cookie: `a=1; ${COOKIE}=abc.sig; b=2` }), COOKIE),
+      sessionCacheKey(
+        headers({ cookie: `a=1; ${COOKIE}=abc.sig; b=2` }),
+        COOKIE,
+      ),
     ).toBe(`${COOKIE}=abc.sig`);
     expect(sessionCacheKey(headers({ cookie: `${SECURE}=xyz` }), SECURE)).toBe(
       `${SECURE}=xyz`,
@@ -63,7 +66,9 @@ describe('sessionCacheKey', () => {
       ),
     ).toBeNull();
     expect(sessionCacheKey(undefined, COOKIE)).toBeNull();
-    expect(sessionCacheKey(headers({ cookie: `${COOKIE}=abc` }), '')).toBeNull();
+    expect(
+      sessionCacheKey(headers({ cookie: `${COOKIE}=abc` }), ''),
+    ).toBeNull();
   });
 });
 

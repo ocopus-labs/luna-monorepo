@@ -53,7 +53,6 @@ const DEFAULT_MAX_ENTRIES = 20_000;
 /** Second invalidation after a write, for writes inside a transaction. */
 export const SESSION_CACHE_REINVALIDATE_MS = 2_000;
 
-
 export class SessionCache {
   private readonly entries = new Map<string, Entry>();
   private readonly byUser = new Map<string, Set<string>>();
