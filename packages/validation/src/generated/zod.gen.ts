@@ -913,10 +913,6 @@ export const zAnnouncementDto = z.object({
     updatedAt: z.iso.datetime()
 });
 
-export const zActiveAnnouncementsDto = z.object({
-    announcements: z.array(zAnnouncementDto)
-});
-
 export const zAnnouncementListDto = z.object({
     data: z.array(zAnnouncementDto),
     limit: z.number(),
@@ -4341,7 +4337,8 @@ export const zMetricsChurnDto = z.object({
     partial: z.boolean(),
     payingAtEnd: z.number(),
     payingAtStart: z.number(),
-    start: z.iso.datetime()
+    start: z.iso.datetime(),
+    startCohortLossPaise: z.number()
 });
 
 export const zMrrMonthDto = z.object({
@@ -5505,6 +5502,21 @@ export const zCreatePromotionDto = z.object({
     name: z.string().max(80),
     startDate: z.string(),
     type: z.enum(['multiplier', 'bonus_points'])
+});
+
+export const zPublicAnnouncementDto = z.object({
+    content: z.string(),
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime().nullable(),
+    id: z.string(),
+    isPinned: z.boolean(),
+    publishAt: z.iso.datetime().nullable(),
+    title: z.string(),
+    type: z.string()
+});
+
+export const zActiveAnnouncementsDto = z.object({
+    announcements: z.array(zPublicAnnouncementDto)
 });
 
 export const zPurchaseOrderLineDto = z.object({

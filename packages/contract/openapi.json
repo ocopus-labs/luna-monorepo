@@ -500,7 +500,7 @@
       "AcknowledgeDriftDto": {
         "properties": {
           "reason": {
-            "description": "What the admin did about it (3 to 500 characters).",
+            "description": "What the admin did about it (3 to 500 characters). No emails or phone numbers: it goes on the audit trail.",
             "maxLength": 500,
             "minLength": 3,
             "type": "string"
@@ -515,7 +515,7 @@
         "properties": {
           "announcements": {
             "items": {
-              "$ref": "#/components/schemas/AnnouncementDto"
+              "$ref": "#/components/schemas/PublicAnnouncementDto"
             },
             "type": "array"
           }
@@ -17423,7 +17423,7 @@
             "type": "string"
           },
           "grossMrrChurnRate": {
-            "description": "P5, 0..1; null with no MRR at the start.",
+            "description": "P5, 0..1, start cohort only; null with no MRR at the start.",
             "nullable": true,
             "type": "number"
           },
@@ -17461,6 +17461,10 @@
           "start": {
             "format": "date-time",
             "type": "string"
+          },
+          "startCohortLossPaise": {
+            "description": "Churn + contraction of the businesses paying at the start (P5's numerator).",
+            "type": "number"
           }
         },
         "required": [
@@ -17476,6 +17480,7 @@
           "mrrEndPaise",
           "movement",
           "logoChurnRate",
+          "startCohortLossPaise",
           "grossMrrChurnRate",
           "netMrrRetention",
           "arpbPaise",
@@ -21565,6 +21570,51 @@
             "type": "number"
           }
         },
+        "type": "object"
+      },
+      "PublicAnnouncementDto": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "publishAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "description": "info | warning | critical | maintenance",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "type",
+          "isPinned",
+          "publishAt",
+          "expiresAt",
+          "createdAt"
+        ],
         "type": "object"
       },
       "PurchaseOrderDto": {

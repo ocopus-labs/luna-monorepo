@@ -157,7 +157,19 @@ export class UserAnnouncementController {
       session.user.id,
       session.user.role,
     );
-    return { announcements: announcements as unknown as AnnouncementDto[] };
+    // The public shape: never the posting admin or the targeting internals.
+    return {
+      announcements: announcements.map((a) => ({
+        id: a.id,
+        title: a.title,
+        content: a.content,
+        type: a.type,
+        isPinned: a.isPinned,
+        publishAt: a.publishAt,
+        expiresAt: a.expiresAt,
+        createdAt: a.createdAt,
+      })),
+    };
   }
 
   /** Dismiss an announcement for the current user. */

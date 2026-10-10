@@ -1,6 +1,6 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
+import { ConflictException, Inject, Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
-import { CronLock } from 'src/lib/locks';
+import { CronLock, getCronLock } from 'src/lib/locks';
 import {
   LIVE_STATUSES,
   PLATFORM_TIME_ZONE,
@@ -185,6 +185,23 @@ export class BillingReconcileService {
     this.logger.log(
       `Reconcile: ${r.checked} checked, ${r.skipped} skipped, ${r.drifts} open, ${r.cleared} cleared`,
     );
+  }
+
+  /**
+   * A manual run (admin "Run now"): under the same lock as the cron, so the
+   * two never interleave; 409 `RECONCILE_RUNNING` while one is going.
+   */
+  async runLocked(actorUserId: string | null): Promise<ReconcileResult> {
+    const outcome = await getCronLock().runExclusive(
+      'billing:reconcile',
+      () => this.run(actorUserId),
+      { ttlMs: 30 * 60 * 1000 },
+    );
+    if (outcome.ran === true) return outcome.result;
+    throw new ConflictException({
+      code: 'RECONCILE_RUNNING',
+      message: 'A reconcile is already running. Try again in a few minutes.',
+    });
   }
 
   async run(

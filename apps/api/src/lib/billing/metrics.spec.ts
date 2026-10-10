@@ -220,7 +220,10 @@ describe('churn and retention (P4–P6)', () => {
       churnedAt: ist('2026-10-10'),
     });
     expect(c.logoChurnRate).toBeCloseTo(1 / 5, 10);
-    expect(c.grossMrrChurnRate).toBeCloseTo((4499 + 1000) / 8000, 10);
+    // P5 counts the start cohort only: B 2,000 + C 1,500 churn, E 1,000
+    // contraction. D (new and gone inside October) is not in it.
+    expect(c.startCohortLossPaise).toBe(4500);
+    expect(c.grossMrrChurnRate).toBeCloseTo(4500 / 8000, 10);
     // Cohort at the end: A 2,500 + B 0 + C 1,500 + E 2,000 + F→G 500.
     expect(c.netMrrRetention).toBeCloseTo(6500 / 8000, 10);
     // …which is (start + expansion + reactivation − contraction − churn) of the cohort.
@@ -243,12 +246,13 @@ describe('churn and retention (P4–P6)', () => {
 });
 
 describe('trial conversion (P8)', () => {
-  it('counts a purchase during the trial or within 7 days after; pending stays out of the rate', () => {
+  it('counts a purchase during the trial or within 7 days after; undecided trials stay out of the rate', () => {
     seq = 0;
     const r = replayLedger([
       ev('T1', 999, ist('2026-10-05')), // bought during the trial
       ev('T2', 999, ist('2026-10-16')), // 6 days after its trial ended
       ev('T3', 999, ist('2026-10-25')), // 15 days after: too late
+      ev('T5', 999, ist('2026-10-27')), // already bought, but its 7 days aren't up
     ]);
     const trials = [
       {
@@ -271,14 +275,38 @@ describe('trial conversion (P8)', () => {
         trialStart: ist('2026-10-14'),
         trialEnd: ist('2026-10-28'),
       },
+      {
+        restaurantId: 'T5',
+        trialStart: ist('2026-10-15'),
+        trialEnd: ist('2026-10-29'),
+      },
     ];
     const c = trialConversion(trials, r, ist('2026-10-31'));
+    // T4 (no purchase yet) and T5 (bought) are both pending: an early win
+    // doesn't count before an early loss could.
     expect(c).toEqual({
-      ended: 4,
+      ended: 5,
       decided: 3,
       converted: 2,
-      pending: 1,
+      pending: 2,
       rate: 2 / 3,
     });
+  });
+
+  it('with every trial still inside its 7 days the rate is null, not 100 %', () => {
+    seq = 0;
+    const r = replayLedger([ev('W', 999, ist('2026-10-20'))]);
+    const c = trialConversion(
+      [
+        {
+          restaurantId: 'W',
+          trialStart: ist('2026-10-06'),
+          trialEnd: ist('2026-10-20'),
+        },
+      ],
+      r,
+      ist('2026-10-21'),
+    );
+    expect(c).toMatchObject({ decided: 0, pending: 1, rate: null });
   });
 });

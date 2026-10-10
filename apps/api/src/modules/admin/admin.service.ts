@@ -3558,11 +3558,12 @@ export class AdminService {
     // What Dodo charges must be what the plan shows: a recurring product, in
     // the plan's currency, at the plan's monthly price (paise).
     const want = Math.round(expected.priceMonthly * 100);
-    // The plan's product is its monthly product (D10): a yearly or
-    // every-3-months product would bill a different amount than MRR assumes.
+    // The plan's product is its monthly product (D10): a yearly, quarterly
+    // or weekly product (Dodo interval other than one month, or none
+    // reported) would bill a different amount than MRR assumes.
     const mismatch = !info.recurring
       ? 'recurring'
-      : info.interval && info.interval !== 'month'
+      : info.interval !== 'month'
         ? 'interval'
         : info.currency &&
             info.currency.toUpperCase() !== expected.currency.toUpperCase()
@@ -3577,7 +3578,7 @@ export class AdminService {
           mismatch === 'recurring'
             ? 'That Dodo product is not a subscription product.'
             : mismatch === 'interval'
-              ? 'That Dodo product bills yearly. A plan’s product must bill monthly; yearly isn’t sold yet.'
+              ? 'That Dodo product doesn’t bill once a month. A plan’s product must bill monthly; yearly isn’t sold yet.'
               : mismatch === 'currency'
                 ? `That Dodo product is priced in ${info.currency}, not ${expected.currency}.`
                 : `That Dodo product charges ${(info.pricePaise! / 100).toFixed(2)} a month, not ${(want / 100).toFixed(2)}. Make them match.`,
@@ -3616,10 +3617,17 @@ export class AdminService {
         message: 'The Free plan has no versions.',
       });
     }
-    this.assertYearlyPrice(
-      dto.priceMonthly ?? Number(current.priceMonthly),
-      current.priceYearly == null ? null : Number(current.priceYearly),
-    );
+    // The old yearly price carries over only while it still fits the new
+    // monthly price (BE-PA-37); otherwise the version starts without one
+    // (yearly isn't sold yet, D10) rather than blocking a field the version
+    // form doesn't edit.
+    const nextMonthly = dto.priceMonthly ?? Number(current.priceMonthly);
+    const oldYearly =
+      current.priceYearly == null ? null : Number(current.priceYearly);
+    const keepYearly =
+      oldYearly !== null &&
+      oldYearly > 0 &&
+      oldYearly <= Math.round(nextMonthly * 12 * 100) / 100;
     await this.validateDodoProduct(dto.dodoProductId, {
       priceMonthly: dto.priceMonthly ?? Number(current.priceMonthly),
       currency: current.currency,
@@ -3645,7 +3653,7 @@ export class AdminService {
           description: current.description,
           priceMonthly: dto.priceMonthly ?? current.priceMonthly,
           // Yearly is hidden at launch (D10); the value carries over.
-          priceYearly: current.priceYearly,
+          priceYearly: keepYearly ? current.priceYearly : null,
           currency: current.currency,
           maxLocations: current.maxLocations,
           maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,

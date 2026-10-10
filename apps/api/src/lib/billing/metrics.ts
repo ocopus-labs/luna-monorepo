@@ -237,7 +237,13 @@ export interface ChurnFigures {
   movement: Movement;
   /** P4: logo churn rate (0..1), null when nobody paid at the start. */
   logoChurnRate: number | null;
-  /** P5: (churn + contraction) ÷ MRR at start, null when MRR at start is 0. */
+  /**
+   * Churn + contraction in the window from the start cohort only (P5's
+   * numerator), so P5 never counts a business that started and left inside
+   * the month and can't pass 100 %.
+   */
+  startCohortLossPaise: number;
+  /** P5: start-cohort (churn + contraction) ÷ MRR at start, null when MRR at start is 0. */
   grossMrrChurnRate: number | null;
   /** P6: start-cohort MRR at the end ÷ MRR at start, null when MRR at start is 0. */
   netMrrRetention: number | null;
@@ -294,6 +300,17 @@ export function churnBetween(
   let payingAtEnd = 0;
   for (const v of atEnd.values()) if (v > 0) payingAtEnd++;
 
+  const inCohort = new Set(cohort.map(([b]) => b));
+  let startCohortLossPaise = 0;
+  for (const e of replayed) {
+    if (e.occurredAt < start) continue;
+    if (e.occurredAt >= end) break;
+    if (e.transfer || !inCohort.has(rootOf(alias, e.business))) continue;
+    if (e.kind === 'churn' || e.kind === 'contraction') {
+      startCohortLossPaise += e.before - e.after;
+    }
+  }
+
   const allStart = sum(atStart);
   return {
     payingAtStart: cohort.length,
@@ -302,8 +319,9 @@ export function churnBetween(
     mrrEndPaise: sum(atEnd),
     movement,
     logoChurnRate: cohort.length ? churned.length / cohort.length : null,
+    startCohortLossPaise,
     grossMrrChurnRate:
-      allStart > 0 ? (movement.churn + movement.contraction) / allStart : null,
+      mrrStartPaise > 0 ? startCohortLossPaise / mrrStartPaise : null,
     netMrrRetention: mrrStartPaise > 0 ? cohortEnd / mrrStartPaise : null,
     churned,
   };
@@ -327,10 +345,10 @@ export interface TrialRow {
 export interface TrialConversion {
   /** Trials ending in the window. */
   ended: number;
-  /** Of those, decided (trial end + 7 days has passed). */
+  /** Of those, decided: trial end + 7 days has passed. */
   decided: number;
   converted: number;
-  /** Still inside the 7-day window: not in the rate yet. */
+  /** Still inside the 7-day window, won or not: not in the rate yet. */
   pending: number;
   /** converted ÷ decided, null when nothing is decided. */
   rate: number | null;
@@ -361,18 +379,19 @@ export function trialConversion(
   for (const t of trials) {
     const deadline = t.trialEnd.getTime() + grace;
     const from = (t.trialStart ?? t.trialEnd).getTime();
+    // Undecided until its 7 days are up, whatever happened so far: counting
+    // early winners but not early losers would inflate a recent range.
+    if (deadline > now.getTime()) {
+      pending++;
+      continue;
+    }
     const paidInWindow = (positive.get(t.restaurantId) ?? []).some(
       (x) => x >= from && x < deadline,
     );
     const payingAtStart =
       (mrrByBusinessAt(replayed, new Date(from)).get(t.restaurantId) ?? 0) > 0;
-    const won = paidInWindow || payingAtStart;
-    if (deadline > now.getTime() && !won) {
-      pending++;
-      continue;
-    }
     decided++;
-    if (won) converted++;
+    if (paidInWindow || payingAtStart) converted++;
   }
   return {
     ended: trials.length,

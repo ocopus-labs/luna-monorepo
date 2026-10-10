@@ -107,7 +107,11 @@ function service(over: Record<string, any> = {}) {
             pricePaise: id.includes('priced') ? 249900 : null,
             currency: id.includes('usd') ? 'USD' : 'INR',
             recurring: !id.includes('onetime'),
-            interval: id.includes('yearly') ? 'year' : 'month',
+            interval: id.includes('yearly')
+              ? 'year'
+              : id.includes('quarterly')
+                ? null
+                : 'month',
           },
     ),
     setCancelAtPeriodEnd: jest.fn().mockResolvedValue(undefined),
@@ -608,6 +612,44 @@ describe('Dodo product must match the plan (money-path review)', () => {
         details: { mismatch: 'interval' },
       },
     });
+  });
+
+  it('refuses a product that bills every 3 months (no monthly interval reported)', async () => {
+    const t = service();
+    await expect(
+      t.svc.createPlanVersion(
+        'plan-pro',
+        { dodoProductId: 'pdt_quarterly', reason: 'quarterly by mistake' },
+        CTX,
+      ),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'PLAN_PRODUCT_INVALID',
+        details: { mismatch: 'interval' },
+      },
+    });
+  });
+
+  it('a version with a lower monthly price drops a yearly price that no longer fits', async () => {
+    const t = service();
+    t.prisma.subscriptionPlan.findUnique.mockImplementation(
+      async ({ where }: any) =>
+        where.id === 'plan-pro'
+          ? { ...pro, priceYearly: new Prisma.Decimal(24990) }
+          : null,
+    );
+    await t.svc
+      .createPlanVersion(
+        'plan-pro',
+        { priceMonthly: 1999, dodoProductId: 'pdt_new', reason: 'cheaper' },
+        CTX,
+      )
+      // The re-read after create isn't mocked; only the create matters here.
+      .catch(() => undefined);
+    // 24,990 > 12 × 1,999 = 23,988: the version starts without a yearly price.
+    expect(
+      t.tx.subscriptionPlan.create.mock.calls[0][0].data.priceYearly,
+    ).toBeNull();
   });
 
   it.each([
