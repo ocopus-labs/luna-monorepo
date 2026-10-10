@@ -81,15 +81,23 @@ async function order(o: {
   return id;
 }
 
+/**
+ * A ledger row as `postMovements` writes it: signed quantity, the unit cost
+ * it was valued at, and `value = qty × cost` rounded (0.00, never NULL, for
+ * an item with no cost).
+ */
 async function movement(
   kind: string,
-  value: number | null,
+  qty: number,
+  unitCost: number,
   when: Date,
   rid = R,
 ) {
+  const value = Math.round(qty * unitCost * 100) / 100;
   await db.query(
-    `INSERT INTO stock_transactions (id, restaurant_id, kind, value, performed_at) VALUES ($1,$2,$3,$4,$5)`,
-    [`st${++n}`, rid, kind, value, when],
+    `INSERT INTO stock_transactions (id, restaurant_id, kind, qty_base, unit_cost_base, value, performed_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+    [`st${++n}`, rid, kind, qty, unitCost, value, when],
   );
 }
 
@@ -107,6 +115,7 @@ beforeAll(async () => {
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
     CREATE TABLE customers (id text PRIMARY KEY, restaurant_id text NOT NULL, merged_into_id text);
     CREATE TABLE stock_transactions (id text PRIMARY KEY, restaurant_id text NOT NULL, kind text NOT NULL,
+      qty_base numeric(14,3) NOT NULL DEFAULT 0, unit_cost_base numeric(14,6),
       value numeric(14,2), performed_at timestamp(3) NOT NULL);
   `);
 
@@ -183,16 +192,29 @@ beforeAll(async () => {
     customer: 'c4',
     currency: 'USD',
   });
+  // c5 paid in USD in August and in rupees in October: returning, not new.
+  await db.query(`INSERT INTO customers VALUES ('c5',$1,NULL)`, [R]);
+  await order({
+    at: at('2026-08-15 12:00'),
+    total: 1,
+    customer: 'c5',
+    currency: 'USD',
+  });
+  await order({ at: at('2026-10-13 12:00'), total: 1, customer: 'c5' });
 
   // Stock (M23, M25): signed values, out < 0.
-  await movement('sale', -120.5, at('2026-10-03 13:00'));
-  await movement('sale', -80.25, at('2026-10-04 13:00'));
-  await movement('sale_reversal', 20.5, at('2026-10-05 13:00'));
-  await movement('waste', -30, at('2026-10-05 22:00'));
-  await movement('add', 999, at('2026-10-05 10:00'));
-  await movement('waste', -500, at('2026-10-05 10:00'), 'r-other');
-  // An uncosted sale (no value) in November: no costing → null, never ₹0.
-  await movement('sale', null, at('2026-11-03 13:00'));
+  await movement('sale', -0.5, 241, at('2026-10-03 13:00')); // -120.50
+  await movement('sale', -0.25, 321, at('2026-10-04 13:00')); // -80.25
+  await movement('sale_reversal', 0.1, 205, at('2026-10-05 13:00')); // +20.50
+  await movement('waste', -0.2, 150, at('2026-10-05 22:00')); // -30.00
+  await movement('add', 5, 199.8, at('2026-10-05 10:00'));
+  await movement('waste', -1, 500, at('2026-10-05 10:00'), 'r-other');
+  // November: sales of items with no cost only. The ledger writes 0.00, so
+  // nothing is costed → null, never ₹0.
+  await movement('sale', -2, 0, at('2026-11-03 13:00'));
+  // December: one costed sale and one of an item with no cost → partial.
+  await movement('sale', -1, 90, at('2026-12-03 13:00'));
+  await movement('sale', -3, 0, at('2026-12-03 13:05'));
 
   // DST: New York falls back on Sun 1 Nov 2026 at 02:00 EDT → 01:00 EST, so
   // 01:30 happens twice; London on Sun 25 Oct 2026 at 02:00 BST → 01:00 GMT.
@@ -371,10 +393,11 @@ describe('customers (M26)', () => {
       currency: 'INR',
       window: range('2026-10-01', '2026-10-31'),
     });
-    // c1 (returning) and c2 (new; c3's bill is c2's). c4 is USD only.
-    expect(c.customers).toBe(2);
+    // c1 (returning), c2 (new; c3's bill is c2's), c5 (returning: its first
+    // bill was in USD). c4 is USD only.
+    expect(c.customers).toBe(3);
     expect(c.newCustomers).toBe(1);
-    expect(c.returningCustomers).toBe(1);
+    expect(c.returningCustomers).toBe(2);
     // 15 daily bills + the 00:30 and void orders, no customer.
     expect(c.walkInBills).toBe(17);
   });
@@ -399,17 +422,32 @@ describe('stock costs (M23, M25)', () => {
       costOfSales: 180.25,
       wastage: 30,
       costedSaleMovements: 2,
+      uncostedSaleMovements: 0,
     });
     expect(percentOf(180.25, 1000)).toBe(18);
   });
 
-  it('nothing costed → null cost of sales, never ₹0', async () => {
+  it('nothing costed (the ledger wrote 0.00) → null cost of sales, never ₹0', async () => {
     const s = await stockCosts(client, {
       restaurantId: R,
       window: range('2026-11-01', '2026-11-30'),
     });
     expect(s.costOfSales).toBeNull();
     expect(s.wastage).toBe(0);
+    expect(s.uncostedSaleMovements).toBe(1);
+  });
+
+  it('some items without a cost → the figure is flagged partial', async () => {
+    const s = await stockCosts(client, {
+      restaurantId: R,
+      window: range('2026-12-01', '2026-12-31'),
+    });
+    expect(s).toEqual({
+      costOfSales: 90,
+      wastage: 0,
+      costedSaleMovements: 1,
+      uncostedSaleMovements: 1,
+    });
   });
 });
 
@@ -450,6 +488,16 @@ describe('compareWindows (an09)', () => {
     expect(c.previous).toMatchObject({ from: '2026-08-02', to: '2026-08-31' });
     expect(c.current.end).toEqual(r.end);
     expect(c.cutoff).toBeNull();
+  });
+
+  it('a range that ends after today is open too: both sides stop at now', () => {
+    const c = compareWindows(range('2026-10-01', '2026-10-31'), undefined, NOW);
+    expect(c.mode).toBe('previous_period');
+    expect(c.current.end).toEqual(NOW);
+    expect(c.previous).toMatchObject({ from: '2026-08-31', to: '2026-09-30' });
+    // 31 days earlier, same wall-clock time.
+    expect(c.previous.end.toISOString()).toBe('2026-09-09T08:35:00.000Z');
+    expect(c.cutoff).toBe('14:05');
   });
 
   it('`week` on a range longer than 7 days is a 400', () => {

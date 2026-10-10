@@ -112,10 +112,10 @@ const shiftKey = (key: string, delta: number) =>
  * the same weekday last week (D4) and any other range with the previous
  * period, exactly as `compareRange`.
  *
- * A range that ends today is still open, so both sides stop at the same
- * wall-clock time (D4 widened to ranges): the current window at now, the
- * previous one at now minus the shift; `ghost` keeps the whole previous
- * range for the trend's comparison series.
+ * A range that holds now (it ends today, or later) is still open, so both
+ * sides stop at the same wall-clock time (D4 widened to ranges): the current
+ * window at now, the previous one at now minus the shift; `ghost` keeps the
+ * whole previous range for the trend's comparison series.
  */
 export function compareWindows(
   range: FinanceRange,
@@ -138,7 +138,8 @@ export function compareWindows(
     shiftKey(range.to, -shift),
     tz,
   );
-  const open = range.to === formatDateOnlyInTz(now, tz) && now < range.end;
+  // Still open: now falls inside the range (it ends today, or later).
+  const open = range.start <= now && now < range.end;
   const cmpMode: Comparison['mode'] =
     resolved === 'prev'
       ? 'previous_period'

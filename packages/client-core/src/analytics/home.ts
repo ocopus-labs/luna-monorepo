@@ -22,15 +22,20 @@ export const weekdayOf = (key: string) => WEEKDAY.format(keyDate(key));
 /**
  * What a figure is compared with, in words (D4): "vs last Fri by 14:05" for
  * today, "vs Thu, 9 Oct" for another single day, "vs previous 7 days" for a
- * range.
+ * range, "vs the same days last week" for an analytics week compare. A
+ * range still open today says where the comparison stops.
  */
 export function comparisonLabel(c: HomeComparison): string {
+  const by = c.cutoff ? ` by ${c.cutoff}` : '';
   if (c.mode === 'same_weekday') {
-    return `vs last ${weekdayOf(c.from)}${c.cutoff ? ` by ${c.cutoff}` : ''}`;
+    return `vs last ${weekdayOf(c.from)}${by}`;
+  }
+  if (c.mode === 'previous_week') {
+    return `vs the same days last week${c.cutoff ? `, up to ${c.cutoff}` : ''}`;
   }
   const days = spanDays(c.from, c.to);
-  if (days === 1) return `vs ${weekdayOf(c.from)}, ${DAY_MONTH.format(keyDate(c.from))}`;
-  return `vs previous ${days} days`;
+  if (days === 1) return `vs ${weekdayOf(c.from)}, ${DAY_MONTH.format(keyDate(c.from))}${by}`;
+  return `vs previous ${days} days${c.cutoff ? `, up to ${c.cutoff}` : ''}`;
 }
 
 export type DeltaDirection = 'up' | 'down' | 'flat' | 'new';

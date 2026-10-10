@@ -944,7 +944,7 @@
                 "$ref": "#/components/schemas/SalesFiguresDto"
               }
             ],
-            "description": "The comparison window's figures (cut at the same time when open)."
+            "description": "The comparison window's figures, cut at the same time when open (what\n`netSalesChange` compares). The ghost points cover the whole previous\nperiod, so on an open range they can add up to more than this."
           },
           "range": {
             "$ref": "#/components/schemas/AnalyticsRangeDto"
@@ -18260,6 +18260,10 @@
             "nullable": true,
             "type": "number"
           },
+          "costOfSalesPartial": {
+            "description": "Some items sold in the range have no cost, so the cost of sales is\nunderstated: profit is then \"before stock cost\" and food cost is null.",
+            "type": "boolean"
+          },
           "expenses": {
             "description": "M21: approved + paid expenses dated in the range; null when `expenses` is off.",
             "nullable": true,
@@ -18290,6 +18294,7 @@
           "profit",
           "profitIncludesStockCost",
           "costOfSales",
+          "costOfSalesPartial",
           "foodCostPct",
           "wastage"
         ],

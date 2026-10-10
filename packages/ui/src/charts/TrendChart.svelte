@@ -82,9 +82,54 @@
     const d = row._d as TrendDatum['display'] | undefined;
     return (key === 'ghost' ? d?.ghost : d?.value) ?? '';
   };
+
+  // Keyboard read-out (the tooltip for keyboard users): the chart is one tab
+  // stop; ←/→ (Home/End) step through the points and the value is shown
+  // under the chart and announced.
+  let focused = $state(false);
+  let at = $state<number | null>(null);
+  const point = $derived(at === null ? null : (data[at] ?? null));
+  const readout = $derived.by(() => {
+    if (!point) return '';
+    const open = tail && at === data.length - 1 ? ', so far' : '';
+    const parts = [`${point.longLabel ?? point.label}`, `${valueLabel} ${point.display.value}${open}`];
+    if (hasGhost && point.display.ghost) parts.push(`${ghostLabel} ${point.display.ghost}`);
+    return parts.join(' · ');
+  });
+  function onKeydown(e: KeyboardEvent) {
+    if (data.length === 0) return;
+    const last = data.length - 1;
+    const i = at ?? last;
+    const next =
+      e.key === 'ArrowRight'
+        ? Math.min(last, at === null ? last : i + 1)
+        : e.key === 'ArrowLeft'
+          ? Math.max(0, at === null ? last : i - 1)
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    at = next;
+  }
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} data-trend-chart>
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <div
+    role="group"
+    tabindex={data.length ? 0 : -1}
+    aria-label="{label}. Use the arrow keys to read each value."
+    class="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    onkeydown={onKeydown}
+    onfocus={() => (focused = true)}
+    onblur={() => {
+      focused = false;
+      at = null;
+    }}
+  >
   <div aria-hidden="true">
     <EvilAreaChart
       {config}
@@ -120,6 +165,12 @@
       {/if}
     </EvilAreaChart>
   </div>
+  </div>
+  {#if focused}
+    <p class="min-h-5 text-xs text-foreground tabular-nums" aria-live="polite" data-chart-readout>
+      {readout || 'Use ← and → to read each value'}
+    </p>
+  {/if}
   {#if hasGhost}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
       <li class="flex items-center gap-1.5">

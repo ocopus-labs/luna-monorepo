@@ -15,6 +15,7 @@ import {
   changeOf,
   compareWindows,
   customerCounts,
+  excludedRows,
   defaultGrain,
   itemSales,
   minus,
@@ -300,18 +301,23 @@ export class AnalyticsTrendsService {
   ): SalesCostsDto | null {
     if (!expensesOn && !inventoryOn) return null;
     const cogs = stock?.costOfSales ?? null;
+    // Partly costed: the cost of sales is shown (said partial) but never
+    // taken off profit or turned into a food-cost percentage.
+    const partial = cogs !== null && (stock?.uncostedSaleMovements ?? 0) > 0;
+    const usable = partial ? null : cogs;
     const profit =
       expenses === null
         ? null
-        : cogs === null
+        : usable === null
           ? minus(f.taxableValue, expenses)
-          : minus(f.taxableValue, expenses, cogs);
+          : minus(f.taxableValue, expenses, usable);
     return {
       expenses,
       profit,
-      profitIncludesStockCost: profit !== null && cogs !== null,
+      profitIncludesStockCost: profit !== null && usable !== null,
       costOfSales: cogs,
-      foodCostPct: cogs === null ? null : percentOf(cogs, f.taxableValue),
+      costOfSalesPartial: partial,
+      foodCostPct: usable === null ? null : percentOf(usable, f.taxableValue),
       wastage: inventoryOn ? (stock?.wastage ?? 0) : null,
     };
   }
@@ -437,11 +443,14 @@ export class AnalyticsTrendsService {
     switch (query.by) {
       case 'item': {
         const sort = query.sort ?? 'quantity';
-        const r = await itemSales(this.prisma, {
-          ...scoped,
-          limit,
-          orderBy: sort,
-        });
+        const [r, excluded] = await Promise.all([
+          itemSales(this.prisma, { ...scoped, limit, orderBy: sort }),
+          excludedRows(this.prisma, {
+            scope: restaurantId,
+            currency: ctx.currency,
+            window: range,
+          }),
+        ]);
         const rows = r.items.map((i) => ({
           key: i.key,
           label: i.name,
@@ -452,16 +461,19 @@ export class AnalyticsTrendsService {
           ...head,
           metric: 'item_sales',
           ...this.ranked(rows, r.totalValue, r.totalQuantity, r.count, sort),
-          excluded: null,
+          excluded,
         };
       }
       case 'category': {
         const sort = query.sort ?? 'value';
-        const r = await categorySales(this.prisma, {
-          ...scoped,
-          limit,
-          orderBy: sort,
-        });
+        const [r, excluded] = await Promise.all([
+          categorySales(this.prisma, { ...scoped, limit, orderBy: sort }),
+          excludedRows(this.prisma, {
+            scope: restaurantId,
+            currency: ctx.currency,
+            window: range,
+          }),
+        ]);
         const rows = r.categories.map((c, i) => ({
           key: c.categoryId ?? `none-${i}`,
           label: c.name,
@@ -472,7 +484,7 @@ export class AnalyticsTrendsService {
           ...head,
           metric: 'item_sales',
           ...this.ranked(rows, r.totalValue, r.totalQuantity, r.count, sort),
-          excluded: null,
+          excluded,
         };
       }
       case 'source':

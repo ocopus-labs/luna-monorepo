@@ -1,6 +1,6 @@
 <script lang="ts">
   import { FigureStrip, LiveList, type LiveListItem } from '../../src';
-  import { ComparisonBars, DeltaText, Sparkline, TrendChart } from '../../src/charts';
+  import { ComparisonBars, DeltaText, Heatmap, Sparkline, TrendChart } from '../../src/charts';
 
   interface Props {
     loading?: boolean;
@@ -20,6 +20,21 @@
     { id: 'open', icon: 'open-orders', label: 'Open orders', value: '11', href: '/orders' },
     { id: 'tables', icon: 'tables', label: 'Tables', value: null, onRetry: () => onRetry() },
   ];
+
+  const days = [
+    { id: 'mon', label: 'Mon', longLabel: 'Monday' },
+    { id: 'tue', label: 'Tue', longLabel: 'Tuesday' },
+    { id: 'fri', label: 'Fri', longLabel: 'Friday' },
+  ];
+  const hours = [19, 20, 21].map((h) => ({ id: `h-${h}`, label: String(h), longLabel: `${h}:00` }));
+  const counts = [
+    [0, 4, 2],
+    [1, 6, 3],
+    [8, 34, 12],
+  ];
+  const heat = counts.map((row) =>
+    row.map((n) => ({ value: n, display: `${n} ${n === 1 ? 'order' : 'orders'}` })),
+  );
 </script>
 
 <main>
@@ -91,6 +106,13 @@
         display: { value: '₹400.00', ghost: '₹800.00' },
       },
     ]}
+  />
+  <Heatmap
+    label="Orders by weekday and hour"
+    rows={days}
+    columns={hours}
+    cells={heat}
+    emptyLabel="No orders"
   />
   <LiveList label="Now" items={live} />
   <LiveList label="Loading now" items={[]} loading placeholderRows={3} />

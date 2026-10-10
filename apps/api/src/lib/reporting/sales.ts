@@ -179,6 +179,25 @@ function excludedSql(q: SalesQuery): Prisma.Sql {
 
 const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
 
+/**
+ * Invoices and credit notes of the window in another currency (BE-ANA-04),
+ * for figures that sum the business currency without `salesFigures` (item
+ * and category breakdowns), so they can say what they left out.
+ */
+export async function excludedRows(
+  prisma: ReportingClient,
+  q: SalesQuery,
+): Promise<ExcludedRows> {
+  const rows = await prisma.$queryRaw<
+    Array<{ count: number; currencies: string[] | null }>
+  >(excludedSql(q));
+  const ex = rows[0];
+  return {
+    count: Number(ex?.count ?? 0),
+    currencies: [...(ex?.currencies ?? [])].sort(),
+  };
+}
+
 function figuresOf(
   row: SalesAggRow | undefined,
   excluded: ExcludedRows,
@@ -216,15 +235,9 @@ export async function salesFigures(
 ): Promise<SalesFigures> {
   const [rows, excluded] = await Promise.all([
     prisma.$queryRaw<SalesAggRow[]>(salesAggSql(q, { by: 'none' })),
-    prisma.$queryRaw<Array<{ count: number; currencies: string[] | null }>>(
-      excludedSql(q),
-    ),
+    excludedRows(prisma, q),
   ]);
-  const ex = excluded[0];
-  return figuresOf(rows[0], {
-    count: Number(ex?.count ?? 0),
-    currencies: [...(ex?.currencies ?? [])].sort(),
-  });
+  return figuresOf(rows[0], excluded);
 }
 
 /**

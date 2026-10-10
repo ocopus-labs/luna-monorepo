@@ -4805,6 +4805,7 @@ export const zSalesCancellationDto = z.object({
 
 export const zSalesCostsDto = z.object({
     costOfSales: z.number().nullable(),
+    costOfSalesPartial: z.boolean(),
     expenses: z.number().nullable(),
     foodCostPct: z.number().nullable(),
     profit: z.number().nullable(),

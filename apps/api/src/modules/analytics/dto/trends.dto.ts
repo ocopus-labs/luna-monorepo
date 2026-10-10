@@ -126,6 +126,11 @@ export class SalesCostsDto {
   profitIncludesStockCost: boolean;
   /** M23; null when `inventory` is off or nothing sold was costed. */
   costOfSales: number | null;
+  /**
+   * Some items sold in the range have no cost, so the cost of sales is
+   * understated: profit is then "before stock cost" and food cost is null.
+   */
+  costOfSalesPartial: boolean;
   /** M24: cost of sales ÷ taxable net sales, %, one decimal. */
   foodCostPct: number | null;
   /** M25; null when `inventory` is off. */
@@ -181,7 +186,11 @@ export class AnalyticsTrendResponseDto {
   points: TrendPointDto[];
   /** M1–M9 over the range (equals Σ points and the overview). */
   total: SalesFiguresDto;
-  /** The comparison window's figures (cut at the same time when open). */
+  /**
+   * The comparison window's figures, cut at the same time when open (what
+   * `netSalesChange` compares). The ghost points cover the whole previous
+   * period, so on an open range they can add up to more than this.
+   */
   previousTotal: SalesFiguresDto;
   netSalesChange: AnalyticsChangeDto;
   /** The range ends today: the last point is still accumulating. */

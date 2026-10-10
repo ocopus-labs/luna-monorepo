@@ -68,7 +68,8 @@ export class AnalyticsCacheService {
 
   /**
    * The cached value of `compute()` for this business, endpoint, role and
-   * query; computed (and stored for 60 s) on a miss. `compute` receives the
+   * query (explicit `from`/`to` ranges only); computed (and stored for 60 s)
+   * on a miss. `compute` receives the
    * time it runs at, which becomes the response's `asOf`.
    */
   async remember<T>(
@@ -78,6 +79,11 @@ export class AnalyticsCacheService {
     params: Record<string, unknown>,
     compute: (now: Date) => Promise<T>,
   ): Promise<T> {
+    // Only explicit `from`/`to` keys are cached: "today" (no range) means a
+    // different day after midnight, and the key would not say so.
+    if (typeof params.from !== 'string' || typeof params.to !== 'string') {
+      return compute(new Date());
+    }
     const v = await this.version(restaurantId);
     const key = `anl:${restaurantId}:${v}:${endpoint}:${role || '-'}:${stableParams(params)}`;
     if (v !== 'x') {

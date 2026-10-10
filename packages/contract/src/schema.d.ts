@@ -8725,7 +8725,11 @@ export interface components {
             /** @description The range ends today: the last point is still accumulating. */
             open: boolean;
             points: components["schemas"]["TrendPointDto"][];
-            /** @description The comparison window's figures (cut at the same time when open). */
+            /**
+             * @description The comparison window's figures, cut at the same time when open (what
+             *     `netSalesChange` compares). The ghost points cover the whole previous
+             *     period, so on an open range they can add up to more than this.
+             */
             previousTotal: components["schemas"]["SalesFiguresDto"];
             range: components["schemas"]["AnalyticsRangeDto"];
             /** @description M1–M9 over the range (equals Σ points and the overview). */
@@ -13791,6 +13795,11 @@ export interface components {
         SalesCostsDto: {
             /** @description M23; null when `inventory` is off or nothing sold was costed. */
             costOfSales: number | null;
+            /**
+             * @description Some items sold in the range have no cost, so the cost of sales is
+             *     understated: profit is then "before stock cost" and food cost is null.
+             */
+            costOfSalesPartial: boolean;
             /** @description M21: approved + paid expenses dated in the range; null when `expenses` is off. */
             expenses: number | null;
             /** @description M24: cost of sales ÷ taxable net sales, %, one decimal. */

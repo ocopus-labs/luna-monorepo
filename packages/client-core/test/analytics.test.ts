@@ -1,6 +1,22 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { chartHours, comparisonLabel, deltaView, lowStockWords, minutesWords } from '../src';
+import {
+  ANALYTICS_PRESETS,
+  analyticsPeriodFromParams,
+  analyticsPresetPeriod,
+  bucketLabel,
+  bucketLongLabel,
+  chartHours,
+  compareFromParams,
+  comparisonLabel,
+  deltaView,
+  effectiveCompare,
+  heatmapView,
+  lowStockWords,
+  minutesWords,
+  pointsWords,
+  stepAnalyticsPeriod,
+} from '../src';
 
 describe('comparison labels (analytics-brief D4)', () => {
   it('today reads as the same weekday last week up to now', () => {
@@ -109,9 +125,105 @@ describe('words', () => {
 
 describe('no client-side money arithmetic (FIN-FR-38)', () => {
   it('the analytics view models never reduce over values', () => {
-    for (const f of ['../src/analytics/api.ts', '../src/analytics/home.ts']) {
+    for (const f of [
+      '../src/analytics/api.ts',
+      '../src/analytics/home.ts',
+      '../src/analytics/page.ts',
+    ]) {
       const src = readFileSync(new URL(f, import.meta.url), 'utf8');
       expect(src).not.toMatch(/\.reduce\(/);
     }
+  });
+});
+
+describe('analytics page range and compare (an09, an19)', () => {
+  const today = '2026-10-10';
+  const params = (q: string) => new URLSearchParams(q);
+
+  it('opens on the last 30 days; rolling presets are listed and labelled as such', () => {
+    expect(analyticsPeriodFromParams(params(''), today)).toEqual({
+      from: '2026-09-11',
+      to: '2026-10-10',
+      preset: 'last_30_days',
+    });
+    expect(ANALYTICS_PRESETS.map((p) => p.label)).toEqual([
+      'Today',
+      'Yesterday',
+      'Last 7 days',
+      'Last 30 days',
+      'This week',
+      'This month',
+      'Last month',
+    ]);
+    expect(analyticsPresetPeriod('last_7_days', today)).toMatchObject({ from: '2026-10-04' });
+  });
+
+  it('a URL range reads back as its preset; an invalid one falls back', () => {
+    expect(
+      analyticsPeriodFromParams(params('from=2026-10-04&to=2026-10-10'), today).preset,
+    ).toBe('last_7_days');
+    expect(analyticsPeriodFromParams(params('from=2026-10-10&to=2026-10-01'), today).preset).toBe(
+      'last_30_days',
+    );
+    // More than 366 days is not a range the API accepts.
+    expect(analyticsPeriodFromParams(params('from=2025-01-01&to=2026-10-10'), today).preset).toBe(
+      'last_30_days',
+    );
+  });
+
+  it('rolling ranges step by their length and never past today', () => {
+    const p = analyticsPresetPeriod('last_7_days', today);
+    expect(stepAnalyticsPeriod(p, -1, today)).toEqual({
+      from: '2026-09-27',
+      to: '2026-10-03',
+      preset: 'custom',
+    });
+    expect(stepAnalyticsPeriod(p, 1, today)).toBeNull();
+  });
+
+  it('compare=week only for up to 7 days; the default follows the server', () => {
+    const week = { from: '2026-10-04', to: '2026-10-10' };
+    const month = { from: '2026-09-11', to: '2026-10-10' };
+    expect(compareFromParams(params('compare=week'), week)).toBe('week');
+    expect(compareFromParams(params('compare=week'), month)).toBeNull();
+    expect(compareFromParams(params('compare=prev'), month)).toBe('prev');
+    expect(compareFromParams(params('compare=junk'), month)).toBeNull();
+    expect(effectiveCompare(null, { from: today, to: today }, today)).toBe('week');
+    expect(effectiveCompare(null, month, today)).toBe('prev');
+  });
+
+  it('comparison words for week and open ranges', () => {
+    expect(
+      comparisonLabel({ mode: 'previous_week', from: '2026-09-27', to: '2026-10-03', cutoff: '14:05' }),
+    ).toBe('vs the same days last week, up to 14:05');
+    expect(
+      comparisonLabel({ mode: 'previous_period', from: '2026-10-09', to: '2026-10-09', cutoff: '14:05' }),
+    ).toBe('vs Fri, 9 Oct by 14:05');
+    expect(
+      comparisonLabel({ mode: 'previous_period', from: '2026-08-12', to: '2026-09-10', cutoff: null }),
+    ).toBe('vs previous 30 days');
+  });
+
+  it('heatmap axes: Monday first, trading hours padded by one', () => {
+    const cells = [];
+    for (let weekday = 1; weekday <= 7; weekday++) {
+      for (let hour = 0; hour < 24; hour++) {
+        cells.push({ weekday, hour, orders: hour >= 11 && hour <= 21 ? 1 : 0, value: 0 });
+      }
+    }
+    const v = heatmapView({ cells });
+    expect(v.rows[0]).toEqual({ id: 'd-1', label: 'Mon', longLabel: 'Monday' });
+    expect(v.hours[0]).toBe(10);
+    expect(v.hours.at(-1)).toBe(22);
+    expect(v.columns[0]).toEqual({ id: 'h-10', label: '10', longLabel: '10:00' });
+    expect(heatmapView({ cells: [] }).hours).toHaveLength(15);
+  });
+
+  it('bucket and rate words', () => {
+    expect(bucketLabel({ from: '2026-10-08', to: '2026-10-08' })).toBe('8 Oct');
+    expect(bucketLabel({ from: '2026-10-01', to: '2026-10-07' })).toBe('1 – 7 Oct');
+    expect(bucketLabel({ from: '2026-09-29', to: '2026-10-05' })).toBe('29 Sept – 5 Oct');
+    expect(bucketLongLabel({ from: '2026-10-08', to: '2026-10-08' })).toBe('Thu, 8 Oct');
+    expect(pointsWords(-1.24)).toBe('1.2 pts');
   });
 });

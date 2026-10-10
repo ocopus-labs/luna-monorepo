@@ -212,7 +212,7 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'get-revenue-trends',
-      'Get net sales per day (bills settled minus refunds made that day, incl. GST; equals the GST return) over a period, with the previous period of the same length for comparison',
+      'Get net sales per day (bills settled minus refunds made that day, incl. GST; equals the GST return) over a period; for managers and owners also the previous period of the same length for comparison',
       {
         days: z.number().min(1).max(366).default(30).describe('Number of days'),
         startDate: z
@@ -236,14 +236,27 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
           ? ctx.analyticsTrendsService
           : undefined;
         if (!trends) {
-          const result = await ctx.orderService.getRevenueTrends(
+          // The same days, on the same definition, without the comparison.
+          const report = await ctx.analyticsService.getDateRangeReport(
             ctx.businessId,
-            days,
+            keys,
           );
-          const pts = toPoints(result.trends, 'date', 'revenue');
+          const daily = report.daily.map((d) => ({
+            date: d.date,
+            netSales: d.netSales,
+            bills: d.bills,
+          }));
+          const pts = toPoints(daily, 'date', 'netSales');
           return pts
-            ? seriesResult(pts, 'money', { title })
-            : tableResult(result.trends, { title });
+            ? seriesResult(pts, 'money', {
+                title,
+                meta: {
+                  trends: daily,
+                  total: report.summary.netSales,
+                  currency: report.currency,
+                },
+              })
+            : tableResult(daily, { title });
         }
         const result = await trends.getTrend(
           ctx.businessId,

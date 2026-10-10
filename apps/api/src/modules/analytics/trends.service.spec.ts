@@ -153,6 +153,7 @@ beforeAll(async () => {
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
     CREATE TABLE customers (id text PRIMARY KEY, restaurant_id text NOT NULL, merged_into_id text);
     CREATE TABLE stock_transactions (id text PRIMARY KEY, restaurant_id text NOT NULL, kind text NOT NULL,
+      qty_base numeric(14,3) NOT NULL DEFAULT 0, unit_cost_base numeric(14,6),
       value numeric(14,2), performed_at timestamp(3) NOT NULL);
     CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
       updated_at timestamp(3) NOT NULL DEFAULT now());
@@ -253,8 +254,16 @@ beforeAll(async () => {
   }
   // Stock: costed sales and waste in October.
   await db.query(
-    `INSERT INTO stock_transactions VALUES ('s1',$1,'sale',-1200.40,$2),('s2',$1,'sale_reversal',100.40,$3),('s3',$1,'waste',-75,$3)`,
+    `INSERT INTO stock_transactions (id, restaurant_id, kind, qty_base, unit_cost_base, value, performed_at)
+     VALUES ('s1',$1,'sale',-4,300.10,-1200.40,$2),('s2',$1,'sale_reversal',1,100.40,100.40,$3),('s3',$1,'waste',-1,75,-75,$3)`,
     [R, ist('2026-10-12 13:31'), ist('2026-10-13 10:00')],
+  );
+  // November: a costed sale and a sale of an item with no cost (0.00).
+  await order({ createdAt: '2026-11-02 13:00', pricing: gstPricing(1000, 5) });
+  await db.query(
+    `INSERT INTO stock_transactions (id, restaurant_id, kind, qty_base, unit_cost_base, value, performed_at)
+     VALUES ('s4',$1,'sale',-1,250,-250,$2),('s5',$1,'sale',-2,0,0,$2)`,
+    [R, ist('2026-11-02 13:01')],
   );
 }, 60_000);
 
@@ -671,6 +680,14 @@ describe('breakdowns', () => {
     expect(b.other.rows).toBe(dosa.rows.length - 2);
   });
 
+  it('items and categories say what another currency left out', async () => {
+    const { trends } = build();
+    for (const by of ['item', 'category'] as const) {
+      const b = await trends.computeBreakdown(R, { ...OCT, by }, NOW);
+      expect(b.excluded).toEqual({ count: 1, currencies: ['USD'] });
+    }
+  });
+
   it('staff: by id with the current name; removed member and "No staff" rows close the sum', async () => {
     const { trends } = build();
     const b = await trends.computeBreakdown(
@@ -765,6 +782,25 @@ describe('analytics/sales blocks', () => {
       wastage: null,
       profitIncludesStockCost: false,
     });
+  });
+
+  it('partly costed: cost of sales said partial, never taken off profit or turned into food cost', async () => {
+    const { trends } = build();
+    const s = await trends.computeSales(
+      R,
+      { from: '2026-11-01', to: '2026-11-04' },
+      R_ROLE,
+      NOW,
+    );
+    expect(s.costs).toMatchObject({
+      costOfSales: 250,
+      costOfSalesPartial: true,
+      foodCostPct: null,
+      profitIncludesStockCost: false,
+    });
+    expect(s.costs?.profit).toBe(
+      Math.round((s.summary.taxableValue - 2000) * 100) / 100,
+    );
   });
 
   it('compare=week is refused beyond 7 days', async () => {

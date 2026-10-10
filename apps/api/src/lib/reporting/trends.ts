@@ -321,31 +321,48 @@ export async function customerCounts(
 // ── Stock cost (M23, M25) ─────────────────────────────────────────────────
 
 export interface StockCosts {
-  /** M23: −Σ value of `sale` and `sale_reversal` movements; null when none was costed. */
+  /** M23: −Σ value of `sale` and `sale_reversal` movements; null when nothing sold was costed. */
   costOfSales: number | null;
   /** M25: −Σ value of `waste` movements (0 when none). */
   wastage: number;
-  /** Sale movements in the window that carry a value (0 = no costing). */
+  /** Sale movements in the window valued at a cost (> 0). */
   costedSaleMovements: number;
+  /** Sale movements of items with no cost (valued at 0 by the ledger). */
+  uncostedSaleMovements: number;
 }
+
+/** A movement valued at a real cost: a positive unit cost or a non-zero value. */
+const COSTED_SQL = Prisma.sql`(COALESCE(t.unit_cost_base, 0) > 0 OR COALESCE(t.value, 0) <> 0)`;
 
 /**
  * Cost of sales and wastage from the stock ledger (weighted average cost,
  * inventory-brief D10): movement values are signed (out < 0) and already
  * rounded to the paisa per row, so the figures are −Σ value by
- * `performedAt`. With no costed sale movement the cost of sales is `null`
- * (no recipes costed, or stock isn't deducted from sales): never "₹0 COGS".
+ * `performedAt`.
+ *
+ * The ledger values a movement of an item with no cost at **0.00** (never
+ * NULL: `movementValue(qty, null)` is 0), so "costed" is a positive unit
+ * cost or a non-zero value. With no costed sale movement the cost of sales
+ * is `null` (no costs entered, or stock isn't deducted from sales): never
+ * "₹0 COGS". Sales of items without a cost alongside costed ones are counted
+ * in `uncostedSaleMovements`, so callers can say the figure is partial.
  */
 export async function stockCosts(
   prisma: ReportingClient,
   q: { restaurantId: string; window: InstantWindow },
 ): Promise<StockCosts> {
   const rows = await prisma.$queryRaw<
-    Array<{ cogs: string | null; waste: string | null; costed: number }>
+    Array<{
+      cogs: string | null;
+      waste: string | null;
+      costed: number;
+      uncosted: number;
+    }>
   >(Prisma.sql`
     SELECT (-COALESCE(SUM(t.value) FILTER (WHERE t.kind IN ('sale', 'sale_reversal')), 0))::text AS cogs,
            (-COALESCE(SUM(t.value) FILTER (WHERE t.kind = 'waste'), 0))::text AS waste,
-           COUNT(*) FILTER (WHERE t.kind = 'sale' AND t.value IS NOT NULL)::int AS costed
+           COUNT(*) FILTER (WHERE t.kind = 'sale' AND ${COSTED_SQL})::int AS costed,
+           COUNT(*) FILTER (WHERE t.kind = 'sale' AND NOT ${COSTED_SQL} AND COALESCE(t.qty_base, 0) <> 0)::int AS uncosted
     FROM stock_transactions t
     WHERE t.restaurant_id = ${q.restaurantId}
       AND t.kind IN ('sale', 'sale_reversal', 'waste')
@@ -356,6 +373,7 @@ export async function stockCosts(
     costOfSales: costed > 0 ? money(r?.cogs) : null,
     wastage: money(r?.waste),
     costedSaleMovements: costed,
+    uncostedSaleMovements: Number(r?.uncosted ?? 0),
   };
 }
 
