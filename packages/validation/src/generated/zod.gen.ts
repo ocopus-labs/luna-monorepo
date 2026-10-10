@@ -1455,8 +1455,10 @@ export const zCustomerDataExportDto = z.object({
     appointments: z.array(z.record(z.string(), z.unknown())),
     business: z.string().nullable(),
     consent: zCustomerConsentListResponseDto,
+    couponRedemptions: z.array(z.record(z.string(), z.unknown())),
     exportedAt: z.string(),
     loyalty: z.record(z.string(), z.unknown()).nullable(),
+    marketingEmails: z.array(z.record(z.string(), z.unknown())),
     orders: z.array(zCustomerOrderRowDto),
     profile: z.record(z.string(), z.unknown())
 });

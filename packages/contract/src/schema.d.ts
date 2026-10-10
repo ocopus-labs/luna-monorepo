@@ -10209,10 +10209,13 @@ export interface components {
             appointments: Record<string, never>[];
             business: string | null;
             consent: components["schemas"]["CustomerConsentListResponseDto"];
+            couponRedemptions: Record<string, never>[];
             exportedAt: string;
             loyalty: {
                 [key: string]: unknown;
             } | null;
+            /** @description Campaign sends: campaign name, status, sent time, exclusion reason. */
+            marketingEmails: Record<string, never>[];
             orders: components["schemas"]["CustomerOrderRowDto"][];
             profile: {
                 [key: string]: unknown;

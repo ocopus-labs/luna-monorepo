@@ -6004,6 +6004,12 @@
           "consent": {
             "$ref": "#/components/schemas/CustomerConsentListResponseDto"
           },
+          "couponRedemptions": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
           "exportedAt": {
             "type": "string"
           },
@@ -6011,6 +6017,13 @@
             "additionalProperties": true,
             "nullable": true,
             "type": "object"
+          },
+          "marketingEmails": {
+            "description": "Campaign sends: campaign name, status, sent time, exclusion reason.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           },
           "orders": {
             "items": {
@@ -6030,7 +6043,9 @@
           "consent",
           "loyalty",
           "orders",
-          "appointments"
+          "appointments",
+          "couponRedemptions",
+          "marketingEmails"
         ],
         "type": "object"
       },
