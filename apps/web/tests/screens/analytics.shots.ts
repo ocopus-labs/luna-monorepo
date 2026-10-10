@@ -137,6 +137,7 @@ const shots: Shot[] = [
     as: 'owner',
     act: async (p, c) => {
       await p.route('**/socket.io/**', (r) => r.abort());
+      await p.routeWebSocket(/socket\.io/, (ws) => ws.close());
       await p.goto(home(c.host));
       await ready(p);
       await p.waitForTimeout(2500);

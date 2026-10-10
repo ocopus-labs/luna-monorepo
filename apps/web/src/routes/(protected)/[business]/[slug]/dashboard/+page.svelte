@@ -534,10 +534,10 @@
     {:else if h}
       {@render setupPanel()}
       <div
-        class={isToday ? 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-0' : 'grid gap-10'}
+        class={isToday ? 'grid gap-10 xl:grid-cols-[minmax(0,1fr)_21rem] xl:gap-0' : 'grid gap-10'}
       >
         <div
-          class={isToday ? 'flex min-w-0 flex-col gap-10 lg:pr-10' : 'flex min-w-0 flex-col gap-10'}
+          class={isToday ? 'flex min-w-0 flex-col gap-10 xl:pr-10' : 'flex min-w-0 flex-col gap-10'}
         >
           <!-- Figure strip: money for revenue roles, counts for everyone else. -->
           <div class="flex flex-col gap-3">
@@ -585,7 +585,7 @@
           </div>
 
           {#if isToday}
-            <div class="lg:hidden">{@render nowSection('stacked')}</div>
+            <div class="xl:hidden">{@render nowSection('stacked')}</div>
           {/if}
 
           <!-- Hour chart (M19): by time ordered, today vs the same weekday. -->
@@ -738,7 +738,7 @@
         </div>
 
         {#if isToday}
-          <aside class="hidden lg:block lg:border-l lg:pl-8" aria-label="Now">
+          <aside class="hidden xl:block xl:border-l xl:pl-8" aria-label="Now">
             <div class="sticky top-20">{@render nowSection('side')}</div>
           </aside>
         {/if}

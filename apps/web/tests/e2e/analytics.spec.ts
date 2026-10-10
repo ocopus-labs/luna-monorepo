@@ -85,7 +85,7 @@ test('owner: net sales on the home equals orders/stats and the GST summary', asy
   const page = await session(browser, host.email);
   await page.goto(home(host));
   const strip = page.getByRole('region', { name: /^Sales, Today/ });
-  await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true })).toBeVisible();
+  await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true }).first()).toBeVisible();
   await expect(strip.getByText(/vs last \w{3} by \d{2}:\d{2}/)).toBeVisible();
   await expect(page.getByRole('list', { name: 'Now' }).first()).toBeVisible();
   await settle(page);
@@ -104,11 +104,13 @@ test('owner: a refund made now moves the home without a reload', async ({ browse
       `${fin(host)}/analytics/overview?from=${day}&to=${day}`,
     )
   ).figures.netSales.value;
-  await expect(strip.getByText(formatMoney(before, 'INR'), { exact: true })).toBeVisible();
+  await expect(strip.getByText(formatMoney(before, 'INR'), { exact: true }).first()).toBeVisible();
   const paid = await sale(host, s.menu.chai, 'Masala chai', 40, 'cash', { quantity: 2 });
   await refundPayment(host, paid.paymentId, 40, 'cash', 'Spilled');
   // +80 sale, −40 refund, all today.
-  await expect(strip.getByText(formatMoney(before + 40, 'INR'), { exact: true })).toBeVisible({
+  await expect(
+    strip.getByText(formatMoney(before + 40, 'INR'), { exact: true }).first(),
+  ).toBeVisible({
     timeout: 45_000,
   });
 });
@@ -136,7 +138,7 @@ test('ACCOUNTANT: the money strip, no New order, no kitchen or tables', async ({
   await page.goto(home(s.host));
   await expect(page.getByRole('region', { name: /^Sales, Today/ })).toBeVisible();
   await expect(page.getByRole('link', { name: /New order/ })).toHaveCount(0);
-  const now = page.locator('[data-now="side"], [data-now="stacked"]').first();
+  const now = page.locator('[data-now="side"]');
   await expect(now.getByText('In the kitchen')).toHaveCount(0);
   await expect(now.getByText('Cash drawer')).toBeVisible();
 });
@@ -159,7 +161,7 @@ test('first day: the checklist and one empty frame; no money requests', async ({
 test('features off leave no line and no request (an05)', async ({ browser }) => {
   const page = await session(browser, minimal.email);
   await page.goto(home(minimal));
-  const now = page.locator('[data-now]').first();
+  const now = page.locator('[data-now="side"]');
   await expect(now.getByText(/^Open orders$/)).toBeVisible();
   for (const line of [
     'In the kitchen',
@@ -179,8 +181,12 @@ test('socket down: says reconnecting and keeps polling (an07)', async ({ browser
   await signIn(page, s.host.email);
   await passConsent(page);
   await page.route('**/socket.io/**', (r) => r.abort());
+  await page.routeWebSocket(/socket\.io/, (ws) => ws.close());
   await page.goto(home(s.host));
-  await expect(page.getByText(/Reconnecting/).first()).toBeAttached({ timeout: 20_000 });
+  // Never connected reads "Connecting" or "Offline"; a dropped one "Reconnecting".
+  await expect(page.getByText(/Reconnecting|Connecting|Offline/).first()).toBeAttached({
+    timeout: 20_000,
+  });
   const polled = page.waitForRequest(/\/home\?/, { timeout: 40_000 });
   await expect(polled).resolves.toBeTruthy();
   await context.close();
