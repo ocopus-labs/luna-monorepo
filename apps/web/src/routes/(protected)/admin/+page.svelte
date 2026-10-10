@@ -57,15 +57,15 @@
           id: 'risk',
           label: 'At risk',
           value: v(f ? count(f.pastDue + f.onHold) : undefined),
-          hint: f
-            ? `${count(f.pastDue)} past due · ${count(f.onHold)} on hold · ${paise(f.atRiskMrrPaise)} MRR`
-            : null,
+          hint: f ? `${count(f.pastDue)} past due · ${count(f.onHold)} on hold` : null,
+          title: f ? `MRR of past-due plans: ${paise(f.atRiskMrrPaise)}` : undefined,
           tone: f && f.pastDue + f.onHold > 0 ? 'warning' : 'default',
           link: { href: '/admin/subscriptions?status=past_due', label: 'View' },
         },
         {
           id: 'webhooks',
-          label: 'Webhooks needing attention',
+          label: 'Webhook issues',
+          title: 'Failed or needs-attention webhook events across the platform.',
           value: v(f ? count(f.webhooksNeedingAttention) : undefined),
           tone: f && f.webhooksNeedingAttention > 0 ? 'destructive' : 'default',
           link: { href: '/admin/webhooks?status=needs_attention', label: 'View' },
