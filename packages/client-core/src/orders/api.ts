@@ -4,7 +4,7 @@ import type {
   SettableOrderItemStatus,
   SettableOrderStatus,
 } from '@ocopus/domain';
-import { zonedDayStart } from '../format/date';
+import { dateKey, zonedDayStart } from '../format/date';
 import type { PolicyClient } from '../http/clients';
 import { toApiAmount } from '../pos/cart';
 import {
@@ -673,22 +673,23 @@ export async function generateEwayBill(
   );
 }
 
-/** `GET …/orders/export` with the list filters, through the client so the API base is used (ORD-FR-12). */
+/**
+ * `GET …/orders/export`: the sales register (invoices and credit notes) for
+ * the filter's business-day range, through the client so the API base is
+ * used (ORD-FR-12, BE-ANA-16). The range is two `YYYY-MM-DD` keys; with
+ * none, today. The server names the file and refuses (413) above 50,000 rows.
+ */
 export async function exportOrders(
   client: PolicyClient,
   businessId: string,
   filters: Pick<OrderListFilters, 'status' | 'from' | 'to'>,
   timeZone: string,
 ): Promise<Blob> {
-  const query: Record<string, string> = {};
-  if (filters.status) query.status = filters.status;
-  if (filters.from) query.startDate = zonedDayStart(filters.from, timeZone);
-  if (filters.to) {
-    const end = Date.parse(zonedDayStart(nextDateKey(filters.to), timeZone)) - 1;
-    query.endDate = new Date(end).toISOString();
-  }
+  const today = dateKey(Date.now(), { timeZone });
+  const from = filters.from ?? filters.to ?? today;
+  const to = filters.to ?? filters.from ?? today;
   const result = await client.api.GET('/api/v1/business/{businessId}/orders/export', {
-    params: { path: path(businessId), query: query as never },
+    params: { path: path(businessId), query: { from, to } },
     parseAs: 'blob',
   });
   return (await unwrap(result as never)) as Blob;

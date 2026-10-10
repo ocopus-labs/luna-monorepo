@@ -12,7 +12,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiProduces } from '@nestjs/swagger';
+import { ApiOkResponse, ApiParam, ApiProduces } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
@@ -45,6 +45,7 @@ import {
  * by the pipe and again by the service.
  */
 @Controller('business/:businessId/analytics/reports')
+@ApiParam({ name: 'businessId', type: String })
 @RequireBusinessFeature('analytics')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @BusinessRoles(

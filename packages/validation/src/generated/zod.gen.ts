@@ -7864,7 +7864,15 @@ export const zAnalyticsControllerExportReportQuery = z.object({
     period: z.string().optional()
 });
 
+export const zReportBuilderControllerGetDimensionsPath = z.object({
+    businessId: z.string()
+});
+
 export const zReportBuilderControllerGetDimensionsResponse = zReportDimensionsResponseDto;
+
+export const zReportBuilderControllerGetMetricsPath = z.object({
+    businessId: z.string()
+});
 
 export const zReportBuilderControllerGetMetricsResponse = zReportMetricsResponseDto;
 

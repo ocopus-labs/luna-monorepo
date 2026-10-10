@@ -29301,7 +29301,16 @@
     "/api/v1/business/{businessId}/analytics/reports/dimensions": {
       "get": {
         "operationId": "ReportBuilderController_getDimensions",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
@@ -29323,7 +29332,16 @@
     "/api/v1/business/{businessId}/analytics/reports/metrics": {
       "get": {
         "operationId": "ReportBuilderController_getMetrics",
-        "parameters": [],
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {

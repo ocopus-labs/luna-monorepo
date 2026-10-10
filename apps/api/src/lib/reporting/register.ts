@@ -1,5 +1,6 @@
 import { Prisma } from '@prisma/client';
 import { ERASED_CUSTOMER_NAME } from 'src/lib/crypto/customer-pii';
+import { decryptJsonField } from 'src/lib/crypto/field-encryption';
 import type { ReportingClient } from './sales';
 import { money } from './sales';
 import {
@@ -61,7 +62,7 @@ function registerSql(
              ${ORDER_TAX_SQL}::text AS tax,
              '0' AS refunded,
              ${ORDER_TOTAL_SQL}::text AS net,
-             o.currency, o.customer_info->>'name' AS customer, o.id AS row_id
+             o.currency, o.customer_info AS customer, o.id AS row_id
       FROM orders o
       WHERE ${invoiceWindowSql(restaurantId, w)}
       UNION ALL
@@ -72,7 +73,7 @@ function registerSql(
              (-ROUND(${ORDER_TAX_SQL} * ${CREDIT_NOTE_RATIO_SQL}, 2))::text,
              ${CREDIT_NOTE_VALUE_SQL}::text,
              (-${CREDIT_NOTE_VALUE_SQL})::text,
-             o.currency, o.customer_info->>'name', rf.id
+             o.currency, o.customer_info, rf.id
       FROM refunds rf
       JOIN payments p ON p.id = rf.payment_id
       JOIN orders o ON o.id = p.order_id
@@ -99,11 +100,33 @@ export async function salesRegisterCount(
   return Number(rows[0]?.n ?? 0);
 }
 
-/** A customer label for the register: name only, never other PII. */
-export function registerCustomer(name: string | null | undefined): string {
-  const n = typeof name === 'string' ? name.trim() : '';
+/**
+ * A customer label for the register: the snapshot's name only, never any
+ * other field. The snapshot is read whole and through `decryptJsonField`,
+ * so it keeps working when `customer_info` is stored encrypted (a JSON
+ * string), and a snapshot that can't be read never prints ciphertext. An
+ * erased customer (Customers A) reads "Erased customer"; no name, "Walk-in".
+ */
+export function registerCustomer(info: unknown): string {
+  let snapshot: unknown;
+  try {
+    snapshot = decryptJsonField(info);
+  } catch {
+    return 'Name unavailable';
+  }
+  // Still a string after decrypting: ciphertext without its key, or junk.
+  if (typeof snapshot === 'string' && snapshot.trim())
+    return 'Name unavailable';
+  const raw =
+    snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot)
+      ? (snapshot as { name?: unknown }).name
+      : undefined;
+  const n = typeof raw === 'string' ? raw.trim() : '';
   if (!n) return 'Walk-in';
-  return n === ERASED_CUSTOMER_NAME ? ERASED_CUSTOMER_NAME : n;
+  if (n.toLowerCase() === ERASED_CUSTOMER_NAME.toLowerCase()) {
+    return ERASED_CUSTOMER_NAME;
+  }
+  return n;
 }
 
 export async function salesRegister(
@@ -128,7 +151,7 @@ export async function salesRegister(
       refunded: string;
       net: string;
       currency: string;
-      customer: string | null;
+      customer: unknown;
     }>
   >(registerSql(restaurantId, w, limit));
   return rows.map((r) => ({

@@ -23,6 +23,7 @@ import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
   dayKeys,
   recomputeSalesDay,
+  registerCustomer,
   salesFigures,
   salesRegister,
   salesRegisterCount,
@@ -322,6 +323,14 @@ describe('sales register (orders/export, BE-ANA-16)', () => {
     );
     await db.query(`DELETE FROM payments WHERE order_id = 'walk'`);
     await db.query(`DELETE FROM orders WHERE id = 'walk'`);
+  });
+
+  it('an unreadable (encrypted, no key) snapshot never prints ciphertext or "Walk-in"', () => {
+    expect(registerCustomer({ name: '  erased CUSTOMER ' })).toBe(
+      'Erased customer',
+    );
+    expect(registerCustomer({ phone: '+919876543210' })).toBe('Walk-in');
+    expect(registerCustomer('v1:not-decryptable')).toBe('Name unavailable');
   });
 
   it('more than 50,000 rows is a 413 EXPORT_TOO_LARGE, never a silent cap', async () => {
