@@ -1,9 +1,6 @@
 import { HttpException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import {
-  CustomerMergeService,
-  mergeKeys,
-} from './customer-merge.service';
+import { CustomerMergeService, mergeKeys } from './customer-merge.service';
 import { blindIndex, decryptField, encryptField } from 'src/lib/crypto';
 
 /**
@@ -92,6 +89,7 @@ function makeMocks(w: World = {}) {
       findMany: jest.fn().mockResolvedValue(customers),
       update: jest.fn().mockResolvedValue({}),
     },
+    couponRedemption: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
     loyaltyReferral: {
       findFirst: jest.fn().mockResolvedValue(w.referral ?? null),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
@@ -402,7 +400,9 @@ describe('CustomerMergeService.merge', () => {
         where: { loyaltyAccountId: 'la-d' },
         data: { loyaltyAccountId: 'la-s' },
       });
-      const rows = tx.loyaltyTransaction.create.mock.calls.map((c) => c[0].data);
+      const rows = tx.loyaltyTransaction.create.mock.calls.map(
+        (c) => c[0].data,
+      );
       expect(rows).toEqual([
         expect.objectContaining({
           loyaltyAccountId: 'la-d',
@@ -424,7 +424,6 @@ describe('CustomerMergeService.merge', () => {
           points: { increment: 300 },
           lifetimePoints: { increment: 450 },
           tierId: 't-silver',
-          tier: 'silver',
         },
       });
       expect(tx.loyaltyAccount.update).toHaveBeenCalledWith({

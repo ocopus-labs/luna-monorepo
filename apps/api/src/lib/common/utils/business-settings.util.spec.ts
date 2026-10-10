@@ -43,6 +43,11 @@ function fakeDb(initial: Record<string, unknown>) {
       ),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    // Turning loyalty on seeds the default tiers when there are none.
+    loyaltyTier: {
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn().mockResolvedValue({ count: 3 }),
+    },
   });
 
   const prisma = {

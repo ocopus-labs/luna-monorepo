@@ -207,9 +207,9 @@ export const NAV_ITEMS: readonly NavItem[] = [
     path: '/loyalty',
     icon: 'Award',
     feature: 'loyalty',
-    // The /loyalty overview's data: top members by lifetime points, M+
-    // (customers-brief §2.1, §3, BE-CUS-43). There is no bare GET …/loyalty.
-    route: biz('loyalty/leaderboard'),
+    // The /loyalty overview's data: figures, weekly bars, members by tier
+    // (M+ and ACCOUNTANT; top members M+ only). Customers-brief §2.1, §5.4.
+    route: biz('loyalty/overview'),
   },
   {
     id: 'coupons',

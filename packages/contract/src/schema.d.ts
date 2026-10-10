@@ -1975,7 +1975,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/coupons/applicable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The POS code picker: live coupons accepted at the till. */
+        get: operations["CouponController_applicable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/coupons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CouponController_get"];
+        put?: never;
+        post?: never;
+        /** Only a coupon that was never used; otherwise 409 COUPON_IN_USE. */
+        delete: operations["CouponController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["CouponController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/coupons/{id}/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -1984,11 +2018,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["CouponController_remove"];
+        /** Archive (no new redemptions, history kept) or unarchive. */
+        post: operations["CouponController_archive"];
+        delete?: never;
         options?: never;
         head?: never;
-        patch: operations["CouponController_update"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/customers": {
@@ -3368,7 +3403,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["LoyaltyController_getAccount"];
+        /** Balance, tier, next tier and expiring points. Never creates an account. */
+        get: operations["LoyaltyController_getSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3402,7 +3438,29 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["LoyaltyController_redeemPoints"];
+        /**
+         * Removed (BE-CUS-01): points are redeemed on a bill, through the order's
+         *     `PATCH …/orders/:orderId/loyalty-redemption` (or `loyaltyRedemption` on
+         *     order create), so they come off a bill and come back on cancel/refund.
+         */
+        post: operations["LoyaltyController_redeemRemoved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/loyalty/customers/{customerId}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer's referral code, if one exists (no writes). */
+        get: operations["LoyaltyController_getReferral"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3441,6 +3499,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/loyalty/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The /loyalty figures (server-side): outstanding points and liability,
+         *     earned / redeemed in the period, the redemption rate, expiring in 30
+         *     days, weekly bars and members by tier. Top members (names) for M+ only;
+         *     ACCOUNTANT gets the figures.
+         */
+        get: operations["LoyaltyController_getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/loyalty/promotions": {
         parameters: {
             query?: never;
@@ -3448,6 +3528,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** `?all=true`: every promotion with its status; otherwise active ones. */
         get: operations["LoyaltyController_getPromotions"];
         put?: never;
         post: operations["LoyaltyController_createPromotion"];
@@ -3455,6 +3536,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/loyalty/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["LoyaltyController_updatePromotion"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/loyalty/referrals": {
@@ -3513,8 +3610,8 @@ export interface paths {
             cookie?: never;
         };
         get: operations["LoyaltyController_getTiers"];
-        put?: never;
-        post: operations["LoyaltyController_configureTiers"];
+        put: operations["LoyaltyController_configureTiers"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4381,6 +4478,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/{orderId}/coupon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Apply a coupon to an unpaid order, or remove it (`code: null`)
+         *     (BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for
+         *     staff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.
+         */
+        patch: operations["OrderController_setOrderCoupon"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/{orderId}/discount": {
         parameters: {
             query?: never;
@@ -4555,6 +4673,30 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["OrderController_updateItemStatus"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Pay part of an unpaid bill with points, or remove them (`points: 0`)
+         *     (customers-brief §5.3, BE-CUS-01). The server prices and caps it and
+         *     spends the points in the order transaction. Errors: LOYALTY_DISABLED,
+         *     LOYALTY_CUSTOMER_REQUIRED, LOYALTY_INSUFFICIENT_POINTS,
+         *     LOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,
+         *     LOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.
+         */
+        patch: operations["OrderController_setLoyaltyRedemption"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/orders/{orderId}/merge": {
@@ -8202,6 +8344,8 @@ export interface components {
             street?: string;
         };
         AdjustPointsDto: {
+            /** @description Client attempt key: a retry with the same key adjusts once. */
+            idempotencyKey?: string;
             points: number;
             reason: string;
         };
@@ -8229,6 +8373,19 @@ export interface components {
              *     the batch that makes it true.
              */
             regenerateFromMessageId?: string;
+        };
+        ApplicableCouponDto: {
+            code: string;
+            description: string | null;
+            discountType: string;
+            discountValue: number;
+            id: string;
+            maxDiscount: number | null;
+            minOrderValue: number;
+            requiresCustomer: boolean;
+        };
+        ApplicableCouponsResponseDto: {
+            coupons: components["schemas"]["ApplicableCouponDto"][];
         };
         ApplyDiscountDto: {
             code?: string;
@@ -8259,6 +8416,9 @@ export interface components {
              */
             expectedUpdatedAt?: string;
             notes?: string;
+        };
+        ArchiveCouponDto: {
+            archived: boolean;
         };
         ArmGatewayAttemptDto: {
             /** @enum {string} */
@@ -8939,6 +9099,72 @@ export interface components {
             /** @enum {string} */
             reasonCode: "other" | "theft_suspected" | "not_logged_waste" | "spillage" | "over_portioning" | "recipe_wrong" | "receiving_error" | "wrong_unit";
         };
+        CouponDeletedResponseDto: {
+            deleted: boolean;
+        };
+        CouponDetailResponseDto: {
+            coupon: components["schemas"]["CouponViewDto"];
+            redemptions: components["schemas"]["CouponRedemptionRowDto"][];
+        };
+        CouponListResponseDto: {
+            counts: components["schemas"]["CouponStatusCountsDto"];
+            coupons: components["schemas"]["CouponViewDto"][];
+        };
+        CouponRedemptionRowDto: {
+            /** Format: date-time */
+            createdAt: string;
+            customerId: string | null;
+            /** @description Name only, or null for a guest or an erased customer. */
+            customerName: string | null;
+            discountAmount: number;
+            id: string;
+            orderId: string | null;
+            orderNumber: string | null;
+            /** @description order_cancelled | order_refunded | removed */
+            releaseReason: string | null;
+            /** Format: date-time */
+            releasedAt: string | null;
+        };
+        CouponStatusCountsDto: {
+            active: number;
+            all: number;
+            archived: number;
+            expired: number;
+            inactive: number;
+            scheduled: number;
+        };
+        CouponViewDto: {
+            active: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description pos | qr | online */
+            channels: string[];
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            description: string | null;
+            /** @description flat | percent | free_delivery */
+            discountType: string;
+            discountValue: number;
+            firstOrderOnly: boolean;
+            id: string;
+            maxDiscount: number | null;
+            minOrderValue: number;
+            perCustomerLimit: number | null;
+            /** @description Live uses (released ones don't count). */
+            redemptionCount: number;
+            /** @description Per-customer or first-order rules need a known customer (D10). */
+            requiresCustomer: boolean;
+            /** @description active | scheduled | expired | inactive | archived (server, business timezone). */
+            status: string;
+            totalRedemptionLimit: number | null;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            validFrom: string | null;
+            /** Format: date-time */
+            validUntil: string | null;
+        };
         CreateAccountingExportResponseDto: {
             export: components["schemas"]["AccountingExportDto"];
             message: string;
@@ -9067,18 +9293,22 @@ export interface components {
         };
         CreateCouponDto: {
             active?: boolean;
+            /** @description Where the code is accepted (default all: POS, QR, online). */
+            channels?: ("pos" | "qr" | "online")[];
             code: string;
             description?: string;
             /** @enum {string} */
             discountType: "flat" | "percent" | "free_delivery";
+            /** @description Amount (flat) or percent (percent), to 2 dp. */
             discountValue?: number;
             firstOrderOnly?: boolean;
-            maxDiscount?: number;
+            /** @description Cap for a percent coupon. */
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         CreateCustomerDto: {
             address?: components["schemas"]["CustomerAddressDto"];
@@ -9327,6 +9557,12 @@ export interface components {
             sortOrder?: number;
         };
         CreateOrderDto: {
+            /**
+             * @description A coupon code (BE-CUS-27), validated and priced by the server and
+             *     redeemed inside the order transaction. Can't be combined with
+             *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+             */
+            couponCode?: string;
             customerId?: string;
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
             /**
@@ -9349,6 +9585,13 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+             *     server prices it (points × the programme rate), caps it, and spends the
+             *     points inside the order transaction. Needs `customerId` and the
+             *     `loyalty` feature.
+             */
+            loyaltyRedemption?: components["schemas"]["LoyaltyRedemptionInputDto"];
             /**
              * @description A manager's approval for a discount above the STAFF cap
              *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
@@ -9429,16 +9672,18 @@ export interface components {
         CreatePromotionDto: {
             active?: boolean;
             bonusPoints?: number;
-            conditions?: {
-                [key: string]: unknown;
-            };
-            /** Format: date-time */
+            conditions?: components["schemas"]["PromotionConditionsDto"];
+            /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant. */
             endDate: string;
             multiplier?: number;
             name: string;
-            /** Format: date-time */
+            /** @description First day (`YYYY-MM-DD`, business timezone) or an ISO instant. */
             startDate: string;
-            type: string;
+            /**
+             * @description `bonus_points` or `multiplier` (`free_item` is hidden, D13).
+             * @enum {string}
+             */
+            type: "multiplier" | "bonus_points";
         };
         CreatePurchaseOrderDto: {
             /** @description On or after `orderDate`. */
@@ -10871,6 +11116,153 @@ export interface components {
             leaveRequest: components["schemas"]["LeaveRequestDto"];
             message: string;
         };
+        LoyaltyAdjustResponseDto: {
+            account: components["schemas"]["LoyaltyAdjustedAccountDto"];
+        };
+        LoyaltyAdjustedAccountDto: {
+            lifetimePoints: number;
+            points: number;
+        };
+        LoyaltyExpiringDto: {
+            /** @description Business-timezone date (YYYY-MM-DD) they expire on. */
+            on: string;
+            points: number;
+        };
+        LoyaltyFiguresDto: {
+            /** @description Earned in the period. */
+            earned: number;
+            /** @description Unspent points that expire in the next 30 days (at most the balance). */
+            expiringIn30Days: number;
+            /** @description Outstanding points at today's redemption rate. */
+            liability: number;
+            members: number;
+            pointsOutstanding: number;
+            /** @description Redeemed in the period, net of points given back. */
+            redeemed: number;
+            /** @description Redeemed ÷ earned, percent (1 dp); null when nothing was earned. */
+            redemptionRatePct: number | null;
+        };
+        LoyaltyLeaderboardResponseDto: {
+            leaderboard: components["schemas"]["LoyaltyLeaderboardRowDto"][];
+        };
+        LoyaltyLeaderboardRowDto: {
+            customerId: string;
+            /** @description Name only: never a phone or email (BE-CUS-11). */
+            customerName: string;
+            lifetimePoints: number;
+            points: number;
+            tier: string | null;
+        };
+        LoyaltyLedgerResponseDto: {
+            total: number;
+            transactions: components["schemas"]["LoyaltyLedgerRowDto"][];
+        };
+        LoyaltyLedgerRowDto: {
+            /** @description Who made a manual change, by name. */
+            actorName: string | null;
+            /** @description Balance after the row. */
+            balance: number;
+            /** Format: date-time */
+            createdAt: string;
+            description: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            orderId: string | null;
+            orderNumber: string | null;
+            /** @description Signed points (a true minus for spends). */
+            points: number;
+            /** @description order | manual | referral | promotion | merge | erase | expiry */
+            sourceType: string | null;
+            /** @description earn | redeem | redeem_release | reverse | expire | adjust | merge_in | merge_out | erase */
+            type: string;
+        };
+        LoyaltyNextTierDto: {
+            id: string;
+            minPoints: number;
+            name: string;
+            /** @description Lifetime points still needed. */
+            pointsToGo: number;
+        };
+        LoyaltyOverviewResponseDto: {
+            byTier: components["schemas"]["LoyaltyTierCountDto"][];
+            figures: components["schemas"]["LoyaltyFiguresDto"];
+            programme: components["schemas"]["LoyaltyProgrammeStateDto"];
+            timezone: string;
+            /** @description M+ only (absent for ACCOUNTANT). */
+            topMembers?: components["schemas"]["LoyaltyLeaderboardRowDto"][];
+            weekly: components["schemas"]["LoyaltyWeekDto"][];
+        };
+        LoyaltyProgrammeStateDto: {
+            enabled: boolean;
+            featureOn: boolean;
+            redemptionRate: number;
+        };
+        LoyaltyPromotionDto: {
+            active: boolean;
+            bonusPoints: number | null;
+            /** Format: date-time */
+            endDate: string;
+            id: string;
+            minOrderAmount: number | null;
+            multiplier: number | null;
+            name: string;
+            /** @description Bonus points this promotion has given so far. */
+            pointsAwarded: number;
+            /** Format: date-time */
+            startDate: string;
+            /** @description scheduled | active | ended | inactive (business timezone, server). */
+            status: string;
+            /** @description bonus_points | multiplier */
+            type: string;
+        };
+        LoyaltyPromotionResponseDto: {
+            promotion: components["schemas"]["LoyaltyPromotionDto"];
+        };
+        LoyaltyPromotionsResponseDto: {
+            promotions: components["schemas"]["LoyaltyPromotionDto"][];
+        };
+        LoyaltyRedemptionInputDto: {
+            points: number;
+        };
+        LoyaltyRedemptionSettingsDto: {
+            /** @description "Let customers pay with points" at the till. */
+            enabled?: boolean;
+            /** @description Most of the bill (after discount) points may pay, in percent. */
+            maxPctOfBill?: number;
+            /** @description One redemption per customer per business-timezone day. */
+            oncePerDay?: boolean;
+        };
+        LoyaltyRedemptionSettingsViewDto: {
+            enabled: boolean;
+            maxPctOfBill: number;
+            oncePerDay: boolean;
+        };
+        LoyaltyReferralCodeDto: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            referralCode: string;
+        };
+        LoyaltyReferralDto: {
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            referralCode: string;
+            referredCustomerId: string | null;
+            referrerId: string;
+            rewardPoints: number;
+            /** @description pending | completed */
+            status: string;
+        };
+        LoyaltyReferralMutationResponseDto: {
+            referral: components["schemas"]["LoyaltyReferralDto"];
+        };
+        LoyaltyReferralResponseDto: {
+            referral: components["schemas"]["LoyaltyReferralCodeDto"] | null;
+        };
         LoyaltySettingsResponseDto: {
             settings: components["schemas"]["LoyaltySettingsViewDto"];
         };
@@ -10880,25 +11272,69 @@ export interface components {
             /** @description Days until earned points expire; null = never. */
             pointsExpiryDays?: number | null;
             pointsPerUnit: number;
+            redemption: components["schemas"]["LoyaltyRedemptionSettingsViewDto"];
             redemptionRate: number;
-            tierMultipliers: components["schemas"]["LoyaltyTierMultipliersViewDto"];
-            tiers: components["schemas"]["LoyaltyTierThresholdsViewDto"];
             /**
              * @description Save version of this section (BE-SET-02). Send it back as
              *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
              */
             version: number;
         };
-        LoyaltyTierMultipliersViewDto: {
-            bronze: number;
-            gold: number;
-            platinum: number;
-            silver: number;
+        LoyaltySummaryDto: {
+            balance: number;
+            customerId: string;
+            /** @description The soonest-expiring points, if any expire. */
+            expiring: components["schemas"]["LoyaltyExpiringDto"] | null;
+            /** @description False until the first earn or adjustment (a GET never creates one). */
+            hasAccount: boolean;
+            /** @description Business-timezone date of the last redemption. */
+            lastRedeemedOn: string | null;
+            lifetimePoints: number;
+            nextTier: components["schemas"]["LoyaltyNextTierDto"] | null;
+            tier: components["schemas"]["LoyaltyTierRefDto"] | null;
+            /** @description Balance at the current redemption rate. */
+            value: number;
         };
-        LoyaltyTierThresholdsViewDto: {
-            gold: number;
-            platinum: number;
-            silver: number;
+        LoyaltySummaryResponseDto: {
+            summary: components["schemas"]["LoyaltySummaryDto"];
+        };
+        LoyaltyTierCountDto: {
+            members: number;
+            name: string;
+            tierId: string;
+        };
+        LoyaltyTierDto: {
+            color: string | null;
+            id: string;
+            /** @description Members on this tier (server count). */
+            members: number;
+            minPoints: number;
+            multiplier: number;
+            name: string;
+            perks: string[];
+            sortOrder: number;
+        };
+        LoyaltyTierProgressResponseDto: {
+            balance: number;
+            currentTier: components["schemas"]["LoyaltyTierRefDto"] | null;
+            lifetimePoints: number;
+            nextTier: components["schemas"]["LoyaltyNextTierDto"] | null;
+            pointsToNextTier: number;
+        };
+        LoyaltyTierRefDto: {
+            id: string;
+            /** @description Earn multiplier, e.g. 1.5. */
+            multiplier: number;
+            name: string;
+        };
+        LoyaltyTiersResponseDto: {
+            tiers: components["schemas"]["LoyaltyTierDto"][];
+        };
+        LoyaltyWeekDto: {
+            earned: number;
+            redeemed: number;
+            /** @description Business-timezone date the week starts (Monday). */
+            weekStart: string;
         };
         ManagerApprovalDiscountDto: {
             /** @enum {string} */
@@ -11322,6 +11758,15 @@ export interface components {
              */
             performedByName: string | null;
         };
+        OrderCouponTermsDto: {
+            code: string;
+            couponId: string;
+            maxDiscount?: number | null;
+            minOrderValue: number;
+            /** @description flat | percent | free_delivery */
+            type: string;
+            value: number;
+        };
         OrderCustomerAddressDto: {
             city?: string;
             postalCode?: string;
@@ -11498,13 +11943,29 @@ export interface components {
             /** @description Matching orders across all pages. */
             total: number;
         };
+        OrderLoyaltyRedemptionDto: {
+            customerId: string;
+            maxPctOfBill: number;
+            points: number;
+            /** @description Currency per point when redeemed. */
+            rate: number;
+            seq: number;
+            /** @description Money taken off the bill. */
+            value: number;
+        };
         OrderPricingDto: {
+            /** @description The coupon on the order, when one is applied. */
+            coupon?: components["schemas"]["OrderCouponTermsDto"];
             /** @description Delivery fee from the matched delivery zone (BE-24); added after tax. */
             deliveryFee?: number;
             discountAmount: number;
             /** @enum {string} */
             discountType?: "fixed" | "percentage";
             discountValue?: number;
+            /** @description Points paid on the bill, when any. */
+            loyaltyRedemption?: components["schemas"]["OrderLoyaltyRedemptionDto"];
+            /** @description Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6). */
+            pointsDiscount?: number;
             serviceCharge?: number;
             /** @description Service charge as a percent of subtotal, from business settings. */
             serviceChargeRate?: number;
@@ -11514,6 +11975,9 @@ export interface components {
             /** @description Blended tax rate, percent. */
             taxRate: number;
             total: number;
+        };
+        OrderPromotionResponseDto: {
+            order: components["schemas"]["OrderDto"];
         };
         OrderQuoteDeliveryZoneDto: {
             estimatedMinutes?: number | null;
@@ -11537,6 +12001,21 @@ export interface components {
             /** @description (basePrice + modifierUnitPrice) × quantity. */
             totalPrice: number;
         };
+        OrderQuoteLoyaltyDto: {
+            balance: number;
+            /** @description Redemption at the till is on (feature, programme and its switch). */
+            enabled: boolean;
+            maxPctOfBill: number;
+            /** @description Most points this bill takes (0 when below the minimum or redeemed today). */
+            maxPoints: number;
+            maxValue: number;
+            minimumRedemption: number;
+            oncePerDay: boolean;
+            /** @description Currency per point. */
+            rate: number;
+            /** @description Once a day is on and the customer already redeemed today (business tz). */
+            redeemedToday: boolean;
+        };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
             currency: string;
@@ -11544,6 +12023,8 @@ export interface components {
             deliveryZone?: components["schemas"]["OrderQuoteDeliveryZoneDto"] | null;
             /** @description Each line as priced from the menu. */
             lines: components["schemas"]["OrderQuoteLineDto"][];
+            /** @description Points on offer for `customerId` (loyalty feature on). */
+            loyalty?: components["schemas"]["OrderQuoteLoyaltyDto"];
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
         };
@@ -11611,8 +12092,14 @@ export interface components {
             transactionReference?: string;
         };
         OrderReceiptPricingDto: {
+            /** @description The coupon code when the discount is a coupon. */
+            couponCode: string | null;
             deliveryFee: number;
             discountAmount: number;
+            /** @description Points redeemed, in money (its own receipt line). */
+            pointsDiscount: number;
+            /** @description Points redeemed (0 when none). */
+            pointsRedeemed: number;
             serviceCharge: number;
             subtotal: number;
             taxAmount: number;
@@ -12098,6 +12585,10 @@ export interface components {
             batches: components["schemas"]["ProductionBatchDto"][];
             total: number;
         };
+        PromotionConditionsDto: {
+            /** @description Only orders whose earn base is at least this amount. */
+            minOrderAmount?: number;
+        };
         PurchaseOrderDto: {
             cancelledAt: string | null;
             closedLineCount: number;
@@ -12210,6 +12701,12 @@ export interface components {
             message: string;
         };
         QuoteOrderDto: {
+            /**
+             * @description A coupon code (BE-CUS-27), validated and priced by the server and
+             *     redeemed inside the order transaction. Can't be combined with
+             *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+             */
+            couponCode?: string;
             customerId?: string;
             /**
              * @description Delivery orders: the customer's map pin. With delivery zones set up it is
@@ -12218,6 +12715,13 @@ export interface components {
             deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+             *     server prices it (points × the programme rate), caps it, and spends the
+             *     points inside the order transaction. Needs `customerId` and the
+             *     `loyalty` feature.
+             */
+            loyaltyRedemption?: components["schemas"]["LoyaltyRedemptionInputDto"];
             /**
              * @description A manager's approval for a discount above the STAFF cap
              *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
@@ -12345,8 +12849,9 @@ export interface components {
             consents: components["schemas"]["CustomerConsentStateDto"][];
             events: components["schemas"]["CustomerConsentEventDto"][];
         };
-        RedeemPointsDto: {
-            points: number;
+        ReferralCustomerDto: {
+            /** Format: uuid */
+            customerId: string;
         };
         RefundResponseDto: {
             balanceDue?: number;
@@ -12661,11 +13166,20 @@ export interface components {
             /** @enum {string} */
             status: "ready" | "pending" | "preparing" | "served";
         };
+        SetLoyaltyRedemptionDto: {
+            /** @description The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED. */
+            expectedUpdatedAt?: string;
+            points: number;
+        };
         SetManagerPinDto: {
             /** @description Required when changing an existing PIN. */
             currentPin?: string;
             /** @description The new PIN: 4 to 6 digits, not a repeated or sequential run. */
             pin: string;
+        };
+        SetOrderCouponDto: {
+            code: string | null;
+            expectedUpdatedAt?: string;
         };
         SetStaffCommissionDto: {
             /**
@@ -13258,23 +13772,14 @@ export interface components {
         };
         TierDto: {
             color?: string;
+            /** Format: uuid */
             id?: string;
+            /** @description Lifetime points from which the tier applies; the first tier is 0. */
             minPoints: number;
+            /** @description Earn multiplier, ×0.01–×10.00. */
             multiplier: number;
             name: string;
             perks?: string[];
-            sortOrder?: number;
-        };
-        TierMultipliersDto: {
-            bronze: number;
-            gold: number;
-            platinum: number;
-            silver: number;
-        };
-        TierThresholdsDto: {
-            gold: number;
-            platinum: number;
-            silver: number;
         };
         ToleranceSettingDto: {
             /** @description In the item's base unit (g, ml or pc). */
@@ -13446,18 +13951,22 @@ export interface components {
         };
         UpdateCouponDto: {
             active?: boolean;
+            /** @description Where the code is accepted (default all: POS, QR, online). */
+            channels?: ("pos" | "qr" | "online")[];
             code?: string;
             description?: string;
             /** @enum {string} */
             discountType?: "flat" | "percent" | "free_delivery";
+            /** @description Amount (flat) or percent (percent), to 2 dp. */
             discountValue?: number;
             firstOrderOnly?: boolean;
-            maxDiscount?: number;
+            /** @description Cap for a percent coupon. */
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         UpdateCredentialDto: {
             enabled?: boolean;
@@ -13686,9 +14195,9 @@ export interface components {
             /** @description Days until earned points expire; null disables expiry. */
             pointsExpiryDays?: number | null;
             pointsPerUnit?: number;
+            redemption?: components["schemas"]["LoyaltyRedemptionSettingsDto"];
+            /** @description Currency value of one point (0–100, ≤ 4 dp). */
             redemptionRate?: number;
-            tierMultipliers?: components["schemas"]["TierMultipliersDto"];
-            tiers?: components["schemas"]["TierThresholdsDto"];
         };
         UpdateMemberPermissionsDto: {
             permissions?: string[];
@@ -13861,6 +14370,22 @@ export interface components {
             /** @description IANA timezone, e.g. `Asia/Kolkata`. */
             timezone?: string;
             weeklyDigest?: boolean;
+        };
+        UpdatePromotionDto: {
+            active?: boolean;
+            bonusPoints?: number;
+            conditions?: components["schemas"]["PromotionConditionsDto"];
+            /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant. */
+            endDate?: string;
+            multiplier?: number;
+            name?: string;
+            /** @description First day (`YYYY-MM-DD`, business timezone) or an ISO instant. */
+            startDate?: string;
+            /**
+             * @description `bonus_points` or `multiplier` (`free_item` is hidden, D13).
+             * @enum {string}
+             */
+            type?: "multiplier" | "bonus_points";
         };
         UpdatePurchaseOrderDto: {
             /** @description null clears it. */
@@ -17165,7 +17690,9 @@ export interface operations {
     };
     CouponController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "active" | "inactive" | "archived" | "expired" | "scheduled";
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -17179,7 +17706,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["CouponListResponseDto"];
                 };
             };
         };
@@ -17199,11 +17726,56 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
+            };
+        };
+    };
+    CouponController_applicable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicableCouponsResponseDto"];
+                };
+            };
+        };
+    };
+    CouponController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponDetailResponseDto"];
+                };
             };
         };
     };
@@ -17223,7 +17795,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponDeletedResponseDto"];
+                };
             };
         };
     };
@@ -17247,7 +17821,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
+            };
+        };
+    };
+    CouponController_archive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveCouponDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
             };
         };
     };
@@ -19840,11 +20442,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTierProgressResponseDto"];
+                };
             };
         };
     };
-    LoyaltyController_getAccount: {
+    LoyaltyController_getSummary: {
         parameters: {
             query?: never;
             header?: never;
@@ -19860,7 +20464,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltySummaryResponseDto"];
+                };
             };
         };
     };
@@ -19880,6 +20486,25 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyAdjustResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_redeemRemoved: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -19888,7 +20513,7 @@ export interface operations {
             };
         };
     };
-    LoyaltyController_redeemPoints: {
+    LoyaltyController_getReferral: {
         parameters: {
             query?: never;
             header?: never;
@@ -19898,17 +20523,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RedeemPointsDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralResponseDto"];
+                };
             };
         };
     };
@@ -19931,7 +20554,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyLedgerResponseDto"];
+                };
             };
         };
     };
@@ -19952,7 +20577,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyLeaderboardResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_getOverview: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (`YYYY-MM-DD`, business timezone). */
+                from?: string;
+                /** @description Last day of the period, inclusive. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyOverviewResponseDto"];
+                };
             };
         };
     };
@@ -19973,7 +20626,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionsResponseDto"];
+                };
             };
         };
     };
@@ -19992,11 +20647,39 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_updatePromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePromotionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionResponseDto"];
+                };
             };
         };
     };
@@ -20009,13 +20692,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };
@@ -20029,13 +20718,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };
@@ -20100,7 +20795,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTiersResponseDto"];
+                };
             };
         };
     };
@@ -20119,11 +20816,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTiersResponseDto"];
+                };
             };
         };
     };
@@ -21882,6 +22581,32 @@ export interface operations {
             };
         };
     };
+    OrderController_setOrderCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrderCouponDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPromotionResponseDto"];
+                };
+            };
+        };
+    };
     OrderController_applyDiscount: {
         parameters: {
             query?: never;
@@ -22142,6 +22867,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderController_setLoyaltyRedemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLoyaltyRedemptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPromotionResponseDto"];
+                };
             };
         };
     };

@@ -2,6 +2,7 @@ import type { BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { CustomersAccess } from '$lib/customers/access';
+import { customerLoyaltyAccess } from './loyalty-access';
 
 /**
  * Customers capabilities (customers-brief §3), from the generated capability
@@ -27,5 +28,6 @@ export function customersAccess(context: BusinessContext): CustomersAccess {
     dataExport: check(businessRoute('customers/:customerId/data-export')).allowed,
     recordConsent: check(businessRoute('customers/:customerId/consents', 'POST')).allowed,
     duplicates: check(businessRoute('customers/duplicates')).allowed,
+    loyalty: customerLoyaltyAccess(context),
   };
 }

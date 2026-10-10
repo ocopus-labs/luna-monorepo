@@ -91,7 +91,7 @@ describe('CustomerMeService', () => {
           id: 'c-1',
           restaurantId: 'r-1',
           restaurant: { name: 'Res A', slug: 'res-a' },
-          loyaltyAccount: { points: 100, tier: 'silver' },
+          loyaltyAccount: { points: 100, loyaltyTier: { name: 'Silver' } },
         },
         {
           id: 'c-2',
@@ -108,7 +108,7 @@ describe('CustomerMeService', () => {
         restaurantName: 'Res A',
         restaurantSlug: 'res-a',
         points: 100,
-        tier: 'silver',
+        tier: 'Silver',
       });
     });
 
@@ -236,7 +236,10 @@ describe('CustomerMeService', () => {
     });
 
     describe('BE-DR-06 tracking token', () => {
-      const orderRow = (customerInfo: Record<string, unknown>, status = 'active') => ({
+      const orderRow = (
+        customerInfo: Record<string, unknown>,
+        status = 'active',
+      ) => ({
         id: 'o-1',
         orderNumber: 'ON-1',
         status,

@@ -456,6 +456,12 @@ export const ERROR_CODES = {
     description:
       'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs a manager or above (BE-29).',
   },
+  ORDER_CHANGED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The order changed since the client read it (`expectedUpdatedAt`, or a price that moved inside the transaction). Refresh and retry.',
+  },
   ORDER_ALREADY_DECIDED: {
     httpStatus: 409,
     area: 'orders',
@@ -1258,6 +1264,176 @@ export const ERROR_CODES = {
     area: 'customer',
     description:
       'Customer phone-OTP sign-in is switched off on this deployment (CUSTOMER_PHONE_OTP=off); use another sign-in method.',
+  },
+
+  // ── Customers phase B: loyalty and coupons (customers-brief §7, §8, §9) ──
+  LOYALTY_DISABLED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Loyalty is off for this business (feature or programme switch), or redemption at the till is switched off.',
+  },
+  LOYALTY_INSUFFICIENT_POINTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      "The customer doesn't have that many points. The body carries `available`.",
+  },
+  LOYALTY_BELOW_MINIMUM_REDEMPTION: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Fewer points than the programme's minimum redemption. The body carries `minimum`.",
+  },
+  LOYALTY_REDEMPTION_CAP: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'More than the redemption cap (a % of the bill after discount). The body carries `maxPoints`, `maxValue` and `maxPctOfBill`.',
+  },
+  LOYALTY_ONCE_PER_DAY: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The customer already redeemed points today (business timezone) and the programme allows one redemption a day.',
+  },
+  LOYALTY_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Points can only be redeemed on an order with a customer attached.',
+  },
+  LOYALTY_REDEMPTION_LOCKED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order is paid or closed; its points redemption can no longer change.',
+  },
+  LOYALTY_ORDER_NOT_ELIGIBLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Points are earned only on a completed order, by the order's own customer.",
+  },
+  LOYALTY_TIER_ORDER: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Tier thresholds must start at 0 and strictly increase, with unique names and multipliers between 0.01 and 10.',
+  },
+  LOYALTY_ADJUST_NEGATIVE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The adjustment would take the balance below zero.',
+  },
+  ENDPOINT_REMOVED: {
+    httpStatus: 410,
+    area: 'customer',
+    description:
+      "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption).",
+  },
+  COUPON_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "The code doesn't exist, is inactive or archived, or can't be used here. The only coupon code shown to the public.",
+  },
+  COUPON_EXPIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon's window has ended.",
+  },
+  COUPON_NOT_STARTED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon's window hasn't started.",
+  },
+  COUPON_LIMIT_REACHED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Staff only: the coupon has reached its total uses.',
+  },
+  COUPON_ALREADY_USED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Staff only: this customer has used the coupon as many times as allowed.',
+  },
+  COUPON_FIRST_ORDER_ONLY: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon is for a customer's first order.",
+  },
+  COUPON_DELIVERY_ONLY: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: a free-delivery coupon on an order that isn't delivery.",
+  },
+  COUPON_MIN_ORDER_NOT_MET: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the order is below the coupon's minimum. The body carries `minOrderValue`.",
+  },
+  COUPON_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon isn't accepted on this channel (POS, QR or online).",
+  },
+  COUPON_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The coupon has a per-customer or first-order rule: attach a customer to the order first.',
+  },
+  COUPON_SIGN_IN_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The coupon has a per-customer or first-order rule: the customer must sign in to use it.',
+  },
+  COUPON_CHANGED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The coupon changed since it was previewed; re-apply it.',
+  },
+  COUPON_ONE_PER_ORDER: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order already has a coupon. Remove it first.',
+  },
+  COUPON_CODE_EXISTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'Another coupon of this business has this code.',
+  },
+  COUPON_IN_USE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      "A coupon with uses can't be deleted. Archive it instead.",
+  },
+  COUPON_DISCOUNT_LOCKED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'A coupon is applied to the order: remove the coupon before adding a manual discount (no stacking).',
+  },
+  COUPON_NOT_APPLICABLE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order is paid or closed; its coupon can no longer change.',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

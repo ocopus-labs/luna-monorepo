@@ -1,5 +1,11 @@
 import type { Schema } from '@ocopus/contract';
-import { minorFromApi, orderOptionNames, parsePricing, type PosPricing, type TaxLine } from './model';
+import {
+  minorFromApi,
+  orderOptionNames,
+  parsePricing,
+  type PosPricing,
+  type TaxLine,
+} from './model';
 import { dailyOf } from './till';
 
 /**
@@ -23,16 +29,53 @@ export interface QuoteLine {
   readonly taxRate: number;
 }
 
+/**
+ * What points the attached customer can pay with on this bill
+ * (`OrderQuoteResponseDto.loyalty`): present only with a customer and the
+ * `loyalty` feature on. Every figure is the server's; `maxPoints` is the
+ * stepper's preset (min of balance, the % cap and the programme maximum).
+ */
+export interface PosQuoteLoyalty {
+  /** Redemption at the till is on (feature, programme and its switch). */
+  readonly enabled: boolean;
+  readonly balance: number;
+  /** Currency per point. */
+  readonly rate: number;
+  readonly minimumRedemption: number;
+  readonly maxPctOfBill: number;
+  readonly oncePerDay: boolean;
+  /** Once a day is on and the customer already redeemed today. */
+  readonly redeemedToday: boolean;
+  /** Most points this bill takes; 0 when below the minimum or redeemed today. */
+  readonly maxPoints: number;
+  readonly maxValueMinor: bigint;
+}
+
 export interface PosQuote {
   readonly pricing: PosPricing;
   readonly lines: readonly QuoteLine[];
+  readonly loyalty: PosQuoteLoyalty | null;
 }
 
 export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
   const currency = raw.currency;
   const m = (v: unknown) => minorFromApi(v, currency);
+  const l = raw.loyalty;
   return {
     pricing: parsePricing(raw.pricing, currency),
+    loyalty: l
+      ? {
+          enabled: l.enabled === true,
+          balance: Math.max(0, Math.trunc(Number(l.balance) || 0)),
+          rate: Number(l.rate) || 0,
+          minimumRedemption: Math.max(0, Math.trunc(Number(l.minimumRedemption) || 0)),
+          maxPctOfBill: Number(l.maxPctOfBill) || 0,
+          oncePerDay: l.oncePerDay === true,
+          redeemedToday: l.redeemedToday === true,
+          maxPoints: Math.max(0, Math.trunc(Number(l.maxPoints) || 0)),
+          maxValueMinor: m(l.maxValue),
+        }
+      : null,
     lines: (raw.lines ?? []).map((l) => ({
       lineIndex: l.lineIndex,
       menuItemId: l.menuItemId,
@@ -89,6 +132,12 @@ export interface PosReceipt {
   readonly discounts: readonly { readonly label: string; readonly amountMinor: bigint }[];
   readonly subtotalMinor: bigint;
   readonly discountMinor: bigint;
+  /** The coupon code when the discount is a coupon (it has its own line in `discounts`). */
+  readonly couponCode: string | null;
+  /** Points redeemed, in money: its own line, after the discounts (D6). */
+  readonly pointsDiscountMinor: bigint;
+  /** Points redeemed (0 when none). */
+  readonly pointsRedeemed: number;
   readonly serviceChargeMinor: bigint;
   readonly deliveryFeeMinor: bigint;
   readonly taxMinor: bigint;
@@ -132,16 +181,12 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       details: [...l.modifiers, ...l.removals.map((x) => `No ${x}`)],
       note: l.specialInstructions || null,
     })),
-    discounts: r.discounts.map((d) => ({
-      label: d.code
-        ? `Coupon ${d.code}`
-        : d.type === 'percentage'
-          ? `Discount (${d.value}%)`
-          : 'Discount',
-      amountMinor: m(d.amount),
-    })),
+    discounts: receiptDiscounts(r, m),
     subtotalMinor: m(r.pricing.subtotal),
     discountMinor: m(r.pricing.discountAmount),
+    couponCode: r.pricing.couponCode || null,
+    pointsDiscountMinor: m(r.pricing.pointsDiscount),
+    pointsRedeemed: Math.max(0, Math.trunc(Number(r.pricing.pointsRedeemed) || 0)),
     serviceChargeMinor: m(r.pricing.serviceCharge),
     deliveryFeeMinor: m(r.pricing.deliveryFee),
     taxMinor,
@@ -166,6 +211,33 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     balanceDueMinor: m(r.totals.balanceDue),
     tipsMinor: m(r.totals.tips),
   };
+}
+
+/**
+ * The discount lines: the coupon by its code, a manual discount by its
+ * percent. A coupon order whose stored line predates the code (or carries
+ * none) still prints the coupon from `pricing.couponCode`.
+ */
+function receiptDiscounts(
+  r: Schema<'OrderReceiptResponseDto'>['receipt'],
+  m: (v: unknown) => bigint,
+): { label: string; amountMinor: bigint }[] {
+  const coupon = r.pricing.couponCode || null;
+  const lines = r.discounts.map((d) => ({
+    label: d.code
+      ? `Coupon ${d.code}`
+      : coupon && d.reason === 'coupon'
+        ? `Coupon ${coupon}`
+        : d.type === 'percentage'
+          ? `Discount (${d.value}%)`
+          : 'Discount',
+    amountMinor: m(d.amount),
+  }));
+  const discount = m(r.pricing.discountAmount);
+  if (coupon && lines.length === 0 && discount > 0n) {
+    lines.push({ label: `Coupon ${coupon}`, amountMinor: discount });
+  }
+  return lines;
 }
 
 /** The kitchen ticket as the server printed it (`POST …/orders/:id/print-kot`). */
@@ -201,7 +273,12 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
       .map((i) => {
         const mods = isRecord(i.modifiers) ? i.modifiers : {};
         const note = typeof mods.specialInstructions === 'string' ? mods.specialInstructions : '';
-        return { name: i.name, quantity: i.quantity, details: orderOptionNames(mods), note: note || null };
+        return {
+          name: i.name,
+          quantity: i.quantity,
+          details: orderOptionNames(mods),
+          note: note || null,
+        };
       }),
   };
 }

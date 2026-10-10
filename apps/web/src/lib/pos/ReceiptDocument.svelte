@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { TENDER_LABELS, callNumber, formatDateTime, type PosReceipt } from '@ocopus/client-core';
+  import {
+    TENDER_LABELS,
+    callNumber,
+    formatDateTime,
+    formatPoints,
+    type PosReceipt,
+  } from '@ocopus/client-core';
   import { ORDER_TYPE_LABELS } from './access';
   import { money } from './money';
 
@@ -74,6 +80,17 @@
         <dd class="tabular-nums">−{m(d.amountMinor)}</dd>
       </div>
     {/each}
+    {#if receipt.pointsDiscountMinor > 0n}
+      <!-- Points are their own line, after the coupon or discount (D6). -->
+      <div class="flex justify-between" data-receipt-points>
+        <dt class="text-muted-foreground">
+          Points redeemed{receipt.pointsRedeemed > 0
+            ? ` (${formatPoints(receipt.pointsRedeemed)})`
+            : ''}
+        </dt>
+        <dd class="tabular-nums">−{m(receipt.pointsDiscountMinor)}</dd>
+      </div>
+    {/if}
     {#if receipt.serviceChargeMinor > 0n}
       <div class="flex justify-between">
         <dt class="text-muted-foreground">Service charge</dt>

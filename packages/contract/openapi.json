@@ -414,10 +414,19 @@
       },
       "AdjustPointsDto": {
         "properties": {
+          "idempotencyKey": {
+            "description": "Client attempt key: a retry with the same key adjusts once.",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "type": "string"
+          },
           "points": {
+            "maximum": 1000000,
+            "minimum": -1000000,
             "type": "number"
           },
           "reason": {
+            "maxLength": 200,
             "type": "string"
           }
         },
@@ -461,6 +470,61 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ApplicableCouponDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string"
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "requiresCustomer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "description",
+          "discountType",
+          "discountValue",
+          "maxDiscount",
+          "minOrderValue",
+          "requiresCustomer"
+        ],
+        "type": "object"
+      },
+      "ApplicableCouponsResponseDto": {
+        "properties": {
+          "coupons": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicableCouponDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupons"
+        ],
         "type": "object"
       },
       "ApplyDiscountDto": {
@@ -523,6 +587,17 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ArchiveCouponDto": {
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "archived"
+        ],
         "type": "object"
       },
       "ArmGatewayAttemptDto": {
@@ -2591,6 +2666,8 @@
             "items": {
               "$ref": "#/components/schemas/TierDto"
             },
+            "maxItems": 10,
+            "minItems": 1,
             "type": "array"
           }
         },
@@ -2814,6 +2891,244 @@
         "required": [
           "inventoryItemId",
           "reasonCode"
+        ],
+        "type": "object"
+      },
+      "CouponDeletedResponseDto": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "CouponDetailResponseDto": {
+        "properties": {
+          "coupon": {
+            "$ref": "#/components/schemas/CouponViewDto"
+          },
+          "redemptions": {
+            "items": {
+              "$ref": "#/components/schemas/CouponRedemptionRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupon",
+          "redemptions"
+        ],
+        "type": "object"
+      },
+      "CouponListResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CouponStatusCountsDto"
+          },
+          "coupons": {
+            "items": {
+              "$ref": "#/components/schemas/CouponViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupons",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "CouponRedemptionRowDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customerName": {
+            "description": "Name only, or null for a guest or an erased customer.",
+            "nullable": true,
+            "type": "string"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "releaseReason": {
+            "description": "order_cancelled | order_refunded | removed",
+            "nullable": true,
+            "type": "string"
+          },
+          "releasedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "orderId",
+          "orderNumber",
+          "customerId",
+          "customerName",
+          "discountAmount",
+          "releasedAt",
+          "releaseReason"
+        ],
+        "type": "object"
+      },
+      "CouponStatusCountsDto": {
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "all": {
+            "type": "number"
+          },
+          "archived": {
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "scheduled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "all",
+          "active",
+          "scheduled",
+          "expired",
+          "inactive",
+          "archived"
+        ],
+        "type": "object"
+      },
+      "CouponViewDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "channels": {
+            "description": "pos | qr | online",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discountType": {
+            "description": "flat | percent | free_delivery",
+            "type": "string"
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "firstOrderOnly": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "perCustomerLimit": {
+            "nullable": true,
+            "type": "number"
+          },
+          "redemptionCount": {
+            "description": "Live uses (released ones don't count).",
+            "type": "number"
+          },
+          "requiresCustomer": {
+            "description": "Per-customer or first-order rules need a known customer (D10).",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "active | scheduled | expired | inactive | archived (server, business timezone).",
+            "type": "string"
+          },
+          "totalRedemptionLimit": {
+            "nullable": true,
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "description",
+          "discountType",
+          "discountValue",
+          "maxDiscount",
+          "minOrderValue",
+          "firstOrderOnly",
+          "totalRedemptionLimit",
+          "perCustomerLimit",
+          "redemptionCount",
+          "validFrom",
+          "validUntil",
+          "active",
+          "archivedAt",
+          "channels",
+          "requiresCustomer",
+          "status",
+          "createdAt",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -3217,6 +3532,19 @@
           "active": {
             "type": "boolean"
           },
+          "channels": {
+            "description": "Where the code is accepted (default all: POS, QR, online).",
+            "items": {
+              "enum": [
+                "pos",
+                "qr",
+                "online"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "code": {
             "maxLength": 40,
             "pattern": "^[A-Za-z0-9_-]+$",
@@ -3235,6 +3563,8 @@
             "type": "string"
           },
           "discountValue": {
+            "description": "Amount (flat) or percent (percent), to 2 dp.",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
@@ -3242,25 +3572,33 @@
             "type": "boolean"
           },
           "maxDiscount": {
+            "description": "Cap for a percent coupon.",
+            "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -4073,6 +4411,12 @@
       },
       "CreateOrderDto": {
         "properties": {
+          "couponCode": {
+            "description": "A coupon code (BE-CUS-27), validated and priced by the server and\nredeemed inside the order transaction. Can't be combined with\n`discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "customerId": {
             "type": "string"
           },
@@ -4110,6 +4454,14 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyRedemptionInputDto"
+              }
+            ],
+            "description": "Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The\nserver prices it (points × the programme rate), caps it, and spends the\npoints inside the order transaction. Needs `customerId` and the\n`loyalty` feature."
           },
           "managerApprovalToken": {
             "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
@@ -4359,29 +4711,36 @@
             "type": "boolean"
           },
           "bonusPoints": {
+            "maximum": 100000,
             "minimum": 1,
             "type": "number"
           },
           "conditions": {
-            "additionalProperties": true,
-            "type": "object"
+            "$ref": "#/components/schemas/PromotionConditionsDto"
           },
           "endDate": {
-            "format": "date-time",
+            "description": "Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant.",
             "type": "string"
           },
           "multiplier": {
-            "minimum": 0.01,
+            "maximum": 10,
+            "minimum": 1.01,
             "type": "number"
           },
           "name": {
+            "maxLength": 80,
             "type": "string"
           },
           "startDate": {
-            "format": "date-time",
+            "description": "First day (`YYYY-MM-DD`, business timezone) or an ISO instant.",
             "type": "string"
           },
           "type": {
+            "description": "`bonus_points` or `multiplier` (`free_item` is hidden, D13).",
+            "enum": [
+              "multiplier",
+              "bonus_points"
+            ],
             "type": "string"
           }
         },
@@ -9498,6 +9857,523 @@
         ],
         "type": "object"
       },
+      "LoyaltyAdjustResponseDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LoyaltyAdjustedAccountDto"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "type": "object"
+      },
+      "LoyaltyAdjustedAccountDto": {
+        "properties": {
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "lifetimePoints"
+        ],
+        "type": "object"
+      },
+      "LoyaltyExpiringDto": {
+        "properties": {
+          "on": {
+            "description": "Business-timezone date (YYYY-MM-DD) they expire on.",
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "on"
+        ],
+        "type": "object"
+      },
+      "LoyaltyFiguresDto": {
+        "properties": {
+          "earned": {
+            "description": "Earned in the period.",
+            "type": "number"
+          },
+          "expiringIn30Days": {
+            "description": "Unspent points that expire in the next 30 days (at most the balance).",
+            "type": "number"
+          },
+          "liability": {
+            "description": "Outstanding points at today's redemption rate.",
+            "type": "number"
+          },
+          "members": {
+            "type": "number"
+          },
+          "pointsOutstanding": {
+            "type": "number"
+          },
+          "redeemed": {
+            "description": "Redeemed in the period, net of points given back.",
+            "type": "number"
+          },
+          "redemptionRatePct": {
+            "description": "Redeemed ÷ earned, percent (1 dp); null when nothing was earned.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "pointsOutstanding",
+          "liability",
+          "members",
+          "earned",
+          "redeemed",
+          "redemptionRatePct",
+          "expiringIn30Days"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLeaderboardResponseDto": {
+        "properties": {
+          "leaderboard": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLeaderboardRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "leaderboard"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLeaderboardRowDto": {
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "customerName": {
+            "description": "Name only: never a phone or email (BE-CUS-11).",
+            "type": "string"
+          },
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tier": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "customerName",
+          "points",
+          "lifetimePoints",
+          "tier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLedgerResponseDto": {
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLedgerRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "transactions",
+          "total"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLedgerRowDto": {
+        "properties": {
+          "actorName": {
+            "description": "Who made a manual change, by name.",
+            "nullable": true,
+            "type": "string"
+          },
+          "balance": {
+            "description": "Balance after the row.",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "points": {
+            "description": "Signed points (a true minus for spends).",
+            "type": "number"
+          },
+          "sourceType": {
+            "description": "order | manual | referral | promotion | merge | erase | expiry",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "earn | redeem | redeem_release | reverse | expire | adjust | merge_in | merge_out | erase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "sourceType",
+          "points",
+          "balance",
+          "description",
+          "orderId",
+          "orderNumber",
+          "actorName",
+          "expiresAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyNextTierDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "minPoints": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pointsToGo": {
+            "description": "Lifetime points still needed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "minPoints",
+          "pointsToGo"
+        ],
+        "type": "object"
+      },
+      "LoyaltyOverviewResponseDto": {
+        "properties": {
+          "byTier": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyTierCountDto"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/LoyaltyFiguresDto"
+          },
+          "programme": {
+            "$ref": "#/components/schemas/LoyaltyProgrammeStateDto"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "topMembers": {
+            "description": "M+ only (absent for ACCOUNTANT).",
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLeaderboardRowDto"
+            },
+            "type": "array"
+          },
+          "weekly": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyWeekDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "timezone",
+          "programme",
+          "figures",
+          "weekly",
+          "byTier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyProgrammeStateDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "featureOn": {
+            "type": "boolean"
+          },
+          "redemptionRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "featureOn",
+          "redemptionRate"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bonusPoints": {
+            "nullable": true,
+            "type": "number"
+          },
+          "endDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "minOrderAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "multiplier": {
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pointsAwarded": {
+            "description": "Bonus points this promotion has given so far.",
+            "type": "number"
+          },
+          "startDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "scheduled | active | ended | inactive (business timezone, server).",
+            "type": "string"
+          },
+          "type": {
+            "description": "bonus_points | multiplier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "bonusPoints",
+          "multiplier",
+          "minOrderAmount",
+          "startDate",
+          "endDate",
+          "active",
+          "status",
+          "pointsAwarded"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionResponseDto": {
+        "properties": {
+          "promotion": {
+            "$ref": "#/components/schemas/LoyaltyPromotionDto"
+          }
+        },
+        "required": [
+          "promotion"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionsResponseDto": {
+        "properties": {
+          "promotions": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyPromotionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "promotions"
+        ],
+        "type": "object"
+      },
+      "LoyaltyRedemptionInputDto": {
+        "properties": {
+          "points": {
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "type": "object"
+      },
+      "LoyaltyRedemptionSettingsDto": {
+        "properties": {
+          "enabled": {
+            "description": "\"Let customers pay with points\" at the till.",
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "description": "Most of the bill (after discount) points may pay, in percent.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "oncePerDay": {
+            "description": "One redemption per customer per business-timezone day.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LoyaltyRedemptionSettingsViewDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "oncePerDay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxPctOfBill",
+          "oncePerDay"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralCodeDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referralCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referralCode",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralDto": {
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referralCode": {
+            "type": "string"
+          },
+          "referredCustomerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "referrerId": {
+            "type": "string"
+          },
+          "rewardPoints": {
+            "type": "number"
+          },
+          "status": {
+            "description": "pending | completed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referralCode",
+          "referrerId",
+          "referredCustomerId",
+          "rewardPoints",
+          "status",
+          "completedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralMutationResponseDto": {
+        "properties": {
+          "referral": {
+            "$ref": "#/components/schemas/LoyaltyReferralDto"
+          }
+        },
+        "required": [
+          "referral"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralResponseDto": {
+        "properties": {
+          "referral": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyReferralCodeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "referral"
+        ],
+        "type": "object"
+      },
       "LoyaltySettingsResponseDto": {
         "properties": {
           "settings": {
@@ -9525,14 +10401,11 @@
           "pointsPerUnit": {
             "type": "number"
           },
+          "redemption": {
+            "$ref": "#/components/schemas/LoyaltyRedemptionSettingsViewDto"
+          },
           "redemptionRate": {
             "type": "number"
-          },
-          "tierMultipliers": {
-            "$ref": "#/components/schemas/LoyaltyTierMultipliersViewDto"
-          },
-          "tiers": {
-            "$ref": "#/components/schemas/LoyaltyTierThresholdsViewDto"
           },
           "version": {
             "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
@@ -9544,51 +10417,241 @@
           "pointsPerUnit",
           "redemptionRate",
           "minimumRedemption",
-          "tiers",
-          "tierMultipliers",
+          "redemption",
           "version"
         ],
         "type": "object"
       },
-      "LoyaltyTierMultipliersViewDto": {
+      "LoyaltySummaryDto": {
         "properties": {
-          "bronze": {
+          "balance": {
             "type": "number"
           },
-          "gold": {
+          "customerId": {
+            "type": "string"
+          },
+          "expiring": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyExpiringDto"
+              }
+            ],
+            "description": "The soonest-expiring points, if any expire.",
+            "nullable": true,
+            "type": "object"
+          },
+          "hasAccount": {
+            "description": "False until the first earn or adjustment (a GET never creates one).",
+            "type": "boolean"
+          },
+          "lastRedeemedOn": {
+            "description": "Business-timezone date of the last redemption.",
+            "nullable": true,
+            "type": "string"
+          },
+          "lifetimePoints": {
             "type": "number"
           },
-          "platinum": {
-            "type": "number"
+          "nextTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyNextTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
-          "silver": {
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyTierRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "value": {
+            "description": "Balance at the current redemption rate.",
             "type": "number"
           }
         },
         "required": [
-          "bronze",
-          "silver",
-          "gold",
-          "platinum"
+          "customerId",
+          "hasAccount",
+          "balance",
+          "lifetimePoints",
+          "value",
+          "tier",
+          "nextTier",
+          "expiring",
+          "lastRedeemedOn"
         ],
         "type": "object"
       },
-      "LoyaltyTierThresholdsViewDto": {
+      "LoyaltySummaryResponseDto": {
         "properties": {
-          "gold": {
+          "summary": {
+            "$ref": "#/components/schemas/LoyaltySummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierCountDto": {
+        "properties": {
+          "members": {
             "type": "number"
           },
-          "platinum": {
+          "name": {
+            "type": "string"
+          },
+          "tierId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tierId",
+          "name",
+          "members"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierDto": {
+        "properties": {
+          "color": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "description": "Members on this tier (server count).",
             "type": "number"
           },
-          "silver": {
+          "minPoints": {
+            "type": "number"
+          },
+          "multiplier": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "perks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sortOrder": {
             "type": "number"
           }
         },
         "required": [
-          "silver",
-          "gold",
-          "platinum"
+          "id",
+          "name",
+          "minPoints",
+          "multiplier",
+          "perks",
+          "color",
+          "sortOrder",
+          "members"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierProgressResponseDto": {
+        "properties": {
+          "balance": {
+            "type": "number"
+          },
+          "currentTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyTierRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "nextTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyNextTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "pointsToNextTier": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "balance",
+          "lifetimePoints",
+          "currentTier",
+          "nextTier",
+          "pointsToNextTier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "multiplier": {
+            "description": "Earn multiplier, e.g. 1.5.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "multiplier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTiersResponseDto": {
+        "properties": {
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyTierDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tiers"
+        ],
+        "type": "object"
+      },
+      "LoyaltyWeekDto": {
+        "properties": {
+          "earned": {
+            "type": "number"
+          },
+          "redeemed": {
+            "type": "number"
+          },
+          "weekStart": {
+            "description": "Business-timezone date the week starts (Monday).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekStart",
+          "earned",
+          "redeemed"
         ],
         "type": "object"
       },
@@ -11062,6 +12125,38 @@
         ],
         "type": "object"
       },
+      "OrderCouponTermsDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "couponId": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "type": {
+            "description": "flat | percent | free_delivery",
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "couponId",
+          "code",
+          "type",
+          "value",
+          "minOrderValue"
+        ],
+        "type": "object"
+      },
       "OrderCustomerAddressDto": {
         "properties": {
           "city": {
@@ -11589,8 +12684,49 @@
         ],
         "type": "object"
       },
+      "OrderLoyaltyRedemptionDto": {
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "rate": {
+            "description": "Currency per point when redeemed.",
+            "type": "number"
+          },
+          "seq": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Money taken off the bill.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "customerId",
+          "points",
+          "value",
+          "rate",
+          "maxPctOfBill",
+          "seq"
+        ],
+        "type": "object"
+      },
       "OrderPricingDto": {
         "properties": {
+          "coupon": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderCouponTermsDto"
+              }
+            ],
+            "description": "The coupon on the order, when one is applied."
+          },
           "deliveryFee": {
             "description": "Delivery fee from the matched delivery zone (BE-24); added after tax.",
             "type": "number"
@@ -11606,6 +12742,18 @@
             "type": "string"
           },
           "discountValue": {
+            "type": "number"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderLoyaltyRedemptionDto"
+              }
+            ],
+            "description": "Points paid on the bill, when any."
+          },
+          "pointsDiscount": {
+            "description": "Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6).",
             "type": "number"
           },
           "serviceCharge": {
@@ -11638,6 +12786,17 @@
           "taxAmount",
           "discountAmount",
           "total"
+        ],
+        "type": "object"
+      },
+      "OrderPromotionResponseDto": {
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderDto"
+          }
+        },
+        "required": [
+          "order"
         ],
         "type": "object"
       },
@@ -11709,6 +12868,53 @@
         ],
         "type": "object"
       },
+      "OrderQuoteLoyaltyDto": {
+        "properties": {
+          "balance": {
+            "type": "number"
+          },
+          "enabled": {
+            "description": "Redemption at the till is on (feature, programme and its switch).",
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "maxPoints": {
+            "description": "Most points this bill takes (0 when below the minimum or redeemed today).",
+            "type": "number"
+          },
+          "maxValue": {
+            "type": "number"
+          },
+          "minimumRedemption": {
+            "type": "number"
+          },
+          "oncePerDay": {
+            "type": "boolean"
+          },
+          "rate": {
+            "description": "Currency per point.",
+            "type": "number"
+          },
+          "redeemedToday": {
+            "description": "Once a day is on and the customer already redeemed today (business tz).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "balance",
+          "rate",
+          "minimumRedemption",
+          "maxPctOfBill",
+          "oncePerDay",
+          "redeemedToday",
+          "maxPoints",
+          "maxValue"
+        ],
+        "type": "object"
+      },
       "OrderQuoteResponseDto": {
         "properties": {
           "currency": {
@@ -11731,6 +12937,14 @@
               "$ref": "#/components/schemas/OrderQuoteLineDto"
             },
             "type": "array"
+          },
+          "loyalty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderQuoteLoyaltyDto"
+              }
+            ],
+            "description": "Points on offer for `customerId` (loyalty feature on)."
           },
           "pricing": {
             "allOf": [
@@ -11992,10 +13206,23 @@
       },
       "OrderReceiptPricingDto": {
         "properties": {
+          "couponCode": {
+            "description": "The coupon code when the discount is a coupon.",
+            "nullable": true,
+            "type": "string"
+          },
           "deliveryFee": {
             "type": "number"
           },
           "discountAmount": {
+            "type": "number"
+          },
+          "pointsDiscount": {
+            "description": "Points redeemed, in money (its own receipt line).",
+            "type": "number"
+          },
+          "pointsRedeemed": {
+            "description": "Points redeemed (0 when none).",
             "type": "number"
           },
           "serviceCharge": {
@@ -12021,6 +13248,9 @@
         "required": [
           "subtotal",
           "discountAmount",
+          "pointsDiscount",
+          "pointsRedeemed",
+          "couponCode",
           "serviceCharge",
           "deliveryFee",
           "taxAmount",
@@ -13605,6 +14835,16 @@
         ],
         "type": "object"
       },
+      "PromotionConditionsDto": {
+        "properties": {
+          "minOrderAmount": {
+            "description": "Only orders whose earn base is at least this amount.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "PurchaseOrderDto": {
         "properties": {
           "cancelledAt": {
@@ -14052,6 +15292,12 @@
       },
       "QuoteOrderDto": {
         "properties": {
+          "couponCode": {
+            "description": "A coupon code (BE-CUS-27), validated and priced by the server and\nredeemed inside the order transaction. Can't be combined with\n`discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "customerId": {
             "type": "string"
           },
@@ -14073,6 +15319,14 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyRedemptionInputDto"
+              }
+            ],
+            "description": "Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The\nserver prices it (points × the programme rate), caps it, and spends the\npoints inside the order transaction. Needs `customerId` and the\n`loyalty` feature."
           },
           "managerApprovalToken": {
             "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
@@ -14466,15 +15720,15 @@
         ],
         "type": "object"
       },
-      "RedeemPointsDto": {
+      "ReferralCustomerDto": {
         "properties": {
-          "points": {
-            "minimum": 1,
-            "type": "number"
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
           }
         },
         "required": [
-          "points"
+          "customerId"
         ],
         "type": "object"
       },
@@ -15505,6 +16759,23 @@
         ],
         "type": "object"
       },
+      "SetLoyaltyRedemptionDto": {
+        "properties": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED.",
+            "type": "string"
+          },
+          "points": {
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "type": "object"
+      },
       "SetManagerPinDto": {
         "properties": {
           "currentPin": {
@@ -15520,6 +16791,23 @@
         },
         "required": [
           "pin"
+        ],
+        "type": "object"
+      },
+      "SetOrderCouponDto": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "nullable": true,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -17626,90 +18914,42 @@
       "TierDto": {
         "properties": {
           "color": {
+            "maxLength": 20,
             "type": "string"
           },
           "id": {
+            "format": "uuid",
             "type": "string"
           },
           "minPoints": {
+            "description": "Lifetime points from which the tier applies; the first tier is 0.",
+            "maximum": 100000000,
             "minimum": 0,
             "type": "number"
           },
           "multiplier": {
+            "description": "Earn multiplier, ×0.01–×10.00.",
+            "maximum": 10,
             "minimum": 0.01,
             "type": "number"
           },
           "name": {
+            "maxLength": 40,
             "type": "string"
           },
           "perks": {
             "items": {
+              "maxLength": 120,
               "type": "string"
             },
+            "maxItems": 10,
             "type": "array"
-          },
-          "sortOrder": {
-            "minimum": 0,
-            "type": "number"
           }
         },
         "required": [
           "name",
           "minPoints",
           "multiplier"
-        ],
-        "type": "object"
-      },
-      "TierMultipliersDto": {
-        "properties": {
-          "bronze": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "gold": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "platinum": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "silver": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "bronze",
-          "silver",
-          "gold",
-          "platinum"
-        ],
-        "type": "object"
-      },
-      "TierThresholdsDto": {
-        "properties": {
-          "gold": {
-            "minimum": 1,
-            "type": "number"
-          },
-          "platinum": {
-            "minimum": 1,
-            "type": "number"
-          },
-          "silver": {
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "silver",
-          "gold",
-          "platinum"
         ],
         "type": "object"
       },
@@ -18327,6 +19567,19 @@
           "active": {
             "type": "boolean"
           },
+          "channels": {
+            "description": "Where the code is accepted (default all: POS, QR, online).",
+            "items": {
+              "enum": [
+                "pos",
+                "qr",
+                "online"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "code": {
             "maxLength": 40,
             "pattern": "^[A-Za-z0-9_-]+$",
@@ -18345,6 +19598,8 @@
             "type": "string"
           },
           "discountValue": {
+            "description": "Amount (flat) or percent (percent), to 2 dp.",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
@@ -18352,25 +19607,33 @@
             "type": "boolean"
           },
           "maxDiscount": {
+            "description": "Cap for a percent coupon.",
+            "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -19036,6 +20299,7 @@
             "type": "number"
           },
           "minimumRedemption": {
+            "maximum": 1000000,
             "minimum": 1,
             "type": "number"
           },
@@ -19051,15 +20315,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "redemption": {
+            "$ref": "#/components/schemas/LoyaltyRedemptionSettingsDto"
+          },
           "redemptionRate": {
+            "description": "Currency value of one point (0–100, ≤ 4 dp).",
+            "maximum": 100,
             "minimum": 0,
             "type": "number"
-          },
-          "tierMultipliers": {
-            "$ref": "#/components/schemas/TierMultipliersDto"
-          },
-          "tiers": {
-            "$ref": "#/components/schemas/TierThresholdsDto"
           }
         },
         "type": "object"
@@ -19562,6 +20825,47 @@
           },
           "weeklyDigest": {
             "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "UpdatePromotionDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bonusPoints": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/PromotionConditionsDto"
+          },
+          "endDate": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant.",
+            "type": "string"
+          },
+          "multiplier": {
+            "maximum": 10,
+            "minimum": 1.01,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "startDate": {
+            "description": "First day (`YYYY-MM-DD`, business timezone) or an ISO instant.",
+            "type": "string"
+          },
+          "type": {
+            "description": "`bonus_points` or `multiplier` (`free_item` is hidden, D13).",
+            "enum": [
+              "multiplier",
+              "bonus_points"
+            ],
+            "type": "string"
           }
         },
         "type": "object"
@@ -25254,6 +26558,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "archived",
+                "expired",
+                "scheduled"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -25261,7 +26580,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/CouponListResponseDto"
                 }
               }
             },
@@ -25295,10 +26614,48 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Coupon"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/coupons/applicable": {
+      "get": {
+        "operationId": "CouponController_applicable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicableCouponsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The POS code picker: live coupons accepted at the till.",
         "tags": [
           "Coupon"
         ]
@@ -25327,6 +26684,50 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponDeletedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Only a coupon that was never used; otherwise 409 COUPON_IN_USE.",
+        "tags": [
+          "Coupon"
+        ]
+      },
+      "get": {
+        "operationId": "CouponController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25366,9 +26767,65 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Coupon"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/coupons/{id}/archive": {
+      "post": {
+        "operationId": "CouponController_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveCouponDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Archive (no new redemptions, history kept) or unarchive.",
         "tags": [
           "Coupon"
         ]
@@ -30060,6 +31517,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTierProgressResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30070,7 +31534,7 @@
     },
     "/api/v1/business/{businessId}/loyalty/customers/{customerId}": {
       "get": {
-        "operationId": "LoyaltyController_getAccount",
+        "operationId": "LoyaltyController_getSummary",
         "parameters": [
           {
             "in": "path",
@@ -30091,9 +31555,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltySummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Balance, tier, next tier and expiring points. Never creates an account.",
         "tags": [
           "Loyalty"
         ]
@@ -30131,7 +31603,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyAdjustResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30142,7 +31621,22 @@
     },
     "/api/v1/business/{businessId}/loyalty/customers/{customerId}/redeem": {
       "post": {
-        "operationId": "LoyaltyController_redeemPoints",
+        "operationId": "LoyaltyController_redeemRemoved",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Removed (BE-CUS-01): points are redeemed on a bill, through the order's\n`PATCH …/orders/:orderId/loyalty-redemption` (or `loyaltyRedemption` on\norder create), so they come off a bill and come back on cancel/refund.",
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/customers/{customerId}/referral": {
+      "get": {
+        "operationId": "LoyaltyController_getReferral",
         "parameters": [
           {
             "in": "path",
@@ -30161,21 +31655,19 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RedeemPointsDto"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The customer's referral code, if one exists (no writes).",
         "tags": [
           "Loyalty"
         ]
@@ -30220,6 +31712,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyLedgerResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30251,9 +31750,67 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyLeaderboardResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/overview": {
+      "get": {
+        "operationId": "LoyaltyController_getOverview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day of the period (`YYYY-MM-DD`, business timezone).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day of the period, inclusive.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyOverviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The /loyalty figures (server-side): outstanding points and liability,\nearned / redeemed in the period, the redemption rate, expiring in 30\ndays, weekly bars and members by tier. Top members (names) for M+ only;\nACCOUNTANT gets the figures.",
         "tags": [
           "Loyalty"
         ]
@@ -30282,9 +31839,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "`?all=true`: every promotion with its status; otherwise active ones.",
         "tags": [
           "Loyalty"
         ]
@@ -30312,7 +31877,62 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/promotions/{id}": {
+      "patch": {
+        "operationId": "LoyaltyController_updatePromotion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePromotionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30334,8 +31954,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30365,8 +32002,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30458,6 +32112,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTiersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30465,7 +32126,7 @@
           "Loyalty"
         ]
       },
-      "post": {
+      "put": {
         "operationId": "LoyaltyController_configureTiers",
         "parameters": [
           {
@@ -30488,7 +32149,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTiersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -33514,6 +35182,55 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/orders/{orderId}/coupon": {
+      "patch": {
+        "operationId": "OrderController_setOrderCoupon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOrderCouponDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Apply a coupon to an unpaid order, or remove it (`code: null`)\n(BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for\nstaff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/orders/{orderId}/discount": {
       "post": {
         "operationId": "OrderController_applyDiscount",
@@ -33982,6 +35699,55 @@
             "description": ""
           }
         },
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption": {
+      "patch": {
+        "operationId": "OrderController_setLoyaltyRedemption",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLoyaltyRedemptionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Pay part of an unpaid bill with points, or remove them (`points: 0`)\n(customers-brief §5.3, BE-CUS-01). The server prices and caps it and\nspends the points in the order transaction. Errors: LOYALTY_DISABLED,\nLOYALTY_CUSTOMER_REQUIRED, LOYALTY_INSUFFICIENT_POINTS,\nLOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,\nLOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.",
         "tags": [
           "Order"
         ]

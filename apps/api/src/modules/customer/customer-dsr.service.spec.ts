@@ -63,7 +63,14 @@ function makeMocks(
         .mockResolvedValue({ id: 'la-1', points: opts.points ?? 420 }),
       update: jest.fn().mockResolvedValue({}),
     },
-    loyaltyTransaction: { create: jest.fn().mockResolvedValue({}) },
+    loyaltyTransaction: {
+      create: jest.fn().mockResolvedValue({}),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
+    couponRedemption: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     order: {
       findMany: jest
         .fn()
@@ -78,6 +85,18 @@ function makeMocks(
   };
   const prisma = {
     customer: { findFirst: jest.fn().mockResolvedValue(customer) },
+    couponRedemption: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          orderId: 'o-1',
+          discountAmount: '45.00',
+          releasedAt: null,
+          releaseReason: null,
+          createdAt: new Date('2026-10-01T10:00:00Z'),
+          coupon: { code: 'WELCOME10' },
+        },
+      ]),
+    },
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({ name: 'Chai Point' }),
     },
@@ -92,19 +111,17 @@ function makeMocks(
       }),
     },
     order: {
-      findMany: jest
-        .fn()
-        .mockResolvedValue([
-          {
-            id: 'o-1',
-            orderNumber: 'ORD-1',
-            orderType: 'dine_in',
-            status: 'completed',
-            paymentStatus: 'paid',
-            pricing: { total: 512.5 },
-            createdAt: new Date(),
-          },
-        ]),
+      findMany: jest.fn().mockResolvedValue([
+        {
+          id: 'o-1',
+          orderNumber: 'ORD-1',
+          orderType: 'dine_in',
+          status: 'completed',
+          paymentStatus: 'paid',
+          pricing: { total: 512.5 },
+          createdAt: new Date(),
+        },
+      ]),
     },
     appointment: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -112,12 +129,10 @@ function makeMocks(
   };
   const consents = {
     withdrawAllForErase: jest.fn().mockResolvedValue(1),
-    list: jest
-      .fn()
-      .mockResolvedValue({
-        consents: [{ channel: 'email', state: 'granted' }],
-        events: [{ id: 'e-1' }],
-      }),
+    list: jest.fn().mockResolvedValue({
+      consents: [{ channel: 'email', state: 'granted' }],
+      events: [{ id: 'e-1' }],
+    }),
   };
   const service = new CustomerDsrService(prisma as any, consents as any);
   return { service, prisma, tx, consents };

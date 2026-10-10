@@ -1,4 +1,5 @@
 import type { CapabilityReason } from '@ocopus/domain';
+import type { CustomerLoyaltyAccess } from '$lib/loyalty/access';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**
@@ -23,6 +24,8 @@ export interface CustomersAccess {
   readonly dataExport: boolean;
   readonly recordConsent: boolean;
   readonly duplicates: boolean;
+  /** The profile's Loyalty section (phase B), when the feature is on. */
+  readonly loyalty: CustomerLoyaltyAccess;
 }
 
 export interface CustomersPage {

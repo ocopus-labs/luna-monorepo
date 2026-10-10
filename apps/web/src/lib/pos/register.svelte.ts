@@ -160,8 +160,22 @@ export class Register {
     this.#commit(setContext(this.cart, { customerId: customer?.id ?? null }));
   }
 
+  /** A manual discount; refused while a coupon is on the bill (D6, `COUPON_DISCOUNT_LOCKED`). */
   setDiscount(discount: CartDiscount | null) {
+    if (discount && this.cart.couponCode) return;
     this.#commit(setContext(this.cart, { discount }));
+  }
+
+  /** A coupon code the server has just priced, or `null` to take it off. Never with a discount. */
+  setCoupon(code: string | null) {
+    if (code && this.cart.discount) return;
+    this.#commit(setContext(this.cart, { couponCode: code }));
+  }
+
+  /** Points the attached customer pays with, or `null`/0 to take them off (POS only, D5). */
+  setPoints(points: number | null) {
+    if (points && !this.cart.customerId) return;
+    this.#commit(setContext(this.cart, { pointsToRedeem: points && points > 0 ? points : null }));
   }
 
   setPriority(priority: OrderPriority) {

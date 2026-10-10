@@ -109,9 +109,18 @@ describe('can() (PRD 00 §4.2)', () => {
     expect(
       can({ ...base, role: 'staff' }, { route: coupons.route }),
     ).toMatchObject({ reason: 'role' });
-    expect(can({ ...base, role: 'manager' }, { route: coupons.route })).toEqual(
+    // The route is gated on the opt-in `coupons` feature (BE-CUS-25).
+    const withCoupons = {
+      ...base,
+      enabledFeatures: [...(base.enabledFeatures ?? []), 'coupons'],
+    };
+    expect(can({ ...withCoupons, role: 'manager' }, { route: coupons.route })).toEqual(
       { allowed: true },
     );
+    expect(can({ ...base, role: 'manager' }, { route: coupons.route })).toMatchObject({
+      allowed: false,
+      reason: 'feature_disabled',
+    });
   });
 
   it('blocks a suspended business except @AllowInactiveBusiness routes', () => {

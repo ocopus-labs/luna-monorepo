@@ -68,6 +68,8 @@ export interface OrderPricing {
   discountType?: 'percentage' | 'fixed';
   discountValue?: number;
   discountAmount: number;
+  /** Points redeemed, in money (the loyalty discount line). */
+  pointsDiscount?: number;
   serviceCharge?: number;
   /** Service charge as a percent of subtotal, from business settings. */
   serviceChargeRate?: number;
@@ -84,6 +86,16 @@ export interface OrderPricing {
    * before per-line tax: those re-price at their stored blended `taxRate`.
    */
   taxContext?: import('src/modules/tax/utils/order-pricing').TaxContext;
+  /**
+   * The coupon on the order (BE-CUS-28): its terms, so every re-price
+   * recomputes the discount and re-checks the minimum. Server-written only.
+   */
+  coupon?: import('src/lib/loyalty').OrderCouponTerms;
+  /**
+   * Points paid on the bill (BE-CUS-01): a discount line after the coupon /
+   * manual discount and before service charge and tax (D6). Server-written.
+   */
+  loyaltyRedemption?: import('src/modules/loyalty/interfaces').OrderLoyaltyRedemption;
 }
 
 export interface OrderTimestamps {
@@ -99,6 +111,8 @@ export interface OrderTimestamps {
 export interface OrderDiscount {
   id: string;
   code?: string;
+  /** Set when the line is a coupon (POS or online), not a manual discount. */
+  couponId?: string;
   type: 'percentage' | 'fixed';
   value: number;
   amount: number;

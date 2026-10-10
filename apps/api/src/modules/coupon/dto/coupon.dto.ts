@@ -7,12 +7,19 @@ import {
   IsInt,
   IsIn,
   IsDateString,
+  IsArray,
+  ArrayMinSize,
   MaxLength,
+  Max,
   Matches,
   Min,
 } from 'class-validator';
 
-import { COUPON_DISCOUNT_TYPES as DISCOUNT_TYPES } from '@ocopus/domain';
+import {
+  COUPON_CHANNELS,
+  COUPON_DISCOUNT_TYPES as DISCOUNT_TYPES,
+  COUPON_STATUSES,
+} from '@ocopus/domain';
 export { DISCOUNT_TYPES };
 
 export class CreateCouponDto {
@@ -31,19 +38,24 @@ export class CreateCouponDto {
   @IsIn(DISCOUNT_TYPES)
   discountType: (typeof DISCOUNT_TYPES)[number];
 
+  /** Amount (flat) or percent (percent), to 2 dp. */
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(10000000)
   discountValue?: number;
 
+  /** Cap for a percent coupon. */
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
-  maxDiscount?: number;
+  @Max(10000000)
+  maxDiscount?: number | null;
 
   @IsOptional()
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
+  @Max(10000000)
   minOrderValue?: number;
 
   @IsOptional()
@@ -53,24 +65,42 @@ export class CreateCouponDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  totalRedemptionLimit?: number;
+  totalRedemptionLimit?: number | null;
 
   @IsOptional()
   @IsInt()
   @Min(1)
-  perCustomerLimit?: number;
+  perCustomerLimit?: number | null;
 
   @IsOptional()
   @IsDateString()
-  validFrom?: string;
+  validFrom?: string | null;
 
   @IsOptional()
   @IsDateString()
-  validUntil?: string;
+  validUntil?: string | null;
 
   @IsOptional()
   @IsBoolean()
   active?: boolean;
+
+  /** Where the code is accepted (default all: POS, QR, online). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsIn(COUPON_CHANNELS, { each: true })
+  channels?: (typeof COUPON_CHANNELS)[number][];
 }
 
 export class UpdateCouponDto extends PartialType(CreateCouponDto) {}
+
+export class ListCouponsQueryDto {
+  @IsOptional()
+  @IsIn(COUPON_STATUSES)
+  status?: (typeof COUPON_STATUSES)[number];
+}
+
+export class ArchiveCouponDto {
+  @IsBoolean()
+  archived: boolean;
+}

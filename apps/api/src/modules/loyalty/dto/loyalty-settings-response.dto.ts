@@ -1,15 +1,8 @@
 /** `settings.loyalty` (`GET/PUT …/loyalty/settings`). */
-export class LoyaltyTierThresholdsViewDto {
-  silver: number;
-  gold: number;
-  platinum: number;
-}
-
-export class LoyaltyTierMultipliersViewDto {
-  bronze: number;
-  silver: number;
-  gold: number;
-  platinum: number;
+export class LoyaltyRedemptionSettingsViewDto {
+  enabled: boolean;
+  maxPctOfBill: number;
+  oncePerDay: boolean;
 }
 
 export class LoyaltySettingsViewDto {
@@ -19,8 +12,7 @@ export class LoyaltySettingsViewDto {
   minimumRedemption: number;
   /** Days until earned points expire; null = never. */
   pointsExpiryDays?: number | null;
-  tiers: LoyaltyTierThresholdsViewDto;
-  tierMultipliers: LoyaltyTierMultipliersViewDto;
+  redemption: LoyaltyRedemptionSettingsViewDto;
   /**
    * Save version of this section (BE-SET-02). Send it back as
    * `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.

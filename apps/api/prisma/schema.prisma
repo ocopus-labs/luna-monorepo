@@ -694,6 +694,7 @@ model Customer {
   endCustomer        EndCustomer?           @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
   orders             Order[]
   loyaltyAccount     LoyaltyAccount?
+  couponRedemptions  CouponRedemption[]
   campaignRecipients CampaignRecipient[]
   referralsMade      LoyaltyReferral[]      @relation("Referrer")
   referralsReceived  LoyaltyReferral[]      @relation("Referred")
@@ -856,9 +857,9 @@ model Coupon {
   code                 String
   description          String?
   discountType         String    @map("discount_type") // flat | percent | free_delivery
-  discountValue        Float     @default(0) @map("discount_value") // amount (flat) or percent (percent)
-  maxDiscount          Float?    @map("max_discount") // cap for percent discounts
-  minOrderValue        Float     @default(0) @map("min_order_value")
+  discountValue        Decimal   @default(0) @map("discount_value") @db.Decimal(12, 2) // amount (flat) or percent (percent)
+  maxDiscount          Decimal?  @map("max_discount") @db.Decimal(12, 2) // cap for percent discounts
+  minOrderValue        Decimal   @default(0) @map("min_order_value") @db.Decimal(12, 2)
   firstOrderOnly       Boolean   @default(false) @map("first_order_only")
   totalRedemptionLimit Int?      @map("total_redemption_limit")
   perCustomerLimit     Int?      @map("per_customer_limit")
@@ -866,6 +867,13 @@ model Coupon {
   validFrom            DateTime? @map("valid_from")
   validUntil           DateTime? @map("valid_until")
   active               Boolean   @default(true)
+  /// Customers phase B (BE-CUS-31): a coupon with uses is archived, never
+  /// deleted, so its history and limits survive.
+  archivedAt           DateTime? @map("archived_at")
+  /// Where the code is accepted: `pos`, `qr`, `online` (default all three).
+  channels             String[]  @default(["pos", "qr", "online"])
+  /// D10: per-customer and first-order coupons need a known customer.
+  requiresCustomer     Boolean   @default(false) @map("requires_customer")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
@@ -878,23 +886,35 @@ model Coupon {
 }
 
 model CouponRedemption {
-  id             String   @id @default(uuid())
-  couponId       String   @map("coupon_id")
-  restaurantId   String   @map("restaurant_id")
-  endCustomerId  String?  @map("end_customer_id")
-  /// One coupon per order: the unique key is the anti-stacking/reuse guard.
-  orderId        String?  @unique @map("order_id")
+  id             String    @id @default(uuid())
+  couponId       String    @map("coupon_id")
+  restaurantId   String    @map("restaurant_id")
+  endCustomerId  String?   @map("end_customer_id")
+  /// The per-business customer the order was for (POS per-customer limits).
+  customerId     String?   @map("customer_id")
+  /// One LIVE coupon per order: a partial unique index on `order_id WHERE
+  /// released_at IS NULL` (SQL only) is the anti-stacking guard, so a released
+  /// coupon can be replaced on the same order.
+  orderId        String?   @map("order_id")
   /// Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
   /// guest's per-customer limit is enforced without storing a plaintext phone.
-  customerKey    String?  @map("customer_key")
-  discountAmount Float    @map("discount_amount")
-  createdAt      DateTime @default(now()) @map("created_at")
+  customerKey    String?   @map("customer_key")
+  discountAmount Decimal   @map("discount_amount") @db.Decimal(12, 2)
+  /// Set when the use was given back (order cancelled, refunded in full, or
+  /// the coupon removed from the order). The row is kept as history.
+  releasedAt     DateTime? @map("released_at")
+  /// `order_cancelled` | `order_refunded` | `removed`
+  releaseReason  String?   @map("release_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
-  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  coupon   Coupon    @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([couponId])
   @@index([couponId, customerKey])
+  @@index([orderId])
   @@index([restaurantId, endCustomerId])
+  @@index([restaurantId, customerId])
   @@map("coupon_redemptions")
 }
 
@@ -1929,9 +1949,12 @@ model LoyaltyAccount {
   restaurantId   String    @map("restaurant_id")
   points         Int       @default(0)
   lifetimePoints Int       @default(0) @map("lifetime_points")
-  tier           String    @default("bronze") // bronze, silver, gold, platinum
+  /// Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.
+  tier           String    @default("bronze")
   tierId         String?   @map("tier_id")
   pointsExpireAt DateTime? @map("points_expire_at")
+  /// Business-timezone date of the last redemption (once-a-day cap).
+  lastRedeemedOn DateTime? @map("last_redeemed_on") @db.Date
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
@@ -1947,7 +1970,13 @@ model LoyaltyAccount {
 model LoyaltyTransaction {
   id               String    @id @default(uuid())
   loyaltyAccountId String    @map("loyalty_account_id")
-  type             String // earn | redeem | adjust | expire | reverse
+  /// Backfilled from the account (customers-brief §6.5).
+  restaurantId     String    @map("restaurant_id")
+  /// earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
+  /// merge_out | erase
+  type             String
+  /// order | manual | referral | promotion | merge | erase | expiry
+  sourceType       String?   @map("source_type")
   points           Int // positive for earn, negative for redeem
   balance          Int // balance after transaction
   orderId          String?   @map("order_id")
@@ -1968,6 +1997,7 @@ model LoyaltyTransaction {
   @@index([loyaltyAccountId, createdAt(sort: Desc)])
   @@index([orderId])
   @@index([expired, expiresAt])
+  @@index([restaurantId, createdAt(sort: Desc)])
   @@map("loyalty_transactions")
 }
 
@@ -1978,7 +2008,7 @@ model LoyaltyTier {
   restaurantId String   @map("restaurant_id")
   name         String // Bronze, Silver, Gold, Platinum
   minPoints    Int      @map("min_points")
-  multiplier   Decimal  @default(1) @db.Decimal(3, 2) // points multiplier
+  multiplier   Decimal  @default(1) @db.Decimal(4, 2) // points multiplier, 0.01–10
   perks        Json? // ["free_delivery", "priority_seating"]
   color        String?
   sortOrder    Int      @default(0) @map("sort_order")
@@ -2020,7 +2050,7 @@ model LoyaltyPromotion {
   type         String // bonus_points, multiplier, free_item
   conditions   Json? // {"minOrderAmount": 500}
   bonusPoints  Int?     @map("bonus_points")
-  multiplier   Decimal? @db.Decimal(3, 2)
+  multiplier   Decimal? @db.Decimal(4, 2)
   startDate    DateTime @map("start_date")
   endDate      DateTime @map("end_date")
   active       Boolean  @default(true)

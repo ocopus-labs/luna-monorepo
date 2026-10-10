@@ -9,7 +9,7 @@
     type LoyaltyProgramme,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Alert, Field, Input, MoneyInput, RadioGroup, Switch } from '@ocopus/ui';
+  import { Alert, Button, Field, Input, MoneyInput, RadioGroup, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
@@ -26,8 +26,9 @@
 
   /**
    * Settings › Loyalty (PRD 16 §5.12, SET-FR-49..52): the programme rules,
-   * validated as the server does. Tiers and promotions are managed in the
-   * Loyalty area (D8).
+   * validated as the server does, and paying with points at the till (the
+   * redemption caps, customers-brief §2.4). Tiers and promotions are managed
+   * in the Loyalty area (D8).
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -44,6 +45,9 @@
     minimumRedemption: string;
     expiry: 'never' | 'days';
     expiryDays: string;
+    redeemEnabled: boolean;
+    maxPctOfBill: string;
+    oncePerDay: boolean;
   }
 
   const toDraft = (p: LoyaltyProgramme): Draft => ({
@@ -53,6 +57,9 @@
     minimumRedemption: String(p.minimumRedemption),
     expiry: p.pointsExpiryDays === null ? 'never' : 'days',
     expiryDays: p.pointsExpiryDays === null ? '365' : String(p.pointsExpiryDays),
+    redeemEnabled: p.redemption.enabled,
+    maxPctOfBill: String(p.redemption.maxPctOfBill),
+    oncePerDay: p.redemption.oncePerDay,
   });
 
   const DEC4 = /^\d+(\.\d{1,4})?$/;
@@ -72,14 +79,22 @@
         const ppu = d.pointsPerUnit.trim();
         if (!DEC4.test(ppu) || Number(ppu) > 10000)
           e.pointsPerUnit = 'Enter 0 to 10,000, with up to 4 decimals.';
-        if (!DEC2.test(d.redemptionRate.trim())) e.redemptionRate = 'Enter an amount of 0 or more.';
-        if (!INT.test(d.minimumRedemption.trim()) || Number(d.minimumRedemption) < 1)
-          e.minimumRedemption = 'Enter a whole number of 1 or more.';
+        if (!DEC2.test(d.redemptionRate.trim()) || Number(d.redemptionRate) > 100)
+          e.redemptionRate = 'Enter an amount from 0 to 100.';
+        if (
+          !INT.test(d.minimumRedemption.trim()) ||
+          Number(d.minimumRedemption) < 1 ||
+          Number(d.minimumRedemption) > 1_000_000
+        )
+          e.minimumRedemption = 'Enter a whole number from 1 to 1,000,000.';
         if (d.expiry === 'days') {
           const n = Number(d.expiryDays.trim());
           if (!INT.test(d.expiryDays.trim()) || n < 1 || n > 3650)
             e.expiryDays = 'Enter 1 to 3650 days.';
         }
+        const pct = Number(d.maxPctOfBill.trim());
+        if (!INT.test(d.maxPctOfBill.trim()) || pct < 1 || pct > 100)
+          e.maxPctOfBill = 'Enter a whole percentage from 1 to 100.';
         return e;
       },
       save: async (d) => {
@@ -89,6 +104,11 @@
           redemptionRate: Number(d.redemptionRate),
           minimumRedemption: Number(d.minimumRedemption),
           pointsExpiryDays: d.expiry === 'never' ? null : Number(d.expiryDays),
+          redemption: {
+            enabled: d.redeemEnabled,
+            maxPctOfBill: Number(d.maxPctOfBill),
+            oncePerDay: d.oncePerDay,
+          },
           expectedVersion: programme.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(settingsKeys.loyalty(ws.businessId), saved);
@@ -111,7 +131,11 @@
 
   const expiryOptions = [
     { value: 'never', label: 'Never', description: 'Points stay until they are spent.' },
-    { value: 'days', label: 'After a number of days', description: 'Counted from the day they were earned.' },
+    {
+      value: 'days',
+      label: 'After a number of days',
+      description: 'Counted from the day they were earned.',
+    },
   ];
 </script>
 
@@ -154,22 +178,42 @@
       <div class="grid gap-x-8 gap-y-3 sm:grid-cols-2">
         <ReadOnlyRow label="Programme" value={d.enabled ? 'On' : 'Off'} />
         <ReadOnlyRow label="Points per {formatMoney('1', ws.currency)}" value={d.pointsPerUnit} />
-        <ReadOnlyRow label="Value of one point" value={formatMoney(d.redemptionRate, ws.currency)} />
+        <ReadOnlyRow
+          label="Value of one point"
+          value={formatMoney(d.redemptionRate, ws.currency)}
+        />
         <ReadOnlyRow label="Minimum to redeem" value="{d.minimumRedemption} points" />
-        <ReadOnlyRow label="Expiry" value={d.expiry === 'never' ? 'Never' : `After ${d.expiryDays} days`} />
+        <ReadOnlyRow
+          label="Expiry"
+          value={d.expiry === 'never' ? 'Never' : `After ${d.expiryDays} days`}
+        />
+        <ReadOnlyRow
+          label="Pay with points"
+          value={d.redeemEnabled
+            ? `On · up to ${d.maxPctOfBill} % of the bill${d.oncePerDay ? ' · once a day' : ''}`
+            : 'Off'}
+        />
       </div>
       {#if !ws.access.graceReadOnly}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
     {:else}
       {@const d = form.draft}
-      <ConflictAlert form={form} />
-      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6 border-b pb-4">
+      <ConflictAlert {form} />
+      <Field.Root
+        orientation="horizontal"
+        class="flex-nowrap items-start justify-between gap-6 border-b pb-4"
+      >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
           <Field.Label class="text-sm font-medium text-foreground">Loyalty programme</Field.Label>
           <Field.Description>
-            {d.enabled ? 'On. Customers earn points on every paid order.' : 'Off. No points are earned or redeemed.'}
+            {d.enabled
+              ? 'On. Customers earn points on every paid order.'
+              : 'Off. No points are earned or redeemed.'}
           </Field.Description>
         </div>
-        <Switch bind:checked={() => d.enabled, (v) => (form.draft = { ...d, enabled: v })} class="mt-0.5" />
+        <Switch
+          bind:checked={() => d.enabled, (v) => (form.draft = { ...d, enabled: v })}
+          class="mt-0.5"
+        />
       </Field.Root>
 
       <div class="grid gap-5 sm:grid-cols-3">
@@ -190,7 +234,9 @@
         </Field.Root>
       </div>
       {#if example}
-        <p class="text-sm leading-6 text-muted-foreground" data-testid="loyalty-example">{example}</p>
+        <p class="text-sm leading-6 text-muted-foreground" data-testid="loyalty-example">
+          {example}
+        </p>
       {/if}
     {/if}
   </SettingsBlock>
@@ -217,11 +263,68 @@
         </Field.Root>
       {/if}
     </SettingsBlock>
+
+    <SettingsBlock
+      id="redemption"
+      title="Paying with points"
+      description="Customers can spend points on a bill at the till. The caps apply to the bill after discounts."
+    >
+      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+        <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+          <Field.Label class="text-sm font-medium text-foreground"
+            >Let customers pay with points</Field.Label
+          >
+          <Field.Description>
+            {d.redeemEnabled
+              ? 'On. Staff can redeem points on a bill.'
+              : 'Off. Points are earned and tiers move, but nothing is redeemed.'}
+          </Field.Description>
+        </div>
+        <Switch
+          bind:checked={() => d.redeemEnabled, (v) => (form.draft = { ...d, redeemEnabled: v })}
+          class="mt-0.5"
+        />
+      </Field.Root>
+      {#if d.redeemEnabled}
+        <div class="flex flex-col gap-5 border-t pt-4">
+          <Field.Root invalid={!!errors.maxPctOfBill} class="max-w-48">
+            <Field.Label>Most of a bill points can pay</Field.Label>
+            <div class="flex items-center gap-2">
+              <Input
+                bind:value={form.draft.maxPctOfBill}
+                inputmode="numeric"
+                class="tabular-nums"
+              />
+              <span class="text-sm text-muted-foreground">%</span>
+            </div>
+            <Field.Error message={errors.maxPctOfBill} />
+          </Field.Root>
+          <Field.Root
+            orientation="horizontal"
+            class="flex-nowrap items-start justify-between gap-6"
+          >
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <Field.Label class="text-sm font-medium text-foreground">Once a day</Field.Label>
+              <Field.Description>
+                One redemption per customer per day, in the business’s time zone.
+              </Field.Description>
+            </div>
+            <Switch
+              bind:checked={() => d.oncePerDay, (v) => (form.draft = { ...d, oncePerDay: v })}
+              class="mt-0.5"
+            />
+          </Field.Root>
+        </div>
+      {/if}
+    </SettingsBlock>
   {/if}
 
-  <p class="mt-6 text-sm text-muted-foreground">
-    Tiers and promotions are managed in <a href="{ws.tenant}/loyalty" class="text-primary underline underline-offset-4">Loyalty</a>.
-  </p>
+  <div class="mt-6 flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+    <span>Tiers, promotions and the programme’s figures are in Loyalty.</span>
+    <Button variant="link" href="{ws.tenant}/loyalty" class="h-auto min-h-11 px-0"
+      >Open Loyalty</Button
+    >
+  </div>
 
   <SaveBar {forms} />
 {/if}

@@ -81,6 +81,12 @@ export interface OrderReceipt {
   pricing: {
     subtotal: number;
     discountAmount: number;
+    /** Points redeemed on the bill, in money (its own receipt line). */
+    pointsDiscount: number;
+    /** Points redeemed (0 when none). */
+    pointsRedeemed: number;
+    /** The coupon code, when the discount is a coupon. */
+    couponCode: string | null;
     serviceCharge: number;
     deliveryFee: number;
     taxAmount: number;
@@ -260,6 +266,9 @@ export function buildOrderReceipt(
     pricing: {
       subtotal: roundMoney(Number(pricing.subtotal) || 0),
       discountAmount: roundMoney(Number(pricing.discountAmount) || 0),
+      pointsDiscount: roundMoney(Number(pricing.pointsDiscount) || 0),
+      pointsRedeemed: Number(pricing.loyaltyRedemption?.points) || 0,
+      couponCode: pricing.coupon?.code ?? null,
       serviceCharge: roundMoney(Number(pricing.serviceCharge) || 0),
       deliveryFee: roundMoney(Number(pricing.deliveryFee) || 0),
       taxAmount: roundMoney(Number(pricing.taxAmount) || 0),

@@ -7,6 +7,8 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
@@ -171,6 +173,9 @@ export class OnlineOrderService {
       ...(deliveryFee > 0 && { deliveryFee }),
       tax: taxContext,
     });
+    // The coupon's terms ride on the order, so a staff edit re-prices the
+    // coupon instead of keeping a stale amount (BE-CUS-28).
+    if (couponResult) pricing.coupon = couponResult.terms;
     return { pricing, deliveryFeeWaived };
   }
 
@@ -956,6 +961,8 @@ export class OnlineOrderService {
           await this.couponService.recordRedemption(tx, {
             couponId: couponResult.coupon.id,
             restaurantId: restaurant.id,
+            customerId: customer.id,
+            channel: 'online',
             endCustomerId: (endCustomer?.id as string | undefined) ?? null,
             orderId: created.id,
             discountAmount: couponResult.discountAmount,
@@ -1221,7 +1228,15 @@ export class OnlineOrderService {
               couponResult.coupon.perCustomerLimit != null),
         };
       } catch (error) {
-        if (!(error instanceof BadRequestException)) throw error;
+        // A refused code (or coupons switched off, FEATURE_DISABLED) is a
+        // quote line, not a failed quote.
+        if (
+          !(error instanceof BadRequestException) &&
+          !(error instanceof UnprocessableEntityException) &&
+          !(error instanceof ForbiddenException)
+        ) {
+          throw error;
+        }
         coupon = {
           code: dto.couponCode.trim().toUpperCase(),
           applied: false,
