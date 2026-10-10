@@ -89,8 +89,12 @@ export function resolveServerApiOrigin(
   throw new Error('Set API_ORIGIN (or PUBLIC_API_BASE) so the server can reach the API.');
 }
 
-/** `apps/marketing`'s `site` (astro.config.mjs), used when PUBLIC_MARKETING_URL is empty. */
-export const DEFAULT_MARKETING_URL = 'https://ocopus.in';
+/**
+ * Used when PUBLIC_MARKETING_URL is empty outside dev: the placeholder
+ * brand's site, `BRANDS.placeholder.siteUrl` in `packages/brand`. Hardcoded
+ * until that package is on dev; import it from there then.
+ */
+export const DEFAULT_MARKETING_URL = 'https://example.in';
 export const DEV_MARKETING_URL = 'http://localhost:4321';
 
 /** The marketing origin the legal pages redirect to (MKT-WEB-1). */

@@ -193,14 +193,14 @@ describe('env schema (FND-FR-101)', () => {
     );
     const prod = { API_ORIGIN: 'http://api:3000' };
     expect(validateEnv(prod, { production: true, dev: false }).marketingUrl).toBe(
-      'https://ocopus.in',
+      'https://example.in',
     );
     expect(
       validateEnv(
-        { ...prod, PUBLIC_MARKETING_URL: 'https://example.in/' },
+        { ...prod, PUBLIC_MARKETING_URL: 'https://site.test/' },
         { production: true, dev: false },
       ).marketingUrl,
-    ).toBe('https://example.in');
+    ).toBe('https://site.test');
     expect(() =>
       validateEnv({ PUBLIC_MARKETING_URL: 'example.in/terms' }, { production: false, dev: true }),
     ).toThrow();
