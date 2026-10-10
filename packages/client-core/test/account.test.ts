@@ -168,7 +168,9 @@ describe('plans (BIL-FR-17)', () => {
     });
     expect(parsePlanCatalog({ plans: [] }).trial).toBeNull();
     expect(parsePlanCatalog({ plans: [], trial: null }).trial).toBeNull();
-    expect(parsePlanCatalog({ plans: [], trial: { days: '14', planSlug: 'pro' } }).trial).toBeNull();
+    expect(
+      parsePlanCatalog({ plans: [], trial: { days: '14', planSlug: 'pro' } }).trial,
+    ).toBeNull();
     expect(parsePlanCatalog({ plans: [], trial: { days: 0, planSlug: 'pro' } }).trial).toBeNull();
     expect(parsePlanCatalog({ plans: [], trial: { days: 14, planSlug: '' } }).trial).toBeNull();
   });

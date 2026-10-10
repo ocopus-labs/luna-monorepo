@@ -273,7 +273,13 @@ describe('storage registry (FND-FR-75, ONB-FR-25)', () => {
     clearUserStorage(a); // a device key: survives logout between sign-up and verification
     expect(takeSignupSource(a)).toEqual({ src: 'hero', utm_source: 'x' });
     expect(takeSignupSource(a)).toBeNull();
-    writeStored(a, STORAGE_KEYS.signupSource, { src: 'hero' }, undefined, Date.now() - 8 * 86_400_000);
+    writeStored(
+      a,
+      STORAGE_KEYS.signupSource,
+      { src: 'hero' },
+      undefined,
+      Date.now() - 8 * 86_400_000,
+    );
     expect(takeSignupSource(a)).toBeNull();
   });
 });
