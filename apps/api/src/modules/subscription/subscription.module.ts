@@ -8,6 +8,7 @@ import { SubscriptionService } from './subscription.service';
 import { BusinessBillingService } from './business-billing.service';
 import { BillingWebhookService } from './billing-webhook.service';
 import { BillingNoticeService } from './billing-notice.service';
+import { BillingReconcileService } from './billing-reconcile.service';
 import { PlanService } from './plan.service';
 import { UsageTrackingService } from './usage-tracking.service';
 import { DodoService } from './dodo/dodo.service';
@@ -30,6 +31,7 @@ import { billingConfig } from 'src/lib/billing';
     BusinessBillingService,
     BillingWebhookService,
     BillingNoticeService,
+    BillingReconcileService,
     PlanService,
     UsageTrackingService,
     DodoService,
@@ -57,6 +59,7 @@ import { billingConfig } from 'src/lib/billing';
     BusinessBillingService,
     BillingWebhookService,
     BillingNoticeService,
+    BillingReconcileService,
     PlanService,
     UsageTrackingService,
     DodoService,

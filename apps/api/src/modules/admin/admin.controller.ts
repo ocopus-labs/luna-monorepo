@@ -172,15 +172,19 @@ export class AdminController {
     return this.adminService.getOverview();
   }
 
+  /**
+   * Retired (BE-PA-27): its revenue was tenant payments without refunds and
+   * its month was the server's. Platform figures are `GET /admin/metrics/*`;
+   * live stats moved to `AdminMetricsController`.
+   */
   @Get('stats')
-  async getPlatformStats() {
-    const stats = await this.adminService.getPlatformStats();
-    return { stats };
-  }
-
-  @Get('live-stats')
-  async getLiveStats() {
-    return this.adminService.getLiveStats();
+  @HttpCode(HttpStatus.GONE)
+  getPlatformStats(): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message: 'Platform figures moved to GET /admin/metrics/overview.',
+      details: { replacement: 'GET /admin/metrics/overview' },
+    });
   }
 
   // ==================== BUSINESSES (pa02, pa03) ====================
@@ -1138,18 +1142,6 @@ export class AdminController {
     return { activities };
   }
 
-  @Get('analytics')
-  async getPlatformAnalytics(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const analytics = await this.adminService.getPlatformAnalytics(
-      optionalDate(startDate),
-      optionalDate(endDate),
-    );
-    return { analytics };
-  }
-
   // ==================== PLANS (pa08, pa09, D22) ====================
 
   @Get('plans')
@@ -1278,20 +1270,19 @@ export class AdminController {
 
   // ==================== SYSTEM ====================
 
-  @Get('health')
-  async getSystemHealth() {
-    return this.adminService.getSystemHealth();
-  }
-
+  /**
+   * Retired (BE-PA-27): `byPlan` multiplied display prices, `byMethod` was
+   * tenant money and the refund rate counted rows. MRR by month is
+   * `GET /admin/metrics/mrr`, cash is `GET /admin/metrics/collected`.
+   */
   @Get('revenue-breakdown')
-  async getRevenueBreakdown(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.adminService.getRevenueBreakdown(
-      optionalDate(startDate),
-      optionalDate(endDate),
-    );
+  @HttpCode(HttpStatus.GONE)
+  getRevenueBreakdown(): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message: 'Revenue moved to GET /admin/metrics/mrr and /admin/metrics/collected.',
+      details: { replacement: 'GET /admin/metrics/mrr' },
+    });
   }
 
   @Get('settings')

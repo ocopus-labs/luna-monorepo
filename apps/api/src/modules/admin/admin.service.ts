@@ -15,8 +15,11 @@ import {
   billingConfig,
   LIVE_STATUSES,
   openBillingField,
+  mrrAt,
   mrrOfRow,
+  replayLedger,
   writePlatformAudit,
+  type LedgerEvent,
   type AuditRecord,
   type PlatformAuditEntry,
   type PlatformAuditTx,
@@ -33,14 +36,10 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { invalidateBusinessAccess, invalidateUserAccess } from 'src/lib/common';
-import {
-  MoneyByCurrency,
-  mergeMoney,
-  moneyByCurrency,
-  primaryFrontendUrl,
-} from 'src/lib/common/utils';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
+import { AdminMetricsService } from './admin-metrics.service';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto, BulkUserAction } from './dto/bulk-user-action.dto';
@@ -64,54 +63,17 @@ const USER_SORT_ALLOWLIST = ['name', 'email', 'createdAt', 'role', 'updatedAt'];
 const WEBHOOK_SORT_ALLOWLIST = ['createdAt', 'provider', 'eventType', 'status'];
 const MAX_PAGE_LIMIT = 100;
 
-export interface LiveStats {
-  // Money spanning tenants is per-currency. See `MoneyByCurrency` -- these
-  // figures aggregate every outlet on the platform, and outlets bill in
-  // different currencies, so a scalar here is not a meaningful amount.
-  ordersToday: { count: number; revenue: MoneyByCurrency };
-  paymentsToday: { count: number; amount: MoneyByCurrency };
-  activeBusinesses: number;
-  newUsersToday: number;
-  webhookHealth: { processed: number; failed: number; pending: number };
-  recentErrors: { message: string; timestamp: string; source: string }[];
-  ordersPerHour: { hour: string; count: number }[];
-  revenuePerHour: { hour: string; amount: MoneyByCurrency }[];
-}
-
-export interface PlatformStats {
-  totalBusinesses: number;
-  activeBusinesses: number;
-  totalUsers: number;
-  totalOrders: number;
-  totalRevenue: MoneyByCurrency;
-  businessesByType: Record<string, number>;
-  businessesByStatus: Record<string, number>;
-  recentBusinesses: Array<{
-    id: string;
-    name: string;
-    type: string;
-    status: string;
-    createdAt: Date;
-  }>;
-  recentUsers: Array<{
-    id: string;
-    name: string | null;
-    email: string;
-    createdAt: Date;
-  }>;
-  subscriptionStats: {
-    total: number;
-    active: number;
-    canceled: number;
-    byPlan: Record<string, number>;
-  };
-  growthMetrics: {
-    businessesThisMonth: number;
-    usersThisMonth: number;
-    ordersThisMonth: number;
-    revenueThisMonth: MoneyByCurrency;
-  };
-}
+/** Reconcile finding fields, as the attention list says them. */
+const DRIFT_LABEL: Record<string, string> = {
+  status: 'status',
+  plan: 'plan',
+  amount: 'amount',
+  cancel_at_period_end: 'cancel at period end',
+  period_end: 'renewal date',
+  scheduled_change: 'scheduled change',
+  ledger_mrr: 'MRR ledger',
+  missing_at_dodo: 'not found at Dodo',
+};
 
 export interface PaginatedResult<T> {
   data: T[];
@@ -336,6 +298,7 @@ export class AdminService {
     private readonly billingWebhooks: BillingWebhookService,
     private readonly notices: BillingNoticeService,
     @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway,
+    private readonly metrics: AdminMetricsService,
   ) {}
 
   /** An admin read of tenant data: one row per page view (§8). */
@@ -363,347 +326,6 @@ export class AdminService {
       ip: ctx.ipAddress ?? null,
       userAgent: ctx.userAgent ?? null,
     });
-  }
-
-  async getPlatformStats(): Promise<PlatformStats> {
-    const now = new Date();
-    const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
-
-    // Parallel queries for better performance
-    const [
-      totalBusinesses,
-      activeBusinesses,
-      totalUsers,
-      totalOrders,
-      businessesByType,
-      businessesByStatus,
-      recentBusinesses,
-      recentUsers,
-      totalSubscriptions,
-      activeSubscriptions,
-      canceledSubscriptions,
-      subscriptionsByPlan,
-      businessesThisMonth,
-      usersThisMonth,
-      ordersThisMonth,
-      paymentsAggregate,
-      paymentsThisMonth,
-    ] = await Promise.all([
-      // Total businesses
-      this.prisma.restaurant.count(),
-      // Active businesses
-      this.prisma.restaurant.count({ where: { status: 'active' } }),
-      // Total users
-      this.prisma.user.count(),
-      // Total orders
-      this.prisma.order.count(),
-      // Businesses by type
-      this.prisma.restaurant.groupBy({
-        by: ['type'],
-        _count: { id: true },
-      }),
-      // Businesses by status
-      this.prisma.restaurant.groupBy({
-        by: ['status'],
-        _count: { id: true },
-      }),
-      // Recent businesses
-      this.prisma.restaurant.findMany({
-        select: {
-          id: true,
-          name: true,
-          type: true,
-          status: true,
-          createdAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      // Recent users
-      this.prisma.user.findMany({
-        select: { id: true, name: true, email: true, createdAt: true },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-      }),
-      // Total subscriptions
-      this.prisma.subscription.count(),
-      // Active subscriptions
-      this.prisma.subscription.count({ where: { status: 'active' } }),
-      // Canceled subscriptions
-      this.prisma.subscription.count({ where: { status: 'canceled' } }),
-      // Subscriptions by plan
-      this.prisma.subscription.groupBy({
-        by: ['planId'],
-        _count: { _all: true },
-      }),
-      // Businesses this month
-      this.prisma.restaurant.count({
-        where: { createdAt: { gte: startOfMonth } },
-      }),
-      // Users this month
-      this.prisma.user.count({
-        where: { createdAt: { gte: startOfMonth } },
-      }),
-      // Orders this month
-      this.prisma.order.count({
-        where: { createdAt: { gte: startOfMonth } },
-      }),
-      // Total revenue from completed payments, split by currency. A plain
-      // `aggregate` here summed every tenant's payments regardless of currency
-      // and the dashboard rendered the result as USD.
-      this.prisma.payment.groupBy({
-        by: ['currency'],
-        where: { status: 'completed' },
-        _sum: { amount: true },
-      }),
-      // Revenue this month, likewise per currency
-      this.prisma.payment.groupBy({
-        by: ['currency'],
-        where: {
-          status: 'completed',
-          createdAt: { gte: startOfMonth },
-        },
-        _sum: { amount: true },
-      }),
-    ]);
-
-    // Process businesses by type
-    const typeStats: Record<string, number> = {};
-    for (const item of businessesByType) {
-      typeStats[item.type] = item._count.id;
-    }
-
-    // Process businesses by status
-    const statusStats: Record<string, number> = {};
-    for (const item of businessesByStatus) {
-      statusStats[item.status] = item._count.id;
-    }
-
-    // Process subscription stats
-    const byPlan: Record<string, number> = {};
-    if (subscriptionsByPlan.length > 0) {
-      const planIds = subscriptionsByPlan.map((s) => s.planId);
-      const plans = await this.prisma.subscriptionPlan.findMany({
-        where: { id: { in: planIds } },
-        select: { id: true, name: true },
-      });
-      const planNameMap = new Map(plans.map((p) => [p.id, p.name]));
-      for (const group of subscriptionsByPlan) {
-        const planName = planNameMap.get(group.planId) || String(group.planId);
-        byPlan[planName] = group._count._all;
-      }
-    }
-    const subscriptionStats = {
-      total: totalSubscriptions,
-      active: activeSubscriptions,
-      canceled: canceledSubscriptions,
-      byPlan,
-    };
-
-    return {
-      totalBusinesses,
-      activeBusinesses,
-      totalUsers,
-      totalOrders,
-      totalRevenue: moneyByCurrency(
-        paymentsAggregate.map((r) => ({
-          currency: r.currency,
-          amount: r._sum.amount,
-        })),
-      ),
-      businessesByType: typeStats,
-      businessesByStatus: statusStats,
-      recentBusinesses,
-      recentUsers,
-      subscriptionStats,
-      growthMetrics: {
-        businessesThisMonth,
-        usersThisMonth,
-        ordersThisMonth,
-        revenueThisMonth: moneyByCurrency(
-          paymentsThisMonth.map((r) => ({
-            currency: r.currency,
-            amount: r._sum.amount,
-          })),
-        ),
-      },
-    };
-  }
-
-  async getLiveStats(): Promise<LiveStats> {
-    const now = new Date();
-    const todayStart = new Date(now);
-    todayStart.setHours(0, 0, 0, 0);
-
-    const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
-
-    // Helper function to convert BigInt values to numbers
-    const convertBigIntToNumber = (data: any[]): any[] => {
-      return data.map((row) => {
-        const converted: Record<string, any> = {};
-        for (const [key, value] of Object.entries(row)) {
-          converted[key] = typeof value === 'bigint' ? Number(value) : value;
-        }
-        return converted;
-      });
-    };
-
-    const [
-      ordersTodayStats,
-      paymentsTodayCount,
-      paymentsTodayAmount,
-      activeBusinesses,
-      newUsersToday,
-      webhookGroupBy,
-      recentFailedWebhooks,
-      ordersPerHourRaw,
-    ] = await Promise.all([
-      // Orders today count + revenue via raw SQL (avoids loading all order rows)
-      this.prisma.$queryRaw<
-        Array<{
-          currency: string;
-          order_count: bigint;
-          total_revenue: Prisma.Decimal;
-        }>
-      >`
-        SELECT
-          currency,
-          COUNT(*) as order_count,
-          COALESCE(SUM((pricing->>'total')::numeric), 0) as total_revenue
-        FROM orders
-        WHERE created_at >= ${todayStart}
-        GROUP BY currency
-      `,
-      // Payments today count
-      this.prisma.payment.count({
-        where: { createdAt: { gte: todayStart } },
-      }),
-      // Payments today amount, per currency
-      this.prisma.payment.groupBy({
-        by: ['currency'],
-        where: { createdAt: { gte: todayStart }, status: 'completed' },
-        _sum: { amount: true },
-      }),
-      // Active businesses (businesses with orders today)
-      this.prisma.order.groupBy({
-        by: ['restaurantId'],
-        where: { createdAt: { gte: todayStart } },
-      }),
-      // New users today
-      this.prisma.user.count({
-        where: { createdAt: { gte: todayStart } },
-      }),
-      // Webhook health
-      this.prisma.webhookEvent.groupBy({
-        by: ['status'],
-        _count: { _all: true },
-      }),
-      // Recent failed webhook events (last 5)
-      this.prisma.webhookEvent.findMany({
-        where: { status: 'failed' },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: {
-          errorMessage: true,
-          createdAt: true,
-          provider: true,
-          eventType: true,
-        },
-      }),
-      // Orders per hour (last 24 hours) - raw SQL for hourly grouping
-      this.prisma.$queryRaw`
-        SELECT
-          to_char(created_at, 'HH24:00') as hour,
-          currency,
-          COUNT(*) as count,
-          COALESCE(SUM(CAST((pricing->>'total') AS DECIMAL)), 0) as revenue
-        FROM orders
-        WHERE created_at >= ${last24h}
-        GROUP BY to_char(created_at, 'HH24:00'), currency
-        ORDER BY hour ASC
-      `,
-    ]);
-
-    // Extract count and revenue from aggregated raw SQL result
-    // One row per currency now; the count folds across them, the revenue does
-    // not.
-    const ordersTodayCount = ordersTodayStats.reduce(
-      (sum, row) => sum + Number(row.order_count ?? 0),
-      0,
-    );
-    const todayRevenue = moneyByCurrency(
-      ordersTodayStats.map((row) => ({
-        currency: row.currency,
-        amount: row.total_revenue,
-      })),
-    );
-
-    // Process webhook health
-    const webhookHealth = { processed: 0, failed: 0, pending: 0 };
-    for (const group of webhookGroupBy) {
-      if (group.status === 'processed') {
-        webhookHealth.processed = group._count._all;
-      } else if (group.status === 'failed') {
-        webhookHealth.failed = group._count._all;
-      } else if (group.status === 'pending') {
-        webhookHealth.pending = group._count._all;
-      }
-    }
-
-    // Process recent errors
-    const recentErrors = recentFailedWebhooks.map((webhook) => ({
-      message: webhook.errorMessage || 'Unknown error',
-      timestamp: webhook.createdAt.toISOString(),
-      source: `${webhook.provider}/${webhook.eventType}`,
-    }));
-
-    // Process orders per hour data
-    // Rows are now (hour x currency), so an hour can appear several times.
-    // Order counts fold across currencies; revenue stays split.
-    const ordersPerHourData = convertBigIntToNumber(ordersPerHourRaw as any[]);
-    const perHour = new Map<
-      string,
-      { count: number; revenue: Array<{ currency: string; amount: unknown }> }
-    >();
-    for (const row of ordersPerHourData) {
-      const hour = String(row.hour);
-      const entry = perHour.get(hour) ?? { count: 0, revenue: [] };
-      entry.count += Number(row.count ?? 0);
-      entry.revenue.push({
-        currency: String(row.currency),
-        amount: row.revenue,
-      });
-      perHour.set(hour, entry);
-    }
-
-    const hours = [...perHour.keys()].sort();
-    const ordersPerHour = hours.map((hour) => ({
-      hour,
-      count: perHour.get(hour)!.count,
-    }));
-    const revenuePerHour = hours.map((hour) => ({
-      hour,
-      amount: moneyByCurrency(perHour.get(hour)!.revenue),
-    }));
-
-    return {
-      ordersToday: { count: ordersTodayCount, revenue: todayRevenue },
-      paymentsToday: {
-        count: paymentsTodayCount,
-        amount: moneyByCurrency(
-          paymentsTodayAmount.map((r) => ({
-            currency: r.currency,
-            amount: r._sum.amount,
-          })),
-        ),
-      },
-      activeBusinesses: activeBusinesses.length,
-      newUsersToday,
-      webhookHealth,
-      recentErrors,
-      ordersPerHour,
-      revenuePerHour,
-    };
   }
 
   async listAllBusinesses(
@@ -1449,97 +1071,6 @@ export class AdminService {
       page,
       limit: safeLimit,
       totalPages: Math.ceil(total / safeLimit),
-    };
-  }
-
-  async getPlatformAnalytics(startDate?: Date, endDate?: Date): Promise<any> {
-    // Validate dates
-    if (startDate && isNaN(startDate.getTime())) {
-      throw new BadRequestException('Invalid startDate');
-    }
-    if (endDate && isNaN(endDate.getTime())) {
-      throw new BadRequestException('Invalid endDate');
-    }
-    if (startDate && endDate && startDate > endDate) {
-      throw new BadRequestException('startDate must be before endDate');
-    }
-
-    const now = new Date();
-    const start =
-      startDate || new Date(now.getFullYear(), now.getMonth() - 1, 1);
-    const end = endDate || now;
-
-    // Helper function to convert BigInt values to numbers
-    const convertBigIntToNumber = (data: any[]): any[] => {
-      return data.map((row) => {
-        const converted: Record<string, any> = {};
-        for (const [key, value] of Object.entries(row)) {
-          converted[key] = typeof value === 'bigint' ? Number(value) : value;
-        }
-        return converted;
-      });
-    };
-
-    // Daily stats are grouped by (date, currency): one row per day per
-    // currency. A single revenue column here summed every tenant's orders
-    // regardless of what they bill in.
-    const dailyStatsRaw = await this.prisma.$queryRaw`
-      SELECT
-        DATE(created_at) as date,
-        currency,
-        COUNT(*) as orders_count,
-        COALESCE(SUM(CAST((pricing->>'total') AS DECIMAL)), 0) as revenue
-      FROM orders
-      WHERE created_at >= ${start} AND created_at <= ${end}
-      GROUP BY DATE(created_at), currency
-      ORDER BY date ASC
-    `;
-
-    // Get user growth
-    const userGrowthRaw = await this.prisma.$queryRaw`
-      SELECT
-        DATE(created_at) as date,
-        COUNT(*) as new_users
-      FROM users
-      WHERE created_at >= ${start} AND created_at <= ${end}
-      GROUP BY DATE(created_at)
-      ORDER BY date ASC
-    `;
-
-    // Get business growth
-    const businessGrowthRaw = await this.prisma.$queryRaw`
-      SELECT
-        DATE(created_at) as date,
-        COUNT(*) as new_businesses
-      FROM restaurants
-      WHERE created_at >= ${start} AND created_at <= ${end}
-      GROUP BY DATE(created_at)
-      ORDER BY date ASC
-    `;
-
-    // Get top performing businesses
-    const topBusinessesRaw = await this.prisma.$queryRaw`
-      SELECT
-        r.id,
-        r.name,
-        r.type,
-        r.currency,
-        COUNT(o.id) as order_count,
-        COALESCE(SUM(CAST((o.pricing->>'total') AS DECIMAL)), 0) as total_revenue
-      FROM restaurants r
-      LEFT JOIN orders o ON r.id = o.restaurant_id
-      WHERE o.created_at >= ${start} AND o.created_at <= ${end}
-      GROUP BY r.id, r.name, r.type, r.currency
-      ORDER BY total_revenue DESC
-      LIMIT 10
-    `;
-
-    return {
-      period: { start, end },
-      dailyStats: convertBigIntToNumber(dailyStatsRaw as any[]),
-      userGrowth: convertBigIntToNumber(userGrowthRaw as any[]),
-      businessGrowth: convertBigIntToNumber(businessGrowthRaw as any[]),
-      topBusinesses: convertBigIntToNumber(topBusinessesRaw as any[]),
     };
   }
 
@@ -2401,6 +1932,7 @@ export class AdminService {
       );
     }
 
+    this.assertYearlyPrice(dto.priceMonthly, dto.priceYearly);
     if (dto.dodoProductId) {
       await this.validateDodoProduct(dto.dodoProductId, {
         priceMonthly: dto.priceMonthly,
@@ -2488,6 +2020,16 @@ export class AdminService {
           'People are on this plan, so its price, product and limits are frozen. Create a new version instead.',
         details: { fields: frozen, subscribers },
       });
+    }
+    if (changed.includes('priceYearly') || changed.includes('priceMonthly')) {
+      this.assertYearlyPrice(
+        dto.priceMonthly ?? Number(existing.priceMonthly),
+        dto.priceYearly !== undefined
+          ? dto.priceYearly
+          : existing.priceYearly == null
+            ? null
+            : Number(existing.priceYearly),
+      );
     }
     const nextProduct =
       dto.dodoProductId !== undefined
@@ -2657,139 +2199,6 @@ export class AdminService {
     );
 
     return updated;
-  }
-
-  async getSystemHealth(): Promise<{
-    status: string;
-    uptime: number;
-    memory: { used: number; total: number; percentage: number };
-    database: { connected: boolean; latencyMs: number };
-    pendingWebhooks: number;
-    failedWebhooks: number;
-  }> {
-    // Check database connectivity and latency
-    let dbConnected = true;
-    let dbLatency = 0;
-    try {
-      const start = Date.now();
-      await this.prisma.$queryRaw`SELECT 1`;
-      dbLatency = Date.now() - start;
-    } catch {
-      dbConnected = false;
-    }
-
-    // Webhook queue stats
-    const [pendingWebhooks, failedWebhooks] = await Promise.all([
-      this.prisma.webhookEvent.count({ where: { status: 'pending' } }),
-      this.prisma.webhookEvent.count({ where: { status: 'failed' } }),
-    ]);
-
-    const mem = process.memoryUsage();
-
-    return {
-      status: dbConnected ? 'healthy' : 'degraded',
-      uptime: process.uptime(),
-      memory: {
-        used: Math.round(mem.heapUsed / 1024 / 1024),
-        total: Math.round(mem.heapTotal / 1024 / 1024),
-        percentage: Math.round((mem.heapUsed / mem.heapTotal) * 100),
-      },
-      database: { connected: dbConnected, latencyMs: dbLatency },
-      pendingWebhooks,
-      failedWebhooks,
-    };
-  }
-
-  async getRevenueBreakdown(
-    startDate?: Date,
-    endDate?: Date,
-  ): Promise<{
-    byMethod: Record<string, { count: number; amount: MoneyByCurrency }>;
-    refundRate: { totalPayments: number; totalRefunds: number; rate: number };
-    byPlan: Array<{
-      planName: string;
-      revenue: MoneyByCurrency;
-      subscribers: number;
-    }>;
-  }> {
-    const dateFilter: any = {};
-    if (startDate) dateFilter.gte = startDate;
-    if (endDate) dateFilter.lte = endDate;
-    const createdAtFilter =
-      Object.keys(dateFilter).length > 0 ? { createdAt: dateFilter } : {};
-
-    // Revenue by payment method, split by currency. Aggregated in the database
-    // rather than by loading every completed payment row into memory.
-    const paymentGroups = await this.prisma.payment.groupBy({
-      by: ['method', 'currency'],
-      where: { status: 'completed', deletedAt: null, ...createdAtFilter },
-      _count: { _all: true },
-      _sum: { amount: true },
-    });
-
-    const byMethod: Record<string, { count: number; amount: MoneyByCurrency }> =
-      {};
-    for (const group of paymentGroups) {
-      const method = group.method || 'unknown';
-      const entry = (byMethod[method] ??= { count: 0, amount: {} });
-      entry.count += group._count._all;
-      entry.amount = mergeMoney(entry.amount, {
-        [group.currency]: Number(group._sum.amount ?? 0),
-      });
-    }
-
-    // Refund rate
-    const totalPayments = await this.prisma.payment.count({
-      where: { status: 'completed', deletedAt: null, ...createdAtFilter },
-    });
-    const totalRefunds = await this.prisma.refund.count({
-      where: createdAtFilter,
-    });
-    const rate =
-      totalPayments > 0
-        ? Math.round((totalRefunds / totalPayments) * 10000) / 100
-        : 0;
-
-    // MRR by plan, from each live row's own Dodo recurring amount
-    // (`mrrOfRow`: paying = Dodo, active or past due). A phase-A stand-in for
-    // the ledger metrics of phase C; it no longer counts trials or multiplies
-    // the display price (BE-PA-27). Money is in rupees per currency bucket.
-    const plans = await this.prisma.subscriptionPlan.findMany({
-      include: {
-        subscriptions: {
-          where: { status: { in: [...LIVE_STATUSES] } },
-          select: {
-            status: true,
-            source: true,
-            recurringAmountPaise: true,
-            billingInterval: true,
-            currency: true,
-          },
-        },
-      },
-    });
-
-    const byPlan = plans.map((plan) => {
-      let revenue: MoneyByCurrency = {};
-      let subscribers = 0;
-      for (const sub of plan.subscriptions) {
-        const paise = mrrOfRow(sub);
-        if (paise <= 0) continue;
-        subscribers++;
-        revenue = mergeMoney(revenue, { [sub.currency]: paise / 100 });
-      }
-      return {
-        planName: plan.displayName || plan.name,
-        revenue,
-        subscribers,
-      };
-    });
-
-    return {
-      byMethod,
-      refundRate: { totalPayments, totalRefunds, rate },
-      byPlan,
-    };
   }
 
   // ==================== PLATFORM SETTINGS ====================
@@ -3561,7 +2970,6 @@ export class AdminService {
    */
   async getOverview(now = new Date()) {
     const in48h = new Date(now.getTime() + 48 * 3_600_000);
-    const since30 = new Date(now.getTime() - 30 * 86_400_000);
     const [
       paying,
       activeTrials,
@@ -3574,15 +2982,17 @@ export class AdminService {
       recentBusinesses,
       recentUsers,
     ] = await Promise.all([
-      this.prisma.subscription.findMany({
-        where: { source: 'dodo', status: { in: ['active', 'past_due'] } },
+      // P1/P3 from the ledger (§7), INR bucket, events up to now.
+      this.prisma.subscriptionMrrEvent.findMany({
+        where: { currency: 'INR', occurredAt: { lte: now } },
         select: {
+          id: true,
           restaurantId: true,
-          status: true,
-          source: true,
-          currency: true,
-          recurringAmountPaise: true,
-          billingInterval: true,
+          subscriptionId: true,
+          mrrAfterPaise: true,
+          occurredAt: true,
+          createdAt: true,
+          cause: true,
         },
       }),
       this.prisma.subscription.count({
@@ -3613,12 +3023,7 @@ export class AdminService {
         },
       }),
       this.prisma.subscription.count({ where: { status: 'past_due' } }),
-      this.prisma.restaurant.count({
-        where: {
-          status: 'active',
-          orders: { some: { createdAt: { gte: since30 } } },
-        },
-      }),
+      this.metrics.activeBusinesses(now),
       this.prisma.webhookEvent.count({
         where: { status: { in: ['needs_attention', 'failed'] } },
       }),
@@ -3651,20 +3056,39 @@ export class AdminService {
         select: { id: true, name: true, email: true, createdAt: true },
       }),
     ]);
-    const inr = paying.filter((r) => r.currency === 'INR');
-    const mrrPaise = inr.reduce((sum, r) => sum + mrrOfRow(r), 0);
-    const atRiskMrrPaise = inr
-      .filter((r) => r.status === 'past_due')
-      .reduce((sum, r) => sum + mrrOfRow(r), 0);
-    const payingBusinesses = new Set(
-      inr.filter((r) => mrrOfRow(r) > 0).map((r) => r.restaurantId),
-    ).size;
-    const onHold = await this.prisma.subscription.count({
-      where: { status: 'on_hold' },
-    });
-    const names = await this.businessNames(
-      attentionWebhooks.map((w) => w.restaurantId),
+    const { mrrPaise, payingBusinesses } = mrrAt(
+      replayLedger(paying as LedgerEvent[]),
+      new Date(now.getTime() + 1),
     );
+    const [pastDueRows, onHold, drifts] = await Promise.all([
+      this.prisma.subscription.findMany({
+        where: { status: 'past_due', currency: 'INR' },
+        select: {
+          status: true,
+          source: true,
+          recurringAmountPaise: true,
+          billingInterval: true,
+        },
+      }),
+      this.prisma.subscription.count({ where: { status: 'on_hold' } }),
+      this.prisma.billingDrift.findMany({
+        where: { resolvedAt: null },
+        orderBy: { lastSeenAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          field: true,
+          lastSeenAt: true,
+          restaurantId: true,
+          subscriptionId: true,
+        },
+      }),
+    ]);
+    const atRiskMrrPaise = pastDueRows.reduce((sum, r) => sum + mrrOfRow(r), 0);
+    const names = await this.businessNames([
+      ...attentionWebhooks.map((w) => w.restaurantId),
+      ...drifts.map((d) => d.restaurantId),
+    ]);
     const attention = [
       ...onHoldRows.map((r) => ({
         kind: 'on_hold',
@@ -3694,6 +3118,17 @@ export class AdminService {
           : null,
         at: w.createdAt,
         targetId: w.id,
+      })),
+      ...drifts.map((d) => ({
+        kind: 'billing_drift',
+        id: `drift:${d.id}`,
+        label: `Dodo disagrees: ${DRIFT_LABEL[d.field] ?? d.field}`,
+        businessId: d.restaurantId,
+        businessName: d.restaurantId
+          ? (names.get(d.restaurantId) ?? null)
+          : null,
+        at: d.lastSeenAt,
+        targetId: d.subscriptionId ?? d.id,
       })),
     ];
     return {
@@ -4056,6 +3491,26 @@ export class AdminService {
   }
 
   /**
+   * BE-PA-37: the yearly price is display-only until yearly ships (D10), but
+   * it must still be sane, so it can't drift into nonsense before then:
+   * above zero and at most twelve monthly prices (a yearly plan is a
+   * discount, never a surcharge). Free has no yearly price.
+   */
+  private assertYearlyPrice(monthly: number, yearly: number | null | undefined) {
+    if (yearly === null || yearly === undefined) return;
+    if (!(yearly > 0) || yearly > Math.round(monthly * 12 * 100) / 100) {
+      throw new BadRequestException({
+        code: 'PLAN_YEARLY_PRICE_INVALID',
+        message:
+          monthly > 0
+            ? `A yearly price must be above zero and at most ${(monthly * 12).toFixed(2)} (twelve months).`
+            : 'A plan with no monthly price can’t have a yearly price.',
+        details: { field: 'priceYearly' },
+      });
+    }
+  }
+
+  /**
    * A Dodo product id must exist at Dodo and not belong to another plan
    * (`PLAN_PRODUCT_INVALID`). Provider errors propagate as
    * `BILLING_PROVIDER_ERROR`: nothing is saved.
@@ -4100,9 +3555,13 @@ export class AdminService {
     // What Dodo charges must be what the plan shows: a recurring product, in
     // the plan's currency, at the plan's monthly price (paise).
     const want = Math.round(expected.priceMonthly * 100);
+    // The plan's product is its monthly product (D10): a yearly or
+    // every-3-months product would bill a different amount than MRR assumes.
     const mismatch = !info.recurring
       ? 'recurring'
-      : info.currency &&
+      : info.interval && info.interval !== 'month'
+        ? 'interval'
+        : info.currency &&
           info.currency.toUpperCase() !== expected.currency.toUpperCase()
         ? 'currency'
         : info.pricePaise !== null && info.pricePaise !== want
@@ -4114,7 +3573,9 @@ export class AdminService {
         message:
           mismatch === 'recurring'
             ? 'That Dodo product is not a subscription product.'
-            : mismatch === 'currency'
+            : mismatch === 'interval'
+              ? 'That Dodo product bills yearly. A plan’s product must bill monthly; yearly isn’t sold yet.'
+              : mismatch === 'currency'
               ? `That Dodo product is priced in ${info.currency}, not ${expected.currency}.`
               : `That Dodo product charges ${(info.pricePaise! / 100).toFixed(2)} a month, not ${(want / 100).toFixed(2)}. Make them match.`,
         details: { field: 'dodoProductId', mismatch },
@@ -4152,6 +3613,10 @@ export class AdminService {
         message: 'The Free plan has no versions.',
       });
     }
+    this.assertYearlyPrice(
+      dto.priceMonthly ?? Number(current.priceMonthly),
+      current.priceYearly == null ? null : Number(current.priceYearly),
+    );
     await this.validateDodoProduct(dto.dodoProductId, {
       priceMonthly: dto.priceMonthly ?? Number(current.priceMonthly),
       currency: current.currency,

@@ -21,7 +21,11 @@ export interface PlatformAuditEntry {
     | 'platform_settings'
     | 'session'
     | 'impersonation'
-    | 'order';
+    | 'order'
+    | 'billing_drift'
+    | 'announcement'
+    | 'ai_provider'
+    | 'ai_model';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

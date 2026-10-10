@@ -6,14 +6,31 @@ import {
   Param,
   Body,
   Logger,
+  Req,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { Roles } from '@thallesp/nestjs-better-auth';
+import { ApiOkResponse } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import { Roles, Session } from '@thallesp/nestjs-better-auth';
+import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { writePlatformAudit } from 'src/lib/billing';
+import type { UserSession } from 'src/lib/common';
+import { AdminTwoFactorGuard } from 'src/modules/admin';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AiProviderService } from './ai-provider.service';
 import { ModelCatalogService } from './model-catalog.service';
-import { SetEnabledDto } from './dto';
+import {
+  AiModelListDto,
+  AiModelMutationDto,
+  AiModelSyncDto,
+  AiProviderListDto,
+  AiProviderMutationDto,
+  AiProviderTestDto,
+  SetEnabledDto,
+} from './dto';
 import {
   isGatewayConfigured,
   isGatewayAuthenticated,
@@ -23,23 +40,47 @@ import {
 } from './provider-registry';
 
 /**
- * Platform-level AI configuration. SUPER_ADMIN only — these settings affect
- * every tenant, and provider credentials live in env vars rather than here,
- * so nothing on this controller reads or returns a secret.
+ * Platform-level AI configuration (pa17). SUPER_ADMIN with two-step
+ * verification, like the rest of the console; every change writes a
+ * platform audit row (§8). Provider credentials live in env vars, so nothing
+ * here reads or returns a secret: only the env var's *name*.
  */
 @Controller('admin/ai')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Roles([USER_ROLES.SUPER_ADMIN])
+@UseGuards(AdminTwoFactorGuard)
 export class AiAdminController {
   private readonly logger = new Logger(AiAdminController.name);
 
   constructor(
     private readonly providers: AiProviderService,
     private readonly catalog: ModelCatalogService,
+    private readonly prisma: PrismaService,
   ) {}
 
+  private audit(
+    session: UserSession,
+    req: Request,
+    action: string,
+    targetType: 'ai_provider' | 'ai_model',
+    targetId: string | null,
+    after: Record<string, string | number | boolean | null>,
+  ) {
+    const ua = req.headers['user-agent'];
+    return writePlatformAudit(this.prisma, {
+      actorUserId: session.user.id,
+      action,
+      targetType,
+      targetId,
+      after,
+      ip: req.ip ?? null,
+      userAgent: (Array.isArray(ua) ? ua[0] : ua) ?? null,
+    });
+  }
+
   @Get('providers')
-  async listProviders() {
+  @ApiOkResponse({ type: AiProviderListDto })
+  async listProviders(): Promise<AiProviderListDto> {
     const providers = await this.providers.list();
     return {
       providers,
@@ -54,40 +95,69 @@ export class AiAdminController {
   }
 
   @Patch('providers/:slug')
+  @ApiOkResponse({ type: AiProviderMutationDto })
   async setProviderEnabled(
     @Param('slug') slug: string,
     @Body() dto: SetEnabledDto,
-  ) {
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AiProviderMutationDto> {
     const provider = await this.providers.setEnabled(slug, dto.enabled);
-    this.logger.log(
-      `AI provider ${slug} ${dto.enabled ? 'enabled' : 'disabled'}`,
-    );
+    await this.audit(session, req, 'admin.ai.provider_enabled', 'ai_provider', slug, {
+      enabled: dto.enabled,
+    });
+    this.logger.log(`AI provider ${slug} ${dto.enabled ? 'enabled' : 'disabled'}`);
     return { provider };
   }
 
   @Post('providers/:slug/test')
-  async testProvider(@Param('slug') slug: string) {
+  @Throttle({ default: { limit: 6, ttl: 60_000 } })
+  @ApiOkResponse({ type: AiProviderTestDto })
+  async testProvider(@Param('slug') slug: string): Promise<AiProviderTestDto> {
     return this.providers.testConnection(slug);
   }
 
   @Get('models')
-  async listModels() {
+  @ApiOkResponse({ type: AiModelListDto })
+  async listModels(): Promise<AiModelListDto> {
     const models = await this.catalog.listModels();
     return { models };
   }
 
   @Patch('models/:id')
-  async setModelEnabled(@Param('id') id: string, @Body() dto: SetEnabledDto) {
+  @ApiOkResponse({ type: AiModelMutationDto })
+  async setModelEnabled(
+    @Param('id') id: string,
+    @Body() dto: SetEnabledDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AiModelMutationDto> {
     const model = await this.catalog.setEnabled(id, dto.enabled);
+    await this.audit(session, req, 'admin.ai.model_enabled', 'ai_model', id, {
+      enabled: dto.enabled,
+      modelId: model.modelId,
+    });
     return { model };
   }
 
-  /** Re-seed static catalogs and re-pull OpenRouter's free tool-capable list. */
+  /**
+   * Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.
+   * New models arrive enabled (AI-11); models no longer free are disabled.
+   */
   @Post('models/sync')
-  async syncModels() {
+  @Throttle({ default: { limit: 3, ttl: 60_000 } })
+  @ApiOkResponse({ type: AiModelSyncDto })
+  async syncModels(
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AiModelSyncDto> {
     await this.catalog.seedStaticModels();
     const openrouter = await this.catalog.syncOpenRouter();
     const models = await this.catalog.listModels();
+    await this.audit(session, req, 'admin.ai.models_synced', 'ai_model', null, {
+      synced: openrouter.synced,
+      total: models.length,
+    });
     return { openrouter, total: models.length };
   }
 }

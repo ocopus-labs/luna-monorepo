@@ -20,6 +20,8 @@ import {
   limitForApi,
   loadEntitlementRow,
   monthlyPaise,
+  mrrOfRow,
+  PLAN_MOVED_CAUSE,
   openBillingField,
   sealBillingField,
   resolveEntitlement,
@@ -1454,6 +1456,27 @@ export class BusinessBillingService {
             movedFrom: toBusinessId,
           } as Prisma.InputJsonValue,
         },
+      });
+      // The MRR moves with the subscription (§7 P2): the old business drops
+      // to 0 and the new one rises by the same amount, at the same instant,
+      // both tagged as a plan move so the metrics report a transfer, not a
+      // churn plus a new business.
+      const moved = mrrOfRow(primary);
+      await recordMrr(tx, {
+        restaurantId: from,
+        subscriptionId: primary.id,
+        after: 0,
+        currency: primary.currency,
+        occurredAt: now,
+        cause: PLAN_MOVED_CAUSE,
+      });
+      await recordMrr(tx, {
+        restaurantId: toBusinessId,
+        subscriptionId: primary.id,
+        after: moved,
+        currency: primary.currency,
+        occurredAt: now,
+        cause: PLAN_MOVED_CAUSE,
       });
       for (const id of [from, toBusinessId]) {
         await this.audit(tx, id, userId, 'billing.plan_moved', {

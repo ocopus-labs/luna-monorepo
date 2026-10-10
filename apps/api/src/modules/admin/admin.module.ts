@@ -1,5 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AdminController } from './admin.controller';
+import { AdminMetricsController } from './admin-metrics.controller';
+import { AdminMetricsService } from './admin-metrics.service';
 import { AdminImpersonationController } from './admin-impersonation.controller';
 import { AdminService } from './admin.service';
 import { AdminStepUpService } from './admin-step-up.service';
@@ -14,13 +16,18 @@ import { SubscriptionModule } from 'src/modules/subscription/subscription.module
   // webhook Retry re-runs the handler (BE-PA-14), and notices go through
   // BillingNoticeService. It doesn't import us. MaintenanceModule is global.
   imports: [PrismaModule, SubscriptionModule],
-  controllers: [AdminController, AdminImpersonationController],
+  controllers: [
+    AdminController,
+    AdminMetricsController,
+    AdminImpersonationController,
+  ],
   providers: [
     AdminService,
+    AdminMetricsService,
     AdminStepUpService,
     AdminImpersonationService,
     AdminTwoFactorGuard,
   ],
-  exports: [AdminService],
+  exports: [AdminService, AdminMetricsService],
 })
 export class AdminModule {}
