@@ -240,10 +240,20 @@ describe('AdminController step-up gates', () => {
   it('granting super_admin needs step-up; demoting does not', async () => {
     const t = controller();
     await expect(
-      t.c.updateUserRole('u-2', { role: 'super_admin' }, session as never, req),
+      t.c.updateUserRole(
+        'u-2',
+        { role: 'super_admin', reason: 'On-call admin' },
+        session as never,
+        req,
+      ),
     ).rejects.toMatchObject({ response: { code: 'STEP_UP_REQUIRED' } });
     expect(t.admin.updateUserGlobalRole).not.toHaveBeenCalled();
-    await t.c.updateUserRole('u-2', { role: 'user' }, session as never, req);
+    await t.c.updateUserRole(
+      'u-2',
+      { role: 'user', reason: 'Left the team' },
+      session as never,
+      req,
+    );
     expect(t.admin.updateUserGlobalRole).toHaveBeenCalled();
   });
 

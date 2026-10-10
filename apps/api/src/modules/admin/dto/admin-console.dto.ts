@@ -13,7 +13,6 @@ import {
   IsNumber,
   IsOptional,
   IsString,
-  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -189,10 +188,11 @@ export class AdminUpdateRoleDto {
   @IsIn(['user', 'super_admin'])
   role: 'user' | 'super_admin';
 
-  @IsOptional()
+  /** Why: goes on the platform audit (3 to 500 characters). */
   @IsString()
+  @MinLength(3)
   @MaxLength(500)
-  reason?: string;
+  reason: string;
 }
 
 export class TransferOwnershipDto {
@@ -202,7 +202,10 @@ export class TransferOwnershipDto {
   @MaxLength(500)
   reason: string;
 
-  @IsUUID('4')
+  /** A user id (Better Auth ids are not UUIDs). */
+  @IsString()
+  @MinLength(1)
+  @MaxLength(64)
   newOwnerId: string;
 }
 

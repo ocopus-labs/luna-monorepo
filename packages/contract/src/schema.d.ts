@@ -9501,7 +9501,8 @@ export interface components {
             name?: string;
         };
         AdminUpdateRoleDto: {
-            reason?: string;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
             /** @enum {string} */
             role: "user" | "super_admin";
         };
@@ -9915,7 +9916,8 @@ export interface components {
         BanUserDto: {
             /** @description Seconds, 1 hour to 365 days; omitted = permanent. */
             expiresIn?: number;
-            reason?: string;
+            /** @description Why: on the audit (3 to 500 characters). */
+            reason: string;
         };
         BillingActionResultDto: {
             cancelAtPeriodEnd: boolean;
@@ -10055,6 +10057,7 @@ export interface components {
         BulkUserActionDto: {
             /** @enum {string} */
             action: "ban" | "unban";
+            /** @description User ids (Better Auth ids are not UUIDs). */
             ids: string[];
             reason?: string;
         };
@@ -16355,7 +16358,7 @@ export interface components {
             targetTableId: string;
         };
         TransferOwnershipDto: {
-            /** Format: uuid */
+            /** @description A user id (Better Auth ids are not UUIDs). */
             newOwnerId: string;
             /** @description Why: goes on the platform audit (3 to 500 characters). */
             reason: string;
@@ -16496,6 +16499,8 @@ export interface components {
             timezone?: string;
         };
         UpdateBusinessStatusDto: {
+            /** @description Why: goes on the platform audit. */
+            reason?: string;
             status: string;
         };
         UpdateCampaignSettingsDto: {
