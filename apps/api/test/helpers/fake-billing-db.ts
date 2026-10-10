@@ -27,6 +27,7 @@ const TABLES = [
   'trialGrant',
   'usageRecord',
   'subscriptionPayment',
+  'subscriptionRefund',
   'subscriptionMrrEvent',
   'webhookEvent',
   'platformAuditLog',
@@ -45,6 +46,7 @@ const UNIQUES: Partial<Record<Table, string[][]>> = {
   trialGrant: [['ownerUserId'], ['gstinKey']],
   usageRecord: [['id'], ['restaurantId', 'periodStart']],
   subscriptionPayment: [['id'], ['dodoPaymentId']],
+  subscriptionRefund: [['id'], ['dodoRefundId']],
   webhookEvent: [['id'], ['eventId']],
   noticeDelivery: [['id'], ['noticeKey', 'userId']],
 };
@@ -56,7 +58,8 @@ const INCLUDES: Record<string, { table: Table; key: string }> = {
 };
 
 function eqValue(a: unknown, b: unknown): boolean {
-  if (a instanceof Date && b instanceof Date) return a.getTime() === b.getTime();
+  if (a instanceof Date && b instanceof Date)
+    return a.getTime() === b.getTime();
   if (a instanceof Date || b instanceof Date) {
     return new Date(a as any).getTime() === new Date(b as any).getTime();
   }
@@ -71,7 +74,8 @@ function cmp(a: unknown, b: unknown): number {
 
 function matchField(value: unknown, cond: unknown): boolean {
   if (cond === null) return value === null || value === undefined;
-  if (cond instanceof Date || typeof cond !== 'object') return eqValue(value, cond);
+  if (cond instanceof Date || typeof cond !== 'object')
+    return eqValue(value, cond);
   const c = cond as Record<string, unknown>;
   for (const [op, arg] of Object.entries(c)) {
     switch (op) {
@@ -85,22 +89,32 @@ function matchField(value: unknown, cond: unknown): boolean {
         if ((arg as unknown[]).some((v) => eqValue(value, v))) return false;
         break;
       case 'not':
-        if (arg === null ? value === null || value === undefined : matchField(value, arg)) return false;
+        if (
+          arg === null
+            ? value === null || value === undefined
+            : matchField(value, arg)
+        )
+          return false;
         break;
       case 'gt':
-        if (value === null || value === undefined || cmp(value, arg) <= 0) return false;
+        if (value === null || value === undefined || cmp(value, arg) <= 0)
+          return false;
         break;
       case 'gte':
-        if (value === null || value === undefined || cmp(value, arg) < 0) return false;
+        if (value === null || value === undefined || cmp(value, arg) < 0)
+          return false;
         break;
       case 'lt':
-        if (value === null || value === undefined || cmp(value, arg) >= 0) return false;
+        if (value === null || value === undefined || cmp(value, arg) >= 0)
+          return false;
         break;
       case 'lte':
-        if (value === null || value === undefined || cmp(value, arg) > 0) return false;
+        if (value === null || value === undefined || cmp(value, arg) > 0)
+          return false;
         break;
       case 'startsWith':
-        if (typeof value !== 'string' || !value.startsWith(arg as string)) return false;
+        if (typeof value !== 'string' || !value.startsWith(arg as string))
+          return false;
         break;
       case 'mode':
       case 'contains':
@@ -135,7 +149,12 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         if (!matches(table, row, cond as Row)) return false;
         continue;
       }
-      if (INCLUDES[key] && cond && typeof cond === 'object' && !(cond instanceof Date)) {
+      if (
+        INCLUDES[key] &&
+        cond &&
+        typeof cond === 'object' &&
+        !(cond instanceof Date)
+      ) {
         const rel = INCLUDES[key];
         const target = tables[rel.table].find((r) => r.id === row[rel.key]);
         if (!target || !matches(rel.table, target, cond as Row)) return false;
@@ -170,21 +189,34 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         (r) => r !== except && keys.every((k) => eqValue(r[k], row[k])),
       );
       if (clash) {
-        throw new Prisma.PrismaClientKnownRequestError(`Unique constraint failed on ${keys.join(',')}`, {
-          code: 'P2002',
-          clientVersion: 'fake',
-        });
+        throw new Prisma.PrismaClientKnownRequestError(
+          `Unique constraint failed on ${keys.join(',')}`,
+          {
+            code: 'P2002',
+            clientVersion: 'fake',
+          },
+        );
       }
     }
-    if (table === 'subscription' && row.restaurantId && LIVE.includes(row.status)) {
+    if (
+      table === 'subscription' &&
+      row.restaurantId &&
+      LIVE.includes(row.status)
+    ) {
       const clash = tables.subscription.find(
-        (r) => r !== except && r.restaurantId === row.restaurantId && LIVE.includes(r.status),
+        (r) =>
+          r !== except &&
+          r.restaurantId === row.restaurantId &&
+          LIVE.includes(r.status),
       );
       if (clash) {
-        throw new Prisma.PrismaClientKnownRequestError('subscriptions_one_live_per_business', {
-          code: 'P2002',
-          clientVersion: 'fake',
-        });
+        throw new Prisma.PrismaClientKnownRequestError(
+          'subscriptions_one_live_per_business',
+          {
+            code: 'P2002',
+            clientVersion: 'fake',
+          },
+        );
       }
     }
   }
@@ -224,10 +256,31 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
       });
     }
     if (table === 'subscriptionPayment') {
-      Object.assign(base, { taxPaise: 0, refundedPaise: 0, refundedAt: null, invoiceId: null, invoiceUrl: null, currency: 'INR' });
+      Object.assign(base, {
+        taxPaise: 0,
+        refundedPaise: 0,
+        refundedAt: null,
+        invoiceId: null,
+        invoiceUrl: null,
+        currency: 'INR',
+      });
     }
-    if (table === 'webhookEvent') Object.assign(base, { attempts: 0, status: 'processing', errorMessage: null, processedAt: null, nextAttemptAt: null, restaurantId: null });
-    if (table === 'trialGrant') Object.assign(base, { gstinKey: null, endedAt: null, endReason: null, restaurantId: null });
+    if (table === 'webhookEvent')
+      Object.assign(base, {
+        attempts: 0,
+        status: 'processing',
+        errorMessage: null,
+        processedAt: null,
+        nextAttemptAt: null,
+        restaurantId: null,
+      });
+    if (table === 'trialGrant')
+      Object.assign(base, {
+        gstinKey: null,
+        endedAt: null,
+        endReason: null,
+        restaurantId: null,
+      });
     return base;
   }
 
@@ -241,7 +294,12 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         if (v.disconnect) row[INCLUDES[key].key] = null;
         continue;
       }
-      if (value && typeof value === 'object' && !(value instanceof Date) && 'increment' in (value as Row)) {
+      if (
+        value &&
+        typeof value === 'object' &&
+        !(value instanceof Date) &&
+        'increment' in (value as Row)
+      ) {
         row[key] = (row[key] ?? 0) + (value as Row).increment;
         continue;
       }
@@ -273,7 +331,10 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         if (args.take) list = list.slice(0, args.take);
         return list.map((r) => withIncludes(r, args.include, args.select));
       }),
-      count: jest.fn(async (args: Row = {}) => rows().filter((x) => matches(table, x, args.where)).length),
+      count: jest.fn(
+        async (args: Row = {}) =>
+          rows().filter((x) => matches(table, x, args.where)).length,
+      ),
       create: jest.fn(async (args: Row) => {
         const row: Row = { ...defaults(table, args.data) };
         applyData(row, args.data);
@@ -300,7 +361,10 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
       update: jest.fn(async (args: Row) => {
         const r = rows().find((x) => matches(table, x, args.where));
         if (!r) {
-          throw new Prisma.PrismaClientKnownRequestError('Record to update not found', { code: 'P2025', clientVersion: 'fake' });
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Record to update not found',
+            { code: 'P2025', clientVersion: 'fake' },
+          );
         }
         const next = { ...r };
         applyData(next, args.data);
@@ -340,7 +404,9 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
 
   function sort(list: Row[], orderBy: Row | Row[] | undefined): Row[] {
     if (!orderBy) return [...list];
-    const keys = (Array.isArray(orderBy) ? orderBy : [orderBy]).flatMap((o) => Object.entries(o));
+    const keys = (Array.isArray(orderBy) ? orderBy : [orderBy]).flatMap((o) =>
+      Object.entries(o),
+    );
     return [...list].sort((a, b) => {
       for (const [k, dir] of keys) {
         const c = cmp(a[k], b[k]);
@@ -355,39 +421,43 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
   db.$executeRaw = jest.fn(async () => 0);
 
   /** The webhook claim (see BillingWebhookService.claim). */
-  db.$queryRaw = jest.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
-    const sql = strings.join('?');
-    if (!sql.includes('INSERT INTO "webhook_events"')) {
-      throw new Error('fake-billing-db: unsupported $queryRaw');
-    }
-    const [type, eventId, payload, eventAt, subId, now, , , staleBefore] = values as any[];
-    const existing = tables.webhookEvent.find((r) => r.eventId === eventId);
-    if (!existing) {
-      const row: Row = {
-        ...defaults('webhookEvent', {}),
-        provider: 'dodo',
-        eventType: type,
-        eventId,
-        payload: JSON.parse(payload),
-        status: 'processing',
-        attempts: 1,
-        eventTimestamp: eventAt,
-        dodoSubscriptionId: subId,
-        createdAt: now,
-        updatedAt: now,
-      };
-      tables.webhookEvent.push(row);
-      return [{ id: row.id }];
-    }
-    const reclaim =
-      existing.status === 'failed' ||
-      (existing.status === 'processing' && cmp(existing.updatedAt, staleBefore) < 0);
-    if (!reclaim) return [];
-    existing.status = 'processing';
-    existing.attempts += 1;
-    existing.updatedAt = now;
-    return [{ id: existing.id }];
-  });
+  db.$queryRaw = jest.fn(
+    async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const sql = strings.join('?');
+      if (!sql.includes('INSERT INTO "webhook_events"')) {
+        throw new Error('fake-billing-db: unsupported $queryRaw');
+      }
+      const [type, eventId, payload, eventAt, subId, now, , , staleBefore] =
+        values as any[];
+      const existing = tables.webhookEvent.find((r) => r.eventId === eventId);
+      if (!existing) {
+        const row: Row = {
+          ...defaults('webhookEvent', {}),
+          provider: 'dodo',
+          eventType: type,
+          eventId,
+          payload: JSON.parse(payload),
+          status: 'processing',
+          attempts: 1,
+          eventTimestamp: eventAt,
+          dodoSubscriptionId: subId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        tables.webhookEvent.push(row);
+        return [{ id: row.id }];
+      }
+      const reclaim =
+        existing.status === 'failed' ||
+        (existing.status === 'processing' &&
+          cmp(existing.updatedAt, staleBefore) < 0);
+      if (!reclaim) return [];
+      existing.status = 'processing';
+      existing.attempts += 1;
+      existing.updatedAt = now;
+      return [{ id: existing.id }];
+    },
+  );
 
   db.$transaction = jest.fn(async (arg: unknown) => {
     if (Array.isArray(arg)) return Promise.all(arg);
@@ -414,11 +484,73 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
 }
 
 export const PLANS = {
-  free: { id: 'plan-free', slug: 'free', name: 'FREE', displayName: 'Free', priceMonthly: new Prisma.Decimal(0), maxTeamMembers: 2, maxOrdersPerMonth: 100, maxLocations: 1, dodoProductId: null, status: 'active', isPublic: true, sortOrder: 0, currency: 'INR', features: {} },
-  pro: { id: 'plan-pro', slug: 'pro', name: 'PRO', displayName: 'Pro', priceMonthly: new Prisma.Decimal(2499), maxTeamMembers: 15, maxOrdersPerMonth: -1, maxLocations: 5, dodoProductId: 'pdt_pro', status: 'active', isPublic: true, sortOrder: 1, currency: 'INR', features: {} },
-  enterprise: { id: 'plan-ent', slug: 'enterprise', name: 'ENTERPRISE', displayName: 'Enterprise', priceMonthly: new Prisma.Decimal(8499), maxTeamMembers: -1, maxOrdersPerMonth: -1, maxLocations: -1, dodoProductId: 'pdt_ent', status: 'active', isPublic: true, sortOrder: 2, currency: 'INR', features: {} },
+  free: {
+    id: 'plan-free',
+    slug: 'free',
+    name: 'FREE',
+    displayName: 'Free',
+    priceMonthly: new Prisma.Decimal(0),
+    maxTeamMembers: 2,
+    maxOrdersPerMonth: 100,
+    maxLocations: 1,
+    dodoProductId: null,
+    status: 'active',
+    isPublic: true,
+    sortOrder: 0,
+    currency: 'INR',
+    features: {},
+  },
+  pro: {
+    id: 'plan-pro',
+    slug: 'pro',
+    name: 'PRO',
+    displayName: 'Pro',
+    priceMonthly: new Prisma.Decimal(2499),
+    maxTeamMembers: 15,
+    maxOrdersPerMonth: -1,
+    maxLocations: 5,
+    dodoProductId: 'pdt_pro',
+    status: 'active',
+    isPublic: true,
+    sortOrder: 1,
+    currency: 'INR',
+    features: {},
+  },
+  enterprise: {
+    id: 'plan-ent',
+    slug: 'enterprise',
+    name: 'ENTERPRISE',
+    displayName: 'Enterprise',
+    priceMonthly: new Prisma.Decimal(8499),
+    maxTeamMembers: -1,
+    maxOrdersPerMonth: -1,
+    maxLocations: -1,
+    dodoProductId: 'pdt_ent',
+    status: 'active',
+    isPublic: true,
+    sortOrder: 2,
+    currency: 'INR',
+    features: {},
+  },
 };
 
-export function seedBusiness(id = 'biz-1', ownerId = 'u-owner', extra: Row = {}): Row {
-  return { id, ownerId, name: `Biz ${id}`, slug: id, type: 'restaurant', status: 'active', enabledFeatures: ['pos', 'orders'], featureGraceExpiresAt: null, settings: {}, address: {}, createdAt: new Date('2026-01-01'), ...extra };
+export function seedBusiness(
+  id = 'biz-1',
+  ownerId = 'u-owner',
+  extra: Row = {},
+): Row {
+  return {
+    id,
+    ownerId,
+    name: `Biz ${id}`,
+    slug: id,
+    type: 'restaurant',
+    status: 'active',
+    enabledFeatures: ['pos', 'orders'],
+    featureGraceExpiresAt: null,
+    settings: {},
+    address: {},
+    createdAt: new Date('2026-01-01'),
+    ...extra,
+  };
 }

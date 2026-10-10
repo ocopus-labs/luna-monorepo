@@ -8,7 +8,8 @@ import { billingConfig, DAY_MS, PLATFORM_TIME_ZONE } from 'src/lib/billing';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { startOfDayInTz } from 'src/lib/common/utils/date.util';
 
-export type NoticeResult = 'sent' | 'suppressed' | 'duplicate' | 'deferred' | 'failed';
+export type NoticeResult =
+  'sent' | 'suppressed' | 'duplicate' | 'deferred' | 'failed';
 
 const dateFmt = new Intl.DateTimeFormat('en-IN', {
   timeZone: PLATFORM_TIME_ZONE,
@@ -60,7 +61,9 @@ export class BillingNoticeService {
     now = new Date(),
   ): Promise<NoticeResult> {
     const claimed = await this.prisma.noticeDelivery.createMany({
-      data: [{ noticeKey, userId, restaurantId, status: 'failed', error: 'claimed' }],
+      data: [
+        { noticeKey, userId, restaurantId, status: 'failed', error: 'claimed' },
+      ],
       skipDuplicates: true,
     });
     if (claimed.count === 0) {
@@ -80,7 +83,10 @@ export class BillingNoticeService {
       if (retry.count === 0) return 'duplicate';
     }
 
-    const setStatus = (status: 'sent' | 'suppressed' | 'failed', error: string | null) =>
+    const setStatus = (
+      status: 'sent' | 'suppressed' | 'failed',
+      error: string | null,
+    ) =>
       this.prisma.noticeDelivery.updateMany({
         where: { noticeKey, userId },
         data: { status, error },
@@ -93,11 +99,19 @@ export class BillingNoticeService {
         where: { status: 'sent', updatedAt: { gte: dayStart } },
       }),
       this.prisma.noticeDelivery.count({
-        where: { status: 'sent', updatedAt: { gte: new Date(now.getTime() - 60_000) } },
+        where: {
+          status: 'sent',
+          updatedAt: { gte: new Date(now.getTime() - 60_000) },
+        },
       }),
     ]);
     if (today >= cfg.noticeDailyCap || lastMinute >= cfg.noticePerMinute) {
-      await setStatus('failed', today >= cfg.noticeDailyCap ? 'deferred: daily cap' : 'deferred: per-minute cap');
+      await setStatus(
+        'failed',
+        today >= cfg.noticeDailyCap
+          ? 'deferred: daily cap'
+          : 'deferred: per-minute cap',
+      );
       return 'deferred';
     }
 
@@ -219,7 +233,12 @@ export class BillingNoticeService {
               ? `${comps.length} other ${comps.length === 1 ? 'business stays' : 'businesses stay'} on ${primary.plan.displayName} free until ${fmtDate(until)}. After that each one is billed on its own, or moves to the Free plan.`
               : 'You have no other businesses on this plan.',
           ],
-          actions: [{ label: 'See your businesses and plans', url: `${primaryFrontendUrl()}/dashboard/billing` }],
+          actions: [
+            {
+              label: 'See your businesses and plans',
+              url: `${primaryFrontendUrl()}/dashboard/billing`,
+            },
+          ],
         },
       };
     });
@@ -227,12 +246,28 @@ export class BillingNoticeService {
 
   /** Comp ending: T-14, T-3 and T0, one email per payer and stage. */
   private async compNotices(now: Date): Promise<number> {
-    const stages: Array<{ key: string; from: Date; to: Date; status: string }> = [
-      { key: 'comp_t14', from: new Date(now.getTime() + 3 * DAY_MS), to: new Date(now.getTime() + 14 * DAY_MS), status: 'active' },
-      { key: 'comp_t3', from: now, to: new Date(now.getTime() + 3 * DAY_MS), status: 'active' },
-      // T0: the comp has lapsed to Free (hourly job); offer the checkout.
-      { key: 'comp_t0', from: new Date(now.getTime() - 2 * DAY_MS), to: now, status: 'expired' },
-    ];
+    const stages: Array<{ key: string; from: Date; to: Date; status: string }> =
+      [
+        {
+          key: 'comp_t14',
+          from: new Date(now.getTime() + 3 * DAY_MS),
+          to: new Date(now.getTime() + 14 * DAY_MS),
+          status: 'active',
+        },
+        {
+          key: 'comp_t3',
+          from: now,
+          to: new Date(now.getTime() + 3 * DAY_MS),
+          status: 'active',
+        },
+        // T0: the comp has lapsed to Free (hourly job); offer the checkout.
+        {
+          key: 'comp_t0',
+          from: new Date(now.getTime() - 2 * DAY_MS),
+          to: now,
+          status: 'expired',
+        },
+      ];
     let n = 0;
     for (const stage of stages) {
       const rows = await this.prisma.subscription.findMany({
@@ -250,7 +285,10 @@ export class BillingNoticeService {
       });
       const byPayer = new Map<string, typeof rows>();
       for (const r of rows) {
-        byPayer.set(r.billingUserId, [...(byPayer.get(r.billingUserId) ?? []), r]);
+        byPayer.set(r.billingUserId, [
+          ...(byPayer.get(r.billingUserId) ?? []),
+          r,
+        ]);
       }
       for (const [userId, list] of byPayer) {
         const until = list[0].compUntil!;
@@ -320,7 +358,12 @@ export class BillingNoticeService {
               paragraphs: [
                 `${r.restaurant.name} is on a free ${r.plan.displayName} trial until ${fmtDate(r.trialEnd!)}. After that it moves to the Free plan unless you choose a plan.`,
               ],
-              actions: [{ label: `Keep ${r.plan.displayName}`, url: this.billingUrl(r.restaurant) }],
+              actions: [
+                {
+                  label: `Keep ${r.plan.displayName}`,
+                  url: this.billingUrl(r.restaurant),
+                },
+              ],
             },
           };
         },
@@ -336,7 +379,8 @@ export class BillingNoticeService {
   @CronLock('billing:notices', { ttlMs: 30 * 60 * 1000 })
   async runScheduledNotices(now = new Date()): Promise<number> {
     const sent = (await this.trialNotices(now)) + (await this.compNotices(now));
-    if (sent > 0) this.logger.log(`Billing notices: ${sent} delivered or suppressed`);
+    if (sent > 0)
+      this.logger.log(`Billing notices: ${sent} delivered or suppressed`);
     return sent;
   }
 }

@@ -636,6 +636,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/subscriptions/bulk-action": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminController_retiredBulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/subscriptions/export": {
         parameters: {
             query?: never;
@@ -671,6 +687,59 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Retired until phase B (BE-PA-10, BE-PA-02): these edited only our
+         *     database while Dodo kept billing. They come back routed through the
+         *     billing service, with a reason and step-up.
+         */
+        patch: operations["AdminController_retiredCancel"];
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{id}/change-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminController_retiredChangePlan"];
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{id}/extend-trial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["AdminController_retiredExtendTrial"];
         trace?: never;
     };
     "/api/v1/admin/users": {
@@ -8866,8 +8935,9 @@ export interface components {
             /** Format: date-time */
             at: string;
             error?: string | null;
+            /** @description A Dodo invoice exists (the link itself is not shown to admins, D19). */
+            hasInvoice?: boolean;
             id: string;
-            invoiceUrl?: string | null;
             /** @enum {string} */
             kind: "mrr" | "webhook" | "payment" | "admin";
             /** @description MRR kind, webhook event type, payment status or admin action. */
@@ -17349,6 +17419,23 @@ export interface operations {
             };
         };
     };
+    AdminController_retiredBulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AdminController_exportSubscriptions: {
         parameters: {
             query: {
@@ -17389,6 +17476,57 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["AdminSubscriptionDetailResponseDto"];
                 };
+            };
+        };
+    };
+    AdminController_retiredCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminController_retiredChangePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminController_retiredExtendTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

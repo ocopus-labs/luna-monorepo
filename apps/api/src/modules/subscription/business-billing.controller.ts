@@ -45,13 +45,15 @@ const BILLING_MANAGERS = [
 const BILLING_READERS = [...BILLING_MANAGERS, USER_ROLES.MANAGER] as const;
 
 /**
+ * Reads, cancel and the portal stay open for an inactive business
+ * (@AllowInactiveBusiness); starting or changing a paid plan doesn't.
+ *
  * Per-business plan and billing (platform-admin brief §12.1), replacing the
  * account-scoped `/subscription/*` routes. The global guards prove the
  * caller's membership of `:businessId`; every query below is scoped to it.
  */
 @Controller('business/:businessId/billing')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
-@AllowInactiveBusiness()
 export class BusinessBillingController {
   constructor(
     private readonly billing: BusinessBillingService,
@@ -68,28 +70,37 @@ export class BusinessBillingController {
 
   /** Entitlement + row, uncached. `canManage` is false for managers. */
   @Get('subscription')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_READERS)
   @ApiOkResponse({ type: BusinessBillingStateResponseDto })
   async subscription(
     @Param('businessId') businessId: string,
     @CurrentBusinessUser() member: RequestBusinessUser,
   ): Promise<BusinessBillingStateResponseDto> {
-    const canManage = (BILLING_MANAGERS as readonly string[]).includes(member.role);
+    const canManage = (BILLING_MANAGERS as readonly string[]).includes(
+      member.role,
+    );
     return {
-      subscription: await this.billing.getSubscription(businessId, { canManage }),
+      subscription: await this.billing.getSubscription(businessId, {
+        canManage,
+      }),
     };
   }
 
   /** Team seats and orders this IST month against the plan. */
   @Get('usage')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_READERS)
   @ApiOkResponse({ type: BusinessUsageResponseDto })
-  usageFor(@Param('businessId') businessId: string): Promise<BusinessUsageResponseDto> {
+  usageFor(
+    @Param('businessId') businessId: string,
+  ): Promise<BusinessUsageResponseDto> {
     return this.usage.getBusinessUsage(businessId);
   }
 
   /** Dodo payments for this business, newest first, 20 per page. */
   @Get('invoices')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_MANAGERS)
   @ApiQuery({ name: 'cursor', required: false })
   @ApiOkResponse({ type: BillingInvoicesResponseDto })
@@ -101,9 +112,12 @@ export class BusinessBillingController {
   }
 
   @Get('billing-details')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_MANAGERS)
   @ApiOkResponse({ type: BillingDetailsResponseDto })
-  async details(@Param('businessId') businessId: string): Promise<BillingDetailsResponseDto> {
+  async details(
+    @Param('businessId') businessId: string,
+  ): Promise<BillingDetailsResponseDto> {
     return { details: await this.billing.getBillingDetails(businessId) };
   }
 
@@ -117,7 +131,11 @@ export class BusinessBillingController {
     @Session() session: UserSession,
   ): Promise<BillingDetailsResponseDto> {
     return {
-      details: await this.billing.updateBillingDetails(businessId, this.actor(session), dto),
+      details: await this.billing.updateBillingDetails(
+        businessId,
+        this.actor(session),
+        dto,
+      ),
     };
   }
 
@@ -148,7 +166,11 @@ export class BusinessBillingController {
     @Body() dto: BusinessPlanSlugDto,
     @Session() session: UserSession,
   ): Promise<ChangePlanResultDto> {
-    return this.billing.changePlan(businessId, this.actor(session), dto.planSlug);
+    return this.billing.changePlan(
+      businessId,
+      this.actor(session),
+      dto.planSlug,
+    );
   }
 
   /** "Keep <plan>": drop a scheduled downgrade. */
@@ -164,6 +186,7 @@ export class BusinessBillingController {
 
   /** Cancel at the end of the paid period (Dodo first, then us). */
   @Post('cancel')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_MANAGERS)
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: BillingActionResultDto })
@@ -187,6 +210,7 @@ export class BusinessBillingController {
 
   /** Dodo's customer portal (payment method, past invoices). */
   @Post('portal')
+  @AllowInactiveBusiness()
   @BusinessRoles(...BILLING_MANAGERS)
   @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: BusinessPortalResponseDto })

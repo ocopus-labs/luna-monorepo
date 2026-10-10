@@ -139,7 +139,9 @@ describe('bulkBusinessAction (BE-PA-02)', () => {
     const t = {
       restaurant: {
         findUnique: jest.fn(({ where }: { where: { id: string } }) =>
-          Promise.resolve(where.id === 'b-missing' ? null : { status: 'active' }),
+          Promise.resolve(
+            where.id === 'b-missing' ? null : { status: 'active' },
+          ),
         ),
         update: jest.fn().mockResolvedValue({}),
       },
@@ -149,7 +151,9 @@ describe('bulkBusinessAction (BE-PA-02)', () => {
     const { service, prisma } = makeService(t, {
       restaurant: {
         findMany: jest.fn().mockResolvedValue([]),
-        findUnique: jest.fn().mockResolvedValue({ slug: 's', franchiseId: null }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ slug: 's', franchiseId: null }),
       },
     });
 
@@ -210,7 +214,9 @@ describe('adminSendPasswordResetCode (BE-PA-04)', () => {
       {},
       {
         user: {
-          findUnique: jest.fn().mockResolvedValue({ id: 'u-1', email: 'g@x.test' }),
+          findUnique: jest
+            .fn()
+            .mockResolvedValue({ id: 'u-1', email: 'g@x.test' }),
         },
         account: { findFirst: jest.fn().mockResolvedValue(null) },
       },

@@ -2435,12 +2435,35 @@ model SubscriptionPayment {
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  restaurant   Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
-  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  restaurant   Restaurant?          @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  subscription Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  refunds      SubscriptionRefund[]
 
   @@index([restaurantId, paidAt(sort: Desc)])
   @@index([paidAt])
   @@map("subscription_payments")
+}
+
+/// One row per Dodo refund (deduplicated by refund id), so concurrent
+/// partial refunds can't lose each other and Collected (§7 P9) subtracts
+/// each refund in the month it happened.
+model SubscriptionRefund {
+  id            String   @id @default(uuid())
+  dodoRefundId  String   @unique @map("dodo_refund_id")
+  dodoPaymentId String   @map("dodo_payment_id")
+  paymentId     String?  @map("payment_id")
+  restaurantId  String?  @map("restaurant_id")
+  amountPaise   Int      @map("amount_paise")
+  currency      String   @default("INR")
+  refundedAt    DateTime @map("refunded_at")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  payment SubscriptionPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+
+  @@index([dodoPaymentId])
+  @@index([restaurantId, refundedAt])
+  @@index([refundedAt])
+  @@map("subscription_refunds")
 }
 
 /// MRR movement ledger (§7 P1/P2): one row per change of a business's

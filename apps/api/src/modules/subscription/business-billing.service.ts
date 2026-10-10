@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Inject,
   Injectable,
   Logger,
@@ -16,6 +17,8 @@ import {
   limitForApi,
   loadEntitlementRow,
   monthlyPaise,
+  openBillingField,
+  sealBillingField,
   resolveEntitlement,
   type Entitlement,
   type PlanRef,
@@ -24,7 +27,10 @@ import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { validateRegistrationNumber } from 'src/modules/tax';
 import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 import { PlanService } from './plan.service';
-import { SubscriptionService, carryBillingDetails } from './subscription.service';
+import {
+  SubscriptionService,
+  carryBillingDetails,
+} from './subscription.service';
 import type {
   AccountBillingResponseDto,
   BillingDetailsDto,
@@ -63,8 +69,12 @@ export function planRefDto(plan: PlanRef): BillingPlanRefDto {
   };
 }
 
-function metaOf(row: Pick<Subscription, 'metadata'> | null): Record<string, unknown> {
-  return row?.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+function metaOf(
+  row: Pick<Subscription, 'metadata'> | null,
+): Record<string, unknown> {
+  return row?.metadata &&
+    typeof row.metadata === 'object' &&
+    !Array.isArray(row.metadata)
     ? (row.metadata as Record<string, unknown>)
     : {};
 }
@@ -104,12 +114,15 @@ export class BusinessBillingService {
     try {
       return await fn();
     } catch (err) {
+      // Status/name only: provider messages can echo the GSTIN or email.
+      const status = (err as { status?: number })?.status;
       this.logger.error(
-        `Billing provider ${what} failed: ${err instanceof Error ? err.message : err}`,
+        `Billing provider ${what} failed: ${status ?? (err instanceof Error ? err.name : 'error')}`,
       );
       throw new BadGatewayException({
         code: 'BILLING_PROVIDER_ERROR',
-        message: "The payment provider didn't accept that. Nothing has changed; try again in a minute.",
+        message:
+          "The payment provider didn't accept that. Nothing has changed; try again in a minute.",
       });
     }
   }
@@ -133,12 +146,15 @@ export class BusinessBillingService {
     });
   }
 
-  /** The live row, creating a Free one for a business that has none. */
+  /**
+   * The row that holds the business's billing now: its live row, else a
+   * cancelled Dodo row still inside its paid period, else (a business with
+   * no row at all) a new Free row. A kept paid period must never get a Free
+   * row early: that would drop the business to Free mid-period.
+   */
   private async liveRow(tx: Tx, businessId: string): Promise<Subscription> {
-    const live = await tx.subscription.findFirst({
-      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
-    });
-    if (live) return live;
+    const current = await loadEntitlementRow(tx, businessId, new Date());
+    if (current) return current;
     const business = await tx.restaurant.findUnique({
       where: { id: businessId },
       select: { ownerId: true },
@@ -176,7 +192,10 @@ export class BusinessBillingService {
   private toDto(
     e: Entitlement,
     row: Subscription | null,
-    business: { featureGraceExpiresAt: Date | null; owner: { name: string | null } | null },
+    business: {
+      featureGraceExpiresAt: Date | null;
+      owner: { name: string | null } | null;
+    },
     canManage: boolean,
     now: Date,
   ): BusinessBillingStateDto {
@@ -213,7 +232,9 @@ export class BusinessBillingService {
       canManage,
       ownerName: business.owner?.name ?? null,
       trialIneligibleReason:
-        reason === 'trial_used' || reason === 'gstin_used' || reason === 'unverified_new_account'
+        reason === 'trial_used' ||
+        reason === 'gstin_used' ||
+        reason === 'unverified_new_account'
           ? reason
           : null,
       ownInvoicesRequired: !billingConfig().merchantOfRecord,
@@ -260,11 +281,15 @@ export class BusinessBillingService {
     ]);
     if (!business) throw new NotFoundException('Business not found');
     const saved =
-      row && (row.taxId || row.billingLegalName || row.billingStateCode || row.billingPincode);
+      row &&
+      (row.taxId ||
+        row.billingLegalName ||
+        row.billingStateCode ||
+        row.billingPincode);
     if (saved) {
       return {
-        legalName: row.billingLegalName,
-        gstin: row.taxId,
+        legalName: openBillingField(row.billingLegalName),
+        gstin: openBillingField(row.taxId),
         stateCode: row.billingStateCode,
         pincode: row.billingPincode,
         prefilled: false,
@@ -279,9 +304,12 @@ export class BusinessBillingService {
         ? tax.registrationNumber.toUpperCase()
         : null;
     const state =
-      typeof address.state === 'string' ? findIndianState(address.state) : undefined;
+      typeof address.state === 'string'
+        ? findIndianState(address.state)
+        : undefined;
     const pincode =
-      typeof address.postalCode === 'string' && /^[1-9]\d{5}$/.test(address.postalCode)
+      typeof address.postalCode === 'string' &&
+      /^[1-9]\d{5}$/.test(address.postalCode)
         ? address.postalCode
         : null;
     return {
@@ -298,7 +326,9 @@ export class BusinessBillingService {
     actor: BillingActor,
     dto: UpdateBillingDetailsDto,
   ): Promise<BillingDetailsDto> {
-    const gstin = dto.gstin ? dto.gstin.replace(/\s+/g, '').toUpperCase() : null;
+    const gstin = dto.gstin
+      ? dto.gstin.replace(/\s+/g, '').toUpperCase()
+      : null;
     if (gstin) {
       const check = validateRegistrationNumber('gst_india', gstin);
       if (!check.valid) {
@@ -331,8 +361,11 @@ export class BusinessBillingService {
       billingPincode: dto.pincode ?? null,
     };
 
-    const row = await this.prisma.$transaction((tx) => this.liveRow(tx, businessId));
+    const row = await this.prisma.$transaction((tx) =>
+      this.liveRow(tx, businessId),
+    );
     if (row.dodoSubscriptionId) {
+      this.assertPayer(row, actor);
       await this.gatewayCall('billing details update', () =>
         this.gateway.updateBillingDetails(row.dodoSubscriptionId!, {
           legalName: details.billingLegalName,
@@ -343,7 +376,14 @@ export class BusinessBillingService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      await tx.subscription.update({ where: { id: row.id }, data: details });
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: {
+          ...details,
+          taxId: sealBillingField(details.taxId),
+          billingLegalName: sealBillingField(details.billingLegalName),
+        },
+      });
       await this.audit(tx, businessId, actor.id, 'billing.details_updated', {
         hasGstin: !!gstin,
         stateCode,
@@ -355,7 +395,8 @@ export class BusinessBillingService {
         where: { id: businessId },
         select: { ownerId: true },
       });
-      if (owner) await this.lifecycle.bindTrialGstin(businessId, owner.ownerId, gstin);
+      if (owner)
+        await this.lifecycle.bindTrialGstin(businessId, owner.ownerId, gstin);
     }
     return {
       legalName: details.billingLegalName,
@@ -385,12 +426,17 @@ export class BusinessBillingService {
         throw new ConflictException({
           code: 'ALREADY_SUBSCRIBED',
           message:
-            'This business already has a paid plan. Change the plan instead of starting a new checkout.',
+            row.status === 'canceled'
+              ? 'The current plan runs until the end of its paid period. Choose a plan after that.'
+              : 'This business already has a paid plan. Change the plan instead of starting a new checkout.',
         });
       }
       const meta = metaOf(row);
       const pending = meta.pendingCheckout as PendingCheckout | undefined;
-      if (pending && now.getTime() - Date.parse(pending.at) < CHECKOUT_HOLD_MS) {
+      if (
+        pending &&
+        now.getTime() - Date.parse(pending.at) < CHECKOUT_HOLD_MS
+      ) {
         if (pending.planSlug === planSlug && pending.url) {
           return { reuse: pending.url, row };
         }
@@ -400,10 +446,19 @@ export class BusinessBillingService {
             'A checkout for this business is already open. Finish it, or try again in 30 minutes.',
         });
       }
-      const next: PendingCheckout = { planSlug, at: now.toISOString(), url: null };
+      const next: PendingCheckout = {
+        planSlug,
+        at: now.toISOString(),
+        url: null,
+      };
       await tx.subscription.update({
         where: { id: row.id },
-        data: { metadata: { ...meta, pendingCheckout: { ...next } } as Prisma.InputJsonValue },
+        data: {
+          metadata: {
+            ...meta,
+            pendingCheckout: { ...next },
+          } as Prisma.InputJsonValue,
+        },
       });
       return { reuse: null, row };
     });
@@ -415,7 +470,10 @@ export class BusinessBillingService {
       orderBy: { createdAt: 'desc' },
       select: { dodoCustomerId: true },
     });
-    const returnUrl = new URL('/dashboard/subscriptions/result', primaryFrontendUrl());
+    const returnUrl = new URL(
+      '/dashboard/subscriptions/result',
+      primaryFrontendUrl(),
+    );
     returnUrl.searchParams.set('business', businessId);
     returnUrl.searchParams.set('plan', plan.slug);
     returnUrl.searchParams.set('from', 'checkout');
@@ -438,8 +496,8 @@ export class BusinessBillingService {
             env: process.env.NODE_ENV ?? 'development',
           },
           billing: {
-            legalName: row.billingLegalName,
-            taxId: row.taxId,
+            legalName: openBillingField(row.billingLegalName),
+            taxId: openBillingField(row.taxId),
             state: stateName(row.billingStateCode),
             pincode: row.billingPincode,
           },
@@ -454,13 +512,22 @@ export class BusinessBillingService {
       at: now.toISOString(),
       url: checkout.checkoutUrl,
     });
-    await this.audit(this.prisma, businessId, actor.id, 'billing.checkout_started', {
-      planSlug: plan.slug,
-    });
+    await this.audit(
+      this.prisma,
+      businessId,
+      actor.id,
+      'billing.checkout_started',
+      {
+        planSlug: plan.slug,
+      },
+    );
     return { checkoutUrl: checkout.checkoutUrl };
   }
 
-  private async setPendingCheckout(rowId: string, pending: PendingCheckout | null) {
+  private async setPendingCheckout(
+    rowId: string,
+    pending: PendingCheckout | null,
+  ) {
     const row = await this.prisma.subscription.findUnique({
       where: { id: rowId },
       select: { metadata: true },
@@ -477,7 +544,9 @@ export class BusinessBillingService {
 
   // ── Plan changes (§4 steps 11–12) ──────────────────────────────────────
 
-  private async paidRow(businessId: string): Promise<Subscription & { plan: SubscriptionPlan }> {
+  private async paidRow(
+    businessId: string,
+  ): Promise<Subscription & { plan: SubscriptionPlan }> {
     const row = await this.prisma.subscription.findFirst({
       where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
       include: { plan: true },
@@ -485,10 +554,29 @@ export class BusinessBillingService {
     if (!row?.dodoSubscriptionId) {
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
-        message: 'This business has no paid plan to change. Choose a plan to start one.',
+        message:
+          'This business has no paid plan to change. Choose a plan to start one.',
       });
     }
     return row;
+  }
+
+  /**
+   * Dodo bills the payer's card: only the payer may change, cancel or resume
+   * it (a new owner after a transfer, or a franchise owner, is not the payer;
+   * the transfer already scheduled the old payer's cancel, §3.6).
+   */
+  private assertPayer(
+    row: Pick<Subscription, 'billingUserId'>,
+    actor: BillingActor,
+  ) {
+    if (row.billingUserId !== actor.id) {
+      throw new ForbiddenException({
+        code: 'NOT_BILLING_PAYER',
+        message:
+          'This plan is paid by another account. Only that account can change it; start your own plan when it ends.',
+      });
+    }
   }
 
   async changePlan(
@@ -500,21 +588,25 @@ export class BusinessBillingService {
     if (planSlug === 'free') {
       throw new BadRequestException({
         code: 'PLAN_NOT_PURCHASABLE',
-        message: 'To move to Free, cancel the plan; it stays until the end of the period.',
+        message:
+          'To move to Free, cancel the plan; it stays until the end of the period.',
       });
     }
     const target = await this.plans.getPurchasablePlan(planSlug);
     const row = await this.paidRow(businessId);
+    this.assertPayer(row, actor);
     if (row.status === 'past_due' || row.status === 'on_hold') {
       throw new ConflictException({
         code: 'PAYMENT_PAST_DUE',
-        message: 'Update the payment method first; plan changes are paused until the payment goes through.',
+        message:
+          'Update the payment method first; plan changes are paused until the payment goes through.',
       });
     }
     if (row.cancelAtPeriodEnd) {
       throw new ConflictException({
         code: 'CANCEL_SCHEDULED',
-        message: 'The plan is set to cancel. Keep the plan first, then change it.',
+        message:
+          'The plan is set to cancel. Keep the plan first, then change it.',
       });
     }
     if (target.id === row.planId) {
@@ -523,16 +615,24 @@ export class BusinessBillingService {
         await this.cancelScheduledChange(businessId, actor);
         return { status: 'changed', effectiveAt: now };
       }
-      throw new BadRequestException({ code: 'SAME_PLAN', message: 'This business is already on that plan.' });
+      throw new BadRequestException({
+        code: 'SAME_PLAN',
+        message: 'This business is already on that plan.',
+      });
     }
     if (target.id === row.pendingPlanId) {
-      throw new BadRequestException({ code: 'SAME_PLAN', message: 'That change is already scheduled.' });
+      throw new BadRequestException({
+        code: 'SAME_PLAN',
+        message: 'That change is already scheduled.',
+      });
     }
 
     const upgrade = target.priceMonthly.greaterThan(row.plan.priceMonthly);
     const subId = row.dodoSubscriptionId!;
     if (row.pendingPlanId) {
-      await this.gatewayCall('cancel scheduled change', () => this.gateway.cancelScheduledChange(subId));
+      await this.gatewayCall('cancel scheduled change', () =>
+        this.gateway.cancelScheduledChange(subId),
+      );
       await this.prisma.subscription.update({
         where: { id: row.id },
         data: { pendingPlanId: null, pendingPlanEffectiveAt: null },
@@ -544,20 +644,31 @@ export class BusinessBillingService {
       await this.gatewayCall('upgrade', () =>
         this.gateway.changePlan(subId, target.dodoProductId!, 'immediately'),
       );
-      await this.audit(this.prisma, businessId, actor.id, 'billing.plan_upgrade_requested', {
-        fromPlan: row.plan.slug,
-        toPlan: target.slug,
-      });
+      await this.audit(
+        this.prisma,
+        businessId,
+        actor.id,
+        'billing.plan_upgrade_requested',
+        {
+          fromPlan: row.plan.slug,
+          toPlan: target.slug,
+        },
+      );
       return { status: 'changed', effectiveAt: now };
     }
 
     await this.gatewayCall('downgrade', () =>
-      this.gateway.changePlan(subId, target.dodoProductId!, 'next_billing_date'),
+      this.gateway.changePlan(
+        subId,
+        target.dodoProductId!,
+        'next_billing_date',
+      ),
     );
     let effectiveAt = row.currentPeriodEnd;
     try {
       const snap = await this.gateway.getSubscription(subId);
-      if (snap.scheduledChange?.effectiveAt) effectiveAt = new Date(snap.scheduledChange.effectiveAt);
+      if (snap.scheduledChange?.effectiveAt)
+        effectiveAt = new Date(snap.scheduledChange.effectiveAt);
     } catch {
       // The period end is the scheduled date when Dodo can't be read back.
     }
@@ -566,19 +677,32 @@ export class BusinessBillingService {
         where: { id: row.id },
         data: { pendingPlanId: target.id, pendingPlanEffectiveAt: effectiveAt },
       });
-      await this.audit(tx, businessId, actor.id, 'billing.downgrade_scheduled', {
-        fromPlan: row.plan.slug,
-        toPlan: target.slug,
-      });
+      await this.audit(
+        tx,
+        businessId,
+        actor.id,
+        'billing.downgrade_scheduled',
+        {
+          fromPlan: row.plan.slug,
+          toPlan: target.slug,
+        },
+      );
     });
     await this.lifecycle.invalidateBusiness(businessId);
     return { status: 'scheduled', effectiveAt };
   }
 
-  async cancelScheduledChange(businessId: string, actor: BillingActor): Promise<void> {
+  async cancelScheduledChange(
+    businessId: string,
+    actor: BillingActor,
+  ): Promise<void> {
     const row = await this.paidRow(businessId);
+    this.assertPayer(row, actor);
     if (!row.pendingPlanId) {
-      throw new BadRequestException({ code: 'NO_SCHEDULED_CHANGE', message: 'There is no scheduled change.' });
+      throw new BadRequestException({
+        code: 'NO_SCHEDULED_CHANGE',
+        message: 'There is no scheduled change.',
+      });
     }
     await this.gatewayCall('cancel scheduled change', () =>
       this.gateway.cancelScheduledChange(row.dodoSubscriptionId!),
@@ -588,29 +712,48 @@ export class BusinessBillingService {
         where: { id: row.id },
         data: { pendingPlanId: null, pendingPlanEffectiveAt: null },
       });
-      await this.audit(tx, businessId, actor.id, 'billing.downgrade_cancelled', { plan: row.plan.slug });
+      await this.audit(
+        tx,
+        businessId,
+        actor.id,
+        'billing.downgrade_cancelled',
+        { plan: row.plan.slug },
+      );
     });
     await this.lifecycle.invalidateBusiness(businessId);
   }
 
   // ── Cancel / resume (§4 step 8) ────────────────────────────────────────
 
-  async cancel(businessId: string, actor: BillingActor): Promise<{ cancelAtPeriodEnd: boolean }> {
+  async cancel(
+    businessId: string,
+    actor: BillingActor,
+  ): Promise<{ cancelAtPeriodEnd: boolean }> {
     const row = await this.paidRow(businessId);
+    this.assertPayer(row, actor);
     if (row.cancelAtPeriodEnd) return { cancelAtPeriodEnd: true };
     await this.gatewayCall('cancel', () =>
       this.gateway.setCancelAtPeriodEnd(row.dodoSubscriptionId!, true),
     );
     await this.prisma.$transaction(async (tx) => {
-      await tx.subscription.update({ where: { id: row.id }, data: { cancelAtPeriodEnd: true } });
-      await this.audit(tx, businessId, actor.id, 'billing.cancel_scheduled', { plan: row.plan.slug });
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: { cancelAtPeriodEnd: true },
+      });
+      await this.audit(tx, businessId, actor.id, 'billing.cancel_scheduled', {
+        plan: row.plan.slug,
+      });
     });
     await this.lifecycle.invalidateBusiness(businessId);
     return { cancelAtPeriodEnd: true };
   }
 
-  async resume(businessId: string, actor: BillingActor): Promise<{ cancelAtPeriodEnd: boolean }> {
+  async resume(
+    businessId: string,
+    actor: BillingActor,
+  ): Promise<{ cancelAtPeriodEnd: boolean }> {
     const row = await this.paidRow(businessId);
+    this.assertPayer(row, actor);
     if (!row.cancelAtPeriodEnd) {
       throw new BadRequestException({
         code: 'NO_SCHEDULED_CHANGE',
@@ -621,39 +764,58 @@ export class BusinessBillingService {
       this.gateway.setCancelAtPeriodEnd(row.dodoSubscriptionId!, false),
     );
     await this.prisma.$transaction(async (tx) => {
-      await tx.subscription.update({ where: { id: row.id }, data: { cancelAtPeriodEnd: false } });
-      await this.audit(tx, businessId, actor.id, 'billing.cancel_undone', { plan: row.plan.slug });
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: { cancelAtPeriodEnd: false },
+      });
+      await this.audit(tx, businessId, actor.id, 'billing.cancel_undone', {
+        plan: row.plan.slug,
+      });
     });
     await this.lifecycle.invalidateBusiness(businessId);
     return { cancelAtPeriodEnd: false };
   }
 
-  async portal(businessId: string, actor: BillingActor): Promise<{ url: string }> {
-    const row = await this.prisma.subscription.findFirst({
-      where: { restaurantId: businessId, dodoCustomerId: { not: null } },
-      orderBy: { createdAt: 'desc' },
-      select: { dodoCustomerId: true },
+  /**
+   * Dodo's portal for **the caller's own** Dodo customer. A Dodo customer is
+   * per payer and spans every business they pay for, so the portal never
+   * opens another payer's customer (a previous owner's, or a franchisee's).
+   */
+  async portal(
+    businessId: string,
+    actor: BillingActor,
+  ): Promise<{ url: string }> {
+    const live = await this.prisma.subscription.findFirst({
+      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      select: { billingUserId: true, dodoCustomerId: true },
     });
     const customerId =
-      row?.dodoCustomerId ??
+      (live?.billingUserId === actor.id ? live.dodoCustomerId : null) ??
       (
         await this.prisma.subscription.findFirst({
           where: { billingUserId: actor.id, dodoCustomerId: { not: null } },
+          orderBy: { createdAt: 'desc' },
           select: { dodoCustomerId: true },
         })
       )?.dodoCustomerId;
     if (!customerId) {
       throw new BadRequestException({
         code: 'NO_BILLING_ACCOUNT',
-        message: 'There is no billing account yet. It is created at the first checkout.',
+        message:
+          'There is no billing account yet. It is created at the first checkout.',
       });
     }
-    return this.gatewayCall('portal', () => this.gateway.createPortalSession(customerId));
+    return this.gatewayCall('portal', () =>
+      this.gateway.createPortalSession(customerId),
+    );
   }
 
   // ── Account list (pa21) ────────────────────────────────────────────────
 
-  async listForOwner(userId: string, now = new Date()): Promise<AccountBillingResponseDto> {
+  async listForOwner(
+    userId: string,
+    now = new Date(),
+  ): Promise<AccountBillingResponseDto> {
     const owned = await this.prisma.restaurant.findMany({
       where: { ownerId: userId, status: { not: 'deleted' } },
       select: { id: true, name: true, type: true, slug: true },
@@ -705,11 +867,16 @@ export class BusinessBillingService {
       ? { eligible: false, reason: 'trial_used' as const }
       : await this.lifecycle.trialEligibility(this.prisma, userId, { now });
 
-    const comps = rows.filter((r) => r.source === 'comp' && r.compUntil && r.compUntil > now);
+    const comps = rows.filter(
+      (r) => r.source === 'comp' && r.compUntil && r.compUntil > now,
+    );
     const primary = rows.find((r) => r.holdsMigratedPlan);
     const primaryRow = primary
       ? await this.prisma.subscription.findFirst({
-          where: { restaurantId: primary.businessId, status: { in: [...LIVE_STATUSES] } },
+          where: {
+            restaurantId: primary.businessId,
+            status: { in: [...LIVE_STATUSES] },
+          },
           select: { metadata: true },
         })
       : null;
@@ -762,10 +929,16 @@ export class BusinessBillingService {
       },
     });
     if (!primary?.restaurantId || !primary.dodoSubscriptionId) {
-      throw new ConflictException({ code: 'NO_PAID_SUBSCRIPTION', message: 'There is no plan to move.' });
+      throw new ConflictException({
+        code: 'NO_PAID_SUBSCRIPTION',
+        message: 'There is no plan to move.',
+      });
     }
     if (metaOf(primary).planMoved === true) {
-      throw new ConflictException({ code: 'PLAN_ALREADY_MOVED', message: 'The plan has already been moved once.' });
+      throw new ConflictException({
+        code: 'PLAN_ALREADY_MOVED',
+        message: 'The plan has already been moved once.',
+      });
     }
     const comp = await this.prisma.subscription.findFirst({
       where: {
@@ -774,13 +947,14 @@ export class BusinessBillingService {
         source: 'comp',
         status: 'active',
         compUntil: { gt: now },
-        restaurant: { ownerId: userId },
+        restaurant: { ownerId: userId, status: 'active' },
       },
     });
     if (!comp) {
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
-        message: 'The plan can only move to another of your businesses on the free period.',
+        message:
+          'The plan can only move to another of your businesses on the free period.',
       });
     }
     const from = primary.restaurantId;
@@ -793,12 +967,19 @@ export class BusinessBillingService {
     await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, from);
       await this.lockBusiness(tx, toBusinessId);
-      await tx.subscription.update({ where: { id: comp.id }, data: { restaurantId: null } });
+      await tx.subscription.update({
+        where: { id: comp.id },
+        data: { restaurantId: null },
+      });
       await tx.subscription.update({
         where: { id: primary.id },
         data: {
           restaurantId: toBusinessId,
-          metadata: { ...metaOf(primary), planMoved: true, movedFrom: from } as Prisma.InputJsonValue,
+          metadata: {
+            ...metaOf(primary),
+            planMoved: true,
+            movedFrom: from,
+          } as Prisma.InputJsonValue,
           ...carryBillingDetails(comp),
         },
       });
@@ -807,7 +988,10 @@ export class BusinessBillingService {
         data: { restaurantId: from, ...carryBillingDetails(primary) },
       });
       for (const id of [from, toBusinessId]) {
-        await this.audit(tx, id, userId, 'billing.plan_moved', { from, to: toBusinessId });
+        await this.audit(tx, id, userId, 'billing.plan_moved', {
+          from,
+          to: toBusinessId,
+        });
       }
     });
     await this.lifecycle.invalidateBusiness(from);

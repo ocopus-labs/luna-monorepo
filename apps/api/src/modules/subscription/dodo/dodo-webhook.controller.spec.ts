@@ -19,18 +19,29 @@ const makeRes = () => {
   return res;
 };
 
-const payload = { type: 'subscription.active', timestamp: '2026-10-20T10:00:00Z', data: {} };
+const payload = {
+  type: 'subscription.active',
+  timestamp: '2026-10-20T10:00:00Z',
+  data: {},
+};
 
 function setup(opts: { verify?: () => unknown } = {}) {
-  const dodo = { verifyAndUnwrapWebhook: jest.fn(opts.verify ?? (() => payload)) };
+  const dodo = {
+    verifyAndUnwrapWebhook: jest.fn(opts.verify ?? (() => payload)),
+  };
   const webhooks = {
     claim: jest.fn().mockResolvedValue({ kind: 'claimed', id: 'we-1' }),
     process: jest.fn().mockResolvedValue('processed'),
   };
-  const controller = new DodoWebhookController(dodo as never, webhooks as never);
+  const controller = new DodoWebhookController(
+    dodo as never,
+    webhooks as never,
+  );
   const call = (req: any = { rawBody: '{}' }) => {
     const res = makeRes();
-    return controller.handleWebhook('wh-1', 'sig', 'ts', req, res).then(() => res);
+    return controller
+      .handleWebhook('wh-1', 'sig', 'ts', req, res)
+      .then(() => res);
   };
   return { dodo, webhooks, call };
 }
@@ -50,7 +61,11 @@ describe('DodoWebhookController — signature gate', () => {
   });
 
   it('rejects when signature verification throws (fail closed)', async () => {
-    const t = setup({ verify: () => { throw new Error('bad sig'); } });
+    const t = setup({
+      verify: () => {
+        throw new Error('bad sig');
+      },
+    });
     await expect(t.call()).rejects.toThrow(UnauthorizedException);
     expect(t.webhooks.claim).not.toHaveBeenCalled();
   });
@@ -62,7 +77,10 @@ describe('DodoWebhookController — claim and response', () => {
     const res = await t.call();
     expect(t.webhooks.claim).toHaveBeenCalledWith('wh-1', payload);
     expect(t.webhooks.process).toHaveBeenCalledWith('we-1');
-    expect(res.json).toHaveBeenCalledWith({ received: true, status: 'processed' });
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'processed',
+    });
   });
 
   it('an already-finished event answers 200 without running the handler', async () => {
@@ -70,7 +88,10 @@ describe('DodoWebhookController — claim and response', () => {
     t.webhooks.claim.mockResolvedValue({ kind: 'done', status: 'processed' });
     const res = await t.call();
     expect(t.webhooks.process).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith({ received: true, status: 'processed' });
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'processed',
+    });
   });
 
   it('an event another worker holds answers 409 so Dodo retries later', async () => {
@@ -93,6 +114,9 @@ describe('DodoWebhookController — claim and response', () => {
     t.webhooks.process.mockResolvedValue('needs_attention');
     const res = await t.call();
     expect(res.status).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith({ received: true, status: 'needs_attention' });
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'needs_attention',
+    });
   });
 });

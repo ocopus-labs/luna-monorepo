@@ -1,6 +1,7 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
 import {
   LAUNCH_CONFIG,
+  FEATURE_REGISTRY,
   FEATURE_TIERS,
   TIER_ORDER,
   planSlugToTier,
@@ -124,15 +125,12 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   };
 }
 
+/** Every registry feature the tier grants, by slug (`can()`'s plan check). */
 function featuresForTier(tier: FeatureTier): Record<string, boolean> {
   const level = TIER_ORDER[tier] ?? 0;
-  return {
-    kitchenDisplay: level >= TIER_ORDER.PRO,
-    inventory: true,
-    expenses: true,
-    api: level >= TIER_ORDER.ENTERPRISE,
-    whiteLabel: level >= TIER_ORDER.ENTERPRISE,
-  };
+  const out: Record<string, boolean> = {};
+  for (const f of FEATURE_REGISTRY) out[f.slug] = level >= TIER_ORDER[f.minimumTier];
+  return out;
 }
 
 function toSubscription(raw: BusinessPlanSummary, tier: FeatureTier): SubscriptionView {

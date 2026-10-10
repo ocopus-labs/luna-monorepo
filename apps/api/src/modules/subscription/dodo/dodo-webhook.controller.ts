@@ -86,6 +86,12 @@ export class DodoWebhookController {
 
     try {
       const status = await this.webhooks.process(claim.id);
+      if (status === 'processing') {
+        // Another worker took the claim over; it applies the event.
+        return res
+          .status(HttpStatus.CONFLICT)
+          .json({ received: true, status: 'in_flight' });
+      }
       this.logger.log(`Dodo webhook ${payload.type}: ${status}`);
       return res.json({ received: true, status });
     } catch (error) {

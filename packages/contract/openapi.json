@@ -991,11 +991,11 @@
             "nullable": true,
             "type": "string"
           },
-          "id": {
-            "type": "string"
+          "hasInvoice": {
+            "description": "A Dodo invoice exists (the link itself is not shown to admins, D19).",
+            "type": "boolean"
           },
-          "invoiceUrl": {
-            "nullable": true,
+          "id": {
             "type": "string"
           },
           "kind": {
@@ -28049,6 +28049,20 @@
         ]
       }
     },
+    "/api/v1/admin/subscriptions/bulk-action": {
+      "post": {
+        "operationId": "AdminController_retiredBulk",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/subscriptions/export": {
       "get": {
         "operationId": "AdminController_exportSubscriptions",
@@ -28123,6 +28137,49 @@
           }
         },
         "summary": "pa07: one subscription with billing details (GSTIN masked) and its\ntimeline. Admin billing actions are phase B (BE-PA-10).",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{id}/cancel": {
+      "patch": {
+        "operationId": "AdminController_retiredCancel",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": ""
+          }
+        },
+        "summary": "Retired until phase B (BE-PA-10, BE-PA-02): these edited only our\ndatabase while Dodo kept billing. They come back routed through the\nbilling service, with a reason and step-up.",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{id}/change-plan": {
+      "patch": {
+        "operationId": "AdminController_retiredChangePlan",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{id}/extend-trial": {
+      "patch": {
+        "operationId": "AdminController_retiredExtendTrial",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": ""
+          }
+        },
         "tags": [
           "Admin"
         ]

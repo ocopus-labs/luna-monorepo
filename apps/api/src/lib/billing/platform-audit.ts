@@ -37,7 +37,10 @@ export interface AuditRequestContext {
 }
 
 export type PlatformAuditTx = {
-  platformAuditLog: Pick<Prisma.TransactionClient['platformAuditLog'], 'create'>;
+  platformAuditLog: Pick<
+    Prisma.TransactionClient['platformAuditLog'],
+    'create'
+  >;
 };
 
 export async function writePlatformAudit(

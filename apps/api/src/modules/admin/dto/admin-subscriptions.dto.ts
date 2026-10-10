@@ -70,7 +70,8 @@ export class AdminSubscriptionTimelineItemDto {
   amountPaise?: number;
   taxPaise?: number;
   refundedPaise?: number;
-  invoiceUrl?: string | null;
+  /** A Dodo invoice exists (the link itself is not shown to admins, D19). */
+  hasInvoice?: boolean;
   actorUserId?: string | null;
   reason?: string | null;
 }

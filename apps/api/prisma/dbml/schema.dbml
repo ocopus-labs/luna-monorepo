@@ -1874,9 +1874,27 @@ Table subscription_payments {
   updatedAt DateTime [not null]
   restaurant restaurants
   subscription subscriptions
+  refunds subscription_refunds [not null]
 
   Note: 'Mirror of Dodo payments for business subscriptions: invoices and collected
 money (§3.7, P9). Amounts in paise.'
+}
+
+Table subscription_refunds {
+  id String [pk]
+  dodoRefundId String [unique, not null]
+  dodoPaymentId String [not null]
+  paymentId String
+  restaurantId String
+  amountPaise Int [not null]
+  currency String [not null, default: 'INR']
+  refundedAt DateTime [not null]
+  createdAt DateTime [default: `now()`, not null]
+  payment subscription_payments
+
+  Note: 'One row per Dodo refund (deduplicated by refund id), so concurrent
+partial refunds can\'t lose each other and Collected (§7 P9) subtracts
+each refund in the month it happened.'
 }
 
 Table subscription_mrr_events {
@@ -3005,6 +3023,8 @@ Ref: trial_grants.restaurantId > restaurants.id [delete: Set Null]
 Ref: subscription_payments.restaurantId > restaurants.id [delete: Set Null]
 
 Ref: subscription_payments.subscriptionId > subscriptions.id [delete: Set Null]
+
+Ref: subscription_refunds.paymentId > subscription_payments.id [delete: Set Null]
 
 Ref: subscription_mrr_events.restaurantId > restaurants.id [delete: Set Null]
 

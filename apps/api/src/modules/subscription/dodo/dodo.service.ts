@@ -173,7 +173,8 @@ export class DodoService implements BillingGateway {
   }
 
   async createPortalSession(customerId: string): Promise<{ url: string }> {
-    const portal = await this.client.customers.customerPortal.create(customerId);
+    const portal =
+      await this.client.customers.customerPortal.create(customerId);
     return { url: portal.link };
   }
 

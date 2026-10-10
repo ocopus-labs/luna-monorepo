@@ -12,6 +12,7 @@ import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
 import {
   LIVE_STATUSES,
+  openBillingField,
   mrrOfRow,
   writePlatformAudit,
   type PlatformAuditEntry,
@@ -24,10 +25,7 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
-import {
-  invalidateBusinessAccess,
-  invalidateUserAccess,
-} from 'src/lib/common';
+import { invalidateBusinessAccess, invalidateUserAccess } from 'src/lib/common';
 import {
   MoneyByCurrency,
   mergeMoney,
@@ -1020,7 +1018,10 @@ export class AdminService {
     const emailChanged = !!email && email !== existing.email.toLowerCase();
     if (emailChanged) {
       const taken = await this.prisma.user.findFirst({
-        where: { email: { equals: email, mode: 'insensitive' }, id: { not: userId } },
+        where: {
+          email: { equals: email, mode: 'insensitive' },
+          id: { not: userId },
+        },
         select: { id: true },
       });
       if (taken) {
@@ -1333,7 +1334,9 @@ export class AdminService {
     page: number = 1,
     limit: number = 20,
     filters: SubscriptionListFilters = {},
-  ): Promise<PaginatedResult<ReturnType<typeof AdminService.toSubscriptionRow>>> {
+  ): Promise<
+    PaginatedResult<ReturnType<typeof AdminService.toSubscriptionRow>>
+  > {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
@@ -1479,7 +1482,9 @@ export class AdminService {
         amountPaise: p.amountPaise,
         taxPaise: p.taxPaise,
         refundedPaise: p.refundedPaise,
-        invoiceUrl: p.invoiceUrl,
+        // The Dodo invoice shows the full GSTIN, name and address: admins
+        // see that one exists, not the link (D19).
+        hasInvoice: !!p.invoiceUrl,
       })),
       ...audits.map((a) => ({
         at: a.createdAt,
@@ -1504,8 +1509,8 @@ export class AdminService {
       subscription: {
         ...AdminService.toSubscriptionRow(sub),
         billingDetails: {
-          legalName: sub.billingLegalName,
-          gstinMasked: maskGstin(sub.taxId),
+          legalName: sub.billingLegalName ? 'on file' : null,
+          gstinMasked: maskGstin(openBillingField(sub.taxId)),
           stateCode: sub.billingStateCode,
           pincode: sub.billingPincode,
         },
@@ -1770,7 +1775,9 @@ export class AdminService {
           id: userId,
           reason: error instanceof Error ? error.message : String(error),
         });
-        this.logger.warn(`Bulk user action failed for user ${userId}: ${error}`);
+        this.logger.warn(
+          `Bulk user action failed for user ${userId}: ${error}`,
+        );
       }
     }
 
@@ -1990,19 +1997,23 @@ export class AdminService {
 
     // Live = trialing, active, past due or on hold (BE-PA-39: the old
     // "active only" count missed trials and mislabelled the total).
-    const [liveSubscribers, trialingSubscribers, scheduledSubscribers, totalSubscribers] =
-      await Promise.all([
-        this.prisma.subscription.count({
-          where: { planId: id, status: { in: [...LIVE_STATUSES] } },
-        }),
-        this.prisma.subscription.count({
-          where: { planId: id, status: 'trialing' },
-        }),
-        this.prisma.subscription.count({
-          where: { pendingPlanId: id, status: { in: [...LIVE_STATUSES] } },
-        }),
-        this.prisma.subscription.count({ where: { planId: id } }),
-      ]);
+    const [
+      liveSubscribers,
+      trialingSubscribers,
+      scheduledSubscribers,
+      totalSubscribers,
+    ] = await Promise.all([
+      this.prisma.subscription.count({
+        where: { planId: id, status: { in: [...LIVE_STATUSES] } },
+      }),
+      this.prisma.subscription.count({
+        where: { planId: id, status: 'trialing' },
+      }),
+      this.prisma.subscription.count({
+        where: { pendingPlanId: id, status: { in: [...LIVE_STATUSES] } },
+      }),
+      this.prisma.subscription.count({ where: { planId: id } }),
+    ]);
 
     return {
       ...plan,
@@ -2037,27 +2048,27 @@ export class AdminService {
 
     const plan = await this.prisma.$transaction(async (tx) => {
       const created = await tx.subscriptionPlan.create({
-      data: {
-        name: dto.name,
-        slug: dto.slug,
-        displayName: dto.displayName,
-        description: dto.description || null,
-        priceMonthly: dto.priceMonthly,
-        priceYearly: dto.priceYearly ?? null,
-        currency: dto.currency || 'INR',
-        maxLocations: dto.maxLocations,
-        maxTeamMembers: dto.maxTeamMembers,
-        maxOrdersPerMonth: dto.maxOrdersPerMonth,
-        features: dto.features,
-        dodoProductId: dto.dodoProductId || null,
-        isPublic: dto.isPublic ?? true,
-        sortOrder: dto.sortOrder ?? 0,
-      },
-      include: {
-        _count: {
-          select: { subscriptions: true },
+        data: {
+          name: dto.name,
+          slug: dto.slug,
+          displayName: dto.displayName,
+          description: dto.description || null,
+          priceMonthly: dto.priceMonthly,
+          priceYearly: dto.priceYearly ?? null,
+          currency: dto.currency || 'INR',
+          maxLocations: dto.maxLocations,
+          maxTeamMembers: dto.maxTeamMembers,
+          maxOrdersPerMonth: dto.maxOrdersPerMonth,
+          features: dto.features,
+          dodoProductId: dto.dodoProductId || null,
+          isPublic: dto.isPublic ?? true,
+          sortOrder: dto.sortOrder ?? 0,
         },
-      },
+        include: {
+          _count: {
+            select: { subscriptions: true },
+          },
+        },
       });
       await this.audit(tx, ctx, {
         action: 'admin.plan.create',
@@ -2136,38 +2147,44 @@ export class AdminService {
 
     const plan = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.subscriptionPlan.update({
-      where: { id },
-      data: {
-        ...(dto.name !== undefined && { name: dto.name }),
-        ...(dto.slug !== undefined && { slug: dto.slug }),
-        ...(dto.displayName !== undefined && { displayName: dto.displayName }),
-        ...(dto.description !== undefined && { description: dto.description }),
-        ...(dto.priceMonthly !== undefined && {
-          priceMonthly: dto.priceMonthly,
-        }),
-        ...(dto.priceYearly !== undefined && { priceYearly: dto.priceYearly }),
-        ...(dto.currency !== undefined && { currency: dto.currency }),
-        ...(dto.maxLocations !== undefined && {
-          maxLocations: dto.maxLocations,
-        }),
-        ...(dto.maxTeamMembers !== undefined && {
-          maxTeamMembers: dto.maxTeamMembers,
-        }),
-        ...(dto.maxOrdersPerMonth !== undefined && {
-          maxOrdersPerMonth: dto.maxOrdersPerMonth,
-        }),
-        ...(dto.features !== undefined && { features: dto.features }),
-        ...(dto.dodoProductId !== undefined && {
-          dodoProductId: dto.dodoProductId,
-        }),
-        ...(dto.isPublic !== undefined && { isPublic: dto.isPublic }),
-        ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
-      },
-      include: {
-        _count: {
-          select: { subscriptions: true },
+        where: { id },
+        data: {
+          ...(dto.name !== undefined && { name: dto.name }),
+          ...(dto.slug !== undefined && { slug: dto.slug }),
+          ...(dto.displayName !== undefined && {
+            displayName: dto.displayName,
+          }),
+          ...(dto.description !== undefined && {
+            description: dto.description,
+          }),
+          ...(dto.priceMonthly !== undefined && {
+            priceMonthly: dto.priceMonthly,
+          }),
+          ...(dto.priceYearly !== undefined && {
+            priceYearly: dto.priceYearly,
+          }),
+          ...(dto.currency !== undefined && { currency: dto.currency }),
+          ...(dto.maxLocations !== undefined && {
+            maxLocations: dto.maxLocations,
+          }),
+          ...(dto.maxTeamMembers !== undefined && {
+            maxTeamMembers: dto.maxTeamMembers,
+          }),
+          ...(dto.maxOrdersPerMonth !== undefined && {
+            maxOrdersPerMonth: dto.maxOrdersPerMonth,
+          }),
+          ...(dto.features !== undefined && { features: dto.features }),
+          ...(dto.dodoProductId !== undefined && {
+            dodoProductId: dto.dodoProductId,
+          }),
+          ...(dto.isPublic !== undefined && { isPublic: dto.isPublic }),
+          ...(dto.sortOrder !== undefined && { sortOrder: dto.sortOrder }),
         },
-      },
+        include: {
+          _count: {
+            select: { subscriptions: true },
+          },
+        },
       });
       // Versioning and price freezes are phase B (D22); record what moved.
       await this.audit(tx, ctx, {
@@ -2812,7 +2829,8 @@ export class AdminService {
     if (!newOwner || newOwner.banned) {
       throw new BadRequestException({
         code: 'NEW_OWNER_INVALID',
-        message: 'The new owner must be an existing account that is not banned.',
+        message:
+          'The new owner must be an existing account that is not banned.',
       });
     }
 

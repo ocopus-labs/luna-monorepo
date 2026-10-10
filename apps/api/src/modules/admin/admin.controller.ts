@@ -518,6 +518,44 @@ export class AdminController {
   }
 
   /**
+   * Retired until phase B (BE-PA-10, BE-PA-02): these edited only our
+   * database while Dodo kept billing. They come back routed through the
+   * billing service, with a reason and step-up.
+   */
+  @Patch('subscriptions/:id/cancel')
+  @HttpCode(HttpStatus.GONE)
+  retiredCancel(): never {
+    this.retiredBilling();
+  }
+
+  @Patch('subscriptions/:id/extend-trial')
+  @HttpCode(HttpStatus.GONE)
+  retiredExtendTrial(): never {
+    this.retiredBilling();
+  }
+
+  @Patch('subscriptions/:id/change-plan')
+  @HttpCode(HttpStatus.GONE)
+  retiredChangePlan(): never {
+    this.retiredBilling();
+  }
+
+  @Post('subscriptions/bulk-action')
+  @HttpCode(HttpStatus.GONE)
+  retiredBulk(): never {
+    this.retiredBilling();
+  }
+
+  private retiredBilling(): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message:
+        'Admin billing actions are paused until they go through Dodo (phase B).',
+      details: { replacement: null },
+    });
+  }
+
+  /**
    * List webhook events with pagination and filters
    */
   @Get('webhooks')
@@ -855,11 +893,7 @@ export class AdminController {
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    return this.adminService.adminBanUser(
-      userId,
-      dto,
-      this.ctx(session, req),
-    );
+    return this.adminService.adminBanUser(userId, dto, this.ctx(session, req));
   }
 
   /** Lift a platform ban. Never changes membership status. Audited. */

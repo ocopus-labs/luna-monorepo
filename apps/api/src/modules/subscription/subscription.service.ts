@@ -3,6 +3,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnModuleInit,
   Optional,
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
@@ -56,9 +57,7 @@ export function carryBillingDetails(
 }
 
 export type TrialIneligibleReason =
-  | 'trial_used'
-  | 'gstin_used'
-  | 'unverified_new_account';
+  'trial_used' | 'gstin_used' | 'unverified_new_account';
 
 export interface TrialEligibility {
   eligible: boolean;
@@ -84,8 +83,18 @@ const LEGACY_PLAN_FEATURES: Record<string, string> = {
  * per business, and every write is followed by `invalidateBusiness`.
  */
 @Injectable()
-export class SubscriptionService {
+export class SubscriptionService implements OnModuleInit {
   private readonly logger = new Logger(SubscriptionService.name);
+
+  /** The one-trial-per-GSTIN defence needs the blind-index key (§3.5). */
+  onModuleInit() {
+    if (!process.env.BLIND_INDEX_KEY) {
+      const msg =
+        'BLIND_INDEX_KEY is not set: the one-trial-per-GSTIN check is off (trials are still once per account).';
+      if (process.env.NODE_ENV === 'production') this.logger.error(msg);
+      else this.logger.warn(msg);
+    }
+  }
 
   constructor(
     private prisma: PrismaService,
@@ -236,7 +245,10 @@ export class SubscriptionService {
     tx: Tx,
     restaurantId: string,
     billingUserId: string,
-    carryFrom: Pick<Subscription, (typeof BILLING_DETAIL_FIELDS)[number]> | null,
+    carryFrom: Pick<
+      Subscription,
+      (typeof BILLING_DETAIL_FIELDS)[number]
+    > | null,
     metadata?: Prisma.InputJsonValue,
   ): Promise<Subscription> {
     const free = await tx.subscriptionPlan.findUnique({
@@ -281,14 +293,49 @@ export class SubscriptionService {
         },
       });
     }
+    // The Free row belongs to the business's current owner. Billing details
+    // carry over only when the payer hasn't changed: a GSTIN and legal name
+    // don't move with a new proprietor (ownership transfer, §3.6).
     const business = await tx.restaurant.findUnique({
       where: { id: restaurantId },
       select: { ownerId: true },
     });
-    const payer = live?.billingUserId ?? business?.ownerId;
-    if (payer) await this.createFreeRow(tx, restaurantId, payer, live);
+    const payer = business?.ownerId ?? live?.billingUserId;
+    if (payer) {
+      await this.createFreeRow(
+        tx,
+        restaurantId,
+        payer,
+        live && live.billingUserId === payer ? live : null,
+      );
+    }
     await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
     return live;
+  }
+
+  /**
+   * After a subscription row ended (Dodo cancelled/expired/failed it), make
+   * sure the business has a live row: a Free one when nothing else is live.
+   * Never closes another row — a late event for an old subscription must
+   * not end the one that replaced it (BE-PA-07).
+   */
+  async ensureLiveRow(tx: Tx, restaurantId: string, now: Date): Promise<void> {
+    const live = await tx.subscription.findFirst({
+      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      select: { id: true },
+    });
+    if (live) return;
+    const business = await tx.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { ownerId: true },
+    });
+    if (!business) return;
+    const last = await tx.subscription.findFirst({
+      where: { restaurantId, billingUserId: business.ownerId },
+      orderBy: { createdAt: 'desc' },
+    });
+    await this.createFreeRow(tx, restaurantId, business.ownerId, last);
+    await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
   }
 
   // ── Feature grace (§3.2, §3.4) ─────────────────────────────────────────
@@ -306,7 +353,11 @@ export class SubscriptionService {
   ): Promise<boolean> {
     const biz = await tx.restaurant.findUnique({
       where: { id: restaurantId },
-      select: { type: true, enabledFeatures: true, featureGraceExpiresAt: true },
+      select: {
+        type: true,
+        enabledFeatures: true,
+        featureGraceExpiresAt: true,
+      },
     });
     if (!biz) return false;
     if (!SubscriptionService.exceedsTier(biz, tier)) return false;
@@ -402,41 +453,60 @@ export class SubscriptionService {
     });
 
     let lapsed = 0;
+    // One bad row must not stop the batch; each runs under the business's
+    // billing lock (the webhook and checkout take the same one).
+    const lockBusiness = (tx: Tx, id: string) =>
+      tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${id}`}))`;
     for (const row of due) {
-      await this.prisma.$transaction(async (tx) => {
-        // Re-read under the transaction: a checkout may have replaced it.
-        const fresh = await tx.subscription.findUnique({
-          where: { id: row.id },
-        });
-        if (!fresh || fresh.status !== row.status) return;
-        await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
-        if (row.status === 'trialing') {
-          await tx.trialGrant.updateMany({
-            where: { restaurantId: row.restaurantId, endedAt: null },
-            data: { endedAt: now, endReason: 'ended' },
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await lockBusiness(tx, row.restaurantId!);
+          // Re-read under the transaction: a checkout may have replaced it.
+          const fresh = await tx.subscription.findUnique({
+            where: { id: row.id },
           });
-        }
-      });
-      await this.invalidateBusiness(row.restaurantId);
-      lapsed++;
+          if (!fresh || fresh.status !== row.status) return;
+          await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
+          if (row.status === 'trialing') {
+            await tx.trialGrant.updateMany({
+              where: { restaurantId: row.restaurantId, endedAt: null },
+              data: { endedAt: now, endReason: 'ended' },
+            });
+          }
+        });
+        await this.invalidateBusiness(row.restaurantId);
+        lapsed++;
+      } catch (err) {
+        this.logger.error(
+          `Lapse of subscription ${row.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      }
     }
     for (const row of cancelled) {
-      await this.prisma.$transaction(async (tx) => {
-        await tx.subscription.update({
-          where: { id: row.id },
-          data: { endedAt: now },
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await lockBusiness(tx, row.restaurantId!);
+          await tx.subscription.update({
+            where: { id: row.id },
+            data: { endedAt: now },
+          });
+          const live = await tx.subscription.findFirst({
+            where: {
+              restaurantId: row.restaurantId,
+              status: { in: [...LIVE_STATUSES] },
+            },
+            select: { id: true },
+          });
+          if (!live)
+            await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
         });
-        const live = await tx.subscription.findFirst({
-          where: {
-            restaurantId: row.restaurantId,
-            status: { in: [...LIVE_STATUSES] },
-          },
-          select: { id: true },
-        });
-        if (!live) await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
-      });
-      await this.invalidateBusiness(row.restaurantId);
-      lapsed++;
+        await this.invalidateBusiness(row.restaurantId);
+        lapsed++;
+      } catch (err) {
+        this.logger.error(
+          `Period end of subscription ${row.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      }
     }
     if (lapsed > 0) this.logger.log(`Lapsed ${lapsed} subscriptions to Free`);
     return lapsed;

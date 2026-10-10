@@ -44,7 +44,8 @@ function int(name: string, fallback: number, min = 0): number {
 }
 
 export function billingConfig(): BillingConfig {
-  const wantsFake = (process.env.BILLING_GATEWAY ?? '').toLowerCase() === 'fake';
+  const wantsFake =
+    (process.env.BILLING_GATEWAY ?? '').toLowerCase() === 'fake';
   return {
     perSubscriptionTaxId: bool('DODO_PER_SUBSCRIPTION_TAX_ID', true),
     merchantOfRecord: bool('DODO_MERCHANT_OF_RECORD', true),

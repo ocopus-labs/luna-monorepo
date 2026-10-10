@@ -387,6 +387,11 @@ export const ERROR_CODES = {
     area: 'billing',
     description: 'GSTIN, billing state or pincode failed validation. `details.field` names it.',
   },
+  NOT_BILLING_PAYER: {
+    httpStatus: 403,
+    area: 'billing',
+    description: 'The paid plan is billed to another account (previous owner, franchisee); only that payer can change it or open its portal.',
+  },
   PLAN_ALREADY_MOVED: {
     httpStatus: 409,
     area: 'billing',

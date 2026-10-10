@@ -12,7 +12,13 @@ import {
   MinLength,
 } from 'class-validator';
 
-export const ENTITLEMENT_KINDS = ['paid', 'comp', 'trial', 'grace', 'free'] as const;
+export const ENTITLEMENT_KINDS = [
+  'paid',
+  'comp',
+  'trial',
+  'grace',
+  'free',
+] as const;
 export const BILLING_STATUSES = [
   'none',
   'trialing',
@@ -23,7 +29,14 @@ export const BILLING_STATUSES = [
   'expired',
   'failed',
 ] as const;
-export const BILLING_SOURCES = ['none', 'free', 'trial', 'dodo', 'comp', 'admin'] as const;
+export const BILLING_SOURCES = [
+  'none',
+  'free',
+  'trial',
+  'dodo',
+  'comp',
+  'admin',
+] as const;
 export const TRIAL_INELIGIBLE_REASONS = [
   'trial_used',
   'gstin_used',
@@ -153,7 +166,9 @@ export class UpdateBillingDetailsDto {
 
   @IsOptional()
   @IsString()
-  @Matches(/^\d{2}$/, { message: 'stateCode must be a two-digit GST state code' })
+  @Matches(/^\d{2}$/, {
+    message: 'stateCode must be a two-digit GST state code',
+  })
   stateCode?: string | null;
 
   @IsOptional()

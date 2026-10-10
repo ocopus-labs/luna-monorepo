@@ -24,7 +24,8 @@
  * so an interrupted run can simply be run again. Output is counts only: no
  * ids, names or emails.
  *
- *   pnpm --filter api exec ts-node -r tsconfig-paths/register \
+ *   TS_NODE_COMPILER_OPTIONS='{"rootDir":"."}' pnpm --filter api exec \
+ *     ts-node -r tsconfig-paths/register --transpile-only \
  *     scripts/migrate-business-billing.ts [--apply] \
  *     [--step patch|amounts|grace|notices] [--limit N]
  *
@@ -32,7 +33,7 @@
  * DODO_TEST_MODE decides which Dodo it talks to.
  */
 import 'reflect-metadata';
-import { Logger, Module } from '@nestjs/common';
+import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import type { Prisma } from '@prisma/client';
@@ -43,6 +44,7 @@ import { DodoService } from 'src/modules/subscription/dodo/dodo.service';
 import { BillingNoticeService } from 'src/modules/subscription/billing-notice.service';
 import { SubscriptionService } from 'src/modules/subscription/subscription.service';
 import {
+  billingConfig,
   LIVE_STATUSES,
   mrrOfRow,
   recordMrr,
@@ -64,7 +66,9 @@ function arg(name: string): string | undefined {
 class BillingScriptModule {}
 
 function meta(row: { metadata: Prisma.JsonValue }): Record<string, unknown> {
-  return row.metadata && typeof row.metadata === 'object' && !Array.isArray(row.metadata)
+  return row.metadata &&
+    typeof row.metadata === 'object' &&
+    !Array.isArray(row.metadata)
     ? (row.metadata as Record<string, unknown>)
     : {};
 }
@@ -72,7 +76,8 @@ function meta(row: { metadata: Prisma.JsonValue }): Record<string, unknown> {
 async function main() {
   const apply = process.argv.includes('--apply');
   const only = arg('step') as Step | undefined;
-  if (only && !STEPS.includes(only)) throw new Error(`--step must be one of ${STEPS.join(', ')}`);
+  if (only && !STEPS.includes(only))
+    throw new Error(`--step must be one of ${STEPS.join(', ')}`);
   const limit = Number(arg('limit') ?? 5000);
   const run = (s: Step) => !only || only === s;
 
@@ -191,7 +196,12 @@ async function main() {
     if (run('grace')) {
       const businesses = await prisma.restaurant.findMany({
         where: { status: { not: 'deleted' } },
-        select: { id: true, type: true, enabledFeatures: true, featureGraceExpiresAt: true },
+        select: {
+          id: true,
+          type: true,
+          enabledFeatures: true,
+          featureGraceExpiresAt: true,
+        },
         take: limit,
       });
       const now = new Date();
@@ -206,7 +216,11 @@ async function main() {
         if (!apply) continue;
         await prisma.restaurant.update({
           where: { id: biz.id },
-          data: { featureGraceExpiresAt: new Date(now.getTime() + 7 * 86_400_000) },
+          data: {
+            featureGraceExpiresAt: new Date(
+              now.getTime() + billingConfig().featureGraceDays * 86_400_000,
+            ),
+          },
         });
         bump('grace_opened');
       }
@@ -219,10 +233,15 @@ async function main() {
       );
       for (const userId of payers) {
         const sent = await prisma.noticeDelivery.findUnique({
-          where: { noticeKey_userId: { noticeKey: 'migration:20261023', userId } },
+          where: {
+            noticeKey_userId: { noticeKey: 'migration:20261023', userId },
+          },
           select: { status: true, error: true },
         });
-        if (sent && (sent.status !== 'failed' || !sent.error?.startsWith('deferred'))) {
+        if (
+          sent &&
+          (sent.status !== 'failed' || !sent.error?.startsWith('deferred'))
+        ) {
           bump('notice_already_done');
           continue;
         }
@@ -235,8 +254,9 @@ async function main() {
     await app.close();
   }
 
-  const logger = new Logger('migrate-business-billing');
-  logger.log(`${apply ? 'APPLIED' : 'DRY RUN (pass --apply to change anything)'}`);
+  process.stdout.write(
+    apply ? 'APPLIED\n' : 'DRY RUN (pass --apply to change anything)\n',
+  );
   for (const [k, v] of Object.entries(counts).sort()) {
     // Counts only: never ids, names or emails.
     process.stdout.write(`${k.padEnd(24)} ${v}\n`);
@@ -244,6 +264,8 @@ async function main() {
 }
 
 main().catch((err) => {
-  process.stderr.write(`migrate-business-billing failed: ${err instanceof Error ? err.message : err}\n`);
+  process.stderr.write(
+    `migrate-business-billing failed: ${err instanceof Error ? err.message : err}\n`,
+  );
   process.exit(1);
 });

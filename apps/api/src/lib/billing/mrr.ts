@@ -9,11 +9,7 @@ import type { Prisma } from '@prisma/client';
  */
 
 export type MrrKind =
-  | 'new'
-  | 'expansion'
-  | 'contraction'
-  | 'churn'
-  | 'reactivation';
+  'new' | 'expansion' | 'contraction' | 'churn' | 'reactivation';
 
 /** Monthly-normalised amount: yearly ÷ 12, rounded to the paisa (P1). */
 export function monthlyPaise(
@@ -28,19 +24,17 @@ export function monthlyPaise(
 
 /**
  * The MRR a row contributes: paying = Dodo-billed, `active` or `past_due`
- * (past due is "at risk", still counted), recurring amount > 0. Trials,
- * comps, on hold, Free and terminal rows contribute 0 — except a cancelled
- * row with a scheduled cancel still inside its period, which counts until
- * then (P1 "cancel-scheduled until their period end").
+ * (past due is "at risk", still counted), recurring amount > 0. A scheduled
+ * cancel stays `active` until Dodo executes it at the period end, so it
+ * counts until then (P1). Trials, comps, on hold, Free and terminal rows
+ * contribute 0.
  */
-export function mrrOfRow(
-  row: {
-    status: string;
-    source: string;
-    recurringAmountPaise: number | null;
-    billingInterval: string;
-  },
-): number {
+export function mrrOfRow(row: {
+  status: string;
+  source: string;
+  recurringAmountPaise: number | null;
+  billingInterval: string;
+}): number {
   if (row.source !== 'dodo') return 0;
   if (row.status !== 'active' && row.status !== 'past_due') return 0;
   return monthlyPaise(row.recurringAmountPaise, row.billingInterval);
@@ -81,6 +75,7 @@ export async function recordMrr(
     backfill?: boolean;
   },
 ): Promise<MrrKind | null> {
+  if (!input.restaurantId && !input.subscriptionId) return null;
   const scope = input.restaurantId
     ? { restaurantId: input.restaurantId }
     : { subscriptionId: input.subscriptionId };

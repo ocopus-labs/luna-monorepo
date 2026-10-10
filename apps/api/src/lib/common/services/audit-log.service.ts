@@ -7,10 +7,26 @@ export interface AuditContext {
   userAgent?: string;
 }
 
-/** Detail values that can go into a platform row (no nested objects). */
+const PII_KEYS = /email|phone|name|address|gstin|tax|pan|ip/i;
+const TARGET_TYPES: ReadonlySet<string> = new Set([
+  'user',
+  'business',
+  'subscription',
+  'plan',
+  'webhook_event',
+  'platform_settings',
+  'session',
+  'impersonation',
+]);
+
+/**
+ * Detail values that can go into a platform row: scalars only, and never a
+ * key that names personal data (the platform table is PII-free, §8).
+ */
 function flatten(details: Record<string, unknown>) {
   const out: Record<string, string | number | boolean | null> = {};
   for (const [key, value] of Object.entries(details)) {
+    if (PII_KEYS.test(key)) continue;
     if (
       value === null ||
       typeof value === 'string' ||
@@ -50,7 +66,9 @@ export class AuditLogService {
       await writePlatformAudit(this.prisma, {
         actorUserId: userId,
         action,
-        targetType: resource as PlatformAuditEntry['targetType'],
+        targetType: (TARGET_TYPES.has(resource)
+          ? resource
+          : 'platform_settings') as PlatformAuditEntry['targetType'],
         targetId: resourceId,
         after: flatten(details),
         ip: context?.ipAddress ?? null,

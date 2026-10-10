@@ -185,8 +185,8 @@ export const zAdminSubscriptionTimelineItemDto = z.object({
     amountPaise: z.number().optional(),
     at: z.iso.datetime(),
     error: z.string().nullish(),
+    hasInvoice: z.boolean().optional(),
     id: z.string(),
-    invoiceUrl: z.string().nullish(),
     kind: z.enum([
         'mrr',
         'webhook',

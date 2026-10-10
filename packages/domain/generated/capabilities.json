@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 628,
+  "routeCount": 632,
   "routes": [
     {
       "method": "GET",
@@ -1040,6 +1040,98 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/admin/subscriptions/:id/cancel",
+      "routePath": "/admin/subscriptions/:id/cancel",
+      "controller": "AdminController",
+      "handler": "retiredCancel",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/subscriptions/:id/change-plan",
+      "routePath": "/admin/subscriptions/:id/change-plan",
+      "controller": "AdminController",
+      "handler": "retiredChangePlan",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/admin/subscriptions/:id/extend-trial",
+      "routePath": "/admin/subscriptions/:id/extend-trial",
+      "controller": "AdminController",
+      "handler": "retiredExtendTrial",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/subscriptions/bulk-action",
+      "routePath": "/admin/subscriptions/bulk-action",
+      "controller": "AdminController",
+      "handler": "retiredBulk",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/subscriptions/export",
       "routePath": "/admin/subscriptions/export",
@@ -1780,7 +1872,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1809,7 +1901,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1838,7 +1930,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1867,7 +1959,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1896,7 +1988,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1925,7 +2017,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1954,7 +2046,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1983,7 +2075,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2012,7 +2104,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2041,7 +2133,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3092,7 +3184,7 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -3140,7 +3232,7 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -3164,7 +3256,7 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -3188,7 +3280,7 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -3260,7 +3352,7 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -6889,7 +6981,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6917,7 +7009,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6945,7 +7037,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6968,7 +7060,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6996,7 +7088,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7024,7 +7116,7 @@
       "features": [
         "kds"
       ],
-      "plan": null,
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

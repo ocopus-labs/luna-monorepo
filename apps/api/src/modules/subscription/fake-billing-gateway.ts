@@ -43,7 +43,11 @@ export class FakeBillingGateway implements BillingGateway {
     this.priceOf = priceOf;
   }
 
-  private emit(type: string, sub: FakeSub, extra: Record<string, unknown> = {}) {
+  private emit(
+    type: string,
+    sub: FakeSub,
+    extra: Record<string, unknown> = {},
+  ) {
     const payload: DodoEventPayload = {
       business_id: 'fake',
       type,
@@ -98,7 +102,10 @@ export class FakeBillingGateway implements BillingGateway {
       created_at: now.toISOString(),
       invoice_url: `${primaryFrontendUrl()}/credits`,
     });
-    return { checkoutUrl: input.returnUrl, sessionId: `fake_cs_${randomUUID()}` };
+    return {
+      checkoutUrl: input.returnUrl,
+      sessionId: `fake_cs_${randomUUID()}`,
+    };
   }
 
   private get(id: string): FakeSub {
@@ -134,12 +141,17 @@ export class FakeBillingGateway implements BillingGateway {
 
   async updateBillingDetails(_id: string, _details: BillingDetailsForGateway) {}
 
-  async updateMetadata(subscriptionId: string, metadata: Record<string, string>) {
+  async updateMetadata(
+    subscriptionId: string,
+    metadata: Record<string, string>,
+  ) {
     const sub = this.subs.get(subscriptionId);
     if (sub) sub.metadata = { ...sub.metadata, ...metadata };
   }
 
-  async getSubscription(subscriptionId: string): Promise<GatewaySubscriptionSnapshot> {
+  async getSubscription(
+    subscriptionId: string,
+  ): Promise<GatewaySubscriptionSnapshot> {
     const sub = this.get(subscriptionId);
     return {
       subscriptionId: sub.id,

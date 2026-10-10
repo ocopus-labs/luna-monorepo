@@ -71,7 +71,9 @@ export class SubscriptionController {
    */
   @Get('businesses')
   @ApiOkResponse({ type: AccountBillingResponseDto })
-  businesses(@Session() session: UserSession): Promise<AccountBillingResponseDto> {
+  businesses(
+    @Session() session: UserSession,
+  ): Promise<AccountBillingResponseDto> {
     return this.billing.listForOwner(session.user.id);
   }
 
