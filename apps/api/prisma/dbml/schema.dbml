@@ -872,6 +872,11 @@ that placed a customer_qr order; never the raw id. Null on other orders.']
 `newDevice`, `farFromStore`, `repeatRejectedDevice`). Never block.']
   prepayRequired Boolean [not null, default: false, note: 'BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
 can\'t accept it until it is paid.']
+  trackingToken String [unique, note: 'The guest tracking token of a QR or online order (a uuid issued at
+placement, also kept in `customerInfo.trackingToken` for older readers).
+Globally unique: the public track routes have no business context, so
+they look the order up by this column alone. Null on staff orders and on
+orders split off another (the token stays with the order it was issued to).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers

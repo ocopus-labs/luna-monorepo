@@ -550,19 +550,17 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
     const service = new CustomerOrderService(
       {
         order: {
-          findMany: jest.fn().mockResolvedValue([
-            {
-              id: 'o-1',
-              orderNumber: 'ORD-1',
-              restaurantId: 'r-1',
-              status: 'active',
-              paymentStatus: 'partial',
-              balanceDue: 120.5,
-              currency: 'INR',
-              pricing: { total: 300 },
-              customerInfo: { name: 'Asha', phone: '+919876543210' },
-            },
-          ]),
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'o-1',
+            orderNumber: 'ORD-1',
+            restaurantId: 'r-1',
+            status: 'active',
+            paymentStatus: 'partial',
+            balanceDue: 120.5,
+            currency: 'INR',
+            pricing: { total: 300 },
+            customerInfo: { name: 'Asha', phone: '+919876543210' },
+          }),
         },
         $transaction: locked.$transaction,
       } as never,
@@ -594,9 +592,9 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
 
   it('CUS-29: a return URL off our own frontend is refused before Dodo is called', async () => {
     const createOrderPaymentCheckout = jest.fn();
-    const findMany = jest.fn();
+    const findUnique = jest.fn();
     const service = new CustomerOrderService(
-      { order: { findMany } } as never,
+      { order: { findUnique } } as never,
       none,
       none,
       none,
@@ -611,7 +609,7 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
       .catch((e) => e);
     expect(err.getResponse().code).toBe('INVALID_RETURN_URL');
     expect(createOrderPaymentCheckout).not.toHaveBeenCalled();
-    expect(findMany).not.toHaveBeenCalled();
+    expect(findUnique).not.toHaveBeenCalled();
   });
 });
 
@@ -660,7 +658,7 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
     const createOrderPaymentCheckout = jest.fn();
     const qr = new CustomerOrderService(
       {
-        order: { findMany: jest.fn().mockResolvedValue([pendingOrder]) },
+        order: { findUnique: jest.fn().mockResolvedValue(pendingOrder) },
         $transaction: cancelledUnderLock().$transaction,
       } as never,
       none,
@@ -673,7 +671,10 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
       none,
     );
     await expect(
-      qr.createDodoPaymentSession('tok', 'http://localhost:5173/order/track/tok'),
+      qr.createDodoPaymentSession(
+        'tok',
+        'http://localhost:5173/order/track/tok',
+      ),
     ).rejects.toThrow('cancelled');
     expect(createOrderPaymentCheckout).not.toHaveBeenCalled();
   });
@@ -718,7 +719,7 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
           findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
         },
         order: {
-          findMany: jest.fn().mockResolvedValue(row ? [row] : []),
+          findUnique: jest.fn().mockResolvedValue(row ?? null),
         },
       } as never,
       none,
@@ -737,7 +738,9 @@ describe('CUS-29: the UPI QR is for the placed order’s balance', () => {
   });
 
   it('a token from another business is a 404', async () => {
-    const { service, generatePaymentQr } = qrFor(order({ restaurantId: 'r-2' }));
+    const { service, generatePaymentQr } = qrFor(
+      order({ restaurantId: 'r-2' }),
+    );
     await expect(
       service.generatePublicPaymentQr('cafe', 120, undefined, 'tok'),
     ).rejects.toBeInstanceOf(NotFoundException);
@@ -764,21 +767,19 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
     const service = new CustomerOrderService(
       {
         order: {
-          findMany: jest.fn().mockResolvedValue([
-            {
-              id: 'o-1',
-              orderNumber: 'ORD-1',
-              restaurantId: 'r-1',
-              status: 'serving',
-              paymentStatus: 'paid',
-              orderType: 'delivery',
-              balanceDue: 0,
-              pricing: { total: 300 },
-              timestamps: {},
-              customerInfo: { trackingToken: 'tok', name: 'Asha' },
-              items: [],
-            },
-          ]),
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'o-1',
+            orderNumber: 'ORD-1',
+            restaurantId: 'r-1',
+            status: 'serving',
+            paymentStatus: 'paid',
+            orderType: 'delivery',
+            balanceDue: 0,
+            pricing: { total: 300 },
+            timestamps: {},
+            customerInfo: { trackingToken: 'tok', name: 'Asha' },
+            items: [],
+          }),
         },
         restaurant: {
           findUnique: jest.fn().mockResolvedValue({
@@ -844,7 +845,7 @@ describe('Q3: the tracker cancel wrapper', () => {
             .fn()
             .mockResolvedValue({ status, name: 'Cafe', slug: 'cafe' }),
         },
-        order: { findMany: jest.fn().mockResolvedValue(row ? [row] : []) },
+        order: { findUnique: jest.fn().mockResolvedValue(row ?? null) },
         payment: { findFirst: jest.fn().mockResolvedValue(null) },
       } as never,
       none,
@@ -1017,5 +1018,87 @@ describe('online and QR use the POS tax rate source (round 2, item 6)', () => {
     } as never);
 
     expect(created[0].pricing).toMatchObject({ taxAmount: 5, total: 105 });
+  });
+});
+
+describe('guest routes resolve the tracking token on its unique column', () => {
+  const row = (overrides: Record<string, unknown> = {}) => ({
+    id: 'o-1',
+    orderNumber: 'ORD-1',
+    restaurantId: 'r-1',
+    status: 'pending_approval',
+    paymentStatus: 'pending',
+    orderType: 'dine_in',
+    balanceDue: 210,
+    pricing: { total: 210 },
+    timestamps: {},
+    trackingToken: 'tok',
+    deletedAt: null,
+    customerInfo: { trackingToken: 'tok' },
+    items: [],
+    table: null,
+    ...overrides,
+  });
+  const serviceFor = (found: unknown) => {
+    const order = {
+      findUnique: jest.fn().mockResolvedValue(found),
+      findMany: jest.fn(),
+      findFirst: jest.fn(),
+    };
+    const service = new CustomerOrderService(
+      {
+        order,
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
+        payment: { findFirst: jest.fn().mockResolvedValue(null) },
+      } as never,
+      none,
+      none,
+      none,
+      // Configured, so the Dodo route reaches the token lookup.
+      { isOrderPaymentConfigured: () => true } as never,
+      none,
+      { cancelByCustomer: jest.fn() } as never,
+    );
+    return { service, order };
+  };
+
+  it('looks the order up by `trackingToken` (an index hit), never a JSON-path scan', async () => {
+    const { service, order } = serviceFor(row());
+    const view = await service.getOrderByToken('tok');
+    expect(view.order.id).toBe('o-1');
+    expect(order.findUnique).toHaveBeenCalledTimes(1);
+    expect(order.findUnique).toHaveBeenCalledWith({
+      where: { trackingToken: 'tok' },
+      include: { table: true },
+    });
+    // No tenant-wide scan, and nothing filters `customerInfo`.
+    expect(order.findMany).not.toHaveBeenCalled();
+    expect(order.findFirst).not.toHaveBeenCalled();
+  });
+
+  it('an unknown token is a 404', async () => {
+    const { service } = serviceFor(null);
+    await expect(service.getOrderByToken('nope')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+  });
+
+  it('a deleted order is a 404, on the read and on every guest action', async () => {
+    const deleted = row({ deletedAt: new Date('2026-10-01T00:00:00Z') });
+    const { service } = serviceFor(deleted);
+    await expect(service.getOrderByToken('tok')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(service.cancelByCustomer('tok')).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      service.createDodoPaymentSession(
+        'tok',
+        'http://localhost:5173/order/track/tok',
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 });

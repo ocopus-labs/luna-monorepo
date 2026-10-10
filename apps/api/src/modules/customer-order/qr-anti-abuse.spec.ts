@@ -861,25 +861,25 @@ describe('BE-OO-30: the prepay threshold', () => {
 
   it('the tracker exposes prepayRequired', async () => {
     const { service, prisma } = world();
-    (prisma.order as any).findMany = jest.fn(async () => [
-      {
-        id: 'o-1',
-        orderNumber: 'ORD-1',
-        restaurantId: 'r-1',
-        status: 'pending_approval',
-        paymentStatus: 'pending',
-        orderType: 'dine_in',
-        orderSource: 'customer_qr',
-        prepayRequired: true,
-        balanceDue: 900,
-        pricing: { total: 900 },
-        timestamps: {},
-        customerInfo: { trackingToken: 'tok' },
-        items: [],
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      },
-    ]);
+    (prisma.order as any).findUnique = jest.fn(async () => ({
+      id: 'o-1',
+      orderNumber: 'ORD-1',
+      restaurantId: 'r-1',
+      status: 'pending_approval',
+      paymentStatus: 'pending',
+      orderType: 'dine_in',
+      orderSource: 'customer_qr',
+      prepayRequired: true,
+      balanceDue: 900,
+      pricing: { total: 900 },
+      timestamps: {},
+      trackingToken: 'tok',
+      deletedAt: null,
+      customerInfo: { trackingToken: 'tok' },
+      items: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    }));
     (prisma as any).payment = { findFirst: jest.fn(async () => null) };
     const { order } = await service.getOrderByToken('tok');
     expect(order.prepayRequired).toBe(true);
