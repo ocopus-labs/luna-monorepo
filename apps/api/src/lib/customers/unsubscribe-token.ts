@@ -95,13 +95,32 @@ export function verifyUnsubscribeToken(
   };
 }
 
-/** HMAC of a client IP for consent events from public sources; never the IP. */
+/**
+ * HMAC of a client IP for consent events from public sources; never the IP.
+ * Its own HKDF subkey (`consent-ip-v1`), separate from token signing. With
+ * only the public dev fallback key available it stores nothing: a hash under
+ * a known key is reversible over the IPv4 space.
+ */
 export function hashClientIp(ip: string | null | undefined): string | null {
   if (!ip) return null;
-  return createHmac('sha256', keyMaterial())
-    .update(`ip:${ip}`)
-    .digest('hex')
-    .slice(0, 32);
+  const secret =
+    process.env.UNSUBSCRIBE_TOKEN_KEY &&
+    process.env.UNSUBSCRIBE_TOKEN_KEY.length >= 16
+      ? process.env.UNSUBSCRIBE_TOKEN_KEY
+      : process.env.BLIND_INDEX_KEY && process.env.BLIND_INDEX_KEY.length >= 16
+        ? process.env.BLIND_INDEX_KEY
+        : null;
+  if (!secret) return null;
+  const key = Buffer.from(
+    hkdfSync(
+      'sha256',
+      Buffer.from(secret, 'utf8'),
+      Buffer.alloc(0),
+      'consent-ip-v1',
+      32,
+    ),
+  );
+  return createHmac('sha256', key).update(ip).digest('hex').slice(0, 32);
 }
 
 /** A coarse browser family for the consent event (no version, no device). */

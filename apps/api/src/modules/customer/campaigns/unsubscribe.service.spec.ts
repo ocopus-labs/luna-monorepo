@@ -186,6 +186,25 @@ describe('UnsubscribeService', () => {
     expect(w.consents.get(SURVIVOR)?.state).toBe('unsubscribed');
   });
 
+  it('follows a merge chain A → B → C to the live survivor', async () => {
+    const B = '00000000-0000-4000-8000-0000000000a3';
+    const w = setup({ ...live, status: 'merged', mergedIntoId: B }, null);
+    w.customers.set(B, {
+      ...live,
+      id: B,
+      status: 'merged',
+      mergedIntoId: SURVIVOR,
+    });
+    w.customers.set(SURVIVOR, { ...live, id: SURVIVOR });
+    w.consents.set(SURVIVOR, {
+      state: 'granted',
+      noticeVersion: 'email-marketing-v1',
+    });
+    await w.service.unsubscribe(token(), {});
+    expect(w.consents.get(SURVIVOR)?.state).toBe('unsubscribed');
+    expect(w.consents.has(B)).toBe(false);
+  });
+
   it('an erased customer reads as already unsubscribed, with no address', async () => {
     const w = setup(
       { ...live, status: 'erased', email: null, erasedAt: new Date() },

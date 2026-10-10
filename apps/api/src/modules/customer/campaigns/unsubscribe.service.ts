@@ -50,7 +50,13 @@ export class UnsubscribeService {
         erasedAt: true,
       },
     });
-    if (customer?.status === 'merged' && customer.mergedIntoId) {
+    // Follow the merge chain to the live survivor (A → B → C): an old email
+    // to A must unsubscribe C, not the dead row B. Bounded against cycles.
+    for (
+      let hop = 0;
+      hop < 5 && customer?.status === 'merged' && customer.mergedIntoId;
+      hop++
+    ) {
       customer = await this.prisma.customer.findFirst({
         where: { id: customer.mergedIntoId, restaurantId: p.restaurantId },
         select: {
@@ -62,7 +68,7 @@ export class UnsubscribeService {
         },
       });
     }
-    if (!customer) this.invalid();
+    if (!customer || customer.status === 'merged') this.invalid();
     const ctx = await loadCampaignContext(this.prisma, p.restaurantId);
     if (!ctx) this.invalid();
     return { p, customer, ctx };

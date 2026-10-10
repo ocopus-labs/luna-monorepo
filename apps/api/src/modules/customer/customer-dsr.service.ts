@@ -78,7 +78,7 @@ export class CustomerDsrService {
   ) {
     const row = await this.load(businessId, customerId);
     const c = decryptCustomerPii(row);
-    const [business, consent, account, orders, appointments, coupons] =
+    const [business, consent, account, orders, appointments, coupons, sends] =
       await Promise.all([
         this.prisma.restaurant.findUnique({
           where: { id: businessId },
@@ -132,6 +132,18 @@ export class CustomerDsrService {
             releaseReason: true,
             createdAt: true,
             coupon: { select: { code: true } },
+          },
+        }),
+        // Marketing send history (phase C): which campaigns, what happened.
+        this.prisma.campaignRecipient.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            status: true,
+            sentAt: true,
+            excludedReason: true,
+            createdAt: true,
+            campaign: { select: { name: true } },
           },
         }),
       ]);
@@ -194,6 +206,13 @@ export class CustomerDsrService {
         releaseReason: r.releaseReason,
         createdAt: r.createdAt,
       })),
+      marketingEmails: sends.map((r) => ({
+        campaign: r.campaign.name,
+        status: r.status,
+        sentAt: r.sentAt,
+        excludedReason: r.excludedReason,
+        createdAt: r.createdAt,
+      })),
     };
   }
 
@@ -239,6 +258,12 @@ export class CustomerDsrService {
         await tx.couponRedemption.updateMany({
           where: { restaurantId: businessId, customerId },
           data: { customerKey: null },
+        });
+        // The provider message id points at the mail provider's logs (which
+        // hold the address); drop the link. Rows keep ids and outcomes only.
+        await tx.campaignRecipient.updateMany({
+          where: { restaurantId: businessId, customerId },
+          data: { providerMessageId: null },
         });
         await tx.loyaltyTransaction.updateMany({
           where: {

@@ -105,7 +105,13 @@ export class MailService implements OnModuleInit {
       `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskEmail(options.to)}`,
     );
     if (!this.mailConfigService.isProduction && options.text) {
-      this.logger.debug(options.text);
+      // Unsubscribe links are live credentials (they never expire): redact.
+      this.logger.debug(
+        options.text.replace(
+          /\/unsubscribe\/[A-Za-z0-9._-]+/g,
+          '/unsubscribe/[redacted]',
+        ),
+      );
     }
     return {
       success: true,

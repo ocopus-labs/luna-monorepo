@@ -71,6 +71,9 @@ function makeMocks(
       findMany: jest.fn().mockResolvedValue([]),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
     },
+    campaignRecipient: {
+      updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     order: {
       findMany: jest
         .fn()
@@ -85,6 +88,17 @@ function makeMocks(
   };
   const prisma = {
     customer: { findFirst: jest.fn().mockResolvedValue(customer) },
+    campaignRecipient: {
+      findMany: jest.fn().mockResolvedValue([
+        {
+          status: 'sent',
+          sentAt: new Date('2026-10-02T06:00:00Z'),
+          excludedReason: null,
+          createdAt: new Date('2026-10-02T05:59:00Z'),
+          campaign: { name: 'Diwali thali' },
+        },
+      ]),
+    },
     couponRedemption: {
       findMany: jest.fn().mockResolvedValue([
         {
@@ -275,6 +289,11 @@ describe('CustomerDsrService', () => {
         where: { id: 'c-1', restaurantId: 'r-1' },
         data: { endCustomerId: null },
       });
+      // The mail provider's message id (a link to its logs) is dropped.
+      expect(tx.campaignRecipient.updateMany).toHaveBeenCalledWith({
+        where: { restaurantId: 'r-1', customerId: 'c-1' },
+        data: { providerMessageId: null },
+      });
 
       expect(res).toMatchObject({
         erased: true,
@@ -378,6 +397,20 @@ describe('CustomerDsrService', () => {
         customerId: 'c-1',
       });
       expect(prisma.appointment.findMany.mock.calls[0][0].where).toEqual({
+        restaurantId: 'r-1',
+        customerId: 'c-1',
+      });
+      // Marketing send history (phase C), tenant-scoped, no contact details.
+      expect(out.marketingEmails).toEqual([
+        {
+          campaign: 'Diwali thali',
+          status: 'sent',
+          sentAt: new Date('2026-10-02T06:00:00Z'),
+          excludedReason: null,
+          createdAt: new Date('2026-10-02T05:59:00Z'),
+        },
+      ]);
+      expect(prisma.campaignRecipient.findMany.mock.calls[0][0].where).toEqual({
         restaurantId: 'r-1',
         customerId: 'c-1',
       });

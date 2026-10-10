@@ -106,6 +106,12 @@ describe('unsubscribe token', () => {
     process.env.NODE_ENV = 'test';
   });
 
+  it('stores no IP hash when only the public dev key exists', () => {
+    delete process.env.UNSUBSCRIBE_TOKEN_KEY;
+    delete process.env.BLIND_INDEX_KEY;
+    expect(hashClientIp('203.0.113.9')).toBeNull();
+  });
+
   it('hashes the client IP (never stores it) and keeps only a browser family', () => {
     const h = hashClientIp('203.0.113.9');
     expect(h).toMatch(/^[0-9a-f]{32}$/);

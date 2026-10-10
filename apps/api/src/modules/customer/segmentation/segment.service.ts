@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -55,10 +56,24 @@ export class SegmentService {
     rules: unknown,
   ): Promise<{ rules: SegmentRules; biz: BusinessFacts }> {
     const biz = await this.business(businessId);
-    return {
-      rules: normalizeSegmentRules(rules, { loyaltyOn: biz.loyaltyOn }),
-      biz,
-    };
+    const normalized = normalizeSegmentRules(rules, {
+      loyaltyOn: biz.loyaltyOn,
+    });
+    if (normalized.tierId) {
+      // A tier from another business would match nobody; say so instead.
+      const tier = await this.prisma.loyaltyTier.findFirst({
+        where: { id: normalized.tierId, restaurantId: businessId },
+        select: { id: true },
+      });
+      if (!tier) {
+        throw new BadRequestException({
+          code: 'SEGMENT_RULE_INVALID',
+          message: 'Pick one of this business’s loyalty tiers.',
+          details: { field: 'tierId' },
+        });
+      }
+    }
+    return { rules: normalized, biz };
   }
 
   /** The members SQL for these rules (used by the campaign audience too). */

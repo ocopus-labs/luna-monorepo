@@ -66,15 +66,17 @@ export function unsubscribePageUrl(token: string): string {
 }
 
 /**
- * The RFC 8058 one-click target (a POST, no interaction). `API_PUBLIC_URL`
- * when the API has its own public origin; otherwise the web origin, which
- * proxies `/api/**` to the API.
+ * The RFC 8058 one-click target (a POST, no interaction), on an origin that
+ * routes `/api/**` to this API: `API_PUBLIC_URL` when set, else
+ * `AUTH_BASE_URL` (required; Better Auth's `/api/auth` lives on the same
+ * routing), else the web origin (dev, through the Vite proxy).
  */
 export function unsubscribeOneClickUrl(token: string): string {
-  const base = (process.env.API_PUBLIC_URL || primaryFrontendUrl()).replace(
-    /\/$/,
-    '',
-  );
+  const base = (
+    process.env.API_PUBLIC_URL ||
+    process.env.AUTH_BASE_URL ||
+    primaryFrontendUrl()
+  ).replace(/\/$/, '');
   return `${base}/api/v1/public/unsubscribe/${token}`;
 }
 
