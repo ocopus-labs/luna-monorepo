@@ -1795,6 +1795,11 @@ export const zDrawerSessionResponseDto = z.object({
     session: zDrawerSessionDetailDto
 });
 
+export const zDrawerWarningDto = z.object({
+    code: z.enum(['CASH_NOT_IN_DRAWER']),
+    message: z.string()
+});
+
 export const zDuplicateCustomerRefDto = z.object({
     createdAt: z.string(),
     id: z.string(),
@@ -4030,6 +4035,7 @@ export const zConfirmSelfReportResponseDto = z.object({
 export const zCreatePaymentResponseDto = z.object({
     change: z.number().optional(),
     drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
     message: z.string(),
     orderPaymentStatus: z.enum([
         'paid',
@@ -4039,6 +4045,21 @@ export const zCreatePaymentResponseDto = z.object({
         'partial'
     ]),
     payment: zPaymentDto,
+    remainingBalance: z.number()
+});
+
+export const zCreateSplitPaymentResponseDto = z.object({
+    drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
+    message: z.string(),
+    orderPaymentStatus: z.enum([
+        'paid',
+        'partially_refunded',
+        'refunded',
+        'pending',
+        'partial'
+    ]),
+    payments: z.array(zPaymentDto),
     remainingBalance: z.number()
 });
 
@@ -4670,6 +4691,7 @@ export const zReferralCustomerDto = z.object({
 export const zRefundResponseDto = z.object({
     balanceDue: z.number().optional(),
     drawerRecorded: z.boolean().optional(),
+    drawerWarning: zDrawerWarningDto.optional(),
     gateway: z.enum(['razorpay', 'stripe']).optional(),
     gatewayRefundId: z.string().optional(),
     gatewayRefundStatus: z.string().optional(),
@@ -10380,6 +10402,8 @@ export const zPaymentControllerCreateSplitPaymentBody = zCreateSplitPaymentDto;
 export const zPaymentControllerCreateSplitPaymentPath = z.object({
     businessId: z.string()
 });
+
+export const zPaymentControllerCreateSplitPaymentResponse = zCreateSplitPaymentResponseDto;
 
 export const zStripeControllerConfirmPaymentBody = zConfirmStripePaymentDto;
 

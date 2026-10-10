@@ -10262,6 +10262,8 @@ export interface components {
              *     this cash is in no drawer's reconciliation.
              */
             drawerRecorded?: boolean;
+            /** @description Present when `drawerRecorded` is false and the business uses drawers. */
+            drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
             orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
@@ -10401,6 +10403,21 @@ export interface components {
             idempotencyKey: string;
             orderId: string;
             payments: components["schemas"]["SplitPaymentItemDto"][];
+        };
+        CreateSplitPaymentResponseDto: {
+            /**
+             * @description Splits with a cash part only: false when no cash drawer was open, so
+             *     the cash parts are in no drawer's reconciliation.
+             */
+            drawerRecorded?: boolean;
+            /** @description Present when `drawerRecorded` is false and the business uses drawers. */
+            drawerWarning?: components["schemas"]["DrawerWarningDto"];
+            message: string;
+            /** @enum {string} */
+            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            /** @description One row per part, in request order. */
+            payments: components["schemas"]["PaymentDto"][];
+            remainingBalance: number;
         };
         CreateStationDto: {
             categoryIds: string[];
@@ -10900,6 +10917,15 @@ export interface components {
         DrawerUserDto: {
             id: string;
             name: string | null;
+        };
+        DrawerWarningDto: {
+            /**
+             * @description `CASH_NOT_IN_DRAWER` (see `ERROR_CODES`). Not an error.
+             * @enum {string}
+             */
+            code: "CASH_NOT_IN_DRAWER";
+            /** @description Ready-to-show sentence for the cashier. */
+            message: string;
         };
         DuplicateCustomerRefDto: {
             createdAt: string;
@@ -13739,6 +13765,8 @@ export interface components {
              *     this cash-out is in no drawer's reconciliation.
              */
             drawerRecorded?: boolean;
+            /** @description Present when `drawerRecorded` is false and the business uses drawers. */
+            drawerWarning?: components["schemas"]["DrawerWarningDto"];
             /**
              * @description Set when the refund went back through a gateway.
              * @enum {string}
@@ -25310,7 +25338,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CreateSplitPaymentResponseDto"];
+                };
             };
         };
     };

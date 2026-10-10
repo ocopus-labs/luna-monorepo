@@ -823,6 +823,12 @@ export const ERROR_CODES = {
     description:
       'No cash drawer session is open, or the one the client meant (`sessionId`) was closed by someone else first.',
   },
+  CASH_NOT_IN_DRAWER: {
+    httpStatus: null,
+    area: 'finance',
+    description:
+      "Not an error: `drawerWarning.code` on a successful cash payment, split or refund response. The money was recorded, but no cash drawer was open, so it is in no drawer's count. Only sent when the business has opened a drawer before (businesses that never use drawers get `drawerRecorded: false` alone). The POS shows it as a warning.",
+  },
   DRAWER_COUNT_MISMATCH: {
     httpStatus: 400,
     area: 'finance',

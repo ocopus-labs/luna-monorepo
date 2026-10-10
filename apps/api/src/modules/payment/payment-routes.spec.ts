@@ -20,6 +20,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   Session: () => () => undefined,
 }));
 jest.mock('src/lib/common', () => ({
+  ActorThrottle: () => () => undefined,
   BusinessRoles: () => () => undefined,
   generateCsv: jest.fn(),
   clampPagination: jest.fn(),

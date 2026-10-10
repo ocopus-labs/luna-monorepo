@@ -29,7 +29,7 @@ import type {
   PaymentSummary,
 } from './interfaces';
 import { TaxService } from 'src/modules/tax';
-import { CashDrawerService } from 'src/modules/cash-drawer';
+import { CashDrawerService, type DrawerWarning } from 'src/modules/cash-drawer';
 import {
   assertSameRequest,
   businessFinanceContext,
@@ -543,6 +543,11 @@ export class PaymentService {
 
     const result = outcome.payment;
     this.notifyOrderChanged(businessId, { orderId: dto.orderId }, 'payment');
+    const drawerWarning = await this.drawerWarningFor(
+      businessId,
+      outcome.drawerRecorded,
+      'payment',
+    );
 
     return {
       message: 'Payment processed successfully',
@@ -553,7 +558,31 @@ export class PaymentService {
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
       }),
+      ...(drawerWarning && { drawerWarning }),
     };
+  }
+
+  /**
+   * The cashier-facing warning for cash that reached no drawer (load
+   * benchmark #5). Only asked when the drawer append returned false; runs
+   * after the commit and never throws, so it can't fail a recorded payment.
+   */
+  private async drawerWarningFor(
+    businessId: string,
+    drawerRecorded: boolean | undefined,
+    kind: 'payment' | 'refund',
+  ): Promise<DrawerWarning | undefined> {
+    if (drawerRecorded !== false) return undefined;
+    try {
+      return await this.cashDrawerService.unrecordedCashWarning(
+        businessId,
+        kind,
+      );
+    } catch {
+      // The money is already recorded. A 500 here would invite a retry that
+      // only 409s as a duplicate, so the flag alone has to do.
+      return undefined;
+    }
   }
 
   /**
@@ -838,6 +867,11 @@ export class PaymentService {
       throw error;
     }
     this.notifyOrderChanged(businessId, { orderId: dto.orderId }, 'payment');
+    const drawerWarning = await this.drawerWarningFor(
+      businessId,
+      outcome.drawerRecorded,
+      'payment',
+    );
 
     return {
       message: 'Split payment processed successfully',
@@ -847,6 +881,7 @@ export class PaymentService {
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
       }),
+      ...(drawerWarning && { drawerWarning }),
     };
   }
 
@@ -1291,6 +1326,12 @@ export class PaymentService {
       this.restock?.emit(businessId, outcome.stockStates);
     }
 
+    const drawerWarning = await this.drawerWarningFor(
+      businessId,
+      outcome.drawerRecorded,
+      'refund',
+    );
+
     return {
       message: 'Refund processed successfully',
       payment: outcome.updated,
@@ -1300,6 +1341,7 @@ export class PaymentService {
       ...(outcome.drawerRecorded !== undefined && {
         drawerRecorded: outcome.drawerRecorded,
       }),
+      ...(drawerWarning && { drawerWarning }),
     };
   }
 
