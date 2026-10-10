@@ -1,4 +1,5 @@
 import { Prisma } from '@prisma/client';
+import { resolveBusinessPalette } from '@ocopus/domain';
 import { brandFromBusiness } from 'src/lib/branding/brand';
 import {
   frequencyWindowStart,
@@ -20,6 +21,8 @@ export interface CampaignBusinessContext {
   fromName: string;
   accent: string | null;
   logoUrl: string | null;
+  /** The business's web palette name (`settings.palette`). */
+  palette: string;
 }
 
 type Db = Pick<Prisma.TransactionClient, 'restaurant'>;
@@ -57,6 +60,7 @@ export async function loadCampaignContext(
     fromName: settings.fromName ?? biz.name,
     accent: hasAccent ? brand.accent : null,
     logoUrl: brand.logoUrl ?? null,
+    palette: resolveBusinessPalette(settingsObj.palette),
   };
 }
 

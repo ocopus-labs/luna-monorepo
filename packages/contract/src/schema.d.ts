@@ -14240,6 +14240,8 @@ export interface components {
             /** @description `a•••@gmail.com`, or '' when the customer has no email any more. */
             emailMasked: string;
             logoUrl: string | null;
+            /** @description The business's web palette (ledger | graphite | stone), to paint the page. */
+            palette: string;
             /** @description subscribed | unsubscribed */
             state: string;
         };
