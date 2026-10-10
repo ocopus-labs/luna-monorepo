@@ -233,8 +233,8 @@ test('loyalty and coupons screens', async ({ browser }) => {
   test.setTimeout(3_600_000);
   const only = process.env.SHOTS?.split(',');
   mkdirSync(ROOT, { recursive: true });
-  // Phase B shots only (cus10–cus29); phase A's cus01–cus09 are kept.
-  if (!only) for (const f of readdirSync(ROOT)) if (/^cus[12]\d/.test(f) && f.endsWith('.png')) rmSync(`${ROOT}${f}`);
+  // Phase B shots only (cus10–cus17); phase A's cus01–cus09 and phase C's cus18+ are kept.
+  if (!only) for (const f of readdirSync(ROOT)) if (/^cus1[0-7]/.test(f) && f.endsWith('.png')) rmSync(`${ROOT}${f}`);
   const f = await loyaltyFixture(`shots-loy-${Date.now()}`, 'Masala Junction');
   // A used coupon with one released use, for the redemptions ledger.
   const used = await openOrder(f.host, f.ravi.id, f.menu.thali, 280, 2, { couponCode: 'WELCOME10' });

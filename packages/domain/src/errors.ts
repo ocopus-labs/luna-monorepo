@@ -1436,6 +1436,94 @@ export const ERROR_CODES = {
       'The order is paid or closed; its coupon can no longer change.',
   },
 
+  // ── Customers phase C: campaigns and segments (customers-brief §5.6-5.8, §7) ──
+  CAMPAIGN_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No campaign with this id in the business.',
+  },
+  CAMPAIGN_ALREADY_SENDING: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The campaign left draft/scheduled already (another send won, or it was sent). Refresh its status; no error to show.',
+  },
+  CAMPAIGN_NO_RECIPIENTS: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Nobody in the audience can receive it (no consent, unsubscribed, no email, contacted recently, or its segment was deleted). `details.excluded` has the counts.',
+  },
+  CAMPAIGN_SENDER_INCOMPLETE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The sender details are incomplete: a postal address (and a valid reply-to, when set) is required before the first send.',
+  },
+  CAMPAIGN_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Only email campaigns are available at launch.',
+  },
+  CAMPAIGN_OUTSIDE_SEND_WINDOW: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Marketing goes out only inside the business-time send window (default 10:00-21:00). `details` = {window, nextWindowStart}.',
+  },
+  CAMPAIGN_SCHEDULE_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The schedule time is not a valid future business-time wall clock (`YYYY-MM-DDTHH:mm`, at most 90 days ahead).',
+  },
+  CAMPAIGN_DAILY_CAP_REACHED: {
+    httpStatus: null,
+    area: 'customer',
+    description:
+      "Pause reason: today's email cap for the business is used up; sending resumes at the next window start.",
+  },
+  CAMPAIGN_NOT_EDITABLE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The action does not apply in the campaign\'s current status (e.g. resume a campaign that is not paused, delete one that is sending). `details.status` has the status.',
+  },
+  CAMPAIGN_SETTINGS_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Campaign settings out of bounds: the window must sit inside 08:00-22:00 with start before end; the frequency cap can only tighten (≤ 2 per ≥ 7 days); the daily cap is 1-2,000.',
+  },
+  MAIL_QUOTA_PAUSED: {
+    httpStatus: null,
+    area: 'customer',
+    description:
+      'Recipient/campaign state: the mail provider reported its quota exhausted, so the recipient was deferred (not sent) and the campaign paused until the quota resets.',
+  },
+  SEGMENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No segment with this id in the business.',
+  },
+  SEGMENT_IN_USE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'A scheduled, sending or paused campaign uses this segment; finish or cancel it first. `details.campaigns` has the count.',
+  },
+  SEGMENT_RULE_INVALID: {
+    httpStatus: 400,
+    area: 'customer',
+    description:
+      'A segment rule is out of bounds or unknown (`details.field`). Rules: minOrders ≥ 0, minSpend ≥ 0, lastVisitDays 1-3650, tags, status, tierId (loyalty on).',
+  },
+  UNSUBSCRIBE_TOKEN_INVALID: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'The unsubscribe link is malformed or its signature does not verify.',
+  },
+
   // ── Socket acks only ─────────────────────────────────────────────────
   INVALID_SLUG: {
     httpStatus: null,

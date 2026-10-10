@@ -6,6 +6,8 @@ export { SegmentController } from './segmentation/segment.controller';
 export { CampaignService } from './campaigns/campaign.service';
 export { CampaignController } from './campaigns/campaign.controller';
 export { CampaignProcessor } from './campaigns/campaign.processor';
+export { CampaignDispatchService } from './campaigns/campaign-dispatch.service';
+export { UnsubscribeService } from './campaigns/unsubscribe.service';
 export * from './dto';
 export * from './interfaces';
 export { CustomerConsentService } from './customer-consent.service';

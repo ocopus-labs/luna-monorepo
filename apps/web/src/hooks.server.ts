@@ -26,12 +26,17 @@ export const handle: Handle = async ({ event, resolve }) => {
   const path = event.url.pathname;
   // Tracking tokens are bearer secrets (PRD 06 §8, PRD 19 PUB-FR-03): no
   // referrer leaves the tracker, and no store page is indexed.
-  const isTracker = path.startsWith('/order/track/');
+  // Unsubscribe links are the same kind of bearer token (customers-brief §5.8).
+  const isTracker = path.startsWith('/order/track/') || path.startsWith('/unsubscribe/');
   response.headers.set(
     'referrer-policy',
     isTracker ? 'no-referrer' : 'strict-origin-when-cross-origin',
   );
-  if (path.startsWith('/order/') || path.startsWith('/order-online/')) {
+  if (
+    path.startsWith('/order/') ||
+    path.startsWith('/order-online/') ||
+    path.startsWith('/unsubscribe/')
+  ) {
     response.headers.set('x-robots-tag', 'noindex');
   }
   response.headers.set('x-frame-options', 'DENY');

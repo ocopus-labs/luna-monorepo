@@ -55,6 +55,7 @@ const makeMocks = (
       update: jest.fn().mockResolvedValue({}),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
+    campaign: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
   };
   const prisma = {
     restaurant: {
@@ -239,6 +240,28 @@ describe('BusinessService.disableFeature', () => {
     const m = makeMocks([...CORE, PARENT]);
     const res = await m.service.disableFeature('biz-1', 'u-1', PARENT);
     expect(res.disabled).toEqual([PARENT]);
+  });
+
+  it('turning campaigns off pauses scheduled/sending campaigns in the same transaction (D17)', async () => {
+    const m = makeMocks([...CORE, 'campaigns']);
+    await m.service.disableFeature('biz-1', 'u-1', 'campaigns');
+    expect(m.tx.campaign.updateMany).toHaveBeenCalledWith({
+      where: {
+        restaurantId: 'biz-1',
+        status: { in: ['scheduled', 'sending', 'paused'] },
+      },
+      data: {
+        status: 'paused',
+        pausedReason: 'FEATURE_DISABLED',
+        resumeAt: null,
+      },
+    });
+  });
+
+  it('turning another feature off leaves campaigns alone', async () => {
+    const m = makeMocks([...CORE, PARENT]);
+    await m.service.disableFeature('biz-1', 'u-1', PARENT);
+    expect(m.tx.campaign.updateMany).not.toHaveBeenCalled();
   });
 
   it('refuses a core feature with FEATURE_CORE', async () => {

@@ -1678,6 +1678,517 @@
         },
         "type": "object"
       },
+      "CampaignAudienceDto": {
+        "properties": {
+          "segmentId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CampaignAudienceResponseDto": {
+        "properties": {
+          "dailyCap": {
+            "description": "Today's email cap for the business, in business time.",
+            "type": "number"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/CampaignExclusionCountsDto"
+          },
+          "leftToday": {
+            "type": "number"
+          },
+          "segmentDeleted": {
+            "description": "The campaign's segment was deleted: it can't send.",
+            "type": "boolean"
+          },
+          "sentToday": {
+            "type": "number"
+          },
+          "total": {
+            "description": "Everyone in the audience before exclusions.",
+            "type": "number"
+          },
+          "willReceive": {
+            "description": "Customers who would get it now.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "willReceive",
+          "total",
+          "excluded",
+          "dailyCap",
+          "sentToday",
+          "leftToday",
+          "segmentDeleted"
+        ],
+        "type": "object"
+      },
+      "CampaignAudienceSnapshotDto": {
+        "properties": {
+          "excluded": {
+            "$ref": "#/components/schemas/CampaignExclusionCountsDto"
+          },
+          "segmentName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "takenAt": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "willReceive": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "willReceive",
+          "excluded",
+          "segmentName",
+          "takenAt"
+        ],
+        "type": "object"
+      },
+      "CampaignDeletedResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "CampaignDetailResponseDto": {
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignViewDto"
+          },
+          "timezone": {
+            "description": "Business timezone the schedule and window are in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaign",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "CampaignExclusionCountsDto": {
+        "properties": {
+          "frequencyCap": {
+            "type": "number"
+          },
+          "noConsent": {
+            "type": "number"
+          },
+          "noEmail": {
+            "type": "number"
+          },
+          "unsubscribed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "noEmail",
+          "unsubscribed",
+          "noConsent",
+          "frequencyCap"
+        ],
+        "type": "object"
+      },
+      "CampaignFiguresDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "deferred": {
+            "description": "Waiting to retry (the mail provider paused on quota).",
+            "type": "number"
+          },
+          "excludedAtSend": {
+            "description": "Eligible when the audience was built but not at send time.",
+            "type": "number"
+          },
+          "excludedFrequencyCap": {
+            "type": "number"
+          },
+          "excludedInactive": {
+            "type": "number"
+          },
+          "excludedNoConsent": {
+            "type": "number"
+          },
+          "excludedNoEmail": {
+            "type": "number"
+          },
+          "excludedUnsubscribed": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "failedProvider": {
+            "type": "number"
+          },
+          "failedUnavailable": {
+            "type": "number"
+          },
+          "failedUnknown": {
+            "type": "number"
+          },
+          "opened": {
+            "description": "Opens are not tracked at launch (CRM-FR-30).",
+            "nullable": true,
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "recipients": {
+            "type": "number"
+          },
+          "sending": {
+            "type": "number"
+          },
+          "sent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "recipients",
+          "pending",
+          "sending",
+          "sent",
+          "failed",
+          "deferred",
+          "excludedAtSend",
+          "cancelled",
+          "failedProvider",
+          "failedUnavailable",
+          "failedUnknown",
+          "excludedNoConsent",
+          "excludedUnsubscribed",
+          "excludedNoEmail",
+          "excludedFrequencyCap",
+          "excludedInactive",
+          "opened"
+        ],
+        "type": "object"
+      },
+      "CampaignFrequencyCapDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "days"
+        ],
+        "type": "object"
+      },
+      "CampaignFrequencyCapViewDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "days"
+        ],
+        "type": "object"
+      },
+      "CampaignListResponseDto": {
+        "properties": {
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "campaigns"
+        ],
+        "type": "object"
+      },
+      "CampaignSegmentRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CampaignSendResponseDto": {
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignViewDto"
+          },
+          "replayed": {
+            "description": "True when this was a replay of the same attempt key.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "campaign",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "CampaignSendWindowDto": {
+        "properties": {
+          "end": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "CampaignSendWindowViewDto": {
+        "properties": {
+          "end": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "CampaignSettingsResponseDto": {
+        "properties": {
+          "effectiveFromName": {
+            "description": "What a send uses: the business name and address when not set.",
+            "type": "string"
+          },
+          "effectivePostalAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "senderComplete": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CampaignSettingsViewDto"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "effectiveFromName",
+          "effectivePostalAddress",
+          "senderComplete",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "CampaignSettingsViewDto": {
+        "properties": {
+          "dailyCap": {
+            "type": "number"
+          },
+          "frequencyCap": {
+            "$ref": "#/components/schemas/CampaignFrequencyCapViewDto"
+          },
+          "fromName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "postalAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "replyTo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sendWindow": {
+            "$ref": "#/components/schemas/CampaignSendWindowViewDto"
+          }
+        },
+        "required": [
+          "sendWindow",
+          "frequencyCap",
+          "dailyCap",
+          "fromName",
+          "replyTo",
+          "postalAddress"
+        ],
+        "type": "object"
+      },
+      "CampaignTestSendResponseDto": {
+        "properties": {
+          "sentTo": {
+            "description": "The signed-in user's own address, masked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentTo"
+        ],
+        "type": "object"
+      },
+      "CampaignViewDto": {
+        "properties": {
+          "audience": {
+            "description": "all | segment",
+            "type": "string"
+          },
+          "audienceSnapshot": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignAudienceSnapshotDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "body": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/CampaignFiguresDto"
+          },
+          "fromName": {
+            "description": "The sender name fixed when it was sent or scheduled (null on a draft).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pausedReason": {
+            "description": "FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED",
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeAt": {
+            "description": "When an automatic pause lifts; null for a pause that needs Resume.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "scheduledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "segment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignSegmentRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "segmentDeleted": {
+            "type": "boolean"
+          },
+          "sendFinishedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "sendStartedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled",
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "channel",
+          "status",
+          "audience",
+          "segment",
+          "segmentDeleted",
+          "subject",
+          "body",
+          "fromName",
+          "scheduledAt",
+          "sentAt",
+          "sendStartedAt",
+          "sendFinishedAt",
+          "pausedReason",
+          "resumeAt",
+          "audienceSnapshot",
+          "figures",
+          "createdByName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "CancelItemDto": {
         "properties": {
           "note": {
@@ -3456,29 +3967,28 @@
       "CreateCampaignDto": {
         "properties": {
           "body": {
+            "description": "Plain text with light markdown: paragraphs, **bold**, [links](https://…).",
             "type": "string"
           },
           "channel": {
+            "description": "`email` only at launch; others are refused with CAMPAIGN_CHANNEL_UNAVAILABLE.",
             "type": "string"
           },
           "name": {
-            "maxLength": 255,
-            "type": "string"
-          },
-          "scheduledAt": {
             "type": "string"
           },
           "segmentId": {
+            "description": "Omit for all active customers.",
+            "format": "uuid",
             "type": "string"
           },
           "subject": {
-            "maxLength": 500,
             "type": "string"
           }
         },
         "required": [
           "name",
-          "channel",
+          "subject",
           "body"
         ],
         "type": "object"
@@ -4916,7 +5426,7 @@
             "type": "boolean"
           },
           "name": {
-            "maxLength": 255,
+            "maxLength": 120,
             "type": "string"
           },
           "rules": {
@@ -5500,6 +6010,12 @@
           "consent": {
             "$ref": "#/components/schemas/CustomerConsentListResponseDto"
           },
+          "couponRedemptions": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
           "exportedAt": {
             "type": "string"
           },
@@ -5507,6 +6023,13 @@
             "additionalProperties": true,
             "nullable": true,
             "type": "object"
+          },
+          "marketingEmails": {
+            "description": "Campaign sends: campaign name, status, sent time, exclusion reason.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
           },
           "orders": {
             "items": {
@@ -5526,7 +6049,9 @@
           "consent",
           "loyalty",
           "orders",
-          "appointments"
+          "appointments",
+          "couponRedemptions",
+          "marketingEmails"
         ],
         "type": "object"
       },
@@ -14915,9 +15440,9 @@
           },
           "status": {
             "enum": [
+              "sent",
               "cancelled",
               "received",
-              "sent",
               "partially_received",
               "draft"
             ],
@@ -15954,6 +16479,40 @@
         ],
         "type": "object"
       },
+      "RenderCampaignDto": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ],
+        "type": "object"
+      },
+      "RenderedCampaignResponseDto": {
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "html",
+          "text"
+        ],
+        "type": "object"
+      },
       "ReorderCategoriesDto": {
         "properties": {
           "categoryIds": {
@@ -16598,8 +17157,8 @@
             "description": "Email marketing consent (managers only; ignored for STAFF).",
             "enum": [
               "none",
-              "subscribed",
-              "unsubscribed"
+              "unsubscribed",
+              "subscribed"
             ],
             "type": "string"
           },
@@ -16663,7 +17222,149 @@
         ],
         "type": "object"
       },
+      "SegmentDeletedResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "SegmentDetailResponseDto": {
+        "properties": {
+          "segment": {
+            "$ref": "#/components/schemas/SegmentViewDto"
+          }
+        },
+        "required": [
+          "segment"
+        ],
+        "type": "object"
+      },
+      "SegmentListResponseDto": {
+        "properties": {
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "segments"
+        ],
+        "type": "object"
+      },
+      "SegmentMutationResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/SegmentViewDto"
+          }
+        },
+        "required": [
+          "message",
+          "segment"
+        ],
+        "type": "object"
+      },
+      "SegmentPreviewResponseDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentPreviewRowDto"
+            },
+            "type": "array"
+          },
+          "emailReachable": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "emailReachable",
+          "customers"
+        ],
+        "type": "object"
+      },
+      "SegmentPreviewRowDto": {
+        "properties": {
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com`, or '' when there is no usable email.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "description": "`•••• 3210`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "emailMasked",
+          "phoneMasked",
+          "emailConsent"
+        ],
+        "type": "object"
+      },
       "SegmentRulesDto": {
+        "properties": {
+          "lastVisitDays": {
+            "description": "Last completed order within this many business-time days.",
+            "type": "number"
+          },
+          "minOrders": {
+            "description": "At least this many completed orders.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "minSpend": {
+            "description": "At least this much spend, net of refunds, in the business currency.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "description": "Defaults to active. Erased and merged customers are never members.",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "Carries any of these tags.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tierId": {
+            "description": "In this loyalty tier (only when loyalty is on).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SegmentRulesViewDto": {
         "properties": {
           "lastVisitDays": {
             "type": "number"
@@ -16682,8 +17383,81 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "tierId": {
+            "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SegmentViewDto": {
+        "properties": {
+          "autoRefresh": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerCount": {
+            "type": "number"
+          },
+          "draftCampaigns": {
+            "description": "Draft campaigns using it (shown before delete).",
+            "type": "number"
+          },
+          "emailReachableCount": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refreshedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/SegmentRulesViewDto"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rules",
+          "autoRefresh",
+          "customerCount",
+          "emailReachableCount",
+          "refreshedAt",
+          "createdAt",
+          "updatedAt",
+          "draftCampaigns"
+        ],
+        "type": "object"
+      },
+      "SendCampaignDto": {
+        "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "sendAt": {
+            "description": "Business-time wall clock `YYYY-MM-DDTHH:mm`, inside the send window. Omit to send now.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
         "type": "object"
       },
       "SendPurchaseOrderDto": {
@@ -19275,6 +20049,71 @@
         ],
         "type": "object"
       },
+      "UnsubscribeResultDto": {
+        "properties": {
+          "alreadyUnsubscribed": {
+            "description": "The link had been used already (or consent was already off).",
+            "type": "boolean"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "emailMasked",
+          "state",
+          "alreadyUnsubscribed"
+        ],
+        "type": "object"
+      },
+      "UnsubscribeViewDto": {
+        "properties": {
+          "accent": {
+            "description": "Business brand accent (hex), to tint the page.",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com`, or '' when the customer has no email any more.",
+            "type": "string"
+          },
+          "logoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "palette": {
+            "description": "The business's web palette (ledger | graphite | stone), to paint the page.",
+            "type": "string"
+          },
+          "state": {
+            "description": "subscribed | unsubscribed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "logoUrl",
+          "accent",
+          "palette",
+          "emailMasked",
+          "state",
+          "channel"
+        ],
+        "type": "object"
+      },
       "UpdateAddressDto": {
         "properties": {
           "city": {
@@ -19515,6 +20354,42 @@
         },
         "required": [
           "status"
+        ],
+        "type": "object"
+      },
+      "UpdateCampaignSettingsDto": {
+        "properties": {
+          "dailyCap": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "frequencyCap": {
+            "$ref": "#/components/schemas/CampaignFrequencyCapDto"
+          },
+          "fromName": {
+            "maxLength": 80,
+            "nullable": true,
+            "type": "string"
+          },
+          "postalAddress": {
+            "description": "Required before the first send; defaults to the business address.",
+            "maxLength": 300,
+            "nullable": true,
+            "type": "string"
+          },
+          "replyTo": {
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "sendWindow": {
+            "$ref": "#/components/schemas/CampaignSendWindowDto"
+          }
+        },
+        "required": [
+          "sendWindow",
+          "frequencyCap",
+          "dailyCap"
         ],
         "type": "object"
       },
@@ -26057,6 +26932,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26088,6 +26970,163 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/audience": {
+      "post": {
+        "operationId": "CampaignController_audience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignAudienceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAudienceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Who would get it, and who wouldn't and why (§5.7 step 1).",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/render": {
+      "post": {
+        "operationId": "CampaignController_render",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderCampaignDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedCampaignResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The email exactly as sent, with the fixed footer (§5.7 step 2).",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/settings": {
+      "get": {
+        "operationId": "CampaignController_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      },
+      "put": {
+        "operationId": "CampaignController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCampaignSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26119,6 +27158,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDeletedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26148,6 +27194,127 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/audience": {
+      "post": {
+        "operationId": "CampaignController_campaignAudience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAudienceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/cancel": {
+      "post": {
+        "operationId": "CampaignController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/resume": {
+      "post": {
+        "operationId": "CampaignController_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26177,11 +27344,29 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCampaignDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSendResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Send now or schedule, once per attempt key (BE-CUS-07).",
         "tags": [
           "Campaign"
         ]
@@ -26210,6 +27395,91 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Legacy alias of the detail.",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/test": {
+      "post": {
+        "operationId": "CampaignController_test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignTestSendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "To the signed-in user's own email only.",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/unschedule": {
+      "post": {
+        "operationId": "CampaignController_unschedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26873,8 +28143,8 @@
             "schema": {
               "enum": [
                 "none",
-                "subscribed",
-                "unsubscribed"
+                "unsubscribed",
+                "subscribed"
               ],
               "type": "string"
             }
@@ -27059,8 +28329,8 @@
             "schema": {
               "enum": [
                 "none",
-                "subscribed",
-                "unsubscribed"
+                "unsubscribed",
+                "subscribed"
               ],
               "type": "string"
             }
@@ -27319,6 +28589,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27350,6 +28627,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27382,10 +28666,18 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentPreviewResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Live count and up to 20 masked rows (BE-CUS-11).",
         "tags": [
           "Segment"
         ]
@@ -27414,6 +28706,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentDeletedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27443,6 +28742,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -27473,7 +28779,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -43456,6 +44769,64 @@
         "summary": "Price a QR cart exactly as place will (BE-02). Writes nothing.",
         "tags": [
           "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/unsubscribe/{token}": {
+      "get": {
+        "operationId": "UnsubscribeController_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeViewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Unsubscribe"
+        ]
+      },
+      "post": {
+        "operationId": "UnsubscribeController_unsubscribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Unsubscribe"
         ]
       }
     },

@@ -84,6 +84,7 @@ Table restaurants {
   accountingExports accounting_exports [not null]
   customerSegments customer_segments [not null]
   campaigns campaigns [not null]
+  marketingSendCounters marketing_send_counters [not null]
   savedReports saved_reports [not null]
   salesForecasts sales_forecasts [not null]
   agentSessions agent_sessions [not null]
@@ -2368,9 +2369,11 @@ Table customer_segments {
   id String [pk]
   restaurantId String [not null]
   name String [not null]
-  rules Json [not null]
+  rules Json [not null, note: 'Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}']
   autoRefresh Boolean [not null, default: false]
   customerCount Int [not null, default: 0]
+  emailReachableCount Int [not null, default: 0, note: 'Members with email consent granted and an email address, at the last refresh.']
+  refreshedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -2381,30 +2384,75 @@ Table campaigns {
   id String [pk]
   restaurantId String [not null]
   segmentId String
+  audience String [not null, default: 'all', note: 'all | segment. A `segment` campaign whose segment was deleted can\'t send.']
   name String [not null]
-  channel String [not null]
+  channel String [not null, default: 'email', note: 'email | sms | whatsapp (CHECK); only email is accepted at launch']
   subject String
   body String [not null]
-  status String [not null, default: 'draft']
+  status String [not null, default: 'draft', note: 'draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled (CHECK)']
   scheduledAt DateTime
   sentAt DateTime
-  stats Json
+  stats Json [note: 'Legacy counters; figures are computed from recipient rows.']
+  idempotencyKey String [note: 'The send request\'s attempt key; replay with the same key returns the first result.']
+  sendRequestHash String [note: 'SHA-256 of the send body (sendAt), to refuse a key reused with a different body.']
+  sendStartedAt DateTime
+  sendFinishedAt DateTime
+  pausedReason String [note: 'FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED']
+  resumeAt DateTime [note: 'When an automatic pause lifts (null for a manual/feature pause).']
+  audienceSnapshot Json [note: 'Counts by exclusion reason when the audience was built; no ids.']
+  fromName String
+  replyTo String
+  footerVersion String
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   segment customer_segments
   recipients campaign_recipients [not null]
+
+  Note: 'A marketing campaign (customers-brief §6.7). Email only at launch.'
 }
 
 Table campaign_recipients {
   id String [pk]
+  restaurantId String [not null]
   campaignId String [not null]
   customerId String [not null]
-  status String [not null, default: 'pending']
+  channel String [not null, default: 'email']
+  status String [not null, default: 'pending', note: 'pending | sending | sent | failed | deferred | excluded | cancelled']
   sentAt DateTime
+  claimedAt DateTime
+  attempts Int [not null, default: 0]
+  providerMessageId String
+  errorCode String
+  excludedReason String [note: 'Set when excluded at send time: no_email | unsubscribed | no_consent | frequency_cap | inactive']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [default: `now()`, not null]
   campaign campaigns [not null]
   customer customers [not null]
+
+  indexes {
+    (campaignId, customerId, channel) [unique]
+  }
+
+  Note: 'One row per (campaign, customer, channel): the unique is what makes a send
+and every retry deliver at most once (BE-CUS-07). No contact details here.'
+}
+
+Table marketing_send_counters {
+  restaurantId String [not null]
+  day DateTime [not null]
+  channel String [not null]
+  sent Int [not null, default: 0]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, day, channel) [pk]
+  }
+
+  Note: 'Emails sent per business per business-timezone day, for the daily cap
+(D14). Incremented in the transaction that claims a recipient.'
 }
 
 Table saved_reports {
@@ -2819,11 +2867,13 @@ Ref: customer_segments.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: campaigns.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: campaigns.segmentId > customer_segments.id
+Ref: campaigns.segmentId > customer_segments.id [delete: Set Null]
 
 Ref: campaign_recipients.campaignId > campaigns.id [delete: Cascade]
 
-Ref: campaign_recipients.customerId > customers.id
+Ref: campaign_recipients.customerId > customers.id [delete: Cascade]
+
+Ref: marketing_send_counters.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: saved_reports.restaurantId > restaurants.id [delete: Cascade]
 

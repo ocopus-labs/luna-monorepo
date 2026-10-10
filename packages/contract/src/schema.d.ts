@@ -1775,6 +1775,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/campaigns/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who would get it, and who wouldn't and why (§5.7 step 1). */
+        post: operations["CampaignController_audience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The email exactly as sent, with the fixed footer (§5.7 step 2). */
+        post: operations["CampaignController_render"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignController_settings"];
+        put: operations["CampaignController_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/campaigns/{id}": {
         parameters: {
             query?: never;
@@ -1791,6 +1841,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/campaigns/{id}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_campaignAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/campaigns/{id}/send": {
         parameters: {
             query?: never;
@@ -1800,6 +1898,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Send now or schedule, once per attempt key (BE-CUS-07). */
         post: operations["CampaignController_send"];
         delete?: never;
         options?: never;
@@ -1814,9 +1913,43 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Legacy alias of the detail. */
         get: operations["CampaignController_stats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** To the signed-in user's own email only. */
+        post: operations["CampaignController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/unschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_unschedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2208,6 +2341,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Live count and up to 20 masked rows (BE-CUS-11). */
         post: operations["SegmentController_preview"];
         delete?: never;
         options?: never;
@@ -7721,6 +7855,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UnsubscribeController_view"];
+        put?: never;
+        post: operations["UnsubscribeController_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscription/business/{businessId}": {
         parameters: {
             query?: never;
@@ -8747,6 +8897,151 @@ export interface components {
             /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
             regime?: string;
         };
+        CampaignAudienceDto: {
+            /** Format: uuid */
+            segmentId?: string;
+        };
+        CampaignAudienceResponseDto: {
+            /** @description Today's email cap for the business, in business time. */
+            dailyCap: number;
+            excluded: components["schemas"]["CampaignExclusionCountsDto"];
+            leftToday: number;
+            /** @description The campaign's segment was deleted: it can't send. */
+            segmentDeleted: boolean;
+            sentToday: number;
+            /** @description Everyone in the audience before exclusions. */
+            total: number;
+            /** @description Customers who would get it now. */
+            willReceive: number;
+        };
+        CampaignAudienceSnapshotDto: {
+            excluded: components["schemas"]["CampaignExclusionCountsDto"];
+            segmentName: string | null;
+            takenAt: string;
+            total: number;
+            willReceive: number;
+        };
+        CampaignDeletedResponseDto: {
+            message: string;
+        };
+        CampaignDetailResponseDto: {
+            campaign: components["schemas"]["CampaignViewDto"];
+            /** @description Business timezone the schedule and window are in. */
+            timezone: string;
+        };
+        CampaignExclusionCountsDto: {
+            frequencyCap: number;
+            noConsent: number;
+            noEmail: number;
+            unsubscribed: number;
+        };
+        CampaignFiguresDto: {
+            cancelled: number;
+            /** @description Waiting to retry (the mail provider paused on quota). */
+            deferred: number;
+            /** @description Eligible when the audience was built but not at send time. */
+            excludedAtSend: number;
+            excludedFrequencyCap: number;
+            excludedInactive: number;
+            excludedNoConsent: number;
+            excludedNoEmail: number;
+            excludedUnsubscribed: number;
+            failed: number;
+            failedProvider: number;
+            failedUnavailable: number;
+            failedUnknown: number;
+            /** @description Opens are not tracked at launch (CRM-FR-30). */
+            opened: number | null;
+            pending: number;
+            recipients: number;
+            sending: number;
+            sent: number;
+        };
+        CampaignFrequencyCapDto: {
+            count: number;
+            days: number;
+        };
+        CampaignFrequencyCapViewDto: {
+            count: number;
+            days: number;
+        };
+        CampaignListResponseDto: {
+            campaigns: components["schemas"]["CampaignViewDto"][];
+        };
+        CampaignSegmentRefDto: {
+            id: string;
+            name: string;
+        };
+        CampaignSendResponseDto: {
+            campaign: components["schemas"]["CampaignViewDto"];
+            /** @description True when this was a replay of the same attempt key. */
+            replayed: boolean;
+        };
+        CampaignSendWindowDto: {
+            end: string;
+            start: string;
+        };
+        CampaignSendWindowViewDto: {
+            end: string;
+            start: string;
+        };
+        CampaignSettingsResponseDto: {
+            /** @description What a send uses: the business name and address when not set. */
+            effectiveFromName: string;
+            effectivePostalAddress: string | null;
+            senderComplete: boolean;
+            settings: components["schemas"]["CampaignSettingsViewDto"];
+            timezone: string;
+        };
+        CampaignSettingsViewDto: {
+            dailyCap: number;
+            frequencyCap: components["schemas"]["CampaignFrequencyCapViewDto"];
+            fromName: string | null;
+            postalAddress: string | null;
+            replyTo: string | null;
+            sendWindow: components["schemas"]["CampaignSendWindowViewDto"];
+        };
+        CampaignTestSendResponseDto: {
+            /** @description The signed-in user's own address, masked. */
+            sentTo: string;
+        };
+        CampaignViewDto: {
+            /** @description all | segment */
+            audience: string;
+            audienceSnapshot: components["schemas"]["CampaignAudienceSnapshotDto"] | null;
+            body: string;
+            channel: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            figures: components["schemas"]["CampaignFiguresDto"];
+            /** @description The sender name fixed when it was sent or scheduled (null on a draft). */
+            fromName: string | null;
+            id: string;
+            name: string;
+            /** @description FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED */
+            pausedReason: string | null;
+            /**
+             * Format: date-time
+             * @description When an automatic pause lifts; null for a pause that needs Resume.
+             */
+            resumeAt: string | null;
+            /** Format: date-time */
+            scheduledAt: string | null;
+            segment: components["schemas"]["CampaignSegmentRefDto"] | null;
+            segmentDeleted: boolean;
+            /** Format: date-time */
+            sendFinishedAt: string | null;
+            /** Format: date-time */
+            sendStartedAt: string | null;
+            /** Format: date-time */
+            sentAt: string | null;
+            /** @description draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled */
+            status: string;
+            subject: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         CancelItemDto: {
             note?: string;
             /** @enum {string} */
@@ -9270,12 +9565,17 @@ export interface components {
             timezone: string;
         };
         CreateCampaignDto: {
+            /** @description Plain text with light markdown: paragraphs, **bold**, [links](https://…). */
             body: string;
-            channel: string;
+            /** @description `email` only at launch; others are refused with CAMPAIGN_CHANNEL_UNAVAILABLE. */
+            channel?: string;
             name: string;
-            scheduledAt?: string;
+            /**
+             * Format: uuid
+             * @description Omit for all active customers.
+             */
             segmentId?: string;
-            subject?: string;
+            subject: string;
         };
         CreateCategoryDto: {
             description?: string;
@@ -9911,10 +10211,13 @@ export interface components {
             appointments: Record<string, never>[];
             business: string | null;
             consent: components["schemas"]["CustomerConsentListResponseDto"];
+            couponRedemptions: Record<string, never>[];
             exportedAt: string;
             loyalty: {
                 [key: string]: unknown;
             } | null;
+            /** @description Campaign sends: campaign name, status, sent time, exclusion reason. */
+            marketingEmails: Record<string, never>[];
             orders: components["schemas"]["CustomerOrderRowDto"][];
             profile: {
                 [key: string]: unknown;
@@ -12611,7 +12914,7 @@ export interface components {
             /** @enum {string} */
             source: "manual" | "auto_reorder";
             /** @enum {string} */
-            status: "cancelled" | "received" | "sent" | "partially_received" | "draft";
+            status: "sent" | "cancelled" | "received" | "partially_received" | "draft";
             supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
             /** @description Σ ordered line totals, null for STAFF. */
             totalAmount: string | null;
@@ -12937,6 +13240,15 @@ export interface components {
         RemoveDeviceTokenDto: {
             token: string;
         };
+        RenderCampaignDto: {
+            body: string;
+            subject: string;
+        };
+        RenderedCampaignResponseDto: {
+            html: string;
+            subject: string;
+            text: string;
+        };
         ReorderCategoriesDto: {
             categoryIds: string[];
         };
@@ -13112,7 +13424,7 @@ export interface components {
              * @description Email marketing consent (managers only; ignored for STAFF).
              * @enum {string}
              */
-            consent?: "none" | "subscribed" | "unsubscribed";
+            consent?: "none" | "unsubscribed" | "subscribed";
             limit?: number;
             offset?: number;
             /** @enum {string} */
@@ -13140,12 +13452,81 @@ export interface components {
         SeedMenuTemplateDto: {
             template: string;
         };
+        SegmentDeletedResponseDto: {
+            message: string;
+        };
+        SegmentDetailResponseDto: {
+            segment: components["schemas"]["SegmentViewDto"];
+        };
+        SegmentListResponseDto: {
+            segments: components["schemas"]["SegmentViewDto"][];
+        };
+        SegmentMutationResponseDto: {
+            message: string;
+            segment: components["schemas"]["SegmentViewDto"];
+        };
+        SegmentPreviewResponseDto: {
+            count: number;
+            customers: components["schemas"]["SegmentPreviewRowDto"][];
+            emailReachable: number;
+        };
+        SegmentPreviewRowDto: {
+            emailConsent: string | null;
+            /** @description `a•••@gmail.com`, or '' when there is no usable email. */
+            emailMasked: string;
+            id: string;
+            name: string;
+            /** @description `•••• 3210`. */
+            phoneMasked: string;
+        };
         SegmentRulesDto: {
+            /** @description Last completed order within this many business-time days. */
+            lastVisitDays?: number;
+            /** @description At least this many completed orders. */
+            minOrders?: number;
+            /** @description At least this much spend, net of refunds, in the business currency. */
+            minSpend?: number;
+            /**
+             * @description Defaults to active. Erased and merged customers are never members.
+             * @enum {string}
+             */
+            status?: "active" | "inactive";
+            /** @description Carries any of these tags. */
+            tags?: string[];
+            /**
+             * Format: uuid
+             * @description In this loyalty tier (only when loyalty is on).
+             */
+            tierId?: string;
+        };
+        SegmentRulesViewDto: {
             lastVisitDays?: number;
             minOrders?: number;
             minSpend?: number;
             status?: string;
             tags?: string[];
+            tierId?: string;
+        };
+        SegmentViewDto: {
+            autoRefresh: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            customerCount: number;
+            /** @description Draft campaigns using it (shown before delete). */
+            draftCampaigns: number;
+            emailReachableCount: number;
+            id: string;
+            name: string;
+            /** Format: date-time */
+            refreshedAt: string;
+            rules: components["schemas"]["SegmentRulesViewDto"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SendCampaignDto: {
+            idempotencyKey: string;
+            /** @description Business-time wall clock `YYYY-MM-DDTHH:mm`, inside the send window. Omit to send now. */
+            sendAt?: string;
         };
         SendPurchaseOrderDto: {
             supplierId?: string;
@@ -13846,6 +14227,26 @@ export interface components {
         TransferOrderDto: {
             targetTableId: string;
         };
+        UnsubscribeResultDto: {
+            /** @description The link had been used already (or consent was already off). */
+            alreadyUnsubscribed: boolean;
+            businessName: string;
+            emailMasked: string;
+            state: string;
+        };
+        UnsubscribeViewDto: {
+            /** @description Business brand accent (hex), to tint the page. */
+            accent: string | null;
+            businessName: string;
+            channel: string;
+            /** @description `a•••@gmail.com`, or '' when the customer has no email any more. */
+            emailMasked: string;
+            logoUrl: string | null;
+            /** @description The business's web palette (ledger | graphite | stone), to paint the page. */
+            palette: string;
+            /** @description subscribed | unsubscribed */
+            state: string;
+        };
         UpdateAddressDto: {
             city?: string;
             contactName?: string;
@@ -13936,6 +14337,15 @@ export interface components {
         };
         UpdateBusinessStatusDto: {
             status: string;
+        };
+        UpdateCampaignSettingsDto: {
+            dailyCap: number;
+            frequencyCap: components["schemas"]["CampaignFrequencyCapDto"];
+            fromName?: string | null;
+            /** @description Required before the first send; defaults to the business address. */
+            postalAddress?: string | null;
+            replyTo?: string | null;
+            sendWindow: components["schemas"]["CampaignSendWindowDto"];
         };
         UpdateCategoryDto: {
             description?: string | null;
@@ -17391,7 +17801,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignListResponseDto"];
+                };
             };
         };
     };
@@ -17414,7 +17826,105 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_audience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignAudienceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignAudienceResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_render: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderCampaignDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedCampaignResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCampaignSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSettingsResponseDto"];
+                };
             };
         };
     };
@@ -17434,7 +17944,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -17454,7 +17966,75 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDeletedResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_campaignAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignAudienceResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -17468,13 +18048,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendCampaignDto"];
+            };
+        };
         responses: {
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignSendResponseDto"];
+                };
             };
         };
     };
@@ -17494,7 +18080,53 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignTestSendResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_unschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -17859,7 +18491,7 @@ export interface operations {
                 status?: "active" | "inactive" | "erased";
                 tag?: string;
                 /** @description Email marketing consent (managers only; ignored for STAFF). */
-                consent?: "none" | "subscribed" | "unsubscribed";
+                consent?: "none" | "unsubscribed" | "subscribed";
                 limit?: number;
                 offset?: number;
             };
@@ -17954,7 +18586,7 @@ export interface operations {
                 status?: "active" | "inactive" | "erased";
                 tag?: string;
                 /** @description Email marketing consent (managers only; ignored for STAFF). */
-                consent?: "none" | "subscribed" | "unsubscribed";
+                consent?: "none" | "unsubscribed" | "subscribed";
                 limit?: number;
                 offset?: number;
             };
@@ -18112,7 +18744,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentListResponseDto"];
+                };
             };
         };
     };
@@ -18135,7 +18769,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentMutationResponseDto"];
+                };
             };
         };
     };
@@ -18154,11 +18790,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentPreviewResponseDto"];
+                };
             };
         };
     };
@@ -18178,7 +18816,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentDetailResponseDto"];
+                };
             };
         };
     };
@@ -18198,7 +18838,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentDeletedResponseDto"];
+                };
             };
         };
     };
@@ -18214,11 +18856,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentMutationResponseDto"];
+                };
             };
         };
     };
@@ -27675,6 +28319,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UnsubscribeController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeViewDto"];
+                };
+            };
+        };
+    };
+    UnsubscribeController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeResultDto"];
+                };
             };
         };
     };

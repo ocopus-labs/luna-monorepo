@@ -1,3 +1,4 @@
+import { pauseCampaignsForFeatureOff } from 'src/lib/customers/send-safety';
 import {
   Injectable,
   Inject,
@@ -1026,6 +1027,9 @@ export class BusinessService {
         where: { id: businessId },
         data: { enabledFeatures },
       });
+      if (toDisable.includes('campaigns')) {
+        await pauseCampaignsForFeatureOff(tx, businessId);
+      }
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,
@@ -1100,6 +1104,9 @@ export class BusinessService {
         where: { id: businessId },
         data: { enabledFeatures },
       });
+      if (toDisable.includes('campaigns')) {
+        await pauseCampaignsForFeatureOff(tx, businessId);
+      }
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,

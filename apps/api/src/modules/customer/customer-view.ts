@@ -38,27 +38,23 @@ export const EMPTY_AGGREGATE: CustomerAggregate = {
 };
 
 /**
- * One SQL over the page's customers (BE-CUS-41): visits and first/last visit
- * from completed orders; spend from completed, revenue-status orders net of
- * completed refunds' credit-note value (the Finance revenue rule). Tenant
- * scoped on every table.
+ * The shared per-customer order aggregate (BE-CUS-41, -40): visits and
+ * first/last visit from completed orders; spend from completed,
+ * revenue-status orders net of completed refunds' credit-note value (the
+ * Finance revenue rule). Tenant scoped on every table. `customerIds` narrows
+ * it to a page; `null` covers the whole business (segments, audiences).
+ *
+ * Columns: customer_id, visits, spend_net, last_visit_at, first_visit_at.
  */
-export async function loadCustomerAggregates(
-  prisma: { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
+export function customerNetSpendSql(
   restaurantId: string,
-  customerIds: string[],
-): Promise<Map<string, CustomerAggregate>> {
-  const out = new Map<string, CustomerAggregate>();
-  if (customerIds.length === 0) return out;
-  const rows = await prisma.$queryRaw<
-    Array<{
-      customer_id: string;
-      visits: bigint | number;
-      spend_net: Prisma.Decimal | number | string | null;
-      last_visit_at: Date | null;
-      first_visit_at: Date | null;
-    }>
-  >(Prisma.sql`
+  customerIds: string[] | null,
+): Prisma.Sql {
+  const narrow =
+    customerIds === null
+      ? Prisma.empty
+      : Prisma.sql`AND o.customer_id IN (${Prisma.join(customerIds)})`;
+  return Prisma.sql`
     SELECT o.customer_id,
            COUNT(*) AS visits,
            COALESCE(SUM(
@@ -80,11 +76,30 @@ export async function loadCustomerAggregates(
         AND rf.status = 'completed'
     ) r ON TRUE
     WHERE o.restaurant_id = ${restaurantId}
-      AND o.customer_id IN (${Prisma.join(customerIds)})
+      AND o.customer_id IS NOT NULL
+      ${narrow}
       AND o.deleted_at IS NULL
       AND o.status = 'completed'
-    GROUP BY o.customer_id
-  `);
+    GROUP BY o.customer_id`;
+}
+
+/** One SQL over the page's customers, through {@link customerNetSpendSql}. */
+export async function loadCustomerAggregates(
+  prisma: { $queryRaw: Prisma.TransactionClient['$queryRaw'] },
+  restaurantId: string,
+  customerIds: string[],
+): Promise<Map<string, CustomerAggregate>> {
+  const out = new Map<string, CustomerAggregate>();
+  if (customerIds.length === 0) return out;
+  const rows = await prisma.$queryRaw<
+    Array<{
+      customer_id: string;
+      visits: bigint | number;
+      spend_net: Prisma.Decimal | number | string | null;
+      last_visit_at: Date | null;
+      first_visit_at: Date | null;
+    }>
+  >(customerNetSpendSql(restaurantId, customerIds));
   for (const r of rows) {
     out.set(r.customer_id, {
       visits: Number(r.visits),

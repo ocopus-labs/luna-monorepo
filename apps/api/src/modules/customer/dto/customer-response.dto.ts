@@ -293,6 +293,9 @@ export class CustomerDataExportDto {
   loyalty: Record<string, unknown> | null;
   orders: CustomerOrderRowDto[];
   appointments: Record<string, unknown>[];
+  couponRedemptions: Record<string, unknown>[];
+  /** Campaign sends: campaign name, status, sent time, exclusion reason. */
+  marketingEmails: Record<string, unknown>[];
 }
 
 export class CustomerLookupDto {
