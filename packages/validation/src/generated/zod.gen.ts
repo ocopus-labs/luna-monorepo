@@ -8676,8 +8676,8 @@ export const zAdminMetricsControllerAnalyticsQuery = z.object({
 export const zAdminMetricsControllerAnalyticsResponse = zAdminAnalyticsDto;
 
 export const zAdminAnnouncementControllerGetAllQuery = z.object({
-    page: z.number(),
-    limit: z.number()
+    page: z.number().optional(),
+    limit: z.number().optional()
 });
 
 export const zAdminAnnouncementControllerGetAllResponse = zAnnouncementListDto;

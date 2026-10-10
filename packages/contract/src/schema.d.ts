@@ -823,6 +823,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * Retired (410)
+         * @deprecated
+         */
         get: operations["AdminController_getRevenueBreakdown"];
         put?: never;
         post?: never;
@@ -860,9 +864,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Retired (BE-PA-27): its revenue was tenant payments without refunds and
-         *     its month was the server's. Platform figures are `GET /admin/metrics/*`;
-         *     live stats moved to `AdminMetricsController`.
+         * Retired (410)
+         * @deprecated
          */
         get: operations["AdminController_getPlatformStats"];
         put?: never;
@@ -18282,9 +18285,9 @@ export interface operations {
     };
     AdminAnnouncementController_getAll: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                page?: number;
+                limit?: number;
             };
             header?: never;
             path?: never;

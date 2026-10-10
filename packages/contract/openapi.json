@@ -31310,7 +31310,7 @@
           {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "number"
             }
@@ -31318,7 +31318,7 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "number"
             }
@@ -32901,6 +32901,7 @@
     },
     "/api/v1/admin/revenue-breakdown": {
       "get": {
+        "deprecated": true,
         "operationId": "AdminController_getRevenueBreakdown",
         "parameters": [],
         "responses": {
@@ -32908,6 +32909,7 @@
             "description": ""
           }
         },
+        "summary": "Retired (410)",
         "tags": [
           "Admin"
         ]
@@ -32949,6 +32951,7 @@
     },
     "/api/v1/admin/stats": {
       "get": {
+        "deprecated": true,
         "operationId": "AdminController_getPlatformStats",
         "parameters": [],
         "responses": {
@@ -32956,7 +32959,7 @@
             "description": ""
           }
         },
-        "summary": "Retired (BE-PA-27): its revenue was tenant payments without refunds and\nits month was the server's. Platform figures are `GET /admin/metrics/*`;\nlive stats moved to `AdminMetricsController`.",
+        "summary": "Retired (410)",
         "tags": [
           "Admin"
         ]

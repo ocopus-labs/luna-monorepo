@@ -20,7 +20,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import { AdminService, type AdminContext } from './admin.service';
@@ -178,6 +178,7 @@ export class AdminController {
    * live stats moved to `AdminMetricsController`.
    */
   @Get('stats')
+  @ApiOperation({ deprecated: true, summary: 'Retired (410)' })
   @HttpCode(HttpStatus.GONE)
   getPlatformStats(): never {
     throw new GoneException({
@@ -1276,6 +1277,7 @@ export class AdminController {
    * `GET /admin/metrics/mrr`, cash is `GET /admin/metrics/collected`.
    */
   @Get('revenue-breakdown')
+  @ApiOperation({ deprecated: true, summary: 'Retired (410)' })
   @HttpCode(HttpStatus.GONE)
   getRevenueBreakdown(): never {
     throw new GoneException({
