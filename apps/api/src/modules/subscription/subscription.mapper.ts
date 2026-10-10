@@ -4,6 +4,7 @@ import { TIER_ORDER, planSlugToTier } from '@ocopus/domain';
 import type {
   PlanFeaturesDto,
   SubscriptionPlanDto,
+  SubscriptionPlansTrialDto,
 } from './dto/subscription-response.dto';
 
 /**
@@ -56,4 +57,19 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     features: featuresForPlan(plan.slug),
     sortOrder: plan.sortOrder,
   };
+}
+
+/**
+ * The trial line of `GET /subscription/plans` (MKT-BE-2). There is no trial
+ * on/off env: a trial starts only when the `BILLING_TRIAL_PLAN_SLUG` plan
+ * exists, so "off" here means that plan is not among the public, active
+ * plans the response lists (a client can't render a trial of a plan it
+ * can't see).
+ */
+export function toPlansTrialDto(
+  cfg: { trialDays: number; trialPlanSlug: string },
+  publicPlans: readonly { slug: string }[],
+): SubscriptionPlansTrialDto | null {
+  if (!publicPlans.some((p) => p.slug === cfg.trialPlanSlug)) return null;
+  return { days: cfg.trialDays, planSlug: cfg.trialPlanSlug };
 }

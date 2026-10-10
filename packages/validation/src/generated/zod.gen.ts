@@ -6096,10 +6096,16 @@ export const zSubscriptionPlanDto = z.object({
     sortOrder: z.number()
 });
 
+export const zSubscriptionPlansTrialDto = z.object({
+    days: z.number(),
+    planSlug: z.string()
+});
+
 export const zSubscriptionPlansResponseDto = z.object({
     gstRatePercent: z.number(),
     plans: z.array(zSubscriptionPlanDto),
-    pricesTaxExclusive: z.boolean()
+    pricesTaxExclusive: z.boolean(),
+    trial: zSubscriptionPlansTrialDto.nullable()
 });
 
 export const zSupplierDto = z.object({

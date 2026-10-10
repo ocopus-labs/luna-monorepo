@@ -15159,6 +15159,17 @@ export interface components {
              *     show "₹2,499 + 18% GST". False until confirmed: say nothing about GST.
              */
             pricesTaxExclusive: boolean;
+            /**
+             * @description The trial new owners get, or null when trials are off: the trial plan
+             *     (`BILLING_TRIAL_PLAN_SLUG`) is not a public, active plan.
+             */
+            trial: components["schemas"]["SubscriptionPlansTrialDto"] | null;
+        };
+        SubscriptionPlansTrialDto: {
+            /** @description Trial length in days. */
+            days: number;
+            /** @description Slug of the plan the trial runs on; always one of `plans[].slug`. */
+            planSlug: string;
         };
         SupplierDto: {
             address: string | null;

@@ -19,7 +19,7 @@ import {
   MovePlanResponseDto,
   SubscriptionPlansResponseDto,
 } from './dto';
-import { toPlanDto } from './subscription.mapper';
+import { toPlanDto, toPlansTrialDto } from './subscription.mapper';
 import { HttpCacheTTL, UserSession } from 'src/lib/common';
 import { billingConfig } from 'src/lib/billing';
 
@@ -61,6 +61,7 @@ export class SubscriptionController {
       plans: plans.map(toPlanDto),
       pricesTaxExclusive: cfg.pricesTaxExclusive,
       gstRatePercent: cfg.gstRatePercent,
+      trial: toPlansTrialDto(cfg, plans),
     };
   }
 
