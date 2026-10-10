@@ -135,6 +135,13 @@
   const usableMetrics = $derived(
     metrics.filter((k) => !metricDisabled(metricDefs.find((m) => m.key === k)?.family ?? 'order')),
   );
+  const figuresHint = $derived(
+    itemRows
+      ? 'Item and category rows only take item figures.'
+      : splitByMethod
+        ? 'Item figures can’t be split by payment method.'
+        : null,
+  );
   const hasOrderFigures = $derived(
     usableMetrics.some((k) => metricDefs.find((m) => m.key === k)?.family === 'order'),
   );
@@ -155,7 +162,7 @@
 
   const dimOptions = $derived(dims.map((d) => ({ value: d.key, label: d.label })));
   const dim2Options = $derived([
-    { value: '', label: 'Nothing else' },
+    { value: '', label: 'None' },
     ...dims.filter((d) => d.key !== dim1).map((d) => ({ value: d.key, label: d.label })),
   ]);
   const staffOptions = $derived([
@@ -355,11 +362,13 @@
           {savedReport ? savedReport.name : 'Report builder'}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          Rows by up to two things, the figures you pick, for any range up to 366 days.
+          Group by up to two fields, choose the figures, and run it for any range up to a year.
         </p>
       </div>
       {#if access.readOnly}
-        <p class="text-[0.8125rem] text-muted-foreground">Read-only session: run, but not save.</p>
+        <p class="text-[0.8125rem] text-muted-foreground">
+          You’re viewing as support. You can run reports but not save them.
+        </p>
       {/if}
     </header>
 
@@ -437,24 +446,29 @@
               </Field.Root>
             </div>
 
-            <fieldset class="flex flex-col gap-3 py-5">
-              <legend class="contents">
-                {@render groupHead(
-                  'Figures',
-                  itemRows
-                    ? 'Item and category rows take item figures.'
-                    : splitByMethod
-                      ? 'Item figures can’t be split by payment method.'
-                      : null,
-                )}
+            <fieldset
+              class="flex flex-col gap-3 py-5"
+              aria-describedby={figuresHint ? 'figures-hint' : undefined}
+            >
+              <legend class="p-0">
+                <h2 class="text-[0.9375rem] font-semibold text-foreground">Figures</h2>
               </legend>
+              {#if figuresHint}
+                <p id="figures-hint" class="text-[0.8125rem] leading-5 text-muted-foreground">
+                  {figuresHint}
+                </p>
+              {/if}
               <div class="flex flex-col">
                 {#each metricDefs as mt (mt.key)}
                   {@const off = metricDisabled(mt.family)}
-                  <Field.Root orientation="horizontal" class="min-h-11 items-center gap-3 py-1">
+                  <Field.Root
+                    orientation="horizontal"
+                    disabled={off}
+                    class="min-h-11 items-start gap-3 py-1.5"
+                  >
                     <Checkbox
+                      class="mt-0.5"
                       checked={metrics.includes(mt.key) && !off}
-                      disabled={off}
                       onCheckedChange={(v) => {
                         metrics = v
                           ? [...metrics.filter((k) => k !== mt.key), mt.key]
@@ -462,9 +476,7 @@
                       }}
                     />
                     <div class="flex min-w-0 flex-col">
-                      <Field.Label class={off ? 'text-muted-foreground' : ''}
-                        >{mt.label}</Field.Label
-                      >
+                      <Field.Label>{mt.label}</Field.Label>
                       <Field.Description>{mt.description}</Field.Description>
                     </div>
                   </Field.Root>
@@ -507,7 +519,7 @@
 
             <div class="flex flex-wrap gap-2 py-5">
               <Button type="submit" disabled={!canRun} loading={result.isFetching && !!submitted}>
-                <Icon name="refresh" size={16} />Run
+                <Icon name="start" size={16} />Run
               </Button>
             </div>
           </form>
@@ -561,6 +573,7 @@
               <Alert tone="destructive" title="That report can’t run">{errorText}</Alert>
             {:else}
               <SectionView
+                level={3}
                 state={resultState}
                 noun="the report"
                 onRetry={() => void result.refetch()}
@@ -651,10 +664,10 @@
           void save();
         }}
       >
-        <Field.Root invalid={!!nameError}>
+        <Field.Root required>
           <Field.Label>Name</Field.Label>
-          <Input bind:value={saveName} maxlength={100} autocomplete="off" required />
-          {#if nameError}<Field.Error>{nameError}</Field.Error>{/if}
+          <Input bind:value={saveName} maxlength={100} autocomplete="off" />
+          <Field.Error message={nameError} />
         </Field.Root>
         <Field.Root orientation="horizontal" class="items-center justify-between gap-4">
           <div class="flex flex-col">

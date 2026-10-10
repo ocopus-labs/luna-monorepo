@@ -42,8 +42,8 @@
     Button,
     ConfirmDialog,
     EmptyState,
-    ErrorState,
     Icon,
+    IconButton,
     PeriodStepper,
     SegmentedControl,
     Skeleton,
@@ -130,6 +130,11 @@
     enabled: on && full && !!access?.accountingHistory,
   }));
   const reportState = $derived(toSectionState<ReportHubData>(report, { isEmpty: () => false }));
+  const historyState = $derived(
+    toSectionState<{ exports: AccountingExport[] }>(history, {
+      isEmpty: (d) => d.exports.length === 0,
+    }),
+  );
   const savedState = $derived(
     toSectionState<SavedReport[]>(saved, { isEmpty: (d) => d.length === 0 }),
   );
@@ -264,7 +269,7 @@
       out.push({
         id: 'inventory',
         title: 'Inventory snapshot',
-        body: 'Current stock, not period-based: quantities and par levels as of now.',
+        body: 'Stock on hand and par levels right now. Not tied to the selected dates.',
         href: `${api}${inventoryExportPath(business.id)}`,
         label: 'Download CSV',
         download: true,
@@ -274,7 +279,7 @@
       out.push({
         id: 'team',
         title: 'Team roster',
-        body: 'Members, roles and status. A roster, not performance.',
+        body: 'Team members with their roles and status.',
         href: `${api}${teamExportPath(business.id)}`,
         label: 'Download CSV',
         download: true,
@@ -462,10 +467,11 @@
       {@render sectionHead(
         'summary-title',
         'Sales summary',
-        'Bills settled in this period minus refunds made in it. Every figure is the server’s; net sales equals the GST page for the same days.',
+        'Bills settled in this period, minus refunds made in it. Net sales matches the GST page for the same dates.',
       )}
       <div class="flex min-w-0 flex-col gap-3">
         <SectionView
+          level={3}
           state={reportState}
           noun="the sales summary"
           onRetry={() => void report.refetch()}
@@ -525,8 +531,8 @@
           {/if}
         </ul>
       </section>
-    {:else}
-      <!-- Daily. -->
+    {:else if reportState.status !== 'error'}
+      <!-- Daily. (A failed report shows its error once, in the summary.) -->
       <section aria-labelledby="daily-title" class="flex flex-col gap-4" data-section="daily">
         <div class="flex flex-wrap items-end justify-between gap-3">
           {@render sectionHead('daily-title', 'Daily', 'Net sales per business day')}
@@ -540,7 +546,12 @@
             onValueChange={(v) => (dailyView = v === 'table' ? 'table' : 'chart')}
           />
         </div>
-        <SectionView state={reportState} noun="daily sales" onRetry={() => void report.refetch()}>
+        <SectionView
+          level={3}
+          state={reportState}
+          noun="daily sales"
+          onRetry={() => void report.refetch()}
+        >
           {#snippet loading()}<Skeleton class="h-56 w-full rounded-lg" />{/snippet}
           {#snippet empty()}{/snippet}
           {#snippet data(d)}
@@ -603,7 +614,12 @@
             `Top ${itemsWord.toLowerCase()}`,
             'Before order discounts and refunds, excluding tax',
           )}
-          <SectionView state={reportState} noun="items" onRetry={() => void report.refetch()}>
+          <SectionView
+            level={3}
+            state={reportState}
+            noun="items"
+            onRetry={() => void report.refetch()}
+          >
             {#snippet loading()}{@render rowsSkeleton(6)}{/snippet}
             {#snippet empty()}{/snippet}
             {#snippet data(d)}
@@ -646,7 +662,12 @@
 
         <section aria-labelledby="cats-title" class="flex flex-col gap-4" data-section="categories">
           {@render sectionHead('cats-title', 'Categories', 'The same item sales, by category')}
-          <SectionView state={reportState} noun="categories" onRetry={() => void report.refetch()}>
+          <SectionView
+            level={3}
+            state={reportState}
+            noun="categories"
+            onRetry={() => void report.refetch()}
+          >
             {#snippet loading()}{@render rowsSkeleton(6)}{/snippet}
             {#snippet empty()}{/snippet}
             {#snippet data(d)}
@@ -697,6 +718,7 @@
             'Money taken: payments in this period minus refunds made in it',
           )}
           <SectionView
+            level={3}
             state={reportState}
             noun="payment methods"
             onRetry={() => void report.refetch()}
@@ -746,6 +768,8 @@
                     </Table.Row>
                   </Table.Body>
                 </Table.Root>
+              {:else}
+                {@render quiet('Payment figures aren’t available for your role.')}
               {/if}
             {/snippet}
           </SectionView>
@@ -789,9 +813,14 @@
         {@render sectionHead(
           'staff-title',
           'Staff',
-          `Bills by the person who took the ${ordersWord.replace(/s$/, '')}; refunds follow the bill`,
+          'Bills by the staff member who took them; refunds follow the bill',
         )}
-        <SectionView state={reportState} noun="staff sales" onRetry={() => void report.refetch()}>
+        <SectionView
+          level={3}
+          state={reportState}
+          noun="staff sales"
+          onRetry={() => void report.refetch()}
+        >
           {#snippet loading()}{@render rowsSkeleton(4)}{/snippet}
           {#snippet empty()}{/snippet}
           {#snippet data(d)}
@@ -835,7 +864,7 @@
           {@render sectionHead(
             'quick-title',
             'Quick exports',
-            'Files from the server for this range, named by it. Up to 50,000 rows a file; narrow the range for more.',
+            'CSV files for the selected dates. Each file holds up to 50,000 rows; choose a shorter range for more.',
           )}
           <ul class="flex flex-col divide-y border-y">
             {#each quick as x (x.id)}
@@ -878,7 +907,12 @@
               </Button>
             {/if}
           </div>
-          <SectionView state={savedState} noun="saved reports" onRetry={() => void saved.refetch()}>
+          <SectionView
+            level={3}
+            state={savedState}
+            noun="saved reports"
+            onRetry={() => void saved.refetch()}
+          >
             {#snippet loading()}{@render rowsSkeleton(3)}{/snippet}
             {#snippet empty()}
               <EmptyState
@@ -924,15 +958,16 @@
                             >
                           {/if}
                           {#if rep.mine && access.deleteSaved}
-                            <Button
-                              variant="ghost"
+                            <IconButton
+                              label="Delete {rep.name}"
+                              icon="trash"
+                              variant="destructive-ghost"
                               size="sm"
-                              aria-label="Delete {rep.name}"
                               onclick={() => {
                                 deleteError = null;
                                 deleting = rep;
-                              }}><Icon name="trash" size={16} /></Button
-                            >
+                              }}
+                            />
                           {/if}
                         </span>
                       </Table.Cell>
@@ -957,46 +992,45 @@
               All exports<Icon name="arrow-right" size={16} />
             </Button>
           </div>
-          {#if history.isPending}
-            {@render rowsSkeleton(3)}
-          {:else if history.isError && !history.data}
-            <ErrorState
-              level={3}
-              title="Couldn’t load accounting exports"
-              message={history.error.message}
-              onRetry={() => history.refetch()}
-              class="items-start text-left"
-            />
-          {:else if (history.data?.exports.length ?? 0) === 0}
-            <EmptyState
-              icon="exports"
-              align="start"
-              level={3}
-              title="No accounting files yet"
-              description="Generate a Tally file on the Exports page; it shows here."
-            />
-          {:else if history.data}
-            <ul class="flex flex-col divide-y border-y text-[0.875rem]">
-              {#each history.data.exports as e (e.id)}
-                {@const st = STATUS[e.status] ?? STATUS.failed!}
-                <li class="flex flex-wrap items-center justify-between gap-4 py-3">
-                  <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                    <span class="text-foreground">{providerLabel(e.provider)}</span>
-                    <span class="text-muted-foreground">· {filingRange(e.from, e.to)}</span>
-                    <Badge tone={st.tone}>{st.label}</Badge>
-                  </span>
-                  {#if downloadable(e)}
-                    <Button
-                      href="{api}{accountingDownloadPath(business.id, e.id)}"
-                      download
-                      variant="ghost"
-                      size="sm"><Icon name="download" size={16} />Download</Button
-                    >
-                  {/if}
-                </li>
-              {/each}
-            </ul>
-          {/if}
+          <SectionView
+            level={3}
+            state={historyState}
+            noun="accounting exports"
+            onRetry={() => void history.refetch()}
+          >
+            {#snippet loading()}{@render rowsSkeleton(3)}{/snippet}
+            {#snippet empty()}
+              <EmptyState
+                icon="exports"
+                align="start"
+                level={3}
+                title="No accounting files yet"
+                description="Generate a Tally file on the Exports page and it appears here."
+              />
+            {/snippet}
+            {#snippet data(h)}
+              <ul class="flex flex-col divide-y border-y text-[0.875rem]">
+                {#each h.exports as e (e.id)}
+                  {@const st = STATUS[e.status] ?? STATUS.failed!}
+                  <li class="flex flex-wrap items-center justify-between gap-4 py-3">
+                    <span class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                      <span class="text-foreground">{providerLabel(e.provider)}</span>
+                      <span class="text-muted-foreground">· {filingRange(e.from, e.to)}</span>
+                      <Badge tone={st.tone}>{st.label}</Badge>
+                    </span>
+                    {#if downloadable(e)}
+                      <Button
+                        href="{api}{accountingDownloadPath(business.id, e.id)}"
+                        download
+                        variant="ghost"
+                        size="sm"><Icon name="download" size={16} />Download</Button
+                      >
+                    {/if}
+                  </li>
+                {/each}
+              </ul>
+            {/snippet}
+          </SectionView>
         </section>
       {/if}
     {/if}

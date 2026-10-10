@@ -8,7 +8,7 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, Icon } from '@ocopus/ui';
+  import { Button, Icon, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
 
   /**
@@ -23,13 +23,15 @@
   interface Props {
     client: PolicyClient;
     currentBusinessId: string;
+    /** Outlets in the caller's switcher: with one, no request is made. */
+    outletCount: number;
   }
-  let { client, currentBusinessId }: Props = $props();
+  let { client, currentBusinessId, outletCount }: Props = $props();
 
   const outlets = createQuery(() => ({
     queryKey: reportKeys.outletsToday(),
     queryFn: () => fetchOutletsToday(client),
-    enabled: browser,
+    enabled: browser && outletCount >= 2,
     refetchInterval: 120_000,
     refetchOnWindowFocus: true,
   }));
@@ -41,8 +43,20 @@
   const ordersWords = (o: OutletToday) => `${n(o.orders)} ${o.orders === 1 ? 'order' : 'orders'}`;
 </script>
 
-{#if outlets.isPending}
-  <!-- Nothing until we know there's more than one outlet: no flash for a single shop. -->
+{#if outletCount < 2}
+  <!-- A single outlet: no strip, no request. -->
+{:else if outlets.isPending}
+  <div class="flex flex-col gap-3" aria-busy="true">
+    <span class="sr-only">Loading your other outlets…</span>
+    <Skeleton class="h-5 w-48" />
+    <div class="flex flex-col divide-y border-y">
+      {#each Array.from({ length: Math.min(outletCount - 1, 3) }, (_, i) => i) as i (i)}
+        <div class="flex items-center justify-between gap-4 py-2.5">
+          <Skeleton class="h-4 w-40" /><Skeleton class="h-4 w-20" />
+        </div>
+      {/each}
+    </div>
+  </div>
 {:else if outlets.isError}
   <!-- The strip is a convenience; the switcher still lists every outlet. -->
 {:else if shown}
@@ -53,7 +67,7 @@
       </h2>
       {#if outlets.data?.total}
         <p class="text-[0.8125rem] text-muted-foreground">
-          All outlets <span class="font-medium text-foreground tabular-nums"
+          All outlets, including this one: <span class="font-medium text-foreground tabular-nums"
             >{formatMoney(outlets.data.total.netSales, outlets.data.total.currency)}</span
           > net sales
         </p>
@@ -80,8 +94,13 @@
               <span class="text-xs text-muted-foreground">Sales not shown for your role</span>
             {/if}
           </span>
-          <Button href="{tenantBase(o.type, o.slug)}/dashboard" variant="ghost" size="sm">
-            Open<Icon name="arrow-right" size={16} />
+          <Button
+            href="{tenantBase(o.type, o.slug)}/dashboard"
+            variant="ghost"
+            size="sm"
+            aria-label="Switch to {o.name}"
+          >
+            Switch<Icon name="arrow-right" size={16} />
           </Button>
         </li>
       {/each}

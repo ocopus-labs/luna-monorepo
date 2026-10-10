@@ -481,7 +481,11 @@
 
     {#if isToday}
       <!-- an08: the caller's other outlets today, each on its own clock. -->
-      <OutletsStrip {client} currentBusinessId={business.id} />
+      <OutletsStrip
+        {client}
+        currentBusinessId={business.id}
+        outletCount={data.businesses?.length ?? 0}
+      />
     {/if}
 
     {#if home.isPending}
