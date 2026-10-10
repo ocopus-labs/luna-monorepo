@@ -10,7 +10,10 @@ import {
   VarianceService,
 } from 'src/modules/inventory';
 import { PaymentService } from 'src/modules/payment';
-import { AnalyticsService } from 'src/modules/analytics';
+import {
+  AnalyticsService,
+  AnalyticsTrendsService,
+} from 'src/modules/analytics';
 import { TeamService } from 'src/modules/team';
 import { ExpenseService } from 'src/modules/expense';
 import { SearchService } from 'src/modules/search';
@@ -89,6 +92,7 @@ export class McpContextFactory {
     private readonly inventoryService: InventoryService,
     private readonly paymentService: PaymentService,
     private readonly analyticsService: AnalyticsService,
+    private readonly analyticsTrendsService: AnalyticsTrendsService,
     private readonly teamService: TeamService,
     private readonly expenseService: ExpenseService,
     private readonly searchService: SearchService,
@@ -289,6 +293,7 @@ export class McpContextFactory {
       inventoryService: this.inventoryService,
       paymentService: this.paymentService,
       analyticsService: this.analyticsService,
+      analyticsTrendsService: this.analyticsTrendsService,
       teamService: this.teamService,
       expenseService: this.expenseService,
       searchService: this.searchService,

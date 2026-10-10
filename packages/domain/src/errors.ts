@@ -841,6 +841,12 @@ export const ERROR_CODES = {
     description:
       'A finance date range is not two `YYYY-MM-DD` dates with `from <= to` spanning at most 366 days.',
   },
+  ANALYTICS_COMPARE_INVALID: {
+    httpStatus: 400,
+    area: 'finance',
+    description:
+      'An analytics `compare` is not `prev` or `week`, or `week` was asked for a range longer than 7 days (analytics-brief an09).',
+  },
   EXPORT_TOO_LARGE: {
     httpStatus: 413,
     area: 'finance',

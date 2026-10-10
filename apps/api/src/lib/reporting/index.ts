@@ -10,3 +10,4 @@ export * from './sales';
 export * from './orders';
 export * from './compare';
 export * from './range';
+export * from './trends';

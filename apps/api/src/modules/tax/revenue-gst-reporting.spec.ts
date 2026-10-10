@@ -449,6 +449,28 @@ describe('revenue (order stats, trend, customer LTV)', () => {
     });
   });
 
+  it('peak hours: all 24 hours in hour order, busiest ranked separately (BE-ANA-22)', async () => {
+    const prisma: any = makePrisma([], [], []);
+    prisma.$queryRaw = jest.fn().mockResolvedValue([
+      { hour: 13, orders: 7, value: '1820.00' },
+      { hour: 20, orders: 9, value: '2410.50' },
+      { hour: 9, orders: 2, value: '120.00' },
+    ]);
+    const r = await orderService(prisma).getPeakHours('r-1', 7);
+    expect(r.hours).toHaveLength(24);
+    expect(r.hours.map((h) => h.hourValue)).toEqual(
+      Array.from({ length: 24 }, (_, i) => i),
+    );
+    // No holes: a quiet hour is a zero, not a missing point.
+    expect(r.hours[10]).toMatchObject({ orderCount: 0, revenue: 0 });
+    expect(r.hours[20]).toMatchObject({
+      hour: '8:00 PM',
+      orderCount: 9,
+      revenue: 2410.5,
+    });
+    expect(r.busiest).toEqual([20, 13, 9]);
+  });
+
   it('reporting windows are capped at 366 days', async () => {
     const prisma: any = makePrisma([], [], []);
     const service = orderService(prisma);

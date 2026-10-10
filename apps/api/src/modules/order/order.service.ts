@@ -4720,9 +4720,10 @@ export class OrderService {
   }
 
   /**
-   * The busiest hours over the last `days` business days, on the business
+   * Orders by hour over the last `days` business days, on the business
    * clock (BE-ANA-03): orders placed (cancelled and deleted excluded) and
-   * their gross value, the six busiest.
+   * their gross value. All 24 hours, in hour order (BE-ANA-22: the old top
+   * six left holes in the POS "busy hours" chart); `busiest` ranks them.
    */
   async getPeakHours(businessId: string, days: number = 7) {
     const { timeZone, currency, range } = await this.daysWindow(
@@ -4743,16 +4744,17 @@ export class OrderService {
     };
 
     return {
-      hours: buckets
+      hours: buckets.map((b) => ({
+        hour: formatHour(b.hour),
+        hourValue: b.hour,
+        orderCount: b.orders,
+        revenue: b.value,
+      })),
+      /** Hours with orders, busiest first (ties: earlier hour first). */
+      busiest: buckets
         .filter((b) => b.orders > 0)
         .sort((a, b) => b.orders - a.orders || a.hour - b.hour)
-        .slice(0, 6)
-        .map((b) => ({
-          hour: formatHour(b.hour),
-          hourValue: b.hour,
-          orderCount: b.orders,
-          revenue: b.value,
-        })),
+        .map((b) => b.hour),
     };
   }
 

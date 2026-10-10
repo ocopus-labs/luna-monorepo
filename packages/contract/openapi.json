@@ -495,6 +495,76 @@
         ],
         "type": "object"
       },
+      "AnalyticsBreakdownResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "by": {
+            "enum": [
+              "method",
+              "category",
+              "source",
+              "staff",
+              "item"
+            ],
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsExcludedDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "metric": {
+            "enum": [
+              "net_sales",
+              "item_sales",
+              "money_taken"
+            ],
+            "type": "string"
+          },
+          "other": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BreakdownOtherDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "rows": {
+            "items": {
+              "$ref": "#/components/schemas/BreakdownRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "$ref": "#/components/schemas/BreakdownTotalDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "by",
+          "metric",
+          "rows",
+          "total",
+          "other",
+          "excluded"
+        ],
+        "type": "object"
+      },
       "AnalyticsChangeDto": {
         "properties": {
           "change": {
@@ -527,9 +597,10 @@
             "type": "string"
           },
           "mode": {
-            "description": "`same_weekday`: today vs the same weekday last week up to `cutoff` (D4).",
+            "description": "`same_weekday`: a day vs the same weekday a week earlier (today: up to\n`cutoff`, D4); `previous_week`: 2–7 days vs the same days a week earlier;\n`previous_period`: the range of the same length just before.",
             "enum": [
               "same_weekday",
+              "previous_week",
               "previous_period"
             ],
             "type": "string"
@@ -577,6 +648,65 @@
         "required": [
           "count",
           "currencies"
+        ],
+        "type": "object"
+      },
+      "AnalyticsHeatmapResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "cells": {
+            "description": "168 cells, Monday 00:00 first, by time ordered (D6).",
+            "items": {
+              "$ref": "#/components/schemas/HeatCellDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daysWithOrders": {
+            "type": "number"
+          },
+          "enoughHistory": {
+            "description": "At least 14 days between the first order and the range end.",
+            "type": "boolean"
+          },
+          "firstOrderOn": {
+            "description": "The business's first order, `YYYY-MM-DD`; null with none.",
+            "nullable": true,
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "totalOrders": {
+            "description": "Σ cells (M10).",
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          },
+          "weekdayDays": {
+            "description": "How many Mondays … Sundays the range holds (index 0 = Monday).",
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "cells",
+          "weekdayDays",
+          "daysWithOrders",
+          "totalOrders",
+          "totalValue",
+          "firstOrderOn",
+          "enoughHistory"
         ],
         "type": "object"
       },
@@ -699,6 +829,147 @@
           "from",
           "to",
           "timeZone"
+        ],
+        "type": "object"
+      },
+      "AnalyticsSalesResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "costs": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesCostsDto"
+              }
+            ],
+            "description": "Null when neither `expenses` nor `inventory` is on.",
+            "nullable": true,
+            "type": "object"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customers": {
+            "$ref": "#/components/schemas/SalesCustomersDto"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "features": {
+            "$ref": "#/components/schemas/SalesFeaturesDto"
+          },
+          "figures": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesStripDto"
+              }
+            ],
+            "description": "The an09 strip, each with its server delta."
+          },
+          "orders": {
+            "$ref": "#/components/schemas/SalesOrderCountsDto"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "summary": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "M1–M9 for the whole range (equals the overview and GST)."
+          },
+          "voids": {
+            "$ref": "#/components/schemas/SalesVoidsDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "comparison",
+          "summary",
+          "figures",
+          "orders",
+          "voids",
+          "customers",
+          "costs",
+          "features",
+          "excluded"
+        ],
+        "type": "object"
+      },
+      "AnalyticsTrendResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "grain": {
+            "enum": [
+              "day",
+              "week"
+            ],
+            "type": "string"
+          },
+          "netSalesChange": {
+            "$ref": "#/components/schemas/AnalyticsChangeDto"
+          },
+          "open": {
+            "description": "The range ends today: the last point is still accumulating.",
+            "type": "boolean"
+          },
+          "points": {
+            "items": {
+              "$ref": "#/components/schemas/TrendPointDto"
+            },
+            "type": "array"
+          },
+          "previousTotal": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "The comparison window's figures (cut at the same time when open)."
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "total": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesFiguresDto"
+              }
+            ],
+            "description": "M1–M9 over the range (equals Σ points and the overview)."
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "comparison",
+          "grain",
+          "points",
+          "total",
+          "previousTotal",
+          "netSalesChange",
+          "open",
+          "excluded"
         ],
         "type": "object"
       },
@@ -1042,6 +1313,105 @@
         },
         "required": [
           "messageId"
+        ],
+        "type": "object"
+      },
+      "BreakdownOtherDto": {
+        "properties": {
+          "quantity": {
+            "nullable": true,
+            "type": "number"
+          },
+          "rows": {
+            "description": "How many rows are folded into \"Other\".",
+            "type": "number"
+          },
+          "value": {
+            "description": "`total − Σ listed`, computed on the server.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "rows",
+          "value",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "BreakdownRowDto": {
+        "properties": {
+          "averageBill": {
+            "description": "Staff: gross ÷ bills.",
+            "nullable": true,
+            "type": "number"
+          },
+          "count": {
+            "description": "Bills (source, staff), payments (method).",
+            "nullable": true,
+            "type": "number"
+          },
+          "grossSales": {
+            "description": "Source, staff, method.",
+            "nullable": true,
+            "type": "number"
+          },
+          "key": {
+            "description": "Stable id: menu item, category, source, staff member or method.",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "Items and categories.",
+            "nullable": true,
+            "type": "number"
+          },
+          "refunds": {
+            "nullable": true,
+            "type": "number"
+          },
+          "share": {
+            "description": "Share of `total.value`, %, one decimal; null when the total isn't positive.",
+            "nullable": true,
+            "type": "number"
+          },
+          "value": {
+            "description": "The ranked figure: net sales (source, staff), item sales (item,\ncategory: before discounts and refunds, excl. tax), money taken (method).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value",
+          "share",
+          "quantity",
+          "count",
+          "grossSales",
+          "refunds",
+          "averageBill"
+        ],
+        "type": "object"
+      },
+      "BreakdownTotalDto": {
+        "properties": {
+          "count": {
+            "nullable": true,
+            "type": "number"
+          },
+          "quantity": {
+            "nullable": true,
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "quantity",
+          "count"
         ],
         "type": "object"
       },
@@ -9484,6 +9854,32 @@
         ],
         "type": "object"
       },
+      "HeatCellDto": {
+        "properties": {
+          "hour": {
+            "description": "0–23 on the business clock.",
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Gross value of those orders, business currency.",
+            "type": "number"
+          },
+          "weekday": {
+            "description": "ISO weekday on the business clock: 1 = Monday … 7 = Sunday.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "weekday",
+          "hour",
+          "orders",
+          "value"
+        ],
+        "type": "object"
+      },
       "HomeApprovalsDto": {
         "properties": {
           "pending": {
@@ -17824,6 +18220,120 @@
         ],
         "type": "object"
       },
+      "SalesCancellationDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "compare": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsChangeDto"
+              }
+            ],
+            "description": "In percentage points; null when either side has no orders.",
+            "nullable": true,
+            "type": "object"
+          },
+          "created": {
+            "description": "Every order created in the range, cancelled included.",
+            "type": "number"
+          },
+          "value": {
+            "description": "Cancelled ÷ every order created in the range, %, one decimal; null with none.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "cancelled",
+          "created",
+          "compare"
+        ],
+        "type": "object"
+      },
+      "SalesCostsDto": {
+        "properties": {
+          "costOfSales": {
+            "description": "M23; null when `inventory` is off or nothing sold was costed.",
+            "nullable": true,
+            "type": "number"
+          },
+          "expenses": {
+            "description": "M21: approved + paid expenses dated in the range; null when `expenses` is off.",
+            "nullable": true,
+            "type": "number"
+          },
+          "foodCostPct": {
+            "description": "M24: cost of sales ÷ taxable net sales, %, one decimal.",
+            "nullable": true,
+            "type": "number"
+          },
+          "profit": {
+            "description": "M22: taxable net sales − expenses − cost of sales (when costed); null\nwhen `expenses` is off (never \"profit = sales\").",
+            "nullable": true,
+            "type": "number"
+          },
+          "profitIncludesStockCost": {
+            "description": "True when the profit has the cost of sales taken off (D7).",
+            "type": "boolean"
+          },
+          "wastage": {
+            "description": "M25; null when `inventory` is off.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "expenses",
+          "profit",
+          "profitIncludesStockCost",
+          "costOfSales",
+          "foodCostPct",
+          "wastage"
+        ],
+        "type": "object"
+      },
+      "SalesCustomersDto": {
+        "properties": {
+          "customers": {
+            "description": "M26, counts only: distinct customers with a bill (merged as their survivor).",
+            "type": "number"
+          },
+          "newCustomers": {
+            "type": "number"
+          },
+          "returningCustomers": {
+            "type": "number"
+          },
+          "walkInBills": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "customers",
+          "newCustomers",
+          "returningCustomers",
+          "walkInBills"
+        ],
+        "type": "object"
+      },
+      "SalesFeaturesDto": {
+        "properties": {
+          "expenses": {
+            "type": "boolean"
+          },
+          "inventory": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "expenses",
+          "inventory"
+        ],
+        "type": "object"
+      },
       "SalesFiguresDto": {
         "properties": {
           "averageBill": {
@@ -17869,6 +18379,31 @@
           "bills",
           "creditNotes",
           "averageBill"
+        ],
+        "type": "object"
+      },
+      "SalesOrderCountsDto": {
+        "properties": {
+          "cancelled": {
+            "description": "M11.",
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "orders": {
+            "description": "M10: created in the range, not cancelled, not deleted.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "open",
+          "completed",
+          "cancelled"
         ],
         "type": "object"
       },
@@ -17920,30 +18455,34 @@
         ],
         "type": "object"
       },
-      "SalesSummaryResponseDto": {
+      "SalesStripDto": {
         "properties": {
-          "asOf": {
-            "type": "string"
+          "averageBill": {
+            "$ref": "#/components/schemas/AnalyticsAverageFigureDto"
           },
-          "currency": {
-            "type": "string"
+          "bills": {
+            "$ref": "#/components/schemas/AnalyticsCountFigureDto"
           },
-          "excluded": {
-            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          "cancellationRate": {
+            "$ref": "#/components/schemas/SalesCancellationDto"
           },
-          "range": {
-            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          "grossSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
           },
-          "summary": {
-            "$ref": "#/components/schemas/SalesFiguresDto"
+          "netSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
           }
         },
         "required": [
-          "asOf",
-          "currency",
-          "range",
-          "summary",
-          "excluded"
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills",
+          "averageBill",
+          "cancellationRate"
         ],
         "type": "object"
       },
@@ -17959,6 +18498,27 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SalesVoidsDto": {
+        "properties": {
+          "lines": {
+            "description": "M12: cancelled lines on live orders created in the range.",
+            "type": "number"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Their gross line value, business currency.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "lines",
+          "quantity",
+          "value"
+        ],
         "type": "object"
       },
       "SaveFloorLayoutDto": {
@@ -21305,6 +21865,79 @@
         },
         "required": [
           "targetTableId"
+        ],
+        "type": "object"
+      },
+      "TrendPointDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "previous": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TrendValuesDto"
+              }
+            ],
+            "description": "The comparison period's bucket at the same position (the ghost)."
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "previous",
+          "from",
+          "to",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
+        ],
+        "type": "object"
+      },
+      "TrendValuesDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
         ],
         "type": "object"
       },
@@ -27239,6 +27872,118 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/analytics/breakdown": {
+      "get": {
+        "operationId": "AnalyticsController_getBreakdown",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "by",
+            "required": true,
+            "schema": {
+              "enum": [
+                "method",
+                "category",
+                "source",
+                "staff",
+                "item"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows to list before \"Other\" (1–50, default 10). Ignored for `method`.",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Items and categories: rank by `quantity` (items' default) or `value`.",
+            "in": "query",
+            "name": "sort",
+            "required": false,
+            "schema": {
+              "enum": [
+                "quantity",
+                "value"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsBreakdownResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an10–an12: ranked rows by item, category, source, staff or payment method.",
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/analytics/daily/generate": {
       "post": {
         "operationId": "AnalyticsController_generateDaily",
@@ -27276,6 +28021,80 @@
             "description": "ENDPOINT_REMOVED: use home + overview"
           }
         },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/heatmap": {
+      "get": {
+        "operationId": "AnalyticsController_getHeatmap",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsHeatmapResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an11: orders placed by weekday × hour on the business clock (M19, D6).",
         "tags": [
           "Analytics"
         ]
@@ -27756,6 +28575,19 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27763,7 +28595,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/SalesSummaryResponseDto"
+                  "$ref": "#/components/schemas/AnalyticsSalesResponseDto"
                 }
               }
             },
@@ -27925,6 +28757,106 @@
             "description": ""
           }
         },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/trend": {
+      "get": {
+        "operationId": "AnalyticsController_getTrend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`prev`: the range of the same length just before; `week`: the same days\na week earlier (ranges of up to 7 days). Default: today vs the same\nweekday last week, any other range vs the previous period.",
+            "in": "query",
+            "name": "compare",
+            "required": false,
+            "schema": {
+              "enum": [
+                "week",
+                "prev"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default: `day` up to 92 days, `week` beyond.",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "enum": [
+                "day",
+                "week"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsTrendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "an10: net/gross/refunds/bills per day (or week) with the comparison period.",
         "tags": [
           "Analytics"
         ]
@@ -37543,7 +38475,7 @@
             "description": ""
           }
         },
-        "summary": "Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT.",
+        "summary": "Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT.",
         "tags": [
           "Order"
         ]

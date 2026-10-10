@@ -265,7 +265,7 @@ export class OrderController {
     return { items: result.items.map(({ revenue: _r, ...rest }) => rest) };
   }
 
-  /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
+  /** Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
   @Get('analytics/peak-hours')
   // Uncached: the same sales definition as the home, which a refund moves at once.
   async getPeakHours(
@@ -279,7 +279,10 @@ export class OrderController {
       parseDays(days, 7),
     );
     if (canSeeRevenue(actorOf(req).role)) return result;
-    return { hours: result.hours.map(({ revenue: _r, ...rest }) => rest) };
+    return {
+      hours: result.hours.map(({ revenue: _r, ...rest }) => rest),
+      busiest: result.busiest,
+    };
   }
 
   /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */

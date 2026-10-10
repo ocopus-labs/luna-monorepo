@@ -20,7 +20,8 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
  * the money routes being closed are both properties of this metadata.
  *
  *  - overview (the home's money): revenue roles — MANAGER+ and ACCOUNTANT.
- *  - sales / top-items / staff / report (the analytics page): MANAGER+.
+ *  - sales / trend / breakdown / heatmap / top-items / staff / report (the
+ *    analytics page): MANAGER+, never STAFF or ACCOUNTANT (§4, D9).
  *  - home: every member (it carries no money).
  *  - dashboard / payments / hourly / daily/:date / daily/generate: 410
  *    `ENDPOINT_REMOVED`.
@@ -45,6 +46,9 @@ const MANAGERS = [
 
 const MONEY_ROUTES = [
   'getSalesSummary',
+  'getTrend',
+  'getBreakdown',
+  'getHeatmap',
   'getTopItems',
   'getStaffPerformance',
   'getReport',
@@ -143,7 +147,13 @@ describe('AnalyticsController retired endpoints', () => {
     getStaffPerformance: jest.fn(),
     getDateRangeReport: jest.fn(),
   };
-  const controller = new AnalyticsController(analytics as any);
+  const trends = {
+    getSales: jest.fn(),
+    getTrend: jest.fn(),
+    getBreakdown: jest.fn(),
+    getHeatmap: jest.fn(),
+  };
+  const controller = new AnalyticsController(analytics as any, trends as any);
 
   it.each(RETIRED_ROUTES)(
     '%s throws 410 GoneException with code ENDPOINT_REMOVED',
@@ -159,7 +169,10 @@ describe('AnalyticsController retired endpoints', () => {
       expect(err.getStatus()).toBe(410);
       expect(err.getResponse()).toMatchObject({ code: 'ENDPOINT_REMOVED' });
       // Retiring a route never reaches the service.
-      for (const fn of Object.values(analytics)) {
+      for (const fn of [
+        ...Object.values(analytics),
+        ...Object.values(trends),
+      ]) {
         expect(fn).not.toHaveBeenCalled();
       }
     },
@@ -196,4 +209,23 @@ describe('AnalyticsController retired endpoints', () => {
     );
     expect(analytics.getOverview).toHaveBeenCalledWith('r-1', {}, R.ACCOUNTANT);
   });
+
+  it.each([
+    ['getSalesSummary', 'getSales'],
+    ['getTrend', 'getTrend'],
+    ['getBreakdown', 'getBreakdown'],
+    ['getHeatmap', 'getHeatmap'],
+  ] as const)(
+    '%s passes the query and the membership role (the cache key) through',
+    async (route, method) => {
+      trends[method].mockResolvedValue({});
+      const query = { from: '2026-10-01', to: '2026-10-07' } as never;
+      await (controller[route] as (...a: unknown[]) => Promise<unknown>)(
+        'r-1',
+        query,
+        { businessUser: { role: R.MANAGER } },
+      );
+      expect(trends[method]).toHaveBeenCalledWith('r-1', query, R.MANAGER);
+    },
+  );
 });

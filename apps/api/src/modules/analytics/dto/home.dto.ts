@@ -59,8 +59,12 @@ export class AnalyticsRangeDto {
 }
 
 export class AnalyticsComparisonDto {
-  /** `same_weekday`: today vs the same weekday last week up to `cutoff` (D4). */
-  mode: 'same_weekday' | 'previous_period';
+  /**
+   * `same_weekday`: a day vs the same weekday a week earlier (today: up to
+   * `cutoff`, D4); `previous_week`: 2–7 days vs the same days a week earlier;
+   * `previous_period`: the range of the same length just before.
+   */
+  mode: 'same_weekday' | 'previous_week' | 'previous_period';
   from: string;
   to: string;
   /** `HH:mm` the comparison stops at, business clock; null for ranges. */

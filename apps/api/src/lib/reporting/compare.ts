@@ -1,3 +1,4 @@
+import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   addDaysInTz,
@@ -25,7 +26,12 @@ import type { InstantWindow } from './sql';
  * Wall-clock arithmetic in the business timezone (DST-safe).
  */
 export interface Comparison {
-  mode: 'same_weekday' | 'previous_period';
+  /**
+   * `same_weekday`: one day vs the same weekday a week earlier;
+   * `previous_week`: a 2–7 day range vs the same days a week earlier;
+   * `previous_period`: the range of the same length just before.
+   */
+  mode: 'same_weekday' | 'previous_week' | 'previous_period';
   current: InstantWindow;
   previous: InstantWindow & { from: string; to: string };
   /**
@@ -85,6 +91,71 @@ export function compareRange(
     },
     ghost: { start: prev.start, end: prev.end },
     cutoff: null,
+  };
+}
+
+/** What an analytics range is compared with (`?compare=`). */
+export type CompareMode = 'prev' | 'week';
+
+export const COMPARE_MODES: readonly CompareMode[] = ['prev', 'week'];
+
+const shiftKey = (key: string, delta: number) =>
+  new Date(Date.parse(`${key}T00:00:00Z`) + delta * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+/**
+ * The analytics page's comparison (an09 "vs previous period" · "vs same
+ * period last week"): `prev` is the range of the same length just before,
+ * `week` the same days a week earlier (ranges of up to 7 days only; 400
+ * `ANALYTICS_COMPARE_INVALID` otherwise). With no mode, today compares with
+ * the same weekday last week (D4) and any other range with the previous
+ * period, exactly as `compareRange`.
+ *
+ * A range that ends today is still open, so both sides stop at the same
+ * wall-clock time (D4 widened to ranges): the current window at now, the
+ * previous one at now minus the shift; `ghost` keeps the whole previous
+ * range for the trend's comparison series.
+ */
+export function compareWindows(
+  range: FinanceRange,
+  mode: CompareMode | undefined,
+  now: Date = new Date(),
+): Comparison {
+  const tz = range.timeZone;
+  const days = dayKeys(range.from, range.to).length;
+  const resolved: CompareMode = mode ?? (isToday(range, now) ? 'week' : 'prev');
+  if (resolved === 'week' && days > 7) {
+    throw new BadRequestException({
+      code: 'ANALYTICS_COMPARE_INVALID',
+      message:
+        'Compare with the same period last week works for ranges of up to 7 days.',
+    });
+  }
+  const shift = resolved === 'week' ? 7 : days;
+  const prev = parseFinanceRange(
+    shiftKey(range.from, -shift),
+    shiftKey(range.to, -shift),
+    tz,
+  );
+  const open = range.to === formatDateOnlyInTz(now, tz) && now < range.end;
+  const cmpMode: Comparison['mode'] =
+    resolved === 'prev'
+      ? 'previous_period'
+      : days === 1
+        ? 'same_weekday'
+        : 'previous_week';
+  return {
+    mode: cmpMode,
+    current: { start: range.start, end: open ? now : range.end },
+    previous: {
+      start: prev.start,
+      end: open ? addDaysInTz(now, -shift, tz) : prev.end,
+      from: prev.from,
+      to: prev.to,
+    },
+    ghost: { start: prev.start, end: prev.end },
+    cutoff: open ? formatTimeInTz(now, tz) : null,
   };
 }
 

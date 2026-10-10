@@ -109,7 +109,13 @@ export type SalesKey =
   | { by: 'restaurant_day'; timeZone: string }
   | { by: 'source' }
   | { by: 'staff' }
-  | { by: 'hour'; timeZone: string };
+  | { by: 'hour'; timeZone: string }
+  /**
+   * Fixed-length buckets counted from `origin` (a `YYYY-MM-DD` business
+   * day): key `n` is days `origin + n·days … + days − 1`. The trend's weekly
+   * grain uses it so a range and its comparison bucket identically.
+   */
+  | { by: 'bucket'; timeZone: string; origin: string; days: number };
 
 function keySql(key: SalesKey): Prisma.Sql {
   switch (key.by) {
@@ -127,6 +133,8 @@ function keySql(key: SalesKey): Prisma.Sql {
       return Prisma.sql`COALESCE(x.staff_id, '')`;
     case 'hour':
       return Prisma.sql`(${localHourSql(Prisma.sql`x.ts`, key.timeZone)})::text`;
+    case 'bucket':
+      return Prisma.sql`(floor(((${localDaySql(Prisma.sql`x.ts`, key.timeZone)})::date - ${key.origin}::date)::numeric / ${Math.max(1, Math.trunc(key.days))}))::int::text`;
   }
 }
 

@@ -108,7 +108,11 @@ export const zAnalyticsAverageFigureDto = z.object({
 export const zAnalyticsComparisonDto = z.object({
     cutoff: z.string().nullable(),
     from: z.string(),
-    mode: z.enum(['same_weekday', 'previous_period']),
+    mode: z.enum([
+        'same_weekday',
+        'previous_week',
+        'previous_period'
+    ]),
     to: z.string()
 });
 
@@ -207,6 +211,52 @@ export const zBillingPortalResponseDto = z.object({
 export const zBranchSessionDto = z.object({
     messageId: z.string(),
     title: z.string().min(1).optional()
+});
+
+export const zBreakdownOtherDto = z.object({
+    quantity: z.number().nullable(),
+    rows: z.number(),
+    value: z.number()
+});
+
+export const zBreakdownRowDto = z.object({
+    averageBill: z.number().nullable(),
+    count: z.number().nullable(),
+    grossSales: z.number().nullable(),
+    key: z.string(),
+    label: z.string(),
+    quantity: z.number().nullable(),
+    refunds: z.number().nullable(),
+    share: z.number().nullable(),
+    value: z.number()
+});
+
+export const zBreakdownTotalDto = z.object({
+    count: z.number().nullable(),
+    quantity: z.number().nullable(),
+    value: z.number()
+});
+
+export const zAnalyticsBreakdownResponseDto = z.object({
+    asOf: z.string(),
+    by: z.enum([
+        'method',
+        'category',
+        'source',
+        'staff',
+        'item'
+    ]),
+    currency: z.string(),
+    excluded: zAnalyticsExcludedDto.nullable(),
+    metric: z.enum([
+        'net_sales',
+        'item_sales',
+        'money_taken'
+    ]),
+    other: zBreakdownOtherDto.nullable(),
+    range: zAnalyticsRangeDto,
+    rows: z.array(zBreakdownRowDto),
+    total: zBreakdownTotalDto
 });
 
 export const zBulkAvailabilityDto = z.object({
@@ -2270,6 +2320,26 @@ export const zGstSummaryDto = z.object({
 
 export const zGstSummaryResponseDto = z.object({
     summary: zGstSummaryDto
+});
+
+export const zHeatCellDto = z.object({
+    hour: z.number(),
+    orders: z.number(),
+    value: z.number(),
+    weekday: z.number()
+});
+
+export const zAnalyticsHeatmapResponseDto = z.object({
+    asOf: z.string(),
+    cells: z.array(zHeatCellDto),
+    currency: z.string(),
+    daysWithOrders: z.number(),
+    enoughHistory: z.boolean(),
+    firstOrderOn: z.string().nullable(),
+    range: zAnalyticsRangeDto,
+    totalOrders: z.number(),
+    totalValue: z.number(),
+    weekdayDays: z.array(z.number())
 });
 
 export const zHomeApprovalsDto = z.object({
@@ -4726,6 +4796,34 @@ export const zRevenuePointDto = z.object({
     revenue: z.number()
 });
 
+export const zSalesCancellationDto = z.object({
+    cancelled: z.number(),
+    compare: zAnalyticsChangeDto.nullable(),
+    created: z.number(),
+    value: z.number().nullable()
+});
+
+export const zSalesCostsDto = z.object({
+    costOfSales: z.number().nullable(),
+    expenses: z.number().nullable(),
+    foodCostPct: z.number().nullable(),
+    profit: z.number().nullable(),
+    profitIncludesStockCost: z.boolean(),
+    wastage: z.number().nullable()
+});
+
+export const zSalesCustomersDto = z.object({
+    customers: z.number(),
+    newCustomers: z.number(),
+    returningCustomers: z.number(),
+    walkInBills: z.number()
+});
+
+export const zSalesFeaturesDto = z.object({
+    expenses: z.boolean(),
+    inventory: z.boolean()
+});
+
 export const zSalesFiguresDto = z.object({
     averageBill: z.number().nullable(),
     bills: z.number(),
@@ -4739,17 +4837,46 @@ export const zSalesFiguresDto = z.object({
     taxableValue: z.number()
 });
 
-export const zSalesSummaryResponseDto = z.object({
-    asOf: z.string(),
-    currency: z.string(),
-    excluded: zAnalyticsExcludedDto,
-    range: zAnalyticsRangeDto,
-    summary: zSalesFiguresDto
+export const zSalesOrderCountsDto = z.object({
+    cancelled: z.number(),
+    completed: z.number(),
+    open: z.number(),
+    orders: z.number()
+});
+
+export const zSalesStripDto = z.object({
+    averageBill: zAnalyticsAverageFigureDto,
+    bills: zAnalyticsCountFigureDto,
+    cancellationRate: zSalesCancellationDto,
+    grossSales: zAnalyticsMoneyFigureDto,
+    netSales: zAnalyticsMoneyFigureDto,
+    refunds: zAnalyticsMoneyFigureDto
 });
 
 export const zSalesTaxConfigDto = z.object({
     nexusStates: z.array(z.string()).optional(),
     taxExemptionId: z.string().optional()
+});
+
+export const zSalesVoidsDto = z.object({
+    lines: z.number(),
+    quantity: z.number(),
+    value: z.number()
+});
+
+export const zAnalyticsSalesResponseDto = z.object({
+    asOf: z.string(),
+    comparison: zAnalyticsComparisonDto,
+    costs: zSalesCostsDto.nullable(),
+    currency: z.string(),
+    customers: zSalesCustomersDto,
+    excluded: zAnalyticsExcludedDto,
+    features: zSalesFeaturesDto,
+    figures: zSalesStripDto,
+    orders: zSalesOrderCountsDto,
+    range: zAnalyticsRangeDto,
+    summary: zSalesFiguresDto,
+    voids: zSalesVoidsDto
 });
 
 export const zSaveGroupOptionRecipeDto = z.object({
@@ -5910,6 +6037,39 @@ export const zTopItemsResponseDto = z.object({
 
 export const zTransferOrderDto = z.object({
     targetTableId: z.string()
+});
+
+export const zTrendValuesDto = z.object({
+    bills: z.number(),
+    from: z.string(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    refunds: z.number(),
+    to: z.string()
+});
+
+export const zTrendPointDto = z.object({
+    bills: z.number(),
+    from: z.string(),
+    grossSales: z.number(),
+    netSales: z.number(),
+    previous: zTrendValuesDto,
+    refunds: z.number(),
+    to: z.string()
+});
+
+export const zAnalyticsTrendResponseDto = z.object({
+    asOf: z.string(),
+    comparison: zAnalyticsComparisonDto,
+    currency: z.string(),
+    excluded: zAnalyticsExcludedDto,
+    grain: z.enum(['day', 'week']),
+    netSalesChange: zAnalyticsChangeDto,
+    open: z.boolean(),
+    points: z.array(zTrendPointDto),
+    previousTotal: zSalesFiguresDto,
+    range: zAnalyticsRangeDto,
+    total: zSalesFiguresDto
 });
 
 export const zUnsubscribeResultDto = z.object({
@@ -7398,6 +7558,43 @@ export const zAgentControllerGetUsageQuery = z.object({
 
 export const zAgentControllerGetUsageResponse = z.record(z.string(), z.unknown());
 
+export const zAnalyticsControllerGetBreakdownPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetBreakdownQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    by: z.enum([
+        'method',
+        'category',
+        'source',
+        'staff',
+        'item'
+    ]),
+    limit: z.string().regex(/^\d{1,2}$/).optional(),
+    sort: z.enum(['quantity', 'value']).optional()
+});
+
+export const zAnalyticsControllerGetBreakdownResponse = zAnalyticsBreakdownResponseDto;
+
+export const zAnalyticsControllerGetHeatmapPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetHeatmapQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zAnalyticsControllerGetHeatmapResponse = zAnalyticsHeatmapResponseDto;
+
 export const zAnalyticsControllerGetOverviewPath = z.object({
     businessId: z.string()
 });
@@ -7473,10 +7670,11 @@ export const zAnalyticsControllerGetSalesSummaryQuery = z.object({
     to: z.string().optional(),
     startDate: z.string().optional(),
     endDate: z.string().optional(),
-    period: z.string().optional()
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional()
 });
 
-export const zAnalyticsControllerGetSalesSummaryResponse = zSalesSummaryResponseDto;
+export const zAnalyticsControllerGetSalesSummaryResponse = zAnalyticsSalesResponseDto;
 
 export const zAnalyticsControllerGetStaffPerformancePath = z.object({
     businessId: z.string()
@@ -7506,6 +7704,22 @@ export const zAnalyticsControllerGetTopItemsQuery = z.object({
 });
 
 export const zAnalyticsControllerGetTopItemsResponse = zTopItemsResponseDto;
+
+export const zAnalyticsControllerGetTrendPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetTrendQuery = z.object({
+    from: z.string().optional(),
+    to: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional(),
+    compare: z.enum(['week', 'prev']).optional(),
+    grain: z.enum(['day', 'week']).optional()
+});
+
+export const zAnalyticsControllerGetTrendResponse = zAnalyticsTrendResponseDto;
 
 export const zApiKeyControllerListPath = z.object({
     businessId: z.string()

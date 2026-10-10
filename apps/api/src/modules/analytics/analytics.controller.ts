@@ -16,13 +16,22 @@ import { BusinessRoles, RequireBusinessFeature } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AnalyticsService } from './analytics.service';
 import { HomeService } from './home.service';
+import { AnalyticsTrendsService } from './trends.service';
+import {
+  AnalyticsBreakdownQueryDto,
+  AnalyticsBreakdownResponseDto,
+  AnalyticsCompareQueryDto,
+  AnalyticsHeatmapResponseDto,
+  AnalyticsSalesResponseDto,
+  AnalyticsTrendQueryDto,
+  AnalyticsTrendResponseDto,
+} from './dto/trends.dto';
 import {
   AnalyticsOverviewResponseDto,
   AnalyticsRangeQueryDto,
   AnalyticsTopItemsQueryDto,
   HomeResponseDto,
   SalesReportResponseDto,
-  SalesSummaryResponseDto,
   StaffSalesResponseDto,
   TopItemsResponseDto,
 } from './dto/home.dto';
@@ -83,7 +92,10 @@ export class HomeController {
 @RequireBusinessFeature('analytics')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AnalyticsController {
-  constructor(private readonly analyticsService: AnalyticsService) {}
+  constructor(
+    private readonly analyticsService: AnalyticsService,
+    private readonly trends: AnalyticsTrendsService,
+  ) {}
 
   /** The home's money (an01). Uncached: a refund shows on the next read. */
   @Get('overview')
@@ -97,14 +109,56 @@ export class AnalyticsController {
     return this.analyticsService.getOverview(businessId, query, roleOf(req));
   }
 
+  // ── The analytics page (an09–an12). Cached 60 s behind the business's
+  // analytics version (bumped by every order/money event); `asOf` says when
+  // the figures were computed (BE-ANA-11).
+
+  /** an09 strip with deltas, orders, voids, customers, costs (M1–M12, M21–M26). */
   @Get('sales')
   @BusinessRoles(...ANALYTICS_ROLES)
-  @ApiOkResponse({ type: SalesSummaryResponseDto })
+  @ApiOkResponse({ type: AnalyticsSalesResponseDto })
   getSalesSummary(
     @Param('businessId') businessId: string,
+    @Query() query: AnalyticsCompareQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<AnalyticsSalesResponseDto> {
+    return this.trends.getSales(businessId, query, roleOf(req));
+  }
+
+  /** an10: net/gross/refunds/bills per day (or week) with the comparison period. */
+  @Get('trend')
+  @BusinessRoles(...ANALYTICS_ROLES)
+  @ApiOkResponse({ type: AnalyticsTrendResponseDto })
+  getTrend(
+    @Param('businessId') businessId: string,
+    @Query() query: AnalyticsTrendQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<AnalyticsTrendResponseDto> {
+    return this.trends.getTrend(businessId, query, roleOf(req));
+  }
+
+  /** an10–an12: ranked rows by item, category, source, staff or payment method. */
+  @Get('breakdown')
+  @BusinessRoles(...ANALYTICS_ROLES)
+  @ApiOkResponse({ type: AnalyticsBreakdownResponseDto })
+  getBreakdown(
+    @Param('businessId') businessId: string,
+    @Query() query: AnalyticsBreakdownQueryDto,
+    @Req() req: AnalyticsRequest,
+  ): Promise<AnalyticsBreakdownResponseDto> {
+    return this.trends.getBreakdown(businessId, query, roleOf(req));
+  }
+
+  /** an11: orders placed by weekday × hour on the business clock (M19, D6). */
+  @Get('heatmap')
+  @BusinessRoles(...ANALYTICS_ROLES)
+  @ApiOkResponse({ type: AnalyticsHeatmapResponseDto })
+  getHeatmap(
+    @Param('businessId') businessId: string,
     @Query() query: AnalyticsRangeQueryDto,
-  ): Promise<SalesSummaryResponseDto> {
-    return this.analyticsService.getSalesSummary(businessId, query);
+    @Req() req: AnalyticsRequest,
+  ): Promise<AnalyticsHeatmapResponseDto> {
+    return this.trends.getHeatmap(businessId, query, roleOf(req));
   }
 
   @Get('top-items')
