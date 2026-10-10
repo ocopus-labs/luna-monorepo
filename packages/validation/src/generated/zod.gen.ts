@@ -2342,6 +2342,7 @@ export const zHomeOrderCountsDto = z.object({
 
 export const zHomeRecentOrderDto = z.object({
     createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
     id: z.string(),
     orderNumber: z.string(),
     orderSource: z.string(),
@@ -3818,6 +3819,7 @@ export const zOverviewProfitDto = z.object({
 });
 
 export const zOverviewRecentOrderAmountDto = z.object({
+    currency: z.string(),
     id: z.string(),
     total: z.number()
 });

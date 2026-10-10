@@ -14,6 +14,12 @@ CREATE INDEX IF NOT EXISTS "refunds_restaurant_id_status_refunded_at_idx"
 -- the feature guard still read the enabled list for core slugs, so every
 -- business that lacks it gets it. Idempotent: a business that already has it
 -- is untouched.
+-- A NULL list (the column is nullable) gets one too.
 UPDATE "restaurants"
-SET "enabled_features" = array_append("enabled_features", 'analytics')
-WHERE NOT ('analytics' = ANY("enabled_features"));
+SET "enabled_features" = array_append(COALESCE("enabled_features", '{}'), 'analytics')
+WHERE "enabled_features" IS NULL
+   OR NOT ('analytics' = ANY("enabled_features"));
+
+-- The `refunds` index above is a plain CREATE INDEX: it holds a write lock on
+-- `refunds` while it builds (seconds at current sizes). Run it in a quiet
+-- window, or create it CONCURRENTLY by hand first (then this is a no-op).

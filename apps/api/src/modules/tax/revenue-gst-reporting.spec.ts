@@ -481,9 +481,26 @@ describe('revenue (order stats, trend, customer LTV)', () => {
       email: null,
       orders,
     });
+    // Spend comes from the shared per-customer SQL aggregate (the one the
+    // list and segments read), not an in-memory fold over 50 orders.
+    prisma.$queryRaw = jest.fn().mockResolvedValue([
+      {
+        customer_id: 'c-1',
+        visits: 4n,
+        spend_net: '413.00',
+        last_visit_at: null,
+        first_visit_at: null,
+      },
+    ]);
     const service = new CustomerService(prisma, {} as any);
     const result = await service.findWithOrders('r-1', 'c-1');
     expect(result.orderStats.totalSpent).toBe(413);
+    const sql = String(prisma.$queryRaw.mock.calls[0][0].sql);
+    expect(sql).toContain('AS spend_net');
+    expect(sql).toContain("rf.status = 'completed'");
+    expect(prisma.$queryRaw.mock.calls[0][0].values).toEqual(
+      expect.arrayContaining(['r-1', 'c-1']),
+    );
   });
 });
 

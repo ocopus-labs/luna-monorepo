@@ -40,7 +40,9 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
       'get-sales-summary',
       'Get net sales (invoice basis, refunds in the period they were made; equals the GST return) for a date range',
       {
-        startDate: z.string().describe('Start date, YYYY-MM-DD (business timezone)'),
+        startDate: z
+          .string()
+          .describe('Start date, YYYY-MM-DD (business timezone)'),
         endDate: z.string().describe('End date, YYYY-MM-DD, inclusive'),
       },
       async ({ startDate, endDate }) => {
@@ -172,7 +174,9 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
       'get-payment-breakdown',
       'Get money taken by payment method for a date range (cash basis, as the Payments page shows it)',
       {
-        startDate: z.string().describe('Start date, YYYY-MM-DD (business timezone)'),
+        startDate: z
+          .string()
+          .describe('Start date, YYYY-MM-DD (business timezone)'),
         endDate: z.string().describe('End date, YYYY-MM-DD, inclusive'),
       },
       async ({ startDate, endDate }) => {
@@ -193,7 +197,12 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
         }));
         return tableResult(rows, {
           prefer: ['method', 'count', 'gross', 'refunds', 'net'],
-          formats: { gross: 'money', refunds: 'money', net: 'money', count: 'number' },
+          formats: {
+            gross: 'money',
+            refunds: 'money',
+            net: 'money',
+            count: 'number',
+          },
           labels: { count: 'Payments' },
           title: 'Payment methods',
         });

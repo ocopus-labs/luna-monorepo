@@ -48,7 +48,11 @@ export function resolveAnalyticsRange(
     return parseFinanceRange(query.from, query.to, timeZone);
   }
   if (query.startDate !== undefined || query.endDate !== undefined) {
-    return parseFinanceRange(keyOf(query.startDate), keyOf(query.endDate), timeZone);
+    return parseFinanceRange(
+      keyOf(query.startDate),
+      keyOf(query.endDate),
+      timeZone,
+    );
   }
   const today = formatDateOnlyInTz(now, timeZone);
   const period = query.period?.trim();

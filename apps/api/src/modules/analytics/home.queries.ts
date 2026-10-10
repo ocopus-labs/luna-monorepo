@@ -16,6 +16,8 @@ import {
 export interface RecentOrderRow {
   id: string;
   orderNumber: string;
+  /** The day's call number ("27"), when stamped. */
+  dailyNumber: number | null;
   orderType: string;
   orderSource: string;
   status: string;
@@ -23,6 +25,7 @@ export interface RecentOrderRow {
   tableNumber: string | null;
   createdAt: Date;
   total: number;
+  currency: string;
 }
 
 /** The last 10 orders created in the window, newest first. */
@@ -43,6 +46,8 @@ export async function recentOrdersInRange(
     select: {
       id: true,
       orderNumber: true,
+      dailyNumber: true,
+      currency: true,
       orderType: true,
       orderSource: true,
       status: true,
@@ -55,6 +60,7 @@ export async function recentOrdersInRange(
   return rows.map((o) => ({
     id: o.id,
     orderNumber: o.orderNumber,
+    dailyNumber: o.dailyNumber ?? null,
     orderType: o.orderType,
     orderSource: o.orderSource,
     status: o.status,
@@ -64,6 +70,7 @@ export async function recentOrdersInRange(
     total: money(
       Number((o.pricing as { total?: unknown } | null)?.total ?? 0) || 0,
     ),
+    currency: o.currency,
   }));
 }
 

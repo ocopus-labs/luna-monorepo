@@ -59,7 +59,6 @@ import {
 import {
   BusinessRoles,
   generateCsv,
-  HttpCacheTTL,
   Sanitize,
   clampPagination,
   UserSession,
@@ -246,11 +245,10 @@ export class OrderController {
   }
 
   /**
-   * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);
-   * the cache key includes the role, so a stripped copy is never shared.
+   * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33).
    */
   @Get('analytics/top-items')
-  @HttpCacheTTL(300)
+  // Uncached: the same sales definition as the home, which a refund moves at once.
   async getTopSellingItems(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -269,7 +267,7 @@ export class OrderController {
 
   /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
   @Get('analytics/peak-hours')
-  @HttpCacheTTL(300)
+  // Uncached: the same sales definition as the home, which a refund moves at once.
   async getPeakHours(
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
@@ -286,7 +284,7 @@ export class OrderController {
 
   /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */
   @Get('analytics/revenue-trends')
-  @HttpCacheTTL(300)
+  // Uncached: the same sales definition as the home, which a refund moves at once.
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,

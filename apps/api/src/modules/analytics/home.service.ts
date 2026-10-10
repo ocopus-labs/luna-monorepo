@@ -83,11 +83,16 @@ export class HomeService {
     const errors: HomeLineErrorDto[] = [];
 
     /** A line that may fail on its own: null + an error entry. */
-    const line = async <T>(name: string, run: () => Promise<T>): Promise<T | null> => {
+    const line = async <T>(
+      name: string,
+      run: () => Promise<T>,
+    ): Promise<T | null> => {
       try {
         return await run();
       } catch (err) {
-        this.logger.warn(`home line ${name} failed for ${restaurantId}: ${String(err)}`);
+        this.logger.warn(
+          `home line ${name} failed for ${restaurantId}: ${String(err)}`,
+        );
         errors.push({ line: name, code: 'HOME_LINE_FAILED' });
         return null;
       }
@@ -121,7 +126,7 @@ export class HomeService {
       orderCounts(this.prisma, restaurantId, range),
       firstOrderAt(this.prisma, restaurantId),
       placedOrdersByHour(this.prisma, { ...hourWindow, window: range }),
-      placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.previous }),
+      placedOrdersByHour(this.prisma, { ...hourWindow, window: cmp.ghost }),
       tradingHours(this.prisma, restaurantId, ctx.timeZone, tradingWindow),
       itemSales(this.prisma, {
         restaurantId,
@@ -137,7 +142,9 @@ export class HomeService {
       line('drawer', () => this.drawerLine(restaurantId)),
       on('expenses') && manager
         ? line('approvals', async () => ({
-            pending: (await this.expenses.findPending(restaurantId, { limit: 0 })).total,
+            pending: (
+              await this.expenses.findPending(restaurantId, { limit: 0 })
+            ).total,
           }))
         : null,
       on('inventory')
@@ -166,7 +173,12 @@ export class HomeService {
             tickets: live.kitchenTickets,
             oldestAt: live.oldestTicketAt?.toISOString() ?? null,
             oldestMinutes: live.oldestTicketAt
-              ? Math.max(0, Math.floor((now.getTime() - live.oldestTicketAt.getTime()) / 60_000))
+              ? Math.max(
+                  0,
+                  Math.floor(
+                    (now.getTime() - live.oldestTicketAt.getTime()) / 60_000,
+                  ),
+                )
               : null,
             slaMinutes: KITCHEN_SLA_MINUTES,
           }
@@ -199,6 +211,7 @@ export class HomeService {
       recentOrders: recent.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,
+        dailyNumber: o.dailyNumber,
         orderType: o.orderType,
         orderSource: o.orderSource,
         status: o.status,
@@ -237,7 +250,9 @@ export class HomeService {
   }
 
   /** Drawer status in words, never the amount (that is `overview`). */
-  private async drawerLine(restaurantId: string): Promise<HomeDrawerDto | null> {
+  private async drawerLine(
+    restaurantId: string,
+  ): Promise<HomeDrawerDto | null> {
     const current = await this.drawers.getCurrentSession(restaurantId);
     if (current.session) {
       return {
@@ -269,7 +284,9 @@ export class HomeService {
   private async lowStockLine(restaurantId: string): Promise<HomeLowStockDto> {
     const items = await this.inventory.getLowStockItems(restaurantId, false);
     const sorted = [...items].sort(
-      (a, b) => Number(a.stockBase) - Number(b.stockBase) || a.name.localeCompare(b.name),
+      (a, b) =>
+        Number(a.stockBase) - Number(b.stockBase) ||
+        a.name.localeCompare(b.name),
     );
     return {
       count: items.length,
@@ -278,7 +295,9 @@ export class HomeService {
         name: i.name,
         quantity:
           Math.round(
-            (Number(i.stockBase) / Number(InventoryService.factorOf(i.displayUnit))) * 1000,
+            (Number(i.stockBase) /
+              Number(InventoryService.factorOf(i.displayUnit))) *
+              1000,
           ) / 1000,
         unit: i.displayUnit,
       })),

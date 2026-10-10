@@ -83,6 +83,8 @@ interface TotalAggregateRow {
 interface HourAggregateRow {
   hour: number;
   orders: number;
+  /** Gross sales in the hour (sales rows only). */
+  gross?: number;
   revenue: number;
 }
 
@@ -207,6 +209,7 @@ export class AccountService {
       dayRows,
       previousRows,
       hourRows,
+      salesHourRows,
       sparklineRows,
       newCustomerRows,
       previousNewCustomers,
@@ -218,6 +221,7 @@ export class AccountService {
       this.aggregateByDay(ids, currency, range, timeZone),
       this.aggregateTotals(ids, currency, previous),
       this.aggregateByHour(ids, currency, range, timeZone),
+      this.salesByHour(ids, currency, range, timeZone),
       this.aggregateSparklines(ids, currency, timeZone, now),
       this.countNewCustomersByDay(ids, range, timeZone),
       this.countNewCustomers(ids, previous),
@@ -230,10 +234,15 @@ export class AccountService {
     const days = dayKeysInRange(range, timeZone);
     const buckets = bucketsForPeriod(period, days);
 
-    const revenueSeries =
+    // Today's series is net sales by the hour invoiced, so its bars tie to
+    // the headline (the busiest-hours chart stays by time ordered, D6).
+    const series =
       period === 'today'
-        ? this.hourlySeries(hourRows)
+        ? this.hourlySeries(salesHourRows)
         : this.bucketedSeries(buckets, dayRows);
+    const revenueSeries: RevenuePoint[] = series.map(
+      ({ gross: _gross, ...point }) => point,
+    );
 
     const byBusiness = this.buildLeaderboard(
       scoped,
@@ -255,7 +264,10 @@ export class AccountService {
 
     // Average bill = gross ÷ bills (analytics-brief D3): a refund of last
     // week's bill doesn't shrink today's average.
-    const totalGross = dayRows.reduce((sum, r) => sum + (r.gross ?? r.revenue), 0);
+    const totalGross = dayRows.reduce(
+      (sum, r) => sum + (r.gross ?? r.revenue),
+      0,
+    );
     const previousGross = previousRows.reduce(
       (sum, r) => sum + (r.gross ?? r.revenue),
       0,
@@ -277,8 +289,9 @@ export class AccountService {
       avgOrderValue: {
         value: Math.round(currentAov),
         change: percentChange(currentAov, previousAov),
-        sparkline: revenueSeries.map((p) =>
-          p.orders ? Math.round(p.revenue / p.orders) : 0,
+        // Gross ÷ bills per bucket, like the headline (D3).
+        sparkline: series.map((p) =>
+          p.orders ? Math.round(p.gross / p.orders) : 0,
         ),
       },
       newCustomers: this.countMetric(
@@ -405,6 +418,26 @@ export class AccountService {
     }));
   }
 
+  /** Net sales and bills per business-clock hour invoiced (same definition). */
+  private async salesByHour(
+    ids: string[],
+    currency: string,
+    range: { start: Date; end: Date },
+    timeZone: string,
+  ): Promise<HourAggregateRow[]> {
+    const byKey = await salesFiguresBy(
+      this.prisma,
+      { scope: ids, currency, window: range },
+      { by: 'hour', timeZone },
+    );
+    return [...byKey.entries()].map(([hour, f]) => ({
+      hour: Number(hour),
+      orders: f.bills,
+      revenue: f.netSales,
+      gross: f.grossSales,
+    }));
+  }
+
   private aggregateByHour(
     ids: string[],
     currency: string,
@@ -482,6 +515,7 @@ export class AccountService {
         COUNT(*)::int AS "count"
       FROM refunds r
       WHERE r.restaurant_id IN (${Prisma.join(ids)})
+        AND r.status = 'completed'
         AND r.refunded_at >= ${range.start}
         AND r.refunded_at < ${range.end}
       GROUP BY 1
@@ -583,36 +617,53 @@ export class AccountService {
   private bucketedSeries(
     buckets: DayBucket[],
     rows: DayAggregateRow[],
-  ): RevenuePoint[] {
-    const byDay = new Map<string, { revenue: number; orders: number }>();
+  ): Array<RevenuePoint & { gross: number }> {
+    const byDay = new Map<
+      string,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of rows) {
-      const entry = byDay.get(row.day) ?? { revenue: 0, orders: 0 };
+      const entry = byDay.get(row.day) ?? { revenue: 0, orders: 0, gross: 0 };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       byDay.set(row.day, entry);
     }
 
     return buckets.map((bucket) => {
       let revenue = 0;
       let orders = 0;
+      let gross = 0;
       for (const day of bucket.days) {
         const entry = byDay.get(day);
         if (entry) {
           revenue += entry.revenue;
           orders += entry.orders;
+          gross += entry.gross;
         }
       }
-      return { date: bucket.label, revenue: Math.round(revenue), orders };
+      return {
+        date: bucket.label,
+        revenue: Math.round(revenue),
+        orders,
+        gross,
+      };
     });
   }
 
-  private hourlySeries(rows: HourAggregateRow[]): RevenuePoint[] {
-    const byHour = new Map<number, { revenue: number; orders: number }>();
+  private hourlySeries(
+    rows: HourAggregateRow[],
+  ): Array<RevenuePoint & { gross: number }> {
+    const byHour = new Map<
+      number,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of rows) {
       const hour = clampToRenderedHour(row.hour);
-      const entry = byHour.get(hour) ?? { revenue: 0, orders: 0 };
+      const entry = byHour.get(hour) ?? { revenue: 0, orders: 0, gross: 0 };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       byHour.set(hour, entry);
     }
 
@@ -622,6 +673,7 @@ export class AccountService {
         date: hourLabel(hour),
         revenue: Math.round(entry?.revenue ?? 0),
         orders: entry?.orders ?? 0,
+        gross: entry?.gross ?? 0,
       };
     });
   }

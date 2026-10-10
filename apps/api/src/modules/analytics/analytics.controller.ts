@@ -163,14 +163,18 @@ export class AnalyticsController {
   }
 
   @Get('daily/:date')
-  @ApiGoneResponse({ description: 'ENDPOINT_REMOVED: the daily snapshot is no longer written' })
+  @ApiGoneResponse({
+    description: 'ENDPOINT_REMOVED: the daily snapshot is no longer written',
+  })
   getDaily(): never {
     return retired();
   }
 
   @Post('daily/generate')
   @HttpCode(HttpStatus.GONE)
-  @ApiGoneResponse({ description: 'ENDPOINT_REMOVED: the daily snapshot is no longer written' })
+  @ApiGoneResponse({
+    description: 'ENDPOINT_REMOVED: the daily snapshot is no longer written',
+  })
   generateDaily(): never {
     return retired();
   }

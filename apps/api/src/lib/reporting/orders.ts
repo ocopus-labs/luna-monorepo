@@ -45,7 +45,12 @@ export async function orderCounts(
   w: InstantWindow,
 ): Promise<OrderCounts> {
   const rows = await prisma.$queryRaw<
-    Array<{ orders: number; open: number; completed: number; cancelled: number }>
+    Array<{
+      orders: number;
+      open: number;
+      completed: number;
+      cancelled: number;
+    }>
   >(Prisma.sql`
     SELECT COUNT(*) FILTER (WHERE o.status <> 'cancelled')::int AS orders,
            COUNT(*) FILTER (WHERE o.status IN (${Prisma.join([...OPEN_ORDER_STATUSES])}))::int AS open,
@@ -79,7 +84,12 @@ export interface HourBucket {
  */
 export async function placedOrdersByHour(
   prisma: ReportingClient,
-  q: { restaurantId: string; currency: string; timeZone: string; window: InstantWindow },
+  q: {
+    restaurantId: string;
+    currency: string;
+    timeZone: string;
+    window: InstantWindow;
+  },
 ): Promise<HourBucket[]> {
   const rows = await prisma.$queryRaw<
     Array<{ hour: number; orders: number; value: string | null }>
@@ -128,7 +138,12 @@ export interface ItemSales {
  */
 export async function itemSales(
   prisma: ReportingClient,
-  q: { restaurantId: string; currency: string; window: InstantWindow; limit: number },
+  q: {
+    restaurantId: string;
+    currency: string;
+    window: InstantWindow;
+    limit: number;
+  },
 ): Promise<ItemSales> {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const rows = await prisma.$queryRaw<
@@ -187,6 +202,42 @@ export async function itemSales(
   };
 }
 
+/**
+ * The business's current menu categories, one row per id (`id`, `name`):
+ * read from the menu document's `categories` array (`menu_items.categories`
+ * holds `{categories, items, …}`), deduplicated so a second menu row or a
+ * repeated id can never multiply a sum it is joined to. Tenant-scoped.
+ */
+export function menuCategoriesSql(restaurantId: string): Prisma.Sql {
+  return Prisma.sql`
+    SELECT DISTINCT ON (c->>'id') c->>'id' AS id, c->>'name' AS name
+    FROM menu_items m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE
+        WHEN jsonb_typeof(m.categories->'categories') = 'array' THEN m.categories->'categories'
+        WHEN jsonb_typeof(m.categories) = 'array' THEN m.categories
+        ELSE '[]'::jsonb
+      END) c
+    WHERE m.restaurant_id = ${restaurantId}
+      AND c->>'id' IS NOT NULL
+    ORDER BY c->>'id', m.updated_at DESC`;
+}
+
+/** Category id → current name, for labelling rows that carry a stamped id. */
+export async function menuCategoryNames(
+  prisma: ReportingClient,
+  restaurantId: string,
+): Promise<Map<string, string>> {
+  const rows = await prisma.$queryRaw<
+    Array<{ id: string; name: string | null }>
+  >(menuCategoriesSql(restaurantId));
+  return new Map(
+    rows
+      .filter((r) => r.name?.trim())
+      .map((r) => [r.id, (r.name ?? '').trim()]),
+  );
+}
+
 export interface CategorySalesRow {
   categoryId: string | null;
   name: string;
@@ -201,11 +252,21 @@ export interface CategorySalesRow {
  */
 export async function categorySales(
   prisma: ReportingClient,
-  q: { restaurantId: string; currency: string; window: InstantWindow; limit: number },
+  q: {
+    restaurantId: string;
+    currency: string;
+    window: InstantWindow;
+    limit: number;
+  },
 ): Promise<{ categories: CategorySalesRow[] }> {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const rows = await prisma.$queryRaw<
-    Array<{ category_id: string | null; name: string | null; quantity: string; value: string }>
+    Array<{
+      category_id: string | null;
+      name: string | null;
+      quantity: string;
+      value: string;
+    }>
   >(Prisma.sql`
     WITH lines AS (
       SELECT NULLIF(li->>'categoryId', '') AS category_id,
@@ -216,12 +277,7 @@ export async function categorySales(
       WHERE ${invoiceWindowSql(q.restaurantId, q.window)}
         AND o.currency = ${q.currency}
         AND ${LIVE_LINE_SQL}
-    ), cats AS (
-      SELECT c->>'id' AS id, c->>'name' AS name
-      FROM menu_items m
-      CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(m.categories) = 'array' THEN m.categories ELSE '[]'::jsonb END) c
-      WHERE m.restaurant_id = ${q.restaurantId}
-    )
+    ), cats AS (${menuCategoriesSql(q.restaurantId)})
     SELECT l.category_id, MAX(cats.name) AS name,
            SUM(l.quantity)::text AS quantity, SUM(l.value)::text AS value
     FROM lines l LEFT JOIN cats ON cats.id = l.category_id

@@ -38,6 +38,11 @@ import { TeamModule } from '../team/team.module';
     ReportBuilderService,
     PredictionService,
   ],
-  exports: [AnalyticsService, HomeService, ReportBuilderService, PredictionService],
+  exports: [
+    AnalyticsService,
+    HomeService,
+    ReportBuilderService,
+    PredictionService,
+  ],
 })
 export class AnalyticsModule {}

@@ -7,6 +7,7 @@ import {
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
   itemSales,
+  menuCategoryNames,
   placedOrdersByHour,
   resolveAnalyticsRange,
   salesByDay,
@@ -4606,7 +4607,11 @@ export class OrderService {
     return {
       timeZone,
       currency,
-      range: resolveAnalyticsRange({ period: period || 'today' }, timeZone, now),
+      range: resolveAnalyticsRange(
+        { period: period || 'today' },
+        timeZone,
+        now,
+      ),
     };
   }
 
@@ -4618,7 +4623,9 @@ export class OrderService {
       businessId,
     );
     const today = formatDateOnlyInTz(new Date(), timeZone);
-    const from = new Date(Date.parse(`${today}T00:00:00Z`) - (days - 1) * 86_400_000)
+    const from = new Date(
+      Date.parse(`${today}T00:00:00Z`) - (days - 1) * 86_400_000,
+    )
       .toISOString()
       .slice(0, 10);
     return {
@@ -4689,17 +4696,23 @@ export class OrderService {
     days: number = 7,
   ) {
     const { currency, range } = await this.daysWindow(businessId, days);
-    const r = await itemSales(this.prisma, {
-      restaurantId: businessId,
-      currency,
-      window: range,
-      limit: Math.max(1, Math.min(limit, 100)),
-    });
+    const [r, names] = await Promise.all([
+      itemSales(this.prisma, {
+        restaurantId: businessId,
+        currency,
+        window: range,
+        limit: Math.max(1, Math.min(limit, 100)),
+      }),
+      menuCategoryNames(this.prisma, businessId),
+    ]);
     return {
       items: r.items.map((i) => ({
         id: i.menuItemId ?? i.key,
         name: i.name,
-        category: i.categoryId ?? 'Menu Item',
+        // The category's current name, as before (the line stamps its id).
+        category: i.categoryId
+          ? (names.get(i.categoryId) ?? 'Removed category')
+          : 'Menu Item',
         quantitySold: i.quantity,
         revenue: i.value,
       })),

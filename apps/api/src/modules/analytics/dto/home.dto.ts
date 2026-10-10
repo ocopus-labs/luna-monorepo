@@ -137,6 +137,8 @@ export class HomeTopItemDto {
 export class HomeRecentOrderDto {
   id: string;
   orderNumber: string;
+  /** The day's call number, when stamped. */
+  dailyNumber: number | null;
   orderType: string;
   orderSource: string;
   status: string;
@@ -316,7 +318,9 @@ export class OverviewCategoryDto {
 
 export class OverviewRecentOrderAmountDto {
   id: string;
+  /** The bill total in `currency` (the order's own; may differ from the business's). */
   total: number;
+  currency: string;
 }
 
 export class OverviewDrawerDto {
