@@ -1300,8 +1300,17 @@
               "immediate"
             ],
             "type": "string"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "AdminChangePlanDto": {
@@ -1309,9 +1318,16 @@
           "planSlug": {
             "maxLength": 80,
             "type": "string"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
         "required": [
+          "reason",
           "planSlug"
         ],
         "type": "object"
@@ -1322,6 +1338,12 @@
             "maxLength": 80,
             "type": "string"
           },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          },
           "until": {
             "description": "End of the complimentary period (future, at most a year away).",
             "format": "date-time",
@@ -1329,6 +1351,7 @@
           }
         },
         "required": [
+          "reason",
           "planSlug",
           "until"
         ],
@@ -1340,9 +1363,16 @@
             "maximum": 16,
             "minimum": 1,
             "type": "number"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
         "required": [
+          "reason",
           "days"
         ],
         "type": "object"
@@ -8909,9 +8939,16 @@
             "maximum": 999999.99,
             "minimum": 0,
             "type": "number"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
         "required": [
+          "reason",
           "dodoProductId"
         ],
         "type": "object"
@@ -22242,7 +22279,17 @@
         "type": "object"
       },
       "RevealDto": {
-        "properties": {},
+        "properties": {
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "RevealedOrderCustomerDto": {
@@ -23744,8 +23791,17 @@
               "write"
             ],
             "type": "string"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "StartImpersonationResponseDto": {
@@ -26141,9 +26197,16 @@
           "newOwnerId": {
             "format": "uuid",
             "type": "string"
+          },
+          "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
           }
         },
         "required": [
+          "reason",
           "newOwnerId"
         ],
         "type": "object"

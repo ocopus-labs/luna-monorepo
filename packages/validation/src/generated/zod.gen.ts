@@ -156,20 +156,24 @@ export const zAdminBusinessDetailCountsDto = z.object({
 });
 
 export const zAdminCancelSubscriptionDto = z.object({
-    mode: z.enum(['period_end', 'immediate']).optional()
+    mode: z.enum(['period_end', 'immediate']).optional(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zAdminChangePlanDto = z.object({
-    planSlug: z.string().max(80)
+    planSlug: z.string().max(80),
+    reason: z.string().min(3).max(500)
 });
 
 export const zAdminCompDto = z.object({
     planSlug: z.string().max(80),
+    reason: z.string().min(3).max(500),
     until: z.iso.datetime()
 });
 
 export const zAdminExtendTrialDto = z.object({
-    days: z.number().gte(1).lte(16)
+    days: z.number().gte(1).lte(16),
+    reason: z.string().min(3).max(500)
 });
 
 export const zAdminImpersonationTargetDto = z.object({
@@ -2098,7 +2102,8 @@ export const zCreatePlanVersionDto = z.object({
     dodoProductId: z.string().max(200).regex(/^\S+$/),
     maxOrdersPerMonth: z.number().gte(-1).optional(),
     maxTeamMembers: z.number().gte(-1).optional(),
-    priceMonthly: z.number().gte(0).lte(999999.99).optional()
+    priceMonthly: z.number().gte(0).lte(999999.99).optional(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zCreatePurchaseOrderItemDto = z.object({
@@ -5846,7 +5851,9 @@ export const zRestockableResponseDto = z.object({
     lines: z.array(zRestockableLineDto)
 });
 
-export const zRevealDto = z.record(z.string(), z.unknown());
+export const zRevealDto = z.object({
+    reason: z.string().min(3).max(500)
+});
 
 export const zRevealedOrderCustomerDto = z.object({
     deliveryAddress: z.string().nullable(),
@@ -6382,7 +6389,8 @@ export const zStaffSalesResponseDto = z.object({
 
 export const zStartImpersonationDto = z.object({
     durationMinutes: z.number().gte(5).lte(60).optional(),
-    mode: z.enum(['read', 'write']).optional()
+    mode: z.enum(['read', 'write']).optional(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zStartImpersonationResponseDto = z.object({
@@ -7147,7 +7155,8 @@ export const zTransferOrderDto = z.object({
 });
 
 export const zTransferOwnershipDto = z.object({
-    newOwnerId: z.uuid()
+    newOwnerId: z.uuid(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zTrendValuesDto = z.object({
@@ -8175,8 +8184,6 @@ export const zWastageReportDto = z.object({
     totalValue: z.string().optional()
 });
 
-export const zRevealDtoWritable = z.record(z.string(), z.unknown());
-
 export const zUpdateBusinessDtoWritable = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
@@ -8375,7 +8382,7 @@ export const zAdminControllerGetBusinessOrdersQuery = z.object({
 
 export const zAdminControllerGetBusinessOrdersResponse = zAdminBusinessOrderListDto;
 
-export const zAdminControllerRevealOrderCustomerBody = zRevealDtoWritable;
+export const zAdminControllerRevealOrderCustomerBody = zRevealDto;
 
 export const zAdminControllerRevealOrderCustomerPath = z.object({
     id: z.string(),

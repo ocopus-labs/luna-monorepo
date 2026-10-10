@@ -21,37 +21,53 @@ import {
   MinLength,
 } from 'class-validator';
 
-class ReasonDto {
+// ── Admin billing actions (pa07, §4 step 15) ──────────────────────────────
+
+export class AdminCancelSubscriptionDto {
   /** Why: goes on the platform audit (3 to 500 characters). */
   @IsString()
   @MinLength(3)
   @MaxLength(500)
   reason: string;
-}
 
-// ── Admin billing actions (pa07, §4 step 15) ──────────────────────────────
-
-export class AdminCancelSubscriptionDto extends ReasonDto {
   /** `period_end` (default) or `immediate` (Free from now). */
   @IsOptional()
   @IsIn(['period_end', 'immediate'])
   mode?: 'period_end' | 'immediate';
 }
 
-export class AdminChangePlanDto extends ReasonDto {
+export class AdminChangePlanDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   @IsString()
   @MaxLength(80)
   planSlug: string;
 }
 
-export class AdminExtendTrialDto extends ReasonDto {
+export class AdminExtendTrialDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   @IsInt()
   @Min(1)
   @Max(16)
   days: number;
 }
 
-export class AdminCompDto extends ReasonDto {
+export class AdminCompDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   @IsString()
   @MaxLength(80)
   planSlug: string;
@@ -94,7 +110,13 @@ export class StepUpStatusDto {
 
 // ── Impersonation (pa19, D16) ──────────────────────────────────────────────
 
-export class StartImpersonationDto extends ReasonDto {
+export class StartImpersonationDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   /** `read` (default) or `write` (needs step-up). */
   @IsOptional()
   @IsIn(['read', 'write'])
@@ -145,7 +167,13 @@ export class SupportAccessListDto {
 
 // ── Reveal (D19) ───────────────────────────────────────────────────────────
 
-export class RevealDto extends ReasonDto {}
+export class RevealDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+}
 
 export class RevealedOrderCustomerDto {
   orderId: string;
@@ -167,14 +195,26 @@ export class AdminUpdateRoleDto {
   reason?: string;
 }
 
-export class TransferOwnershipDto extends ReasonDto {
+export class TransferOwnershipDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   @IsUUID('4')
   newOwnerId: string;
 }
 
 // ── Plan versions (pa09, D22) ──────────────────────────────────────────────
 
-export class CreatePlanVersionDto extends ReasonDto {
+export class CreatePlanVersionDto {
+  /** Why: goes on the platform audit (3 to 500 characters). */
+  @IsString()
+  @MinLength(3)
+  @MaxLength(500)
+  reason: string;
+
   /** Monthly price in rupees (ex-GST); defaults to the current version's. */
   @IsOptional()
   @IsNumber()

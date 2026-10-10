@@ -9167,12 +9167,18 @@ export interface components {
              * @enum {string}
              */
             mode?: "period_end" | "immediate";
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         AdminChangePlanDto: {
             planSlug: string;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         AdminCompDto: {
             planSlug: string;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
             /**
              * Format: date-time
              * @description End of the complimentary period (future, at most a year away).
@@ -9181,6 +9187,8 @@ export interface components {
         };
         AdminExtendTrialDto: {
             days: number;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         AdminImpersonationTargetDto: {
             id: string;
@@ -11424,6 +11432,8 @@ export interface components {
             maxTeamMembers?: number;
             /** @description Monthly price in rupees (ex-GST); defaults to the current version's. */
             priceMonthly?: number;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         CreatePromotionDto: {
             active?: boolean;
@@ -15247,7 +15257,10 @@ export interface components {
         RestockableResponseDto: {
             lines: components["schemas"]["RestockableLineDto"][];
         };
-        RevealDto: Record<string, never>;
+        RevealDto: {
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
+        };
         RevealedOrderCustomerDto: {
             deliveryAddress: string | null;
             email: string | null;
@@ -15698,6 +15711,8 @@ export interface components {
              * @enum {string}
              */
             mode?: "read" | "write";
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         StartImpersonationResponseDto: {
             /** Format: date-time */
@@ -16342,6 +16357,8 @@ export interface components {
         TransferOwnershipDto: {
             /** Format: uuid */
             newOwnerId: string;
+            /** @description Why: goes on the platform audit (3 to 500 characters). */
+            reason: string;
         };
         TrendPointDto: {
             bills: number;
