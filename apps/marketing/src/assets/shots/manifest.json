@@ -1,1 +1,144 @@
-{}
+{
+  "customer-profile": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "dashboard-owner": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "drawer-close": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "gst-month": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "inventory-count": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "kds-queue": {
+    "width": 1920,
+    "height": 1080,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "pos-dine-in": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "pos-hero": {
+    "width": 1440,
+    "height": 900,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "pos-payment-upi": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "pos-phone": {
+    "width": 390,
+    "height": 844,
+    "widths": [
+      390,
+      780
+    ]
+  },
+  "qr-print": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "store-cart": {
+    "width": 390,
+    "height": 844,
+    "widths": [
+      390,
+      780
+    ]
+  },
+  "store-menu": {
+    "width": 390,
+    "height": 844,
+    "widths": [
+      390,
+      780
+    ]
+  },
+  "store-status": {
+    "width": 390,
+    "height": 844,
+    "widths": [
+      390,
+      780
+    ]
+  },
+  "tables-floor": {
+    "width": 1440,
+    "height": 900,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  }
+}

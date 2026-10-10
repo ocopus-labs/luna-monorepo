@@ -28,4 +28,28 @@ export default defineConfig({
     ...devices['Desktop Chrome'],
     launchOptions: process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {},
   },
+  projects: [
+    { name: 'e2e' },
+    // The marketing re-shoot (marketing-brief §8.2), run by hand only: the
+    // project exists when MARKETING_SHOTS is set, so a plain run never sees it.
+    //   MARKETING_SHOTS=1 pnpm --filter web exec playwright test --project marketing-shots
+    ...(process.env.MARKETING_SHOTS
+      ? [
+          {
+            name: 'marketing-shots',
+            testDir: './e2e',
+            testMatch: 'marketing-shots.spec.ts',
+            timeout: 5_400_000,
+            retries: 0,
+            use: {
+              // The KDS asks for a tap to unlock sound; a wall screen has it on.
+              launchOptions: {
+                args: ['--autoplay-policy=no-user-gesture-required'],
+                ...(process.env.E2E_CHROMIUM ? { executablePath: process.env.E2E_CHROMIUM } : {}),
+              },
+            },
+          },
+        ]
+      : []),
+  ],
 });
