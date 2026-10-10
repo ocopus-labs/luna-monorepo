@@ -487,7 +487,7 @@ model Recipe {
   stopWhenOut     Boolean      @default(true) @map("stop_when_out")
   updatedBy       String?      @map("updated_by")
   createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
   restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   lines           RecipeLine[]
 
@@ -1117,7 +1117,7 @@ model QrBlock {
   createdBy    String?    @map("created_by")
   expiresAt    DateTime   @map("expires_at")
   createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, kind, valueHash])

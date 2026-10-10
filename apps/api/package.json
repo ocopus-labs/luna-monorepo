@@ -12,6 +12,7 @@
     "openapi:export": "nest build && node dist/openapi/export-openapi.js",
     "contract:generate": "pnpm run openapi:export",
     "db:generate": "prisma generate",
+    "db:check-drift": "node scripts/check-migration-drift.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "dev": "nest start --watch",

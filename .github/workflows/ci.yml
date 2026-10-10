@@ -63,6 +63,51 @@ jobs:
         continue-on-error: true
         run: pnpm turbo run lint --cache-dir=.turbo/cache
 
+  # The migration history must build schema.prisma from nothing: `migrate
+  # deploy` on an empty database, then `migrate diff` against the schema must
+  # show only the DB-only objects in apps/api/prisma/schema-drift-allowlist.sql.
+  # Catches a schema change shipped without its migration (or applied with
+  # `db push`), which otherwise only surfaces when a fresh environment deploys.
+  migrations:
+    name: Migrations build the schema
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_DB: migrations
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:postgres@localhost:5432/migrations
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Deploy every migration to an empty database
+        working-directory: apps/api
+        run: pnpm exec prisma migrate deploy
+
+      - name: Migrated database matches schema.prisma
+        run: pnpm --filter api db:check-drift
+
   docker-api:
     name: Docker build (apps/api)
     runs-on: ubuntu-latest
