@@ -548,8 +548,8 @@
     </header>
 
     <!-- an09: the strip, each figure with its server delta. -->
-    <section aria-labelledby="strip-title" class="flex flex-col gap-3" data-section="strip">
-      <h2 id="strip-title" class="sr-only">Sales, {rangeLabel}</h2>
+    <div class="flex flex-col gap-3" data-section="strip">
+      <h2 class="sr-only">Sales figures</h2>
       <SectionView state={salesState} noun="sales" onRetry={() => void sales.refetch()}>
         {#snippet loading()}
           <FigureStrip
@@ -601,7 +601,7 @@
           {/if}
         {/snippet}
       </SectionView>
-    </section>
+    </div>
 
     <!-- an10: the trend with the comparison period as its ghost. -->
     {#if access.sections.trend}

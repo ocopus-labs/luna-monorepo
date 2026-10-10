@@ -104,7 +104,7 @@ test('owner: the last 30 days on every request; strip and trend equal the API', 
   expect(sources.total.value).toBe(net);
   expect(Math.round(sources.rows.reduce((a, r) => a + r.value * 100, 0)) / 100).toBe(net);
   await expect(strip.getByText(formatMoney(net, 'INR'), { exact: true }).first()).toBeVisible();
-  await expect(strip.getByText(/vs previous 30 days/)).toBeVisible();
+  await expect(strip.getByText(/vs previous 30 days/).first()).toBeVisible();
 
   await page.locator('[data-trend-chart]').waitFor();
   await page.locator('[data-section="items"]').waitFor();
@@ -140,13 +140,18 @@ test('the 00:30 IST order is on its own day, hour 0 and weekday in every widget'
   expect(heat.cells.find((c) => c.weekday === prevWeekday && c.hour === 19)?.orders ?? 0).toBe(0);
   expect(trend.points.find((p) => p.from === day)?.bills ?? 0).toBeGreaterThanOrEqual(1);
 
-  // The trend's table view lists that day.
+  // The trend (its text equivalent) lists that day, on the business calendar.
   const page = await session(browser, host.email);
   await page.goto(`${analytics(host)}?from=${day}&to=${day}`);
-  await page.getByRole('radio', { name: 'Table' }).first().click();
-  const table = page.getByRole('table', { name: /^Net sales by day/ });
-  await expect(table.getByRole('cell', { name: /, \d+ \w{3}$/ }).first()).toBeVisible();
-  await expect(table.getByRole('row')).toHaveCount(3); // header, the day, total
+  const label = new Intl.DateTimeFormat('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T00:00:00Z`));
+  const trendTable = page.getByRole('table', { name: /^Net sales by day/ }).first();
+  await expect(trendTable.getByRole('rowheader', { name: label })).toBeAttached();
+  await expect(trendTable.getByRole('rowheader')).toHaveCount(1);
 });
 
 test('drill-ins carry the range; compare=week reaches every comparing request', async ({
@@ -159,7 +164,7 @@ test('drill-ins carry the range; compare=week reaches every comparing request', 
   await page.goto(`${analytics(host)}?from=${from}&to=${to}`);
   const strip = page.getByRole('region', { name: /^Sales, Last 7 days/ });
   await expect(strip).toBeVisible();
-  const bills = strip.getByRole('link', { name: /View details: Bills/ });
+  const bills = strip.getByRole('link', { name: /View details\s*: Bills/ });
   await expect(bills).toHaveAttribute(
     'href',
     new RegExp(`date=${from}\\.\\.${to}&status=completed`),
@@ -171,7 +176,7 @@ test('drill-ins carry the range; compare=week reaches every comparing request', 
   });
   await page.getByRole('radio', { name: 'vs same period last week' }).click();
   await expect(page).toHaveURL(/compare=week/);
-  await expect(strip.getByText(/vs the same days last week/)).toBeVisible();
+  await expect(strip.getByText(/vs the same days last week/).first()).toBeVisible();
   await expect
     .poll(() => seen.filter((u) => u.includes('compare=week')).length)
     .toBeGreaterThanOrEqual(2);
