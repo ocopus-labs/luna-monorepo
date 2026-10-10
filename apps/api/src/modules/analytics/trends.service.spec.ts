@@ -337,6 +337,7 @@ function fakePayments() {
       Promise.resolve({
         summary: {
           netAmount: 1200,
+          grossAmount: 1300,
           settledCount: 5,
           byMethod,
           pendingSelfReportAmount: 0,
@@ -726,7 +727,12 @@ describe('breakdowns', () => {
       share: 66.7,
     });
     expect(b.rows.map((r) => r.key)).toContain('other');
-    expect(b.total).toEqual({ value: 1200, quantity: null, count: 5 });
+    expect(b.total).toEqual({
+      value: 1200,
+      quantity: null,
+      count: 5,
+      grossSales: 1300,
+    });
   });
 });
 
