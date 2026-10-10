@@ -104,9 +104,19 @@
       {#if hasGhost}
         <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
       {/if}
-      <EvilAreaChart.Area dataKey="value" variant="gradient" strokeVariant="solid" strokeWidth={1.5} />
+      <EvilAreaChart.Area
+        dataKey="value"
+        variant="gradient"
+        strokeVariant="solid"
+        strokeWidth={1.5}
+      />
       {#if tail}
-        <EvilAreaChart.Area dataKey="pending" variant="dotted" strokeVariant="dashed" strokeWidth={1.5} />
+        <EvilAreaChart.Area
+          dataKey="pending"
+          variant="dotted"
+          strokeVariant="dashed"
+          strokeWidth={1.5}
+        />
       {/if}
     </EvilAreaChart>
   </div>

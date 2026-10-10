@@ -46,7 +46,9 @@ describe('analytics kit (analytics-brief §5.2)', () => {
     const table = screen.getByRole('table', { name: 'Net sales by day' });
     expect(within(table).getByText('−₹300.00')).toBeInTheDocument();
     expect(within(table).getByText('₹400.00, so far')).toBeInTheDocument();
-    expect(within(table).getByRole('columnheader', { name: 'Previous 7 days' })).toBeInTheDocument();
+    expect(
+      within(table).getByRole('columnheader', { name: 'Previous 7 days' }),
+    ).toBeInTheDocument();
   });
 
   it('LiveList: links, status in words, a failed line offers Retry', async () => {

@@ -1,18 +1,17 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import {
-  chartHours,
-  comparisonLabel,
-  deltaView,
-  lowStockWords,
-  minutesWords,
-} from '../src';
+import { chartHours, comparisonLabel, deltaView, lowStockWords, minutesWords } from '../src';
 
 describe('comparison labels (analytics-brief D4)', () => {
   it('today reads as the same weekday last week up to now', () => {
     // 10 Oct 2026 is a Saturday; the comparison day is 3 Oct, also a Saturday.
     expect(
-      comparisonLabel({ mode: 'same_weekday', from: '2026-10-03', to: '2026-10-03', cutoff: '14:05' }),
+      comparisonLabel({
+        mode: 'same_weekday',
+        from: '2026-10-03',
+        to: '2026-10-03',
+        cutoff: '14:05',
+      }),
     ).toBe('vs last Sat by 14:05');
   });
 
@@ -21,7 +20,12 @@ describe('comparison labels (analytics-brief D4)', () => {
     for (const tz of ['Asia/Kolkata', 'America/Los_Angeles']) {
       process.env.TZ = tz;
       expect(
-        comparisonLabel({ mode: 'same_weekday', from: '2026-10-02', to: '2026-10-02', cutoff: '09:30' }),
+        comparisonLabel({
+          mode: 'same_weekday',
+          from: '2026-10-02',
+          to: '2026-10-02',
+          cutoff: '09:30',
+        }),
       ).toBe('vs last Fri by 09:30');
     }
     process.env.TZ = before;
@@ -29,10 +33,20 @@ describe('comparison labels (analytics-brief D4)', () => {
 
   it('another day or a range reads as the previous period', () => {
     expect(
-      comparisonLabel({ mode: 'previous_period', from: '2026-10-08', to: '2026-10-08', cutoff: null }),
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-10-08',
+        to: '2026-10-08',
+        cutoff: null,
+      }),
     ).toBe('vs Thu, 8 Oct');
     expect(
-      comparisonLabel({ mode: 'previous_period', from: '2026-09-27', to: '2026-10-03', cutoff: null }),
+      comparisonLabel({
+        mode: 'previous_period',
+        from: '2026-09-27',
+        to: '2026-10-03',
+        cutoff: null,
+      }),
     ).toBe('vs previous 7 days');
   });
 });
@@ -50,9 +64,9 @@ describe('deltaView', () => {
       tone: 'destructive',
     });
     // More refunds is worse.
-    expect(deltaView({ previous: 10, change: 5, changePct: 50 }, { higherIsBetter: false })?.tone).toBe(
-      'destructive',
-    );
+    expect(
+      deltaView({ previous: 10, change: 5, changePct: 50 }, { higherIsBetter: false })?.tone,
+    ).toBe('destructive');
   });
 
   it('a zero base is "new", never an infinite percentage', () => {

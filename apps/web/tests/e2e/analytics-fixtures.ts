@@ -3,7 +3,14 @@ import { grantFeatures } from './support';
 import { setFeature, type Owner } from './catalog-fixtures';
 import { createOrder, orderStatus, upgradeToPro, type SeededOrder } from './orders-fixtures';
 import { seedTables } from './pos-fixtures';
-import { fin, openDrawer, refundPayment, sale, seedFinanceMenu, type FinanceMenu } from './finance-fixtures';
+import {
+  fin,
+  openDrawer,
+  refundPayment,
+  sale,
+  seedFinanceMenu,
+  type FinanceMenu,
+} from './finance-fixtures';
 import { addExpense, approve, seedCategories } from './expense-fixtures';
 import { seedClockEntry, setUserName, teamMember, type TeamMemberFixture } from './team-fixtures';
 
@@ -77,7 +84,21 @@ export interface AnalyticsScenario {
 
 /** Orders per hour for a lunch-and-dinner restaurant (index = hour). */
 const SHAPE: Record<number, number> = {
-  8: 1, 9: 2, 10: 3, 11: 3, 12: 6, 13: 7, 14: 4, 15: 2, 16: 2, 17: 3, 18: 4, 19: 7, 20: 8, 21: 5, 22: 2,
+  8: 1,
+  9: 2,
+  10: 3,
+  11: 3,
+  12: 6,
+  13: 7,
+  14: 4,
+  15: 2,
+  16: 2,
+  17: 3,
+  18: 4,
+  19: 7,
+  20: 8,
+  21: 5,
+  22: 2,
 };
 
 type Pick = { id: string; name: string; price: number };
@@ -96,9 +117,16 @@ const methods = ['cash', 'upi', 'card', 'upi', 'cash', 'upi'] as const;
 
 /** One paid sale at `at`. */
 async function saleAt(host: Owner, pick: { item: Pick; quantity: number }, at: Date, i: number) {
-  const s = await sale(host, pick.item.id, pick.item.name, pick.item.price, methods[i % methods.length]!, {
-    quantity: pick.quantity,
-  });
+  const s = await sale(
+    host,
+    pick.item.id,
+    pick.item.name,
+    pick.item.price,
+    methods[i % methods.length]!,
+    {
+      quantity: pick.quantity,
+    },
+  );
   // A paid takeaway is handed over: completed, as the counter would.
   await orderStatus(host, s.orderId, 'completed').catch(() => {});
   await retimeOrder(s.orderId, at);
@@ -143,7 +171,12 @@ export async function seedTradingDay(
     for (let k = 0; k < count; k++) {
       const minute = Math.floor(((k + 0.5) * 60) / count);
       if (hour * 60 + minute > now - 5) continue;
-      await saleAt(host, pick(n), istInstant(0, `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`), n++);
+      await saleAt(
+        host,
+        pick(n),
+        istInstant(0, `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`),
+        n++,
+      );
     }
   }
   // The same weekday last week, the whole day (the ghost).
@@ -151,7 +184,12 @@ export async function seedTradingDay(
     const hour = Number(hourText);
     for (let k = 0; k < (options.light ? 1 : count); k++) {
       const minute = Math.floor(((k + 0.5) * 60) / count);
-      await saleAt(host, pick(n), istInstant(-7, `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`), n++);
+      await saleAt(
+        host,
+        pick(n),
+        istInstant(-7, `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`),
+        n++,
+      );
     }
   }
   // The other days of the last two weeks: a few each, for the sparkline.
@@ -161,7 +199,12 @@ export async function seedTradingDay(
     const count = options.light ? 1 : 9 + ((d * 5) % 6);
     for (let k = 0; k < count; k++) {
       const hh = String(9 + Math.floor((k * 13) / count)).padStart(2, '0');
-      const s = await saleAt(host, pick(n), istInstant(-d, `${hh}:${String((k * 17) % 60).padStart(2, '0')}`), n++);
+      const s = await saleAt(
+        host,
+        pick(n),
+        istInstant(-d, `${hh}:${String((k * 17) % 60).padStart(2, '0')}`),
+        n++,
+      );
       if (d === 3 && k === 0) earlier = s;
     }
   }
@@ -176,17 +219,25 @@ export async function seedTradingDay(
   // from a category that goes to the kitchen.
   const tables = await seedTables(host);
   const menuBase = `${fin(host)}/menu`;
-  const hot = await host.call<{ category?: { id: string }; id?: string }>('POST', `${menuBase}/categories`, {
-    name: 'From the tandoor',
-    requiresKitchen: true,
-  });
+  const hot = await host.call<{ category?: { id: string }; id?: string }>(
+    'POST',
+    `${menuBase}/categories`,
+    {
+      name: 'From the tandoor',
+      requiresKitchen: true,
+    },
+  );
   const hotId = hot.category?.id ?? hot.id ?? '';
-  const naan = await host.call<{ item?: { id: string }; id?: string }>('POST', `${menuBase}/items`, {
-    name: 'Butter naan',
-    price: 60,
-    categoryId: hotId,
-    isVegetarian: true,
-  });
+  const naan = await host.call<{ item?: { id: string }; id?: string }>(
+    'POST',
+    `${menuBase}/items`,
+    {
+      name: 'Butter naan',
+      price: 60,
+      categoryId: hotId,
+      isVegetarian: true,
+    },
+  );
   const naanId = naan.item?.id ?? naan.id ?? '';
   const tickets: SeededOrder[] = [];
   for (const [i, ago] of [26, 12, 4].entries()) {
@@ -202,10 +253,10 @@ export async function seedTradingDay(
   // The drawer, opened this morning.
   await openDrawer(host.call, host, 2000);
   await db((c) =>
-    c.query(`update cash_drawer_sessions set opened_at = $2 where restaurant_id = $1 and status = 'open'`, [
-      host.business.id,
-      istInstant(0, '08:55').toISOString(),
-    ]),
+    c.query(
+      `update cash_drawer_sessions set opened_at = $2 where restaurant_id = $1 and status = 'open'`,
+      [host.business.id, istInstant(0, '08:55').toISOString()],
+    ),
   );
 
   // Expenses waiting for approval.
@@ -233,10 +284,38 @@ export async function seedTradingDay(
   // Stock below par.
   const inv = `/api/v1/business/${host.business.id}/inventory`;
   for (const body of [
-    { name: 'Paneer', category: 'dairy', displayUnit: 'kg', unitCost: 380, parLevel: 3, openingStock: { qty: 0.4, unit: 'kg' } },
-    { name: 'Milk', category: 'dairy', displayUnit: 'l', unitCost: 64, parLevel: 10, openingStock: { qty: 2, unit: 'l' } },
-    { name: 'Takeaway cups', category: 'packaging', displayUnit: 'piece', unitCost: 3, parLevel: 200, openingStock: { qty: 40, unit: 'piece' } },
-    { name: 'Basmati rice', category: 'raw_materials', displayUnit: 'kg', unitCost: 110, parLevel: 10, openingStock: { qty: 25, unit: 'kg' } },
+    {
+      name: 'Paneer',
+      category: 'dairy',
+      displayUnit: 'kg',
+      unitCost: 380,
+      parLevel: 3,
+      openingStock: { qty: 0.4, unit: 'kg' },
+    },
+    {
+      name: 'Milk',
+      category: 'dairy',
+      displayUnit: 'l',
+      unitCost: 64,
+      parLevel: 10,
+      openingStock: { qty: 2, unit: 'l' },
+    },
+    {
+      name: 'Takeaway cups',
+      category: 'packaging',
+      displayUnit: 'piece',
+      unitCost: 3,
+      parLevel: 200,
+      openingStock: { qty: 40, unit: 'piece' },
+    },
+    {
+      name: 'Basmati rice',
+      category: 'raw_materials',
+      displayUnit: 'kg',
+      unitCost: 110,
+      parLevel: 10,
+      openingStock: { qty: 25, unit: 'kg' },
+    },
   ]) {
     await host.call('POST', inv, body);
   }
@@ -274,7 +353,10 @@ export async function seedMinimal(host: Owner): Promise<FinanceMenu> {
   await db((c) =>
     c.query(
       `update restaurants set enabled_features = array(select unnest(enabled_features) except select unnest($2::text[])) where id = $1`,
-      [host.business.id, ['tables', 'kds', 'reservations', 'inventory', 'expenses', 'team', 'qr-ordering']],
+      [
+        host.business.id,
+        ['tables', 'kds', 'reservations', 'inventory', 'expenses', 'team', 'qr-ordering'],
+      ],
     ),
   );
   const menu = await seedFinanceMenu(host);
@@ -284,7 +366,12 @@ export async function seedMinimal(host: Owner): Promise<FinanceMenu> {
   for (let hour = 8; hour <= 22; hour++) {
     if (hour * 60 + 10 > now - 5) break;
     for (let k = 0; k < (hour % 3) + 1; k++) {
-      await saleAt(host, pick(n), istInstant(0, `${String(hour).padStart(2, '0')}:${String(10 + k * 15).padStart(2, '0')}`), n++);
+      await saleAt(
+        host,
+        pick(n),
+        istInstant(0, `${String(hour).padStart(2, '0')}:${String(10 + k * 15).padStart(2, '0')}`),
+        n++,
+      );
     }
   }
   for (let hour = 9; hour <= 21; hour += 2) {

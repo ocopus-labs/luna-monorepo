@@ -49,13 +49,31 @@ const home = (o: Owner) => `${o.business.base}/dashboard`;
 /** Wait for the figures and the hour chart to draw. */
 const ready = async (p: Page) => {
   await p.locator('[data-home]').waitFor();
-  await p.locator('[data-comparison-bars], [data-first-day]').first().waitFor({ timeout: 15_000 }).catch(() => {});
+  await p
+    .locator('[data-comparison-bars], [data-first-day]')
+    .first()
+    .waitFor({ timeout: 15_000 })
+    .catch(() => {});
   await p.waitForTimeout(900);
 };
 
 const shots: Shot[] = [
-  { name: 'an01-home-owner', path: (c) => home(c.host), widths: ALL, as: 'owner', act: ready, full: true },
-  { name: 'an02-home-staff', path: (c) => home(c.host), widths: ALL, as: 'staff', act: ready, full: true },
+  {
+    name: 'an01-home-owner',
+    path: (c) => home(c.host),
+    widths: ALL,
+    as: 'owner',
+    act: ready,
+    full: true,
+  },
+  {
+    name: 'an02-home-staff',
+    path: (c) => home(c.host),
+    widths: ALL,
+    as: 'staff',
+    act: ready,
+    full: true,
+  },
   {
     name: 'an03-home-accountant',
     path: (c) => home(c.host),
@@ -64,7 +82,14 @@ const shots: Shot[] = [
     act: ready,
     full: true,
   },
-  { name: 'an04-home-first-day', path: (c) => home(c.fresh), widths: ALL, as: 'fresh', act: ready, full: true },
+  {
+    name: 'an04-home-first-day',
+    path: (c) => home(c.fresh),
+    widths: ALL,
+    as: 'fresh',
+    act: ready,
+    full: true,
+  },
   {
     name: 'an05-home-minimal',
     path: (c) => home(c.minimal),
@@ -73,7 +98,13 @@ const shots: Shot[] = [
     act: ready,
     full: true,
   },
-  { name: 'an06-home-mobile-now-first', path: (c) => home(c.host), widths: [375], as: 'owner', act: ready },
+  {
+    name: 'an06-home-mobile-now-first',
+    path: (c) => home(c.host),
+    widths: [375],
+    as: 'owner',
+    act: ready,
+  },
   {
     name: 'an07a-state-overview-error',
     path: (c) => home(c.host),
@@ -85,7 +116,11 @@ const shots: Shot[] = [
       );
       await p.goto(home(c.host));
       await p.locator('[data-home]').waitFor();
-      await p.getByText('Couldn’t load. Retry').first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await p
+        .getByText('Couldn’t load. Retry')
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .catch(() => {});
       await p.waitForTimeout(600);
     },
     full: true,
@@ -186,7 +221,8 @@ test('analytics home screens', async ({ browser }) => {
   const only = process.env.SHOTS?.split(',');
   mkdirSync(ROOT, { recursive: true });
   if (!only) {
-    for (const f of readdirSync(ROOT)) if (MINE.test(f) && f.endsWith('.png')) rmSync(`${ROOT}${f}`);
+    for (const f of readdirSync(ROOT))
+      if (MINE.test(f) && f.endsWith('.png')) rmSync(`${ROOT}${f}`);
   }
   const { ctx, emails } = await seed();
   const wanted = shots.filter((s) => !only || only.some((o) => s.name.startsWith(o)));

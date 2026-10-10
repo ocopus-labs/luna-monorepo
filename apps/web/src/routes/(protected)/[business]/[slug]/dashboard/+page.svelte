@@ -142,7 +142,11 @@
       if (v === null || v === '') url.searchParams.delete(k);
       else url.searchParams.set(k, v);
     }
-    void goto(`${url.pathname}${url.search}`, { replaceState: true, keepFocus: true, noScroll: true });
+    void goto(`${url.pathname}${url.search}`, {
+      replaceState: true,
+      keepFocus: true,
+      noScroll: true,
+    });
   }
   const setPeriod = (from: string, to: string) =>
     setParams(from === today && to === today ? { from: null, to: null } : { from, to });
@@ -187,7 +191,11 @@
       id: 'avg',
       label: 'Average bill',
       title: 'Bills settled ÷ the number of bills. Refunds don’t change it.',
-      value: o ? (o.figures.averageBill.value === null ? '—' : m(o.figures.averageBill.value)) : null,
+      value: o
+        ? o.figures.averageBill.value === null
+          ? '—'
+          : m(o.figures.averageBill.value)
+        : null,
       hint: o ? `${o.figures.bills.value} ${o.figures.bills.value === 1 ? 'bill' : 'bills'}` : null,
     },
     {
@@ -269,7 +277,9 @@
       tone: 1,
     }));
   });
-  const itemTotal = $derived(money && o ? o.topItems.totalQuantity : (h?.topItemsTotalQuantity ?? 0));
+  const itemTotal = $derived(
+    money && o ? o.topItems.totalQuantity : (h?.topItemsTotalQuantity ?? 0),
+  );
   const categoryRows = $derived<BarListItem[]>(
     (o?.categories ?? []).map((c, i) => ({
       id: c.categoryId ?? `none-${i}`,
@@ -303,9 +313,7 @@
       : null,
   );
   let showAllNow = $state(false);
-  const mobileNow = $derived(
-    now ? (showAllNow ? now.urgent : now.urgent.slice(0, 4)) : [],
-  );
+  const mobileNow = $derived(now ? (showAllNow ? now.urgent : now.urgent.slice(0, 4)) : []);
   const headerDate = $derived(today ? `${weekdayOf(today)}, ${shortDay(today)}` : '');
 </script>
 
@@ -321,7 +329,9 @@
       <div class="flex flex-col gap-3">
         <h2 id="setup-title" class="text-xs font-medium text-accent-panel-foreground/75">Setup</h2>
         <p class="text-[2.5rem] leading-none font-semibold tracking-[-0.04em] tabular-nums">
-          {progress.done}<span class="text-accent-panel-foreground/55">&nbsp;of {progress.total}</span>
+          {progress.done}<span class="text-accent-panel-foreground/55"
+            >&nbsp;of {progress.total}</span
+          >
         </p>
         <p class="max-w-sm text-sm leading-6 text-accent-panel-foreground/80">
           {remaining.length > 0
@@ -400,7 +410,9 @@
   <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-home>
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
       <div class="flex min-w-0 flex-col gap-1">
-        <h1 class="truncate text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+        <h1
+          class="truncate text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
+        >
           {business.name}
         </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
@@ -502,7 +514,9 @@
             <Button href="{base}/pos"><Icon name="pos" /> Take an order</Button>
           {/if}
           {#if access.links.qr}
-            <Button variant="outline" href="{base}/tables/qr"><Icon name="qr" /> Share your QR menu</Button>
+            <Button variant="outline" href="{base}/tables/qr"
+              ><Icon name="qr" /> Share your QR menu</Button
+            >
           {/if}
           {#if access.links.menu}
             <Button variant="ghost" href="{base}/menu/items">Open the menu</Button>
@@ -519,13 +533,17 @@
       <div
         class={isToday ? 'grid gap-10 lg:grid-cols-[minmax(0,1fr)_21rem] lg:gap-0' : 'grid gap-10'}
       >
-        <div class={isToday ? 'flex min-w-0 flex-col gap-10 lg:pr-10' : 'flex min-w-0 flex-col gap-10'}>
+        <div
+          class={isToday ? 'flex min-w-0 flex-col gap-10 lg:pr-10' : 'flex min-w-0 flex-col gap-10'}
+        >
           <!-- Figure strip: money for revenue roles, counts for everyone else. -->
           <div class="flex flex-col gap-3">
             {#if money}
               <FigureStrip
                 label="Sales, {rangeLabel}"
-                caption={asOf && o ? `${isToday ? 'as of' : rangeLabel + ' · as of'} ${asOf}` : null}
+                caption={asOf && o
+                  ? `${isToday ? 'as of' : rangeLabel + ' · as of'} ${asOf}`
+                  : null}
                 lead={leadMoney}
                 figures={moneyFigures}
                 loading={overview.isPending}
@@ -555,7 +573,11 @@
                 </p>
               {/if}
             {:else}
-              <FigureStrip label="{access.labels.orders}, {rangeLabel}" lead={staffLead} figures={staffFigures} />
+              <FigureStrip
+                label="{access.labels.orders}, {rangeLabel}"
+                lead={staffLead}
+                figures={staffFigures}
+              />
             {/if}
           </div>
 
@@ -592,12 +614,16 @@
               </p>
             {:else}
               <ComparisonBars
-                label="{chartMode === 'sales' ? 'Sales' : access.labels.orders} by hour, {rangeLabel} {cmpWords}"
+                label="{chartMode === 'sales'
+                  ? 'Sales'
+                  : access.labels.orders} by hour, {rangeLabel} {cmpWords}"
                 categoryLabel="Hour"
                 valueLabel={isToday ? 'Today' : 'This period'}
                 ghostLabel={ghostName}
                 data={hourData}
-                formatTick={chartMode === 'sales' ? (v) => formatMoneyCompact(v, cur) : (v) => String(Math.round(v))}
+                formatTick={chartMode === 'sales'
+                  ? (v) => formatMoneyCompact(v, cur)
+                  : (v) => String(Math.round(v))}
               />
             {/if}
           </section>
@@ -634,7 +660,11 @@
                 {:else if categoryRows.length === 0}
                   <p class="py-4 text-sm text-muted-foreground">Nothing sold in this period yet.</p>
                 {:else}
-                  <BarList label="Categories, {rangeLabel}" items={categoryRows} total={categoryTotal} />
+                  <BarList
+                    label="Categories, {rangeLabel}"
+                    items={categoryRows}
+                    total={categoryTotal}
+                  />
                 {/if}
               </section>
             {/if}
@@ -647,7 +677,9 @@
                 Recent {access.labels.orders.toLowerCase()}
               </h2>
               {#if access.links.orders}
-                <Button variant="link" size="sm" class="h-auto px-0" href="{base}/orders">View all</Button>
+                <Button variant="link" size="sm" class="h-auto px-0" href="{base}/orders"
+                  >View all</Button
+                >
               {/if}
             </div>
             {#if h.recentOrders.length === 0}
@@ -655,7 +687,10 @@
                 No {access.labels.orders.toLowerCase()} in this period.
               </p>
             {:else}
-              <ul class="flex flex-col divide-y border-y" aria-label="Recent {access.labels.orders.toLowerCase()}">
+              <ul
+                class="flex flex-col divide-y border-y"
+                aria-label="Recent {access.labels.orders.toLowerCase()}"
+              >
                 {#each h.recentOrders as r, i (r.id)}
                   {@const st = orderStatus(r.status)}
                   {@const src = sourceLabel(r)}
@@ -676,7 +711,9 @@
                       <StatusBadge tone={st.tone} label={st.label} />
                       {#if money}
                         <span class="w-24 shrink-0 text-right text-sm tabular-nums">
-                          {#if amounts.has(r.id)}{amounts.get(r.id)}{:else if overview.isPending}<Skeleton
+                          {#if amounts.has(r.id)}{amounts.get(
+                              r.id,
+                            )}{:else if overview.isPending}<Skeleton
                               class="ml-auto h-4 w-16"
                             />{:else}—{/if}
                         </span>
@@ -696,6 +733,5 @@
         {/if}
       </div>
     {/if}
-
   </div>
 {/if}

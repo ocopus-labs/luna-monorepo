@@ -45,7 +45,13 @@
     valueLabel="Today"
     ghostLabel="Last Sat"
     data={[
-      { id: 'h-12', label: '12:00', value: 12, ghost: 9, display: { value: '12 orders', ghost: '9 orders' } },
+      {
+        id: 'h-12',
+        label: '12:00',
+        value: 12,
+        ghost: 9,
+        display: { value: '12 orders', ghost: '9 orders' },
+      },
       {
         id: 'h-13',
         label: '13:00',
@@ -63,9 +69,27 @@
     ghostLabel="Previous 7 days"
     pendingTail
     data={[
-      { id: 'd1', label: '7 Oct', value: 1000, ghost: 900, display: { value: '₹1,000.00', ghost: '₹900.00' } },
-      { id: 'd2', label: '8 Oct', value: -300, ghost: 1200, display: { value: '−₹300.00', ghost: '₹1,200.00' } },
-      { id: 'd3', label: '9 Oct', value: 400, ghost: 800, display: { value: '₹400.00', ghost: '₹800.00' } },
+      {
+        id: 'd1',
+        label: '7 Oct',
+        value: 1000,
+        ghost: 900,
+        display: { value: '₹1,000.00', ghost: '₹900.00' },
+      },
+      {
+        id: 'd2',
+        label: '8 Oct',
+        value: -300,
+        ghost: 1200,
+        display: { value: '−₹300.00', ghost: '₹1,200.00' },
+      },
+      {
+        id: 'd3',
+        label: '9 Oct',
+        value: 400,
+        ghost: 800,
+        display: { value: '₹400.00', ghost: '₹800.00' },
+      },
     ]}
   />
   <LiveList label="Now" items={live} />

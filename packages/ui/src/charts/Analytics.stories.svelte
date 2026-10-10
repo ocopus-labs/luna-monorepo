@@ -23,7 +23,13 @@
       figures={[
         { id: 'orders', label: 'Orders', value: '132', hint: '18 open' },
         { id: 'avg', label: 'Average bill', value: '₹365.53' },
-        { id: 'taken', label: 'Money taken', value: '₹46,900.00', hint: '₹600 awaiting', pending: true },
+        {
+          id: 'taken',
+          label: 'Money taken',
+          value: '₹46,900.00',
+          hint: '₹600 awaiting',
+          pending: true,
+        },
       ]}
     >
       {#snippet delta()}
@@ -91,11 +97,32 @@
     <LiveList
       label="Now"
       items={[
-        { id: 'k', icon: 'kitchen', label: 'In the kitchen', value: '7 · oldest 24 min', status: { word: 'Late', tone: 'warning' }, href: '#' },
+        {
+          id: 'k',
+          icon: 'kitchen',
+          label: 'In the kitchen',
+          value: '7 · oldest 24 min',
+          status: { word: 'Late', tone: 'warning' },
+          href: '#',
+        },
         { id: 'o', icon: 'open-orders', label: 'Open orders', value: '11', href: '#' },
         { id: 't', icon: 'tables', label: 'Tables', value: '9 of 14 occupied', href: '#' },
-        { id: 'd', icon: 'cash', label: 'Drawer', value: 'Open since 09:02', hint: 'Expected ₹7,820.00', href: '#' },
-        { id: 's', icon: 'inventory', label: 'Low stock', value: '8 items', hint: 'Paneer 0.4 kg, Milk 2 L, Cups 40', href: '#' },
+        {
+          id: 'd',
+          icon: 'cash',
+          label: 'Drawer',
+          value: 'Open since 09:02',
+          hint: 'Expected ₹7,820.00',
+          href: '#',
+        },
+        {
+          id: 's',
+          icon: 'inventory',
+          label: 'Low stock',
+          value: '8 items',
+          hint: 'Paneer 0.4 kg, Milk 2 L, Cups 40',
+          href: '#',
+        },
       ]}
     />
   {/snippet}

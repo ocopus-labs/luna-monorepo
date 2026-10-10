@@ -55,8 +55,7 @@ export function nowRows(
   const live = home.live;
   const failed = new Set(home.errors.map((e) => e.line));
   const href = (ok: boolean, path: string) => (ok ? `${ctx.base}${path}` : null);
-  const retry = (line: string) =>
-    failed.has(line) ? { value: null, onRetry: ctx.onRetry } : null;
+  const retry = (line: string) => (failed.has(line) ? { value: null, onRetry: ctx.onRetry } : null);
   const accountant = ctx.role === 'accountant';
   const rows: LiveListItem[] = [];
 
@@ -69,7 +68,9 @@ export function nowRows(
       label: 'In the kitchen',
       value: k.tickets === 0 ? 'Nothing waiting' : plural(k.tickets, 'ticket', 'tickets'),
       hint:
-        k.tickets > 0 && k.oldestMinutes !== null ? `Oldest ${minutesWords(k.oldestMinutes)}` : null,
+        k.tickets > 0 && k.oldestMinutes !== null
+          ? `Oldest ${minutesWords(k.oldestMinutes)}`
+          : null,
       status: late ? { word: 'Running late', tone: 'warning' } : null,
       href: href(ctx.links.kitchen, '/kitchen-display'),
     });
@@ -179,7 +180,11 @@ export function nowRows(
       id: 'onDuty',
       icon: 'team',
       label: 'On duty',
-      value: live.onDuty ? (live.onDuty.count === 0 ? 'Nobody clocked in' : String(live.onDuty.count)) : null,
+      value: live.onDuty
+        ? live.onDuty.count === 0
+          ? 'Nobody clocked in'
+          : String(live.onDuty.count)
+        : null,
       href: href(ctx.links.team, '/team/attendance'),
       ...retry('onDuty'),
     });
