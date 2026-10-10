@@ -148,7 +148,6 @@
     `${n(count)} ${count === 1 ? one : many}`;
   const r = $derived(report.data);
   const asOf = $derived(r ? formatTime(r.asOf, { timeZone: tz }) : null);
-  const ordersWord = $derived((access?.labels.orders ?? 'Orders').toLowerCase());
   const itemsWord = $derived(access?.labels.catalog ?? 'Items');
 
   // an13: the summary in the GST order.
