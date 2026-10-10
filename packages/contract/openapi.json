@@ -497,6 +497,34 @@
         ],
         "type": "object"
       },
+      "AcknowledgeDriftDto": {
+        "properties": {
+          "reason": {
+            "description": "What the admin did about it (3 to 500 characters).",
+            "maxLength": 500,
+            "minLength": 3,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ActiveAnnouncementsDto": {
+        "properties": {
+          "announcements": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "announcements"
+        ],
+        "type": "object"
+      },
       "ActivityEventDto": {
         "properties": {
           "amount": {
@@ -679,6 +707,62 @@
         ],
         "type": "object"
       },
+      "AdminAnalyticsDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBucketDto"
+            },
+            "type": "array"
+          },
+          "newBusinesses": {
+            "$ref": "#/components/schemas/GrowthCountDto"
+          },
+          "newUsers": {
+            "$ref": "#/components/schemas/GrowthCountDto"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          },
+          "previousBuckets": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBucketDto"
+            },
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          },
+          "series": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesSeriesDto"
+            },
+            "type": "array"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesTopDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "previous",
+          "buckets",
+          "previousBuckets",
+          "top",
+          "newUsers",
+          "newBusinesses",
+          "series"
+        ],
+        "type": "object"
+      },
       "AdminAttentionItemDto": {
         "properties": {
           "at": {
@@ -698,7 +782,7 @@
             "type": "string"
           },
           "kind": {
-            "description": "on_hold | past_due_ending | webhook |",
+            "description": "on_hold | past_due_ending | webhook | billing_drift",
             "type": "string"
           },
           "label": {
@@ -1377,6 +1461,77 @@
         ],
         "type": "object"
       },
+      "AdminHealthDatabaseDto": {
+        "properties": {
+          "connected": {
+            "type": "boolean"
+          },
+          "latencyMs": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "connected",
+          "latencyMs"
+        ],
+        "type": "object"
+      },
+      "AdminHealthDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "database": {
+            "$ref": "#/components/schemas/AdminHealthDatabaseDto"
+          },
+          "failedWebhooks": {
+            "type": "number"
+          },
+          "memory": {
+            "$ref": "#/components/schemas/AdminHealthMemoryDto"
+          },
+          "pendingWebhooks": {
+            "type": "number"
+          },
+          "status": {
+            "description": "healthy | degraded",
+            "type": "string"
+          },
+          "uptimeSeconds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "status",
+          "uptimeSeconds",
+          "memory",
+          "database",
+          "pendingWebhooks",
+          "failedWebhooks"
+        ],
+        "type": "object"
+      },
+      "AdminHealthMemoryDto": {
+        "properties": {
+          "percentage": {
+            "type": "number"
+          },
+          "totalMb": {
+            "type": "number"
+          },
+          "usedMb": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "usedMb",
+          "totalMb",
+          "percentage"
+        ],
+        "type": "object"
+      },
       "AdminImpersonationTargetDto": {
         "properties": {
           "id": {
@@ -1390,6 +1545,62 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "AdminLiveStatsDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "newBusinessesToday": {
+            "type": "number"
+          },
+          "newUsersToday": {
+            "type": "number"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/LiveOrdersDto"
+          },
+          "ordersByHour": {
+            "description": "The last 24 IST hours, oldest first, every hour present.",
+            "items": {
+              "$ref": "#/components/schemas/LiveHourDto"
+            },
+            "type": "array"
+          },
+          "recentErrors": {
+            "items": {
+              "$ref": "#/components/schemas/LiveErrorDto"
+            },
+            "type": "array"
+          },
+          "tenantSalesToday": {
+            "description": "P11 for today, per currency (each business's own day).",
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBucketDto"
+            },
+            "type": "array"
+          },
+          "today": {
+            "description": "`YYYY-MM-DD` IST.",
+            "type": "string"
+          },
+          "webhooks": {
+            "$ref": "#/components/schemas/LiveWebhooksDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "today",
+          "orders",
+          "tenantSalesToday",
+          "newUsersToday",
+          "newBusinessesToday",
+          "ordersByHour",
+          "webhooks",
+          "recentErrors"
         ],
         "type": "object"
       },
@@ -3187,6 +3398,260 @@
         },
         "type": "object"
       },
+      "AiGatewayStatusDto": {
+        "properties": {
+          "accountEnv": {
+            "type": "string"
+          },
+          "authenticated": {
+            "type": "boolean"
+          },
+          "configured": {
+            "type": "boolean"
+          },
+          "gatewayEnv": {
+            "type": "string"
+          },
+          "tokenEnv": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "configured",
+          "authenticated",
+          "accountEnv",
+          "gatewayEnv",
+          "tokenEnv"
+        ],
+        "type": "object"
+      },
+      "AiModelDto": {
+        "properties": {
+          "contextWindow": {
+            "nullable": true,
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isDefault": {
+            "type": "boolean"
+          },
+          "isFree": {
+            "type": "boolean"
+          },
+          "label": {
+            "type": "string"
+          },
+          "modality": {
+            "description": "text | transcription | speech",
+            "type": "string"
+          },
+          "modelId": {
+            "type": "string"
+          },
+          "providerSlug": {
+            "type": "string"
+          },
+          "supportsTools": {
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "providerSlug",
+          "modelId",
+          "label",
+          "modality",
+          "isFree",
+          "contextWindow",
+          "supportsTools",
+          "enabled",
+          "isDefault",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AiModelListDto": {
+        "properties": {
+          "models": {
+            "items": {
+              "$ref": "#/components/schemas/AiModelDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "models"
+        ],
+        "type": "object"
+      },
+      "AiModelMutationDto": {
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/AiModelDto"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "type": "object"
+      },
+      "AiModelSyncDto": {
+        "properties": {
+          "openrouter": {
+            "$ref": "#/components/schemas/AiSyncCountsDto"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "openrouter",
+          "total"
+        ],
+        "type": "object"
+      },
+      "AiProviderListDto": {
+        "properties": {
+          "gateway": {
+            "$ref": "#/components/schemas/AiGatewayStatusDto"
+          },
+          "providers": {
+            "items": {
+              "$ref": "#/components/schemas/AiProviderViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "providers",
+          "gateway"
+        ],
+        "type": "object"
+      },
+      "AiProviderMutationDto": {
+        "properties": {
+          "provider": {
+            "$ref": "#/components/schemas/AiProviderViewDto"
+          }
+        },
+        "required": [
+          "provider"
+        ],
+        "type": "object"
+      },
+      "AiProviderTestDto": {
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "ok": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ok",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AiProviderViewDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "envVar": {
+            "description": "The env var that holds the key (its name, never its value).",
+            "type": "string"
+          },
+          "fallbackOrder": {
+            "type": "number"
+          },
+          "hasKey": {
+            "type": "boolean"
+          },
+          "keyUrl": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "lastCheckAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "lastError": {
+            "nullable": true,
+            "type": "string"
+          },
+          "modalities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "modelCount": {
+            "type": "number"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "description": "NO_KEY | GATEWAY_UNCONFIGURED | HEALTHY | DEGRADED | ERROR",
+            "type": "string"
+          }
+        },
+        "required": [
+          "slug",
+          "label",
+          "modalities",
+          "enabled",
+          "status",
+          "envVar",
+          "hasKey",
+          "keyUrl",
+          "lastError",
+          "lastCheckAt",
+          "modelCount",
+          "fallbackOrder"
+        ],
+        "type": "object"
+      },
+      "AiSyncCountsDto": {
+        "properties": {
+          "skipped": {
+            "type": "number"
+          },
+          "synced": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "synced",
+          "skipped"
+        ],
+        "type": "object"
+      },
       "AnalyticsAverageFigureDto": {
         "properties": {
           "compare": {
@@ -3688,6 +4153,176 @@
         ],
         "type": "object"
       },
+      "AnnouncementCreatorDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "AnnouncementDto": {
+        "properties": {
+          "content": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "creator": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementCreatorDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "dismissals": {
+            "description": "People who dismissed it (admin list only).",
+            "type": "number"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "isPinned": {
+            "type": "boolean"
+          },
+          "publishAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "target": {
+            "description": "all | business_owners | staff | specific_plan",
+            "type": "string"
+          },
+          "targetMeta": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementTargetMetaResponseDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "description": "info | warning | critical | maintenance",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "content",
+          "type",
+          "target",
+          "targetMeta",
+          "isActive",
+          "isPinned",
+          "publishAt",
+          "expiresAt",
+          "createdAt",
+          "updatedAt",
+          "creator"
+        ],
+        "type": "object"
+      },
+      "AnnouncementListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AnnouncementDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AnnouncementMutationDto": {
+        "properties": {
+          "announcement": {
+            "$ref": "#/components/schemas/AnnouncementDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "announcement"
+        ],
+        "type": "object"
+      },
+      "AnnouncementTargetMetaDto": {
+        "properties": {
+          "planSlugs": {
+            "description": "Plan slugs (`specific_plan` only).",
+            "items": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "AnnouncementTargetMetaResponseDto": {
+        "properties": {
+          "planSlugs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "ApplicableCouponDto": {
         "properties": {
           "code": {
@@ -4065,6 +4700,97 @@
         ],
         "type": "object"
       },
+      "BillingDriftListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/BillingDriftRowDto"
+            },
+            "type": "array"
+          },
+          "lastRunAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "lastRunAt"
+        ],
+        "type": "object"
+      },
+      "BillingDriftRowDto": {
+        "properties": {
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "dodoSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "field": {
+            "type": "string"
+          },
+          "firstSeenAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ours": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolution": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolutionReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resolvedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "subscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "theirs": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "subscriptionId",
+          "businessId",
+          "businessName",
+          "dodoSubscriptionId",
+          "field",
+          "ours",
+          "theirs",
+          "firstSeenAt",
+          "lastSeenAt",
+          "resolvedAt",
+          "resolution",
+          "resolutionReason"
+        ],
+        "type": "object"
+      },
       "BillingInvoiceDto": {
         "properties": {
           "amountPaise": {
@@ -4167,6 +4893,35 @@
           "displayName",
           "maxTeamMembers",
           "maxOrdersPerMonth"
+        ],
+        "type": "object"
+      },
+      "BillingReconcileResultDto": {
+        "properties": {
+          "checked": {
+            "type": "number"
+          },
+          "cleared": {
+            "type": "number"
+          },
+          "drifts": {
+            "type": "number"
+          },
+          "skipped": {
+            "description": "Rows Dodo couldn't be asked about (left as they were).",
+            "type": "number"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "startedAt",
+          "checked",
+          "skipped",
+          "drifts",
+          "cleared"
         ],
         "type": "object"
       },
@@ -6655,6 +7410,38 @@
         ],
         "type": "object"
       },
+      "ChurnedBusinessDto": {
+        "properties": {
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "churnedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "mrrStartPaise": {
+            "type": "number"
+          },
+          "planName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "businessName",
+          "planName",
+          "mrrStartPaise",
+          "churnedAt"
+        ],
+        "type": "object"
+      },
       "ClearGatewayAttemptDto": {
         "properties": {
           "reason": {
@@ -6856,6 +7643,53 @@
         },
         "required": [
           "actualAmount"
+        ],
+        "type": "object"
+      },
+      "CollectedBucketDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "netExGstPaise": {
+            "description": "paid − refunded, ex-GST.",
+            "type": "number"
+          },
+          "netPaise": {
+            "description": "paid − refunded, incl. GST.",
+            "type": "number"
+          },
+          "paidExGstPaise": {
+            "description": "Charged, ex-GST, paise.",
+            "type": "number"
+          },
+          "paidPaise": {
+            "description": "Charged, incl. GST, paise.",
+            "type": "number"
+          },
+          "payments": {
+            "type": "number"
+          },
+          "refundedExGstPaise": {
+            "type": "number"
+          },
+          "refundedPaise": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "currency",
+          "payments",
+          "paidPaise",
+          "paidExGstPaise",
+          "refunds",
+          "refundedPaise",
+          "refundedExGstPaise",
+          "netPaise",
+          "netExGstPaise"
         ],
         "type": "object"
       },
@@ -7436,20 +8270,34 @@
             "type": "string"
           },
           "expiresAt": {
+            "description": "ISO date-time, after `publishAt`; omitted = never.",
+            "nullable": true,
             "type": "string"
           },
           "isPinned": {
             "type": "boolean"
           },
           "publishAt": {
+            "description": "ISO date-time; empty/omitted = now.",
+            "nullable": true,
             "type": "string"
           },
           "target": {
-            "default": "all",
+            "enum": [
+              "staff",
+              "all",
+              "business_owners",
+              "specific_plan"
+            ],
             "type": "string"
           },
           "targetMeta": {
-            "additionalProperties": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementTargetMetaDto"
+              }
+            ],
+            "nullable": true,
             "type": "object"
           },
           "title": {
@@ -7457,7 +8305,12 @@
             "type": "string"
           },
           "type": {
-            "default": "info",
+            "enum": [
+              "info",
+              "warning",
+              "maintenance",
+              "critical"
+            ],
             "type": "string"
           }
         },
@@ -7960,10 +8813,10 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
-              "weekly",
+              "yearly",
               "daily",
-              "monthly",
-              "yearly"
+              "weekly",
+              "monthly"
             ],
             "type": "string"
           },
@@ -11746,10 +12599,10 @@
           },
           "recurringFrequency": {
             "enum": [
-              "weekly",
+              "yearly",
               "daily",
-              "monthly",
-              "yearly"
+              "weekly",
+              "monthly"
             ],
             "nullable": true,
             "type": "string"
@@ -12617,6 +13470,21 @@
         "required": [
           "groupId",
           "options"
+        ],
+        "type": "object"
+      },
+      "GrowthCountDto": {
+        "properties": {
+          "current": {
+            "type": "number"
+          },
+          "previous": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "current",
+          "previous"
         ],
         "type": "object"
       },
@@ -13739,6 +14607,33 @@
         ],
         "type": "object"
       },
+      "InstantWindowDto": {
+        "properties": {
+          "end": {
+            "description": "Exclusive.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "from": {
+            "description": "`YYYY-MM-DD` (IST), inclusive.",
+            "type": "string"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
       "InventoryAvailabilityDto": {
         "properties": {
           "online": {
@@ -14793,6 +15688,94 @@
         "required": [
           "message",
           "leaveRequest"
+        ],
+        "type": "object"
+      },
+      "LiveErrorDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "timestamp": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "timestamp",
+          "source"
+        ],
+        "type": "object"
+      },
+      "LiveHourDto": {
+        "properties": {
+          "label": {
+            "description": "`HH:00` IST.",
+            "type": "string"
+          },
+          "orders": {
+            "description": "Placed orders, cancelled excluded.",
+            "type": "number"
+          },
+          "start": {
+            "description": "Start of the IST hour.",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "label",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "LiveOrdersDto": {
+        "properties": {
+          "businesses": {
+            "description": "Businesses with a placed order today.",
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "placed": {
+            "description": "Orders placed since 00:00 IST, cancelled excluded.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "placed",
+          "cancelled",
+          "businesses"
+        ],
+        "type": "object"
+      },
+      "LiveWebhooksDto": {
+        "properties": {
+          "failed": {
+            "type": "number"
+          },
+          "needsAttention": {
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "processed": {
+            "description": "Last 24 hours, by status.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "processed",
+          "failed",
+          "needsAttention",
+          "pending"
         ],
         "type": "object"
       },
@@ -16415,6 +17398,293 @@
         ],
         "type": "object"
       },
+      "MetricsChurnDto": {
+        "properties": {
+          "arpbPaise": {
+            "description": "P7 at the month's end (or now).",
+            "nullable": true,
+            "type": "number"
+          },
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "churned": {
+            "items": {
+              "$ref": "#/components/schemas/ChurnedBusinessDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "grossMrrChurnRate": {
+            "description": "P5, 0..1; null with no MRR at the start.",
+            "nullable": true,
+            "type": "number"
+          },
+          "logoChurnRate": {
+            "description": "P4, 0..1; null with nobody paying at the start.",
+            "nullable": true,
+            "type": "number"
+          },
+          "month": {
+            "type": "string"
+          },
+          "movement": {
+            "$ref": "#/components/schemas/MrrMovementDto"
+          },
+          "mrrEndPaise": {
+            "type": "number"
+          },
+          "mrrStartPaise": {
+            "type": "number"
+          },
+          "netMrrRetention": {
+            "description": "P6, a fraction (1.04 = 104 %); null with no MRR at the start.",
+            "nullable": true,
+            "type": "number"
+          },
+          "partial": {
+            "type": "boolean"
+          },
+          "payingAtEnd": {
+            "type": "number"
+          },
+          "payingAtStart": {
+            "type": "number"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "month",
+          "start",
+          "end",
+          "partial",
+          "payingAtStart",
+          "payingAtEnd",
+          "mrrStartPaise",
+          "mrrEndPaise",
+          "movement",
+          "logoChurnRate",
+          "grossMrrChurnRate",
+          "netMrrRetention",
+          "arpbPaise",
+          "churned"
+        ],
+        "type": "object"
+      },
+      "MetricsCollectedDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/CollectedBucketDto"
+            },
+            "type": "array"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          },
+          "previousBuckets": {
+            "items": {
+              "$ref": "#/components/schemas/CollectedBucketDto"
+            },
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "previous",
+          "buckets",
+          "previousBuckets"
+        ],
+        "type": "object"
+      },
+      "MetricsMrrDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "ledgerStartsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "months": {
+            "items": {
+              "$ref": "#/components/schemas/MrrMonthDto"
+            },
+            "type": "array"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "from",
+          "to",
+          "months",
+          "ledgerStartsAt"
+        ],
+        "type": "object"
+      },
+      "MetricsOverviewDto": {
+        "properties": {
+          "activeBusinesses": {
+            "description": "P10: active businesses with an invoice in the 30 days to `asOf`.",
+            "type": "number"
+          },
+          "activeTrials": {
+            "description": "P8: trials running at `asOf`.",
+            "type": "number"
+          },
+          "arpbPaise": {
+            "description": "P7, paise; null with nobody paying.",
+            "nullable": true,
+            "type": "number"
+          },
+          "asOf": {
+            "description": "The instant the ledger figures are for.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "description": "Platform billing bucket (\"INR\").",
+            "type": "string"
+          },
+          "currentAsOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "ledgerStartsAt": {
+            "description": "First ledger instant: movement is exact from here (\"Movement from …\").",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "mrrPaise": {
+            "description": "P1, paise ex-GST.",
+            "type": "number"
+          },
+          "onHold": {
+            "type": "number"
+          },
+          "onHoldRecurringPaise": {
+            "description": "What the on-hold rows would bill a month (not in MRR).",
+            "type": "number"
+          },
+          "openBillingDrifts": {
+            "type": "number"
+          },
+          "otherCurrencies": {
+            "description": "Other currencies present in the ledger, never added to `mrrPaise`.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pastDue": {
+            "description": "P12 (current state, at `currentAsOf`).",
+            "type": "number"
+          },
+          "pastDueMrrPaise": {
+            "type": "number"
+          },
+          "payingBusinesses": {
+            "description": "P3.",
+            "type": "number"
+          },
+          "webhooksNeedingAttention": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "mrrPaise",
+          "payingBusinesses",
+          "arpbPaise",
+          "activeTrials",
+          "activeBusinesses",
+          "pastDue",
+          "pastDueMrrPaise",
+          "onHold",
+          "onHoldRecurringPaise",
+          "webhooksNeedingAttention",
+          "openBillingDrifts",
+          "currentAsOf",
+          "ledgerStartsAt",
+          "otherCurrencies"
+        ],
+        "type": "object"
+      },
+      "MetricsTenantSalesDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "buckets": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBucketDto"
+            },
+            "type": "array"
+          },
+          "previous": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          },
+          "previousBuckets": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBucketDto"
+            },
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/InstantWindowDto"
+          },
+          "top": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesTopDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "previous",
+          "buckets",
+          "previousBuckets",
+          "top"
+        ],
+        "type": "object"
+      },
       "ModifierGroupListResponseDto": {
         "properties": {
           "modifierGroups": {
@@ -16506,6 +17776,90 @@
         },
         "required": [
           "primaryBusinessId"
+        ],
+        "type": "object"
+      },
+      "MrrMonthDto": {
+        "properties": {
+          "end": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "month": {
+            "description": "`YYYY-MM` (IST).",
+            "type": "string"
+          },
+          "movement": {
+            "$ref": "#/components/schemas/MrrMovementDto"
+          },
+          "mrrEndPaise": {
+            "type": "number"
+          },
+          "mrrStartPaise": {
+            "type": "number"
+          },
+          "partial": {
+            "description": "The month isn't over: `end` figures are as of now.",
+            "type": "boolean"
+          },
+          "payingEnd": {
+            "type": "number"
+          },
+          "payingStart": {
+            "type": "number"
+          },
+          "start": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "month",
+          "start",
+          "end",
+          "partial",
+          "mrrStartPaise",
+          "mrrEndPaise",
+          "payingStart",
+          "payingEnd",
+          "movement"
+        ],
+        "type": "object"
+      },
+      "MrrMovementDto": {
+        "properties": {
+          "churnPaise": {
+            "type": "number"
+          },
+          "contractionPaise": {
+            "type": "number"
+          },
+          "expansionPaise": {
+            "type": "number"
+          },
+          "netNewPaise": {
+            "description": "New + Expansion + Reactivation − Contraction − Churn (+ transfers).",
+            "type": "number"
+          },
+          "newPaise": {
+            "type": "number"
+          },
+          "reactivationPaise": {
+            "type": "number"
+          },
+          "transfersPaise": {
+            "description": "Plan moves between one owner's businesses (signed; normally 0).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "newPaise",
+          "expansionPaise",
+          "contractionPaise",
+          "churnPaise",
+          "reactivationPaise",
+          "transfersPaise",
+          "netNewPaise"
         ],
         "type": "object"
       },
@@ -25803,6 +27157,123 @@
         ],
         "type": "object"
       },
+      "TenantSalesBucketDto": {
+        "properties": {
+          "bills": {
+            "description": "M8 invoices.",
+            "type": "number"
+          },
+          "businesses": {
+            "description": "Businesses with any sale or credit note in the range.",
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "string"
+          },
+          "netSales": {
+            "description": "Σ per-business M1 net sales, decimal string.",
+            "type": "string"
+          },
+          "refunds": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills",
+          "businesses"
+        ],
+        "type": "object"
+      },
+      "TenantSalesBusinessDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "businessType": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "netSales": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessId",
+          "businessName",
+          "businessType",
+          "currency",
+          "netSales",
+          "bills"
+        ],
+        "type": "object"
+      },
+      "TenantSalesDayDto": {
+        "properties": {
+          "date": {
+            "description": "`YYYY-MM-DD` (each business's own day, D5).",
+            "type": "string"
+          },
+          "netSales": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "date",
+          "netSales"
+        ],
+        "type": "object"
+      },
+      "TenantSalesSeriesDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesDayDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "currency",
+          "days"
+        ],
+        "type": "object"
+      },
+      "TenantSalesTopDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/TenantSalesBusinessDto"
+            },
+            "type": "array"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "businesses"
+        ],
+        "type": "object"
+      },
       "TierDto": {
         "properties": {
           "color": {
@@ -26422,20 +27893,34 @@
             "type": "string"
           },
           "expiresAt": {
+            "description": "ISO date-time, after `publishAt`; omitted = never.",
+            "nullable": true,
             "type": "string"
           },
           "isPinned": {
             "type": "boolean"
           },
           "publishAt": {
+            "description": "ISO date-time; empty/omitted = now.",
+            "nullable": true,
             "type": "string"
           },
           "target": {
-            "default": "all",
+            "enum": [
+              "staff",
+              "all",
+              "business_owners",
+              "specific_plan"
+            ],
             "type": "string"
           },
           "targetMeta": {
-            "additionalProperties": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementTargetMetaDto"
+              }
+            ],
+            "nullable": true,
             "type": "object"
           },
           "title": {
@@ -26443,7 +27928,12 @@
             "type": "string"
           },
           "type": {
-            "default": "info",
+            "enum": [
+              "info",
+              "warning",
+              "maintenance",
+              "critical"
+            ],
             "type": "string"
           }
         },
@@ -26978,10 +28468,10 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
-              "weekly",
+              "yearly",
               "daily",
-              "monthly",
-              "yearly"
+              "weekly",
+              "monthly"
             ],
             "type": "string"
           },
@@ -29554,6 +31044,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29567,11 +31064,18 @@
         "operationId": "AiAdminController_syncModels",
         "parameters": [],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelSyncDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.",
+        "summary": "Re-seed static catalogs and re-pull OpenRouter's free tool-capable list.\nNew models arrive enabled (AI-11); models no longer free are disabled.",
         "tags": [
           "AiAdmin"
         ]
@@ -29602,6 +31106,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiModelMutationDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29616,6 +31127,13 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29649,6 +31167,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderMutationDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29671,7 +31196,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AiProviderTestDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29682,20 +31214,22 @@
     },
     "/api/v1/admin/analytics": {
       "get": {
-        "operationId": "AdminController_getPlatformAnalytics",
+        "operationId": "AdminMetricsController_analytics",
         "parameters": [
           {
+            "description": "`YYYY-MM-DD`, inclusive.",
             "in": "query",
-            "name": "startDate",
-            "required": true,
+            "name": "from",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "`YYYY-MM-DD`, inclusive; at most 366 days after `from`.",
             "in": "query",
-            "name": "endDate",
-            "required": true,
+            "name": "to",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29703,11 +31237,19 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAnalyticsDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "pa11: tenant sales per currency with the previous range, top businesses\nper currency, new users/businesses (BE-PA-27, BE-PA-31: ≤ 366 days,\nper-currency ranking, cancelled orders never counted).",
         "tags": [
-          "Admin"
+          "AdminMetrics"
         ]
       }
     },
@@ -29734,10 +31276,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "List all announcements (paginated, includes inactive/expired)",
+        "summary": "All announcements (paginated, includes inactive/expired).",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -29756,11 +31305,17 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementMutationDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Create a new announcement",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -29784,7 +31339,6 @@
             "description": ""
           }
         },
-        "summary": "Delete an announcement",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -29813,10 +31367,16 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementMutationDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Update an announcement",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -29837,10 +31397,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementMutationDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Toggle publish status (isActive)",
+        "summary": "Toggle publish status (isActive).",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -30144,6 +31711,103 @@
         "summary": "Streamed CSV of the filtered platform audit (filters before export).",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing-drift": {
+      "get": {
+        "operationId": "AdminMetricsController_drifts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "open",
+                "resolved"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDriftListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/billing-drift/run": {
+      "post": {
+        "operationId": "AdminMetricsController_run",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingReconcileResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Run the reconcile now (reads Dodo; writes findings only).",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/billing-drift/{id}/acknowledge": {
+      "post": {
+        "operationId": "AdminMetricsController_acknowledge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AcknowledgeDriftDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDriftRowDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Close a finding after fixing the row; changes no billing state.",
+        "tags": [
+          "AdminMetrics"
         ]
       }
     },
@@ -30674,15 +32338,23 @@
     },
     "/api/v1/admin/health": {
       "get": {
-        "operationId": "AdminController_getSystemHealth",
+        "operationId": "AdminMetricsController_health",
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminHealthDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "pa12: process and database health.",
         "tags": [
-          "Admin"
+          "AdminMetrics"
         ]
       }
     },
@@ -30709,22 +32381,23 @@
     },
     "/api/v1/admin/live-stats": {
       "get": {
-        "operationId": "AdminController_getLiveStats",
+        "operationId": "AdminMetricsController_liveStats",
         "parameters": [],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminLiveStatsDto"
                 }
               }
             },
             "description": ""
           }
         },
+        "summary": "pa12: today in IST, per-currency tenant sales, the last 24 IST hours.",
         "tags": [
-          "Admin"
+          "AdminMetrics"
         ]
       }
     },
@@ -30776,6 +32449,205 @@
         "summary": "Turning maintenance on needs step-up; off doesn't. Audited.",
         "tags": [
           "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/churn": {
+      "get": {
+        "operationId": "AdminMetricsController_churn",
+        "parameters": [
+          {
+            "description": "`YYYY-MM` (IST). Default: this month.",
+            "in": "query",
+            "name": "month",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsChurnDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "P4–P6 and the churned businesses of one IST month (pa10).",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/collected": {
+      "get": {
+        "operationId": "AdminMetricsController_collected",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD`, inclusive; at most 366 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsCollectedDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "P9 cash collected (ex-GST and incl. GST) over IST days.",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/mrr": {
+      "get": {
+        "operationId": "AdminMetricsController_mrr",
+        "parameters": [
+          {
+            "description": "First month, `YYYY-MM` (IST). Default: 11 months before `to`.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last month, `YYYY-MM` (IST). Default: this month.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only `month` at launch.",
+            "in": "query",
+            "name": "grain",
+            "required": false,
+            "schema": {
+              "enum": [
+                "month"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsMrrDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "P1 per month and P2 movement, IST months (pa10).",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/overview": {
+      "get": {
+        "operationId": "AdminMetricsController_overview",
+        "parameters": [
+          {
+            "description": "ISO instant; default now. Never in the future.",
+            "in": "query",
+            "name": "at",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsOverviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "P1, P3, P7, P8, P10, P12 + webhook health and open reconcile findings.",
+        "tags": [
+          "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/metrics/tenant-sales": {
+      "get": {
+        "operationId": "AdminMetricsController_tenantSales",
+        "parameters": [
+          {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD`, inclusive; at most 366 days after `from`.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MetricsTenantSalesDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "P11 tenant sales per currency, ≤ 366 days (never \"revenue\").",
+        "tags": [
+          "AdminMetrics"
         ]
       }
     },
@@ -30980,26 +32852,9 @@
     "/api/v1/admin/revenue-breakdown": {
       "get": {
         "operationId": "AdminController_getRevenueBreakdown",
-        "parameters": [
-          {
-            "in": "query",
-            "name": "startDate",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "endDate",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
-          "200": {
+          "410": {
             "description": ""
           }
         },
@@ -31047,10 +32902,11 @@
         "operationId": "AdminController_getPlatformStats",
         "parameters": [],
         "responses": {
-          "200": {
+          "410": {
             "description": ""
           }
         },
+        "summary": "Retired (BE-PA-27): its revenue was tenant payments without refunds and\nits month was the server's. Platform figures are `GET /admin/metrics/*`;\nlive stats moved to `AdminMetricsController`.",
         "tags": [
           "Admin"
         ]
@@ -32178,10 +34034,17 @@
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveAnnouncementsDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Get active announcements for the current user",
+        "summary": "Active announcements for the current user, targeted by their business roles and plans.",
         "tags": [
           "UserAnnouncement"
         ]
@@ -32205,7 +34068,7 @@
             "description": ""
           }
         },
-        "summary": "Dismiss an announcement for the current user",
+        "summary": "Dismiss an announcement for the current user.",
         "tags": [
           "UserAnnouncement"
         ]
