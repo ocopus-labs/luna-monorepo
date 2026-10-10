@@ -242,6 +242,8 @@ export const createAuthConfig = (
   auth.api.getSession = withSessionCache(
     auth.api.getSession,
     staffSessionCache,
+    // Key on exactly the cookie getSession authenticates, never a look-alike.
+    async () => (await auth.$context).authCookies.sessionToken.name,
   );
   return auth;
 };

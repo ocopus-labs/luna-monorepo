@@ -13,6 +13,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import {
   frontendOrigins,
+  currentSocketUser,
   getSocketUser,
   isBusinessBlocked,
   loadBusinessStatus,
@@ -160,7 +161,8 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
 
-    const user = await this.userOf(client);
+    // Re-check the session on every join, not the connect-time answer.
+    const user = await currentSocketUser(client, this.betterAuth.api);
     if (!user) {
       return wsError('UNAUTHENTICATED', 'Sign in to subscribe to orders.');
     }

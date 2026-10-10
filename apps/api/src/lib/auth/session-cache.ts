@@ -53,8 +53,6 @@ const DEFAULT_MAX_ENTRIES = 20_000;
 /** Second invalidation after a write, for writes inside a transaction. */
 export const SESSION_CACHE_REINVALIDATE_MS = 2_000;
 
-/** `session_token` cookie names Better Auth uses (plain and `__Secure-`). */
-const SESSION_COOKIE_SUFFIX = 'better-auth.session_token';
 
 export class SessionCache {
   private readonly entries = new Map<string, Entry>();
@@ -160,25 +158,35 @@ function ttlFromEnv(): number {
 export const staffSessionCache = new SessionCache(ttlFromEnv());
 
 /**
- * The cache key for a request: its Better Auth session-token cookie value.
- * `null` (don't use the cache) when there is none, or when the request also
- * carries an `Authorization` header, whose meaning the cache doesn't model.
+ * The cache key for a request: the value of the ONE session cookie Better Auth
+ * authenticates, `cookieName` exactly (`auth.$context.authCookies.sessionToken
+ * .name`, e.g. `__Secure-better-auth.session_token` in production).
+ *
+ * `null` (don't use the cache) when that cookie is absent, when it appears
+ * more than once, or when the request carries an `Authorization` header.
+ * Keying on any other cookie than the one Better Auth reads would let a
+ * planted look-alike cookie (cookie tossing from a sibling subdomain) become
+ * the key under which the victim's real session is cached, and then be
+ * replayed on its own to get that session back.
  */
-export function sessionCacheKey(headers: Headers | undefined): string | null {
+export function sessionCacheKey(
+  headers: Headers | undefined,
+  cookieName: string,
+): string | null {
+  if (!cookieName) return null;
   if (!headers || typeof headers.get !== 'function') return null;
   if (headers.get('authorization')) return null;
   const cookie = headers.get('cookie');
   if (!cookie) return null;
+  let value: string | null = null;
   for (const part of cookie.split(';')) {
     const eq = part.indexOf('=');
     if (eq < 0) continue;
-    const name = part.slice(0, eq).trim();
-    if (name.endsWith(SESSION_COOKIE_SUFFIX)) {
-      const value = part.slice(eq + 1).trim();
-      return value ? `${name}=${value}` : null;
-    }
+    if (part.slice(0, eq).trim() !== cookieName) continue;
+    if (value !== null) return null; // duplicated: ambiguous, don't cache
+    value = part.slice(eq + 1).trim();
   }
-  return null;
+  return value ? `${cookieName}=${value}` : null;
 }
 
 /** The call shape of Better Auth's `api.getSession` that the cache handles. */
@@ -202,7 +210,13 @@ function isCachedSession(v: unknown): v is CachedSession {
  */
 export function withSessionCache<
   T extends (ctx: GetSessionCall) => Promise<unknown>,
->(getSession: T, cache: SessionCache): T {
+>(
+  getSession: T,
+  cache: SessionCache,
+  /** The session cookie name Better Auth reads (resolved once, then reused). */
+  sessionCookieName: () => string | Promise<string>,
+): T {
+  let cookieName: string | undefined;
   const wrapped = async (ctx: GetSessionCall): Promise<unknown> => {
     const plain =
       cache.enabled &&
@@ -212,7 +226,10 @@ export function withSessionCache<
       !ctx.returnHeaders &&
       !ctx.asResponse &&
       !ctx.returnStatus;
-    const key = plain ? sessionCacheKey(ctx.headers) : null;
+    if (plain && cookieName === undefined) {
+      cookieName = await sessionCookieName();
+    }
+    const key = plain ? sessionCacheKey(ctx.headers, cookieName ?? '') : null;
     if (key === null) return getSession(ctx);
     const hit = cache.get(key);
     if (hit) return hit;

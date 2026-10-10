@@ -124,6 +124,27 @@ describe('OrderGateway', () => {
       expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
     });
 
+    it('re-checks the session on every join: a session revoked after connect cannot join', async () => {
+      const { gateway, getSession, prisma } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu1', role: 'manager', permissions: [] },
+      });
+      const client = makeClient();
+      await gateway.handleConnection(asSocket(client));
+      expect(client.data.user).toEqual({ id: 'u1' });
+
+      getSession.mockResolvedValue(null); // signed out / banned since connect
+      const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
+
+      expect(res).toMatchObject({
+        event: 'error',
+        data: { code: 'UNAUTHENTICATED' },
+      });
+      expect(client.join).not.toHaveBeenCalled();
+      expect(prisma.businessUser.findFirst).not.toHaveBeenCalled();
+      expect(client.data.user).toBeNull();
+    });
+
     it.each([[''], ['   '], [undefined], [null], [42], [{ id: 'biz-1' }]])(
       'refuses a missing/blank/non-string businessId (%p)',
       async (businessId) => {
@@ -198,7 +219,8 @@ describe('OrderGateway', () => {
       const res = await gateway.handleJoinBusiness(asSocket(client), 'biz-1');
       await conn;
       expect(res).toEqual({ event: 'joined', data: { businessId: 'biz-1' } });
-      expect(getSession).toHaveBeenCalledTimes(1);
+      // Once at connect, once fresh for the join (revocation re-check).
+      expect(getSession).toHaveBeenCalledTimes(2);
     });
 
     it('allows the franchise fallback for a business in the same franchise', async () => {

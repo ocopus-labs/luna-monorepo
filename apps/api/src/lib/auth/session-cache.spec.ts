@@ -25,24 +25,45 @@ function sessionFor(userId: string, expiresInMs = 60_000, now = 1_000_000) {
 }
 
 describe('sessionCacheKey', () => {
-  it('uses the session-token cookie, plain or __Secure-', () => {
+  const SECURE = `__Secure-${COOKIE}`;
+
+  it('uses exactly the cookie Better Auth authenticates', () => {
     expect(
-      sessionCacheKey(headers({ cookie: `a=1; ${COOKIE}=abc.sig; b=2` })),
+      sessionCacheKey(headers({ cookie: `a=1; ${COOKIE}=abc.sig; b=2` }), COOKIE),
     ).toBe(`${COOKIE}=abc.sig`);
-    expect(sessionCacheKey(headers({ cookie: `__Secure-${COOKIE}=xyz` }))).toBe(
-      `__Secure-${COOKIE}=xyz`,
+    expect(sessionCacheKey(headers({ cookie: `${SECURE}=xyz` }), SECURE)).toBe(
+      `${SECURE}=xyz`,
     );
   });
 
-  it('declines without a token cookie or with an Authorization header', () => {
-    expect(sessionCacheKey(headers({ cookie: 'a=1' }))).toBeNull();
-    expect(sessionCacheKey(headers({}))).toBeNull();
+  it('ignores look-alike cookies (cookie tossing cannot pick the key)', () => {
+    // Planted plain-name cookie sorted first; Better Auth reads the __Secure- one.
+    const planted = `${COOKIE}=attacker; ${SECURE}=victim`;
+    expect(sessionCacheKey(headers({ cookie: planted }), SECURE)).toBe(
+      `${SECURE}=victim`,
+    );
+    expect(
+      sessionCacheKey(headers({ cookie: `x${COOKIE}=attacker` }), COOKIE),
+    ).toBeNull();
+  });
+
+  it('declines a duplicated session cookie', () => {
+    expect(
+      sessionCacheKey(headers({ cookie: `${SECURE}=a; ${SECURE}=b` }), SECURE),
+    ).toBeNull();
+  });
+
+  it('declines without the token cookie, a cookie name, or with Authorization', () => {
+    expect(sessionCacheKey(headers({ cookie: 'a=1' }), COOKIE)).toBeNull();
+    expect(sessionCacheKey(headers({}), COOKIE)).toBeNull();
     expect(
       sessionCacheKey(
         headers({ cookie: `${COOKIE}=abc`, authorization: 'Bearer x' }),
+        COOKIE,
       ),
     ).toBeNull();
-    expect(sessionCacheKey(undefined)).toBeNull();
+    expect(sessionCacheKey(undefined, COOKIE)).toBeNull();
+    expect(sessionCacheKey(headers({ cookie: `${COOKIE}=abc` }), '')).toBeNull();
   });
 });
 
@@ -120,7 +141,7 @@ describe('withSessionCache', () => {
   beforeEach(() => {
     cache = new SessionCache(15_000);
     inner = jest.fn().mockResolvedValue(result);
-    getSession = withSessionCache(inner, cache);
+    getSession = withSessionCache(inner, cache, () => COOKIE);
   });
 
   const req = () => ({ headers: headers({ cookie: `${COOKIE}=tok` }) });
@@ -144,6 +165,23 @@ describe('withSessionCache', () => {
     await getSession(req());
     await getSession(req());
     expect(inner).toHaveBeenCalledTimes(2);
+  });
+
+  it('a planted look-alike cookie never becomes a key for the victim session', async () => {
+    const secure = `__Secure-${COOKIE}`;
+    const victimInner = jest.fn().mockResolvedValue(result);
+    const victimGetSession = withSessionCache(victimInner, cache, () => secure);
+    // Victim's request carries the attacker's tossed cookie first.
+    await victimGetSession({
+      headers: headers({ cookie: `${COOKIE}=planted; ${secure}=victim` }),
+    });
+    // Attacker replays only the planted cookie: must go to Better Auth.
+    victimInner.mockResolvedValue(null);
+    const replay = await victimGetSession({
+      headers: headers({ cookie: `${COOKIE}=planted` }),
+    });
+    expect(replay).toBeNull();
+    expect(victimInner).toHaveBeenCalledTimes(2);
   });
 
   it('passes non-plain calls straight through', async () => {
