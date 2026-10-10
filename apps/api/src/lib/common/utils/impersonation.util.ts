@@ -62,6 +62,19 @@ export async function loadImpersonationState(
   };
 }
 
+/** An open support session whose time hasn't run out (sockets, §9). */
+export function supportSessionOpen(
+  prisma: Pick<PrismaService, 'impersonationSession'>,
+) {
+  return async (sessionId: string, now: Date = new Date()) => {
+    const row = await prisma.impersonationSession.findUnique({
+      where: { impSessionId: sessionId },
+      select: { expiresAt: true, endedAt: true },
+    });
+    return !!row && !row.endedAt && row.expiresAt > now;
+  };
+}
+
 /** One row of the target's "Support access" list (Security page, §9). */
 export interface SupportAccessEntry {
   id: string;

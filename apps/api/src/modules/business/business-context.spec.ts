@@ -360,7 +360,9 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       adminName: 'Ada Admin',
       targetUserId: 'u-1',
       targetName: 'Owner One',
+      mode: 'read',
       expiresAt,
+      expired: false,
     });
   });
 
@@ -388,17 +390,35 @@ describe('BusinessController.getContext — response and 403 codes', () => {
 });
 
 describe('loadImpersonationState', () => {
-  it('treats an expired row as not impersonating', async () => {
+  it('reports an expired row as expired (the banner offers Stop), a stopped row as none', async () => {
+    const expiresAt = new Date(Date.now() - 1000);
     const prisma = {
       impersonationSession: {
         findUnique: jest.fn().mockResolvedValue({
           adminUserId: 'a',
           targetUserId: 't',
-          expiresAt: new Date(Date.now() - 1000),
+          expiresAt,
+          endedAt: null,
+          mode: 'write',
         }),
       },
-      user: { findMany: jest.fn() },
+      user: { findMany: jest.fn().mockResolvedValue([]) },
     };
+    expect(await loadImpersonationState(prisma as never, 'sess')).toMatchObject(
+      {
+        active: true,
+        mode: 'write',
+        expired: true,
+      },
+    );
+    prisma.impersonationSession.findUnique.mockResolvedValue({
+      adminUserId: 'a',
+      targetUserId: 't',
+      expiresAt,
+      endedAt: new Date(),
+      mode: 'read',
+    });
+    prisma.user.findMany.mockClear();
     expect(await loadImpersonationState(prisma as never, 'sess')).toBeNull();
     expect(prisma.user.findMany).not.toHaveBeenCalled();
   });

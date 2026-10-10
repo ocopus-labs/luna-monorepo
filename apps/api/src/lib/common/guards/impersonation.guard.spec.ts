@@ -285,3 +285,117 @@ describe('Better Auth middleware (/api/auth)', () => {
     expect((await run('POST', '/change-password', null)).next).toBe(true);
   });
 });
+
+describe('policy bypass attempts (tenant-isolation review)', () => {
+  it.each([
+    ['GET', `${B}/Payment-Credentials`],
+    ['GET', '/API/V1/BUSINESS/biz-1/API-KEYS'],
+    ['GET', `${B}/payment-credentials/`],
+    ['GET', `/api/v1//business/biz-1//payment-credentials`],
+    ['GET', `http://evil.test${B}/payment-credentials`],
+    ['GET', `${B}/payment%2Dcredentials`],
+    ['GET', `${B}/%50ayment-credentials?x=1`],
+  ])('read mode still blocks %s %s', (method, url) => {
+    expect(impersonationDecision(method, url, 'read')).toMatchObject({
+      allow: false,
+      code: 'IMPERSONATION_BLOCKED',
+    });
+  });
+
+  it.each([
+    ['POST', `${B}/Billing/Checkout`],
+    ['POST', `${B}/payments/p-1/REFUND`],
+    ['DELETE', `${B}/Payments/p-1/`],
+  ])('write mode still blocks %s %s', (method, url) => {
+    expect(impersonationDecision(method, url, 'write')).toMatchObject({
+      code: 'IMPERSONATION_BLOCKED',
+    });
+  });
+
+  it.each([
+    ['DELETE', B],
+    ['POST', `${B}/team/invite`],
+    ['POST', `${B}/team/invitations/i-1/resend`],
+    ['PATCH', `${B}/team/m-1/role`],
+    ['PATCH', `${B}/team/m-1/permissions`],
+    ['DELETE', `${B}/team/m-1`],
+    ['POST', '/api/v1/franchise'],
+    ['POST', '/api/v1/invitations/accept'],
+  ])(
+    'write mode blocks access that outlives the session: %s %s',
+    (method, url) => {
+      expect(impersonationDecision(method, url, 'write')).toMatchObject({
+        code: 'IMPERSONATION_BLOCKED',
+      });
+    },
+  );
+
+  it('team reads and shift clock-ins stay open in write mode', () => {
+    expect(impersonationDecision('GET', `${B}/team`, 'write')).toEqual({
+      allow: true,
+    });
+    expect(
+      impersonationDecision('POST', `${B}/team/shifts/clock-in`, 'write'),
+    ).toEqual({
+      allow: true,
+    });
+  });
+
+  it('read mode refuses a case-variant write too', () => {
+    expect(impersonationDecision('post', `${B}/ORDERS`, 'read')).toMatchObject({
+      code: 'IMPERSONATION_READ_ONLY',
+    });
+  });
+});
+
+describe('sockets from a support session', () => {
+  it('are anonymous unless the support session is open and in time', async () => {
+    const { resolveSocketUser, setSupportSessionCheck } =
+      await import('src/lib/common/utils/socket-session.util');
+    const api = {
+      getSession: jest.fn().mockResolvedValue({
+        user: { id: 'u-owner' },
+        session: { id: 'sess-imp', impersonatedBy: 'u-admin' },
+      }),
+    };
+    setSupportSessionCheck(null);
+    expect(await resolveSocketUser(api, {})).toBeNull();
+    setSupportSessionCheck(async () => false);
+    expect(await resolveSocketUser(api, {})).toBeNull();
+    setSupportSessionCheck(async (id) => id === 'sess-imp');
+    expect(await resolveSocketUser(api, {})).toEqual({ id: 'u-owner' });
+    // Ordinary sessions never ask.
+    const check = jest.fn();
+    setSupportSessionCheck(check);
+    api.getSession.mockResolvedValueOnce({
+      user: { id: 'u-2' },
+      session: { id: 's' },
+    });
+    expect(await resolveSocketUser(api, {})).toEqual({ id: 'u-2' });
+    expect(check).not.toHaveBeenCalled();
+    setSupportSessionCheck(null);
+  });
+});
+
+describe('Better Auth middleware fails closed', () => {
+  it('a session lookup error refuses a write that carries a session cookie', async () => {
+    const api = {
+      getSession: jest.fn().mockRejectedValue(new Error('db down')),
+    };
+    const mw = createImpersonationAuthMiddleware(api);
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() };
+    const next = jest.fn();
+    mw(
+      {
+        method: 'POST',
+        path: '/change-password',
+        headers: { cookie: 'better-auth.session_token=x' },
+      } as never,
+      res as never,
+      next,
+    );
+    await new Promise((r) => setTimeout(r, 10));
+    expect(next).not.toHaveBeenCalled();
+    expect(res.status).toHaveBeenCalledWith(503);
+  });
+});

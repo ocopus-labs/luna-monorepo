@@ -13,3 +13,4 @@ export {
 } from './admin-update.dto';
 export * from './admin-subscriptions.dto';
 export * from './admin-console.dto';
+export * from './admin-responses.dto';

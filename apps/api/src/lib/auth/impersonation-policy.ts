@@ -52,6 +52,18 @@ const ALWAYS_BLOCKED: Rule[] = [
   { pattern: new RegExp(`${B}/payments/[^/]+/?$`), methods: 'delete' },
   // API keys are credentials.
   { pattern: new RegExp(`${B}/api-keys(/|$)`), methods: 'all' },
+  // Access that would outlive the support session: deleting the business,
+  // inviting members, changing roles or permissions, franchise membership.
+  { pattern: new RegExp(`${B}/?$`), methods: 'delete' },
+  { pattern: new RegExp(`${B}/team/invite(/|$)`), methods: 'writes' },
+  { pattern: new RegExp(`${B}/team/invitations(/|$)`), methods: 'writes' },
+  {
+    pattern: new RegExp(`${B}/team/[^/]+/(role|permissions|reactivate)(/|$)`),
+    methods: 'writes',
+  },
+  { pattern: new RegExp(`${B}/team/[^/]+/?$`), methods: 'delete' },
+  { pattern: /^\/api\/v1\/franchises?(\/|$)/, methods: 'writes' },
+  { pattern: /^\/api\/v1\/invitations(\/|$)/, methods: 'writes' },
   // The account itself: deletion, cancel-deletion, data export.
   { pattern: /^\/api\/v1\/users\/me\/?$/, methods: 'writes' },
   {
@@ -64,9 +76,25 @@ const ALWAYS_BLOCKED: Rule[] = [
   { pattern: /^\/api\/v1\/admin(\/|$)/, methods: 'all' },
 ];
 
-/** The URL path only, without query string or trailing fragments. */
+/**
+ * The URL path as the router sees it, normalised so a rule can't be dodged:
+ * an absolute-form target (`http://host/api/...`) is reduced to its path;
+ * query and fragment dropped; percent-escapes of unreserved characters
+ * decoded (`%41` is `A`); lower-cased (Express matches routes
+ * case-insensitively); repeated slashes collapsed; no trailing slash.
+ */
 export function requestPath(url: string): string {
-  const path = url.split('?')[0].split('#')[0];
+  let path = url;
+  const absolute = /^[a-z][a-z0-9+.-]*:\/\/[^/]*/i.exec(path);
+  if (absolute) path = path.slice(absolute[0].length);
+  path = path.split('?')[0].split('#')[0];
+  path = path.replace(/%([0-9a-f]{2})/gi, (m, hex: string) => {
+    const c = String.fromCharCode(parseInt(hex, 16));
+    return /[A-Za-z0-9._~-]/.test(c) ? c : m;
+  });
+  path = path.toLowerCase().replace(/\/{2,}/g, '/');
+  if (!path.startsWith('/')) path = `/${path}`;
+  if (path.length > 1) path = path.replace(/\/+$/, '');
   return path || '/';
 }
 

@@ -679,6 +679,47 @@
         ],
         "type": "object"
       },
+      "AdminAttentionItemDto": {
+        "properties": {
+          "at": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "description": "on_hold | past_due_ending | webhook |",
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "targetId": {
+            "description": "Subscription id (billing items) or webhook id.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "label",
+          "businessId",
+          "businessName",
+          "at",
+          "targetId"
+        ],
+        "type": "object"
+      },
       "AdminBillingActionResultDto": {
         "properties": {
           "compUntil": {
@@ -708,6 +749,545 @@
         },
         "required": [
           "result"
+        ],
+        "type": "object"
+      },
+      "AdminBillingSummaryDto": {
+        "properties": {
+          "plan": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "description": "trialing | active | past_due | on_hold | cancel_scheduled",
+            "type": "string"
+          }
+        },
+        "required": [
+          "plan",
+          "slug",
+          "status",
+          "source"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessCountsDto": {
+        "properties": {
+          "businessUsers": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "tables": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "businessUsers",
+          "tables"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessDetailCountsDto": {
+        "properties": {
+          "businessUsers": {
+            "type": "number"
+          },
+          "expenses": {
+            "type": "number"
+          },
+          "inventoryItems": {
+            "type": "number"
+          },
+          "menuItems": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "payments": {
+            "type": "number"
+          },
+          "tables": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "payments",
+          "tables",
+          "menuItems",
+          "inventoryItems",
+          "expenses",
+          "businessUsers"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessDetailDto": {
+        "properties": {
+          "_count": {
+            "$ref": "#/components/schemas/AdminBusinessDetailCountsDto"
+          },
+          "businessUsers": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBusinessMemberDto"
+            },
+            "type": "array"
+          },
+          "completedPayments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminMoneyByCurrencyDto"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "featureGraceExpiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "liveSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPersonRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "recentOrders": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRecentOrderDto"
+            },
+            "type": "array"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBusinessSubscriptionRefDto"
+            },
+            "type": "array"
+          },
+          "type": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "status",
+          "description",
+          "createdAt",
+          "updatedAt",
+          "featureGraceExpiresAt",
+          "owner",
+          "businessUsers",
+          "subscriptions",
+          "liveSubscriptionId",
+          "recentOrders",
+          "completedPayments",
+          "_count"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessDetailResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/AdminBusinessDetailDto"
+          }
+        },
+        "required": [
+          "business"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBusinessRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessMemberDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "user": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPersonRefDto"
+              }
+            ],
+            "description": "Email masked (BE-PA-21).",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "role",
+          "status",
+          "createdAt",
+          "user"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessOrderDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/AdminMaskedCustomerDto"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderChannel": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "payments": {
+            "items": {
+              "$ref": "#/components/schemas/AdminOrderPaymentRefDto"
+            },
+            "type": "array"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "description": "Decimal string; null when the order has no total yet.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "status",
+          "paymentStatus",
+          "orderType",
+          "orderChannel",
+          "currency",
+          "total",
+          "createdAt",
+          "customer",
+          "payments"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessOrderListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBusinessOrderDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessPaymentDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "gatewayType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "order": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPaymentOrderRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentNumber": {
+            "type": "string"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "paymentNumber",
+          "orderNumber",
+          "amount",
+          "currency",
+          "method",
+          "status",
+          "gatewayType",
+          "processedAt",
+          "createdAt",
+          "order"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessPaymentListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminBusinessPaymentDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessRowDto": {
+        "properties": {
+          "_count": {
+            "$ref": "#/components/schemas/AdminBusinessCountsDto"
+          },
+          "billing": {
+            "$ref": "#/components/schemas/AdminBillingSummaryDto"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "owner": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPersonRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "status",
+          "createdAt",
+          "owner",
+          "billing",
+          "_count"
+        ],
+        "type": "object"
+      },
+      "AdminBusinessSubscriptionRefDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "hasDodoSubscription": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdminSubscriptionPlanMiniDto"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "plan",
+          "currentPeriodEnd",
+          "trialEnd",
+          "compUntil",
+          "cancelAtPeriodEnd",
+          "hasDodoSubscription",
+          "createdAt",
+          "endedAt"
         ],
         "type": "object"
       },
@@ -780,6 +1360,606 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "AdminMaskedCustomerDto": {
+        "properties": {
+          "hasDeliveryAddress": {
+            "type": "boolean"
+          },
+          "hasEmail": {
+            "type": "boolean"
+          },
+          "initial": {
+            "description": "\"P.\"",
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneMasked": {
+            "description": "\"•••• 3210\"",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "initial",
+          "phoneMasked",
+          "hasEmail",
+          "hasDeliveryAddress"
+        ],
+        "type": "object"
+      },
+      "AdminMoneyByCurrencyDto": {
+        "properties": {
+          "amount": {
+            "description": "Decimal string (\"1250.00\").",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currency",
+          "amount"
+        ],
+        "type": "object"
+      },
+      "AdminOrderPaymentRefDto": {
+        "properties": {
+          "amount": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "method": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "amount",
+          "method",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AdminOverviewDto": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "attention": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAttentionItemDto"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/AdminOverviewFiguresDto"
+          },
+          "recentBusinesses": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRecentBusinessDto"
+            },
+            "type": "array"
+          },
+          "recentUsers": {
+            "items": {
+              "$ref": "#/components/schemas/AdminRecentUserDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "figures",
+          "attention",
+          "recentBusinesses",
+          "recentUsers"
+        ],
+        "type": "object"
+      },
+      "AdminOverviewFiguresDto": {
+        "properties": {
+          "activeBusinesses": {
+            "type": "number"
+          },
+          "activeTrials": {
+            "type": "number"
+          },
+          "atRiskMrrPaise": {
+            "description": "MRR of past-due rows (still counted in MRR, shown as at risk).",
+            "type": "number"
+          },
+          "mrrPaise": {
+            "description": "Σ monthly recurring amount of paying (active/past due) Dodo rows, INR, ex-GST, paise.",
+            "type": "number"
+          },
+          "onHold": {
+            "type": "number"
+          },
+          "pastDue": {
+            "type": "number"
+          },
+          "payingBusinesses": {
+            "type": "number"
+          },
+          "webhooksNeedingAttention": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "mrrPaise",
+          "payingBusinesses",
+          "activeTrials",
+          "pastDue",
+          "onHold",
+          "atRiskMrrPaise",
+          "activeBusinesses",
+          "webhooksNeedingAttention"
+        ],
+        "type": "object"
+      },
+      "AdminOwnedBusinessDto": {
+        "properties": {
+          "billing": {
+            "$ref": "#/components/schemas/AdminBillingSummaryDto"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "status",
+          "createdAt",
+          "billing"
+        ],
+        "type": "object"
+      },
+      "AdminPaymentOrderRefDto": {
+        "properties": {
+          "orderNumber": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderNumber",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AdminPersonRefDto": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
+      "AdminPlanDetailDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dodoProductId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "frozen": {
+            "description": "D22: price, product and limits can't be edited.",
+            "type": "boolean"
+          },
+          "frozenFields": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "liveSubscribers": {
+            "type": "number"
+          },
+          "maxOrdersPerMonth": {
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "description": "-1 = unlimited, 0 = not included.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMonthly": {
+            "description": "Rupees, decimal string (\"2499.00\").",
+            "type": "string"
+          },
+          "priceYearly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "scheduledSubscribers": {
+            "type": "number"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "status": {
+            "description": "active | archived",
+            "type": "string"
+          },
+          "supersededBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPlanVersionRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "supersedes": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPlanVersionRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "supersedesPlanId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totalSubscribers": {
+            "type": "number"
+          },
+          "trialingSubscribers": {
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "displayName",
+          "description",
+          "priceMonthly",
+          "priceYearly",
+          "currency",
+          "dodoProductId",
+          "maxTeamMembers",
+          "maxOrdersPerMonth",
+          "isPublic",
+          "sortOrder",
+          "status",
+          "version",
+          "supersedesPlanId",
+          "liveSubscribers",
+          "scheduledSubscribers",
+          "frozen",
+          "createdAt",
+          "updatedAt",
+          "trialingSubscribers",
+          "totalSubscribers",
+          "frozenFields",
+          "supersedes",
+          "supersededBy"
+        ],
+        "type": "object"
+      },
+      "AdminPlanDetailResponseDto": {
+        "properties": {
+          "plan": {
+            "$ref": "#/components/schemas/AdminPlanDetailDto"
+          }
+        },
+        "required": [
+          "plan"
+        ],
+        "type": "object"
+      },
+      "AdminPlanDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "dodoProductId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "frozen": {
+            "description": "D22: price, product and limits can't be edited.",
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isPublic": {
+            "type": "boolean"
+          },
+          "liveSubscribers": {
+            "type": "number"
+          },
+          "maxOrdersPerMonth": {
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "description": "-1 = unlimited, 0 = not included.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "priceMonthly": {
+            "description": "Rupees, decimal string (\"2499.00\").",
+            "type": "string"
+          },
+          "priceYearly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "scheduledSubscribers": {
+            "type": "number"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          },
+          "status": {
+            "description": "active | archived",
+            "type": "string"
+          },
+          "supersedesPlanId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "displayName",
+          "description",
+          "priceMonthly",
+          "priceYearly",
+          "currency",
+          "dodoProductId",
+          "maxTeamMembers",
+          "maxOrdersPerMonth",
+          "isPublic",
+          "sortOrder",
+          "status",
+          "version",
+          "supersedesPlanId",
+          "liveSubscribers",
+          "scheduledSubscribers",
+          "frozen",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminPlanListDto": {
+        "properties": {
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPlanDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "plans"
+        ],
+        "type": "object"
+      },
+      "AdminPlanMutationResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdminPlanDetailDto"
+          }
+        },
+        "required": [
+          "message",
+          "plan"
+        ],
+        "type": "object"
+      },
+      "AdminPlanVersionRefDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "displayName",
+          "version"
+        ],
+        "type": "object"
+      },
+      "AdminRecentBusinessDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "status",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AdminRecentOrderDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "status",
+          "paymentStatus",
+          "currency",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AdminRecentUserDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "createdAt"
         ],
         "type": "object"
       },
@@ -965,6 +2145,25 @@
         ],
         "type": "object"
       },
+      "AdminSubscriptionPlanMiniDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "displayName"
+        ],
+        "type": "object"
+      },
       "AdminSubscriptionPlanRefDto": {
         "properties": {
           "displayName": {
@@ -979,6 +2178,21 @@
         },
         "required": [
           "id",
+          "slug",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionPlanSlugDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
           "slug",
           "displayName"
         ],
@@ -1150,6 +2364,87 @@
         ],
         "type": "object"
       },
+      "AdminTenantAuditListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminTenantAuditRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminTenantAuditRowDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "details": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "id": {
+            "type": "string"
+          },
+          "ipAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "resource": {
+            "type": "string"
+          },
+          "resourceId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "user": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPersonRefDto"
+              }
+            ],
+            "description": "Email masked.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "resource",
+          "resourceId",
+          "createdAt",
+          "ipAddress",
+          "details",
+          "user"
+        ],
+        "type": "object"
+      },
       "AdminUpdateBusinessDto": {
         "properties": {
           "address": {
@@ -1203,6 +2498,639 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AdminUserBusinessRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type",
+          "status"
+        ],
+        "type": "object"
+      },
+      "AdminUserCountsDto": {
+        "properties": {
+          "businessUsers": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "ownedRestaurants": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "businessUsers",
+          "ownedRestaurants",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "AdminUserDetailCountsDto": {
+        "properties": {
+          "businessUsers": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "ownedRestaurants": {
+            "type": "number"
+          },
+          "sessions": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "sessions",
+          "businessUsers",
+          "ownedRestaurants"
+        ],
+        "type": "object"
+      },
+      "AdminUserDetailDto": {
+        "properties": {
+          "_count": {
+            "$ref": "#/components/schemas/AdminUserDetailCountsDto"
+          },
+          "authMethods": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "banExpires": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "banReason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "banned": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "businessUsers": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserMembershipDto"
+            },
+            "type": "array"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "deletionRequestedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastLogin": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ownedRestaurants": {
+            "items": {
+              "$ref": "#/components/schemas/AdminOwnedBusinessDto"
+            },
+            "type": "array"
+          },
+          "paidSubscriptions": {
+            "type": "number"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "twoFactorEnabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "emailVerified",
+          "image",
+          "role",
+          "banned",
+          "banReason",
+          "banExpires",
+          "twoFactorEnabled",
+          "deletionRequestedAt",
+          "createdAt",
+          "updatedAt",
+          "authMethods",
+          "lastLogin",
+          "businessUsers",
+          "ownedRestaurants",
+          "paidSubscriptions",
+          "_count"
+        ],
+        "type": "object"
+      },
+      "AdminUserDetailResponseDto": {
+        "properties": {
+          "user": {
+            "$ref": "#/components/schemas/AdminUserDetailDto"
+          }
+        },
+        "required": [
+          "user"
+        ],
+        "type": "object"
+      },
+      "AdminUserListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminUserRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminUserMembershipDto": {
+        "properties": {
+          "restaurant": {
+            "$ref": "#/components/schemas/AdminUserBusinessRefDto"
+          },
+          "role": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "status",
+          "restaurant"
+        ],
+        "type": "object"
+      },
+      "AdminUserRowDto": {
+        "properties": {
+          "_count": {
+            "$ref": "#/components/schemas/AdminUserCountsDto"
+          },
+          "banned": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "image": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "role": {
+            "nullable": true,
+            "type": "string"
+          },
+          "twoFactorEnabled": {
+            "nullable": true,
+            "type": "boolean"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "emailVerified",
+          "image",
+          "role",
+          "banned",
+          "twoFactorEnabled",
+          "createdAt",
+          "updatedAt",
+          "_count"
+        ],
+        "type": "object"
+      },
+      "AdminUserSessionDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impersonatedBy": {
+            "description": "Set on a support session.",
+            "nullable": true,
+            "type": "string"
+          },
+          "ipAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userAgent": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "expiresAt",
+          "ipAddress",
+          "userAgent",
+          "impersonatedBy"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookDetailDto": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dodoSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errorMessage": {
+            "nullable": true,
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "eventTimestamp": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "payload": {
+            "additionalProperties": true,
+            "description": "Redacted of customer contact, card, address and tax details.",
+            "type": "object"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "processing | processed | ignored | stale | failed | needs_attention",
+            "type": "string"
+          },
+          "subscription": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminWebhookSubscriptionRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "eventType",
+          "eventId",
+          "status",
+          "attempts",
+          "processedAt",
+          "errorMessage",
+          "restaurantId",
+          "businessName",
+          "dodoSubscriptionId",
+          "nextAttemptAt",
+          "createdAt",
+          "updatedAt",
+          "payload",
+          "eventTimestamp",
+          "subscription"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookDetailResponseDto": {
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/AdminWebhookDetailDto"
+          }
+        },
+        "required": [
+          "event"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminWebhookRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "needsAttention": {
+            "description": "Failed + needs-attention events platform-wide.",
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "needsAttention"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookRetryResponseDto": {
+        "properties": {
+          "event": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminWebhookRetryResultDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "event"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookRetryResultDto": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "errorMessage": {
+            "nullable": true,
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "eventType",
+          "status",
+          "attempts",
+          "errorMessage",
+          "processedAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookRowDto": {
+        "properties": {
+          "attempts": {
+            "type": "number"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dodoSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "errorMessage": {
+            "nullable": true,
+            "type": "string"
+          },
+          "eventId": {
+            "type": "string"
+          },
+          "eventType": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "nextAttemptAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "processedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "provider": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "processing | processed | ignored | stale | failed | needs_attention",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "provider",
+          "eventType",
+          "eventId",
+          "status",
+          "attempts",
+          "processedAt",
+          "errorMessage",
+          "restaurantId",
+          "businessName",
+          "dodoSubscriptionId",
+          "nextAttemptAt",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "AdminWebhookSubscriptionRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdminSubscriptionPlanSlugDto"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "restaurantId",
+          "plan"
+        ],
         "type": "object"
       },
       "AgentChatDto": {
@@ -28163,7 +30091,7 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28171,7 +30099,7 @@
           {
             "in": "query",
             "name": "type",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28179,7 +30107,7 @@
           {
             "in": "query",
             "name": "search",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28203,7 +30131,7 @@
           {
             "in": "query",
             "name": "sortBy",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28211,7 +30139,7 @@
           {
             "in": "query",
             "name": "sortOrder",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28219,6 +30147,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBusinessListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28344,6 +30279,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBusinessDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28414,6 +30356,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminTenantAuditListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28449,10 +30398,23 @@
             "schema": {
               "type": "number"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {}
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBusinessOrderListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28542,6 +30504,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBusinessPaymentListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28731,12 +30700,40 @@
         ]
       }
     },
+    "/api/v1/admin/overview": {
+      "get": {
+        "operationId": "AdminController_getOverview",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminOverviewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
     "/api/v1/admin/plans": {
       "get": {
         "operationId": "AdminController_getAllPlans",
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlanListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28783,6 +30780,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlanDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28814,6 +30818,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlanMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28870,7 +30881,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlanMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29401,7 +31419,7 @@
           {
             "in": "query",
             "name": "banned",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29417,7 +31435,7 @@
           {
             "in": "query",
             "name": "search",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29425,7 +31443,7 @@
           {
             "in": "query",
             "name": "role",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29433,7 +31451,7 @@
           {
             "in": "query",
             "name": "sortBy",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29441,7 +31459,7 @@
           {
             "in": "query",
             "name": "sortOrder",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29449,6 +31467,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserListDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29567,6 +31592,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUserDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -29823,7 +31855,7 @@
               "application/json": {
                 "schema": {
                   "items": {
-                    "type": "object"
+                    "$ref": "#/components/schemas/AdminUserSessionDto"
                   },
                   "type": "array"
                 }
@@ -29937,7 +31969,7 @@
           {
             "in": "query",
             "name": "provider",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29945,7 +31977,7 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29953,7 +31985,7 @@
           {
             "in": "query",
             "name": "eventType",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29969,7 +32001,7 @@
           {
             "in": "query",
             "name": "startDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29977,7 +32009,7 @@
           {
             "in": "query",
             "name": "endDate",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -29988,7 +32020,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminWebhookListDto"
                 }
               }
             },
@@ -30015,6 +32047,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWebhookDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30038,6 +32077,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminWebhookRetryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

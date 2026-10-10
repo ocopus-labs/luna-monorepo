@@ -587,6 +587,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminController_getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/plans": {
         parameters: {
             query?: never;
@@ -8986,6 +9002,18 @@ export interface components {
             points: number;
             reason: string;
         };
+        AdminAttentionItemDto: {
+            /** Format: date-time */
+            at: string | null;
+            businessId: string | null;
+            businessName: string | null;
+            id: string;
+            /** @description on_hold | past_due_ending | webhook | */
+            kind: string;
+            label: string;
+            /** @description Subscription id (billing items) or webhook id. */
+            targetId: string;
+        };
         AdminBillingActionResultDto: {
             /** Format: date-time */
             compUntil?: string | null;
@@ -8997,6 +9025,141 @@ export interface components {
             subscriptionId?: string | null;
             /** Format: date-time */
             trialEndsAt?: string | null;
+        };
+        AdminBillingSummaryDto: {
+            plan: string;
+            slug: string;
+            source: string;
+            /** @description trialing | active | past_due | on_hold | cancel_scheduled */
+            status: string;
+        };
+        AdminBusinessCountsDto: {
+            businessUsers: number;
+            orders: number;
+            tables: number;
+        };
+        AdminBusinessDetailCountsDto: {
+            businessUsers: number;
+            expenses: number;
+            inventoryItems: number;
+            menuItems: number;
+            orders: number;
+            payments: number;
+            tables: number;
+        };
+        AdminBusinessDetailDto: {
+            _count: components["schemas"]["AdminBusinessDetailCountsDto"];
+            businessUsers: components["schemas"]["AdminBusinessMemberDto"][];
+            completedPayments: components["schemas"]["AdminMoneyByCurrencyDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            description: string | null;
+            /** Format: date-time */
+            featureGraceExpiresAt: string | null;
+            id: string;
+            liveSubscriptionId: string | null;
+            name: string;
+            owner: components["schemas"]["AdminPersonRefDto"] | null;
+            recentOrders: components["schemas"]["AdminRecentOrderDto"][];
+            slug: string;
+            status: string;
+            subscriptions: components["schemas"]["AdminBusinessSubscriptionRefDto"][];
+            type: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminBusinessDetailResponseDto: {
+            business: components["schemas"]["AdminBusinessDetailDto"];
+        };
+        AdminBusinessListDto: {
+            data: components["schemas"]["AdminBusinessRowDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminBusinessMemberDto: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            role: string;
+            status: string;
+            /** @description Email masked (BE-PA-21). */
+            user: components["schemas"]["AdminPersonRefDto"] | null;
+        };
+        AdminBusinessOrderDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            customer: components["schemas"]["AdminMaskedCustomerDto"];
+            id: string;
+            orderChannel: string | null;
+            orderNumber: string;
+            orderType: string | null;
+            paymentStatus: string;
+            payments: components["schemas"]["AdminOrderPaymentRefDto"][];
+            status: string;
+            /** @description Decimal string; null when the order has no total yet. */
+            total: string | null;
+        };
+        AdminBusinessOrderListDto: {
+            data: components["schemas"]["AdminBusinessOrderDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminBusinessPaymentDto: {
+            amount: string;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            gatewayType: string | null;
+            id: string;
+            method: string;
+            order: components["schemas"]["AdminPaymentOrderRefDto"] | null;
+            orderNumber: string;
+            paymentNumber: string;
+            /** Format: date-time */
+            processedAt: string | null;
+            status: string;
+        };
+        AdminBusinessPaymentListDto: {
+            data: components["schemas"]["AdminBusinessPaymentDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminBusinessRowDto: {
+            _count: components["schemas"]["AdminBusinessCountsDto"];
+            billing: components["schemas"]["AdminBillingSummaryDto"];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            name: string;
+            owner: components["schemas"]["AdminPersonRefDto"] | null;
+            slug: string;
+            status: string;
+            type: string;
+        };
+        AdminBusinessSubscriptionRefDto: {
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            /** Format: date-time */
+            endedAt: string | null;
+            hasDodoSubscription: boolean;
+            id: string;
+            plan: components["schemas"]["AdminSubscriptionPlanMiniDto"];
+            source: string;
+            status: string;
+            /** Format: date-time */
+            trialEnd: string | null;
         };
         AdminCancelSubscriptionDto: {
             /**
@@ -9020,6 +9183,167 @@ export interface components {
             days: number;
         };
         AdminImpersonationTargetDto: {
+            id: string;
+            name: string | null;
+        };
+        AdminMaskedCustomerDto: {
+            hasDeliveryAddress: boolean;
+            hasEmail: boolean;
+            /** @description "P." */
+            initial: string | null;
+            /** @description "•••• 3210" */
+            phoneMasked: string | null;
+        };
+        AdminMoneyByCurrencyDto: {
+            /** @description Decimal string ("1250.00"). */
+            amount: string;
+            currency: string;
+        };
+        AdminOrderPaymentRefDto: {
+            amount: string;
+            id: string;
+            method: string;
+            status: string;
+        };
+        AdminOverviewDto: {
+            /** Format: date-time */
+            asOf: string;
+            attention: components["schemas"]["AdminAttentionItemDto"][];
+            figures: components["schemas"]["AdminOverviewFiguresDto"];
+            recentBusinesses: components["schemas"]["AdminRecentBusinessDto"][];
+            recentUsers: components["schemas"]["AdminRecentUserDto"][];
+        };
+        AdminOverviewFiguresDto: {
+            activeBusinesses: number;
+            activeTrials: number;
+            /** @description MRR of past-due rows (still counted in MRR, shown as at risk). */
+            atRiskMrrPaise: number;
+            /** @description Σ monthly recurring amount of paying (active/past due) Dodo rows, INR, ex-GST, paise. */
+            mrrPaise: number;
+            onHold: number;
+            pastDue: number;
+            payingBusinesses: number;
+            webhooksNeedingAttention: number;
+        };
+        AdminOwnedBusinessDto: {
+            billing: components["schemas"]["AdminBillingSummaryDto"];
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            name: string;
+            slug: string;
+            status: string;
+            type: string;
+        };
+        AdminPaymentOrderRefDto: {
+            orderNumber: string;
+            status: string;
+        };
+        AdminPersonRefDto: {
+            email: string;
+            id: string;
+            name: string | null;
+        };
+        AdminPlanDetailDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            description: string | null;
+            displayName: string;
+            dodoProductId: string | null;
+            /** @description D22: price, product and limits can't be edited. */
+            frozen: boolean;
+            frozenFields: string[];
+            id: string;
+            isPublic: boolean;
+            liveSubscribers: number;
+            maxOrdersPerMonth: number;
+            /** @description -1 = unlimited, 0 = not included. */
+            maxTeamMembers: number;
+            name: string;
+            /** @description Rupees, decimal string ("2499.00"). */
+            priceMonthly: string;
+            priceYearly: string | null;
+            scheduledSubscribers: number;
+            slug: string;
+            sortOrder: number;
+            /** @description active | archived */
+            status: string;
+            supersededBy: components["schemas"]["AdminPlanVersionRefDto"] | null;
+            supersedes: components["schemas"]["AdminPlanVersionRefDto"] | null;
+            supersedesPlanId: string | null;
+            totalSubscribers: number;
+            trialingSubscribers: number;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        AdminPlanDetailResponseDto: {
+            plan: components["schemas"]["AdminPlanDetailDto"];
+        };
+        AdminPlanDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            description: string | null;
+            displayName: string;
+            dodoProductId: string | null;
+            /** @description D22: price, product and limits can't be edited. */
+            frozen: boolean;
+            id: string;
+            isPublic: boolean;
+            liveSubscribers: number;
+            maxOrdersPerMonth: number;
+            /** @description -1 = unlimited, 0 = not included. */
+            maxTeamMembers: number;
+            name: string;
+            /** @description Rupees, decimal string ("2499.00"). */
+            priceMonthly: string;
+            priceYearly: string | null;
+            scheduledSubscribers: number;
+            slug: string;
+            sortOrder: number;
+            /** @description active | archived */
+            status: string;
+            supersedesPlanId: string | null;
+            /** Format: date-time */
+            updatedAt: string;
+            version: number;
+        };
+        AdminPlanListDto: {
+            plans: components["schemas"]["AdminPlanDto"][];
+        };
+        AdminPlanMutationResponseDto: {
+            message: string;
+            plan: components["schemas"]["AdminPlanDetailDto"];
+        };
+        AdminPlanVersionRefDto: {
+            displayName: string;
+            id: string;
+            slug: string;
+            version: number;
+        };
+        AdminRecentBusinessDto: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            name: string;
+            status: string;
+            type: string;
+        };
+        AdminRecentOrderDto: {
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            id: string;
+            orderNumber: string;
+            paymentStatus: string;
+            status: string;
+        };
+        AdminRecentUserDto: {
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
             id: string;
             name: string | null;
         };
@@ -9073,9 +9397,18 @@ export interface components {
             total: number;
             totalPages: number;
         };
+        AdminSubscriptionPlanMiniDto: {
+            displayName: string;
+            id: string;
+            slug: string;
+        };
         AdminSubscriptionPlanRefDto: {
             displayName: string;
             id: string;
+            slug: string;
+        };
+        AdminSubscriptionPlanSlugDto: {
+            displayName: string;
             slug: string;
         };
         AdminSubscriptionRowDto: {
@@ -9128,6 +9461,27 @@ export interface components {
             status?: string;
             taxPaise?: number;
         };
+        AdminTenantAuditListDto: {
+            data: components["schemas"]["AdminTenantAuditRowDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminTenantAuditRowDto: {
+            action: string;
+            /** Format: date-time */
+            createdAt: string;
+            details: {
+                [key: string]: unknown;
+            } | null;
+            id: string;
+            ipAddress: string | null;
+            resource: string;
+            resourceId: string | null;
+            /** @description Email masked. */
+            user: components["schemas"]["AdminPersonRefDto"] | null;
+        };
         AdminUpdateBusinessDto: {
             address?: {
                 [key: string]: unknown;
@@ -9147,6 +9501,174 @@ export interface components {
             /** Format: email */
             email?: string;
             name?: string;
+        };
+        AdminUserBusinessRefDto: {
+            id: string;
+            name: string;
+            slug: string;
+            status: string;
+            type: string;
+        };
+        AdminUserCountsDto: {
+            businessUsers: number;
+            orders: number;
+            ownedRestaurants: number;
+        };
+        AdminUserDetailCountsDto: {
+            businessUsers: number;
+            orders: number;
+            ownedRestaurants: number;
+            sessions: number;
+        };
+        AdminUserDetailDto: {
+            _count: components["schemas"]["AdminUserDetailCountsDto"];
+            authMethods: string[];
+            /** Format: date-time */
+            banExpires: string | null;
+            banReason: string | null;
+            banned: boolean | null;
+            businessUsers: components["schemas"]["AdminUserMembershipDto"][];
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            deletionRequestedAt: string | null;
+            email: string;
+            emailVerified: boolean;
+            id: string;
+            image: string | null;
+            /** Format: date-time */
+            lastLogin: string | null;
+            name: string | null;
+            ownedRestaurants: components["schemas"]["AdminOwnedBusinessDto"][];
+            paidSubscriptions: number;
+            role: string | null;
+            twoFactorEnabled: boolean | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminUserDetailResponseDto: {
+            user: components["schemas"]["AdminUserDetailDto"];
+        };
+        AdminUserListDto: {
+            data: components["schemas"]["AdminUserRowDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminUserMembershipDto: {
+            restaurant: components["schemas"]["AdminUserBusinessRefDto"];
+            role: string;
+            status: string;
+        };
+        AdminUserRowDto: {
+            _count: components["schemas"]["AdminUserCountsDto"];
+            banned: boolean | null;
+            /** Format: date-time */
+            createdAt: string;
+            email: string;
+            emailVerified: boolean;
+            id: string;
+            image: string | null;
+            name: string | null;
+            role: string | null;
+            twoFactorEnabled: boolean | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminUserSessionDto: {
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            /** @description Set on a support session. */
+            impersonatedBy: string | null;
+            ipAddress: string | null;
+            userAgent: string | null;
+        };
+        AdminWebhookDetailDto: {
+            attempts: number;
+            businessName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            dodoSubscriptionId: string | null;
+            errorMessage: string | null;
+            eventId: string;
+            /** Format: date-time */
+            eventTimestamp: string | null;
+            eventType: string;
+            id: string;
+            /** Format: date-time */
+            nextAttemptAt: string | null;
+            /** @description Redacted of customer contact, card, address and tax details. */
+            payload: {
+                [key: string]: unknown;
+            };
+            /** Format: date-time */
+            processedAt: string | null;
+            provider: string;
+            restaurantId: string | null;
+            /** @description processing | processed | ignored | stale | failed | needs_attention */
+            status: string;
+            subscription: components["schemas"]["AdminWebhookSubscriptionRefDto"] | null;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminWebhookDetailResponseDto: {
+            event: components["schemas"]["AdminWebhookDetailDto"];
+        };
+        AdminWebhookListDto: {
+            data: components["schemas"]["AdminWebhookRowDto"][];
+            limit: number;
+            /** @description Failed + needs-attention events platform-wide. */
+            needsAttention: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminWebhookRetryResponseDto: {
+            event: components["schemas"]["AdminWebhookRetryResultDto"] | null;
+            message: string;
+        };
+        AdminWebhookRetryResultDto: {
+            attempts: number;
+            errorMessage: string | null;
+            eventType: string;
+            id: string;
+            /** Format: date-time */
+            processedAt: string | null;
+            status: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminWebhookRowDto: {
+            attempts: number;
+            businessName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            dodoSubscriptionId: string | null;
+            errorMessage: string | null;
+            eventId: string;
+            eventType: string;
+            id: string;
+            /** Format: date-time */
+            nextAttemptAt: string | null;
+            /** Format: date-time */
+            processedAt: string | null;
+            provider: string;
+            restaurantId: string | null;
+            /** @description processing | processed | ignored | stale | failed | needs_attention */
+            status: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        AdminWebhookSubscriptionRefDto: {
+            id: string;
+            plan: components["schemas"]["AdminSubscriptionPlanSlugDto"];
+            restaurantId: string;
+            source: string;
+            status: string;
         };
         AgentChatDto: {
             /**
@@ -17352,13 +17874,13 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
-                status: string;
-                type: string;
-                search: string;
+                status?: string;
+                type?: string;
+                search?: string;
                 plan?: string;
                 billingStatus?: string;
-                sortBy: string;
-                sortOrder: string;
+                sortBy?: string;
+                sortOrder?: string;
             };
             header?: never;
             path?: never;
@@ -17370,7 +17892,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminBusinessListDto"];
+                };
             };
         };
     };
@@ -17433,7 +17957,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminBusinessDetailResponseDto"];
+                };
             };
         };
     };
@@ -17497,7 +18023,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminTenantAuditListDto"];
+                };
             };
         };
     };
@@ -17506,6 +18034,7 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
+                status?: unknown;
             };
             header?: never;
             path: {
@@ -17519,7 +18048,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminBusinessOrderListDto"];
+                };
             };
         };
     };
@@ -17567,7 +18098,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminBusinessPaymentListDto"];
+                };
             };
         };
     };
@@ -17716,6 +18249,25 @@ export interface operations {
             };
         };
     };
+    AdminController_getOverview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminOverviewDto"];
+                };
+            };
+        };
+    };
     AdminController_getAllPlans: {
         parameters: {
             query?: never;
@@ -17729,7 +18281,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminPlanListDto"];
+                };
             };
         };
     };
@@ -17769,7 +18323,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminPlanDetailResponseDto"];
+                };
             };
         };
     };
@@ -17792,7 +18348,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminPlanMutationResponseDto"];
+                };
             };
         };
     };
@@ -17830,11 +18388,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminPlanMutationResponseDto"];
+                };
             };
         };
     };
@@ -18196,12 +18756,12 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
-                banned: string;
+                banned?: string;
                 twoFactor?: string;
-                search: string;
-                role: string;
-                sortBy: string;
-                sortOrder: string;
+                search?: string;
+                role?: string;
+                sortBy?: string;
+                sortOrder?: string;
             };
             header?: never;
             path?: never;
@@ -18213,7 +18773,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminUserListDto"];
+                };
             };
         };
     };
@@ -18275,7 +18837,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminUserDetailResponseDto"];
+                };
             };
         };
     };
@@ -18465,7 +19029,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>[];
+                    "application/json": components["schemas"]["AdminUserSessionDto"][];
                 };
             };
         };
@@ -18552,12 +19116,12 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
-                provider: string;
-                status: string;
-                eventType: string;
+                provider?: string;
+                status?: string;
+                eventType?: string;
                 businessId?: string;
-                startDate: string;
-                endDate: string;
+                startDate?: string;
+                endDate?: string;
             };
             header?: never;
             path?: never;
@@ -18570,7 +19134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["AdminWebhookListDto"];
                 };
             };
         };
@@ -18590,7 +19154,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminWebhookDetailResponseDto"];
+                };
             };
         };
     };
@@ -18609,7 +19175,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminWebhookRetryResponseDto"];
+                };
             };
         };
     };

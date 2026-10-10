@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 646,
+  "routeCount": 647,
   "routes": [
     {
       "method": "GET",
@@ -908,6 +908,29 @@
       "routePath": "/admin/maintenance",
       "controller": "AdminController",
       "handler": "setMaintenance",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/overview",
+      "routePath": "/admin/overview",
+      "controller": "AdminController",
+      "handler": "getOverview",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,

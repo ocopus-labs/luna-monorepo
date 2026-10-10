@@ -169,7 +169,12 @@ export function maskedOrderCustomer(
   const phone = typeof info.phone === 'string' ? info.phone : '';
   return {
     initial: name ? `${name[0].toUpperCase()}.` : null,
-    phoneMasked: phone ? maskPhone(decryptField(phone) || phone) : null,
+    phoneMasked: (() => {
+      if (!phone) return null;
+      const open = decryptField(phone);
+      // A failed decrypt returns '' in production: no mask from ciphertext.
+      return open ? maskPhone(open) : null;
+    })(),
     hasEmail: typeof info.email === 'string' && !!info.email,
     hasDeliveryAddress: !!deliveryAddress,
   };
@@ -255,7 +260,33 @@ const REDACTED_PAYLOAD_KEYS = new Set([
   'card_holder_name',
   'payment_link',
   'invoice_url',
+  // Razorpay and Stripe payloads (stored raw by their webhook handlers).
+  'contact',
+  'vpa',
+  'last4',
+  'receipt_email',
+  'notes',
+  'metadata',
+  'shipping',
+  'billing_details',
+  'bank_account',
+  'wallet',
+  // Tenant audit `details` written by order flows.
+  'customername',
+  'customerphone',
+  'customeremail',
+  'deliveryaddress',
+  'customer_phone',
 ]);
+
+const EMAIL_RE = /[^\s@"',;<>()]+@[^\s@"',;<>()]+\.[^\s@"',;<>()]+/g;
+// 10+ digits, optionally with a + and separators: a phone, a card or a UPI id.
+const PHONE_RE = /\+?\d[\d\s-]{8,}\d/g;
+
+/** A string with anything that looks like an email or phone masked. */
+function scrubString(v: string): string {
+  return v.replace(EMAIL_RE, '[redacted]').replace(PHONE_RE, '[redacted]');
+}
 
 /** A webhook payload with customer contact, card and tax details masked. */
 export function redactWebhookPayload(value: unknown, depth = 0): unknown {
@@ -273,6 +304,7 @@ export function redactWebhookPayload(value: unknown, depth = 0): unknown {
     }
     return out;
   }
+  if (typeof value === 'string') return scrubString(value);
   return value;
 }
 
@@ -2367,7 +2399,12 @@ export class AdminService {
       );
     }
 
-    if (dto.dodoProductId) await this.validateDodoProduct(dto.dodoProductId);
+    if (dto.dodoProductId) {
+      await this.validateDodoProduct(dto.dodoProductId, {
+        priceMonthly: dto.priceMonthly,
+        currency: dto.currency || 'INR',
+      });
+    }
 
     const plan = await this.prisma.$transaction(async (tx) => {
       const created = await tx.subscriptionPlan.create({
@@ -2450,8 +2487,24 @@ export class AdminService {
         details: { fields: frozen, subscribers },
       });
     }
-    if (dto.dodoProductId && dto.dodoProductId !== existing.dodoProductId) {
-      await this.validateDodoProduct(dto.dodoProductId, id);
+    const nextProduct =
+      dto.dodoProductId !== undefined
+        ? dto.dodoProductId
+        : existing.dodoProductId;
+    if (
+      nextProduct &&
+      (changed.includes('dodoProductId') ||
+        changed.includes('priceMonthly') ||
+        changed.includes('currency'))
+    ) {
+      await this.validateDodoProduct(
+        nextProduct,
+        {
+          priceMonthly: dto.priceMonthly ?? Number(existing.priceMonthly),
+          currency: dto.currency ?? existing.currency,
+        },
+        id,
+      );
     }
 
     // Validate unique name if changed
@@ -3001,6 +3054,55 @@ export class AdminService {
     await invalidateUserAccess(this.cacheManager, this.prisma, userId);
 
     await this.prisma.$transaction(async (tx) => {
+      // Re-checked inside the transaction: a checkout or business created
+      // since the check above must still block the delete.
+      const [owns, pays] = await Promise.all([
+        tx.restaurant.count({ where: { ownerId: userId } }),
+        tx.subscription.count({
+          where: {
+            billingUserId: userId,
+            dodoSubscriptionId: { not: null },
+            status: { in: [...LIVE_STATUSES] },
+            cancelAtPeriodEnd: false,
+          },
+        }),
+      ]);
+      if (owns > 0 || pays > 0) {
+        throw new ConflictException({
+          code: 'USER_DELETE_BLOCKED',
+          message: 'This user now owns a business or pays for a plan.',
+          details: { ownedBusinesses: owns, paidSubscriptions: pays },
+        });
+      }
+      // The same steps as the DSR erasure (auth/anonymization.service.ts):
+      // invitations to the address are cancelled and redacted before the
+      // email is overwritten; API keys, push tokens, franchise membership
+      // and pending verifications go with the sign-in.
+      const current = await tx.user.findUnique({
+        where: { id: userId },
+        select: { email: true },
+      });
+      const placeholder = `deleted+${userId}@deleted.invalid`;
+      if (current) {
+        const invited = current.email.trim().toLowerCase();
+        await tx.teamInvitation.updateMany({
+          where: { email: invited, status: 'pending' },
+          data: { status: 'cancelled', cancelledAt: new Date() },
+        });
+        await tx.teamInvitation.updateMany({
+          where: { OR: [{ email: invited }, { acceptedByUserId: userId }] },
+          data: { email: placeholder, message: null },
+        });
+        await tx.verification.deleteMany({
+          where: { identifier: { contains: invited } },
+        });
+      }
+      await tx.apiKey.updateMany({
+        where: { userId },
+        data: { isActive: false },
+      });
+      await tx.deviceToken.deleteMany({ where: { userId } });
+      await tx.franchiseUser.deleteMany({ where: { userId } });
       await tx.session.deleteMany({ where: { userId } });
       await tx.twoFactor.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });
@@ -3008,7 +3110,7 @@ export class AdminService {
       await tx.user.update({
         where: { id: userId },
         data: {
-          email: `deleted+${userId}@deleted.invalid`,
+          email: placeholder,
           name: null,
           image: null,
           emailVerified: false,
@@ -3044,7 +3146,7 @@ export class AdminService {
     businessId: string,
     newOwnerId: string,
     ctx: AdminContext,
-    reason?: string,
+    reason: string,
   ): Promise<any> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -3081,7 +3183,41 @@ export class AdminService {
 
     const previousOwnerId = business.ownerId;
 
+    // §3.6, Dodo first: the old payer's paid plan is set to cancel at period
+    // end before anything moves. If Dodo refuses, nothing is transferred, so
+    // the old owner is never left paying for a business they don't own.
+    const live = await this.prisma.subscription.findFirst({
+      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+      select: {
+        id: true,
+        dodoSubscriptionId: true,
+        billingUserId: true,
+        cancelAtPeriodEnd: true,
+      },
+    });
+    const cancelOldPayer =
+      !!live?.dodoSubscriptionId &&
+      live.billingUserId !== newOwnerId &&
+      !live.cancelAtPeriodEnd;
+    if (cancelOldPayer) {
+      try {
+        await this.gateway.setCancelAtPeriodEnd(live.dodoSubscriptionId!, true);
+      } catch {
+        throw new BadGatewayException({
+          code: 'BILLING_PROVIDER_ERROR',
+          message:
+            "Dodo didn't accept cancelling the previous owner's plan. Nothing was transferred; try again in a minute.",
+        });
+      }
+    }
+
     await this.prisma.$transaction(async (tx) => {
+      if (cancelOldPayer) {
+        await tx.subscription.update({
+          where: { id: live!.id },
+          data: { cancelAtPeriodEnd: true },
+        });
+      }
       // Update business owner
       await tx.restaurant.update({
         where: { id: businessId },
@@ -3138,14 +3274,14 @@ export class AdminService {
         restaurantId: businessId,
         reason: reason ?? null,
         before: { ownerId: previousOwnerId },
-        after: { ownerId: newOwnerId },
+        after: { ownerId: newOwnerId, oldPayerCancelScheduled: cancelOldPayer },
       });
     });
 
     await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId);
 
-    // Committed; billing follows the business (D3). A provider failure here
-    // leaves the transfer in place and is logged for follow-up.
+    // Committed; the rest is local (a trial ends with the transfer; the
+    // Dodo cancel is already done above, so this never calls Dodo again).
     try {
       await this.subscriptionService.handleOwnershipTransfer(
         businessId,
@@ -3354,6 +3490,11 @@ export class AdminService {
     return {
       data: logs.map((l) => ({
         ...l,
+        // Order flows put the customer's name in `details`: scrubbed (D19).
+        details: redactWebhookPayload(l.details) as Record<
+          string,
+          unknown
+        > | null,
         user: l.user
           ? { id: l.user.id, name: l.user.name, email: maskEmail(l.user.email) }
           : null,
@@ -3388,7 +3529,7 @@ export class AdminService {
       typeof v === 'string' && v ? decryptField(v) || null : null;
     await this.audit(this.prisma, ctx, {
       action: 'admin.reveal.order_customer',
-      targetType: 'business',
+      targetType: 'order',
       targetId: orderId,
       restaurantId: businessId,
       reason,
@@ -3404,6 +3545,170 @@ export class AdminService {
       phone: open(info.phone),
       email: open(info.email),
       deliveryAddress: open(order.deliveryAddress),
+    };
+  }
+
+  // ── Overview (pa01) ────────────────────────────────────────────────────
+
+  /**
+   * pa01, phase B: the figures an operator scans and the attention list.
+   * MRR is the INR bucket of paying Dodo rows' monthly-normalised recurring
+   * amount (ex-GST, paise); other currencies are never added in. "Active
+   * businesses" are active and took an order in the last 30 days. Revenue
+   * movement, churn and collected money are phase C (pa10).
+   */
+  async getOverview(now = new Date()) {
+    const in48h = new Date(now.getTime() + 48 * 3_600_000);
+    const since30 = new Date(now.getTime() - 30 * 86_400_000);
+    const [
+      paying,
+      activeTrials,
+      onHoldRows,
+      pastDueEnding,
+      pastDue,
+      activeBusinesses,
+      webhooks,
+      attentionWebhooks,
+      recentBusinesses,
+      recentUsers,
+    ] = await Promise.all([
+      this.prisma.subscription.findMany({
+        where: { source: 'dodo', status: { in: ['active', 'past_due'] } },
+        select: {
+          restaurantId: true,
+          status: true,
+          source: true,
+          currency: true,
+          recurringAmountPaise: true,
+          billingInterval: true,
+        },
+      }),
+      this.prisma.subscription.count({
+        where: { status: 'trialing', trialEnd: { gt: now } },
+      }),
+      this.prisma.subscription.findMany({
+        where: { status: 'on_hold' },
+        orderBy: { updatedAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          updatedAt: true,
+          restaurantId: true,
+          restaurant: { select: { name: true } },
+          plan: { select: { displayName: true } },
+        },
+      }),
+      this.prisma.subscription.findMany({
+        where: { status: 'past_due', pastDueEndsAt: { lte: in48h } },
+        orderBy: { pastDueEndsAt: 'asc' },
+        take: 10,
+        select: {
+          id: true,
+          pastDueEndsAt: true,
+          restaurantId: true,
+          restaurant: { select: { name: true } },
+          plan: { select: { displayName: true } },
+        },
+      }),
+      this.prisma.subscription.count({ where: { status: 'past_due' } }),
+      this.prisma.restaurant.count({
+        where: {
+          status: 'active',
+          orders: { some: { createdAt: { gte: since30 } } },
+        },
+      }),
+      this.prisma.webhookEvent.count({
+        where: { status: { in: ['needs_attention', 'failed'] } },
+      }),
+      this.prisma.webhookEvent.findMany({
+        where: { status: { in: ['needs_attention', 'failed'] } },
+        orderBy: { createdAt: 'desc' },
+        take: 10,
+        select: {
+          id: true,
+          eventType: true,
+          status: true,
+          createdAt: true,
+          restaurantId: true,
+        },
+      }),
+      this.prisma.restaurant.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: {
+          id: true,
+          name: true,
+          type: true,
+          status: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.user.findMany({
+        orderBy: { createdAt: 'desc' },
+        take: 5,
+        select: { id: true, name: true, email: true, createdAt: true },
+      }),
+    ]);
+    const inr = paying.filter((r) => r.currency === 'INR');
+    const mrrPaise = inr.reduce((sum, r) => sum + mrrOfRow(r), 0);
+    const atRiskMrrPaise = inr
+      .filter((r) => r.status === 'past_due')
+      .reduce((sum, r) => sum + mrrOfRow(r), 0);
+    const payingBusinesses = new Set(
+      inr.filter((r) => mrrOfRow(r) > 0).map((r) => r.restaurantId),
+    ).size;
+    const onHold = await this.prisma.subscription.count({
+      where: { status: 'on_hold' },
+    });
+    const names = await this.businessNames(
+      attentionWebhooks.map((w) => w.restaurantId),
+    );
+    const attention = [
+      ...onHoldRows.map((r) => ({
+        kind: 'on_hold',
+        id: `sub:${r.id}`,
+        label: `${r.plan.displayName} on hold`,
+        businessId: r.restaurantId,
+        businessName: r.restaurant?.name ?? null,
+        at: r.updatedAt,
+        targetId: r.id,
+      })),
+      ...pastDueEnding.map((r) => ({
+        kind: 'past_due_ending',
+        id: `sub:${r.id}`,
+        label: `${r.plan.displayName} payment grace ends`,
+        businessId: r.restaurantId,
+        businessName: r.restaurant?.name ?? null,
+        at: r.pastDueEndsAt,
+        targetId: r.id,
+      })),
+      ...attentionWebhooks.map((w) => ({
+        kind: 'webhook',
+        id: `wh:${w.id}`,
+        label: `${w.eventType} ${w.status === 'failed' ? 'failed' : 'needs attention'}`,
+        businessId: w.restaurantId,
+        businessName: w.restaurantId
+          ? (names.get(w.restaurantId) ?? null)
+          : null,
+        at: w.createdAt,
+        targetId: w.id,
+      })),
+    ];
+    return {
+      asOf: now,
+      figures: {
+        mrrPaise,
+        payingBusinesses,
+        activeTrials,
+        pastDue,
+        onHold,
+        atRiskMrrPaise,
+        activeBusinesses,
+        webhooksNeedingAttention: webhooks,
+      },
+      attention,
+      recentBusinesses,
+      recentUsers,
     };
   }
 
@@ -3713,7 +4018,17 @@ export class AdminService {
     const after: AuditRecord = {};
     for (const [k, v] of Object.entries(filters)) {
       if (v === undefined || v === null || v === '') continue;
-      after[k] = v instanceof Date ? v.toISOString() : String(v).slice(0, 80);
+      // Free-text search can be an email or phone: record that one was used.
+      if (k === 'search') {
+        after.hasSearch = true;
+        continue;
+      }
+      after[k] =
+        v instanceof Date
+          ? v.toISOString()
+          : typeof v === 'boolean' || typeof v === 'number'
+            ? v
+            : String(v as string).slice(0, 80);
     }
     return this.audit(this.prisma, ctx, {
       action: `admin.export.${what}`,
@@ -3745,6 +4060,7 @@ export class AdminService {
    */
   private async validateDodoProduct(
     productId: string,
+    expected: { priceMonthly: number; currency: string },
     exceptPlanId?: string,
   ): Promise<void> {
     const taken = await this.prisma.subscriptionPlan.findFirst({
@@ -3779,6 +4095,29 @@ export class AdminService {
         details: { field: 'dodoProductId' },
       });
     }
+    // What Dodo charges must be what the plan shows: a recurring product, in
+    // the plan's currency, at the plan's monthly price (paise).
+    const want = Math.round(expected.priceMonthly * 100);
+    const mismatch = !info.recurring
+      ? 'recurring'
+      : info.currency &&
+          info.currency.toUpperCase() !== expected.currency.toUpperCase()
+        ? 'currency'
+        : info.pricePaise !== null && info.pricePaise !== want
+          ? 'price'
+          : null;
+    if (mismatch) {
+      throw new BadRequestException({
+        code: 'PLAN_PRODUCT_INVALID',
+        message:
+          mismatch === 'recurring'
+            ? 'That Dodo product is not a subscription product.'
+            : mismatch === 'currency'
+              ? `That Dodo product is priced in ${info.currency}, not ${expected.currency}.`
+              : `That Dodo product charges ${(info.pricePaise! / 100).toFixed(2)} a month, not ${(want / 100).toFixed(2)}. Make them match.`,
+        details: { field: 'dodoProductId', mismatch },
+      });
+    }
   }
 
   /**
@@ -3811,7 +4150,10 @@ export class AdminService {
         message: 'The Free plan has no versions.',
       });
     }
-    await this.validateDodoProduct(dto.dodoProductId);
+    await this.validateDodoProduct(dto.dodoProductId, {
+      priceMonthly: dto.priceMonthly ?? Number(current.priceMonthly),
+      currency: current.currency,
+    });
 
     const baseSlug = current.slug.replace(/-v\d+$/, '');
     const baseName = current.name.replace(/_V\d+$/, '');
@@ -3832,7 +4174,8 @@ export class AdminService {
           displayName: dto.displayName ?? current.displayName,
           description: current.description,
           priceMonthly: dto.priceMonthly ?? current.priceMonthly,
-          priceYearly: null,
+          // Yearly is hidden at launch (D10); the value carries over.
+          priceYearly: current.priceYearly,
           currency: current.currency,
           maxLocations: current.maxLocations,
           maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,

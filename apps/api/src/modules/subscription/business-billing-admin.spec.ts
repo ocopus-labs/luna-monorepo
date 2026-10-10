@@ -457,3 +457,181 @@ describe('admin comp', () => {
     ).rejects.toMatchObject({ response: { code: 'COMP_INVALID' } });
   });
 });
+
+describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
+  const COMP_UNTIL = new Date('2026-11-01T00:00:00Z');
+  function moveWorld() {
+    const db = createFakeBillingDb({
+      subscriptionPlan: [PLANS.free, PLANS.pro, PLANS.enterprise],
+      restaurant: [
+        seedBusiness('biz-1', 'u-owner'),
+        seedBusiness('biz-2', 'u-owner'),
+      ],
+      subscription: [
+        {
+          id: 'paid',
+          restaurantId: 'biz-1',
+          billingUserId: 'u-owner',
+          planId: 'plan-pro',
+          status: 'active',
+          source: 'dodo',
+          dodoSubscriptionId: 'sub_1',
+          currency: 'INR',
+          billingInterval: 'month',
+          metadata: { migratedPrimary: true },
+          createdAt: new Date('2026-10-01'),
+        },
+        {
+          id: 'comp',
+          restaurantId: 'biz-2',
+          billingUserId: 'u-owner',
+          planId: 'plan-pro',
+          status: 'active',
+          source: 'comp',
+          compUntil: COMP_UNTIL,
+          currency: 'INR',
+          billingInterval: 'month',
+          createdAt: new Date('2026-10-01'),
+        },
+      ],
+    });
+    const gw = gateway();
+    const cache = { get: jest.fn(), set: jest.fn() };
+    const plans = new PlanService(db as any, cache as any);
+    const lifecycle = new SubscriptionService(db as any, plans);
+    const service = new BusinessBillingService(db as any, plans, lifecycle, gw);
+    return { db, gw, service };
+  }
+  const liveOf = (db: any, biz: string) =>
+    db.tables.subscription.filter(
+      (r: any) =>
+        r.restaurantId === biz &&
+        ['trialing', 'active', 'past_due', 'on_hold'].includes(r.status),
+    );
+
+  it('moves the paid row, closes the target comp, opens a comp on the old business', async () => {
+    const t = moveWorld();
+    await expect(t.service.movePlan('u-owner', 'biz-2', NOW)).resolves.toEqual({
+      primaryBusinessId: 'biz-2',
+    });
+    expect(t.gw.updateMetadata).toHaveBeenCalledWith('sub_1', {
+      restaurant_id: 'biz-2',
+      billing_user_id: 'u-owner',
+    });
+    const comp = t.db.tables.subscription.find((r: any) => r.id === 'comp');
+    expect(comp).toMatchObject({ status: 'canceled', endedAt: NOW });
+    expect(liveOf(t.db, 'biz-2')).toEqual([
+      expect.objectContaining({
+        id: 'paid',
+        source: 'dodo',
+        dodoSubscriptionId: 'sub_1',
+      }),
+    ]);
+    expect(liveOf(t.db, 'biz-1')).toEqual([
+      expect.objectContaining({
+        source: 'comp',
+        planId: 'plan-pro',
+        compUntil: COMP_UNTIL,
+        billingInterval: 'month',
+        currency: 'INR',
+      }),
+    ]);
+    // Never a row without a business.
+    expect(t.db.tables.subscription.every((r: any) => !!r.restaurantId)).toBe(
+      true,
+    );
+  });
+
+  it('only once', async () => {
+    const t = moveWorld();
+    await t.service.movePlan('u-owner', 'biz-2', NOW);
+    await expect(
+      t.service.movePlan('u-owner', 'biz-1', NOW),
+    ).rejects.toMatchObject({
+      response: { code: 'PLAN_ALREADY_MOVED' },
+    });
+  });
+
+  it('a Dodo metadata failure changes nothing locally', async () => {
+    const t = moveWorld();
+    t.gw.updateMetadata.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { status: 502 }),
+    );
+    await expect(
+      t.service.movePlan('u-owner', 'biz-2', NOW),
+    ).rejects.toMatchObject({
+      response: { code: 'BILLING_PROVIDER_ERROR' },
+    });
+    expect(
+      t.db.tables.subscription.find((r: any) => r.id === 'paid').restaurantId,
+    ).toBe('biz-1');
+    expect(
+      t.db.tables.subscription.find((r: any) => r.id === 'comp').status,
+    ).toBe('active');
+    expect(t.db.tables.subscription).toHaveLength(2);
+  });
+});
+
+describe('admin cancel/comp from a trial', () => {
+  const trialRow = {
+    planId: 'plan-pro',
+    source: 'trial',
+    status: 'trialing',
+    trialStart: new Date('2026-10-15T10:00:00Z'),
+    trialEnd: new Date('2026-10-29T10:00:00Z'),
+  };
+  const grant = {
+    trialGrant: [
+      {
+        ownerUserId: 'u-owner',
+        restaurantId: 'biz-1',
+        planId: 'plan-pro',
+        startedAt: new Date('2026-10-15T10:00:00Z'),
+        endsAt: new Date('2026-10-29T10:00:00Z'),
+        endedAt: null,
+      },
+    ],
+  };
+
+  it('immediate cancel of a trial expires it, ends the grant, opens Free', async () => {
+    const t = setup(trialRow, grant);
+    await t.service.adminCancel('row-1', 'immediate', REASON, ADMIN, NOW);
+    expect(
+      t.db.tables.subscription.find((r: any) => r.id === 'row-1').status,
+    ).toBe('expired');
+    expect(t.db.tables.trialGrant[0]).toMatchObject({
+      endedAt: NOW,
+      endReason: 'admin_cancel',
+    });
+    expect(live(t.db)).toEqual([expect.objectContaining({ source: 'free' })]);
+    expect(t.gw.cancelNow).not.toHaveBeenCalled();
+  });
+
+  it('a comp from a trial ends the trial grant', async () => {
+    const t = setup(trialRow, grant);
+    await t.service.adminComp(
+      'row-1',
+      { planSlug: 'enterprise', until: new Date('2026-12-01') },
+      REASON,
+      ADMIN,
+      NOW,
+    );
+    expect(
+      t.db.tables.subscription.find((r: any) => r.id === 'row-1').status,
+    ).toBe('expired');
+    expect(t.db.tables.trialGrant[0]).toMatchObject({
+      endReason: 'admin_comp',
+    });
+    expect(live(t.db)).toEqual([
+      expect.objectContaining({ source: 'admin', planId: 'plan-ent' }),
+    ]);
+  });
+
+  it('a plan in another currency is refused', async () => {
+    const t = setup(paid({ currency: 'USD' }));
+    await expect(
+      t.service.adminChangePlan('row-1', 'enterprise', REASON, ADMIN, NOW),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_NOT_PURCHASABLE' } });
+    expect(t.gw.changePlan).not.toHaveBeenCalled();
+  });
+});

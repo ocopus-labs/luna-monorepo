@@ -64,6 +64,23 @@ import {
   TransferOwnershipDto,
 } from './dto/admin-console.dto';
 import { BanUserDto } from './dto/ban-user.dto';
+import {
+  AdminBusinessDetailResponseDto,
+  AdminBusinessListDto,
+  AdminBusinessOrderListDto,
+  AdminBusinessPaymentListDto,
+  AdminOverviewDto,
+  AdminPlanDetailResponseDto,
+  AdminPlanListDto,
+  AdminPlanMutationResponseDto,
+  AdminTenantAuditListDto,
+  AdminUserDetailResponseDto,
+  AdminUserListDto,
+  AdminUserSessionDto,
+  AdminWebhookDetailResponseDto,
+  AdminWebhookListDto,
+  AdminWebhookRetryResponseDto,
+} from './dto/admin-responses.dto';
 import { Request, Response } from 'express';
 import { AdminStepUpService, adminRequires2fa } from './admin-step-up.service';
 import {
@@ -148,6 +165,13 @@ export class AdminController {
 
   // ==================== OVERVIEW ====================
 
+  /** pa01: figures (MRR, paying, trials, at risk) and the attention list. */
+  @Get('overview')
+  @ApiOkResponse({ type: AdminOverviewDto })
+  getOverview(): Promise<AdminOverviewDto> {
+    return this.adminService.getOverview();
+  }
+
   @Get('stats')
   async getPlatformStats() {
     const stats = await this.adminService.getPlatformStats();
@@ -162,6 +186,12 @@ export class AdminController {
   // ==================== BUSINESSES (pa02, pa03) ====================
 
   @Get('businesses')
+  @ApiOkResponse({ type: AdminBusinessListDto })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'type', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'sortBy', required: false })
+  @ApiQuery({ name: 'sortOrder', required: false })
   @ApiQuery({ name: 'plan', required: false })
   @ApiQuery({ name: 'billingStatus', required: false })
   async listAllBusinesses(
@@ -223,6 +253,7 @@ export class AdminController {
   }
 
   @Get('businesses/:id')
+  @ApiOkResponse({ type: AdminBusinessDetailResponseDto })
   async getBusinessDetails(
     @Param('id') id: string,
     @Session() session: UserSession,
@@ -299,6 +330,8 @@ export class AdminController {
 
   /** Orders tab (masked customer, D19). One read audit per page view. */
   @Get('businesses/:id/orders')
+  @ApiOkResponse({ type: AdminBusinessOrderListDto })
+  @ApiQuery({ name: 'status', required: false })
   async getBusinessOrders(
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
@@ -338,6 +371,7 @@ export class AdminController {
 
   /** Payments tab (no gateway response, no customer details, D19). */
   @Get('businesses/:id/payments')
+  @ApiOkResponse({ type: AdminBusinessPaymentListDto })
   async getBusinessPayments(
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
@@ -354,6 +388,7 @@ export class AdminController {
   }
 
   @Get('businesses/:id/audit-logs')
+  @ApiOkResponse({ type: AdminTenantAuditListDto })
   async getBusinessAuditLogs(
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
@@ -390,6 +425,12 @@ export class AdminController {
   // ==================== USERS (pa04, pa05) ====================
 
   @Get('users')
+  @ApiOkResponse({ type: AdminUserListDto })
+  @ApiQuery({ name: 'banned', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'role', required: false })
+  @ApiQuery({ name: 'sortBy', required: false })
+  @ApiQuery({ name: 'sortOrder', required: false })
   @ApiQuery({ name: 'twoFactor', required: false })
   async listAllUsers(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
@@ -454,6 +495,7 @@ export class AdminController {
   }
 
   @Get('users/:id')
+  @ApiOkResponse({ type: AdminUserDetailResponseDto })
   async getUserDetails(@Param('id') id: string) {
     const user = await this.adminService.getUserDetails(id);
     if (!user) {
@@ -574,6 +616,7 @@ export class AdminController {
   }
 
   @Get('users/:id/sessions')
+  @ApiOkResponse({ type: [AdminUserSessionDto] })
   async getUserSessions(@Param('id') userId: string) {
     return this.adminService.adminListUserSessions(userId);
   }
@@ -886,6 +929,12 @@ export class AdminController {
   // ==================== WEBHOOKS (pa13, pa14) ====================
 
   @Get('webhooks')
+  @ApiOkResponse({ type: AdminWebhookListDto })
+  @ApiQuery({ name: 'provider', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'eventType', required: false })
+  @ApiQuery({ name: 'startDate', required: false })
+  @ApiQuery({ name: 'endDate', required: false })
   @ApiQuery({ name: 'businessId', required: false })
   async getWebhookEvents(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
@@ -908,6 +957,7 @@ export class AdminController {
   }
 
   @Get('webhooks/:id')
+  @ApiOkResponse({ type: AdminWebhookDetailResponseDto })
   async getWebhookEventDetail(@Param('id') id: string) {
     const event = await this.adminService.getWebhookEventDetail(id);
     if (!event) {
@@ -919,6 +969,7 @@ export class AdminController {
   /** Re-runs the handler from the stored payload (BE-PA-14); audited. */
   @Post('webhooks/:id/retry')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminWebhookRetryResponseDto })
   async retryWebhookEvent(
     @Param('id') id: string,
     @Session() session: UserSession,
@@ -1101,12 +1152,14 @@ export class AdminController {
   // ==================== PLANS (pa08, pa09, D22) ====================
 
   @Get('plans')
+  @ApiOkResponse({ type: AdminPlanListDto })
   async getAllPlans() {
     const plans = await this.adminService.getAllPlans();
     return { plans };
   }
 
   @Get('plans/:id')
+  @ApiOkResponse({ type: AdminPlanDetailResponseDto })
   async getPlanDetail(@Param('id') id: string) {
     const plan = await this.adminService.getPlanDetail(id);
     return { plan };
@@ -1135,6 +1188,7 @@ export class AdminController {
    */
   @Patch('plans/:id')
   @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminPlanMutationResponseDto })
   async updatePlan(
     @Param('id') id: string,
     @Body() dto: UpdatePlanDto,
@@ -1160,6 +1214,7 @@ export class AdminController {
   /** A new version of a plan with subscribers (D22); step-up. */
   @Post('plans/:id/versions')
   @HttpCode(HttpStatus.CREATED)
+  @ApiOkResponse({ type: AdminPlanMutationResponseDto })
   async createPlanVersion(
     @Param('id') id: string,
     @Body() dto: CreatePlanVersionDto,

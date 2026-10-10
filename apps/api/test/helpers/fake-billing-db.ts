@@ -77,6 +77,19 @@ function matchField(value: unknown, cond: unknown): boolean {
   if (cond instanceof Date || typeof cond !== 'object')
     return eqValue(value, cond);
   const c = cond as Record<string, unknown>;
+  // JSON path filter: `{ path: ['k'], equals: v }` on a Json column.
+  if (Array.isArray(c.path)) {
+    let v: unknown = value;
+    for (const key of c.path as string[]) {
+      v =
+        v && typeof v === 'object'
+          ? (v as Record<string, unknown>)[key]
+          : undefined;
+    }
+    const { path: _path, ...rest } = c;
+    void _path;
+    return matchField(v, rest);
+  }
   for (const [op, arg] of Object.entries(c)) {
     switch (op) {
       case 'equals':

@@ -46,6 +46,14 @@ export function createImpersonationAuthMiddleware(
         }
         next();
       })
-      .catch(() => next());
+      .catch(() => {
+        // Fail closed: if the session can't be read, a write that carries
+        // credentials isn't let through unchecked.
+        res.status(503).json({
+          statusCode: 503,
+          code: 'UNAUTHENTICATED',
+          message: "Couldn't check the session. Try again in a moment.",
+        });
+      });
   };
 }

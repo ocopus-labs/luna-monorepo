@@ -15,6 +15,8 @@ import {
 } from 'src/lib/auth/impersonation-policy';
 import { writePlatformAudit } from 'src/lib/billing/platform-audit';
 import { TenantContext } from 'src/lib/tenant/tenant-context';
+import { setSupportSessionCheck } from 'src/lib/common/utils/socket-session.util';
+import { supportSessionOpen } from 'src/lib/common/utils/impersonation.util';
 
 /** What the guard leaves on `request.impersonation` for an allowed request. */
 export interface RequestImpersonation {
@@ -47,7 +49,11 @@ type ImpersonationPrisma = Pick<
 export class ImpersonationGuard implements CanActivate {
   private readonly logger = new Logger(ImpersonationGuard.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {
+    // Sockets don't pass through guards: the socket session resolver asks
+    // the same row whether a support session is still open (§9).
+    setSupportSessionCheck(supportSessionOpen(prisma));
+  }
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;

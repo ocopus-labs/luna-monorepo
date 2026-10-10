@@ -51,8 +51,25 @@ function service(over: Record<string, any> = {}) {
     session: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     twoFactor: { deleteMany: jest.fn() },
     account: { deleteMany: jest.fn() },
-    businessUser: { deleteMany: jest.fn() },
-    user: { update: jest.fn().mockResolvedValue({}) },
+    businessUser: {
+      deleteMany: jest.fn(),
+      upsert: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    user: {
+      update: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn().mockResolvedValue({ email: 'Ravi@Example.test' }),
+    },
+    restaurant: { count: jest.fn().mockResolvedValue(0), update: jest.fn() },
+    subscription: {
+      count: jest.fn().mockResolvedValue(0),
+      update: jest.fn().mockResolvedValue({}),
+    },
+    teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    verification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    apiKey: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    deviceToken: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    franchiseUser: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
   };
   const prisma: any = {
     subscriptionPlan: {
@@ -85,8 +102,14 @@ function service(over: Record<string, any> = {}) {
     describeProduct: jest.fn(async (id: string) =>
       id.includes('missing')
         ? null
-        : { productId: id, pricePaise: null, currency: 'INR', recurring: true },
+        : {
+            productId: id,
+            pricePaise: id.includes('priced') ? 249900 : null,
+            currency: id.includes('usd') ? 'USD' : 'INR',
+            recurring: !id.includes('onetime'),
+          },
     ),
+    setCancelAtPeriodEnd: jest.fn().mockResolvedValue(undefined),
   };
   const cache = { get: jest.fn(), set: jest.fn(), del: jest.fn() };
   const svc = new AdminService(
@@ -432,6 +455,19 @@ describe('delete user (BE-PA-24)', () => {
     expect(t.tx.session.deleteMany).toHaveBeenCalledWith({
       where: { userId: 'u-9' },
     });
+    // The DSR steps: invitations to the address cancelled and redacted, API
+    // keys off, push tokens and franchise membership gone.
+    expect(t.tx.teamInvitation.updateMany).toHaveBeenCalledWith({
+      where: { email: 'ravi@example.test', status: 'pending' },
+      data: expect.objectContaining({ status: 'cancelled' }),
+    });
+    expect(t.tx.apiKey.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'u-9' },
+      data: { isActive: false },
+    });
+    expect(t.tx.deviceToken.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-9' },
+    });
     expect(t.tx.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         action: 'admin.user.delete',
@@ -505,5 +541,178 @@ describe('streamed exports (BE-PA-30)', () => {
         batchSize: 50,
       }),
     ).resolves.toEqual({ rows: 100, truncated: false });
+  });
+});
+
+describe('Dodo product must match the plan (money-path review)', () => {
+  it.each([
+    ['pdt_priced_onetime', 'recurring'],
+    ['pdt_priced_usd', 'currency'],
+    ['pdt_priced', 'price'],
+  ])(
+    'refuses %s (%s mismatch) on a new version priced 2999',
+    async (id, mismatch) => {
+      const t = service();
+      await expect(
+        t.svc.createPlanVersion(
+          'plan-pro',
+          { priceMonthly: 2999, dodoProductId: id, reason: 'x-ray' },
+          CTX,
+        ),
+      ).rejects.toMatchObject({
+        response: { code: 'PLAN_PRODUCT_INVALID', details: { mismatch } },
+      });
+      expect(t.tx.subscriptionPlan.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it('accepts a product at the same price (2499 = 249900 paise)', async () => {
+    const t = service();
+    await t.svc.createPlanVersion(
+      'plan-pro',
+      { dodoProductId: 'pdt_priced_v2', reason: 'new product' },
+      CTX,
+    );
+    expect(t.tx.subscriptionPlan.create).toHaveBeenCalled();
+  });
+
+  it('a price edit on an unused plan re-checks its current product', async () => {
+    const t = service();
+    t.prisma.subscriptionPlan.findUnique.mockImplementation(async () => ({
+      ...pro,
+      dodoProductId: 'pdt_priced',
+    }));
+    await expect(
+      t.svc.updatePlan('plan-pro', { priceMonthly: 1999 } as never, CTX),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'PLAN_PRODUCT_INVALID',
+        details: { mismatch: 'price' },
+      },
+    });
+  });
+
+  it('a new version keeps the yearly price', async () => {
+    const t = service();
+    t.prisma.subscriptionPlan.findUnique.mockImplementation(
+      async ({ where }: any) =>
+        where.id === 'plan-pro'
+          ? { ...pro, priceYearly: new Prisma.Decimal(24990) }
+          : null,
+    );
+    await t.svc
+      .createPlanVersion(
+        'plan-pro',
+        { dodoProductId: 'pdt_new', reason: 'v2' },
+        CTX,
+      )
+      .catch(() => undefined);
+    expect(
+      t.tx.subscriptionPlan.create.mock.calls[0][0].data.priceYearly,
+    ).toEqual(new Prisma.Decimal(24990));
+  });
+});
+
+describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
+  function transferWorld(live: Record<string, unknown> | null) {
+    const t = service({
+      restaurant: {
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      subscription: {
+        count: jest.fn().mockResolvedValue(0),
+        findFirst: jest.fn().mockResolvedValue(live),
+      },
+    });
+    t.prisma.user.findUnique.mockResolvedValue({
+      id: 'u-new',
+      banned: false,
+      email: 'new@example.test',
+      deletionRequestedAt: null,
+      role: 'user',
+    });
+    (t.svc as any).subscriptionService = { handleOwnershipTransfer: jest.fn() };
+    (t.svc as any).notices = { deliver: jest.fn() };
+    return t;
+  }
+
+  it("sets the old payer's plan to cancel at Dodo before moving the business", async () => {
+    const t = transferWorld({
+      id: 'row-1',
+      dodoSubscriptionId: 'sub_1',
+      billingUserId: 'u-old',
+      cancelAtPeriodEnd: false,
+    });
+    await t.svc.adminTransferOwnership('b-1', 'u-new', CTX, 'Sold the cafe');
+    expect((t.svc as any).gateway.setCancelAtPeriodEnd).toHaveBeenCalledWith(
+      'sub_1',
+      true,
+    );
+    expect(t.tx.subscription.update).toHaveBeenCalledWith({
+      where: { id: 'row-1' },
+      data: { cancelAtPeriodEnd: true },
+    });
+    expect(t.tx.platformAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'admin.business.transfer_ownership',
+        reason: 'Sold the cafe',
+        after: { ownerId: 'u-new', oldPayerCancelScheduled: true },
+      }),
+    });
+  });
+
+  it('a Dodo failure transfers nothing', async () => {
+    const t = transferWorld({
+      id: 'row-1',
+      dodoSubscriptionId: 'sub_1',
+      billingUserId: 'u-old',
+      cancelAtPeriodEnd: false,
+    });
+    (t.svc as any).gateway.setCancelAtPeriodEnd.mockRejectedValueOnce(
+      new Error('503'),
+    );
+    await expect(
+      t.svc.adminTransferOwnership('b-1', 'u-new', CTX, 'Sold the cafe'),
+    ).rejects.toMatchObject({ response: { code: 'BILLING_PROVIDER_ERROR' } });
+    expect(t.prisma.$transaction).not.toHaveBeenCalled();
+  });
+});
+
+describe('redaction of PII in admin payloads (D19)', () => {
+  it('masks Razorpay/Stripe customer fields and email/phone-looking strings anywhere', () => {
+    expect(
+      redactWebhookPayload({
+        payload: {
+          payment: {
+            entity: {
+              contact: '+919876543210',
+              vpa: '9876543210@upi',
+              amount: 50000,
+            },
+          },
+        },
+        data: {
+          object: {
+            receipt_email: 'a@b.test',
+            description: 'Order for ravi@x.test, call 98765 43210',
+          },
+        },
+      }),
+    ).toEqual({
+      payload: {
+        payment: {
+          entity: { contact: '[redacted]', vpa: '[redacted]', amount: 50000 },
+        },
+      },
+      data: {
+        object: {
+          receipt_email: '[redacted]',
+          description: 'Order for [redacted], call [redacted]',
+        },
+      },
+    });
   });
 });

@@ -864,6 +864,31 @@ export class BusinessBillingService {
     return row;
   }
 
+  /**
+   * The row again, under the business lock, inside the transaction: what
+   * was read before the lock may have changed (a checkout landing, another
+   * admin). It must still be the same live, Dodo-less row.
+   */
+  private async relock(
+    tx: Tx,
+    row: Pick<Subscription, 'id' | 'restaurantId'>,
+  ): Promise<Subscription> {
+    await this.lockBusiness(tx, row.restaurantId);
+    const fresh = await tx.subscription.findUnique({ where: { id: row.id } });
+    if (
+      !fresh ||
+      !(LIVE_STATUSES as readonly string[]).includes(fresh.status) ||
+      fresh.dodoSubscriptionId
+    ) {
+      throw new ConflictException({
+        code: 'NO_PAID_SUBSCRIPTION',
+        message:
+          'This subscription changed while you were working on it. Reload and try again.',
+      });
+    }
+    return fresh;
+  }
+
   private adminRecorder(
     row: Pick<Subscription, 'id' | 'restaurantId'>,
     admin: AdminBillingActor,
@@ -937,7 +962,7 @@ export class BusinessBillingService {
         });
       }
       await this.prisma.$transaction(async (tx) => {
-        await this.lockBusiness(tx, row.restaurantId);
+        await this.relock(tx, row);
         await this.lifecycle.lapseToFree(
           tx,
           row.restaurantId,
@@ -1034,6 +1059,12 @@ export class BusinessBillingService {
       });
     }
     const target = await this.plans.getAdminTargetPlan(planSlug);
+    if (target.currency !== row.currency) {
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: `That plan bills in ${target.currency}; this subscription bills in ${row.currency}.`,
+      });
+    }
     const record = this.adminRecorder(row, admin, reason);
     return this.applyPlanChange(row, target, now, {
       keep: async () => {
@@ -1096,13 +1127,23 @@ export class BusinessBillingService {
       );
     }
     await this.prisma.$transaction(async (tx) => {
-      await this.lockBusiness(tx, row.restaurantId);
+      const fresh = await this.relock(tx, row);
+      if (
+        fresh.status !== 'trialing' ||
+        metaOf(fresh).trialExtended === true ||
+        fresh.trialEnd?.getTime() !== row.trialEnd!.getTime()
+      ) {
+        throw refuse(
+          'already_extended',
+          'This trial changed while you were working on it. Reload and try again.',
+        );
+      }
       await tx.subscription.update({
         where: { id: row.id },
         data: {
           trialEnd,
           metadata: {
-            ...metaOf(row),
+            ...metaOf(fresh),
             trialExtended: true,
           } as Prisma.InputJsonValue,
         },
@@ -1168,7 +1209,7 @@ export class BusinessBillingService {
       });
     }
     const created = await this.prisma.$transaction(async (tx) => {
-      await this.lockBusiness(tx, row.restaurantId);
+      await this.relock(tx, row);
       await tx.subscription.update({
         where: { id: row.id },
         data: {
