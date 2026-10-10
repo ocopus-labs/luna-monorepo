@@ -181,7 +181,7 @@
           id: 'excluded',
           label: 'Excluded at send',
           value: before ? '—' : formatCount(f.excludedAtSend),
-          hint: 'Consent changed',
+          hint: before ? null : 'Consent changed',
         },
         {
           id: 'waiting',
@@ -192,8 +192,8 @@
         {
           id: 'opened',
           label: 'Opened',
-          value: 'Not tracked',
-          tone: 'muted',
+          value: '—',
+          hint: 'Not tracked',
           title: 'Opens are not tracked at launch.',
         },
       ],
@@ -408,7 +408,7 @@
             <FigureStrip label={`${c.name}, recipients`} lead={fig.lead} figures={fig.rest} />
 
             <div
-              class="grid items-start gap-x-12 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
+              class="grid items-start gap-x-12 gap-y-10 xl:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]"
             >
               <div class="flex min-w-0 flex-col gap-10">
                 <section class="flex flex-col gap-4" aria-labelledby="st-h">

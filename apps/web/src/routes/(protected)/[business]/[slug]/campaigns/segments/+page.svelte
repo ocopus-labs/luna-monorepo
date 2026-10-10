@@ -160,7 +160,7 @@
           </EmptyState>
         {/snippet}
         {#snippet data(d)}
-          <div class="overflow-x-auto max-md:hidden">
+          <div class="overflow-x-auto max-lg:hidden">
             <table class="w-full border-collapse text-[0.875rem]">
               <caption class="sr-only">Segments</caption>
               <thead>
@@ -169,7 +169,7 @@
                   <th scope="col" class="py-2 pr-3 font-medium">Rules</th>
                   <th scope="col" class="py-2 pr-3 text-right font-medium">Customers</th>
                   <th scope="col" class="py-2 pr-3 text-right font-medium">Email reachable</th>
-                  <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Last refreshed</th>
+                  <th scope="col" class="py-2 pr-3 font-medium max-xl:hidden">Last refreshed</th>
                   <th scope="col" class="py-2"><span class="sr-only">Actions</span></th>
                 </tr>
               </thead>
@@ -187,7 +187,7 @@
                       >{formatCount(s.emailReachableCount)}</td
                     >
                     <td
-                      class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
+                      class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums max-xl:hidden"
                       >{refreshed(s)}</td
                     >
                     <td class="py-1.5 text-right whitespace-nowrap">
@@ -229,7 +229,7 @@
               </tbody>
             </table>
           </div>
-          <ul class="divide-y border-y md:hidden" aria-label="Segments">
+          <ul class="divide-y border-y lg:hidden" aria-label="Segments">
             {#each d as s (s.id)}
               <li class="flex items-start justify-between gap-3 py-3">
                 <span class="flex min-w-0 flex-col gap-1">

@@ -309,9 +309,12 @@ test('campaigns screens', async ({ browser }) => {
     subject: 'Nine nights, nine thalis',
     body: 'Join us for **Navratri**: a new thali every night.',
   });
-  await f.host.call('POST', `${base}/campaigns/${sent}/send`, {
-    idempotencyKey: `shots-${Date.now()}-a`,
-  });
+  // Send now only works inside the window; outside it the "sent" shot shows a draft.
+  if (insideCampaignWindow()) {
+    await f.host.call('POST', `${base}/campaigns/${sent}/send`, {
+      idempotencyKey: `shots-${Date.now()}-a`,
+    });
+  }
   const paused = await createCampaign(f.host, {
     name: 'New menu launch',
     subject: 'Twelve new dishes',
