@@ -11,7 +11,6 @@
     fetchCustomerOrders,
     formatDateTime,
     formatMonthYear,
-    formatPoints,
     invalidateCustomers,
     toPresentedError,
     toSectionState,
@@ -53,12 +52,13 @@
   import RecordConsentDialog from './RecordConsentDialog.svelte';
   import MergeDialog from './MergeDialog.svelte';
   import EraseDialog from './EraseDialog.svelte';
+  import CustomerLoyalty from '$lib/loyalty/CustomerLoyalty.svelte';
 
   /**
    * The customer profile (customers-brief §5.2): a 480 px right sheet over
    * the list, four divided sections answering four questions. Who (contact,
-   * tax id), what they've had (orders and spend), what they're owed (points;
-   * read-only until loyalty phase B), and what they agreed to (consent per
+   * tax id), what they've had (orders and spend), what they're owed (points,
+   * when the business runs loyalty), and what they agreed to (consent per
    * channel, with its history). Opening it is audited server-side.
    */
   interface Props {
@@ -427,17 +427,17 @@
           </SectionView>
         </section>
 
-        <!-- 3. Loyalty: what they're owed (read-only in phase A) -->
-        {#if d.loyalty}
-          <section class="flex flex-col gap-1 px-6 py-5" aria-labelledby="cus-loyalty-h">
-            <h3 id="cus-loyalty-h" class="text-sm font-semibold text-foreground">Loyalty</h3>
-            <p class="text-[1.75rem] leading-9 font-semibold tracking-[-0.02em] text-foreground tabular-nums">
-              {formatPoints(d.loyalty.points)}
-            </p>
-            <p class="text-sm text-muted-foreground">
-              {d.loyalty.tierName ? `${d.loyalty.tierName} · ` : ''}{formatPoints(d.loyalty.lifetimePoints)} earned in total
-            </p>
-          </section>
+        <!-- 3. Loyalty: what they're owed (only when the business runs loyalty) -->
+        {#if d.loyalty && access.loyalty.read}
+          <CustomerLoyalty
+            businessId={p.businessId}
+            customerId={c.id}
+            customerName={c.name}
+            timezone={p.timezone}
+            {erased}
+            access={access.loyalty}
+            {client}
+          />
         {/if}
 
         <!-- 4. Consent: what they agreed to -->

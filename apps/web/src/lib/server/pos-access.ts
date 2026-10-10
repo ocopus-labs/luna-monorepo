@@ -36,6 +36,11 @@ export function posAccess(context: BusinessContext): PosAccess {
     customers:
       allowed(businessRoute('customers/lookup', 'POST')) &&
       allowed(businessRoute('customers', 'POST')),
+    loyalty:
+      POS_API.loyaltyRedemption &&
+      allowed(businessRoute('customers/lookup', 'POST')) &&
+      allowed(businessRoute('loyalty/customers/:customerId'), ['pos', 'loyalty']),
+    coupons: POS_API.couponCode && allowed(businessRoute('coupons/applicable'), ['pos', 'coupons']),
     managerApproval:
       POS_API.managerApproval &&
       context.role === 'staff' &&

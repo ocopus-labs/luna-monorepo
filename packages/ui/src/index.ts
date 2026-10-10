@@ -31,6 +31,7 @@ export { default as TimeInput } from './time-input/TimeInput.svelte';
 export { default as FileButton } from './file-button/FileButton.svelte';
 export { default as MoneyInput, type MoneyInputProps } from './money-input/MoneyInput.svelte';
 export { default as QuantityStepper } from './quantity-stepper/QuantityStepper.svelte';
+export { default as PointsStepper } from './points-stepper/PointsStepper.svelte';
 export {
   default as SegmentedControl,
   type SegmentOption,
@@ -155,7 +156,11 @@ export { default as DateStepper } from './date-stepper/DateStepper.svelte';
 // Finance (finance-brief §6)
 export { default as FigureStrip, type Figure } from './finance/FigureStrip.svelte';
 export { default as PeriodStepper } from './finance/PeriodStepper.svelte';
-export { default as LedgerTable, type LedgerRow } from './finance/LedgerTable.svelte';
+export {
+  default as LedgerTable,
+  type LedgerColumns,
+  type LedgerRow,
+} from './finance/LedgerTable.svelte';
 export {
   default as DenominationCounter,
   type DenominationRow,

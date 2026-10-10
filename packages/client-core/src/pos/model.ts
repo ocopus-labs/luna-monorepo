@@ -300,6 +300,40 @@ export interface PosPricing {
   readonly taxMinor: bigint;
   readonly taxLines: readonly TaxLine[];
   readonly totalMinor: bigint;
+  /**
+   * Points paid on the bill, in money: its own discount line after the
+   * coupon or manual discount and before service charge and tax (D6). `0n`
+   * when none. `discountMinor` never includes it.
+   */
+  readonly pointsDiscountMinor: bigint;
+  /** Points redeemed on the bill (0 when none). */
+  readonly pointsRedeemed: number;
+  /** The coupon on the bill, as the server priced it (`discountMinor` is its amount). */
+  readonly coupon: PosCouponTerms | null;
+}
+
+/** `OrderCouponTermsDto`: the coupon's terms as applied to this bill. */
+export interface PosCouponTerms {
+  readonly code: string;
+  /** `flat` | `percent` | `free_delivery` */
+  readonly type: string;
+  readonly value: number;
+  readonly minOrderMinor: bigint;
+  readonly maxDiscountMinor: bigint | null;
+}
+
+function couponTerms(raw: unknown, currency: string): PosCouponTerms | null {
+  if (!isRecord(raw) || typeof raw.code !== 'string' || !raw.code) return null;
+  return {
+    code: raw.code,
+    type: typeof raw.type === 'string' ? raw.type : '',
+    value: typeof raw.value === 'number' ? raw.value : Number(raw.value) || 0,
+    minOrderMinor: minorFromApi(raw.minOrderValue, currency),
+    maxDiscountMinor:
+      raw.maxDiscount === undefined || raw.maxDiscount === null
+        ? null
+        : minorFromApi(raw.maxDiscount, currency),
+  };
 }
 
 /** `OrderPricingDto` (quote or order) → minor units, tax as the server's lines (POS-FR-17). */
@@ -322,6 +356,12 @@ export function parsePricing(raw: unknown, currency: string): PosPricing {
     taxMinor,
     taxLines: taxLines.length > 0 ? taxLines : taxMinor !== 0n ? [{ label: 'GST', amountMinor: taxMinor }] : [],
     totalMinor: m(p.total),
+    pointsDiscountMinor: m(p.pointsDiscount),
+    pointsRedeemed:
+      isRecord(p.loyaltyRedemption) && typeof p.loyaltyRedemption.points === 'number'
+        ? p.loyaltyRedemption.points
+        : 0,
+    coupon: couponTerms(p.coupon, currency),
   };
 }
 

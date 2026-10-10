@@ -19,6 +19,14 @@ export interface PosAccess {
   readonly tables: boolean;
   /** Find and quick-add a customer. */
   readonly customers: boolean;
+  /**
+   * The `loyalty` feature is on and the caller reads a customer's points
+   * (customers-brief §5.3): the bill shows them, and Redeem when the quote
+   * says the programme lets the till take points (POS only, D5).
+   */
+  readonly loyalty: boolean;
+  /** The `coupons` feature is on: "Apply coupon" on the bill, with the applicable list. */
+  readonly coupons: boolean;
   /** Ask a manager to approve a STAFF discount by PIN (BE-POS-03). */
   readonly managerApproval: boolean;
   /** The caller is capped at the STAFF discount limit. */
