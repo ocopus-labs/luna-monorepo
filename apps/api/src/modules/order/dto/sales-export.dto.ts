@@ -2,8 +2,9 @@ import { IsOptional, Matches } from 'class-validator';
 
 /**
  * `GET …/orders/export` (BE-ANA-16): inclusive `YYYY-MM-DD` keys in the
- * business timezone, both required (≤ 366 days). `startDate`/`endDate` are
- * the old spellings, accepted for one release.
+ * business timezone, ≤ 366 days; send both or neither (neither is a 400
+ * from `parseFinanceRange`: a sales file is always for a period).
+ * `startDate`/`endDate` are the old spellings, accepted for one release.
  */
 export class SalesExportQueryDto {
   @IsOptional()

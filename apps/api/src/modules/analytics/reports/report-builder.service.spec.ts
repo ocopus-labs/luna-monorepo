@@ -502,6 +502,12 @@ describe('saved reports (BE-ANA-21)', () => {
     expect(result.meta).toMatchObject({ from: '2026-10-01', to: '2026-10-31' });
     expect(result.rows[0].metrics.grossSales).toBe(1000);
     expect(report).toMatchObject({ mine: false, creatorName: 'Asha' });
+    // The list/run payload carries the mapped config, so the builder opens it.
+    expect(report.config).toMatchObject({
+      metrics: ['grossSales', 'bills'],
+      filters: { from: '2026-10-01', to: '2026-10-31' },
+      sortBy: ['-grossSales'],
+    });
   });
 
   it('save trims the name and stores the normalised config', async () => {

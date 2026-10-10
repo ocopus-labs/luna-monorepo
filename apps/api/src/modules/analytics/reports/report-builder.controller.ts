@@ -133,6 +133,7 @@ export class ReportBuilderController {
   }
 
   @Post('saved')
+  @HttpCode(HttpStatus.OK)
   @ApiOkResponse({ type: SavedReportResponseDto })
   async saveReport(
     @Param('businessId') businessId: string,
