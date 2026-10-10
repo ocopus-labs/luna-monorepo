@@ -70,8 +70,7 @@ function matches(
       if ('not' in o) return row[k] !== o.not;
       if ('gte' in o)
         return row[k] instanceof Date && row[k] >= (o.gte as Date);
-      if ('lt' in o)
-        return row[k] instanceof Date && row[k] < (o.lt as Date);
+      if ('lt' in o) return row[k] instanceof Date && row[k] < (o.lt as Date);
     }
     return row[k] === v;
   });
@@ -289,9 +288,9 @@ describe('CampaignDispatchService', () => {
         'List-Unsubscribe=One-Click',
       );
       expect(c.idempotencyKey).toMatch(/^campaign-recipient-r\d$/);
-      const token = /unsubscribe\/(v1\.[^>\s]+)/.exec(
-        c.headers['List-Unsubscribe'],
-      )?.[1] ?? '';
+      const token =
+        /unsubscribe\/(v1\.[^>\s]+)/.exec(c.headers['List-Unsubscribe'])?.[1] ??
+        '';
       expect(verifyUnsubscribeToken(token)).toMatchObject({
         restaurantId: BIZ,
         campaignId: CAMPAIGN,
@@ -371,6 +370,7 @@ describe('CampaignDispatchService', () => {
       fromName: 'Cafe Uno',
       accent: null,
       logoUrl: null,
+      palette: 'ledger',
     };
     await expect(
       w.service.dispatchOne(

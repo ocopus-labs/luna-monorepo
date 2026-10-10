@@ -20088,6 +20088,10 @@
             "nullable": true,
             "type": "string"
           },
+          "palette": {
+            "description": "The business's web palette (ledger | graphite | stone), to paint the page.",
+            "type": "string"
+          },
           "state": {
             "description": "subscribed | unsubscribed",
             "type": "string"
@@ -20097,6 +20101,7 @@
           "businessName",
           "logoUrl",
           "accent",
+          "palette",
           "emailMasked",
           "state",
           "channel"

@@ -5600,6 +5600,7 @@ export const zUnsubscribeViewDto = z.object({
     channel: z.string(),
     emailMasked: z.string(),
     logoUrl: z.string().nullable(),
+    palette: z.string(),
     state: z.string()
 });
 

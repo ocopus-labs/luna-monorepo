@@ -98,6 +98,7 @@ export class UnsubscribeService {
       businessName: ctx.businessName,
       logoUrl: ctx.logoUrl,
       accent: ctx.accent,
+      palette: ctx.palette,
       emailMasked: this.maskedEmail(customer),
       state:
         consent?.state === 'granted' && !customer.erasedAt
