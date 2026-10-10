@@ -64,7 +64,7 @@ export class MetricsRangeQueryDto {
 }
 
 export class AcknowledgeDriftDto {
-  /** What the admin did about it (3 to 500 characters). */
+  /** What the admin did about it (3 to 500 characters). No emails or phone numbers: it goes on the audit trail. */
   @IsString()
   @MinLength(3)
   @MaxLength(500)
@@ -181,7 +181,9 @@ export class MetricsChurnDto {
   movement: MrrMovementDto;
   /** P4, 0..1; null with nobody paying at the start. */
   logoChurnRate: number | null;
-  /** P5, 0..1; null with no MRR at the start. */
+  /** Churn + contraction of the businesses paying at the start (P5's numerator). */
+  startCohortLossPaise: number;
+  /** P5, 0..1, start cohort only; null with no MRR at the start. */
   grossMrrChurnRate: number | null;
   /** P6, a fraction (1.04 = 104 %); null with no MRR at the start. */
   netMrrRetention: number | null;

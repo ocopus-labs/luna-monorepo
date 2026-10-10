@@ -9102,11 +9102,11 @@ export interface components {
             total: number;
         };
         AcknowledgeDriftDto: {
-            /** @description What the admin did about it (3 to 500 characters). */
+            /** @description What the admin did about it (3 to 500 characters). No emails or phone numbers: it goes on the audit trail. */
             reason: string;
         };
         ActiveAnnouncementsDto: {
-            announcements: components["schemas"]["AnnouncementDto"][];
+            announcements: components["schemas"]["PublicAnnouncementDto"][];
         };
         ActivityEventDto: {
             amount?: number;
@@ -13937,7 +13937,7 @@ export interface components {
             currency: string;
             /** Format: date-time */
             end: string;
-            /** @description P5, 0..1; null with no MRR at the start. */
+            /** @description P5, 0..1, start cohort only; null with no MRR at the start. */
             grossMrrChurnRate: number | null;
             /** @description P4, 0..1; null with nobody paying at the start. */
             logoChurnRate: number | null;
@@ -13952,6 +13952,8 @@ export interface components {
             payingAtStart: number;
             /** Format: date-time */
             start: string;
+            /** @description Churn + contraction of the businesses paying at the start (P5's numerator). */
+            startCohortLossPaise: number;
         };
         MetricsCollectedDto: {
             /** Format: date-time */
@@ -15189,6 +15191,20 @@ export interface components {
         PromotionConditionsDto: {
             /** @description Only orders whose earn base is at least this amount. */
             minOrderAmount?: number;
+        };
+        PublicAnnouncementDto: {
+            content: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            isPinned: boolean;
+            /** Format: date-time */
+            publishAt: string | null;
+            title: string;
+            /** @description info | warning | critical | maintenance */
+            type: string;
         };
         PurchaseOrderDto: {
             cancelledAt: string | null;

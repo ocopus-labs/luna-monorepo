@@ -43,6 +43,10 @@ import {
 } from 'src/lib/reporting';
 import { BillingReconcileService } from 'src/modules/subscription';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  looksLikeContactDetails,
+  redactFreeText,
+} from 'src/lib/common/utils/pii-mask';
 import type {
   AdminAnalyticsDto,
   AdminHealthDto,
@@ -476,6 +480,7 @@ export class AdminMetricsService {
       mrrStartPaise: c.mrrStartPaise,
       mrrEndPaise: c.mrrEndPaise,
       movement: movementDto(c.movement),
+      startCohortLossPaise: c.startCohortLossPaise,
       logoChurnRate: c.logoChurnRate,
       grossMrrChurnRate: c.grossMrrChurnRate,
       netMrrRetention: c.netMrrRetention,
@@ -547,6 +552,10 @@ export class AdminMetricsService {
         _sum: { amountPaise: true, taxPaise: true },
         _count: { _all: true },
       }),
+      // Each refund is capped at what is left of its payment (a duplicate or
+      // over-sized refund event can't overstate it), and its ex-GST share is
+      // the difference of cumulative rounded shares, so a payment refunded in
+      // parts nets to exactly its ex-GST amount.
       this.raw.$queryRaw<
         Array<{
           currency: string;
@@ -555,16 +564,35 @@ export class AdminMetricsService {
           refunded_ex: bigint | number | string | null;
         }>
       >(Prisma.sql`
-        SELECT rf.currency,
+        WITH touched AS (
+          SELECT DISTINCT dodo_payment_id FROM subscription_refunds
+           WHERE refunded_at >= ${w.start} AND refunded_at < ${w.end}
+        ), r AS (
+          SELECT rf.id, rf.currency, rf.refunded_at, rf.amount_paise,
+                 p.amount_paise AS pay, p.tax_paise AS tax,
+                 COALESCE(SUM(rf.amount_paise) OVER (
+                   PARTITION BY rf.dodo_payment_id ORDER BY rf.refunded_at, rf.id
+                   ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING), 0) AS prior
+            FROM subscription_refunds rf
+            JOIN touched t ON t.dodo_payment_id = rf.dodo_payment_id
+            LEFT JOIN subscription_payments p ON p.id = rf.payment_id
+        ), c AS (
+          SELECT currency, refunded_at, pay, tax,
+                 CASE WHEN pay IS NULL THEN 0 ELSE LEAST(prior, pay) END AS b,
+                 CASE WHEN pay IS NULL THEN amount_paise
+                      ELSE GREATEST(0, LEAST(amount_paise, pay - LEAST(prior, pay))) END AS capped
+            FROM r
+        )
+        SELECT currency,
                COUNT(*)::int AS n,
-               SUM(rf.amount_paise)::bigint AS refunded,
-               SUM(CASE WHEN p.amount_paise > 0
-                        THEN ROUND(rf.amount_paise::numeric * (p.amount_paise - p.tax_paise) / p.amount_paise)
-                        ELSE rf.amount_paise END)::bigint AS refunded_ex
-          FROM subscription_refunds rf
-          LEFT JOIN subscription_payments p ON p.id = rf.payment_id
-         WHERE rf.refunded_at >= ${w.start} AND rf.refunded_at < ${w.end}
-         GROUP BY rf.currency`),
+               SUM(capped)::bigint AS refunded,
+               SUM(CASE WHEN pay > 0
+                        THEN ROUND((b + capped)::numeric * (pay - tax) / pay)
+                             - ROUND(b::numeric * (pay - tax) / pay)
+                        ELSE capped END)::bigint AS refunded_ex
+          FROM c
+         WHERE refunded_at >= ${w.start} AND refunded_at < ${w.end}
+         GROUP BY currency`),
     ]);
     const currencies = [
       ...new Set([
@@ -857,8 +885,12 @@ export class AdminMetricsService {
         pending: hook('pending') + hook('pending_retry'),
       },
       recentErrors: errors.map((e) => ({
-        // Our own handler messages; capped so a long stack never lands in the UI.
-        message: (e.errorMessage || 'Unknown error').slice(0, 300),
+        // Handler and provider text can echo customer details: scrubbed,
+        // then capped so a long stack never lands in the UI.
+        message: redactFreeText(e.errorMessage || 'Unknown error').slice(
+          0,
+          300,
+        ),
         timestamp: e.createdAt,
         source: `${e.provider}/${e.eventType}`,
       })),
@@ -973,6 +1005,14 @@ export class AdminMetricsService {
     if (trimmed.length < 3) {
       throw new BadRequestException('Say what you did about it.');
     }
+    // The reason lands on the audit trail: no contact details there.
+    if (looksLikeContactDetails(trimmed)) {
+      throw new BadRequestException({
+        code: 'REASON_HAS_CONTACT_DETAILS',
+        message:
+          'Leave emails and phone numbers out of the reason; say what you did instead.',
+      });
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.billingDrift.findUnique({ where: { id } });
       if (!row) {
@@ -1029,6 +1069,6 @@ export class AdminMetricsService {
   }
 
   runReconcile(actor: AdminActor): Promise<BillingReconcileResultDto> {
-    return this.reconcile.run(actor.adminId);
+    return this.reconcile.runLocked(actor.adminId);
   }
 }

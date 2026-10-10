@@ -1,4 +1,9 @@
-import { maskEmail, maskPhone } from './pii-mask';
+import {
+  looksLikeContactDetails,
+  maskEmail,
+  maskPhone,
+  redactFreeText,
+} from './pii-mask';
 
 describe('maskPhone', () => {
   it('keeps only the last 4 digits', () => {
@@ -43,5 +48,32 @@ describe('maskEmail', () => {
     expect(maskEmail(['anita@gmail.com', 'bob@x.io'])).toBe(
       'a•••@gmail.com, b•••@x.io',
     );
+  });
+});
+
+describe('redactFreeText / looksLikeContactDetails', () => {
+  it('scrubs emails, long digit runs and quoted values', () => {
+    expect(
+      redactFreeText(
+        'Key (email)=(asha.rao@example.com) exists; phone +91 98765 43210, value "secret-token"',
+      ),
+    ).toBe('Key (email)=([email]) exists; phone [number], value [value]');
+    expect(redactFreeText('Invalid signature (401)')).toBe(
+      'Invalid signature (401)',
+    );
+    expect(redactFreeText(null)).toBe('');
+  });
+
+  it('spots contact details in a reason', () => {
+    expect(looksLikeContactDetails('Emailed owner at asha@example.com')).toBe(
+      true,
+    );
+    expect(looksLikeContactDetails('Called 9876543210')).toBe(true);
+    expect(looksLikeContactDetails('Changed plan to Pro to match Dodo')).toBe(
+      false,
+    );
+    // Called twice in a row: the global regexes don't carry state.
+    expect(looksLikeContactDetails('asha@example.com')).toBe(true);
+    expect(looksLikeContactDetails('asha@example.com')).toBe(true);
   });
 });

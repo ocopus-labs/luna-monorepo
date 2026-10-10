@@ -412,6 +412,16 @@ export const ERROR_CODES = {
     area: 'billing',
     description: 'The reconcile finding is already closed (cleared by a later run or acknowledged).',
   },
+  RECONCILE_RUNNING: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'A Dodo reconcile run is already in progress.',
+  },
+  REASON_HAS_CONTACT_DETAILS: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'An admin reason that carries an email or phone number; reasons go on the audit trail.',
+  },
   PLAN_YEARLY_PRICE_INVALID: {
     httpStatus: 400,
     area: 'billing',

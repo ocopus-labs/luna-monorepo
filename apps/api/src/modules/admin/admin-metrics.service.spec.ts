@@ -329,6 +329,42 @@ describe('MRR series over the ledger', () => {
   });
 });
 
+describe('collected (P9) refunds, against Postgres', () => {
+  it('caps refunds at the charge and a payment refunded in parts nets to its ex-GST amount', async () => {
+    await db.exec(`
+      CREATE TABLE subscription_payments (id text PRIMARY KEY, amount_paise int NOT NULL, tax_paise int NOT NULL);
+      CREATE TABLE subscription_refunds (id text PRIMARY KEY, dodo_payment_id text NOT NULL, payment_id text,
+        amount_paise int NOT NULL, currency text NOT NULL, refunded_at timestamp(3) NOT NULL);
+      -- ₹1,178.82 incl. 18% GST = ₹999.00 ex-GST.
+      INSERT INTO subscription_payments VALUES ('p1', 117882, 17982);
+      INSERT INTO subscription_refunds VALUES
+        ('r1', 'dp1', 'p1', 33333, 'INR', '2026-10-02 10:00'),
+        ('r2', 'dp1', 'p1', 33333, 'INR', '2026-10-03 10:00'),
+        ('r3', 'dp1', 'p1', 33333, 'INR', '2026-10-04 10:00'),
+        ('r4', 'dp1', 'p1', 50000, 'INR', '2026-10-05 10:00');
+    `);
+    const prisma = {
+      subscriptionPayment: { groupBy: jest.fn().mockResolvedValue([]) },
+      $queryRaw: client.$queryRaw,
+    };
+    const svc = new AdminMetricsService(prisma as never, {} as never);
+    const [b] = await svc.collectedIn({
+      start: new Date('2026-10-01T00:00:00Z'),
+      end: new Date('2026-11-01T00:00:00Z'),
+    });
+    // 3 × 333.33 + the rest (178.83) of a 500.00 refund: capped at the charge.
+    expect(b.refundedPaise).toBe(117882);
+    expect(b.refundedExGstPaise).toBe(99900);
+    // A window holding only the first part: its share alone, rounded once.
+    const [first] = await svc.collectedIn({
+      start: new Date('2026-10-02T00:00:00Z'),
+      end: new Date('2026-10-03T00:00:00Z'),
+    });
+    expect(first.refundedPaise).toBe(33333);
+    expect(first.refundedExGstPaise).toBe(Math.round((33333 * 99900) / 117882));
+  });
+});
+
 describe('collected (P9)', () => {
   it('cash in, minus refunds in the window, ex-GST and incl. GST', async () => {
     const prisma = {

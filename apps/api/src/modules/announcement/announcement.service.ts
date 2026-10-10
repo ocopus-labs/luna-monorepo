@@ -163,7 +163,6 @@ export class AnnouncementService {
           NOT: { dismissals: { some: { userId } } },
         },
         orderBy: [{ isPinned: 'desc' }, { createdAt: 'desc' }],
-        include: { creator: CREATOR },
       }),
       this.audienceOf(userId, platformRole),
     ]);

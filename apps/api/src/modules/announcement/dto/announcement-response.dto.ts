@@ -42,6 +42,19 @@ export class AnnouncementMutationDto {
   announcement: AnnouncementDto;
 }
 
+/** What a signed-in person sees: no author, no targeting internals. */
+export class PublicAnnouncementDto {
+  id: string;
+  title: string;
+  content: string;
+  /** info | warning | critical | maintenance */
+  type: string;
+  isPinned: boolean;
+  publishAt: Date | null;
+  expiresAt: Date | null;
+  createdAt: Date;
+}
+
 export class ActiveAnnouncementsDto {
-  announcements: AnnouncementDto[];
+  announcements: PublicAnnouncementDto[];
 }
