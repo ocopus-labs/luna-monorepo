@@ -7,6 +7,7 @@ import {
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import {
+  createImpersonationAuditExtension,
   createTenantExtension,
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
@@ -65,7 +66,11 @@ export class PrismaService
     this.logger.log(
       `Tenant isolation active (mode: ${enforce ? 'ENFORCE' : 'shadow'})`,
     );
-    return this.$extends(createTenantExtension({ enforce })) as this;
+    // Support-session writes stamp the acting admin on tenant audit rows
+    // (platform-admin brief §9).
+    return this.$extends(createTenantExtension({ enforce })).$extends(
+      createImpersonationAuditExtension(),
+    ) as unknown as this;
   }
 
   async onModuleInit() {

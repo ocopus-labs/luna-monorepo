@@ -4,11 +4,12 @@ import {
   SubscribeMessage,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   ConnectedSocket,
   MessageBody,
 } from '@nestjs/websockets';
 import { Server, Socket } from 'socket.io';
-import { Logger } from '@nestjs/common';
+import { Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import {
@@ -20,6 +21,11 @@ import {
   type SocketUser,
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { MaintenanceService } from 'src/modules/maintenance/maintenance.service';
+import {
+  maintenanceSocketMiddleware,
+  type MaintenanceSessionResolver,
+} from 'src/lib/common/guards/maintenance.guard';
 import {
   CATALOG_STOCK_STATE_EVENT,
   CATALOG_STOCK_STATE_SOCKET_EVENT,
@@ -119,7 +125,7 @@ const wsError = (code: string, message: string): WsErrorAck => ({
   },
   namespace: '/orders',
 })
-export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
   @WebSocketServer()
   server: Server;
 
@@ -128,7 +134,19 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
   constructor(
     private readonly betterAuth: BetterAuthService,
     private readonly prisma: PrismaService,
+    @Optional() private readonly maintenance?: MaintenanceService,
   ) {}
+
+  /** Maintenance refuses non-admin sockets at the handshake (D17). */
+  afterInit(server: Server) {
+    if (!this.maintenance || typeof server?.use !== 'function') return;
+    server.use(
+      maintenanceSocketMiddleware(
+        this.maintenance,
+        this.betterAuth.api as unknown as MaintenanceSessionResolver,
+      ),
+    );
+  }
 
   async handleConnection(client: Socket) {
     const user = await this.userOf(client);

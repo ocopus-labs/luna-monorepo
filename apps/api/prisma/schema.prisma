@@ -1948,6 +1948,7 @@ model Session {
   /// Better Auth admin plugin: the admin impersonating on this session.
   impersonatedBy String?
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stepUp         PlatformStepUp?
 
   @@index([userId])
   @@index([expiresAt])
@@ -2290,9 +2291,8 @@ model SubscriptionPlan {
 model Subscription {
   id            String  @id @default(uuid())
   /// The business this row bills (per-business billing, platform-admin brief
-  /// §3.1). NULL only for legacy rows whose payer owns no business ("Needs a
-  /// business"); made NOT NULL in phase B once that queue is empty.
-  restaurantId  String? @map("restaurant_id")
+  /// §3.1). NOT NULL since 20261024100000_business_billing_not_null.
+  restaurantId  String  @map("restaurant_id")
   /// The payer: the owner at checkout. The Dodo customer is per payer.
   billingUserId String  @map("billing_user_id")
   planId        String  @map("plan_id")
@@ -2352,7 +2352,7 @@ model Subscription {
   franchiseId String? @unique @map("franchise_id")
 
   billingUser User                   @relation(fields: [billingUserId], references: [id], onDelete: Cascade)
-  restaurant  Restaurant?            @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurant  Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   plan        SubscriptionPlan       @relation(fields: [planId], references: [id])
   pendingPlan SubscriptionPlan?      @relation("PendingPlan", fields: [pendingPlanId], references: [id])
   franchise   Franchise?             @relation("FranchiseSubscription", fields: [franchiseId], references: [id])
@@ -2615,11 +2615,29 @@ model AnnouncementDismissal {
 
 // ==================== IMPERSONATION MODELS ====================
 
+/// Step-up 2FA (platform-admin brief §8, D15): the last time this session's
+/// user re-entered a 2FA code. Kept beside Better Auth's `session` table so
+/// Better Auth never reads or writes it; deleted with the session.
+model PlatformStepUp {
+  sessionId  String   @id @map("session_id")
+  userId     String   @map("user_id")
+  verifiedAt DateTime @map("verified_at")
+  /// totp | backup_code
+  method     String
+  session    Session  @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("platform_step_ups")
+}
+
+/// Support access (platform-admin brief §9, D16). Kept after a stop: the
+/// target's Security page lists them. One open row per admin (partial unique
+/// index `impersonation_sessions_one_open_per_admin`, ended_at IS NULL).
 model ImpersonationSession {
   id             String    @id @default(uuid())
   adminUserId    String    @map("admin_user_id")
   targetUserId   String    @map("target_user_id")
-  adminSessionId String    @unique @map("admin_session_id")
+  adminSessionId String    @map("admin_session_id")
   impSessionId   String    @unique @map("imp_session_id")
   createdAt      DateTime  @default(now()) @map("created_at")
   expiresAt      DateTime  @map("expires_at")
@@ -2631,6 +2649,8 @@ model ImpersonationSession {
 
   @@index([adminUserId])
   @@index([impSessionId])
+  @@index([adminSessionId])
+  @@index([targetUserId, createdAt(sort: Desc)])
   @@map("impersonation_sessions")
 }
 

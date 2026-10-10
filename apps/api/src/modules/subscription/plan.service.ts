@@ -91,6 +91,30 @@ export class PlanService {
   }
 
   /**
+   * A plan an admin may move a paid subscription to (§4 step 15): active,
+   * with a Dodo product, not Free. Unlike the owner's, it may be private: a
+   * superseded version's subscribers are moved to the new one this way
+   * (D22), and Enterprise is often private.
+   */
+  async getAdminTargetPlan(slug: string) {
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { slug },
+    });
+    if (
+      !plan ||
+      plan.status !== 'active' ||
+      !plan.dodoProductId ||
+      plan.slug === 'free'
+    ) {
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: `The plan '${slug}' can't be billed: it's archived, Free, or has no payment product.`,
+      });
+    }
+    return plan;
+  }
+
+  /**
    * Get plan by ID
    */
   async getPlanById(id: string) {

@@ -84,6 +84,8 @@ const makeService = (
     {} as never,
     subscriptions as never,
     {} as never,
+    {} as never,
+    {} as never,
   );
   return { service, prisma, store, subscriptions };
 };

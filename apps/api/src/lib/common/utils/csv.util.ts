@@ -1,29 +1,36 @@
 /**
- * Generates a CSV string from headers and rows, escaping values as needed.
- * Prevents CSV formula injection by prefixing dangerous leading characters.
+ * One CSV cell. Prevents CSV formula injection: dangerous leading characters
+ * get a single-quote prefix. A plain number (`-30`, `-30.50`) is left alone so
+ * a negative amount stays numeric in a spreadsheet (BE-FIN-26), and an E.164
+ * phone (`+919876543210`) is data, not a formula (BE-CUS-36).
+ */
+export function csvCell(val: unknown): string {
+  let str = String(val ?? '');
+  const numeric =
+    (typeof val === 'number' && Number.isFinite(val)) ||
+    /^-?\d+(\.\d+)?$/.test(str) ||
+    /^\+\d{8,15}$/.test(str);
+  if (!numeric && /^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  if (str.includes(',') || str.includes('"') || str.includes('\n')) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+/** One CSV line (no newline). */
+export function csvLine(cells: readonly unknown[]): string {
+  return cells.map(csvCell).join(',');
+}
+
+/**
+ * Generate a CSV string from headers and rows.
  */
 export function generateCsv(headers: string[], rows: any[][]): string {
-  const escape = (val: any): string => {
-    let str = String(val ?? '');
-    // Prevent CSV formula injection: prefix dangerous leading characters with
-    // a single quote. A plain number (`-30`, `-30.50`) is left alone so a
-    // negative amount stays numeric in a spreadsheet (BE-FIN-26).
-    const numeric =
-      (typeof val === 'number' && Number.isFinite(val)) ||
-      /^-?\d+(\.\d+)?$/.test(str) ||
-      // An E.164 phone (`+919876543210`) is data, not a formula (BE-CUS-36).
-      /^\+\d{8,15}$/.test(str);
-    if (!numeric && /^[=+\-@\t\r]/.test(str)) {
-      str = `'${str}`;
-    }
-    if (str.includes(',') || str.includes('"') || str.includes('\n')) {
-      return `"${str.replace(/"/g, '""')}"`;
-    }
-    return str;
-  };
-  const lines = [headers.map(escape).join(',')];
+  const lines = [csvLine(headers)];
   for (const row of rows) {
-    lines.push(row.map(escape).join(','));
+    lines.push(csvLine(row));
   }
   return lines.join('\n');
 }

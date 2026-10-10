@@ -1,4 +1,5 @@
 import {
+  BadGatewayException,
   ConflictException,
   Inject,
   Injectable,
@@ -11,17 +12,23 @@ import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
 import {
+  billingConfig,
   LIVE_STATUSES,
   openBillingField,
   mrrOfRow,
   writePlatformAudit,
+  type AuditRecord,
   type PlatformAuditEntry,
   type PlatformAuditTx,
 } from 'src/lib/billing';
 import {
+  BILLING_GATEWAY,
+  BillingNoticeService,
   BillingWebhookService,
   SubscriptionService,
+  type BillingGateway,
 } from 'src/modules/subscription';
+import { decryptField } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -30,10 +37,10 @@ import {
   MoneyByCurrency,
   mergeMoney,
   moneyByCurrency,
+  primaryFrontendUrl,
 } from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
-import { maskEmail } from 'src/lib/common/utils/pii-mask';
+import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto, BulkUserAction } from './dto/bulk-user-action.dto';
@@ -118,12 +125,59 @@ export interface BusinessListFilters {
   status?: string;
   type?: string;
   search?: string;
+  /** Live plan slug. */
+  plan?: string;
+  /** Live billing status (`trialing`, `active`, `past_due`, `on_hold`). */
+  billingStatus?: string;
   sortBy?: string;
   sortOrder?: 'asc' | 'desc';
 }
 
+export interface PlatformAuditFilters {
+  actor?: string;
+  /** Prefix match (`admin.billing`, `admin.impersonation`). */
+  action?: string;
+  targetType?: string;
+  target?: string;
+  businessId?: string;
+  from?: Date;
+  to?: Date;
+}
+
+function asRecord(v: unknown): Record<string, unknown> {
+  return v && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : {};
+}
+
+function asJsonRecord(v: unknown): Record<string, unknown> | null {
+  return v && typeof v === 'object' && !Array.isArray(v)
+    ? (v as Record<string, unknown>)
+    : null;
+}
+
+/**
+ * End-customer contact on an admin order row (D19): name initial and a
+ * masked phone, never the address, email or the order's tracking token.
+ */
+export function maskedOrderCustomer(
+  customerInfo: unknown,
+  deliveryAddress: string | null,
+) {
+  const info = asRecord(customerInfo);
+  const name = typeof info.name === 'string' ? info.name.trim() : '';
+  const phone = typeof info.phone === 'string' ? info.phone : '';
+  return {
+    initial: name ? `${name[0].toUpperCase()}.` : null,
+    phoneMasked: phone ? maskPhone(decryptField(phone) || phone) : null,
+    hasEmail: typeof info.email === 'string' && !!info.email,
+    hasDeliveryAddress: !!deliveryAddress,
+  };
+}
+
 export interface UserListFilters {
   banned?: boolean;
+  twoFactor?: boolean;
   search?: string;
   role?: string;
   sortBy?: string;
@@ -131,6 +185,7 @@ export interface UserListFilters {
 }
 
 export interface SubscriptionListFilters {
+  businessId?: string;
   status?: string;
   planId?: string;
   source?: string;
@@ -144,6 +199,83 @@ export interface AdminContext {
   userAgent?: string;
 }
 
+/** Plan fields frozen while a plan has live or scheduled subscribers (D22). */
+export const FROZEN_PLAN_FIELDS = [
+  'slug',
+  'priceMonthly',
+  'priceYearly',
+  'currency',
+  'dodoProductId',
+  'maxTeamMembers',
+  'maxOrdersPerMonth',
+  'maxLocations',
+] as const;
+
+/** Fields of `dto` whose value differs from the stored plan. */
+export function changedPlanFields(
+  existing: Record<string, unknown>,
+  dto: Record<string, unknown>,
+): string[] {
+  const norm = (v: unknown) =>
+    v === null || v === undefined
+      ? null
+      : typeof v === 'object' && 'toFixed' in (v as object)
+        ? Number((v as { toFixed(n: number): string }).toFixed(2))
+        : typeof v === 'number'
+          ? Number(v.toFixed(2))
+          : v;
+  return Object.keys(dto).filter((k) => {
+    const next = dto[k];
+    if (next === undefined) return false;
+    if (typeof next === 'object' && next !== null) {
+      return JSON.stringify(next) !== JSON.stringify(existing[k]);
+    }
+    return norm(next) !== norm(existing[k]);
+  });
+}
+
+/** Keys whose values never reach the console from a webhook payload. */
+const REDACTED_PAYLOAD_KEYS = new Set([
+  'email',
+  'name',
+  'phone',
+  'phone_number',
+  'customer_name',
+  'customer_email',
+  'billing',
+  'address',
+  'street',
+  'zipcode',
+  'tax_id',
+  'customer_business_name',
+  'card_last_four',
+  'card_network',
+  'card_type',
+  'card_issuing_country',
+  'card_holder_name',
+  'payment_link',
+  'invoice_url',
+]);
+
+/** A webhook payload with customer contact, card and tax details masked. */
+export function redactWebhookPayload(value: unknown, depth = 0): unknown {
+  if (depth > 8) return '[…]';
+  if (Array.isArray(value)) {
+    return value.slice(0, 50).map((v) => redactWebhookPayload(v, depth + 1));
+  }
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] =
+        REDACTED_PAYLOAD_KEYS.has(k.toLowerCase()) && v !== null && v !== ''
+          ? '[redacted]'
+          : redactWebhookPayload(v, depth + 1);
+    }
+    return out;
+  }
+  return value;
+}
+
 /** GSTIN masked for admin screens: first 2 and last 1 kept. */
 export function maskGstin(gstin: string | null | undefined): string | null {
   if (!gstin) return null;
@@ -152,6 +284,7 @@ export function maskGstin(gstin: string | null | undefined): string | null {
 }
 
 export interface WebhookEventFilters {
+  businessId?: string;
   provider?: string;
   status?: string;
   eventType?: string;
@@ -169,6 +302,8 @@ export class AdminService {
     private readonly betterAuth: BetterAuthService<AuthConfig>,
     private readonly subscriptionService: SubscriptionService,
     private readonly billingWebhooks: BillingWebhookService,
+    private readonly notices: BillingNoticeService,
+    @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway,
   ) {}
 
   /** An admin read of tenant data: one row per page view (§8). */
@@ -547,22 +682,7 @@ export class AdminService {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
-    const where: Prisma.RestaurantWhereInput = {};
-
-    if (filters.status) {
-      where.status = filters.status;
-    }
-
-    if (filters.type) {
-      where.type = filters.type;
-    }
-
-    if (filters.search) {
-      where.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { slug: { contains: filters.search, mode: 'insensitive' } },
-      ];
-    }
+    const where = this.businessWhere(filters);
 
     const orderBy: Prisma.RestaurantOrderByWithRelationInput = {};
     if (filters.sortBy) {
@@ -600,14 +720,47 @@ export class AdminService {
       this.prisma.restaurant.count({ where }),
     ]);
 
+    const plans = await this.livePlansFor(data.map((b) => b.id));
     return {
       // Platform staff don't need the tenants' gateway secrets either.
-      data: data.map(withoutSecrets),
+      data: data.map((b) => ({
+        ...withoutSecrets(b),
+        billing: plans.get(b.id) ?? {
+          plan: 'Free',
+          slug: 'free',
+          status: 'active',
+          source: 'free',
+        },
+      })),
       total,
       page,
       limit: safeLimit,
       totalPages: Math.ceil(total / safeLimit),
     };
+  }
+
+  /** pa02 filters: status (incl. deleted), type, search, plan, billing status. */
+  private businessWhere(filters: BusinessListFilters): Prisma.RestaurantWhereInput {
+    const where: Prisma.RestaurantWhereInput = {};
+    if (filters.status) where.status = filters.status;
+    if (filters.type) where.type = filters.type;
+    if (filters.search) {
+      where.OR = [
+        { name: { contains: filters.search, mode: 'insensitive' } },
+        { slug: { contains: filters.search, mode: 'insensitive' } },
+      ];
+    }
+    if (filters.plan || filters.billingStatus) {
+      where.subscriptions = {
+        some: {
+          status: filters.billingStatus
+            ? filters.billingStatus
+            : { in: [...LIVE_STATUSES] },
+          ...(filters.plan ? { plan: { slug: filters.plan } } : {}),
+        },
+      };
+    }
+    return where;
   }
 
   /**
@@ -617,25 +770,33 @@ export class AdminService {
   async getBusinessDetails(id: string, ctx: AdminContext): Promise<any> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
-      include: {
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        status: true,
+        description: true,
+        createdAt: true,
+        updatedAt: true,
+        featureGraceExpiresAt: true,
+        // Members: role and status; emails masked (BE-PA-21).
         businessUsers: {
-          include: {
-            user: {
-              select: { id: true, name: true, email: true },
-            },
-          },
-        },
-        owner: {
           select: {
             id: true,
-            name: true,
-            email: true,
+            role: true,
+            status: true,
             createdAt: true,
+            user: { select: { id: true, name: true, email: true } },
           },
+          take: 100,
+        },
+        owner: {
+          select: { id: true, name: true, email: true, createdAt: true },
         },
         // This business's own subscription rows (per-business billing).
         subscriptions: {
-          include: { plan: true },
+          include: { plan: { select: { id: true, slug: true, displayName: true } } },
           orderBy: { createdAt: 'desc' as const },
           take: 5,
         },
@@ -657,8 +818,7 @@ export class AdminService {
       return null;
     }
 
-    // Get recent orders and revenue
-    const [recentOrders, totalRevenue] = await Promise.all([
+    const [recentOrders, revenue] = await Promise.all([
       this.prisma.order.findMany({
         where: { restaurantId: id },
         orderBy: { createdAt: 'desc' },
@@ -668,12 +828,14 @@ export class AdminService {
           orderNumber: true,
           status: true,
           paymentStatus: true,
-          pricing: true,
+          currency: true,
           createdAt: true,
         },
       }),
-      this.prisma.payment.aggregate({
-        where: { restaurantId: id, status: 'completed' },
+      // Completed payments, per currency (never one sum across currencies).
+      this.prisma.payment.groupBy({
+        by: ['currency'],
+        where: { restaurantId: id, status: 'completed', deletedAt: null },
         _sum: { amount: true },
       }),
     ]);
@@ -685,11 +847,36 @@ export class AdminService {
       restaurantId: id,
     });
 
+    const live = business.subscriptions.find((s) =>
+      (LIVE_STATUSES as readonly string[]).includes(s.status),
+    );
     return {
-      ...withoutSecrets(business),
-      subscriptions: business.subscriptions,
+      ...business,
+      businessUsers: business.businessUsers.map((m) => ({
+        ...m,
+        user: m.user
+          ? { id: m.user.id, name: m.user.name, email: maskEmail(m.user.email) }
+          : null,
+      })),
+      subscriptions: business.subscriptions.map((sub) => ({
+        id: sub.id,
+        status: sub.status,
+        source: sub.source,
+        plan: sub.plan,
+        currentPeriodEnd: sub.currentPeriodEnd,
+        trialEnd: sub.trialEnd,
+        compUntil: sub.compUntil,
+        cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+        hasDodoSubscription: !!sub.dodoSubscriptionId,
+        createdAt: sub.createdAt,
+        endedAt: sub.endedAt,
+      })),
+      liveSubscriptionId: live?.id ?? null,
       recentOrders,
-      totalRevenue: Number(totalRevenue._sum.amount || 0),
+      completedPayments: revenue.map((r) => ({
+        currency: r.currency,
+        amount: Number(r._sum.amount ?? 0).toFixed(2),
+      })),
     };
   }
 
@@ -857,22 +1044,7 @@ export class AdminService {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
-    const where: Prisma.UserWhereInput = {};
-
-    if (filters.banned !== undefined) {
-      where.banned = filters.banned;
-    }
-
-    if (filters.search) {
-      where.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { email: { contains: filters.search, mode: 'insensitive' } },
-      ];
-    }
-
-    if (filters.role) {
-      where.role = filters.role;
-    }
+    const where = this.userWhere(filters);
 
     const orderBy: Prisma.UserOrderByWithRelationInput = {};
     if (filters.sortBy) {
@@ -901,6 +1073,7 @@ export class AdminService {
           image: true,
           role: true,
           banned: true,
+          twoFactorEnabled: true,
           createdAt: true,
           updatedAt: true,
           _count: {
@@ -924,25 +1097,52 @@ export class AdminService {
     };
   }
 
+  /** pa04 filters: banned, role, 2FA, search. */
+  private userWhere(filters: UserListFilters): Prisma.UserWhereInput {
+    const where: Prisma.UserWhereInput = {};
+    if (filters.banned !== undefined) where.banned = filters.banned;
+    if (filters.twoFactor !== undefined) {
+      where.twoFactorEnabled = filters.twoFactor ? true : { not: true };
+    }
+    if (filters.search) {
+      where.OR = [
+        { name: { contains: filters.search, mode: 'insensitive' } },
+        { email: { contains: filters.search, mode: 'insensitive' } },
+      ];
+    }
+    if (filters.role) {
+      where.role = filters.role === 'user' ? { not: 'super_admin' } : filters.role;
+    }
+    return where;
+  }
+
   async getUserDetails(id: string): Promise<any> {
     const user = await this.prisma.user.findUnique({
       where: { id },
-      include: {
-        accounts: {
-          select: { providerId: true, createdAt: true },
-        },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        emailVerified: true,
+        image: true,
+        role: true,
+        banned: true,
+        banReason: true,
+        banExpires: true,
+        twoFactorEnabled: true,
+        deletionRequestedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        accounts: { select: { providerId: true } },
         businessUsers: {
-          include: {
+          select: {
+            role: true,
+            status: true,
             restaurant: {
-              select: {
-                id: true,
-                name: true,
-                slug: true,
-                type: true,
-                status: true,
-              },
+              select: { id: true, name: true, slug: true, type: true, status: true },
             },
           },
+          take: 100,
         },
         ownedRestaurants: {
           select: {
@@ -953,11 +1153,7 @@ export class AdminService {
             status: true,
             createdAt: true,
           },
-        },
-        subscriptions: {
-          include: {
-            plan: true,
-          },
+          take: 100,
         },
         sessions: {
           orderBy: { createdAt: 'desc' },
@@ -977,16 +1173,33 @@ export class AdminService {
 
     if (!user) return null;
 
-    // Derive extra info
-    const authMethods = user.accounts.map((a) => a.providerId);
-    const lastLogin = user.sessions[0]?.createdAt || null;
+    const [plans, paying] = await Promise.all([
+      this.livePlansFor(user.ownedRestaurants.map((b) => b.id)),
+      this.prisma.subscription.count({
+        where: {
+          billingUserId: id,
+          dodoSubscriptionId: { not: null },
+          status: { in: [...LIVE_STATUSES] },
+        },
+      }),
+    ]);
 
     return {
       ...user,
       accounts: undefined,
       sessions: undefined,
-      authMethods,
-      lastLogin,
+      authMethods: user.accounts.map((a) => a.providerId),
+      lastLogin: user.sessions[0]?.createdAt || null,
+      ownedRestaurants: user.ownedRestaurants.map((b) => ({
+        ...b,
+        billing: plans.get(b.id) ?? {
+          plan: 'Free',
+          slug: 'free',
+          status: 'active',
+          source: 'free',
+        },
+      })),
+      paidSubscriptions: paying,
     };
   }
 
@@ -1074,12 +1287,13 @@ export class AdminService {
    * admin can't change their own role (`ROLE_CHANGE_SELF`) or demote the last
    * super admin (`LAST_SUPER_ADMIN`); the target's sessions are revoked in
    * the same transaction so the new role applies at once.
-   * Step-up 2FA for granting super_admin is phase B (§8).
+   * Granting super_admin needs step-up (checked by the controller, §8).
    */
   async updateUserGlobalRole(
     userId: string,
     role: 'user' | 'super_admin',
     ctx: AdminContext,
+    reason?: string,
   ): Promise<{ id: string; role: string | null }> {
     if (userId === ctx.adminId) {
       throw new BadRequestException({
@@ -1113,6 +1327,7 @@ export class AdminService {
         action: 'admin.user.update_role',
         targetType: 'user',
         targetId: userId,
+        reason: reason ?? null,
         before: { role: previous.role ?? null },
         after: { role, sessionsRevoked: sessions.count },
       });
@@ -1320,7 +1535,7 @@ export class AdminService {
       pastDueEndsAt: sub.pastDueEndsAt,
       cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
       dodoSubscriptionId: sub.dodoSubscriptionId,
-      needsBusiness: sub.restaurantId === null,
+      needsBusiness: false,
       createdAt: sub.createdAt,
     };
   }
@@ -1340,27 +1555,7 @@ export class AdminService {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
-    const where: Prisma.SubscriptionWhereInput = {
-      status: filters.status ? filters.status : { in: [...LIVE_STATUSES] },
-      ...(filters.planId ? { planId: filters.planId } : {}),
-      ...(filters.source ? { source: filters.source } : {}),
-      ...(filters.search
-        ? {
-            OR: [
-              {
-                restaurant: {
-                  name: { contains: filters.search, mode: 'insensitive' },
-                },
-              },
-              {
-                billingUser: {
-                  email: { contains: filters.search, mode: 'insensitive' },
-                },
-              },
-            ],
-          }
-        : {}),
-    };
+    const where = this.subscriptionWhere(filters);
 
     const [rows, total] = await Promise.all([
       this.prisma.subscription.findMany({
@@ -1379,6 +1574,33 @@ export class AdminService {
       page,
       limit: safeLimit,
       totalPages: Math.ceil(total / safeLimit),
+    };
+  }
+
+  private subscriptionWhere(
+    filters: SubscriptionListFilters,
+  ): Prisma.SubscriptionWhereInput {
+    return {
+      status: filters.status ? filters.status : { in: [...LIVE_STATUSES] },
+      ...(filters.planId ? { planId: filters.planId } : {}),
+      ...(filters.source ? { source: filters.source } : {}),
+      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
+      ...(filters.search
+        ? {
+            OR: [
+              {
+                restaurant: {
+                  name: { contains: filters.search, mode: 'insensitive' },
+                },
+              },
+              {
+                billingUser: {
+                  email: { contains: filters.search, mode: 'insensitive' },
+                },
+              },
+            ],
+          }
+        : {}),
     };
   }
 
@@ -1622,35 +1844,28 @@ export class AdminService {
     page: number = 1,
     limit: number = 50,
     filters: WebhookEventFilters = {},
-  ): Promise<PaginatedResult<any>> {
+  ): Promise<PaginatedResult<any> & { needsAttention: number }> {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
-    const where: Prisma.WebhookEventWhereInput = {};
+    const where: Prisma.WebhookEventWhereInput = {
+      ...(filters.provider ? { provider: filters.provider } : {}),
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
+      ...(filters.eventType
+        ? { eventType: { contains: filters.eventType, mode: 'insensitive' } }
+        : {}),
+      ...(filters.startDate || filters.endDate
+        ? {
+            createdAt: {
+              ...(filters.startDate ? { gte: filters.startDate } : {}),
+              ...(filters.endDate ? { lt: filters.endDate } : {}),
+            },
+          }
+        : {}),
+    };
 
-    if (filters.provider) {
-      where.provider = filters.provider;
-    }
-
-    if (filters.status) {
-      where.status = filters.status;
-    }
-
-    if (filters.eventType) {
-      where.eventType = { contains: filters.eventType, mode: 'insensitive' };
-    }
-
-    if (filters.startDate || filters.endDate) {
-      where.createdAt = {};
-      if (filters.startDate) {
-        (where.createdAt as any).gte = filters.startDate;
-      }
-      if (filters.endDate) {
-        (where.createdAt as any).lte = filters.endDate;
-      }
-    }
-
-    const [data, total] = await Promise.all([
+    const [rows, total, attention] = await Promise.all([
       this.prisma.webhookEvent.findMany({
         where,
         skip,
@@ -1662,35 +1877,79 @@ export class AdminService {
           eventType: true,
           eventId: true,
           status: true,
-          retryCount: true,
+          attempts: true,
           processedAt: true,
           errorMessage: true,
+          restaurantId: true,
+          dodoSubscriptionId: true,
+          nextAttemptAt: true,
           createdAt: true,
           updatedAt: true,
         },
       }),
       this.prisma.webhookEvent.count({ where }),
+      this.prisma.webhookEvent.count({
+        where: { status: { in: ['needs_attention', 'failed'] } },
+      }),
     ]);
+    const names = await this.businessNames(rows.map((r) => r.restaurantId));
 
     return {
-      data,
+      data: rows.map((r) => ({
+        ...r,
+        businessName: r.restaurantId ? (names.get(r.restaurantId) ?? null) : null,
+      })),
       total,
       page,
       limit: safeLimit,
       totalPages: Math.ceil(total / safeLimit),
+      needsAttention: attention,
     };
   }
 
+  private async businessNames(ids: Array<string | null>) {
+    const unique = [...new Set(ids.filter(Boolean))] as string[];
+    if (unique.length === 0) return new Map<string, string>();
+    const rows = await this.prisma.restaurant.findMany({
+      where: { id: { in: unique } },
+      select: { id: true, name: true },
+    });
+    return new Map(rows.map((r) => [r.id, r.name] as const));
+  }
+
+  /**
+   * pa14: one event, its payload redacted (customer contact, card details,
+   * addresses and tax ids never reach the console, D19), its attempts and
+   * the linked subscription.
+   */
   async getWebhookEventDetail(id: string): Promise<any> {
     const event = await this.prisma.webhookEvent.findUnique({
       where: { id },
     });
-
-    if (!event) {
-      return null;
-    }
-
-    return event;
+    if (!event) return null;
+    const [subscription, names] = await Promise.all([
+      event.dodoSubscriptionId
+        ? this.prisma.subscription.findUnique({
+            where: { dodoSubscriptionId: event.dodoSubscriptionId },
+            select: {
+              id: true,
+              status: true,
+              source: true,
+              restaurantId: true,
+              plan: { select: { slug: true, displayName: true } },
+            },
+          })
+        : Promise.resolve(null),
+      this.businessNames([event.restaurantId]),
+    ]);
+    return {
+      ...event,
+      payload: redactWebhookPayload(event.payload),
+      businessName: event.restaurantId
+        ? (names.get(event.restaurantId) ?? null)
+        : null,
+      subscription,
+    };
   }
 
   /**
@@ -1973,13 +2232,38 @@ export class AdminService {
   // ==================== PLAN MANAGEMENT ====================
 
   async getAllPlans(): Promise<any[]> {
-    return this.prisma.subscriptionPlan.findMany({
-      orderBy: { sortOrder: 'asc' },
+    const plans = await this.prisma.subscriptionPlan.findMany({
+      orderBy: [{ sortOrder: 'asc' }, { version: 'asc' }],
       include: {
         _count: {
           select: { subscriptions: true },
         },
       },
+    });
+    const [live, scheduled] = await Promise.all([
+      this.prisma.subscription.groupBy({
+        by: ['planId'],
+        where: { status: { in: [...LIVE_STATUSES] } },
+        _count: { _all: true },
+      }),
+      this.prisma.subscription.groupBy({
+        by: ['pendingPlanId'],
+        where: { status: { in: [...LIVE_STATUSES] }, pendingPlanId: { not: null } },
+        _count: { _all: true },
+      }),
+    ]);
+    const liveOf = new Map(live.map((r) => [r.planId, r._count._all]));
+    const schedOf = new Map(scheduled.map((r) => [r.pendingPlanId, r._count._all]));
+    return plans.map((p) => {
+      const liveSubscribers = liveOf.get(p.id) ?? 0;
+      const scheduledSubscribers = schedOf.get(p.id) ?? 0;
+      return {
+        ...p,
+        liveSubscribers,
+        scheduledSubscribers,
+        // D22: price, product and limits frozen while anyone is on it.
+        frozen: liveSubscribers + scheduledSubscribers > 0,
+      };
     });
   }
 
@@ -2017,6 +2301,19 @@ export class AdminService {
       this.prisma.subscription.count({ where: { planId: id } }),
     ]);
 
+    const [supersedes, supersededBy] = await Promise.all([
+      plan.supersedesPlanId
+        ? this.prisma.subscriptionPlan.findUnique({
+            where: { id: plan.supersedesPlanId },
+            select: { id: true, slug: true, displayName: true, version: true },
+          })
+        : Promise.resolve(null),
+      this.prisma.subscriptionPlan.findFirst({
+        where: { supersedesPlanId: plan.id },
+        orderBy: { version: 'desc' },
+        select: { id: true, slug: true, displayName: true, version: true },
+      }),
+    ]);
     return {
       ...plan,
       activeSubscribers: liveSubscribers,
@@ -2024,6 +2321,10 @@ export class AdminService {
       trialingSubscribers,
       scheduledSubscribers,
       totalSubscribers,
+      frozen: liveSubscribers + scheduledSubscribers > 0,
+      frozenFields: [...FROZEN_PLAN_FIELDS],
+      supersedes,
+      supersededBy,
     };
   }
 
@@ -2048,6 +2349,8 @@ export class AdminService {
       );
     }
 
+    if (dto.dodoProductId) await this.validateDodoProduct(dto.dodoProductId);
+
     const plan = await this.prisma.$transaction(async (tx) => {
       const created = await tx.subscriptionPlan.create({
         data: {
@@ -2058,10 +2361,10 @@ export class AdminService {
           priceMonthly: dto.priceMonthly,
           priceYearly: dto.priceYearly ?? null,
           currency: dto.currency || 'INR',
-          maxLocations: dto.maxLocations,
+          maxLocations: dto.maxLocations ?? -1,
           maxTeamMembers: dto.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth,
-          features: dto.features,
+          features: dto.features ?? {},
           dodoProductId: dto.dodoProductId || null,
           isPublic: dto.isPublic ?? true,
           sortOrder: dto.sortOrder ?? 0,
@@ -2111,16 +2414,29 @@ export class AdminService {
       throw new NotFoundException(`Plan with ID ${id} not found`);
     }
 
-    // Cannot change slug if plan has active subscribers
-    if (dto.slug && dto.slug !== existing.slug) {
-      const activeSubscribers = await this.prisma.subscription.count({
-        where: { planId: id, status: { in: [...LIVE_STATUSES] } },
+    // D22: with live or scheduled subscribers, slug, price, currency,
+    // product and limits are frozen; a change is a new version.
+    const subscribers = await this.planSubscriberCount(id);
+    const changed = changedPlanFields(
+      existing as unknown as Record<string, unknown>,
+      dto as unknown as Record<string, unknown>,
+    );
+    const frozen = changed.filter((f) =>
+      (FROZEN_PLAN_FIELDS as readonly string[]).includes(f),
+    );
+    if (subscribers > 0 && frozen.length > 0) {
+      throw new ConflictException({
+        code: 'PLAN_FROZEN',
+        message:
+          'People are on this plan, so its price, product and limits are frozen. Create a new version instead.',
+        details: { fields: frozen, subscribers },
       });
-      if (activeSubscribers > 0) {
-        throw new BadRequestException(
-          'Cannot change slug for a plan with active subscribers',
-        );
-      }
+    }
+    if (
+      dto.dodoProductId &&
+      dto.dodoProductId !== existing.dodoProductId
+    ) {
+      await this.validateDodoProduct(dto.dodoProductId, id);
     }
 
     // Validate unique name if changed
@@ -2233,6 +2549,18 @@ export class AdminService {
     }
 
     const newStatus = plan.status === 'active' ? 'archived' : 'active';
+    if (
+      newStatus === 'archived' &&
+      (plan.slug === 'free' || plan.slug === billingConfig().trialPlanSlug)
+    ) {
+      throw new ConflictException({
+        code: 'PLAN_PROTECTED',
+        message:
+          plan.slug === 'free'
+            ? 'The Free plan can’t be archived.'
+            : 'The trial plan can’t be archived while trials start on it.',
+      });
+    }
 
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.subscriptionPlan.update({
@@ -2259,160 +2587,6 @@ export class AdminService {
     );
 
     return updated;
-  }
-
-  // ==================== IMPERSONATION ====================
-
-  async startImpersonation(
-    adminUserId: string,
-    adminSessionId: string,
-    targetUserId: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{
-    sessionToken: string;
-    targetUser: { id: string; name: string | null; email: string };
-  }> {
-    // Verify target user exists
-    const targetUser = await this.prisma.user.findUnique({
-      where: { id: targetUserId },
-      select: { id: true, name: true, email: true, role: true },
-    });
-
-    if (!targetUser) {
-      throw new NotFoundException('Target user not found');
-    }
-
-    // Cannot impersonate super admins
-    if (targetUser.role === 'super_admin') {
-      throw new ForbiddenException('Cannot impersonate a super admin');
-    }
-
-    // Check if admin already has an active impersonation session
-    const existingImpersonation =
-      await this.prisma.impersonationSession.findUnique({
-        where: { adminSessionId },
-      });
-
-    if (existingImpersonation) {
-      throw new BadRequestException(
-        'You already have an active impersonation session. Stop it first.',
-      );
-    }
-
-    // Generate a new session token and session ID for the impersonated session
-    const impSessionToken = randomUUID();
-    const impSessionId = randomUUID();
-    const expiresAt = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
-
-    await this.prisma.$transaction(async (tx) => {
-      // Create a session for the target user in Better Auth's session table
-      await tx.session.create({
-        data: {
-          id: impSessionId,
-          token: impSessionToken,
-          userId: targetUserId,
-          expiresAt,
-          ipAddress: context?.ipAddress || null,
-          userAgent: context?.userAgent || null,
-        },
-      });
-
-      // Create the ImpersonationSession record linking admin and impersonated sessions
-      const imp = await tx.impersonationSession.create({
-        data: {
-          adminUserId,
-          targetUserId,
-          adminSessionId,
-          impSessionId,
-          expiresAt,
-        },
-      });
-      // Impersonation itself is rebuilt in phase B (BE-PA-23); until then
-      // every start is at least on the platform audit (BE-PA-01).
-      await this.audit(
-        tx,
-        {
-          adminId: adminUserId,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-        {
-          action: 'admin.impersonation.start',
-          targetType: 'impersonation',
-          targetId: targetUserId,
-          impersonationSessionId: imp.id,
-          after: { expiresAt: expiresAt.toISOString() },
-        },
-      );
-    });
-
-    this.logger.log(
-      `Admin ${adminUserId} started impersonation of user ${targetUserId} (${maskEmail(targetUser.email)}) [ip=${context?.ipAddress}]`,
-    );
-
-    return {
-      sessionToken: impSessionToken,
-      targetUser: {
-        id: targetUser.id,
-        name: targetUser.name,
-        email: targetUser.email,
-      },
-    };
-  }
-
-  async stopImpersonation(
-    adminSessionToken: string,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<{ success: boolean }> {
-    // Find the admin's session by token
-    const adminSession = await this.prisma.session.findUnique({
-      where: { token: adminSessionToken },
-    });
-
-    if (!adminSession) {
-      throw new BadRequestException('Admin session not found or expired');
-    }
-
-    // Find the impersonation session by admin session ID
-    const impersonation = await this.prisma.impersonationSession.findUnique({
-      where: { adminSessionId: adminSession.id },
-    });
-
-    if (!impersonation) {
-      throw new BadRequestException('No active impersonation session found');
-    }
-
-    await this.prisma.$transaction(async (tx) => {
-      // Delete the impersonated session from Better Auth's session table
-      await tx.session.deleteMany({
-        where: { id: impersonation.impSessionId },
-      });
-
-      // Delete the ImpersonationSession record
-      await tx.impersonationSession.delete({
-        where: { id: impersonation.id },
-      });
-      await this.audit(
-        tx,
-        {
-          adminId: impersonation.adminUserId,
-          ipAddress: context?.ipAddress,
-          userAgent: context?.userAgent,
-        },
-        {
-          action: 'admin.impersonation.stop',
-          targetType: 'impersonation',
-          targetId: impersonation.targetUserId,
-          impersonationSessionId: impersonation.id,
-        },
-      );
-    });
-
-    this.logger.log(
-      `Admin ${impersonation.adminUserId} stopped impersonation of user ${impersonation.targetUserId}`,
-    );
-
-    return { success: true };
   }
 
   async getSystemHealth(): Promise<{
@@ -2759,6 +2933,15 @@ export class AdminService {
     return { count: result.count };
   }
 
+  /**
+   * Delete a user (BE-PA-24). Refused (`USER_DELETE_BLOCKED`) while they own
+   * a business or pay for a live Dodo plan: transfer the businesses and
+   * cancel the plans first, so nobody keeps being charged and no business
+   * loses its owner. Otherwise the account is **anonymised**, not
+   * hard-deleted: sign-in, sessions, 2FA and memberships go, the row stays
+   * as an id with a placeholder email, so orders, audit rows and billing
+   * history that point at it stay intact.
+   */
   async adminDeleteUser(userId: string, ctx: AdminContext): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -2775,10 +2958,26 @@ export class AdminService {
       throw new ForbiddenException('Cannot delete a super admin account');
     }
 
-    if (user._count.ownedRestaurants > 0) {
-      throw new BadRequestException(
-        'Cannot delete user who owns businesses. Transfer ownership first.',
-      );
+    const paying = await this.prisma.subscription.count({
+      where: {
+        billingUserId: userId,
+        dodoSubscriptionId: { not: null },
+        status: { in: [...LIVE_STATUSES] },
+        cancelAtPeriodEnd: false,
+      },
+    });
+    if (user._count.ownedRestaurants > 0 || paying > 0) {
+      throw new ConflictException({
+        code: 'USER_DELETE_BLOCKED',
+        message:
+          user._count.ownedRestaurants > 0
+            ? 'This user owns businesses. Transfer them first.'
+            : 'This user pays for a plan. Cancel it at period end first.',
+        details: {
+          ownedBusinesses: user._count.ownedRestaurants,
+          paidSubscriptions: paying,
+        },
+      });
     }
 
     // Dropped first, while the memberships that say which entries exist are
@@ -2786,19 +2985,34 @@ export class AdminService {
     // request can refill the cache afterwards.
     await invalidateUserAccess(this.cacheManager, this.prisma, userId);
 
-    // Cascade: sessions, accounts, 2FA, business memberships. The audit row
-    // carries the id only: the user's email and name are gone with them.
     await this.prisma.$transaction(async (tx) => {
       await tx.session.deleteMany({ where: { userId } });
       await tx.twoFactor.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });
       await tx.businessUser.deleteMany({ where: { userId } });
-      await tx.user.delete({ where: { id: userId } });
+      await tx.user.update({
+        where: { id: userId },
+        data: {
+          email: `deleted+${userId}@deleted.invalid`,
+          name: null,
+          image: null,
+          emailVerified: false,
+          twoFactorEnabled: false,
+          banned: true,
+          banReason: 'Account deleted by platform admin',
+          banExpires: null,
+          preferences: Prisma.DbNull,
+          dodoCustomerId: null,
+          deletionRequestedAt: new Date(),
+        },
+      });
+      // The audit row carries the id only: the email and name are gone.
       await this.audit(tx, ctx, {
         action: 'admin.user.delete',
         targetType: 'user',
         targetId: userId,
         before: { role: user.role ?? null },
+        after: { anonymised: true },
       });
     });
   }
@@ -2815,6 +3029,7 @@ export class AdminService {
     businessId: string,
     newOwnerId: string,
     ctx: AdminContext,
+    reason?: string,
   ): Promise<any> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
@@ -2825,14 +3040,27 @@ export class AdminService {
     const newOwner = newOwnerId
       ? await this.prisma.user.findUnique({
           where: { id: newOwnerId },
-          select: { id: true, banned: true },
+          select: {
+            id: true,
+            banned: true,
+            email: true,
+            deletionRequestedAt: true,
+            role: true,
+          },
         })
       : null;
-    if (!newOwner || newOwner.banned) {
+    if (
+      !newOwner ||
+      newOwner.banned ||
+      newOwner.deletionRequestedAt ||
+      newOwner.id === business.ownerId
+    ) {
       throw new BadRequestException({
         code: 'NEW_OWNER_INVALID',
         message:
-          'The new owner must be an existing account that is not banned.',
+          newOwner && newOwner.id === business.ownerId
+            ? 'That account already owns this business.'
+            : 'The new owner must be an existing, active account that is not banned or being deleted.',
       });
     }
 
@@ -2893,6 +3121,7 @@ export class AdminService {
         targetType: 'business',
         targetId: businessId,
         restaurantId: businessId,
+        reason: reason ?? null,
         before: { ownerId: previousOwnerId },
         after: { ownerId: newOwnerId },
       });
@@ -2912,7 +3141,67 @@ export class AdminService {
         `Ownership transfer of ${businessId}: billing follow-up failed: ${err instanceof Error ? err.message : err}`,
       );
     }
+    // §3.6: the new owner is asked to choose a plan before a paid plan the
+    // previous owner pays for ends (templated notice, MAIL_DELIVERY aware).
+    await this.notifyNewOwner(businessId, newOwner.id).catch((err) =>
+      this.logger.warn(
+        `Ownership transfer of ${businessId}: new-owner notice failed: ${err instanceof Error ? err.message : err}`,
+      ),
+    );
     return { message: 'Ownership transferred successfully' };
+  }
+
+  private async notifyNewOwner(businessId: string, newOwnerId: string) {
+    const [business, live] = await Promise.all([
+      this.prisma.restaurant.findUnique({
+        where: { id: businessId },
+        select: { name: true, slug: true, type: true },
+      }),
+      this.prisma.subscription.findFirst({
+        where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
+        select: {
+          source: true,
+          cancelAtPeriodEnd: true,
+          currentPeriodEnd: true,
+          billingUserId: true,
+          plan: { select: { displayName: true } },
+        },
+      }),
+    ]);
+    if (!business || !live || live.billingUserId === newOwnerId) return;
+    if (live.source !== 'dodo' || !live.cancelAtPeriodEnd) return;
+    const owner = await this.prisma.user.findUnique({
+      where: { id: newOwnerId },
+      select: { email: true },
+    });
+    if (!owner) return;
+    const ends = live.currentPeriodEnd
+      ? new Intl.DateTimeFormat('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(live.currentPeriodEnd)
+      : 'the end of the billing period';
+    const url = `${primaryFrontendUrl()}/${business.type}/${business.slug}/settings/billing`;
+    await this.notices.deliver(
+      `ownership_transfer:${businessId}:${newOwnerId}`,
+      newOwnerId,
+      businessId,
+      async () => ({
+        email: owner.email,
+        data: {
+          subject: `You now own ${business.name}: choose its plan`,
+          preheader: `The current plan ends on ${ends}`,
+          heading: `You now own ${business.name}`,
+          paragraphs: [
+            `${business.name} was moved to your account. Its ${live.plan.displayName} plan is paid by the previous owner and ends on ${ends}.`,
+            'Choose a plan before then to keep its features; otherwise it moves to Free.',
+          ],
+          actions: [{ label: 'Choose a plan', url }],
+        },
+      }),
+    );
   }
 
   async adminGetBusinessOrders(
@@ -2934,7 +3223,20 @@ export class AdminService {
         orderBy: { createdAt: 'desc' },
         take: safeLimit,
         skip,
-        include: {
+        // Explicit select (BE-PA-21): no customerInfo/address, no tracking
+        // token; the customer is an initial and a masked phone (D19).
+        select: {
+          id: true,
+          orderNumber: true,
+          status: true,
+          paymentStatus: true,
+          orderType: true,
+          orderChannel: true,
+          currency: true,
+          pricing: true,
+          createdAt: true,
+          customerInfo: true,
+          deliveryAddress: true,
           payments: {
             select: { id: true, amount: true, method: true, status: true },
           },
@@ -2946,7 +3248,16 @@ export class AdminService {
     await this.auditRead(ctx, 'orders', businessId);
 
     return {
-      data: orders,
+      data: orders.map(({ customerInfo, deliveryAddress, pricing, ...o }) => ({
+        ...o,
+        total: (() => {
+          const t = asRecord(pricing).total;
+          return typeof t === 'number' || typeof t === 'string'
+            ? Number(t).toFixed(2)
+            : null;
+        })(),
+        customer: maskedOrderCustomer(customerInfo, deliveryAddress),
+      })),
       total,
       page,
       limit: safeLimit,
@@ -2971,7 +3282,19 @@ export class AdminService {
         orderBy: { createdAt: 'desc' },
         take: safeLimit,
         skip,
-        include: {
+        // Explicit select (BE-PA-21): never gatewayResponse, customerInfo or
+        // the billing address.
+        select: {
+          id: true,
+          paymentNumber: true,
+          orderNumber: true,
+          amount: true,
+          currency: true,
+          method: true,
+          status: true,
+          gatewayType: true,
+          processedAt: true,
+          createdAt: true,
           order: { select: { orderNumber: true, status: true } },
         },
       }),
@@ -3014,11 +3337,556 @@ export class AdminService {
     await this.auditRead(ctx, 'audit_logs', businessId);
 
     return {
-      data: logs,
+      data: logs.map((l) => ({
+        ...l,
+        user: l.user
+          ? { id: l.user.id, name: l.user.name, email: maskEmail(l.user.email) }
+          : null,
+      })),
       total,
       page,
       limit: safeLimit,
       totalPages: Math.ceil(total / safeLimit),
     };
+  }
+
+  // ==================== PHASE B: PII, EXPORTS, AUDIT, PLANS ====================
+
+  /**
+   * Reveal one order's customer details (D19): decrypted server-side for
+   * this response only, refused without a reason, audited per reveal. The
+   * tracking token and payment method never leave.
+   */
+  async revealOrderCustomer(
+    businessId: string,
+    orderId: string,
+    reason: string,
+    ctx: AdminContext,
+  ) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, restaurantId: businessId },
+      select: { id: true, customerInfo: true, deliveryAddress: true },
+    });
+    if (!order) throw new NotFoundException('Order not found');
+    const info = asRecord(order.customerInfo);
+    const open = (v: unknown) =>
+      typeof v === 'string' && v ? decryptField(v) || null : null;
+    await this.audit(this.prisma, ctx, {
+      action: 'admin.reveal.order_customer',
+      targetType: 'business',
+      targetId: orderId,
+      restaurantId: businessId,
+      reason,
+      after: {
+        fields: ['name', 'phone', 'email', 'deliveryAddress'].filter((f) =>
+          f === 'deliveryAddress' ? !!order.deliveryAddress : !!info[f],
+        ),
+      },
+    });
+    return {
+      orderId: order.id,
+      name: open(info.name),
+      phone: open(info.phone),
+      email: open(info.email),
+      deliveryAddress: open(order.deliveryAddress),
+    };
+  }
+
+  // ── Streamed exports (BE-PA-30) ────────────────────────────────────────
+
+  /** Businesses in id order, one batch (pa02 export). */
+  async exportBusinessesBatch(
+    filters: BusinessListFilters,
+    cursor: string | null,
+    take: number,
+  ) {
+    const rows = await this.prisma.restaurant.findMany({
+      where: this.businessWhere(filters),
+      orderBy: { id: 'asc' },
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        status: true,
+        createdAt: true,
+        owner: { select: { name: true, email: true } },
+        _count: { select: { orders: true, businessUsers: true } },
+      },
+    });
+    const plans = await this.livePlansFor(rows.map((r) => r.id));
+    return {
+      rows: rows.map((b) => [
+        b.name,
+        b.type,
+        b.owner?.name || b.owner?.email || '',
+        plans.get(b.id)?.plan ?? 'Free',
+        plans.get(b.id)?.status ?? '',
+        b.status,
+        b.createdAt.toISOString().slice(0, 10),
+        b._count.orders,
+        b._count.businessUsers,
+      ]),
+      next: rows.length === take ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  /** Users in id order, one batch (pa04 export). */
+  async exportUsersBatch(
+    filters: UserListFilters,
+    cursor: string | null,
+    take: number,
+  ) {
+    const rows = await this.prisma.user.findMany({
+      where: this.userWhere(filters),
+      orderBy: { id: 'asc' },
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        role: true,
+        emailVerified: true,
+        banned: true,
+        twoFactorEnabled: true,
+        createdAt: true,
+        _count: { select: { ownedRestaurants: true, businessUsers: true } },
+      },
+    });
+    return {
+      rows: rows.map((u) => [
+        u.name ?? '',
+        u.email,
+        u.role ?? 'user',
+        u.emailVerified ? 'Yes' : 'No',
+        u.twoFactorEnabled ? 'Yes' : 'No',
+        u.banned ? 'Yes' : 'No',
+        u.createdAt.toISOString().slice(0, 10),
+        u._count.ownedRestaurants,
+        u._count.businessUsers,
+      ]),
+      next: rows.length === take ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  /** Subscriptions in id order, one batch (pa06 export; payer masked). */
+  async exportSubscriptionsBatch(
+    filters: SubscriptionListFilters,
+    cursor: string | null,
+    take: number,
+  ) {
+    const rows = await this.prisma.subscription.findMany({
+      where: this.subscriptionWhere(filters),
+      orderBy: { id: 'asc' },
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      include: AdminService.SUBSCRIPTION_ROW_INCLUDE,
+    });
+    return {
+      rows: rows.map((r) => {
+        const sub = AdminService.toSubscriptionRow(r);
+        return [
+          sub.businessName ?? '',
+          sub.payerEmailMasked ?? '',
+          sub.plan.displayName,
+          sub.status,
+          sub.source,
+          (sub.mrrPaise / 100).toFixed(2),
+          sub.currentPeriodEnd
+            ? new Date(sub.currentPeriodEnd).toISOString().slice(0, 10)
+            : '',
+          sub.dodoSubscriptionId ?? '',
+        ];
+      }),
+      next: rows.length === take ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  /** Tenant audit logs in id order, one batch (actor emails masked). */
+  async exportAuditLogsBatch(
+    filters: {
+      userId?: string;
+      resource?: string;
+      action?: string;
+      startDate?: Date;
+      endDate?: Date;
+      restaurantId?: string;
+    },
+    cursor: string | null,
+    take: number,
+  ) {
+    const where: Prisma.AuditLogWhereInput = {
+      ...(filters.userId ? { userId: filters.userId } : {}),
+      ...(filters.resource ? { resource: filters.resource } : {}),
+      ...(filters.action ? { action: filters.action } : {}),
+      ...(filters.restaurantId ? { restaurantId: filters.restaurantId } : {}),
+      ...(filters.startDate || filters.endDate
+        ? {
+            createdAt: {
+              ...(filters.startDate ? { gte: filters.startDate } : {}),
+              ...(filters.endDate ? { lt: filters.endDate } : {}),
+            },
+          }
+        : {}),
+    };
+    const rows = await this.prisma.auditLog.findMany({
+      where,
+      orderBy: { id: 'asc' },
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: {
+        id: true,
+        createdAt: true,
+        action: true,
+        resource: true,
+        ipAddress: true,
+        user: { select: { email: true } },
+        restaurant: { select: { name: true } },
+      },
+    });
+    return {
+      rows: rows.map((l) => [
+        l.createdAt.toISOString(),
+        l.user?.email ? maskEmail(l.user.email) : 'System',
+        l.action,
+        l.resource,
+        l.restaurant?.name ?? '',
+        l.ipAddress ?? '',
+      ]),
+      next: rows.length === take ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  // ── Platform audit (pa15) ──────────────────────────────────────────────
+
+  private platformAuditWhere(
+    filters: PlatformAuditFilters,
+  ): Prisma.PlatformAuditLogWhereInput {
+    return {
+      ...(filters.actor ? { actorUserId: filters.actor } : {}),
+      ...(filters.action
+        ? { action: { startsWith: filters.action } }
+        : { NOT: { action: { startsWith: 'admin.read.' } } }),
+      ...(filters.targetType ? { targetType: filters.targetType } : {}),
+      ...(filters.target ? { targetId: filters.target } : {}),
+      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
+      ...(filters.from || filters.to
+        ? {
+            createdAt: {
+              ...(filters.from ? { gte: filters.from } : {}),
+              ...(filters.to ? { lt: filters.to } : {}),
+            },
+          }
+        : {}),
+    };
+  }
+
+  /**
+   * Platform audit, newest first, cursor-paged (pa15). Admin reads
+   * (`admin.read.*`) are hidden unless the action filter asks for them.
+   */
+  async listPlatformAudit(
+    filters: PlatformAuditFilters,
+    cursor: string | undefined,
+    limit = 50,
+  ) {
+    const take = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
+    const rows = await this.prisma.platformAuditLog.findMany({
+      where: this.platformAuditWhere(filters),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: take + 1,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const page = rows.slice(0, take);
+    const labels = await this.labelsFor(page);
+    return {
+      data: page.map((r) => ({
+        id: r.id,
+        createdAt: r.createdAt,
+        actorUserId: r.actorUserId,
+        actorLabel: r.actorUserId ? (labels.actors.get(r.actorUserId) ?? null) : null,
+        action: r.action,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        restaurantId: r.restaurantId,
+        businessName: r.restaurantId
+          ? (labels.businesses.get(r.restaurantId) ?? null)
+          : null,
+        reason: r.reason,
+        before: asJsonRecord(r.before),
+        after: asJsonRecord(r.after),
+        impersonationSessionId: r.impersonationSessionId,
+        ip: r.ip,
+      })),
+      nextCursor: rows.length > take ? page[page.length - 1].id : null,
+    };
+  }
+
+  private async labelsFor(
+    rows: Array<{ actorUserId: string | null; restaurantId: string | null }>,
+  ) {
+    const actorIds = [
+      ...new Set(rows.map((r) => r.actorUserId).filter(Boolean)),
+    ] as string[];
+    const businessIds = [
+      ...new Set(rows.map((r) => r.restaurantId).filter(Boolean)),
+    ] as string[];
+    const [users, businesses] = await Promise.all([
+      actorIds.length
+        ? this.prisma.user.findMany({
+            where: { id: { in: actorIds } },
+            select: { id: true, name: true, email: true },
+          })
+        : Promise.resolve([]),
+      businessIds.length
+        ? this.prisma.restaurant.findMany({
+            where: { id: { in: businessIds } },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+    ]);
+    return {
+      actors: new Map(
+        users.map((u) => [u.id, u.name || maskEmail(u.email)] as const),
+      ),
+      businesses: new Map(businesses.map((b) => [b.id, b.name] as const)),
+    };
+  }
+
+  /** Platform audit in id order, one batch (pa15 "Export filtered"). */
+  async exportPlatformAuditBatch(
+    filters: PlatformAuditFilters,
+    cursor: string | null,
+    take: number,
+  ) {
+    const rows = await this.prisma.platformAuditLog.findMany({
+      where: this.platformAuditWhere(filters),
+      orderBy: { id: 'asc' },
+      take,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+    });
+    const labels = await this.labelsFor(rows);
+    return {
+      rows: rows.map((r) => [
+        r.createdAt.toISOString(),
+        r.actorUserId ? (labels.actors.get(r.actorUserId) ?? r.actorUserId) : 'System',
+        r.action,
+        r.targetType,
+        r.targetId ?? '',
+        r.restaurantId ? (labels.businesses.get(r.restaurantId) ?? '') : '',
+        r.reason ?? '',
+        r.before ? JSON.stringify(r.before) : '',
+        r.after ? JSON.stringify(r.after) : '',
+        r.ip ?? '',
+      ]),
+      next: rows.length === take ? rows[rows.length - 1].id : null,
+    };
+  }
+
+  /** A platform audit row for an export (who exported what, not the rows). */
+  auditExport(ctx: AdminContext, what: string, filters: Record<string, unknown>) {
+    const after: AuditRecord = {};
+    for (const [k, v] of Object.entries(filters)) {
+      if (v === undefined || v === null || v === '') continue;
+      after[k] = v instanceof Date ? v.toISOString() : String(v).slice(0, 80);
+    }
+    return this.audit(this.prisma, ctx, {
+      action: `admin.export.${what}`,
+      targetType: 'platform_settings',
+      targetId: what,
+      after,
+    });
+  }
+
+  // ── Plan versions (D22, BE-PA-26) ──────────────────────────────────────
+
+  /** Live (trialing/active/past due/on hold) or scheduled subscribers. */
+  private async planSubscriberCount(planId: string): Promise<number> {
+    const [live, scheduled] = await Promise.all([
+      this.prisma.subscription.count({
+        where: { planId, status: { in: [...LIVE_STATUSES] } },
+      }),
+      this.prisma.subscription.count({
+        where: { pendingPlanId: planId, status: { in: [...LIVE_STATUSES] } },
+      }),
+    ]);
+    return live + scheduled;
+  }
+
+  /**
+   * A Dodo product id must exist at Dodo and not belong to another plan
+   * (`PLAN_PRODUCT_INVALID`). Provider errors propagate as
+   * `BILLING_PROVIDER_ERROR`: nothing is saved.
+   */
+  private async validateDodoProduct(
+    productId: string,
+    exceptPlanId?: string,
+  ): Promise<void> {
+    const taken = await this.prisma.subscriptionPlan.findFirst({
+      where: {
+        dodoProductId: productId,
+        ...(exceptPlanId ? { id: { not: exceptPlanId } } : {}),
+      },
+      select: { slug: true },
+    });
+    if (taken) {
+      throw new BadRequestException({
+        code: 'PLAN_PRODUCT_INVALID',
+        message: `That Dodo product is already used by the plan '${taken.slug}'.`,
+        details: { field: 'dodoProductId' },
+      });
+    }
+    let info: Awaited<ReturnType<BillingGateway['describeProduct']>>;
+    try {
+      info = await this.gateway.describeProduct(productId);
+    } catch {
+      throw new BadGatewayException({
+        code: 'BILLING_PROVIDER_ERROR',
+        message: "Dodo couldn't be reached to check the product. Nothing was saved.",
+      });
+    }
+    if (!info) {
+      throw new BadRequestException({
+        code: 'PLAN_PRODUCT_INVALID',
+        message: "Dodo has no product with that id. Check it in Dodo's dashboard.",
+        details: { field: 'dodoProductId' },
+      });
+    }
+  }
+
+  /**
+   * A new version of a plan with subscribers (D22): a new row with a new
+   * slug (`<base>-v<n>`), its own Dodo product, the changed price/limits,
+   * `supersedesPlanId` set. It takes over the public listing (the old
+   * version turns private) while existing subscribers stay on the old
+   * version until an admin moves them with change-plan. Step-up is checked
+   * by the controller.
+   */
+  async createPlanVersion(
+    id: string,
+    dto: {
+      priceMonthly?: number;
+      dodoProductId: string;
+      maxTeamMembers?: number;
+      maxOrdersPerMonth?: number;
+      displayName?: string;
+      reason: string;
+    },
+    ctx: AdminContext,
+  ) {
+    const current = await this.prisma.subscriptionPlan.findUnique({
+      where: { id },
+    });
+    if (!current) throw new NotFoundException(`Plan with ID ${id} not found`);
+    if (current.slug === 'free') {
+      throw new ConflictException({
+        code: 'PLAN_PROTECTED',
+        message: 'The Free plan has no versions.',
+      });
+    }
+    await this.validateDodoProduct(dto.dodoProductId);
+
+    const baseSlug = current.slug.replace(/-v\d+$/, '');
+    const baseName = current.name.replace(/_V\d+$/, '');
+    const latest = await this.prisma.subscriptionPlan.findFirst({
+      where: {
+        OR: [{ slug: baseSlug }, { slug: { startsWith: `${baseSlug}-v` } }],
+      },
+      orderBy: { version: 'desc' },
+      select: { version: true },
+    });
+    const version = Math.max(latest?.version ?? 1, current.version) + 1;
+
+    const created = await this.prisma.$transaction(async (tx) => {
+      const plan = await tx.subscriptionPlan.create({
+        data: {
+          name: `${baseName}_V${version}`,
+          slug: `${baseSlug}-v${version}`,
+          displayName: dto.displayName ?? current.displayName,
+          description: current.description,
+          priceMonthly: dto.priceMonthly ?? current.priceMonthly,
+          priceYearly: null,
+          currency: current.currency,
+          maxLocations: current.maxLocations,
+          maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,
+          maxOrdersPerMonth: dto.maxOrdersPerMonth ?? current.maxOrdersPerMonth,
+          features: current.features as Prisma.InputJsonValue,
+          dodoProductId: dto.dodoProductId,
+          isPublic: current.isPublic,
+          sortOrder: current.sortOrder,
+          status: 'active',
+          version,
+          supersedesPlanId: current.id,
+        },
+      });
+      if (current.isPublic) {
+        await tx.subscriptionPlan.update({
+          where: { id: current.id },
+          data: { isPublic: false },
+        });
+      }
+      await this.audit(tx, ctx, {
+        action: 'admin.plan.version_create',
+        targetType: 'plan',
+        targetId: plan.id,
+        reason: dto.reason,
+        before: {
+          planId: current.id,
+          slug: current.slug,
+          priceMonthly: current.priceMonthly.toFixed(2),
+          dodoProductId: current.dodoProductId ?? null,
+          maxTeamMembers: current.maxTeamMembers,
+          maxOrdersPerMonth: current.maxOrdersPerMonth,
+        },
+        after: {
+          slug: plan.slug,
+          version,
+          priceMonthly: plan.priceMonthly.toFixed(2),
+          dodoProductId: plan.dodoProductId ?? null,
+          maxTeamMembers: plan.maxTeamMembers,
+          maxOrdersPerMonth: plan.maxOrdersPerMonth,
+        },
+      });
+      return plan;
+    });
+    this.logger.log(
+      `Plan ${current.slug} → new version ${created.slug} by ${ctx.adminId}`,
+    );
+    return this.getPlanDetail(created.id);
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────
+
+  /** Live plan and billing status per business, for list rows. */
+  private async livePlansFor(
+    businessIds: string[],
+  ): Promise<Map<string, { plan: string; slug: string; status: string; source: string }>> {
+    if (businessIds.length === 0) return new Map();
+    const rows = await this.prisma.subscription.findMany({
+      where: {
+        restaurantId: { in: businessIds },
+        status: { in: [...LIVE_STATUSES] },
+      },
+      select: {
+        restaurantId: true,
+        status: true,
+        source: true,
+        cancelAtPeriodEnd: true,
+        plan: { select: { slug: true, displayName: true } },
+      },
+    });
+    return new Map(
+      rows.map((r) => [
+        r.restaurantId,
+        {
+          plan: r.plan.displayName,
+          slug: r.plan.slug,
+          status: r.cancelAtPeriodEnd ? 'cancel_scheduled' : r.status,
+          source: r.source,
+        },
+      ]),
+    );
   }
 }

@@ -13,7 +13,10 @@ import { INDIAN_STATES, findIndianState } from '@ocopus/domain';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   billingConfig,
+  DAY_MS,
   LIVE_STATUSES,
+  recordMrr,
+  writePlatformAudit,
   limitForApi,
   loadEntitlementRow,
   monthlyPaise,
@@ -46,6 +49,13 @@ type Tx = Prisma.TransactionClient;
 /** A checkout started this recently blocks a second one (double billing). */
 const CHECKOUT_HOLD_MS = 30 * 60 * 1000;
 const INVOICE_PAGE = 20;
+
+/** The platform admin behind an admin billing action (§4 step 15). */
+export interface AdminBillingActor {
+  adminId: string;
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
 
 export interface BillingActor {
   id: string;
@@ -595,6 +605,34 @@ export class BusinessBillingService {
     const target = await this.plans.getPurchasablePlan(planSlug);
     const row = await this.paidRow(businessId);
     this.assertPayer(row, actor);
+    return this.applyPlanChange(row, target, now, {
+      keep: () => this.cancelScheduledChange(businessId, actor),
+      record: (db, action, details) =>
+        this.audit(db, businessId, actor.id, action, details),
+    });
+  }
+
+  /**
+   * One plan change, the owner's or an admin's (§4 steps 11–12, D8): the
+   * same refusals (past due, cancel scheduled, same plan), the same Dodo
+   * calls (upgrade prorated now, local plan moves on `plan_changed`;
+   * downgrade scheduled at the next billing date and stored only after Dodo
+   * answered 200). `record` writes the audit rows for whoever acted.
+   */
+  private async applyPlanChange(
+    row: Subscription & { plan: SubscriptionPlan },
+    target: SubscriptionPlan,
+    now: Date,
+    hooks: {
+      keep: () => Promise<void>;
+      record: (
+        db: Pick<Tx, 'auditLog' | 'platformAuditLog'>,
+        action: string,
+        details: Record<string, string | number | boolean | null>,
+      ) => Promise<void>;
+    },
+  ): Promise<ChangePlanResultDto> {
+    const businessId = row.restaurantId;
     if (row.status === 'past_due' || row.status === 'on_hold') {
       throw new ConflictException({
         code: 'PAYMENT_PAST_DUE',
@@ -612,7 +650,7 @@ export class BusinessBillingService {
     if (target.id === row.planId) {
       if (row.pendingPlanId) {
         // "Keep <plan>": the downgrade is undone.
-        await this.cancelScheduledChange(businessId, actor);
+        await hooks.keep();
         return { status: 'changed', effectiveAt: now };
       }
       throw new BadRequestException({
@@ -644,15 +682,11 @@ export class BusinessBillingService {
       await this.gatewayCall('upgrade', () =>
         this.gateway.changePlan(subId, target.dodoProductId!, 'immediately'),
       );
-      await this.audit(
-        this.prisma,
-        businessId,
-        actor.id,
-        'billing.plan_upgrade_requested',
-        {
+      await this.prisma.$transaction((tx) =>
+        hooks.record(tx, 'billing.plan_upgrade_requested', {
           fromPlan: row.plan.slug,
           toPlan: target.slug,
-        },
+        }),
       );
       return { status: 'changed', effectiveAt: now };
     }
@@ -677,16 +711,10 @@ export class BusinessBillingService {
         where: { id: row.id },
         data: { pendingPlanId: target.id, pendingPlanEffectiveAt: effectiveAt },
       });
-      await this.audit(
-        tx,
-        businessId,
-        actor.id,
-        'billing.downgrade_scheduled',
-        {
-          fromPlan: row.plan.slug,
-          toPlan: target.slug,
-        },
-      );
+      await hooks.record(tx, 'billing.downgrade_scheduled', {
+        fromPlan: row.plan.slug,
+        toPlan: target.slug,
+      });
     });
     await this.lifecycle.invalidateBusiness(businessId);
     return { status: 'scheduled', effectiveAt };
@@ -808,6 +836,377 @@ export class BusinessBillingService {
     return this.gatewayCall('portal', () =>
       this.gateway.createPortalSession(customerId),
     );
+  }
+
+  // ── Admin billing actions (§4 step 15, BE-PA-10) ──────────────────────
+  //
+  // The same service, the same Dodo calls and the same refusals as the
+  // owner's; never a raw status/period write. Every action needs a reason
+  // and writes the tenant audit row (so the business's own log shows it) and
+  // a platform audit row, in the transaction of the local change. A row with
+  // a Dodo id changes locally only after Dodo answered 200.
+
+  private async adminRow(
+    subscriptionId: string,
+  ): Promise<Subscription & { plan: SubscriptionPlan }> {
+    const row = await this.prisma.subscription.findUnique({
+      where: { id: subscriptionId },
+      include: { plan: true },
+    });
+    if (!row) throw new NotFoundException('Subscription not found');
+    if (!(LIVE_STATUSES as readonly string[]).includes(row.status)) {
+      throw new ConflictException({
+        code: 'NO_PAID_SUBSCRIPTION',
+        message:
+          "This subscription has ended. Act on the business's current plan instead.",
+      });
+    }
+    return row;
+  }
+
+  private adminRecorder(
+    row: Pick<Subscription, 'id' | 'restaurantId'>,
+    admin: AdminBillingActor,
+    reason: string,
+  ) {
+    return async (
+      db: Pick<Tx, 'auditLog' | 'platformAuditLog'>,
+      action: string,
+      details: Record<string, string | number | boolean | null>,
+    ) => {
+      await this.audit(db, row.restaurantId, admin.adminId, action, {
+        ...details,
+        byPlatformAdmin: true,
+      });
+      await writePlatformAudit(db, {
+        actorUserId: admin.adminId,
+        action: `admin.${action}`,
+        targetType: 'subscription',
+        targetId: row.id,
+        restaurantId: row.restaurantId,
+        reason,
+        after: details,
+        ip: admin.ipAddress ?? null,
+        userAgent: admin.userAgent ?? null,
+      });
+    };
+  }
+
+  private requireReason(reason: string | undefined | null): string {
+    const r = (reason ?? '').trim();
+    if (r.length < 3) {
+      throw new BadRequestException({
+        code: 'BAD_REQUEST',
+        message: 'Give a reason (it goes on the audit log).',
+        details: { field: 'reason' },
+      });
+    }
+    return r.slice(0, 500);
+  }
+
+  /**
+   * Admin cancel. `period_end` (default): Dodo's `cancel_at_next_billing_date`,
+   * then ours. `immediate`: Dodo cancels now, then the row closes and a Free
+   * row opens in one transaction (with the MRR churn). A comp, admin comp or
+   * trial row has no Dodo subscription: only `immediate` applies, and it
+   * ends the complimentary period or trial now.
+   */
+  async adminCancel(
+    subscriptionId: string,
+    mode: 'period_end' | 'immediate',
+    reasonIn: string,
+    admin: AdminBillingActor,
+    now = new Date(),
+  ): Promise<{ status: string; cancelAtPeriodEnd: boolean }> {
+    const reason = this.requireReason(reasonIn);
+    const row = await this.adminRow(subscriptionId);
+    const record = this.adminRecorder(row, admin, reason);
+
+    if (!row.dodoSubscriptionId) {
+      if (row.source === 'free') {
+        throw new ConflictException({
+          code: 'NO_PAID_SUBSCRIPTION',
+          message: 'This business is on Free: there is nothing to cancel.',
+        });
+      }
+      if (mode !== 'immediate') {
+        throw new BadRequestException({
+          code: 'BAD_REQUEST',
+          message:
+            'A complimentary plan or trial has no billing period to end at: it ends on its own date, or cancel it now.',
+        });
+      }
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockBusiness(tx, row.restaurantId);
+        await this.lifecycle.lapseToFree(
+          tx,
+          row.restaurantId,
+          row.source === 'trial' ? 'expired' : 'canceled',
+          now,
+        );
+        if (row.source === 'trial') {
+          await tx.trialGrant.updateMany({
+            where: { restaurantId: row.restaurantId, endedAt: null },
+            data: { endedAt: now, endReason: 'admin_cancel' },
+          });
+        }
+        await record(tx, 'billing.cancel_immediate', {
+          plan: row.plan.slug,
+          source: row.source,
+        });
+      });
+      await this.lifecycle.invalidateBusiness(row.restaurantId);
+      return { status: 'canceled', cancelAtPeriodEnd: false };
+    }
+
+    const subId = row.dodoSubscriptionId;
+    if (mode === 'period_end') {
+      if (row.cancelAtPeriodEnd) {
+        return { status: row.status, cancelAtPeriodEnd: true };
+      }
+      await this.gatewayCall('cancel', () =>
+        this.gateway.setCancelAtPeriodEnd(subId, true),
+      );
+      await this.prisma.$transaction(async (tx) => {
+        await tx.subscription.update({
+          where: { id: row.id },
+          data: { cancelAtPeriodEnd: true },
+        });
+        await record(tx, 'billing.cancel_scheduled', { plan: row.plan.slug });
+      });
+      await this.lifecycle.invalidateBusiness(row.restaurantId);
+      return { status: row.status, cancelAtPeriodEnd: true };
+    }
+
+    await this.gatewayCall('cancel now', () => this.gateway.cancelNow(subId));
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockBusiness(tx, row.restaurantId);
+      // Dodo confirmed: the paid row closes now and Free opens (§4 step 9,
+      // "immediate (admin) cancel: Free row now"). The `cancelled` event
+      // that follows finds the row already terminal.
+      await this.lifecycle.lapseToFree(tx, row.restaurantId, 'canceled', now);
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: {
+          pendingPlanId: null,
+          pendingPlanEffectiveAt: null,
+          lastEventAt: now,
+        },
+      });
+      await recordMrr(tx, {
+        restaurantId: row.restaurantId,
+        subscriptionId: row.id,
+        after: 0,
+        currency: row.currency,
+        occurredAt: now,
+        cause: 'admin.cancel_immediate',
+      });
+      await record(tx, 'billing.cancel_immediate', {
+        plan: row.plan.slug,
+        source: row.source,
+      });
+    });
+    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    return { status: 'canceled', cancelAtPeriodEnd: false };
+  }
+
+  /** Admin change plan: the owner's rules and Dodo calls (D8), any payer. */
+  async adminChangePlan(
+    subscriptionId: string,
+    planSlug: string,
+    reasonIn: string,
+    admin: AdminBillingActor,
+    now = new Date(),
+  ): Promise<ChangePlanResultDto> {
+    const reason = this.requireReason(reasonIn);
+    const row = await this.adminRow(subscriptionId);
+    if (!row.dodoSubscriptionId) {
+      throw new ConflictException({
+        code: 'NO_PAID_SUBSCRIPTION',
+        message:
+          'Only a paid (Dodo) plan can be changed here. For a complimentary plan, comp the business on the new plan.',
+      });
+    }
+    if (planSlug === 'free') {
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: 'To move to Free, cancel the plan.',
+      });
+    }
+    const target = await this.plans.getAdminTargetPlan(planSlug);
+    const record = this.adminRecorder(row, admin, reason);
+    return this.applyPlanChange(row, target, now, {
+      keep: async () => {
+        await this.gatewayCall('cancel scheduled change', () =>
+          this.gateway.cancelScheduledChange(row.dodoSubscriptionId!),
+        );
+        await this.prisma.$transaction(async (tx) => {
+          await tx.subscription.update({
+            where: { id: row.id },
+            data: { pendingPlanId: null, pendingPlanEffectiveAt: null },
+          });
+          await record(tx, 'billing.downgrade_cancelled', {
+            plan: row.plan.slug,
+          });
+        });
+        await this.lifecycle.invalidateBusiness(row.restaurantId);
+      },
+      record,
+    });
+  }
+
+  /**
+   * Admin extend trial (§4 step 15): app-side `trial_end` only, once, to at
+   * most `maxTrialDays` (30) in total. Never touches a paid row.
+   */
+  async adminExtendTrial(
+    subscriptionId: string,
+    days: number,
+    reasonIn: string,
+    admin: AdminBillingActor,
+    now = new Date(),
+  ): Promise<{ trialEndsAt: Date }> {
+    const reason = this.requireReason(reasonIn);
+    const row = await this.adminRow(subscriptionId);
+    const refuse = (why: string, message: string) =>
+      new ConflictException({
+        code: 'TRIAL_EXTENSION_INVALID',
+        message,
+        details: { reason: why },
+      });
+    if (row.status !== 'trialing' || !row.trialEnd || row.trialEnd <= now) {
+      throw refuse('not_trialing', 'This business is not on a trial.');
+    }
+    if (metaOf(row).trialExtended === true) {
+      throw refuse(
+        'already_extended',
+        'This trial has already been extended once.',
+      );
+    }
+    if (!Number.isInteger(days) || days < 1) {
+      throw refuse('days', 'Extend by at least one day.');
+    }
+    const start = row.trialStart ?? row.createdAt;
+    const max = billingConfig().maxTrialDays;
+    const trialEnd = new Date(row.trialEnd.getTime() + days * DAY_MS);
+    if (trialEnd.getTime() - start.getTime() > max * DAY_MS) {
+      throw refuse('too_long', `A trial can last at most ${max} days in total.`);
+    }
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockBusiness(tx, row.restaurantId);
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: {
+          trialEnd,
+          metadata: {
+            ...metaOf(row),
+            trialExtended: true,
+          } as Prisma.InputJsonValue,
+        },
+      });
+      await tx.trialGrant.updateMany({
+        where: { restaurantId: row.restaurantId, endedAt: null },
+        data: { endsAt: trialEnd },
+      });
+      await this.adminRecorder(row, admin, reason)(
+        tx,
+        'billing.trial_extended',
+        { days, trialEndsAt: trialEnd.toISOString() },
+      );
+    });
+    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    return { trialEndsAt: trialEnd };
+  }
+
+  /**
+   * Admin comp (§4 step 15): the business gets `planSlug` free until
+   * `until` (`source = admin`, no Dodo). Refused while Dodo bills the
+   * business (`ALREADY_SUBSCRIBED`: cancel or change that instead). The
+   * current Free/trial/comp row closes and the comp row opens in one
+   * transaction; at `comp_until` the expiry job drops it to Free.
+   */
+  async adminComp(
+    subscriptionId: string,
+    input: { planSlug: string; until: Date },
+    reasonIn: string,
+    admin: AdminBillingActor,
+    now = new Date(),
+  ): Promise<{ subscriptionId: string; compUntil: Date }> {
+    const reason = this.requireReason(reasonIn);
+    const row = await this.adminRow(subscriptionId);
+    if (row.dodoSubscriptionId) {
+      throw new ConflictException({
+        code: 'ALREADY_SUBSCRIBED',
+        message:
+          'Dodo bills this business: cancel or change that plan instead of a comp.',
+      });
+    }
+    const until = input.until;
+    if (
+      !(until instanceof Date) ||
+      Number.isNaN(until.getTime()) ||
+      until <= now ||
+      until.getTime() - now.getTime() > 366 * DAY_MS
+    ) {
+      throw new BadRequestException({
+        code: 'COMP_INVALID',
+        message: 'Choose an end date in the future, at most a year away.',
+        details: { field: 'until' },
+      });
+    }
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { slug: input.planSlug },
+    });
+    if (!plan || plan.status !== 'active' || plan.slug === 'free') {
+      throw new BadRequestException({
+        code: 'COMP_INVALID',
+        message: 'Choose an active paid plan to comp.',
+        details: { field: 'planSlug' },
+      });
+    }
+    const created = await this.prisma.$transaction(async (tx) => {
+      await this.lockBusiness(tx, row.restaurantId);
+      await tx.subscription.update({
+        where: { id: row.id },
+        data: {
+          status: row.source === 'trial' ? 'expired' : 'canceled',
+          endedAt: now,
+          ...(row.source === 'trial' ? {} : { canceledAt: now }),
+          cancelAtPeriodEnd: false,
+        },
+      });
+      if (row.source === 'trial') {
+        await tx.trialGrant.updateMany({
+          where: { restaurantId: row.restaurantId, endedAt: null },
+          data: { endedAt: now, endReason: 'admin_comp' },
+        });
+      }
+      const comp = await tx.subscription.create({
+        data: {
+          restaurantId: row.restaurantId,
+          billingUserId: row.billingUserId,
+          planId: plan.id,
+          status: 'active',
+          source: 'admin',
+          compUntil: until,
+          ...carryBillingDetails(row),
+        },
+      });
+      // The plan grants again: no read-only grace on extras.
+      await tx.restaurant.update({
+        where: { id: row.restaurantId },
+        data: { featureGraceExpiresAt: null },
+      });
+      await this.adminRecorder(comp, admin, reason)(tx, 'billing.comp', {
+        plan: plan.slug,
+        fromPlan: row.plan.slug,
+        fromSource: row.source,
+        compUntil: until.toISOString(),
+      });
+      return comp;
+    });
+    await this.lifecycle.invalidateBusiness(row.restaurantId);
+    return { subscriptionId: created.id, compUntil: until };
   }
 
   // ── Account list (pa21) ────────────────────────────────────────────────
@@ -968,9 +1367,21 @@ export class BusinessBillingService {
     await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, from);
       await this.lockBusiness(tx, toBusinessId);
+      // `restaurant_id` is NOT NULL, so the rows can't pass through NULL:
+      // the comp row on the target closes, the paid row moves there, and a
+      // new comp row (same plan and end) opens on the old business. Each
+      // step keeps at most one live row per business (the partial index).
       await tx.subscription.update({
         where: { id: comp.id },
-        data: { restaurantId: null },
+        data: {
+          status: 'canceled',
+          canceledAt: now,
+          endedAt: now,
+          metadata: {
+            ...metaOf(comp),
+            closedBy: 'plan_move',
+          } as Prisma.InputJsonValue,
+        },
       });
       await tx.subscription.update({
         where: { id: primary.id },
@@ -984,9 +1395,21 @@ export class BusinessBillingService {
           ...carryBillingDetails(comp),
         },
       });
-      await tx.subscription.update({
-        where: { id: comp.id },
-        data: { restaurantId: from, ...carryBillingDetails(primary) },
+      await tx.subscription.create({
+        data: {
+          restaurantId: from,
+          billingUserId: comp.billingUserId,
+          planId: comp.planId,
+          status: 'active',
+          source: 'comp',
+          compUntil: comp.compUntil,
+          billingInterval: comp.billingInterval,
+          currency: comp.currency,
+          ...carryBillingDetails(primary),
+          metadata: {
+            movedFrom: toBusinessId,
+          } as Prisma.InputJsonValue,
+        },
       });
       for (const id of [from, toBusinessId]) {
         await this.audit(tx, id, userId, 'billing.plan_moved', {

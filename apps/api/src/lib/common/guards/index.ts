@@ -8,3 +8,8 @@ export { FeatureAccessGuard } from './feature-access.guard';
 export { CodedThrottlerGuard } from './coded-throttler.guard';
 export { RedisThrottlerStorage } from './redis-throttler-storage';
 export * from './customer-auth.guard';
+export {
+  ImpersonationGuard,
+  checkImpersonation,
+  type RequestImpersonation,
+} from './impersonation.guard';

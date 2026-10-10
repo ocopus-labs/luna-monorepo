@@ -1,12 +1,18 @@
-import { IsString, IsOptional, IsNumber, Min } from 'class-validator';
+import { IsString, IsOptional, IsInt, Min, Max, MaxLength } from 'class-validator';
+
+/** At most a year (BE-PA-38); omit `expiresIn` for a permanent ban. */
+export const MAX_BAN_SECONDS = 365 * 24 * 60 * 60;
 
 export class BanUserDto {
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   reason?: string;
 
-  @IsNumber()
+  /** Seconds, 1 hour to 365 days; omitted = permanent. */
+  @IsInt()
   @IsOptional()
-  @Min(0)
+  @Min(3600)
+  @Max(MAX_BAN_SECONDS)
   expiresIn?: number;
 }

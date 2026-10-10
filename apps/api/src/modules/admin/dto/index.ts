@@ -9,3 +9,4 @@ export {
 } from './bulk-business-action.dto';
 export { AdminUpdateBusinessDto, AdminUpdateUserProfileDto } from './admin-update.dto';
 export * from './admin-subscriptions.dto';
+export * from './admin-console.dto';
