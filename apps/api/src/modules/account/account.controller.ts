@@ -14,6 +14,7 @@ import {
   OutletsTodayResponseDto,
   GetAccountDashboardDto,
   ImpersonationStatusResponseDto,
+  SupportAccessResponseDto,
 } from './dto';
 import { Sanitize, UserSession } from 'src/lib/common';
 
@@ -83,6 +84,20 @@ export class AccountController {
    * protected shell renders its banner from this, never from a cookie. Not
    * business-scoped and keyed to the caller's own session id.
    */
+  /**
+   * Support sessions on the caller's own account, newest first (platform-
+   * admin brief §9, D16): the transparency half of support access.
+   */
+  @Get('support-access')
+  @ApiOkResponse({ type: SupportAccessResponseDto })
+  async getSupportAccess(
+    @Session() session: UserSession,
+  ): Promise<SupportAccessResponseDto> {
+    return {
+      sessions: await this.accountService.getSupportAccess(session.user.id),
+    };
+  }
+
   @Get('impersonation')
   @ApiOkResponse({ type: ImpersonationStatusResponseDto })
   async getImpersonation(

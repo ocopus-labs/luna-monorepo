@@ -17,6 +17,12 @@ import { AsyncLocalStorage } from 'async_hooks';
 export interface TenantStore {
   restaurantId?: string;
   crossTenant?: boolean;
+  /**
+   * Set by `ImpersonationGuard` on an allowed support-session write: the
+   * admin acting. Tenant audit rows written during the request carry it in
+   * `details.impersonatorId` (platform-admin brief §9).
+   */
+  impersonatorId?: string;
 }
 
 const storage = new AsyncLocalStorage<TenantStore>();

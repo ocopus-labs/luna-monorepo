@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Post,
+  Put,
   Patch,
   Delete,
   Param,
@@ -15,17 +16,24 @@ import {
   ParseIntPipe,
   NotFoundException,
   GoneException,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
-import { Roles, Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
+import { Throttle } from '@nestjs/throttler';
+import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import { AdminService, type AdminContext } from './admin.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { generateCsv, UserSession } from 'src/lib/common';
-import { maskEmail } from 'src/lib/common/utils/pii-mask';
+import { BULK_STEP_UP_THRESHOLD } from 'src/lib/auth/step-up';
+import { streamCsv, UserSession } from 'src/lib/common';
+import { BusinessBillingService } from 'src/modules/subscription';
+import {
+  MaintenanceService,
+  MaintenanceStatusDto,
+  UpdateMaintenanceDto,
+} from 'src/modules/maintenance';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
-import { UpdateUserRoleDto } from './dto/update-user-role.dto';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto } from './dto/bulk-user-action.dto';
@@ -38,16 +46,77 @@ import {
   AdminSubscriptionDetailResponseDto,
   AdminSubscriptionListResponseDto,
 } from './dto/admin-subscriptions.dto';
+import {
+  AdminBillingActionResultDto,
+  AdminCancelSubscriptionDto,
+  AdminChangePlanDto,
+  AdminCompDto,
+  AdminExtendTrialDto,
+  AdminUpdateRoleDto,
+  CreatePlanVersionDto,
+  PlatformAuditListDto,
+  RevealDto,
+  RevealedOrderCustomerDto,
+  StartImpersonationDto,
+  StartImpersonationResponseDto,
+  StepUpDto,
+  StepUpStatusDto,
+  TransferOwnershipDto,
+} from './dto/admin-console.dto';
 import { BanUserDto } from './dto/ban-user.dto';
+import {
+  AdminBusinessDetailResponseDto,
+  AdminBusinessListDto,
+  AdminBusinessOrderListDto,
+  AdminBusinessPaymentListDto,
+  AdminOverviewDto,
+  AdminPlanDetailResponseDto,
+  AdminPlanListDto,
+  AdminPlanMutationResponseDto,
+  AdminTenantAuditListDto,
+  AdminUserDetailResponseDto,
+  AdminUserListDto,
+  AdminUserSessionDto,
+  AdminWebhookDetailResponseDto,
+  AdminWebhookListDto,
+  AdminWebhookRetryResponseDto,
+} from './dto/admin-responses.dto';
 import { Request, Response } from 'express';
+import { AdminStepUpService, adminRequires2fa } from './admin-step-up.service';
+import {
+  ADMIN_SESSION_COOKIE,
+  AdminImpersonationService,
+} from './admin-impersonation.service';
+import { AdminTwoFactorGuard, AllowWithout2fa } from './admin-two-factor.guard';
 
+const day = () => new Date().toISOString().split('T')[0];
+const optionalDate = (v?: string) => {
+  if (!v) return undefined;
+  const d = new Date(v);
+  return Number.isNaN(d.getTime()) ? undefined : d;
+};
+
+/**
+ * The admin console API (platform-admin brief §12.2). SUPER_ADMIN only
+ * (`@Roles`, verified fresh per request) and, from phase B, two-step
+ * verification on (`AdminTwoFactorGuard`, D15). Sensitive actions also need
+ * a recent step-up (`POST /admin/step-up`). Every mutation and every read of
+ * tenant data writes a platform audit row.
+ */
 @Controller('admin')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @Roles([USER_ROLES.SUPER_ADMIN])
+@UseGuards(AdminTwoFactorGuard)
 export class AdminController {
   private readonly logger = new Logger(AdminController.name);
 
-  constructor(private adminService: AdminService) {}
+  constructor(
+    private adminService: AdminService,
+    private readonly billing: BusinessBillingService,
+    private readonly stepUp: AdminStepUpService,
+    private readonly impersonation: AdminImpersonationService,
+    private readonly maintenance: MaintenanceService,
+  ) {}
 
   /** The acting admin and request origin, for the platform audit row. */
   private ctx(session: UserSession, req: Request): AdminContext {
@@ -59,94 +128,132 @@ export class AdminController {
     };
   }
 
-  /**
-   * Get platform-wide statistics
-   */
+  // ==================== STEP-UP (D15) ====================
+
+  /** Whether this session stepped up in the last 15 minutes. */
+  @Get('step-up')
+  @AllowWithout2fa()
+  @ApiOkResponse({ type: StepUpStatusDto })
+  async stepUpStatus(
+    @Session() session: UserSession,
+  ): Promise<StepUpStatusDto> {
+    const s = await this.stepUp.status(session.user.id, session.session?.id);
+    return { ...s, twoFactorRequired: adminRequires2fa() };
+  }
+
+  /** Re-enter a 2FA (or backup) code; opens a 15-minute step-up window. */
+  @Post('step-up')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  @ApiOkResponse({ type: StepUpStatusDto })
+  async verifyStepUp(
+    @Body() dto: StepUpDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<StepUpStatusDto> {
+    const s = await this.stepUp.verify(
+      { ...this.ctx(session, req), sessionId: session.session?.id },
+      dto.code,
+      req.headers,
+    );
+    return {
+      ...s,
+      twoFactorEnabled: true,
+      twoFactorRequired: adminRequires2fa(),
+    };
+  }
+
+  // ==================== OVERVIEW ====================
+
+  /** pa01: figures (MRR, paying, trials, at risk) and the attention list. */
+  @Get('overview')
+  @ApiOkResponse({ type: AdminOverviewDto })
+  getOverview(): Promise<AdminOverviewDto> {
+    return this.adminService.getOverview();
+  }
+
   @Get('stats')
   async getPlatformStats() {
     const stats = await this.adminService.getPlatformStats();
     return { stats };
   }
 
-  /**
-   * Get live monitoring stats (orders today, payments, webhook health, hourly data)
-   */
   @Get('live-stats')
   async getLiveStats() {
-    const stats = await this.adminService.getLiveStats();
-    return stats;
+    return this.adminService.getLiveStats();
   }
 
-  /**
-   * List all businesses with pagination and filters
-   */
+  // ==================== BUSINESSES (pa02, pa03) ====================
+
   @Get('businesses')
+  @ApiOkResponse({ type: AdminBusinessListDto })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'type', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'sortBy', required: false })
+  @ApiQuery({ name: 'sortOrder', required: false })
+  @ApiQuery({ name: 'plan', required: false })
+  @ApiQuery({ name: 'billingStatus', required: false })
   async listAllBusinesses(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
     @Query('status') status?: string,
     @Query('type') type?: string,
     @Query('search') search?: string,
+    @Query('plan') plan?: string,
+    @Query('billingStatus') billingStatus?: string,
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
   ) {
-    const result = await this.adminService.listAllBusinesses(page, limit, {
+    return this.adminService.listAllBusinesses(page, limit, {
       status,
       type,
       search,
+      plan,
+      billingStatus,
       sortBy,
       sortOrder,
     });
-    return result;
   }
 
-  /**
-   * Export businesses as CSV
-   */
+  /** Streamed CSV of the filtered businesses (BE-PA-30). */
   @Get('businesses/export')
   async exportBusinesses(
+    @Res() res: Response,
+    @Session() session: UserSession,
+    @Req() req: Request,
     @Query('status') status?: string,
     @Query('type') type?: string,
     @Query('search') search?: string,
-    @Res() res?: Response,
+    @Query('plan') plan?: string,
+    @Query('billingStatus') billingStatus?: string,
   ) {
-    const result = await this.adminService.listAllBusinesses(1, 10000, {
-      status,
-      type,
-      search,
+    const filters = { status, type, search, plan, billingStatus };
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'businesses',
+      filters,
+    );
+    await streamCsv(res, {
+      filename: `businesses-${day()}.csv`,
+      headers: [
+        'Name',
+        'Type',
+        'Owner',
+        'Plan',
+        'Billing status',
+        'Status',
+        'Created',
+        'Orders',
+        'Team size',
+      ],
+      batch: (cursor: string | null, take) =>
+        this.adminService.exportBusinessesBatch(filters, cursor, take),
     });
-
-    const headers = [
-      'Name',
-      'Type',
-      'Owner',
-      'Status',
-      'Created',
-      'Orders',
-      'Team Size',
-    ];
-    const rows = result.data.map((biz: any) => [
-      biz.name || '',
-      biz.type || '',
-      biz.owner?.name || biz.owner?.email || '',
-      biz.status || '',
-      biz.createdAt ? new Date(biz.createdAt).toISOString().split('T')[0] : '',
-      biz._count?.orders ?? 0,
-      biz._count?.businessUsers ?? 0,
-    ]);
-
-    const csv = generateCsv(headers, rows);
-    res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="businesses-${new Date().toISOString().split('T')[0]}.csv"`,
-    });
-    return res.send(csv);
   }
 
-  /**
-   * Get detailed business information
-   */
   @Get('businesses/:id')
+  @ApiOkResponse({ type: AdminBusinessDetailResponseDto })
   async getBusinessDetails(
     @Param('id') id: string,
     @Session() session: UserSession,
@@ -162,9 +269,6 @@ export class AdminController {
     return { business };
   }
 
-  /**
-   * Update business details (name, description, address, contact, settings)
-   */
   @Patch('businesses/:id')
   @HttpCode(HttpStatus.OK)
   async updateBusinessDetails(
@@ -181,9 +285,6 @@ export class AdminController {
     return { message: 'Business updated', business };
   }
 
-  /**
-   * Delete business (soft delete)
-   */
   @Delete('businesses/:id')
   @HttpCode(HttpStatus.OK)
   async deleteBusiness(
@@ -195,9 +296,6 @@ export class AdminController {
     return { message: 'Business deleted' };
   }
 
-  /**
-   * Update business status (activate/suspend)
-   */
   @Patch('businesses/:id/status')
   @HttpCode(HttpStatus.OK)
   async updateBusinessStatus(
@@ -210,84 +308,195 @@ export class AdminController {
       id,
       dto.status,
       this.ctx(session, req),
+      dto.reason,
     );
     return { message: 'Business status updated successfully', business };
   }
 
-  /**
-   * List all users with pagination and filters
-   */
+  @Post('businesses/:id/transfer-ownership')
+  @HttpCode(HttpStatus.OK)
+  async transferBusinessOwnership(
+    @Param('id') businessId: string,
+    @Body() dto: TransferOwnershipDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminTransferOwnership(
+      businessId,
+      dto.newOwnerId,
+      this.ctx(session, req),
+      dto.reason,
+    );
+  }
+
+  /** Orders tab (masked customer, D19). One read audit per page view. */
+  @Get('businesses/:id/orders')
+  @ApiOkResponse({ type: AdminBusinessOrderListDto })
+  @ApiQuery({ name: 'status', required: false })
+  async getBusinessOrders(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query('status') status: string | undefined,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminGetBusinessOrders(
+      businessId,
+      this.ctx(session, req),
+      page,
+      limit,
+      status,
+    );
+  }
+
+  /** Reveal one order's customer details: reason required, audited (D19). */
+  @Post('businesses/:id/orders/:orderId/reveal')
+  @HttpCode(HttpStatus.OK)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  @ApiOkResponse({ type: RevealedOrderCustomerDto })
+  revealOrderCustomer(
+    @Param('id') businessId: string,
+    @Param('orderId') orderId: string,
+    @Body() dto: RevealDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<RevealedOrderCustomerDto> {
+    return this.adminService.revealOrderCustomer(
+      businessId,
+      orderId,
+      dto.reason,
+      this.ctx(session, req),
+    );
+  }
+
+  /** Payments tab (no gateway response, no customer details, D19). */
+  @Get('businesses/:id/payments')
+  @ApiOkResponse({ type: AdminBusinessPaymentListDto })
+  async getBusinessPayments(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminGetBusinessPayments(
+      businessId,
+      this.ctx(session, req),
+      page,
+      limit,
+    );
+  }
+
+  @Get('businesses/:id/audit-logs')
+  @ApiOkResponse({ type: AdminTenantAuditListDto })
+  async getBusinessAuditLogs(
+    @Param('id') businessId: string,
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    return this.adminService.adminGetBusinessAuditLogs(
+      businessId,
+      this.ctx(session, req),
+      page,
+      limit,
+    );
+  }
+
+  /** Suspend/activate up to 50; over 10 needs step-up (§8). */
+  @Post('businesses/bulk-action')
+  @HttpCode(HttpStatus.OK)
+  async bulkBusinessAction(
+    @Body() dto: BulkBusinessActionDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    if (dto.ids.length > BULK_STEP_UP_THRESHOLD) {
+      await this.stepUp.require(session.session?.id, 'bulk.businesses');
+    }
+    const result = await this.adminService.bulkBusinessAction(
+      dto,
+      this.ctx(session, req),
+    );
+    return { message: `Bulk business action completed`, ...result };
+  }
+
+  // ==================== USERS (pa04, pa05) ====================
+
   @Get('users')
+  @ApiOkResponse({ type: AdminUserListDto })
+  @ApiQuery({ name: 'banned', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'role', required: false })
+  @ApiQuery({ name: 'sortBy', required: false })
+  @ApiQuery({ name: 'sortOrder', required: false })
+  @ApiQuery({ name: 'twoFactor', required: false })
   async listAllUsers(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
     @Query('banned') banned?: string,
+    @Query('twoFactor') twoFactor?: string,
     @Query('search') search?: string,
     @Query('role') role?: string,
     @Query('sortBy') sortBy?: string,
     @Query('sortOrder') sortOrder?: 'asc' | 'desc',
   ) {
-    const result = await this.adminService.listAllUsers(page, limit, {
+    return this.adminService.listAllUsers(page, limit, {
       banned: banned === 'true' ? true : banned === 'false' ? false : undefined,
+      twoFactor:
+        twoFactor === 'true' ? true : twoFactor === 'false' ? false : undefined,
       search,
       role,
       sortBy,
       sortOrder,
     });
-    return result;
   }
 
-  /**
-   * Export users as CSV
-   */
+  /** Streamed CSV of the filtered users (BE-PA-30). */
   @Get('users/export')
   async exportUsers(
+    @Res() res: Response,
+    @Session() session: UserSession,
+    @Req() req: Request,
     @Query('banned') banned?: string,
+    @Query('twoFactor') twoFactor?: string,
     @Query('search') search?: string,
     @Query('role') role?: string,
-    @Res() res?: Response,
   ) {
-    const result = await this.adminService.listAllUsers(1, 10000, {
+    const filters = {
       banned: banned === 'true' ? true : banned === 'false' ? false : undefined,
+      twoFactor:
+        twoFactor === 'true' ? true : twoFactor === 'false' ? false : undefined,
       search,
       role,
+    };
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'users',
+      filters,
+    );
+    await streamCsv(res, {
+      filename: `users-${day()}.csv`,
+      headers: [
+        'Name',
+        'Email',
+        'Role',
+        'Verified',
+        '2FA',
+        'Banned',
+        'Created',
+        'Businesses owned',
+        'Memberships',
+      ],
+      batch: (cursor: string | null, take) =>
+        this.adminService.exportUsersBatch(filters, cursor, take),
     });
-
-    const headers = [
-      'Name',
-      'Email',
-      'Role',
-      'Verified',
-      'Banned',
-      'Created',
-      'Businesses',
-      'Orders',
-    ];
-    const rows = result.data.map((user: any) => [
-      user.name || '',
-      user.email || '',
-      user.role || '',
-      user.emailVerified ? 'Yes' : 'No',
-      user.banned ? 'Yes' : 'No',
-      user.createdAt
-        ? new Date(user.createdAt).toISOString().split('T')[0]
-        : '',
-      user._count?.businessUsers ?? 0,
-      user._count?.orders ?? 0,
-    ]);
-
-    const csv = generateCsv(headers, rows);
-    res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="users-${new Date().toISOString().split('T')[0]}.csv"`,
-    });
-    return res.send(csv);
   }
 
-  /**
-   * Get detailed user information
-   */
   @Get('users/:id')
+  @ApiOkResponse({ type: AdminUserDetailResponseDto })
   async getUserDetails(@Param('id') id: string) {
     const user = await this.adminService.getUserDetails(id);
     if (!user) {
@@ -296,9 +505,6 @@ export class AdminController {
     return { user };
   }
 
-  /**
-   * Update user profile (name, email)
-   */
   @Patch('users/:id/profile')
   @HttpCode(HttpStatus.OK)
   async updateUserProfile(
@@ -316,575 +522,29 @@ export class AdminController {
   }
 
   /**
-   * Update user's global role
+   * Platform role: `user` or `super_admin` (BE-PA-03, BE-37). Never self,
+   * never the last super admin; granting super_admin needs step-up (§8).
    */
   @Patch('users/:id/role')
   @HttpCode(HttpStatus.OK)
   async updateUserRole(
     @Param('id') id: string,
-    @Body() dto: UpdateUserRoleDto,
+    @Body() dto: AdminUpdateRoleDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
+    if (dto.role === 'super_admin') {
+      await this.stepUp.require(session.session?.id, 'role.grant_super_admin');
+    }
     const user = await this.adminService.updateUserGlobalRole(
       id,
       dto.role,
       this.ctx(session, req),
+      dto.reason,
     );
     return { message: 'User role updated successfully', user };
   }
 
-  /**
-   * Get audit logs
-   */
-  @Get('audit-logs')
-  async getAuditLogs(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
-    @Query('userId') userId?: string,
-    @Query('resource') resource?: string,
-    @Query('action') action?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const result = await this.adminService.getAuditLogs(page, limit, {
-      userId,
-      resource,
-      action,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-    });
-    return result;
-  }
-
-  /**
-   * Export audit logs as CSV
-   */
-  @Get('audit-logs/export')
-  async exportAuditLogs(
-    @Query('userId') userId?: string,
-    @Query('resource') resource?: string,
-    @Query('action') action?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Res() res?: Response,
-  ) {
-    const result = await this.adminService.getAuditLogs(1, 10000, {
-      userId,
-      resource,
-      action,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-    });
-
-    const headers = [
-      'Timestamp',
-      'User',
-      'Action',
-      'Resource',
-      'Business',
-      'IP Address',
-    ];
-    const rows = result.data.map((log: any) => [
-      log.createdAt ? new Date(log.createdAt).toISOString() : '',
-      log.user?.email || 'System',
-      log.action || '',
-      log.resource || '',
-      log.restaurant?.name || '',
-      log.ipAddress || '',
-    ]);
-
-    const csv = generateCsv(headers, rows);
-    res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="audit-logs-${new Date().toISOString().split('T')[0]}.csv"`,
-    });
-    return res.send(csv);
-  }
-
-  /**
-   * Get recent activity feed for admin dashboard
-   */
-  @Get('activity-feed')
-  async getActivityFeed(
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('since') since?: string,
-  ) {
-    const activities = await this.adminService.getActivityFeed(limit, since);
-    return { activities };
-  }
-
-  /**
-   * Get platform analytics
-   */
-  @Get('analytics')
-  async getPlatformAnalytics(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const analytics = await this.adminService.getPlatformAnalytics(
-      startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined,
-    );
-    return { analytics };
-  }
-
-  /**
-   * pa06: subscriptions by business, read-only (live rows unless `status`).
-   */
-  @Get('subscriptions')
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'planId', required: false })
-  @ApiQuery({ name: 'source', required: false })
-  @ApiQuery({ name: 'search', required: false })
-  @ApiOkResponse({ type: AdminSubscriptionListResponseDto })
-  async getAllSubscriptions(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status?: string,
-    @Query('planId') planId?: string,
-    @Query('source') source?: string,
-    @Query('search') search?: string,
-  ): Promise<AdminSubscriptionListResponseDto> {
-    return this.adminService.getAllSubscriptions(page, limit, {
-      status,
-      planId,
-      source,
-      search,
-    });
-  }
-
-  /**
-   * Export subscriptions as CSV (payer masked, MRR in rupees).
-   */
-  @Get('subscriptions/export')
-  async exportSubscriptions(
-    @Res() res: Response,
-    @Query('status') status?: string,
-    @Query('planId') planId?: string,
-    @Query('source') source?: string,
-    @Query('search') search?: string,
-  ) {
-    const result = await this.adminService.getAllSubscriptions(1, 10000, {
-      status,
-      planId,
-      source,
-      search,
-    });
-
-    const headers = [
-      'Business',
-      'Payer',
-      'Plan',
-      'Status',
-      'Source',
-      'MRR (INR)',
-      'Period End',
-      'Dodo Subscription',
-    ];
-    const rows = result.data.map((sub) => [
-      sub.businessName ?? '(needs a business)',
-      sub.payerEmailMasked ?? '',
-      sub.plan.displayName,
-      sub.status,
-      sub.source,
-      (sub.mrrPaise / 100).toFixed(2),
-      sub.currentPeriodEnd
-        ? new Date(sub.currentPeriodEnd).toISOString().split('T')[0]
-        : '',
-      sub.dodoSubscriptionId ?? '',
-    ]);
-
-    const csv = generateCsv(headers, rows);
-    res.set({
-      'Content-Type': 'text/csv',
-      'Content-Disposition': `attachment; filename="subscriptions-${new Date().toISOString().split('T')[0]}.csv"`,
-    });
-    return res.send(csv);
-  }
-
-  /**
-   * pa07: one subscription with billing details (GSTIN masked) and its
-   * timeline. Admin billing actions are phase B (BE-PA-10).
-   */
-  @Get('subscriptions/:id')
-  @ApiOkResponse({ type: AdminSubscriptionDetailResponseDto })
-  getSubscriptionDetail(
-    @Param('id') id: string,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ): Promise<AdminSubscriptionDetailResponseDto> {
-    return this.adminService.getSubscriptionDetail(id, this.ctx(session, req));
-  }
-
-  /**
-   * Retired until phase B (BE-PA-10, BE-PA-02): these edited only our
-   * database while Dodo kept billing. They come back routed through the
-   * billing service, with a reason and step-up.
-   */
-  @Patch('subscriptions/:id/cancel')
-  @HttpCode(HttpStatus.GONE)
-  retiredCancel(): never {
-    this.retiredBilling();
-  }
-
-  @Patch('subscriptions/:id/extend-trial')
-  @HttpCode(HttpStatus.GONE)
-  retiredExtendTrial(): never {
-    this.retiredBilling();
-  }
-
-  @Patch('subscriptions/:id/change-plan')
-  @HttpCode(HttpStatus.GONE)
-  retiredChangePlan(): never {
-    this.retiredBilling();
-  }
-
-  @Post('subscriptions/bulk-action')
-  @HttpCode(HttpStatus.GONE)
-  retiredBulk(): never {
-    this.retiredBilling();
-  }
-
-  private retiredBilling(): never {
-    throw new GoneException({
-      code: 'ENDPOINT_RETIRED',
-      message:
-        'Admin billing actions are paused until they go through Dodo (phase B).',
-      details: { replacement: null },
-    });
-  }
-
-  /**
-   * List webhook events with pagination and filters
-   */
-  @Get('webhooks')
-  async getWebhookEvents(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
-    @Query('provider') provider?: string,
-    @Query('status') status?: string,
-    @Query('eventType') eventType?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    const result = await this.adminService.getWebhookEvents(page, limit, {
-      provider,
-      status,
-      eventType,
-      startDate: startDate ? new Date(startDate) : undefined,
-      endDate: endDate ? new Date(endDate) : undefined,
-    });
-    return result;
-  }
-
-  /**
-   * Get detailed webhook event information including payload
-   */
-  @Get('webhooks/:id')
-  async getWebhookEventDetail(@Param('id') id: string) {
-    const event = await this.adminService.getWebhookEventDetail(id);
-    if (!event) {
-      throw new NotFoundException(`Webhook event with ID ${id} not found`);
-    }
-    return { event };
-  }
-
-  /**
-   * Retry a failed webhook event
-   */
-  @Post('webhooks/:id/retry')
-  @HttpCode(HttpStatus.OK)
-  async retryWebhookEvent(
-    @Param('id') id: string,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const event = await this.adminService.retryWebhookEvent(
-      id,
-      this.ctx(session, req),
-    );
-    return { message: 'Webhook event retried', event };
-  }
-
-  // ==================== BULK ACTIONS ====================
-
-  /**
-   * Bulk action on users (ban/unban)
-   */
-  @Post('users/bulk-action')
-  @HttpCode(HttpStatus.OK)
-  async bulkUserAction(
-    @Body() dto: BulkUserActionDto,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const result = await this.adminService.bulkUserAction(
-      dto,
-      this.ctx(session, req),
-    );
-    return { message: `Bulk user action completed`, ...result };
-  }
-
-  /**
-   * Bulk action on businesses (suspend/activate)
-   */
-  @Post('businesses/bulk-action')
-  @HttpCode(HttpStatus.OK)
-  async bulkBusinessAction(
-    @Body() dto: BulkBusinessActionDto,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const result = await this.adminService.bulkBusinessAction(
-      dto,
-      this.ctx(session, req),
-    );
-    return { message: `Bulk business action completed`, ...result };
-  }
-
-  // ==================== PLAN MANAGEMENT ====================
-
-  /**
-   * List all subscription plans (including archived/private)
-   */
-  @Get('plans')
-  async getAllPlans() {
-    const plans = await this.adminService.getAllPlans();
-    return { plans };
-  }
-
-  /**
-   * Get plan detail with subscriber count
-   */
-  @Get('plans/:id')
-  async getPlanDetail(@Param('id') id: string) {
-    const plan = await this.adminService.getPlanDetail(id);
-    return { plan };
-  }
-
-  /**
-   * Create a new subscription plan
-   */
-  @Post('plans')
-  @HttpCode(HttpStatus.CREATED)
-  async createPlan(
-    @Body() dto: CreatePlanDto,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const plan = await this.adminService.createPlan(
-      dto,
-      this.ctx(session, req),
-    );
-    return { message: 'Plan created successfully', plan };
-  }
-
-  /**
-   * Update an existing subscription plan
-   */
-  @Patch('plans/:id')
-  @HttpCode(HttpStatus.OK)
-  async updatePlan(
-    @Param('id') id: string,
-    @Body() dto: UpdatePlanDto,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const plan = await this.adminService.updatePlan(
-      id,
-      dto,
-      this.ctx(session, req),
-    );
-    return { message: 'Plan updated successfully', plan };
-  }
-
-  /**
-   * Toggle archive status for a plan
-   */
-  @Patch('plans/:id/archive')
-  @HttpCode(HttpStatus.OK)
-  async archivePlan(
-    @Param('id') id: string,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const plan = await this.adminService.archivePlan(
-      id,
-      this.ctx(session, req),
-    );
-    return {
-      message: `Plan ${plan.status === 'archived' ? 'archived' : 'restored'} successfully`,
-      plan,
-    };
-  }
-
-  // ==================== IMPERSONATION ====================
-
-  /**
-   * Start impersonating a user (login as them for troubleshooting)
-   */
-  @Post('users/:id/impersonate')
-  @HttpCode(HttpStatus.OK)
-  async startImpersonation(
-    @Param('id') targetUserId: string,
-    @Session() session: UserSession,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const sessionId = (session as any).session?.id || (req as any).session?.id;
-    if (!sessionId) {
-      throw new NotFoundException('Could not determine current session ID');
-    }
-
-    const result = await this.adminService.startImpersonation(
-      session.user.id,
-      sessionId,
-      targetUserId,
-      {
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
-    );
-
-    // Store admin's original session token in a separate cookie
-    const currentSessionToken =
-      req.cookies?.['better-auth.session_token'] ||
-      req.cookies?.['__Secure-better-auth.session_token'] ||
-      '';
-
-    const isProduction = process.env.NODE_ENV === 'production';
-    const cookieName = isProduction
-      ? '__Secure-better-auth.session_token'
-      : 'better-auth.session_token';
-
-    // Save admin's original session token
-    res.cookie('admin_session_token', currentSessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 1000, // 1 hour
-    });
-
-    // Set the impersonated user's session token as the auth cookie
-    res.cookie(cookieName, result.sessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 1000, // 1 hour
-    });
-
-    this.logger.log(
-      `Admin ${maskEmail(session.user.email)} started impersonating user ${maskEmail(result.targetUser.email)}`,
-    );
-
-    return { success: true, targetUser: result.targetUser };
-  }
-
-  /**
-   * Stop impersonating and restore admin session.
-   * Uses AllowAnonymous because during impersonation the current session
-   * belongs to the target user (not super_admin). Auth is validated
-   * via the admin_session_token cookie instead.
-   */
-  @Post('impersonate/stop')
-  @AllowAnonymous()
-  @HttpCode(HttpStatus.OK)
-  async stopImpersonation(
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    const adminSessionToken = req.cookies?.['admin_session_token'];
-
-    if (!adminSessionToken) {
-      throw new NotFoundException('No impersonation session found');
-    }
-
-    const ua = req.headers['user-agent'];
-    await this.adminService.stopImpersonation(adminSessionToken, {
-      ipAddress: req.ip,
-      userAgent: Array.isArray(ua) ? ua[0] : ua,
-    });
-
-    const isProduction = process.env.NODE_ENV === 'production';
-    const cookieName = isProduction
-      ? '__Secure-better-auth.session_token'
-      : 'better-auth.session_token';
-
-    // Restore admin's original session cookie
-    res.cookie(cookieName, adminSessionToken, {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 12 * 1000, // 12 hours (matching session config)
-    });
-
-    // Clear the admin_session_token cookie
-    res.clearCookie('admin_session_token', {
-      httpOnly: true,
-      secure: isProduction,
-      sameSite: 'lax',
-      path: '/',
-    });
-
-    this.logger.log('Admin stopped impersonation session');
-
-    return { success: true };
-  }
-
-  // ==================== SYSTEM HEALTH & REVENUE ====================
-
-  /**
-   * Get system health status
-   */
-  @Get('health')
-  async getSystemHealth() {
-    return this.adminService.getSystemHealth();
-  }
-
-  /**
-   * Get revenue breakdown by payment method, refund rate, and plan
-   */
-  @Get('revenue-breakdown')
-  async getRevenueBreakdown(
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.adminService.getRevenueBreakdown(
-      startDate ? new Date(startDate) : undefined,
-      endDate ? new Date(endDate) : undefined,
-    );
-  }
-
-  // ==================== PLATFORM SETTINGS ====================
-
-  @Get('settings')
-  async getPlatformSettings() {
-    return this.adminService.getPlatformSettings();
-  }
-
-  @Patch('settings')
-  async updatePlatformSettings(
-    @Body() body: Record<string, string>,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    return this.adminService.updatePlatformSettings(
-      body,
-      this.ctx(session, req),
-    );
-  }
-
-  // ==================== DEEP USER MANAGEMENT ====================
-
-  /**
-   * Platform ban: sets `User.banned` (+ reason, optional `expiresIn` seconds),
-   * revokes every session and drops cached business access. Audited.
-   * Replaces the removed `POST /users/users/:userId/ban` (H1 / FE-07).
-   */
   @Post('users/:id/ban')
   @HttpCode(HttpStatus.OK)
   async banUser(
@@ -896,7 +556,6 @@ export class AdminController {
     return this.adminService.adminBanUser(userId, dto, this.ctx(session, req));
   }
 
-  /** Lift a platform ban. Never changes membership status. Audited. */
   @Post('users/:id/unban')
   @HttpCode(HttpStatus.OK)
   async unbanUser(
@@ -921,7 +580,6 @@ export class AdminController {
     });
   }
 
-  /** Email the user a password-reset code (email-OTP flow). Audited. */
   @Post('users/:id/send-reset-code')
   @HttpCode(HttpStatus.OK)
   sendResetCode(
@@ -959,6 +617,7 @@ export class AdminController {
   }
 
   @Get('users/:id/sessions')
+  @ApiOkResponse({ type: [AdminUserSessionDto] })
   async getUserSessions(@Param('id') userId: string) {
     return this.adminService.adminListUserSessions(userId);
   }
@@ -991,6 +650,7 @@ export class AdminController {
     );
   }
 
+  /** Refused while they own businesses or pay for a plan; anonymises. */
   @Delete('users/:id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async deleteUser(
@@ -1001,70 +661,656 @@ export class AdminController {
     await this.adminService.adminDeleteUser(userId, this.ctx(session, req));
   }
 
-  // ==================== DEEP BUSINESS MANAGEMENT ====================
-
-  @Post('businesses/:id/transfer-ownership')
+  /** Ban/unban up to 50; over 10 needs step-up (§8). */
+  @Post('users/bulk-action')
   @HttpCode(HttpStatus.OK)
-  async transferBusinessOwnership(
-    @Param('id') businessId: string,
-    @Body('newOwnerId') newOwnerId: string,
+  async bulkUserAction(
+    @Body() dto: BulkUserActionDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    return this.adminService.adminTransferOwnership(
-      businessId,
-      newOwnerId,
+    if (dto.ids.length > BULK_STEP_UP_THRESHOLD) {
+      await this.stepUp.require(session.session?.id, 'bulk.users');
+    }
+    const result = await this.adminService.bulkUserAction(
+      dto,
       this.ctx(session, req),
     );
+    return { message: `Bulk user action completed`, ...result };
   }
 
-  @Get('businesses/:id/orders')
-  async getBusinessOrders(
-    @Param('id') businessId: string,
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status: string | undefined,
+  // ==================== IMPERSONATION (pa19, D16) ====================
+
+  /**
+   * Start a support session as the user: reason required, read-only by
+   * default (write mode needs step-up), 30 minutes (max 60). The user is
+   * emailed and sees it on their Security page. Stop is
+   * `POST /admin/impersonate/stop` (AdminImpersonationController).
+   */
+  @Post('users/:id/impersonate')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: StartImpersonationResponseDto })
+  async startImpersonation(
+    @Param('id') targetUserId: string,
+    @Body() dto: StartImpersonationDto,
     @Session() session: UserSession,
     @Req() req: Request,
-  ) {
-    return this.adminService.adminGetBusinessOrders(
-      businessId,
-      this.ctx(session, req),
-      page,
-      limit,
+    @Res({ passthrough: true }) res: Response,
+  ): Promise<StartImpersonationResponseDto> {
+    const sessionId = session.session?.id;
+    if (!sessionId) {
+      throw new NotFoundException('Could not determine the current session');
+    }
+    const cookie = await this.impersonation.cookieConfig();
+    const result = await this.impersonation.start(
+      { ...this.ctx(session, req), sessionId },
+      targetUserId,
+      {
+        reason: dto.reason,
+        mode: dto.mode ?? 'read',
+        durationMinutes: dto.durationMinutes,
+      },
+    );
+    const ttl = result.expiresAt.getTime() - Date.now() + 10 * 60_000;
+    // The admin's own signed session cookie, kept as proof for stop.
+    const adminCookie = req.cookies?.[cookie.name];
+    if (typeof adminCookie === 'string' && adminCookie) {
+      res.cookie(ADMIN_SESSION_COOKIE, adminCookie, {
+        ...cookie.options,
+        maxAge: ttl,
+      });
+    }
+    // The support session, signed the way Better Auth signs it.
+    res.cookie(
+      cookie.name,
+      this.impersonation.signedAdminCookie(result.sessionToken, cookie.secret),
+      { ...cookie.options, maxAge: ttl },
+    );
+    return {
+      success: true,
+      impersonationId: result.impersonationId,
+      mode: result.mode,
+      expiresAt: result.expiresAt,
+      targetUser: result.targetUser,
+    };
+  }
+
+  // ==================== SUBSCRIPTIONS (pa06, pa07) ====================
+
+  @Get('subscriptions')
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'planId', required: false })
+  @ApiQuery({ name: 'source', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiQuery({ name: 'businessId', required: false })
+  @ApiOkResponse({ type: AdminSubscriptionListResponseDto })
+  async getAllSubscriptions(
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query('status') status?: string,
+    @Query('planId') planId?: string,
+    @Query('source') source?: string,
+    @Query('search') search?: string,
+    @Query('businessId') businessId?: string,
+  ): Promise<AdminSubscriptionListResponseDto> {
+    return this.adminService.getAllSubscriptions(page, limit, {
       status,
-    );
+      planId,
+      source,
+      search,
+      businessId,
+    });
   }
 
-  @Get('businesses/:id/payments')
-  async getBusinessPayments(
-    @Param('id') businessId: string,
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+  /** Streamed CSV (payer masked, MRR in rupees) (BE-PA-30). */
+  @Get('subscriptions/export')
+  async exportSubscriptions(
+    @Res() res: Response,
     @Session() session: UserSession,
     @Req() req: Request,
+    @Query('status') status?: string,
+    @Query('planId') planId?: string,
+    @Query('source') source?: string,
+    @Query('search') search?: string,
   ) {
-    return this.adminService.adminGetBusinessPayments(
-      businessId,
+    const filters = { status, planId, source, search };
+    await this.adminService.auditExport(
       this.ctx(session, req),
-      page,
-      limit,
+      'subscriptions',
+      filters,
     );
+    await streamCsv(res, {
+      filename: `subscriptions-${day()}.csv`,
+      headers: [
+        'Business',
+        'Payer',
+        'Plan',
+        'Status',
+        'Source',
+        'MRR (INR)',
+        'Period end',
+        'Dodo subscription',
+      ],
+      batch: (cursor: string | null, take) =>
+        this.adminService.exportSubscriptionsBatch(filters, cursor, take),
+    });
   }
 
-  @Get('businesses/:id/audit-logs')
-  async getBusinessAuditLogs(
-    @Param('id') businessId: string,
+  @Get('subscriptions/:id')
+  @ApiOkResponse({ type: AdminSubscriptionDetailResponseDto })
+  getSubscriptionDetail(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminSubscriptionDetailResponseDto> {
+    return this.adminService.getSubscriptionDetail(id, this.ctx(session, req));
+  }
+
+  /**
+   * Admin billing actions (pa07, §4 step 15, BE-PA-10): through the owner's
+   * billing service and Dodo, a reason on each, audited. Never a raw
+   * status or period write.
+   */
+  @Post('subscriptions/:id/cancel')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminBillingActionResultDto })
+  async cancelSubscription(
+    @Param('id') id: string,
+    @Body() dto: AdminCancelSubscriptionDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminBillingActionResultDto> {
+    const r = await this.billing.adminCancel(
+      id,
+      dto.mode ?? 'period_end',
+      dto.reason,
+      this.ctx(session, req),
+    );
+    return {
+      result: r.cancelAtPeriodEnd ? 'cancel_scheduled' : 'canceled',
+    };
+  }
+
+  @Post('subscriptions/:id/change-plan')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminBillingActionResultDto })
+  async changeSubscriptionPlan(
+    @Param('id') id: string,
+    @Body() dto: AdminChangePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminBillingActionResultDto> {
+    const r = await this.billing.adminChangePlan(
+      id,
+      dto.planSlug,
+      dto.reason,
+      this.ctx(session, req),
+    );
+    return { result: r.status, effectiveAt: r.effectiveAt };
+  }
+
+  @Post('subscriptions/:id/extend-trial')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminBillingActionResultDto })
+  async extendTrial(
+    @Param('id') id: string,
+    @Body() dto: AdminExtendTrialDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminBillingActionResultDto> {
+    const r = await this.billing.adminExtendTrial(
+      id,
+      dto.days,
+      dto.reason,
+      this.ctx(session, req),
+    );
+    return { result: 'trial_extended', trialEndsAt: r.trialEndsAt };
+  }
+
+  @Post('subscriptions/:id/comp')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminBillingActionResultDto })
+  async compSubscription(
+    @Param('id') id: string,
+    @Body() dto: AdminCompDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<AdminBillingActionResultDto> {
+    const r = await this.billing.adminComp(
+      id,
+      { planSlug: dto.planSlug, until: dto.until },
+      dto.reason,
+      this.ctx(session, req),
+    );
+    return {
+      result: 'comped',
+      compUntil: r.compUntil,
+      subscriptionId: r.subscriptionId,
+    };
+  }
+
+  /**
+   * The phase-A shapes (PATCH, no reason) stay retired: use the POST routes
+   * above. Bulk subscription actions are removed for good (BE-PA-02).
+   */
+  @Patch('subscriptions/:id/cancel')
+  @HttpCode(HttpStatus.GONE)
+  retiredCancel(): never {
+    this.retired('POST /admin/subscriptions/:id/cancel');
+  }
+
+  @Patch('subscriptions/:id/extend-trial')
+  @HttpCode(HttpStatus.GONE)
+  retiredExtendTrial(): never {
+    this.retired('POST /admin/subscriptions/:id/extend-trial');
+  }
+
+  @Patch('subscriptions/:id/change-plan')
+  @HttpCode(HttpStatus.GONE)
+  retiredChangePlan(): never {
+    this.retired('POST /admin/subscriptions/:id/change-plan');
+  }
+
+  @Post('subscriptions/bulk-action')
+  @HttpCode(HttpStatus.GONE)
+  retiredBulk(): never {
+    this.retired(null);
+  }
+
+  private retired(replacement: string | null): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message: replacement
+        ? 'This route moved: admin billing actions need a reason and go through Dodo.'
+        : 'Bulk subscription actions were removed; act on one subscription at a time.',
+      details: { replacement },
+    });
+  }
+
+  // ==================== WEBHOOKS (pa13, pa14) ====================
+
+  @Get('webhooks')
+  @ApiOkResponse({ type: AdminWebhookListDto })
+  @ApiQuery({ name: 'provider', required: false })
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'eventType', required: false })
+  @ApiQuery({ name: 'startDate', required: false })
+  @ApiQuery({ name: 'endDate', required: false })
+  @ApiQuery({ name: 'businessId', required: false })
+  async getWebhookEvents(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Query('provider') provider?: string,
+    @Query('status') status?: string,
+    @Query('eventType') eventType?: string,
+    @Query('businessId') businessId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.adminService.getWebhookEvents(page, limit, {
+      provider,
+      status,
+      eventType,
+      businessId,
+      startDate: optionalDate(startDate),
+      endDate: optionalDate(endDate),
+    });
+  }
+
+  @Get('webhooks/:id')
+  @ApiOkResponse({ type: AdminWebhookDetailResponseDto })
+  async getWebhookEventDetail(@Param('id') id: string) {
+    const event = await this.adminService.getWebhookEventDetail(id);
+    if (!event) {
+      throw new NotFoundException(`Webhook event with ID ${id} not found`);
+    }
+    return { event };
+  }
+
+  /** Re-runs the handler from the stored payload (BE-PA-14); audited. */
+  @Post('webhooks/:id/retry')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminWebhookRetryResponseDto })
+  async retryWebhookEvent(
+    @Param('id') id: string,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    return this.adminService.adminGetBusinessAuditLogs(
-      businessId,
+    const event = await this.adminService.retryWebhookEvent(
+      id,
       this.ctx(session, req),
-      page,
+    );
+    return { message: 'Webhook event retried', event };
+  }
+
+  // ==================== AUDIT (pa15) ====================
+
+  /** Tenant audit logs across businesses (actor emails masked). */
+  @Get('audit-logs')
+  async getAuditLogs(
+    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Query('userId') userId?: string,
+    @Query('resource') resource?: string,
+    @Query('action') action?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.adminService.getAuditLogs(page, limit, {
+      userId,
+      resource,
+      action,
+      startDate: optionalDate(startDate),
+      endDate: optionalDate(endDate),
+    });
+  }
+
+  @Get('audit-logs/export')
+  async exportAuditLogs(
+    @Res() res: Response,
+    @Session() session: UserSession,
+    @Req() req: Request,
+    @Query('userId') userId?: string,
+    @Query('resource') resource?: string,
+    @Query('action') action?: string,
+    @Query('businessId') businessId?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const filters = {
+      userId,
+      resource,
+      action,
+      restaurantId: businessId,
+      startDate: optionalDate(startDate),
+      endDate: optionalDate(endDate),
+    };
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'audit_logs',
+      filters,
+    );
+    await streamCsv(res, {
+      filename: `audit-logs-${day()}.csv`,
+      headers: [
+        'Timestamp',
+        'User',
+        'Action',
+        'Resource',
+        'Business',
+        'IP address',
+      ],
+      batch: (cursor: string | null, take) =>
+        this.adminService.exportAuditLogsBatch(filters, cursor, take),
+    });
+  }
+
+  /** Platform audit, newest first, cursor-paged (pa15). */
+  @Get('audit/platform')
+  @ApiQuery({ name: 'actor', required: false })
+  @ApiQuery({ name: 'action', required: false })
+  @ApiQuery({ name: 'targetType', required: false })
+  @ApiQuery({ name: 'target', required: false })
+  @ApiQuery({ name: 'businessId', required: false })
+  @ApiQuery({ name: 'from', required: false })
+  @ApiQuery({ name: 'to', required: false })
+  @ApiQuery({ name: 'cursor', required: false })
+  @ApiOkResponse({ type: PlatformAuditListDto })
+  listPlatformAudit(
+    @Query('actor') actor?: string,
+    @Query('action') action?: string,
+    @Query('targetType') targetType?: string,
+    @Query('target') target?: string,
+    @Query('businessId') businessId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+    @Query('cursor') cursor?: string,
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+  ): Promise<PlatformAuditListDto> {
+    return this.adminService.listPlatformAudit(
+      {
+        actor,
+        action,
+        targetType,
+        target,
+        businessId,
+        from: optionalDate(from),
+        to: optionalDate(to),
+      },
+      cursor,
       limit,
     );
+  }
+
+  /** Streamed CSV of the filtered platform audit (filters before export). */
+  @Get('audit/platform/export')
+  async exportPlatformAudit(
+    @Res() res: Response,
+    @Session() session: UserSession,
+    @Req() req: Request,
+    @Query('actor') actor?: string,
+    @Query('action') action?: string,
+    @Query('targetType') targetType?: string,
+    @Query('target') target?: string,
+    @Query('businessId') businessId?: string,
+    @Query('from') from?: string,
+    @Query('to') to?: string,
+  ) {
+    const filters = {
+      actor,
+      action,
+      targetType,
+      target,
+      businessId,
+      from: optionalDate(from),
+      to: optionalDate(to),
+    };
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'platform_audit',
+      filters,
+    );
+    await streamCsv(res, {
+      filename: `platform-audit-${day()}.csv`,
+      headers: [
+        'Time',
+        'Actor',
+        'Action',
+        'Target type',
+        'Target',
+        'Business',
+        'Reason',
+        'Before',
+        'After',
+        'IP',
+      ],
+      batch: (cursor: string | null, take) =>
+        this.adminService.exportPlatformAuditBatch(filters, cursor, take),
+    });
+  }
+
+  @Get('activity-feed')
+  async getActivityFeed(
+    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query('since') since?: string,
+  ) {
+    const activities = await this.adminService.getActivityFeed(limit, since);
+    return { activities };
+  }
+
+  @Get('analytics')
+  async getPlatformAnalytics(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    const analytics = await this.adminService.getPlatformAnalytics(
+      optionalDate(startDate),
+      optionalDate(endDate),
+    );
+    return { analytics };
+  }
+
+  // ==================== PLANS (pa08, pa09, D22) ====================
+
+  @Get('plans')
+  @ApiOkResponse({ type: AdminPlanListDto })
+  async getAllPlans() {
+    const plans = await this.adminService.getAllPlans();
+    return { plans };
+  }
+
+  @Get('plans/:id')
+  @ApiOkResponse({ type: AdminPlanDetailResponseDto })
+  async getPlanDetail(@Param('id') id: string) {
+    const plan = await this.adminService.getPlanDetail(id);
+    return { plan };
+  }
+
+  /** A new plan sets a price and product: step-up (§8). */
+  @Post('plans')
+  @HttpCode(HttpStatus.CREATED)
+  async createPlan(
+    @Body() dto: CreatePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    await this.stepUp.require(session.session?.id, 'plan.create');
+    const plan = await this.adminService.createPlan(
+      dto,
+      this.ctx(session, req),
+    );
+    return { message: 'Plan created successfully', plan };
+  }
+
+  /**
+   * Edit a plan. With live or scheduled subscribers, price, currency,
+   * product and limits are frozen (`PLAN_FROZEN`): create a version. A
+   * price or product change on an unused plan needs step-up.
+   */
+  @Patch('plans/:id')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: AdminPlanMutationResponseDto })
+  async updatePlan(
+    @Param('id') id: string,
+    @Body() dto: UpdatePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    if (
+      dto.priceMonthly !== undefined ||
+      dto.priceYearly !== undefined ||
+      dto.dodoProductId !== undefined ||
+      dto.currency !== undefined
+    ) {
+      await this.stepUp.require(session.session?.id, 'plan.price');
+    }
+    const plan = await this.adminService.updatePlan(
+      id,
+      dto,
+      this.ctx(session, req),
+    );
+    return { message: 'Plan updated successfully', plan };
+  }
+
+  /** A new version of a plan with subscribers (D22); step-up. */
+  @Post('plans/:id/versions')
+  @HttpCode(HttpStatus.CREATED)
+  @ApiOkResponse({ type: AdminPlanMutationResponseDto })
+  async createPlanVersion(
+    @Param('id') id: string,
+    @Body() dto: CreatePlanVersionDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    await this.stepUp.require(session.session?.id, 'plan.version');
+    const plan = await this.adminService.createPlanVersion(
+      id,
+      dto,
+      this.ctx(session, req),
+    );
+    return { message: 'New plan version created', plan };
+  }
+
+  @Patch('plans/:id/archive')
+  @HttpCode(HttpStatus.OK)
+  async archivePlan(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const plan = await this.adminService.archivePlan(
+      id,
+      this.ctx(session, req),
+    );
+    return {
+      message: `Plan ${plan.status === 'archived' ? 'archived' : 'restored'} successfully`,
+      plan,
+    };
+  }
+
+  // ==================== MAINTENANCE (pa18, D17) ====================
+
+  @Get('maintenance')
+  @ApiOkResponse({ type: MaintenanceStatusDto })
+  async getMaintenance(): Promise<MaintenanceStatusDto> {
+    const s = await this.maintenance.getState();
+    return { on: s.on, message: s.message, until: s.until };
+  }
+
+  /** Turning maintenance on needs step-up; off doesn't. Audited. */
+  @Put('maintenance')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: MaintenanceStatusDto })
+  async setMaintenance(
+    @Body() dto: UpdateMaintenanceDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<MaintenanceStatusDto> {
+    if (dto.on) {
+      await this.stepUp.require(session.session?.id, 'maintenance.on');
+    }
+    const s = await this.maintenance.setState(
+      { on: dto.on, message: dto.message ?? null, until: dto.until ?? null },
+      this.ctx(session, req),
+    );
+    return { on: s.on, message: s.message, until: s.until };
+  }
+
+  // ==================== SYSTEM ====================
+
+  @Get('health')
+  async getSystemHealth() {
+    return this.adminService.getSystemHealth();
+  }
+
+  @Get('revenue-breakdown')
+  async getRevenueBreakdown(
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+  ) {
+    return this.adminService.getRevenueBreakdown(
+      optionalDate(startDate),
+      optionalDate(endDate),
+    );
+  }
+
+  @Get('settings')
+  async getPlatformSettings() {
+    return this.adminService.getPlatformSettings();
+  }
+
+  /**
+   * Retired (BE-38): maintenance is the only platform setting and has its
+   * own validated, step-up route.
+   */
+  @Patch('settings')
+  @HttpCode(HttpStatus.GONE)
+  updatePlatformSettings(): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message:
+        'Platform settings are maintenance only; use PUT /admin/maintenance.',
+      details: { replacement: 'PUT /admin/maintenance' },
+    });
   }
 }

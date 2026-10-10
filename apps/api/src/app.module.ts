@@ -18,6 +18,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import {
   RolesGuard,
+  ImpersonationGuard,
   BusinessAccessGuard,
   FeatureAccessGuard,
   CodedThrottlerGuard,
@@ -42,6 +43,7 @@ import { AnalyticsModule } from './modules/analytics/analytics.module';
 import { TeamModule } from './modules/team/team.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { AdminModule } from './modules/admin/admin.module';
+import { MaintenanceModule } from './modules/maintenance/maintenance.module';
 import { AnnouncementModule } from './modules/announcement/announcement.module';
 import { CustomerModule } from './modules/customer';
 import { LoyaltyModule } from './modules/loyalty';
@@ -141,6 +143,7 @@ import { MediaModule } from './modules/media';
     TeamModule,
     SubscriptionModule,
     AdminModule,
+    MaintenanceModule,
     AnnouncementModule,
     SearchModule,
     McpModule,
@@ -219,6 +222,13 @@ import { MediaModule } from './modules/media';
        */
       provide: APP_GUARD,
       useClass: HttpAuthGuard,
+    },
+    {
+      // Support sessions (platform-admin brief §9): read-only by default,
+      // money/credential routes always refused. Needs the session AuthGuard
+      // just resolved.
+      provide: APP_GUARD,
+      useClass: ImpersonationGuard,
     },
     {
       provide: APP_GUARD,

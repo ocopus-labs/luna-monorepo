@@ -128,7 +128,11 @@ export class ImpersonationStateDto {
   /** The impersonated user (the session's user). */
   targetUserId: string;
   targetName?: string | null;
+  /** `read` (default) or `write` (step-up) (D16). */
+  mode: 'read' | 'write';
   expiresAt: Date;
+  /** Past `expiresAt`: only stop and status still answer. */
+  expired: boolean;
 }
 
 export class BusinessContextResponseDto {

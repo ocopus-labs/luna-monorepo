@@ -15,6 +15,11 @@ export {
 export { RedisThrottlerStorage } from './redis-throttler-storage';
 export * from './customer-auth.guard';
 export {
+  ImpersonationGuard,
+  checkImpersonation,
+  type RequestImpersonation,
+} from './impersonation.guard';
+export {
   ActorThrottle,
   ActorThrottlerGuard,
   actorThrottleTracker,

@@ -11,9 +11,25 @@ export interface SocketUser {
 
 /** Minimal surface of a Better Auth instance's `api` this helper needs. */
 export interface SessionResolver {
-  getSession(opts: {
-    headers: Headers;
-  }): Promise<{ user?: SocketUser | null } | null>;
+  getSession(opts: { headers: Headers }): Promise<{
+    user?: SocketUser | null;
+    session?: { id?: string; impersonatedBy?: string | null } | null;
+  } | null>;
+}
+
+/**
+ * Whether a support (impersonation) session is still open and in time. A
+ * socket from a support session is anonymous unless this says yes: Better
+ * Auth may have refreshed the session's own expiry long past the support
+ * session's 30-60 minutes (platform-admin brief §9).
+ */
+export type SupportSessionCheck = (sessionId: string) => Promise<boolean>;
+
+let supportSessionCheck: SupportSessionCheck | null = null;
+
+/** Wired once at boot (AppModule) with a Prisma-backed check. */
+export function setSupportSessionCheck(check: SupportSessionCheck | null) {
+  supportSessionCheck = check;
 }
 
 /**
@@ -34,7 +50,13 @@ export async function resolveSocketUser(
       headers: fromNodeHeaders(headers ?? {}),
     });
     const user = session?.user;
-    return user?.id ? user : null;
+    if (!user?.id) return null;
+    const support = session?.session;
+    if (support?.impersonatedBy) {
+      if (!support.id || !supportSessionCheck) return null;
+      if (!(await supportSessionCheck(support.id))) return null;
+    }
+    return user;
   } catch {
     return null;
   }

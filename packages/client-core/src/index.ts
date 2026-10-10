@@ -122,6 +122,7 @@ export * from './account/two-factor';
 export * from './account/image';
 export * from './billing';
 export * from './admin/subscriptions';
+export * from './admin/console';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';

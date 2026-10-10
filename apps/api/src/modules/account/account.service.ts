@@ -1,7 +1,11 @@
 import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { loadImpersonationState, startOfDayOffsetInTz } from 'src/lib/common';
+import {
+  listSupportAccess,
+  loadImpersonationState,
+  startOfDayOffsetInTz,
+} from 'src/lib/common';
 import {
   formatDateOnlyInTz,
   isValidTimeZone,
@@ -117,6 +121,11 @@ export class AccountService {
   /** Impersonation state of the caller's session (BE-08). */
   getImpersonationState(sessionId: string | undefined) {
     return loadImpersonationState(this.prisma, sessionId);
+  }
+
+  /** Support sessions on the caller's own account (Security page, §9). */
+  getSupportAccess(userId: string) {
+    return listSupportAccess(this.prisma, userId);
   }
 
   // =========================================================================

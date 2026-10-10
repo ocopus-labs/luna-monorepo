@@ -12,3 +12,7 @@ export {
 } from './tenant-extension';
 export type { ScopeDecision, AllOperationsArgs } from './tenant-extension';
 export { TenantContextMiddleware } from './tenant.middleware';
+export {
+  createImpersonationAuditExtension,
+  withImpersonator,
+} from './impersonation-audit-extension';

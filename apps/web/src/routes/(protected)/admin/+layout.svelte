@@ -6,6 +6,10 @@
   let { data, children }: LayoutProps & { children: Snippet } = $props();
 </script>
 
-<AdminShell user={data.user}>
+<AdminShell
+  user={data.user}
+  maintenance={data.maintenance}
+  twoFactorBlocked={data.twoFactorBlocked}
+>
   {@render children()}
 </AdminShell>

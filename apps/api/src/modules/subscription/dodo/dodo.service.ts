@@ -5,6 +5,7 @@ import type {
   BillingDetailsForGateway,
   BillingGateway,
   GatewayCheckoutInput,
+  GatewayProductInfo,
   GatewaySubscriptionSnapshot,
 } from '../billing-gateway';
 import { billingConfig } from 'src/lib/billing/billing-config';
@@ -142,6 +143,42 @@ export class DodoService implements BillingGateway {
       cancel_at_next_billing_date: cancel,
       ...(cancel ? { cancel_reason: 'cancelled_by_customer' as const } : {}),
     });
+  }
+
+  /**
+   * Admin immediate cancel (platform-admin brief §4 step 15): Dodo ends the
+   * subscription now; its `subscription.cancelled` event follows.
+   */
+  async cancelNow(subscriptionId: string): Promise<void> {
+    await this.client.subscriptions.update(subscriptionId, {
+      status: 'cancelled',
+      cancel_reason: 'cancelled_by_merchant',
+    } as unknown as Parameters<DodoPayments['subscriptions']['update']>[1]);
+  }
+
+  /**
+   * The plan editor checks a product id against Dodo before saving (D22,
+   * BE-PA-26). A 404 is "no such product"; anything else is a provider
+   * error and propagates.
+   */
+  async describeProduct(productId: string): Promise<GatewayProductInfo | null> {
+    try {
+      const p = (await this.client.products.retrieve(productId)) as unknown as {
+        product_id?: string;
+        is_recurring?: boolean;
+        price?: { price?: number; currency?: string; type?: string } | null;
+      };
+      return {
+        productId: p.product_id ?? productId,
+        pricePaise: typeof p.price?.price === 'number' ? p.price.price : null,
+        currency: p.price?.currency ?? null,
+        recurring:
+          p.is_recurring === true || p.price?.type === 'recurring_price',
+      };
+    } catch (err) {
+      if ((err as { status?: number })?.status === 404) return null;
+      throw err;
+    }
   }
 
   /**
