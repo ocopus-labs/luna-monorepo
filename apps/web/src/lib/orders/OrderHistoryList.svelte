@@ -289,8 +289,13 @@
   async function exportCsv() {
     exporting = true;
     try {
-      const blob = await exportOrders(w.client, o.businessId, filters, o.timezone);
-      const name = `orders-${filters.from ?? 'all'}${filters.to && filters.to !== filters.from ? `-to-${filters.to}` : ''}.csv`;
+      // The sales register (BE-ANA-16): every bill and credit note of the
+      // range, named as the server names it. Status filters don't apply.
+      const from = filters.from ?? filters.to;
+      const to = filters.to ?? filters.from;
+      if (!from || !to) return;
+      const blob = await exportOrders(w.client, o.businessId, { from, to }, o.timezone);
+      const name = `sales-${from}-to-${to}.csv`;
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
@@ -462,8 +467,14 @@
     >
       {#snippet toolbarEnd()}
         {#if o.access.export && mode === 'history'}
-          <Button variant="outline" disabled={exporting} aria-busy={exporting} onclick={exportCsv}>
-            <Icon name="export" />{exporting ? 'Exporting…' : 'Export'}
+          <Button
+            variant="outline"
+            disabled={exporting || (!filters.from && !filters.to)}
+            title={!filters.from && !filters.to ? 'Pick a range to export its sales' : undefined}
+            aria-busy={exporting}
+            onclick={exportCsv}
+          >
+            <Icon name="export" />{exporting ? 'Exporting…' : 'Export sales'}
           </Button>
         {/if}
       {/snippet}

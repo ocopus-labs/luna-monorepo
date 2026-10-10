@@ -682,7 +682,7 @@ export async function generateEwayBill(
 export async function exportOrders(
   client: PolicyClient,
   businessId: string,
-  filters: Pick<OrderListFilters, 'status' | 'from' | 'to'>,
+  filters: Pick<OrderListFilters, 'from' | 'to'>,
   timeZone: string,
 ): Promise<Blob> {
   const today = dateKey(Date.now(), { timeZone });

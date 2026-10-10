@@ -25,6 +25,7 @@
     heatmapView,
     periodLabel,
     pointsWords,
+    reportExportPath,
     shortDay,
     stepAnalyticsPeriod,
     toSectionState,
@@ -59,6 +60,7 @@
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { METHOD_TONES } from '$lib/finance/format';
+  import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -85,6 +87,7 @@
   const tz = $derived(business?.timezone ?? 'Asia/Kolkata');
   const cur = $derived(business?.currency ?? 'INR');
   const base = $derived(business ? tenantBase(business.type, business.slug) : '');
+  const apiBase = $derived(publicEnv().PUBLIC_API_BASE);
   const ordersWord = $derived(access?.labels.orders ?? 'Orders');
   const on = $derived(browser && !!business && !!access?.allowed);
 
@@ -203,6 +206,13 @@
     value: s ? m(s.figures.netSales.value) : null,
     tone: s && s.figures.netSales.value < 0 ? 'destructive' : 'default',
     hint: s && s.figures.refunds.value > 0 ? `${m(s.figures.grossSales.value)} billed` : null,
+    // ANL-FR-47: Net sales → the reports hub, same range.
+    link: access?.links.reports
+      ? {
+          href: `${base}/dashboard/reports?from=${period.from}&to=${period.to}`,
+          label: 'View report',
+        }
+      : null,
   });
   const netDelta = $derived(s ? deltaView(s.figures.netSales.compare) : null);
   const withContext = <T extends object>(d: T | null) => (d ? { ...d, context: cmpWords } : null);
@@ -544,6 +554,15 @@
           }}
           onCustom={(from, to) => setPeriod(from, to)}
         />
+        {#if access.links.reportExport}
+          <Button
+            href="{apiBase}{reportExportPath(business.id, period.from, period.to)}"
+            download
+            variant="outline"
+          >
+            <Icon name="download" size={16} />Export
+          </Button>
+        {/if}
       </div>
     </header>
 
