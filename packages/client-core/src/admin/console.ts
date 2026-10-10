@@ -181,11 +181,12 @@ export async function setAdminBusinessStatus(
   client: PolicyClient,
   id: string,
   status: 'active' | 'suspended',
+  reason?: string,
 ): Promise<void> {
   await unwrap(
     client.api.PATCH('/api/v1/admin/businesses/{id}/status', {
       params: { path: { id } },
-      body: { status },
+      body: { status, ...(reason ? { reason } : {}) },
     }),
   );
 }

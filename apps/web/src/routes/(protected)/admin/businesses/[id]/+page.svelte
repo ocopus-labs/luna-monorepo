@@ -120,8 +120,11 @@
   // ── Actions ────────────────────────────────────────────────────────────
   let statusOpen = $state(false);
   let statusTarget = $state<'active' | 'suspended'>('suspended');
+  let statusReason = $state('');
   async function changeStatus() {
-    await setAdminBusinessStatus(client, id, statusTarget);
+    if (statusReason.trim().length < 3) throw new Error('Give a reason.');
+    await setAdminBusinessStatus(client, id, statusTarget, statusReason.trim());
+    statusReason = '';
     await refresh();
     toast.success(statusTarget === 'suspended' ? 'Business suspended' : 'Business is active');
   }
@@ -571,7 +574,12 @@
           : 'Activate'}
       tone={statusTarget === 'suspended' ? 'destructive' : 'primary'}
       onConfirm={changeStatus}
-    />
+    >
+      <Field.Root required>
+        <Field.Label>Reason</Field.Label>
+        <Textarea bind:value={statusReason} rows={2} maxlength={500} />
+      </Field.Root>
+    </ConfirmDialog>
 
     <ConfirmDialog
       bind:open={transferOpen}
