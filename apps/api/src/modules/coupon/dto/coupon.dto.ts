@@ -50,7 +50,7 @@ export class CreateCouponDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(10000000)
-  maxDiscount?: number;
+  maxDiscount?: number | null;
 
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -65,20 +65,20 @@ export class CreateCouponDto {
   @IsOptional()
   @IsInt()
   @Min(1)
-  totalRedemptionLimit?: number;
+  totalRedemptionLimit?: number | null;
 
   @IsOptional()
   @IsInt()
   @Min(1)
-  perCustomerLimit?: number;
+  perCustomerLimit?: number | null;
 
   @IsOptional()
   @IsDateString()
-  validFrom?: string;
+  validFrom?: string | null;
 
   @IsOptional()
   @IsDateString()
-  validUntil?: string;
+  validUntil?: string | null;
 
   @IsOptional()
   @IsBoolean()

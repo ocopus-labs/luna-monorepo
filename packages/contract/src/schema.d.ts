@@ -9303,12 +9303,12 @@ export interface components {
             discountValue?: number;
             firstOrderOnly?: boolean;
             /** @description Cap for a percent coupon. */
-            maxDiscount?: number;
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         CreateCustomerDto: {
             address?: components["schemas"]["CustomerAddressDto"];
@@ -13939,12 +13939,12 @@ export interface components {
             discountValue?: number;
             firstOrderOnly?: boolean;
             /** @description Cap for a percent coupon. */
-            maxDiscount?: number;
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         UpdateCredentialDto: {
             enabled?: boolean;

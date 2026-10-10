@@ -897,12 +897,12 @@ export const zCreateCouponDto = z.object({
     ]),
     discountValue: z.number().gte(0).lte(10000000).optional(),
     firstOrderOnly: z.boolean().optional(),
-    maxDiscount: z.number().gte(0).lte(10000000).optional(),
+    maxDiscount: z.number().gte(0).lte(10000000).nullish(),
     minOrderValue: z.number().gte(0).lte(10000000).optional(),
-    perCustomerLimit: z.number().gte(1).optional(),
-    totalRedemptionLimit: z.number().gte(1).optional(),
-    validFrom: z.string().optional(),
-    validUntil: z.string().optional()
+    perCustomerLimit: z.number().gte(1).nullish(),
+    totalRedemptionLimit: z.number().gte(1).nullish(),
+    validFrom: z.string().nullish(),
+    validUntil: z.string().nullish()
 });
 
 export const zCreateDriverDto = z.object({
@@ -5472,12 +5472,12 @@ export const zUpdateCouponDto = z.object({
     ]).optional(),
     discountValue: z.number().gte(0).lte(10000000).optional(),
     firstOrderOnly: z.boolean().optional(),
-    maxDiscount: z.number().gte(0).lte(10000000).optional(),
+    maxDiscount: z.number().gte(0).lte(10000000).nullish(),
     minOrderValue: z.number().gte(0).lte(10000000).optional(),
-    perCustomerLimit: z.number().gte(1).optional(),
-    totalRedemptionLimit: z.number().gte(1).optional(),
-    validFrom: z.string().optional(),
-    validUntil: z.string().optional()
+    perCustomerLimit: z.number().gte(1).nullish(),
+    totalRedemptionLimit: z.number().gte(1).nullish(),
+    validFrom: z.string().nullish(),
+    validUntil: z.string().nullish()
 });
 
 export const zUpdateCredentialDto = z.object({

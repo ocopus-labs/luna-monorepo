@@ -3575,6 +3575,7 @@
             "description": "Cap for a percent coupon.",
             "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
@@ -3584,16 +3585,20 @@
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -19533,6 +19538,7 @@
             "description": "Cap for a percent coupon.",
             "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
@@ -19542,16 +19548,20 @@
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
