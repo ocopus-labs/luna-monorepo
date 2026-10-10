@@ -77,6 +77,10 @@ model Restaurant {
   floorAreas            FloorArea[]
   floorFixtures         FloorFixture[]
   usageRecords          UsageRecord[]
+  subscriptions         Subscription[]
+  trialGrants           TrialGrant[]
+  subscriptionPayments  SubscriptionPayment[]
+  subscriptionMrrEvents SubscriptionMrrEvent[]
   apiKeys               ApiKey[]
   loyaltyAccounts       LoyaltyAccount[]
   loyaltyTiers          LoyaltyTier[]
@@ -152,6 +156,7 @@ model User {
   ownedRestaurants       Restaurant[]            @relation("RestaurantOwner")
   sessions               Session[]
   subscriptions          Subscription[]
+  trialGrant             TrialGrant?
   twoFactorEntries       TwoFactor[]
   announcements          Announcement[]
   announcementDismissals AnnouncementDismissal[]
@@ -2251,7 +2256,8 @@ model SubscriptionPlan {
   // Dodo Integration
   dodoProductId String? @unique @map("dodo_product_id")
 
-  // Account Limits (-1 = unlimited)
+  // Per-business limits (-1 = unlimited). maxLocations is deprecated (D6):
+  // read by nothing, kept one release.
   maxLocations      Int @map("max_locations")
   maxTeamMembers    Int @map("max_team_members")
   maxOrdersPerMonth Int @map("max_orders_per_month")
@@ -2264,10 +2270,16 @@ model SubscriptionPlan {
   sortOrder Int     @default(0) @map("sort_order")
   status    String  @default("active") // active, archived
 
+  /// Plan versioning (D22): a price/product/limit change on a plan with
+  /// subscribers is a new version; subscribers stay until moved.
+  version          Int     @default(1)
+  supersedesPlanId String? @map("supersedes_plan_id")
+
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  subscriptions Subscription[]
+  subscriptions        Subscription[]
+  pendingSubscriptions Subscription[] @relation("PendingPlan")
 
   @@index([slug])
   @@index([status])
@@ -2276,22 +2288,55 @@ model SubscriptionPlan {
 }
 
 model Subscription {
-  id     String @id @default(uuid())
-  userId String @map("user_id")
-  planId String @map("plan_id")
+  id            String  @id @default(uuid())
+  /// The business this row bills (per-business billing, platform-admin brief
+  /// §3.1). NULL only for legacy rows whose payer owns no business ("Needs a
+  /// business"); made NOT NULL in phase B once that queue is empty.
+  restaurantId  String? @map("restaurant_id")
+  /// The payer: the owner at checkout. The Dodo customer is per payer.
+  billingUserId String  @map("billing_user_id")
+  planId        String  @map("plan_id")
 
-  // Status: active, past_due, canceled, trialing
-  status String @default("active")
+  /// trialing | active | past_due | on_hold | canceled | expired | failed
+  /// (CHECK). Live = trialing, active, past_due, on_hold: one live row per
+  /// business (partial unique index subscriptions_one_live_per_business).
+  status          String @default("active")
+  /// free | trial | dodo | comp | admin
+  source          String @default("free")
+  billingInterval String @default("month") @map("billing_interval")
 
-  // Billing Period
-  currentPeriodStart DateTime  @map("current_period_start")
-  currentPeriodEnd   DateTime  @map("current_period_end")
+  // Billing period: NULL on Free and app-side trial rows.
+  currentPeriodStart DateTime? @map("current_period_start")
+  currentPeriodEnd   DateTime? @map("current_period_end")
   cancelAtPeriodEnd  Boolean   @default(false) @map("cancel_at_period_end")
   canceledAt         DateTime? @map("canceled_at")
+  /// When the row stopped being live (closed by a newer row or a terminal event).
+  endedAt            DateTime? @map("ended_at")
 
-  // Trial
+  // Trial (app-side, §3.5)
   trialStart DateTime? @map("trial_start")
   trialEnd   DateTime? @map("trial_end")
+
+  /// From subscription.past_due (Dodo's GET does not return it).
+  pastDueEndsAt          DateTime? @map("past_due_ends_at")
+  /// A scheduled downgrade (effective_at: next_billing_date).
+  pendingPlanId          String?   @map("pending_plan_id")
+  pendingPlanEffectiveAt DateTime? @map("pending_plan_effective_at")
+  /// End of a complimentary period (migration comp, or admin comp).
+  compUntil              DateTime? @map("comp_until")
+  /// `timestamp` of the last applied Dodo event: the out-of-order guard.
+  lastEventAt            DateTime? @map("last_event_at")
+
+  /// Recurring amount Dodo charges per interval, ex-GST, after recurring
+  /// discounts, in paise (the MRR source, §7). NULL until Dodo reports it.
+  recurringAmountPaise Int?   @map("recurring_amount_paise")
+  currency             String @default("INR")
+
+  // Billing details snapshot sent to Dodo (§3.7)
+  taxId            String? @map("tax_id")
+  billingLegalName String? @map("billing_legal_name")
+  billingStateCode String? @map("billing_state_code")
+  billingPincode   String? @map("billing_pincode")
 
   // Dodo Integration
   dodoSubscriptionId String? @unique @map("dodo_subscription_id")
@@ -2303,28 +2348,34 @@ model Subscription {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  // Franchise-level subscription (optional)
+  // Franchise-level subscription: unused (each location pays its own plan).
   franchiseId String? @unique @map("franchise_id")
 
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  plan         SubscriptionPlan @relation(fields: [planId], references: [id])
-  franchise    Franchise?       @relation("FranchiseSubscription", fields: [franchiseId], references: [id])
-  usageRecords UsageRecord[]
+  billingUser User                   @relation(fields: [billingUserId], references: [id], onDelete: Cascade)
+  restaurant  Restaurant?            @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  plan        SubscriptionPlan       @relation(fields: [planId], references: [id])
+  pendingPlan SubscriptionPlan?      @relation("PendingPlan", fields: [pendingPlanId], references: [id])
+  franchise   Franchise?             @relation("FranchiseSubscription", fields: [franchiseId], references: [id])
+  payments    SubscriptionPayment[]
+  mrrEvents   SubscriptionMrrEvent[]
 
-  @@index([userId])
+  @@index([billingUserId])
+  @@index([restaurantId, status])
   @@index([planId])
   @@index([status])
-  @@index([dodoSubscriptionId])
   @@index([currentPeriodEnd])
   @@map("subscriptions")
 }
 
+/// Orders counted per business and calendar month (Asia/Kolkata), independent
+/// of the subscription, so a mid-month plan change doesn't split the count.
 model UsageRecord {
-  id             String @id @default(uuid())
-  subscriptionId String @map("subscription_id")
-  restaurantId   String @map("restaurant_id")
+  id             String  @id @default(uuid())
+  /// Legacy: the subscription the row was first counted under. Not a key.
+  subscriptionId String? @map("subscription_id")
+  restaurantId   String  @map("restaurant_id")
 
-  // Period
+  // Period: [periodStart, periodEnd), the IST calendar month.
   periodStart DateTime @map("period_start")
   periodEnd   DateTime @map("period_end")
 
@@ -2334,32 +2385,157 @@ model UsageRecord {
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  subscription Subscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
-  restaurant   Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
-  @@unique([subscriptionId, restaurantId, periodStart])
-  @@index([subscriptionId])
-  @@index([restaurantId])
+  @@unique([restaurantId, periodStart])
   @@index([periodStart])
   @@map("usage_records")
 }
 
+/// One app-side trial per owner, ever (§3.5). `gstinKey` stops the same GSTIN
+/// from trialling again on another account.
+model TrialGrant {
+  ownerUserId  String    @id @map("owner_user_id")
+  restaurantId String?   @map("restaurant_id")
+  planId       String    @map("plan_id")
+  startedAt    DateTime  @map("started_at")
+  endsAt       DateTime  @map("ends_at")
+  /// HMAC (blind-index key) of the normalised GSTIN, when one was known.
+  gstinKey     String?   @unique @map("gstin_key")
+  /// Set when the trial ended early (ownership transfer, paid checkout).
+  endedAt      DateTime? @map("ended_at")
+  endReason    String?   @map("end_reason")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  owner      User        @relation(fields: [ownerUserId], references: [id], onDelete: Cascade)
+  restaurant Restaurant? @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId])
+  @@map("trial_grants")
+}
+
+/// Mirror of Dodo payments for business subscriptions: invoices and collected
+/// money (§3.7, P9). Amounts in paise.
+model SubscriptionPayment {
+  id             String    @id @default(uuid())
+  dodoPaymentId  String    @unique @map("dodo_payment_id")
+  restaurantId   String?   @map("restaurant_id")
+  subscriptionId String?   @map("subscription_id")
+  /// succeeded | failed
+  status         String
+  /// Total charged, including tax.
+  amountPaise    Int       @map("amount_paise")
+  taxPaise       Int       @default(0) @map("tax_paise")
+  currency       String    @default("INR")
+  invoiceId      String?   @map("invoice_id")
+  invoiceUrl     String?   @map("invoice_url")
+  paidAt         DateTime? @map("paid_at")
+  refundedPaise  Int       @default(0) @map("refunded_paise")
+  refundedAt     DateTime? @map("refunded_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  restaurant   Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, paidAt(sort: Desc)])
+  @@index([paidAt])
+  @@map("subscription_payments")
+}
+
+/// MRR movement ledger (§7 P1/P2): one row per change of a business's
+/// monthly-normalised recurring amount.
+model SubscriptionMrrEvent {
+  id             String   @id @default(uuid())
+  restaurantId   String?  @map("restaurant_id")
+  subscriptionId String?  @map("subscription_id")
+  /// new | expansion | contraction | churn | reactivation
+  kind           String
+  mrrBeforePaise Int      @map("mrr_before_paise")
+  mrrAfterPaise  Int      @map("mrr_after_paise")
+  currency       String   @default("INR")
+  occurredAt     DateTime @map("occurred_at")
+  /// The webhook event type or action that caused it.
+  cause          String?
+  backfill       Boolean  @default(false)
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  restaurant   Restaurant?   @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  subscription Subscription? @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+
+  @@index([restaurantId, occurredAt])
+  @@index([subscriptionId, occurredAt])
+  @@index([occurredAt])
+  @@map("subscription_mrr_events")
+}
+
+/// Platform audit (§8): every admin mutation and admin read of tenant data.
+/// Append-only (no update or delete route); before/after are PII-free.
+model PlatformAuditLog {
+  id                     String   @id @default(uuid())
+  actorUserId            String?  @map("actor_user_id")
+  action                 String
+  targetType             String   @map("target_type")
+  targetId               String?  @map("target_id")
+  restaurantId           String?  @map("restaurant_id")
+  reason                 String?
+  before                 Json?
+  after                  Json?
+  impersonationSessionId String?  @map("impersonation_session_id")
+  ip                     String?
+  userAgent              String?  @map("user_agent")
+  createdAt              DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt(sort: Desc)])
+  @@index([actorUserId, createdAt(sort: Desc)])
+  @@index([targetType, targetId])
+  @@index([restaurantId, createdAt(sort: Desc)])
+  @@map("platform_audit_logs")
+}
+
+/// Billing notices, once per (notice key, user) (§11). A suppressed send
+/// (MAIL_DELIVERY=off) is still recorded, so turning mail on never resends.
+model NoticeDelivery {
+  id           String   @id @default(uuid())
+  noticeKey    String   @map("notice_key")
+  userId       String   @map("user_id")
+  restaurantId String?  @map("restaurant_id")
+  /// sent | suppressed | failed
+  status       String
+  error        String?
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([noticeKey, userId])
+  @@index([createdAt])
+  @@map("notice_deliveries")
+}
+
 model WebhookEvent {
-  id           String    @id @default(uuid())
-  provider     String    @default("dodo") // dodo, razorpay, stripe
-  eventType    String    @map("event_type")
-  eventId      String    @unique @map("event_id") // webhook-id header for idempotency
-  payload      Json
-  status       String    @default("pending") // pending, processed, failed
-  processedAt  DateTime? @map("processed_at")
-  errorMessage String?   @map("error_message")
-  retryCount   Int       @default(0) @map("retry_count")
+  id                 String    @id @default(uuid())
+  provider           String    @default("dodo") // dodo, razorpay, stripe
+  eventType          String    @map("event_type")
+  eventId            String    @unique @map("event_id") // webhook-id header for idempotency
+  payload            Json
+  /// processing | processed | ignored | stale | failed | needs_attention
+  status             String    @default("processing")
+  processedAt        DateTime? @map("processed_at")
+  errorMessage       String?   @map("error_message")
+  /// Handler runs (deliveries and retries), counted once per claim.
+  attempts           Int       @default(0)
+  /// Dodo's payload `timestamp`: the ordering key (§5 step 3).
+  eventTimestamp     DateTime? @map("event_timestamp")
+  dodoSubscriptionId String?   @map("dodo_subscription_id")
+  restaurantId       String?   @map("restaurant_id")
+  nextAttemptAt      DateTime? @map("next_attempt_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([provider, eventType])
-  @@index([status])
+  @@index([status, nextAttemptAt])
+  @@index([dodoSubscriptionId])
+  @@index([restaurantId])
   @@index([createdAt])
   @@map("webhook_events")
 }
@@ -2417,13 +2593,18 @@ model AnnouncementDismissal {
 // ==================== IMPERSONATION MODELS ====================
 
 model ImpersonationSession {
-  id             String   @id @default(uuid())
-  adminUserId    String   @map("admin_user_id")
-  targetUserId   String   @map("target_user_id")
-  adminSessionId String   @unique @map("admin_session_id")
-  impSessionId   String   @unique @map("imp_session_id")
-  createdAt      DateTime @default(now()) @map("created_at")
-  expiresAt      DateTime @map("expires_at")
+  id             String    @id @default(uuid())
+  adminUserId    String    @map("admin_user_id")
+  targetUserId   String    @map("target_user_id")
+  adminSessionId String    @unique @map("admin_session_id")
+  impSessionId   String    @unique @map("imp_session_id")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  expiresAt      DateTime  @map("expires_at")
+  reason         String?
+  /// read | write
+  mode           String    @default("read")
+  endedAt        DateTime? @map("ended_at")
+  endReason      String?   @map("end_reason")
 
   @@index([adminUserId])
   @@index([impSessionId])
