@@ -906,6 +906,9 @@ export class OnlineOrderService {
             orderChannel: 'online',
             deliveryAddress: dto.deliveryAddress || null,
             deliveryNotes: dto.deliveryNotes || null,
+            // The indexed column the track routes look up; the JSON copy
+            // stays for older readers.
+            trackingToken,
             customerInfo: {
               name: dto.customerName,
               phone: dto.customerPhone,
@@ -1080,7 +1083,9 @@ export class OnlineOrderService {
         deliveryNotes: order.deliveryNotes,
         createdAt: order.createdAt,
       },
-      trackingToken: info.trackingToken as string,
+      // The column the track routes resolve; the JSON copy only for an order
+      // placed before the column existed and not yet backfilled.
+      trackingToken: (order.trackingToken ?? info.trackingToken) as string,
       estimatedPrepTime,
       ...(coupon && {
         coupon: {

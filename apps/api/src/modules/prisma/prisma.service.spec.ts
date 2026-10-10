@@ -1,4 +1,4 @@
-import { PrismaService } from './prisma.service';
+import { PrismaService, resolvePoolMax } from './prisma.service';
 
 /**
  * The tenant-isolation guard rail is wired by returning an extended client from
@@ -32,5 +32,17 @@ describe('PrismaService — tenant extension wiring', () => {
       expect((svc as any)[model]).toBeDefined();
       expect(typeof (svc as any)[model].findMany).toBe('function');
     }
+  });
+});
+
+describe('resolvePoolMax', () => {
+  it('defaults to 20 and accepts a positive integer from DATABASE_POOL_MAX', () => {
+    expect(resolvePoolMax(undefined)).toBe(20);
+    expect(resolvePoolMax('')).toBe(20);
+    expect(resolvePoolMax('8')).toBe(8);
+    expect(resolvePoolMax('0')).toBe(20);
+    expect(resolvePoolMax('-3')).toBe(20);
+    expect(resolvePoolMax('4.5')).toBe(20);
+    expect(resolvePoolMax('lots')).toBe(20);
   });
 });

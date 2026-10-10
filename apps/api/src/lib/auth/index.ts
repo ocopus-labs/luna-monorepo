@@ -1,5 +1,10 @@
 // Auth helpers and utilities
 export { createAuthConfig } from './auth.config';
+export {
+  SessionCache,
+  staffSessionCache,
+  createSessionCacheInvalidationExtension,
+} from './session-cache';
 export * from './customer-auth.config';
 export { CustomerOtpRateLimiter } from './customer-otp-rate-limiter';
 export { createCustomerAuthRequestMiddleware } from './customer-auth-request.middleware';

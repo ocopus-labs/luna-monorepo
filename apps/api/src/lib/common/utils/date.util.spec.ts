@@ -201,6 +201,19 @@ describe('date.util', () => {
     it.each(['Mars/Olympus', 'Not/AZone', ''])('rejects %s', (tz) => {
       expect(isValidTimeZone(tz)).toBe(false);
     });
+
+    it('gives the same answer from its memo, for valid and invalid zones', () => {
+      for (let i = 0; i < 3; i++) {
+        expect(isValidTimeZone(IST)).toBe(true);
+        expect(isValidTimeZone('Mars/Olympus')).toBe(false);
+      }
+    });
+
+    it('stays correct past the memo bound', () => {
+      for (let i = 0; i < 1100; i++) isValidTimeZone(`Fake/Zone${i}`);
+      expect(isValidTimeZone(NY)).toBe(true);
+      expect(isValidTimeZone('Fake/Zone5')).toBe(false);
+    });
   });
 
   describe('calendarDayOf', () => {

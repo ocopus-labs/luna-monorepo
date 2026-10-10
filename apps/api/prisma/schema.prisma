@@ -492,7 +492,7 @@ model Recipe {
   stopWhenOut     Boolean      @default(true) @map("stop_when_out")
   updatedBy       String?      @map("updated_by")
   createdAt       DateTime     @default(now()) @map("created_at")
-  updatedAt       DateTime     @updatedAt @map("updated_at")
+  updatedAt       DateTime     @default(now()) @updatedAt @map("updated_at")
   restaurant      Restaurant   @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   lines           RecipeLine[]
 
@@ -1070,6 +1070,12 @@ model Order {
   /// BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
   /// can't accept it until it is paid.
   prepayRequired          Boolean                @default(false) @map("prepay_required")
+  /// The guest tracking token of a QR or online order (a uuid issued at
+  /// placement, also kept in `customerInfo.trackingToken` for older readers).
+  /// Globally unique: the public track routes have no business context, so
+  /// they look the order up by this column alone. Null on staff orders and on
+  /// orders split off another (the token stays with the order it was issued to).
+  trackingToken           String?                @unique @map("tracking_token")
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   customer                Customer?              @relation(fields: [customerId], references: [id])
@@ -1122,7 +1128,7 @@ model QrBlock {
   createdBy    String?    @map("created_by")
   expiresAt    DateTime   @map("expires_at")
   createdAt    DateTime   @default(now()) @map("created_at")
-  updatedAt    DateTime   @updatedAt @map("updated_at")
+  updatedAt    DateTime   @default(now()) @updatedAt @map("updated_at")
   restaurant   Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, kind, valueHash])
@@ -2563,12 +2569,23 @@ model WebhookEvent {
   @@map("webhook_events")
 }
 
+/// Transactional outbox, drained by `OutboxPollerService` every 5 s.
+/// A row whose enqueue fails is retried with backoff (`attempts`,
+/// `nextAttemptAt`, `lastError`) and dead-lettered (`deadLetteredAt` set) after
+/// `OUTBOX_MAX_ATTEMPTS`, so one poison event can never block the rows behind
+/// it. The poll reads through a partial index on `created_at WHERE processed =
+/// false AND dead_lettered_at IS NULL` (`outbox_events_pending_idx`, SQL only:
+/// Prisma cannot express partial indexes).
 model OutboxEvent {
-  id        String   @id @default(cuid())
-  type      String // "order.created", "order.completed", "payment.received"
-  payload   Json
-  processed Boolean  @default(false)
-  createdAt DateTime @default(now()) @map("created_at")
+  id             String    @id @default(cuid())
+  type           String // "order.created", "order.completed", "payment.received"
+  payload        Json
+  processed      Boolean   @default(false)
+  attempts       Int       @default(0)
+  lastError      String?   @map("last_error")
+  nextAttemptAt  DateTime  @default(now()) @map("next_attempt_at")
+  deadLetteredAt DateTime? @map("dead_lettered_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   @@index([processed, createdAt])
   @@map("outbox_events")

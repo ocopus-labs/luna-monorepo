@@ -24,6 +24,7 @@ import {
 import DodoPayments from 'dodopayments';
 import { DISABLED_AUTH_PATHS } from './disabled-auth-paths';
 import { maskEmail } from '../common/utils/pii-mask';
+import { staffSessionCache, withSessionCache } from './session-cache';
 
 // Initialize Dodo Payments client
 const dodoPaymentsClient = process.env.DODO_PAYMENTS_API_KEY
@@ -44,7 +45,7 @@ export const createAuthConfig = (
 
   const baseURL = process.env.AUTH_BASE_URL || 'http://localhost:3000';
 
-  return betterAuth({
+  const auth = betterAuth({
     baseURL,
     basePath: '/api/auth',
     // The admin plugin's own HTTP endpoints bypass /api/v1/admin's session
@@ -233,6 +234,18 @@ export const createAuthConfig = (
       // Add social providers later if needed
     },
   });
+
+  // Every authenticated request resolves its session through this (the global
+  // AuthGuard and the socket gateways call `auth.api.getSession`). Cache it
+  // in-process for a few seconds; writes to sessions/users invalidate it (see
+  // session-cache.ts for the revocation semantics).
+  auth.api.getSession = withSessionCache(
+    auth.api.getSession,
+    staffSessionCache,
+    // Key on exactly the cookie getSession authenticates, never a look-alike.
+    async () => (await auth.$context).authCookies.sessionToken.name,
+  );
+  return auth;
 };
 
 // Export a type for the auth instance

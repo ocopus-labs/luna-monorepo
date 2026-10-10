@@ -76,3 +76,25 @@ export function getSocketUser(
   }
   return data.userPromise;
 }
+
+/**
+ * The socket's staff session as of NOW, re-resolved from the handshake
+ * cookie. Use it on every privileged message (joining a business room):
+ * the memoised {@link getSocketUser} answer is from connect time, so a
+ * session revoked since (sign-out everywhere, ban, admin revoke) would keep
+ * joining rooms over an open socket. Cheap: `getSession` is cached and
+ * invalidated on session/user writes (src/lib/auth/session-cache.ts).
+ */
+export async function currentSocketUser(
+  client: {
+    data: unknown;
+    handshake?: { headers?: IncomingHttpHeaders };
+  },
+  api: SessionResolver,
+): Promise<SocketUser | null> {
+  // Let a still-running connect lookup finish first (same tick as the join).
+  await getSocketUser(client, api);
+  const user = await resolveSocketUser(api, client.handshake?.headers);
+  (client.data as SocketAuthData).user = user;
+  return user;
+}

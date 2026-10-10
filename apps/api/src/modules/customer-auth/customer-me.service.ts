@@ -10,16 +10,19 @@ import { roundMoney } from 'src/lib/payments';
 const CLOSED_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
 
 function trackingTokenFor(
-  order: { status: string; customerInfo: unknown },
+  order: {
+    status: string;
+    customerInfo: unknown;
+    trackingToken: string | null;
+  },
   endCustomerId: string,
 ): string | null {
   if (CLOSED_ORDER_STATUSES.includes(order.status)) return null;
-  const info = order.customerInfo as {
-    trackingToken?: unknown;
-    endCustomerId?: unknown;
-  } | null;
+  const info = order.customerInfo as { endCustomerId?: unknown } | null;
   if (!info || info.endCustomerId !== endCustomerId) return null;
-  return typeof info.trackingToken === 'string' ? info.trackingToken : null;
+  // The column, which is what the track routes resolve: an order split off
+  // another still carries the source's token in its JSON, but not the column.
+  return order.trackingToken ?? null;
 }
 
 const MAX_ORDER_LIMIT = 50;
@@ -115,6 +118,7 @@ export class CustomerMeService {
         restaurantId: true,
         customerId: true,
         customerInfo: true,
+        trackingToken: true,
       },
     });
 

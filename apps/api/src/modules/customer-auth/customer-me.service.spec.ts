@@ -253,6 +253,7 @@ describe('CustomerMeService', () => {
         createdAt: new Date(),
         restaurantId: 'r-1',
         customerId: 'c-1',
+        trackingToken: 'tok-1' as string | null,
         customerInfo: {
           name: 'Asha',
           phone: '+919876543210',
@@ -282,6 +283,19 @@ describe('CustomerMeService', () => {
         ]);
         const { orders } = await service.getOrders('ec-1', {});
         expect(orders.map((o) => o.trackingToken)).toEqual([null, null]);
+      });
+
+      it('comes from the column: an order split off another keeps only a JSON copy', async () => {
+        prisma.order.findMany.mockResolvedValue([
+          { ...orderRow({ endCustomerId: 'ec-1' }), trackingToken: null },
+        ]);
+        const { orders } = await service.getOrders('ec-1', {});
+        expect(orders[0].trackingToken).toBeNull();
+        expect(prisma.order.findMany).toHaveBeenCalledWith(
+          expect.objectContaining({
+            select: expect.objectContaining({ trackingToken: true }),
+          }),
+        );
       });
 
       it('is withheld once the order is closed', async () => {

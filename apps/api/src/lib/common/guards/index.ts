@@ -5,7 +5,13 @@ export { AuthGuard } from '@thallesp/nestjs-better-auth';
 export { RolesGuard } from './roles.guard';
 export { BusinessAccessGuard } from './business-access.guard';
 export { FeatureAccessGuard } from './feature-access.guard';
-export { CodedThrottlerGuard } from './coded-throttler.guard';
+// `HttpAuthGuard` is imported from './http-auth.guard' directly, not from
+// here: it extends a class from '@thallesp/nestjs-better-auth' at load time,
+// and many specs mock that package, which would break every barrel import.
+export {
+  CodedThrottlerGuard,
+  WS_THROTTLE_LIMITS,
+} from './coded-throttler.guard';
 export { RedisThrottlerStorage } from './redis-throttler-storage';
 export * from './customer-auth.guard';
 export {
@@ -13,3 +19,14 @@ export {
   checkImpersonation,
   type RequestImpersonation,
 } from './impersonation.guard';
+export {
+  ActorThrottle,
+  ActorThrottlerGuard,
+  actorThrottleTracker,
+  ACTOR_THROTTLE_KEY,
+} from './actor-throttler.guard';
+export type {
+  ActorThrottleLimit,
+  ActorThrottleOptions,
+  ActorThrottleRequest,
+} from './actor-throttler.guard';
