@@ -1,27 +1,32 @@
 ---
 import Cta from './Cta.astro';
+import Mark from './Mark.astro';
 import Wordmark from './Wordmark.astro';
+import { BRAND } from '../lib/config';
 import { signInHref } from '../lib/cta';
 
-const path = Astro.url.pathname;
+// `build.format: 'file'` gives `/pricing.html`; compare clean paths.
+const path = Astro.url.pathname.replace(/\.html$/, '').replace(/(.)\/$/, '$1') || '/';
 const links = [
   { href: '/#product', label: 'Product' },
   { href: '/pricing', label: 'Pricing' },
   { href: '/#faq', label: 'FAQ' },
 ];
+const current = (href: string) => (path === href ? 'page' : undefined);
 ---
 
 <header class="sticky top-0 z-40 border-b border-rule bg-bg/90 backdrop-blur-md">
-  <div class="wrap flex h-16 items-center gap-6">
-    <a href="/" class="-ml-1 inline-flex min-h-11 items-center rounded-md px-1 text-fg" aria-label="Home">
-      <Wordmark height={20} />
+  <div class="wrap flex h-16 items-center gap-3 sm:gap-6">
+    <a href="/" class="-ml-1 inline-flex min-h-11 items-center rounded-md px-1 text-fg" aria-label={`${BRAND.name} home`}>
+      <span class="max-[30rem]:hidden"><Wordmark height={20} /></span>
+      <span class="min-[30.01rem]:hidden"><Mark size={26} /></span>
     </a>
     <nav aria-label="Main" class="max-md:hidden">
       <ul class="flex items-center gap-1" role="list">
         {
           links.map((l) => (
             <li>
-              <a href={l.href} class="nav-link" aria-current={path === l.href ? 'page' : undefined}>
+              <a href={l.href} class="nav-link" aria-current={current(l.href)}>
                 {l.label}
               </a>
             </li>
@@ -30,9 +35,25 @@ const links = [
       </ul>
     </nav>
     <div class="ml-auto flex items-center gap-2">
-      <a href="/pricing" class="nav-link md:hidden">Pricing</a>
-      <a href={signInHref()} data-signin="header" class="nav-link max-[400px]:hidden">Sign in</a>
+      <a href={signInHref()} data-signin="header" class="nav-link max-md:hidden">Sign in</a>
       <Cta placement="header" shared />
+      <nav aria-label="Main" class="md:hidden">
+        <details class="menu">
+          <summary class="nav-link">Menu</summary>
+          <ul role="list" class="menu-list">
+            {
+              links.map((l) => (
+                <li>
+                  <a href={l.href} class="nav-link" aria-current={current(l.href)}>
+                    {l.label}
+                  </a>
+                </li>
+              ))
+            }
+            <li><a href={signInHref()} data-signin="menu" class="nav-link">Sign in</a></li>
+          </ul>
+        </details>
+      </nav>
     </div>
   </div>
 </header>

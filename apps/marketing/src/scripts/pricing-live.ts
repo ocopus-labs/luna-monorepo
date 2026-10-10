@@ -42,6 +42,8 @@ function apply(root: HTMLElement, plans: readonly Plan[]): boolean {
   for (const p of plans) {
     for (const card of root.querySelectorAll<HTMLElement>(`[data-plan="${CSS.escape(p.slug)}"]`)) {
       set(card.querySelector('[data-price]'), priceLabel(p));
+      const per = card.querySelector<HTMLElement>('[data-per]');
+      if (per) per.hidden = priceLabel(p) === 'Free';
       set(card.querySelector('[data-limit="maxOrdersPerMonth"]'), limitLabel(p.limits.maxOrdersPerMonth));
       set(card.querySelector('[data-limit="maxTeamMembers"]'), limitLabel(p.limits.maxTeamMembers));
     }
@@ -56,32 +58,40 @@ export async function revalidate(root: HTMLElement, track: Track): Promise<void>
   const retry = root.querySelector<HTMLButtonElement>('[data-retry]');
   const isPage = root.dataset.pricing === 'page';
 
-  const run = async (): Promise<void> => {
-    if (retry) {
-      retry.disabled = true;
-      retry.textContent = 'Trying again…';
-    }
+  const msg = root.querySelector<HTMLElement>('[data-retry-msg]');
+  const say = (text: string) => {
+    if (msg) msg.textContent = text;
+  };
+
+  // `fromRetry`: a person pressed Retry, so the outcome is announced and focus
+  // is kept (aria-disabled, not `disabled`, which would drop focus to <body>).
+  const run = async (fromRetry = false): Promise<void> => {
+    if (retry?.getAttribute('aria-disabled') === 'true') return;
+    retry?.setAttribute('aria-disabled', 'true');
+    if (fromRetry) say('Checking prices…');
     const plans = api ? await load(api) : null;
-    if (retry) {
-      retry.disabled = false;
-      retry.textContent = 'Retry';
-    }
+    retry?.removeAttribute('aria-disabled');
     if (!plans) {
-      if (isPage) track('pricing_view', { prices: built ? 'build' : 'unavailable' });
+      if (fromRetry) say('Prices are still unavailable. Try again in a minute.');
+      if (isPage && !fromRetry) track('pricing_view', { prices: built ? 'build' : 'unavailable' });
       return;
     }
     const changed = apply(root, plans);
     if (built && changed) track('pricing_stale');
     if (!built) {
       root.dataset.state = 'live';
+      if (fromRetry) {
+        say('Prices updated.');
+        root.querySelector<HTMLElement>('.plan [tabindex="-1"]')?.focus();
+      }
       if (notice) notice.hidden = true;
     }
-    if (isPage) track('pricing_view', { prices: built && !changed ? 'build' : 'live' });
+    if (isPage && !fromRetry) track('pricing_view', { prices: built && !changed ? 'build' : 'live' });
   };
 
   if (retry) {
     retry.hidden = false;
-    retry.addEventListener('click', () => void run());
+    retry.addEventListener('click', () => void run(true));
   }
   await run();
 }

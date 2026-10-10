@@ -43,7 +43,7 @@ export const MODULE_CLAIMS: readonly ModuleClaim[] = [
   { slug: 'qr-ordering', shippedIn: ['(store)/order/[slug]', `${T}/tables/qr`], line: 'A QR per table; only a seated table can order.' },
   { slug: 'menu', shippedIn: [`${T}/menu`], line: 'Items, categories and modifiers, with bulk import.' },
   { slug: 'inventory', shippedIn: [`${T}/inventory`], line: 'Stock comes off by recipe as you sell.' },
-  { slug: 'customers', shippedIn: [`${T}/customers`], line: 'Customer phone numbers and emails are encrypted and masked for staff.' },
+  { slug: 'customers', shippedIn: [`${T}/customers`], line: 'Customer phone numbers and emails are encrypted and masked in staff lists.' },
   { slug: 'loyalty', shippedIn: [`${T}/loyalty`], line: 'Points earned on what the customer paid.' },
   { slug: 'coupons', shippedIn: [`${T}/coupons`], line: 'Discount codes for the counter.' },
   { slug: 'campaigns', shippedIn: [`${T}/campaigns`], line: 'Customer segments and email campaigns, with consent per channel.' },

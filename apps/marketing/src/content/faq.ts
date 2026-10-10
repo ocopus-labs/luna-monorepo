@@ -82,7 +82,7 @@ export function objections(opts: { trialDays: number | null }): FaqItem[] {
       id: 'data',
       q: "Is my customers' data safe?",
       a: [
-        'Customer phone numbers and emails are encrypted and masked for staff, and every profile view is logged.',
+        'Customer phone numbers and emails are encrypted and masked in staff lists, and every profile view is logged.',
         "Consent is recorded per channel, under India's DPDP Act. Two-factor sign-in is available for your team.",
       ],
     },

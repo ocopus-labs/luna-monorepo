@@ -16,7 +16,10 @@ interface Props {
 }
 
 const { title, description, og = 'home', noindex = false, jsonLd = [] } = Astro.props;
-const canonical = new URL(Astro.url.pathname === '/' ? '/' : Astro.url.pathname.replace(/\/$/, ''), BRAND.siteUrl).toString();
+// Clean URLs, like the sitemap: `build.format: 'file'` makes the pathname
+// `/pricing.html` (and `/index.html`) at build.
+const cleanPath = Astro.url.pathname.replace(/\.html$/, '').replace(/(^|\/)index$/, '/').replace(/(.)\/$/, '$1') || '/';
+const canonical = new URL(cleanPath, BRAND.siteUrl).toString();
 const ogImage = new URL(`/og/${og}.png`, BRAND.siteUrl).toString();
 const robots = noindex || CONFIG.noindex ? 'noindex, nofollow' : 'index, follow';
 
@@ -71,7 +74,7 @@ const boot = `document.documentElement.classList.add('js')`;
     {ld.map((o) => <script type="application/ld+json" is:inline set:html={JSON.stringify(o)} />)}
   </head>
   <body>
-    <a href="#main" class="sr-only-focusable fixed top-2 left-2 z-50 rounded-md bg-fg px-4 py-2 text-bg">Skip to content</a>
+    <a href="#main" class="sr-only-focusable fixed top-2 left-2 z-50 rounded-md bg-fg px-4 py-2.5 text-bg">Skip to content</a>
     <Header />
     <main id="main" tabindex="-1">
       <slot />

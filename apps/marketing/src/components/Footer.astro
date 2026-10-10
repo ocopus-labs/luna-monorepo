@@ -12,7 +12,7 @@ const year = new Date().getFullYear();
       <p class="flex items-center gap-2 font-semibold"><Mark size={20} /> {BRAND.name}</p>
       <p class="muted mt-3 max-w-sm">{BRAND.tagline}</p>
       <p class="mt-4">
-        <a class="link" href={mailto(BRAND.supportEmail, `Question about ${BRAND.name}`)} data-mailto="support">{BRAND.supportEmail}</a>
+        <a class="link inline-flex min-h-11 items-center" href={mailto(BRAND.supportEmail, `Question about ${BRAND.name}`)} data-mailto="support">{BRAND.supportEmail}</a>
       </p>
     </div>
     <nav aria-label="Footer" class="md:col-span-3">

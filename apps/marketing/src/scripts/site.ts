@@ -5,6 +5,21 @@
  */
 
 const html = document.documentElement;
+
+// The page's one motion: below-the-fold sections fade in once (brief §3.0).
+const reveal = new IntersectionObserver(
+  (entries, obs) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      en.target.classList.add('is-in');
+      obs.unobserve(en.target);
+    }
+  },
+  { rootMargin: '0px 0px -8% 0px' },
+);
+for (const el of document.querySelectorAll('.reveal')) reveal.observe(el);
+html.classList.add('site-ready');
+
 const domain = html.dataset.analytics;
 const host = html.dataset.analyticsHost || 'https://plausible.io';
 /** Query keys the funnel may carry; nothing else ever leaves the page. */
@@ -64,17 +79,6 @@ document.addEventListener(
 );
 
 
-// The page's one motion: below-the-fold sections fade in once (brief §3.0).
-const reveal = new IntersectionObserver(
-  (entries, obs) => {
-    for (const en of entries) {
-      if (!en.isIntersecting) continue;
-      en.target.classList.add('is-in');
-      obs.unobserve(en.target);
-    }
-  },
-  { rootMargin: '0px 0px -8% 0px' },
-);
-for (const el of document.querySelectorAll('.reveal')) reveal.observe(el);
+
 
 export {};

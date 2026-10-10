@@ -42,7 +42,8 @@ const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : 
 ---
 
 <div data-pricing={mode} data-api={CONFIG.apiBase ?? undefined} data-state={catalog ? 'build' : 'unavailable'}>
-  <div class="notice mb-8" data-prices-unavailable hidden={!!catalog} role="status">
+  <p class="sr-only" role="status" data-retry-msg></p>
+  <div class="notice mb-8" data-prices-unavailable hidden={!!catalog}>
     <p class="font-semibold">Prices are temporarily unavailable.</p>
     <p class="muted mt-1">You can still start the free trial; plan prices show in the app.</p>
     <button type="button" class="btn-quiet mt-3" data-retry hidden>Retry</button>
@@ -51,15 +52,15 @@ const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : 
   <div class="plans" style={`--cols: ${columns.length}`}>
     {
       columns.map((c) => (
-        <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? "" : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
-          <Heading id={`plan-${mode}-${c.slug}`} class="h3">
+        <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? '' : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
+          <Heading id={`plan-${mode}-${c.slug}`} class="h3" tabindex="-1">
             {c.name}
-            {c.slug === paidSlug && <span class="popular">Popular</span>}
+            {c.slug === paidSlug && <span class="popular"><span class="sr-only">, </span>Popular</span>}
           </Heading>
           <p class="muted min-h-[3em] text-[0.9375rem]">{FOR[c.slug] ?? ''}</p>
           <p class="plan-price">
             <span data-price>{c.plan ? priceLabel(c.plan) : '—'}</span>
-            <span class="plan-per"> / outlet / month{c.plan && c.plan.priceMonthly !== '0.00' ? gst : ''}</span>
+            <span class="plan-per" data-per hidden={!!c.plan && priceLabel(c.plan) === 'Free'}> / outlet / month{gst}</span>
           </p>
           <dl class="plan-limits">
             <div>
@@ -82,8 +83,9 @@ const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : 
                 class={c.slug === paidSlug ? 'cta' : 'quiet'}
                 data-cta={placementFor(c.slug)}
                 data-plan={c.slug}
+                aria-describedby={`plan-${mode}-${c.slug}`}
               >
-                {CTA_LABEL}
+                {c.slug === 'free' ? 'Start on Free' : CTA_LABEL}
               </a>
             )}
             {trial && trial.planSlug === c.slug && <p class="muted mt-3 text-[0.875rem]">{trial.days} days free on your first outlet · no card</p>}

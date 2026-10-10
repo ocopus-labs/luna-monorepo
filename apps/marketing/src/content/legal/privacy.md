@@ -15,7 +15,7 @@ This page explains what data the app keeps, why, and the rights you and your cus
 
 - **Staff accounts:** name, email, sign-in details and the businesses you belong to.
 - **Business data:** menu, orders, payments, tables, stock, expenses and reports.
-- **Customer records a restaurant keeps:** name, phone number and email. Phone numbers and emails are encrypted at rest and masked for staff, and every view of a customer profile is logged.
+- **Customer records a restaurant keeps:** name, phone number and email. Phone numbers and emails are encrypted at rest and masked in staff lists, and every view of a customer profile is logged.
 - **Website analytics:** this site counts visits without cookies, fingerprinting or cross-site identifiers, so it shows no cookie banner. No names, emails or IP addresses are stored with the counts.
 
 ## Your rights

@@ -135,3 +135,47 @@ test.describe('pricing revalidation', () => {
     await expect(page.getByText('Prices are temporarily unavailable.')).toBeHidden();
   });
 });
+
+test.describe('SEO', () => {
+  test('canonicals are clean URLs that match the sitemap', async ({ page, request }) => {
+    const sitemap = await (await request.get('/sitemap-0.xml')).text();
+    for (const [route, path] of [['/', '/'], ['/pricing', '/pricing'], ['/contact', '/contact']] as const) {
+      await page.goto(route);
+      const href = await page.locator('link[rel="canonical"]').getAttribute('href');
+      expect(new URL(href ?? '').pathname).toBe(path);
+      expect(sitemap).toContain(`<loc>${href}</loc>`);
+    }
+  });
+  test('the 404 page is noindex and left out of the sitemap', async ({ page, request }) => {
+    await page.goto('/404');
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', /noindex/);
+    expect(await (await request.get('/sitemap-0.xml')).text()).not.toContain('404');
+  });
+});
+
+test.describe('reflow at 320 px (1.4.10)', () => {
+  test.use({ viewport: { width: 320, height: 720 } });
+  for (const route of ROUTES) {
+    test(`${route} has no horizontal scroll`, async ({ page }) => {
+      await page.goto(route);
+      const [sw, cw] = await page.evaluate(() => [document.documentElement.scrollWidth, document.documentElement.clientWidth]);
+      expect(sw).toBeLessThanOrEqual(cw);
+    });
+  }
+  test('sign in is reachable from the menu', async ({ page }) => {
+    await page.goto('/');
+    await page.getByText('Menu', { exact: true }).click();
+    await expect(page.getByRole('link', { name: 'Sign in' })).toBeVisible();
+  });
+});
+
+test('Retry keeps focus and announces the outcome', async ({ page }) => {
+  await page.route('**/api/v1/subscription/plans', (route) => route.abort());
+  await page.goto('/pricing');
+  test.skip((await page.locator('[data-pricing]').getAttribute('data-state')) !== 'unavailable', 'this build has prices');
+  const retry = page.getByRole('button', { name: 'Retry' });
+  await retry.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('[data-retry-msg]')).toHaveText('Prices are still unavailable. Try again in a minute.');
+  await expect(retry).toBeFocused();
+});
