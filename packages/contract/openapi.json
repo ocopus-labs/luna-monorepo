@@ -1,6 +1,151 @@
 {
   "components": {
     "schemas": {
+      "AccountBillingResponseDto": {
+        "properties": {
+          "businesses": {
+            "items": {
+              "$ref": "#/components/schemas/AccountBillingRowDto"
+            },
+            "type": "array"
+          },
+          "migration": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AccountMigrationNoticeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "trial": {
+            "$ref": "#/components/schemas/AccountTrialDto"
+          }
+        },
+        "required": [
+          "businesses",
+          "trial",
+          "migration"
+        ],
+        "type": "object"
+      },
+      "AccountBillingRowDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "entitled": {
+            "enum": [
+              "paid",
+              "comp",
+              "trial",
+              "grace",
+              "free"
+            ],
+            "type": "string"
+          },
+          "holdsMigratedPlan": {
+            "description": "This business holds the account-era Dodo subscription (migration).",
+            "type": "boolean"
+          },
+          "monthlyPaise": {
+            "description": "What this business pays per month, ex-GST, in paise; 0 on Free, trial and comp.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pastDueEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pendingPlan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingPlanRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/BillingPlanRefDto"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "source": {
+            "enum": [
+              "none",
+              "free",
+              "trial",
+              "dodo",
+              "comp",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "trialing",
+              "active",
+              "past_due",
+              "on_hold",
+              "canceled",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "Business type (route segment and icon).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "entitled",
+          "status",
+          "source",
+          "businessId",
+          "name",
+          "type",
+          "slug",
+          "plan",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "trialEndsAt",
+          "compUntil",
+          "pastDueEndsAt",
+          "pendingPlan",
+          "monthlyPaise",
+          "currency",
+          "holdsMigratedPlan"
+        ],
+        "type": "object"
+      },
       "AccountDashboardDto": {
         "properties": {
           "activity": {
@@ -79,6 +224,39 @@
         ],
         "type": "object"
       },
+      "AccountMigrationNoticeDto": {
+        "properties": {
+          "canMove": {
+            "description": "\"Move this plan to…\" is still possible (once, before `compUntil`).",
+            "type": "boolean"
+          },
+          "compBusinesses": {
+            "type": "number"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "primaryBusinessId": {
+            "type": "string"
+          },
+          "primaryBusinessName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "primaryBusinessId",
+          "primaryBusinessName",
+          "planName",
+          "compUntil",
+          "compBusinesses",
+          "canMove"
+        ],
+        "type": "object"
+      },
       "AccountOwnsBusinessesErrorDto": {
         "properties": {
           "code": {
@@ -137,6 +315,64 @@
           "avgOrderValue",
           "newCustomers",
           "refunds"
+        ],
+        "type": "object"
+      },
+      "AccountTrialDto": {
+        "properties": {
+          "available": {
+            "description": "A new business would start the trial.",
+            "type": "boolean"
+          },
+          "businessId": {
+            "description": "Where it was used.",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ended": {
+            "description": "True once it has ended (or converted).",
+            "type": "boolean"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "trial_used",
+              "gstin_used",
+              "unverified_new_account"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "number"
+          },
+          "trialPlanName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "used": {
+            "description": "The owner has had their one trial.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "reason",
+          "used",
+          "businessId",
+          "businessName",
+          "endsAt",
+          "ended",
+          "available",
+          "trialDays",
+          "trialPlanName"
         ],
         "type": "object"
       },
@@ -436,19 +672,407 @@
         ],
         "type": "object"
       },
-      "AdminChangePlanDto": {
+      "AdminSubscriptionBillingDetailsDto": {
         "properties": {
-          "planId": {
+          "gstinMasked": {
+            "description": "First two and last characters only.",
+            "nullable": true,
             "type": "string"
           },
-          "reason": {
-            "maxLength": 500,
+          "legalName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "stateCode": {
+            "nullable": true,
             "type": "string"
           }
         },
         "required": [
-          "planId"
+          "legalName",
+          "gstinMasked",
+          "stateCode",
+          "pincode"
         ],
+        "type": "object"
+      },
+      "AdminSubscriptionDetailDto": {
+        "properties": {
+          "billingDetails": {
+            "$ref": "#/components/schemas/AdminSubscriptionBillingDetailsDto"
+          },
+          "businessId": {
+            "description": "null = an account-era row whose payer owns no business (\"Needs a business\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "dodoSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mrrPaise": {
+            "description": "Monthly-normalised recurring amount, ex-GST; 0 unless paying.",
+            "type": "number"
+          },
+          "needsBusiness": {
+            "type": "boolean"
+          },
+          "pastDueEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "payerEmailMasked": {
+            "description": "Masked (`ra•••@example.com`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "payerId": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdminSubscriptionPlanRefDto"
+          },
+          "source": {
+            "description": "free | trial | dodo | comp | admin",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "businessId",
+          "businessName",
+          "businessType",
+          "payerId",
+          "payerEmailMasked",
+          "plan",
+          "status",
+          "source",
+          "mrrPaise",
+          "currency",
+          "currentPeriodEnd",
+          "trialEnd",
+          "compUntil",
+          "pastDueEndsAt",
+          "cancelAtPeriodEnd",
+          "dodoSubscriptionId",
+          "needsBusiness",
+          "createdAt",
+          "billingDetails"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionDetailResponseDto": {
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/AdminSubscriptionDetailDto"
+          },
+          "timeline": {
+            "description": "Newest first, at most 100 items.",
+            "items": {
+              "$ref": "#/components/schemas/AdminSubscriptionTimelineItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "subscription",
+          "timeline"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionListResponseDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/AdminSubscriptionRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "data",
+          "total",
+          "page",
+          "limit",
+          "totalPages"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionPlanRefDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionRowDto": {
+        "properties": {
+          "businessId": {
+            "description": "null = an account-era row whose payer owns no business (\"Needs a business\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessType": {
+            "nullable": true,
+            "type": "string"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "dodoSubscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mrrPaise": {
+            "description": "Monthly-normalised recurring amount, ex-GST; 0 unless paying.",
+            "type": "number"
+          },
+          "needsBusiness": {
+            "type": "boolean"
+          },
+          "pastDueEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "payerEmailMasked": {
+            "description": "Masked (`ra•••@example.com`).",
+            "nullable": true,
+            "type": "string"
+          },
+          "payerId": {
+            "type": "string"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/AdminSubscriptionPlanRefDto"
+          },
+          "source": {
+            "description": "free | trial | dodo | comp | admin",
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "trialEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "businessId",
+          "businessName",
+          "businessType",
+          "payerId",
+          "payerEmailMasked",
+          "plan",
+          "status",
+          "source",
+          "mrrPaise",
+          "currency",
+          "currentPeriodEnd",
+          "trialEnd",
+          "compUntil",
+          "pastDueEndsAt",
+          "cancelAtPeriodEnd",
+          "dodoSubscriptionId",
+          "needsBusiness",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "AdminSubscriptionTimelineItemDto": {
+        "properties": {
+          "actorUserId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "amountPaise": {
+            "type": "number"
+          },
+          "at": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "error": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "mrr",
+              "webhook",
+              "payment",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "label": {
+            "description": "MRR kind, webhook event type, payment status or admin action.",
+            "type": "string"
+          },
+          "mrrAfterPaise": {
+            "type": "number"
+          },
+          "mrrBeforePaise": {
+            "type": "number"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "refundedPaise": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "at",
+          "id",
+          "label"
+        ],
+        "type": "object"
+      },
+      "AdminUpdateBusinessDto": {
+        "properties": {
+          "address": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "contact": {
+            "additionalProperties": true,
+            "type": "object"
+          },
+          "description": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "minLength": 2,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdminUpdateUserProfileDto": {
+        "properties": {
+          "email": {
+            "format": "email",
+            "maxLength": 254,
+            "type": "string"
+          },
+          "name": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "AgentChatDto": {
@@ -1263,6 +1887,17 @@
         },
         "type": "object"
       },
+      "BillingActionResultDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "cancelAtPeriodEnd"
+        ],
+        "type": "object"
+      },
       "BillingAddressDto": {
         "properties": {
           "city": {
@@ -1288,15 +1923,152 @@
         },
         "type": "object"
       },
-      "BillingPortalResponseDto": {
+      "BillingDetailsDto": {
         "properties": {
-          "url": {
-            "description": "Provider customer portal (invoices, payment method).",
+          "gstin": {
+            "nullable": true,
+            "type": "string"
+          },
+          "legalName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "type": "string"
+          },
+          "prefilled": {
+            "description": "True when nothing is saved yet and these come from the business's tax settings and address.",
+            "type": "boolean"
+          },
+          "stateCode": {
+            "description": "GST state code, two digits (e.g. `27` Maharashtra).",
+            "nullable": true,
             "type": "string"
           }
         },
         "required": [
-          "url"
+          "legalName",
+          "gstin",
+          "stateCode",
+          "pincode",
+          "prefilled"
+        ],
+        "type": "object"
+      },
+      "BillingDetailsResponseDto": {
+        "properties": {
+          "details": {
+            "$ref": "#/components/schemas/BillingDetailsDto"
+          }
+        },
+        "required": [
+          "details"
+        ],
+        "type": "object"
+      },
+      "BillingInvoiceDto": {
+        "properties": {
+          "amountPaise": {
+            "description": "Charged, including GST, in paise.",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "invoiceUrl": {
+            "description": "Dodo's invoice (Dodo issues the GST invoice, D11).",
+            "nullable": true,
+            "type": "string"
+          },
+          "paidAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "refundedPaise": {
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "succeeded",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "taxPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "paidAt",
+          "createdAt",
+          "amountPaise",
+          "taxPaise",
+          "refundedPaise",
+          "currency",
+          "invoiceUrl"
+        ],
+        "type": "object"
+      },
+      "BillingInvoicesResponseDto": {
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/BillingInvoiceDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoices",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "BillingPlanRefDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "description": "null only when the database has no Free plan row (built-in limits).",
+            "nullable": true,
+            "type": "string"
+          },
+          "maxOrdersPerMonth": {
+            "description": "Per IST calendar month. null = unlimited.",
+            "nullable": true,
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "description": "null = unlimited.",
+            "nullable": true,
+            "type": "number"
+          },
+          "slug": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "slug",
+          "displayName",
+          "maxTeamMembers",
+          "maxOrdersPerMonth"
         ],
         "type": "object"
       },
@@ -1531,8 +2303,8 @@
           },
           "status": {
             "enum": [
-              "ready",
               "pending",
+              "ready",
               "preparing",
               "served"
             ],
@@ -1593,22 +2365,6 @@
           "message",
           "created",
           "errors"
-        ],
-        "type": "object"
-      },
-      "BulkSubscriptionActionDto": {
-        "properties": {
-          "ids": {
-            "items": {
-              "format": "uuid",
-              "type": "string"
-            },
-            "maxItems": 50,
-            "type": "array"
-          }
-        },
-        "required": [
-          "ids"
         ],
         "type": "object"
       },
@@ -1685,8 +2441,224 @@
         ],
         "type": "object"
       },
+      "BusinessBillingStateDto": {
+        "properties": {
+          "billedPlan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingPlanRefDto"
+              }
+            ],
+            "description": "The plan the row is for (differs from `plan` once it has lapsed)."
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "canManage": {
+            "description": "The caller may change the plan (owner); managers read only.",
+            "type": "boolean"
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodStart": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "entitled": {
+            "enum": [
+              "paid",
+              "comp",
+              "trial",
+              "grace",
+              "free"
+            ],
+            "type": "string"
+          },
+          "graceExpiresAt": {
+            "description": "Read-only window for extras after a downgrade, on hold or trial end.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "hasBillingAccount": {
+            "description": "A Dodo customer exists, so the billing portal can open.",
+            "type": "boolean"
+          },
+          "hasPaidSubscription": {
+            "description": "A Dodo subscription backs this row.",
+            "type": "boolean"
+          },
+          "ownInvoicesRequired": {
+            "description": "`DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices.",
+            "type": "boolean"
+          },
+          "ownerName": {
+            "description": "Who to ask, for read-only viewers (\"Ask <owner> to change the plan\").",
+            "nullable": true,
+            "type": "string"
+          },
+          "pastDueEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pendingPlan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingPlanRefDto"
+              }
+            ],
+            "description": "A scheduled downgrade.",
+            "nullable": true,
+            "type": "object"
+          },
+          "pendingPlanEffectiveAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "plan": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BillingPlanRefDto"
+              }
+            ],
+            "description": "The plan the business may use now."
+          },
+          "recurringAmountPaise": {
+            "description": "Ex-GST recurring amount per month, in paise; null when not paying.",
+            "nullable": true,
+            "type": "number"
+          },
+          "source": {
+            "enum": [
+              "none",
+              "free",
+              "trial",
+              "dodo",
+              "comp",
+              "admin"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "none",
+              "trialing",
+              "active",
+              "past_due",
+              "on_hold",
+              "canceled",
+              "expired",
+              "failed"
+            ],
+            "type": "string"
+          },
+          "subscriptionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "FREE",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "trialIneligibleReason": {
+            "description": "Why this business started on Free instead of the trial, if it did.",
+            "enum": [
+              "trial_used",
+              "gstin_used",
+              "unverified_new_account"
+            ],
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "entitled",
+          "status",
+          "source",
+          "trialIneligibleReason",
+          "businessId",
+          "subscriptionId",
+          "plan",
+          "billedPlan",
+          "currentPeriodStart",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "pendingPlan",
+          "pendingPlanEffectiveAt",
+          "trialEndsAt",
+          "compUntil",
+          "pastDueEndsAt",
+          "graceExpiresAt",
+          "recurringAmountPaise",
+          "currency",
+          "hasBillingAccount",
+          "hasPaidSubscription",
+          "canManage",
+          "ownerName",
+          "ownInvoicesRequired"
+        ],
+        "type": "object"
+      },
+      "BusinessBillingStateResponseDto": {
+        "properties": {
+          "subscription": {
+            "$ref": "#/components/schemas/BusinessBillingStateDto"
+          }
+        },
+        "required": [
+          "subscription"
+        ],
+        "type": "object"
+      },
+      "BusinessCheckoutResponseDto": {
+        "properties": {
+          "checkoutUrl": {
+            "description": "Hosted checkout; send the browser there.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "checkoutUrl"
+        ],
+        "type": "object"
+      },
       "BusinessContextResponseDto": {
         "properties": {
+          "billing": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BusinessPlanSummaryDto"
+              }
+            ],
+            "description": "This business's plan (per business, never the caller's account)."
+          },
           "business": {
             "$ref": "#/components/schemas/BusinessDto"
           },
@@ -1711,16 +2683,6 @@
             "nullable": true,
             "type": "object"
           },
-          "subscription": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/BusinessSubscriptionDto"
-              }
-            ],
-            "description": "The business owner's subscription, not the caller's; null = FREE.",
-            "nullable": true,
-            "type": "object"
-          },
           "userRole": {
             "description": "The caller's effective role in this business.",
             "type": "string"
@@ -1729,6 +2691,7 @@
         "required": [
           "business",
           "userRole",
+          "billing",
           "effectivePermissions",
           "franchiseAccess"
         ],
@@ -1972,24 +2935,6 @@
         ],
         "type": "object"
       },
-      "BusinessOwnerSubscriptionResponseDto": {
-        "properties": {
-          "subscription": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SubscriptionDto"
-              }
-            ],
-            "description": "null = the owner has no active subscription (FREE rules apply).",
-            "nullable": true,
-            "type": "object"
-          }
-        },
-        "required": [
-          "subscription"
-        ],
-        "type": "object"
-      },
       "BusinessPerformanceDto": {
         "properties": {
           "avgOrderValue": {
@@ -2038,6 +2983,119 @@
           "orders",
           "avgOrderValue",
           "sparkline"
+        ],
+        "type": "object"
+      },
+      "BusinessPlanSlugDto": {
+        "properties": {
+          "planSlug": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "planSlug"
+        ],
+        "type": "object"
+      },
+      "BusinessPlanSummaryDto": {
+        "properties": {
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          },
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "currentPeriodEnd": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "entitled": {
+            "enum": [
+              "paid",
+              "comp",
+              "trial",
+              "grace",
+              "free"
+            ],
+            "type": "string"
+          },
+          "graceExpiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pastDueEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pendingPlanEffectiveAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "pendingPlanName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "planSlug": {
+            "type": "string"
+          },
+          "source": {
+            "description": "free | trial | dodo | comp | admin | none",
+            "type": "string"
+          },
+          "status": {
+            "description": "Row status, or `none` when the business has no row (Free rules).",
+            "type": "string"
+          },
+          "tier": {
+            "enum": [
+              "FREE",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "tier",
+          "entitled",
+          "planSlug",
+          "planName",
+          "status",
+          "source",
+          "currentPeriodEnd",
+          "cancelAtPeriodEnd",
+          "trialEndsAt",
+          "compUntil",
+          "pastDueEndsAt",
+          "pendingPlanName",
+          "pendingPlanEffectiveAt",
+          "graceExpiresAt"
+        ],
+        "type": "object"
+      },
+      "BusinessPortalResponseDto": {
+        "properties": {
+          "url": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "url"
         ],
         "type": "object"
       },
@@ -2097,96 +3155,6 @@
         },
         "required": [
           "palette"
-        ],
-        "type": "object"
-      },
-      "BusinessSubscriptionDto": {
-        "properties": {
-          "cancelAtPeriodEnd": {
-            "type": "boolean"
-          },
-          "canceledAt": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "currentPeriodEnd": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "currentPeriodStart": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/BusinessSubscriptionPlanDto"
-          },
-          "status": {
-            "description": "`active` | `trialing` | `past_due`.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "currentPeriodStart",
-          "currentPeriodEnd",
-          "cancelAtPeriodEnd",
-          "plan"
-        ],
-        "type": "object"
-      },
-      "BusinessSubscriptionPlanDto": {
-        "properties": {
-          "currency": {
-            "type": "string"
-          },
-          "displayName": {
-            "type": "string"
-          },
-          "features": {
-            "additionalProperties": true,
-            "description": "Plan feature flags (`kitchenDisplay`, `api`, …).",
-            "type": "object"
-          },
-          "id": {
-            "type": "string"
-          },
-          "maxLocations": {
-            "type": "number"
-          },
-          "maxOrdersPerMonth": {
-            "type": "number"
-          },
-          "maxTeamMembers": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "priceMonthly": {
-            "description": "Decimal as a string.",
-            "type": "string"
-          },
-          "slug": {
-            "description": "`free` | `pro` | `enterprise` (unknown slugs are treated as FREE).",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "slug",
-          "displayName",
-          "priceMonthly",
-          "currency",
-          "maxLocations",
-          "maxTeamMembers",
-          "maxOrdersPerMonth",
-          "features"
         ],
         "type": "object"
       },
@@ -2286,6 +3254,56 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "BusinessUsageItemDto": {
+        "properties": {
+          "limit": {
+            "description": "null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "metric": {
+            "enum": [
+              "teamMembers",
+              "ordersPerMonth"
+            ],
+            "type": "string"
+          },
+          "used": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "metric",
+          "used",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "BusinessUsageResponseDto": {
+        "properties": {
+          "periodEnd": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "periodStart": {
+            "description": "IST calendar month, `[periodStart, periodEnd)`.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "usage": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessUsageItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "periodStart",
+          "periodEnd",
+          "usage"
+        ],
         "type": "object"
       },
       "CampaignAudienceDto": {
@@ -3489,29 +4507,25 @@
         ],
         "type": "object"
       },
-      "ChangePlanDto": {
+      "ChangePlanResultDto": {
         "properties": {
-          "planSlug": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "planSlug"
-        ],
-        "type": "object"
-      },
-      "ChangePlanResponseDto": {
-        "properties": {
-          "checkoutUrl": {
-            "description": "Present when the change needs a checkout (no paid subscription yet).",
+          "effectiveAt": {
+            "format": "date-time",
+            "nullable": true,
             "type": "string"
           },
-          "message": {
+          "status": {
+            "description": "`changed`: an upgrade Dodo is applying now; `scheduled`: a downgrade at `effectiveAt`.",
+            "enum": [
+              "changed",
+              "scheduled"
+            ],
             "type": "string"
           }
         },
         "required": [
-          "message"
+          "status",
+          "effectiveAt"
         ],
         "type": "object"
       },
@@ -3539,18 +4553,6 @@
         "required": [
           "role",
           "parts"
-        ],
-        "type": "object"
-      },
-      "CheckoutResponseDto": {
-        "properties": {
-          "checkoutUrl": {
-            "description": "Hosted checkout page; send the browser there.",
-            "type": "string"
-          }
-        },
-        "required": [
-          "checkoutUrl"
         ],
         "type": "object"
       },
@@ -3816,9 +4818,9 @@
           "orderPaymentStatus": {
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"
@@ -4632,21 +5634,6 @@
         ],
         "type": "object"
       },
-      "CreateCheckoutDto": {
-        "properties": {
-          "planSlug": {
-            "type": "string"
-          },
-          "returnUrl": {
-            "format": "uri",
-            "type": "string"
-          }
-        },
-        "required": [
-          "planSlug"
-        ],
-        "type": "object"
-      },
       "CreateCouponDto": {
         "properties": {
           "active": {
@@ -4657,8 +5644,8 @@
             "items": {
               "enum": [
                 "pos",
-                "qr",
-                "online"
+                "online",
+                "qr"
               ],
               "type": "string"
             },
@@ -5004,10 +5991,10 @@
             "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
             "enum": [
               "info",
-              "muted",
-              "border",
               "success",
               "warning",
+              "muted",
+              "border",
               "foreground",
               "primary",
               "destructive",
@@ -5731,9 +6718,9 @@
           "orderPaymentStatus": {
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"
@@ -8746,19 +9733,6 @@
         ],
         "type": "object"
       },
-      "ExtendTrialDto": {
-        "properties": {
-          "days": {
-            "maximum": 90,
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "days"
-        ],
-        "type": "object"
-      },
       "FavoriteAddResponseDto": {
         "properties": {
           "favorite": {
@@ -8934,10 +9908,10 @@
             "description": "Semantic token key; null = the kind's default.",
             "enum": [
               "info",
-              "muted",
-              "border",
               "success",
               "warning",
+              "muted",
+              "border",
               "foreground",
               "primary",
               "destructive",
@@ -9034,10 +10008,10 @@
           "color": {
             "enum": [
               "info",
-              "muted",
-              "border",
               "success",
               "warning",
+              "muted",
+              "border",
               "foreground",
               "primary",
               "destructive",
@@ -9209,9 +10183,9 @@
           "state": {
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
+              "failed",
               "none",
               "pending",
-              "failed",
               "settled"
             ],
             "type": "string"
@@ -13259,73 +14233,25 @@
         ],
         "type": "object"
       },
-      "MySubscriptionDto": {
+      "MovePlanDto": {
         "properties": {
-          "cancelAtPeriodEnd": {
-            "description": "True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it).",
-            "type": "boolean"
-          },
-          "canceledAt": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "currentPeriodEnd": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "currentPeriodStart": {
-            "description": "Billing period (the provider's anniversary dates).",
-            "format": "date-time",
-            "type": "string"
-          },
-          "hasBillingAccount": {
-            "description": "True once a billing account exists, so `POST /portal` can open.",
-            "type": "boolean"
-          },
-          "id": {
-            "type": "string"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/SubscriptionPlanDto"
-          },
-          "status": {
-            "description": "`active` | `trialing` | `past_due` (payment failed, still on the plan).",
-            "type": "string"
-          },
-          "trialEnd": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "trialStart": {
-            "format": "date-time",
-            "nullable": true,
+          "toBusinessId": {
             "type": "string"
           }
         },
         "required": [
-          "hasBillingAccount",
-          "id",
-          "status",
-          "plan",
-          "currentPeriodStart",
-          "currentPeriodEnd",
-          "cancelAtPeriodEnd",
-          "canceledAt",
-          "trialStart",
-          "trialEnd"
+          "toBusinessId"
         ],
         "type": "object"
       },
-      "MySubscriptionResponseDto": {
+      "MovePlanResponseDto": {
         "properties": {
-          "subscription": {
-            "$ref": "#/components/schemas/MySubscriptionDto"
+          "primaryBusinessId": {
+            "type": "string"
           }
         },
         "required": [
-          "subscription"
+          "primaryBusinessId"
         ],
         "type": "object"
       },
@@ -14020,9 +14946,9 @@
           "paymentStatus": {
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"
@@ -14091,9 +15017,9 @@
           "status": {
             "enum": [
               "active",
-              "refunded",
-              "ready",
               "cancelled",
+              "ready",
+              "refunded",
               "completed",
               "preparing",
               "serving",
@@ -14239,9 +15165,9 @@
           "paymentStatus": {
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"
@@ -14283,9 +15209,9 @@
           "status": {
             "enum": [
               "active",
-              "refunded",
-              "ready",
               "cancelled",
+              "ready",
+              "refunded",
               "completed",
               "preparing",
               "serving",
@@ -15777,11 +16703,11 @@
           },
           "status": {
             "enum": [
-              "partially_refunded",
-              "refunded",
+              "failed",
               "pending",
               "cancelled",
-              "failed",
+              "partially_refunded",
+              "refunded",
               "completed"
             ],
             "type": "string"
@@ -15924,11 +16850,11 @@
           },
           "status": {
             "enum": [
-              "partially_refunded",
-              "refunded",
+              "failed",
               "pending",
               "cancelled",
-              "failed",
+              "partially_refunded",
+              "refunded",
               "completed"
             ],
             "type": "string"
@@ -16083,8 +17009,8 @@
           },
           "status": {
             "enum": [
-              "pending",
               "failed",
+              "pending",
               "completed"
             ],
             "type": "string"
@@ -17858,9 +18784,9 @@
             "description": "Absent when a resumed gateway refund had already been finalised.",
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"
@@ -20125,8 +21051,8 @@
         "properties": {
           "status": {
             "enum": [
-              "ready",
               "pending",
+              "ready",
               "preparing",
               "served"
             ],
@@ -21242,80 +22168,6 @@
         ],
         "type": "object"
       },
-      "SubscriptionActionResponseDto": {
-        "properties": {
-          "cancelAtPeriodEnd": {
-            "description": "The state after the action.",
-            "type": "boolean"
-          },
-          "message": {
-            "type": "string"
-          },
-          "success": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "message",
-          "success",
-          "cancelAtPeriodEnd"
-        ],
-        "type": "object"
-      },
-      "SubscriptionDto": {
-        "properties": {
-          "cancelAtPeriodEnd": {
-            "description": "True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it).",
-            "type": "boolean"
-          },
-          "canceledAt": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "currentPeriodEnd": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "currentPeriodStart": {
-            "description": "Billing period (the provider's anniversary dates).",
-            "format": "date-time",
-            "type": "string"
-          },
-          "id": {
-            "type": "string"
-          },
-          "plan": {
-            "$ref": "#/components/schemas/SubscriptionPlanDto"
-          },
-          "status": {
-            "description": "`active` | `trialing` | `past_due` (payment failed, still on the plan).",
-            "type": "string"
-          },
-          "trialEnd": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          },
-          "trialStart": {
-            "format": "date-time",
-            "nullable": true,
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "status",
-          "plan",
-          "currentPeriodStart",
-          "currentPeriodEnd",
-          "cancelAtPeriodEnd",
-          "canceledAt",
-          "trialStart",
-          "trialEnd"
-        ],
-        "type": "object"
-      },
       "SubscriptionPlanDto": {
         "properties": {
           "currency": {
@@ -21336,12 +22188,12 @@
             "type": "string"
           },
           "maxLocations": {
-            "description": "null = unlimited, 0 = not included.",
+            "description": "Deprecated (D6): there is no location limit; always ignored.",
             "nullable": true,
             "type": "number"
           },
           "maxOrdersPerMonth": {
-            "description": "Per calendar month, across the owner's businesses. null = unlimited.",
+            "description": "Per business and IST calendar month. null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -21395,15 +22247,24 @@
       },
       "SubscriptionPlansResponseDto": {
         "properties": {
+          "gstRatePercent": {
+            "type": "number"
+          },
           "plans": {
             "items": {
               "$ref": "#/components/schemas/SubscriptionPlanDto"
             },
             "type": "array"
+          },
+          "pricesTaxExclusive": {
+            "description": "The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):\nshow \"₹2,499 + 18% GST\". False until confirmed: say nothing about GST.",
+            "type": "boolean"
           }
         },
         "required": [
-          "plans"
+          "plans",
+          "pricesTaxExclusive",
+          "gstRatePercent"
         ],
         "type": "object"
       },
@@ -22991,6 +23852,33 @@
         ],
         "type": "object"
       },
+      "UpdateBillingDetailsDto": {
+        "properties": {
+          "gstin": {
+            "description": "Optional; validated (format, state code, checksum). Blank clears it.",
+            "maxLength": 15,
+            "nullable": true,
+            "type": "string"
+          },
+          "legalName": {
+            "maxLength": 120,
+            "minLength": 2,
+            "nullable": true,
+            "type": "string"
+          },
+          "pincode": {
+            "nullable": true,
+            "pattern": "^[1-9]\\d{5}$",
+            "type": "string"
+          },
+          "stateCode": {
+            "nullable": true,
+            "pattern": "^\\d{2}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateBusinessDto": {
         "properties": {
           "address": {
@@ -23220,8 +24108,8 @@
             "items": {
               "enum": [
                 "pos",
-                "qr",
-                "online"
+                "online",
+                "qr"
               ],
               "type": "string"
             },
@@ -23297,8 +24185,8 @@
           },
           "mode": {
             "enum": [
-              "live",
-              "test"
+              "test",
+              "live"
             ],
             "type": "string"
           },
@@ -23578,10 +24466,10 @@
             "description": "A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.",
             "enum": [
               "info",
-              "muted",
-              "border",
               "success",
               "warning",
+              "muted",
+              "border",
               "foreground",
               "primary",
               "destructive",
@@ -24259,9 +25147,9 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
+                "online",
                 "cash",
-                "card",
-                "online"
+                "card"
               ],
               "type": "string"
             },
@@ -24312,9 +25200,9 @@
           "status": {
             "enum": [
               "active",
-              "refunded",
-              "ready",
               "cancelled",
+              "ready",
+              "refunded",
               "completed",
               "preparing",
               "serving"
@@ -25037,6 +25925,10 @@
       "UpdateUserRoleDto": {
         "properties": {
           "role": {
+            "enum": [
+              "user",
+              "super_admin"
+            ],
             "type": "string"
           }
         },
@@ -25137,71 +26029,6 @@
         },
         "required": [
           "url"
-        ],
-        "type": "object"
-      },
-      "UsageResponseDto": {
-        "properties": {
-          "usage": {
-            "$ref": "#/components/schemas/UsageStatsDto"
-          }
-        },
-        "required": [
-          "usage"
-        ],
-        "type": "object"
-      },
-      "UsageStatsDto": {
-        "properties": {
-          "largestTeamSize": {
-            "description": "Members in the user's largest business. Compare this, not\n`teamMembersCount`, with `teamMemberLimit`: the limit is per business.",
-            "type": "number"
-          },
-          "locationLimit": {
-            "description": "null = unlimited, 0 = not included.",
-            "nullable": true,
-            "type": "number"
-          },
-          "locationsCount": {
-            "description": "Businesses the user owns.",
-            "type": "number"
-          },
-          "orderLimit": {
-            "description": "null = unlimited, 0 = not included.",
-            "nullable": true,
-            "type": "number"
-          },
-          "ordersThisMonth": {
-            "type": "number"
-          },
-          "periodEnd": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "periodStart": {
-            "format": "date-time",
-            "type": "string"
-          },
-          "teamMemberLimit": {
-            "description": "Per business. null = unlimited, 0 = not included.",
-            "nullable": true,
-            "type": "number"
-          },
-          "teamMembersCount": {
-            "description": "Members across every business the user owns.",
-            "type": "number"
-          }
-        },
-        "required": [
-          "ordersThisMonth",
-          "orderLimit",
-          "locationsCount",
-          "locationLimit",
-          "teamMembersCount",
-          "largestTeamSize",
-          "teamMemberLimit",
-          "periodStart",
-          "periodEnd"
         ],
         "type": "object"
       },
@@ -26694,6 +27521,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdateBusinessDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -26770,14 +27607,6 @@
             "required": true,
             "schema": {
               "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": true,
-            "schema": {
-              "type": "string"
             }
           }
         ],
@@ -27172,7 +28001,7 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -27180,7 +28009,23 @@
           {
             "in": "query",
             "name": "planId",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "source",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -27188,35 +28033,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
-          }
-        },
-        "summary": "Get all subscriptions",
-        "tags": [
-          "Admin"
-        ]
-      }
-    },
-    "/api/v1/admin/subscriptions/bulk-action": {
-      "post": {
-        "operationId": "AdminController_bulkSubscriptionAction",
-        "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/BulkSubscriptionActionDto"
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminSubscriptionListResponseDto"
+                }
               }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
+            },
             "description": ""
           }
         },
-        "summary": "Bulk action on subscriptions (cancel)",
+        "summary": "pa06: subscriptions by business, read-only (live rows unless `status`).",
         "tags": [
           "Admin"
         ]
@@ -27241,113 +28068,61 @@
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Export subscriptions as CSV",
-        "tags": [
-          "Admin"
-        ]
-      }
-    },
-    "/api/v1/admin/subscriptions/{id}/cancel": {
-      "patch": {
-        "operationId": "AdminController_cancelSubscription",
-        "parameters": [
+          },
           {
-            "in": "path",
-            "name": "id",
+            "in": "query",
+            "name": "source",
             "required": true,
             "schema": {
               "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Cancel a subscription",
-        "tags": [
-          "Admin"
-        ]
-      }
-    },
-    "/api/v1/admin/subscriptions/{id}/change-plan": {
-      "patch": {
-        "operationId": "AdminController_changeSubscriptionPlan",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/AdminChangePlanDto"
-              }
             }
           },
-          "required": true
+          {
+            "in": "query",
+            "name": "search",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
         },
+        "summary": "Export subscriptions as CSV (payer masked, MRR in rupees).",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{id}": {
+      "get": {
+        "operationId": "AdminController_getSubscriptionDetail",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/AdminSubscriptionDetailResponseDto"
                 }
               }
             },
             "description": ""
           }
         },
-        "summary": "Change a business subscription plan (admin complimentary plan change)",
-        "tags": [
-          "Admin"
-        ]
-      }
-    },
-    "/api/v1/admin/subscriptions/{id}/extend-trial": {
-      "patch": {
-        "operationId": "AdminController_extendTrial",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ExtendTrialDto"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "summary": "Extend trial period for a subscription",
+        "summary": "pa07: one subscription with billing details (GSTIN masked) and its\ntimeline. Admin billing actions are phase B (BE-PA-10).",
         "tags": [
           "Admin"
         ]
@@ -27633,6 +28408,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUpdateUserProfileDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "description": ""
@@ -27647,21 +28432,13 @@
     "/api/v1/admin/users/{id}/reset-password": {
       "post": {
         "operationId": "AdminController_resetUserPassword",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "id",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "parameters": [],
         "responses": {
-          "200": {
+          "410": {
             "description": ""
           }
         },
+        "summary": "Retired (BE-PA-04): it returned a \"temporary password\" that was never\nstored and never worked. Use `send-reset-code`.",
         "tags": [
           "Admin"
         ]
@@ -27696,6 +28473,30 @@
           }
         },
         "summary": "Update user's global role",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/users/{id}/send-reset-code": {
+      "post": {
+        "operationId": "AdminController_sendResetCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Email the user a password-reset code (email-OTP flow). Audited.",
         "tags": [
           "Admin"
         ]
@@ -27825,13 +28626,6 @@
         ],
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
             "description": ""
           }
         },
@@ -28093,7 +28887,7 @@
             "description": ""
           }
         },
-        "summary": "Get business context: business + user role + owner subscription in one call",
+        "summary": "Get business context: business, the caller's role, and this business's plan",
         "tags": [
           "Business"
         ]
@@ -30417,6 +31211,374 @@
         },
         "tags": [
           "Appointment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/billing-details": {
+      "get": {
+        "operationId": "BusinessBillingController_details",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDetailsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessBilling"
+        ]
+      },
+      "put": {
+        "operationId": "BusinessBillingController_updateDetails",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBillingDetailsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingDetailsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/cancel": {
+      "post": {
+        "operationId": "BusinessBillingController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingActionResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Cancel at the end of the paid period (Dodo first, then us).",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/change-plan": {
+      "post": {
+        "operationId": "BusinessBillingController_changePlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessPlanSlugDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangePlanResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Upgrade now (prorated) or downgrade at the next billing date. Never a checkout.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/change-plan/scheduled": {
+      "delete": {
+        "operationId": "BusinessBillingController_cancelScheduled",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "\"Keep <plan>\": drop a scheduled downgrade.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/checkout": {
+      "post": {
+        "operationId": "BusinessBillingController_checkout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BusinessPlanSlugDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessCheckoutResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Start a checkout for this business. Only from Free, trial or comp:\n`ALREADY_SUBSCRIBED` (409) when it already pays, `CHECKOUT_IN_PROGRESS`\n(409) while another checkout is open. The return URL is the server's.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/invoices": {
+      "get": {
+        "operationId": "BusinessBillingController_invoices",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingInvoicesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Dodo payments for this business, newest first, 20 per page.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/portal": {
+      "post": {
+        "operationId": "BusinessBillingController_portal",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessPortalResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Dodo's customer portal (payment method, past invoices).",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/resume": {
+      "post": {
+        "operationId": "BusinessBillingController_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BillingActionResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/subscription": {
+      "get": {
+        "operationId": "BusinessBillingController_subscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessBillingStateResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Entitlement + row, uncached. `canManage` is false for managers.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/usage": {
+      "get": {
+        "operationId": "BusinessBillingController_usageFor",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BusinessUsageResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Team seats and orders this IST month against the plan.",
+        "tags": [
+          "BusinessBilling"
         ]
       }
     },
@@ -39365,9 +40527,9 @@
             "schema": {
               "enum": [
                 "active",
-                "refunded",
-                "ready",
                 "cancelled",
+                "ready",
+                "refunded",
                 "completed",
                 "preparing",
                 "serving",
@@ -39384,9 +40546,9 @@
             "schema": {
               "enum": [
                 "paid",
+                "pending",
                 "partially_refunded",
                 "refunded",
-                "pending",
                 "partial"
               ],
               "type": "string"
@@ -39893,9 +41055,9 @@
             "schema": {
               "enum": [
                 "active",
-                "refunded",
-                "ready",
                 "cancelled",
+                "ready",
+                "refunded",
                 "completed",
                 "preparing",
                 "serving",
@@ -39912,9 +41074,9 @@
             "schema": {
               "enum": [
                 "paid",
+                "pending",
                 "partially_refunded",
                 "refunded",
-                "pending",
                 "partial"
               ],
               "type": "string"
@@ -41338,11 +42500,11 @@
             "required": false,
             "schema": {
               "enum": [
-                "partially_refunded",
-                "refunded",
+                "failed",
                 "pending",
                 "cancelled",
-                "failed",
+                "partially_refunded",
+                "refunded",
                 "completed"
               ],
               "type": "string"
@@ -41489,11 +42651,11 @@
             "required": false,
             "schema": {
               "enum": [
-                "partially_refunded",
-                "refunded",
+                "failed",
                 "pending",
                 "cancelled",
-                "failed",
+                "partially_refunded",
+                "refunded",
                 "completed"
               ],
               "type": "string"
@@ -47470,116 +48632,6 @@
         ]
       }
     },
-    "/api/v1/mail/notify": {
-      "post": {
-        "operationId": "MailController_sendNotification",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "summary": "Send a notification email\nPOST /mail/notify\nBody: { email: string, title: string, message: string, name?: string }",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/reset-password": {
-      "post": {
-        "operationId": "MailController_sendPasswordReset",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "summary": "Send a password reset email\nPOST /mail/reset-password\nBody: { email: string, resetLink: string, name?: string }",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/send": {
-      "post": {
-        "operationId": "MailController_send",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "summary": "Send a single email\nPOST /mail/send\nBody: { to: string, subject: string, html?: string, text?: string }",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/verify": {
-      "post": {
-        "operationId": "MailController_sendVerification",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "summary": "Send a verification email\nPOST /mail/verify\nBody: { email: string, verificationLink: string, name?: string }",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
-    "/api/v1/mail/welcome": {
-      "post": {
-        "operationId": "MailController_sendWelcome",
-        "parameters": [],
-        "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": ""
-          }
-        },
-        "summary": "Send a welcome email\nPOST /mail/welcome\nBody: { email: string, name: string }",
-        "tags": [
-          "Mail"
-        ]
-      }
-    },
     "/api/v1/mcp": {
       "delete": {
         "operationId": "McpController_handleDelete",
@@ -48425,30 +49477,35 @@
     },
     "/api/v1/subscription/business/{businessId}": {
       "get": {
-        "operationId": "SubscriptionController_getBusinessSubscription",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
+        "operationId": "SubscriptionController_businessSubscription",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
-        ],
+        },
+        "tags": [
+          "Subscription"
+        ]
+      }
+    },
+    "/api/v1/subscription/businesses": {
+      "get": {
+        "operationId": "SubscriptionController_businesses",
+        "parameters": [],
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BusinessOwnerSubscriptionResponseDto"
+                  "$ref": "#/components/schemas/AccountBillingResponseDto"
                 }
               }
             },
             "description": ""
           }
         },
-        "summary": "Get subscription for a business (returns the owner's subscription)\nAny team member can check what features the business has access to",
+        "summary": "pa21: every business the caller owns with its plan and status, the\nowner's trial line, and the migration notice. No account total: each\nbusiness is billed on its own.",
         "tags": [
           "Subscription"
         ]
@@ -48459,18 +49516,10 @@
         "operationId": "SubscriptionController_cancel",
         "parameters": [],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionActionResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Cancel at the end of the billing period (IDT-06).",
         "tags": [
           "Subscription"
         ]
@@ -48480,29 +49529,11 @@
       "post": {
         "operationId": "SubscriptionController_changePlan",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/ChangePlanDto"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ChangePlanResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Change subscription plan",
         "tags": [
           "Subscription"
         ]
@@ -48510,31 +49541,13 @@
     },
     "/api/v1/subscription/checkout": {
       "post": {
-        "operationId": "SubscriptionController_createCheckout",
+        "operationId": "SubscriptionController_checkout",
         "parameters": [],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCheckoutDto"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CheckoutResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Create checkout session for upgrading. `returnUrl` must be on a frontend\norigin (BE-39).",
         "tags": [
           "Subscription"
         ]
@@ -48542,21 +49555,45 @@
     },
     "/api/v1/subscription/me": {
       "get": {
-        "operationId": "SubscriptionController_getMySubscription",
+        "operationId": "SubscriptionController_me",
         "parameters": [],
+        "responses": {
+          "410": {
+            "description": "ENDPOINT_RETIRED"
+          }
+        },
+        "tags": [
+          "Subscription"
+        ]
+      }
+    },
+    "/api/v1/subscription/move-plan": {
+      "post": {
+        "operationId": "SubscriptionController_movePlan",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MovePlanDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/MySubscriptionResponseDto"
+                  "$ref": "#/components/schemas/MovePlanResponseDto"
                 }
               }
             },
             "description": ""
           }
         },
-        "summary": "The caller's own subscription (FREE is created on first read).",
+        "summary": "\"Move this plan to…\" during the migration comp period (once).",
         "tags": [
           "Subscription"
         ]
@@ -48586,21 +49623,13 @@
     },
     "/api/v1/subscription/portal": {
       "post": {
-        "operationId": "SubscriptionController_getPortalUrl",
+        "operationId": "SubscriptionController_portal",
         "parameters": [],
         "responses": {
-          "201": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/BillingPortalResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Get customer portal URL for managing billing",
         "tags": [
           "Subscription"
         ]
@@ -48611,18 +49640,10 @@
         "operationId": "SubscriptionController_resume",
         "parameters": [],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SubscriptionActionResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Undo a cancellation scheduled for the end of the period (IDT-06).",
         "tags": [
           "Subscription"
         ]
@@ -48630,21 +49651,13 @@
     },
     "/api/v1/subscription/usage": {
       "get": {
-        "operationId": "SubscriptionController_getUsage",
+        "operationId": "SubscriptionController_usage",
         "parameters": [],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/UsageResponseDto"
-                }
-              }
-            },
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_RETIRED"
           }
         },
-        "summary": "Usage against the plan for the calendar month. Limits: `null` =\nunlimited, `0` = not included.",
         "tags": [
           "Subscription"
         ]
@@ -49479,7 +50492,6 @@
             "description": ""
           }
         },
-        "summary": "Handle Dodo Payments webhooks",
         "tags": [
           "DodoWebhook"
         ]

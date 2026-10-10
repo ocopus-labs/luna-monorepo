@@ -2,6 +2,31 @@
 
 import * as z from 'zod';
 
+export const zAccountMigrationNoticeDto = z.object({
+    canMove: z.boolean(),
+    compBusinesses: z.number(),
+    compUntil: z.iso.datetime(),
+    planName: z.string(),
+    primaryBusinessId: z.string(),
+    primaryBusinessName: z.string()
+});
+
+export const zAccountTrialDto = z.object({
+    available: z.boolean(),
+    businessId: z.string().nullable(),
+    businessName: z.string().nullable(),
+    ended: z.boolean(),
+    endsAt: z.iso.datetime().nullable(),
+    reason: z.enum([
+        'trial_used',
+        'gstin_used',
+        'unverified_new_account'
+    ]),
+    trialDays: z.number(),
+    trialPlanName: z.string().nullable(),
+    used: z.boolean()
+});
+
 export const zAccountingExportDto = z.object({
     createdAt: z.iso.datetime(),
     createdBy: z.string(),
@@ -89,9 +114,109 @@ export const zAdjustPointsDto = z.object({
     reason: z.string().max(200)
 });
 
-export const zAdminChangePlanDto = z.object({
-    planId: z.string(),
-    reason: z.string().max(500).optional()
+export const zAdminSubscriptionBillingDetailsDto = z.object({
+    gstinMasked: z.string().nullable(),
+    legalName: z.string().nullable(),
+    pincode: z.string().nullable(),
+    stateCode: z.string().nullable()
+});
+
+export const zAdminSubscriptionPlanRefDto = z.object({
+    displayName: z.string(),
+    id: z.string(),
+    slug: z.string()
+});
+
+export const zAdminSubscriptionDetailDto = z.object({
+    billingDetails: zAdminSubscriptionBillingDetailsDto,
+    businessId: z.string().nullable(),
+    businessName: z.string().nullable(),
+    businessType: z.string().nullable(),
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    dodoSubscriptionId: z.string().nullable(),
+    id: z.string(),
+    mrrPaise: z.number(),
+    needsBusiness: z.boolean(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    payerEmailMasked: z.string().nullable(),
+    payerId: z.string(),
+    plan: zAdminSubscriptionPlanRefDto,
+    source: z.string(),
+    status: z.string(),
+    trialEnd: z.iso.datetime().nullable()
+});
+
+export const zAdminSubscriptionRowDto = z.object({
+    businessId: z.string().nullable(),
+    businessName: z.string().nullable(),
+    businessType: z.string().nullable(),
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    dodoSubscriptionId: z.string().nullable(),
+    id: z.string(),
+    mrrPaise: z.number(),
+    needsBusiness: z.boolean(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    payerEmailMasked: z.string().nullable(),
+    payerId: z.string(),
+    plan: zAdminSubscriptionPlanRefDto,
+    source: z.string(),
+    status: z.string(),
+    trialEnd: z.iso.datetime().nullable()
+});
+
+export const zAdminSubscriptionListResponseDto = z.object({
+    data: z.array(zAdminSubscriptionRowDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminSubscriptionTimelineItemDto = z.object({
+    actorUserId: z.string().nullish(),
+    amountPaise: z.number().optional(),
+    at: z.iso.datetime(),
+    error: z.string().nullish(),
+    id: z.string(),
+    invoiceUrl: z.string().nullish(),
+    kind: z.enum([
+        'mrr',
+        'webhook',
+        'payment',
+        'admin'
+    ]),
+    label: z.string(),
+    mrrAfterPaise: z.number().optional(),
+    mrrBeforePaise: z.number().optional(),
+    reason: z.string().nullish(),
+    refundedPaise: z.number().optional(),
+    status: z.string().optional(),
+    taxPaise: z.number().optional()
+});
+
+export const zAdminSubscriptionDetailResponseDto = z.object({
+    subscription: zAdminSubscriptionDetailDto,
+    timeline: z.array(zAdminSubscriptionTimelineItemDto)
+});
+
+export const zAdminUpdateBusinessDto = z.object({
+    address: z.record(z.string(), z.unknown()).optional(),
+    contact: z.record(z.string(), z.unknown()).optional(),
+    description: z.string().max(500).optional(),
+    name: z.string().min(2).max(100).optional()
+});
+
+export const zAdminUpdateUserProfileDto = z.object({
+    email: z.email().max(254).optional(),
+    name: z.string().max(100).optional()
 });
 
 export const zAnalyticsChangeDto = z.object({
@@ -196,6 +321,10 @@ export const zBanUserDto = z.object({
     reason: z.string().optional()
 });
 
+export const zBillingActionResultDto = z.object({
+    cancelAtPeriodEnd: z.boolean()
+});
+
 export const zBillingAddressDto = z.object({
     city: z.string().max(100).optional(),
     country: z.string().max(100).optional(),
@@ -204,8 +333,89 @@ export const zBillingAddressDto = z.object({
     street: z.string().max(255).optional()
 });
 
-export const zBillingPortalResponseDto = z.object({
-    url: z.string()
+export const zBillingDetailsDto = z.object({
+    gstin: z.string().nullable(),
+    legalName: z.string().nullable(),
+    pincode: z.string().nullable(),
+    prefilled: z.boolean(),
+    stateCode: z.string().nullable()
+});
+
+export const zBillingDetailsResponseDto = z.object({
+    details: zBillingDetailsDto
+});
+
+export const zBillingInvoiceDto = z.object({
+    amountPaise: z.number(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    id: z.string(),
+    invoiceUrl: z.string().nullable(),
+    paidAt: z.iso.datetime().nullable(),
+    refundedPaise: z.number(),
+    status: z.enum(['succeeded', 'failed']),
+    taxPaise: z.number()
+});
+
+export const zBillingInvoicesResponseDto = z.object({
+    invoices: z.array(zBillingInvoiceDto),
+    nextCursor: z.string().nullable()
+});
+
+export const zBillingPlanRefDto = z.object({
+    displayName: z.string(),
+    id: z.string().nullable(),
+    maxOrdersPerMonth: z.number().nullable(),
+    maxTeamMembers: z.number().nullable(),
+    slug: z.string()
+});
+
+export const zAccountBillingRowDto = z.object({
+    businessId: z.string(),
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    currency: z.string(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    entitled: z.enum([
+        'paid',
+        'comp',
+        'trial',
+        'grace',
+        'free'
+    ]),
+    holdsMigratedPlan: z.boolean(),
+    monthlyPaise: z.number(),
+    name: z.string(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    pendingPlan: zBillingPlanRefDto.nullable(),
+    plan: zBillingPlanRefDto,
+    slug: z.string(),
+    source: z.enum([
+        'none',
+        'free',
+        'trial',
+        'dodo',
+        'comp',
+        'admin'
+    ]),
+    status: z.enum([
+        'none',
+        'trialing',
+        'active',
+        'past_due',
+        'on_hold',
+        'canceled',
+        'expired',
+        'failed'
+    ]),
+    trialEndsAt: z.iso.datetime().nullable(),
+    type: z.string()
+});
+
+export const zAccountBillingResponseDto = z.object({
+    businesses: z.array(zAccountBillingRowDto),
+    migration: zAccountMigrationNoticeDto.nullable(),
+    trial: zAccountTrialDto
 });
 
 export const zBranchSessionDto = z.object({
@@ -283,15 +493,11 @@ export const zBulkPriceUpdateItemDto = z.object({
 export const zBulkSetItemStatusDto = z.object({
     itemIds: z.array(z.string()).min(1).max(200),
     status: z.enum([
-        'ready',
         'pending',
+        'ready',
         'preparing',
         'served'
     ])
-});
-
-export const zBulkSubscriptionActionDto = z.object({
-    ids: z.array(z.uuid()).max(50)
 });
 
 export const zBulkUpdatePricesDto = z.object({
@@ -315,6 +521,72 @@ export const zBusinessAlertDto = z.object({
     severity: z.enum(['warning', 'destructive'])
 });
 
+export const zBusinessBillingStateDto = z.object({
+    billedPlan: zBillingPlanRefDto,
+    businessId: z.string(),
+    canManage: z.boolean(),
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    currency: z.string(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    currentPeriodStart: z.iso.datetime().nullable(),
+    entitled: z.enum([
+        'paid',
+        'comp',
+        'trial',
+        'grace',
+        'free'
+    ]),
+    graceExpiresAt: z.iso.datetime().nullable(),
+    hasBillingAccount: z.boolean(),
+    hasPaidSubscription: z.boolean(),
+    ownInvoicesRequired: z.boolean(),
+    ownerName: z.string().nullable(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    pendingPlan: zBillingPlanRefDto.nullable(),
+    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
+    plan: zBillingPlanRefDto,
+    recurringAmountPaise: z.number().nullable(),
+    source: z.enum([
+        'none',
+        'free',
+        'trial',
+        'dodo',
+        'comp',
+        'admin'
+    ]),
+    status: z.enum([
+        'none',
+        'trialing',
+        'active',
+        'past_due',
+        'on_hold',
+        'canceled',
+        'expired',
+        'failed'
+    ]),
+    subscriptionId: z.string().nullable(),
+    tier: z.enum([
+        'FREE',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    trialEndsAt: z.iso.datetime().nullable(),
+    trialIneligibleReason: z.enum([
+        'trial_used',
+        'gstin_used',
+        'unverified_new_account'
+    ])
+});
+
+export const zBusinessBillingStateResponseDto = z.object({
+    subscription: zBusinessBillingStateDto
+});
+
+export const zBusinessCheckoutResponseDto = z.object({
+    checkoutUrl: z.string()
+});
+
 export const zBusinessPerformanceDto = z.object({
     avgOrderValue: z.number(),
     businessId: z.string(),
@@ -331,27 +603,39 @@ export const zBusinessPerformanceDto = z.object({
     statusNote: z.string().optional()
 });
 
-export const zBusinessSubscriptionPlanDto = z.object({
-    currency: z.string(),
-    displayName: z.string(),
-    features: z.record(z.string(), z.unknown()),
-    id: z.string(),
-    maxLocations: z.number(),
-    maxOrdersPerMonth: z.number(),
-    maxTeamMembers: z.number(),
-    name: z.string(),
-    priceMonthly: z.string(),
-    slug: z.string()
+export const zBusinessPlanSlugDto = z.object({
+    planSlug: z.string().max(64)
 });
 
-export const zBusinessSubscriptionDto = z.object({
+export const zBusinessPlanSummaryDto = z.object({
     cancelAtPeriodEnd: z.boolean(),
-    canceledAt: z.iso.datetime().nullish(),
-    currentPeriodEnd: z.iso.datetime(),
-    currentPeriodStart: z.iso.datetime(),
-    id: z.string(),
-    plan: zBusinessSubscriptionPlanDto,
-    status: z.string()
+    compUntil: z.iso.datetime().nullable(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    entitled: z.enum([
+        'paid',
+        'comp',
+        'trial',
+        'grace',
+        'free'
+    ]),
+    graceExpiresAt: z.iso.datetime().nullable(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
+    pendingPlanName: z.string().nullable(),
+    planName: z.string(),
+    planSlug: z.string(),
+    source: z.string(),
+    status: z.string(),
+    tier: z.enum([
+        'FREE',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    trialEndsAt: z.iso.datetime().nullable()
+});
+
+export const zBusinessPortalResponseDto = z.object({
+    url: z.string()
 });
 
 export const zBusinessSummaryDto = z.object({
@@ -447,6 +731,18 @@ export const zBusinessListItemDto = z.object({
 
 export const zBusinessListResponseDto = z.object({
     businesses: z.array(zBusinessListItemDto)
+});
+
+export const zBusinessUsageItemDto = z.object({
+    limit: z.number().nullable(),
+    metric: z.enum(['teamMembers', 'ordersPerMonth']),
+    used: z.number()
+});
+
+export const zBusinessUsageResponseDto = z.object({
+    periodEnd: z.iso.datetime(),
+    periodStart: z.iso.datetime(),
+    usage: z.array(zBusinessUsageItemDto)
 });
 
 export const zCampaignAudienceDto = z.object({
@@ -791,13 +1087,9 @@ export const zCategoryResponseDto = z.object({
     category: zCatalogCategory
 });
 
-export const zChangePlanDto = z.object({
-    planSlug: z.string()
-});
-
-export const zChangePlanResponseDto = z.object({
-    checkoutUrl: z.string().optional(),
-    message: z.string()
+export const zChangePlanResultDto = z.object({
+    effectiveAt: z.iso.datetime().nullable(),
+    status: z.enum(['changed', 'scheduled'])
 });
 
 export const zChatMessageDto = z.object({
@@ -810,10 +1102,6 @@ export const zAgentChatDto = z.object({
     message: zChatMessageDto.optional(),
     providerSlug: z.string().optional(),
     regenerateFromMessageId: z.string().optional()
-});
-
-export const zCheckoutResponseDto = z.object({
-    checkoutUrl: z.string()
 });
 
 export const zClearGatewayAttemptDto = z.object({
@@ -1102,17 +1390,12 @@ export const zCreateCategoryDto = z.object({
     sortOrder: z.number().optional()
 });
 
-export const zCreateCheckoutDto = z.object({
-    planSlug: z.string(),
-    returnUrl: z.url().optional()
-});
-
 export const zCreateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'qr',
-        'online'
+        'online',
+        'qr'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/),
     description: z.string().max(160).optional(),
@@ -1203,10 +1486,10 @@ export const zCreateFloorAreaDto = z.object({
 export const zCreateFloorFixtureDto = z.object({
     color: z.enum([
         'info',
-        'muted',
-        'border',
         'success',
         'warning',
+        'muted',
+        'border',
         'foreground',
         'primary',
         'destructive',
@@ -2002,10 +2285,6 @@ export const zExpenseSummaryResponseDto = z.object({
     summary: zExpenseSummaryDto
 });
 
-export const zExtendTrialDto = z.object({
-    days: z.number().gte(1).lte(90)
-});
-
 export const zFavoriteAddResponseDto = z.object({
     favorite: zCatalogFavorite,
     message: z.string()
@@ -2019,10 +2298,10 @@ export const zFloorFixtureResponseDto = z.object({
     areaId: z.string(),
     color: z.enum([
         'info',
-        'muted',
-        'border',
         'success',
         'warning',
+        'muted',
+        'border',
         'foreground',
         'primary',
         'destructive',
@@ -2101,10 +2380,10 @@ export const zFloorFixtureEnvelopeDto = z.object({
 export const zFloorLayoutFixtureDto = z.object({
     color: z.enum([
         'info',
-        'muted',
-        'border',
         'success',
         'warning',
+        'muted',
+        'border',
         'foreground',
         'primary',
         'destructive',
@@ -2170,9 +2449,9 @@ export const zGatewayAttemptCheckResponseDto = z.object({
     paymentId: z.string().optional(),
     refundRequired: z.boolean().optional(),
     state: z.enum([
+        'failed',
         'none',
         'pending',
-        'failed',
         'settled'
     ])
 });
@@ -2493,11 +2772,11 @@ export const zImpersonationStateDto = z.object({
 });
 
 export const zBusinessContextResponseDto = z.object({
+    billing: zBusinessPlanSummaryDto,
     business: zBusinessDto,
     effectivePermissions: z.array(z.string()),
     franchiseAccess: z.boolean(),
     impersonation: zImpersonationStateDto.nullish(),
-    subscription: zBusinessSubscriptionDto.nullish(),
     userRole: z.string()
 });
 
@@ -3214,6 +3493,14 @@ export const zModifierGroupResponseDto = z.object({
     modifierGroup: zCatalogModifierGroup
 });
 
+export const zMovePlanDto = z.object({
+    toBusinessId: z.string()
+});
+
+export const zMovePlanResponseDto = z.object({
+    primaryBusinessId: z.string()
+});
+
 export const zNoRecipeSaleDto = z.object({
     menuItemId: z.string().nullable(),
     name: z.string(),
@@ -3676,9 +3963,9 @@ export const zOrderDetailDto = z.object({
     ]),
     paymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]),
     payments: z.array(z.record(z.string(), z.unknown())),
@@ -3701,9 +3988,9 @@ export const zOrderDetailDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
-        'refunded',
-        'ready',
         'cancelled',
+        'ready',
+        'refunded',
         'completed',
         'preparing',
         'serving',
@@ -3748,9 +4035,9 @@ export const zOrderDto = z.object({
     ]),
     paymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]),
     prepayRequired: z.boolean(),
@@ -3767,9 +4054,9 @@ export const zOrderDto = z.object({
     staffName: z.string().nullish(),
     status: z.enum([
         'active',
-        'refunded',
-        'ready',
         'cancelled',
+        'ready',
+        'refunded',
         'completed',
         'preparing',
         'serving',
@@ -4004,11 +4291,11 @@ export const zPaymentDto = z.object({
     refunds: z.array(z.record(z.string(), z.unknown())),
     restaurantId: z.string(),
     status: z.enum([
-        'partially_refunded',
-        'refunded',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'partially_refunded',
+        'refunded',
         'completed'
     ]),
     updatedAt: z.iso.datetime()
@@ -4018,9 +4305,9 @@ export const zConfirmSelfReportResponseDto = z.object({
     message: z.string(),
     orderPaymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]),
     payment: zPaymentDto,
@@ -4033,9 +4320,9 @@ export const zCreatePaymentResponseDto = z.object({
     message: z.string(),
     orderPaymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]),
     payment: zPaymentDto,
@@ -4061,11 +4348,11 @@ export const zPaymentListRowDto = z.object({
     refundedAmount: z.number(),
     selfReport: z.boolean(),
     status: z.enum([
-        'partially_refunded',
-        'refunded',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'partially_refunded',
+        'refunded',
         'completed'
     ]),
     transactionReference: z.string().nullable()
@@ -4098,8 +4385,8 @@ export const zPaymentRefundRowDto = z.object({
     refundedBy: z.string(),
     refundedByName: z.string().nullable(),
     status: z.enum([
-        'pending',
         'failed',
+        'pending',
         'completed'
     ])
 });
@@ -4677,9 +4964,9 @@ export const zRefundResponseDto = z.object({
     message: z.string(),
     orderPaymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]).optional(),
     payment: zPaymentDto,
@@ -5326,8 +5613,8 @@ export const zSetItemModifierGroupsDto = z.object({
 
 export const zSetItemStatusDto = z.object({
     status: z.enum([
-        'ready',
         'pending',
+        'ready',
         'preparing',
         'served'
     ])
@@ -5769,12 +6056,6 @@ export const zSubmitReviewDto = z.object({
     rating: z.number().gte(1).lte(5)
 });
 
-export const zSubscriptionActionResponseDto = z.object({
-    cancelAtPeriodEnd: z.boolean(),
-    message: z.string(),
-    success: z.boolean()
-});
-
 export const zSubscriptionPlanDto = z.object({
     currency: z.string(),
     description: z.string().nullable(),
@@ -5792,41 +6073,10 @@ export const zSubscriptionPlanDto = z.object({
     sortOrder: z.number()
 });
 
-export const zMySubscriptionDto = z.object({
-    cancelAtPeriodEnd: z.boolean(),
-    canceledAt: z.iso.datetime().nullable(),
-    currentPeriodEnd: z.iso.datetime(),
-    currentPeriodStart: z.iso.datetime(),
-    hasBillingAccount: z.boolean(),
-    id: z.string(),
-    plan: zSubscriptionPlanDto,
-    status: z.string(),
-    trialEnd: z.iso.datetime().nullable(),
-    trialStart: z.iso.datetime().nullable()
-});
-
-export const zMySubscriptionResponseDto = z.object({
-    subscription: zMySubscriptionDto
-});
-
-export const zSubscriptionDto = z.object({
-    cancelAtPeriodEnd: z.boolean(),
-    canceledAt: z.iso.datetime().nullable(),
-    currentPeriodEnd: z.iso.datetime(),
-    currentPeriodStart: z.iso.datetime(),
-    id: z.string(),
-    plan: zSubscriptionPlanDto,
-    status: z.string(),
-    trialEnd: z.iso.datetime().nullable(),
-    trialStart: z.iso.datetime().nullable()
-});
-
-export const zBusinessOwnerSubscriptionResponseDto = z.object({
-    subscription: zSubscriptionDto.nullable()
-});
-
 export const zSubscriptionPlansResponseDto = z.object({
-    plans: z.array(zSubscriptionPlanDto)
+    gstRatePercent: z.number(),
+    plans: z.array(zSubscriptionPlanDto),
+    pricesTaxExclusive: z.boolean()
 });
 
 export const zSupplierDto = z.object({
@@ -6341,6 +6591,13 @@ export const zUpdateAppointmentStatusDto = z.object({
     status: z.string()
 });
 
+export const zUpdateBillingDetailsDto = z.object({
+    gstin: z.string().max(15).nullish(),
+    legalName: z.string().min(2).max(120).nullish(),
+    pincode: z.string().regex(/^[1-9]\d{5}$/).nullish(),
+    stateCode: z.string().regex(/^\d{2}$/).nullish()
+});
+
 export const zUpdateBusinessDto = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
@@ -6419,8 +6676,8 @@ export const zUpdateCouponDto = z.object({
     active: z.boolean().optional(),
     channels: z.array(z.enum([
         'pos',
-        'qr',
-        'online'
+        'online',
+        'qr'
     ])).min(1).optional(),
     code: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     description: z.string().max(160).optional(),
@@ -6442,7 +6699,7 @@ export const zUpdateCouponDto = z.object({
 export const zUpdateCredentialDto = z.object({
     enabled: z.boolean().optional(),
     keyId: z.string().optional(),
-    mode: z.enum(['live', 'test']).optional(),
+    mode: z.enum(['test', 'live']).optional(),
     publishableKey: z.string().optional(),
     secretKey: z.string().optional(),
     webhookSecret: z.string().optional()
@@ -6532,10 +6789,10 @@ export const zUpdateFloorAreaDto = z.object({
 export const zUpdateFloorFixtureDto = z.object({
     color: z.enum([
         'info',
-        'muted',
-        'border',
         'success',
         'warning',
+        'muted',
+        'border',
         'foreground',
         'primary',
         'destructive',
@@ -6742,9 +6999,9 @@ export const zUpdateOnboardingStateDto = z.object({
 
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
+        'online',
         'cash',
-        'card',
-        'online'
+        'card'
     ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
@@ -6760,9 +7017,9 @@ export const zUpdateOrderStatusDto = z.object({
     reason: z.string().max(1000).optional(),
     status: z.enum([
         'active',
-        'refunded',
-        'ready',
         'cancelled',
+        'ready',
+        'refunded',
         'completed',
         'preparing',
         'serving'
@@ -6978,7 +7235,7 @@ export const zUpdateUpiSettingsDto = z.object({
 });
 
 export const zUpdateUserRoleDto = z.object({
-    role: z.string()
+    role: z.enum(['user', 'super_admin'])
 });
 
 export const zUpiReadinessDto = z.object({
@@ -7030,22 +7287,6 @@ export const zUploadedImageResponseDto = z.object({
     height: z.number().optional(),
     url: z.string(),
     width: z.number().optional()
-});
-
-export const zUsageStatsDto = z.object({
-    largestTeamSize: z.number(),
-    locationLimit: z.number().nullable(),
-    locationsCount: z.number(),
-    orderLimit: z.number().nullable(),
-    ordersThisMonth: z.number(),
-    periodEnd: z.iso.datetime(),
-    periodStart: z.iso.datetime(),
-    teamMemberLimit: z.number().nullable(),
-    teamMembersCount: z.number()
-});
-
-export const zUsageResponseDto = z.object({
-    usage: zUsageStatsDto
 });
 
 export const zUsedInRowDto = z.object({
@@ -7426,6 +7667,8 @@ export const zAdminControllerGetBusinessDetailsPath = z.object({
     id: z.string()
 });
 
+export const zAdminControllerUpdateBusinessDetailsBody = zAdminUpdateBusinessDto;
+
 export const zAdminControllerUpdateBusinessDetailsPath = z.object({
     id: z.string()
 });
@@ -7445,8 +7688,7 @@ export const zAdminControllerGetBusinessOrdersPath = z.object({
 
 export const zAdminControllerGetBusinessOrdersQuery = z.object({
     page: z.number(),
-    limit: z.number(),
-    status: z.string()
+    limit: z.number()
 });
 
 export const zAdminControllerGetBusinessPaymentsPath = z.object({
@@ -7500,34 +7742,26 @@ export const zAdminControllerUpdatePlatformSettingsResponse = z.record(z.string(
 export const zAdminControllerGetAllSubscriptionsQuery = z.object({
     page: z.number(),
     limit: z.number(),
-    status: z.string(),
-    planId: z.string()
+    status: z.string().optional(),
+    planId: z.string().optional(),
+    source: z.string().optional(),
+    search: z.string().optional()
 });
 
-export const zAdminControllerBulkSubscriptionActionBody = zBulkSubscriptionActionDto;
+export const zAdminControllerGetAllSubscriptionsResponse = zAdminSubscriptionListResponseDto;
 
 export const zAdminControllerExportSubscriptionsQuery = z.object({
     status: z.string(),
-    planId: z.string()
+    planId: z.string(),
+    source: z.string(),
+    search: z.string()
 });
 
-export const zAdminControllerCancelSubscriptionPath = z.object({
+export const zAdminControllerGetSubscriptionDetailPath = z.object({
     id: z.string()
 });
 
-export const zAdminControllerChangeSubscriptionPlanBody = zAdminChangePlanDto;
-
-export const zAdminControllerChangeSubscriptionPlanPath = z.object({
-    id: z.string()
-});
-
-export const zAdminControllerChangeSubscriptionPlanResponse = z.record(z.string(), z.unknown());
-
-export const zAdminControllerExtendTrialBody = zExtendTrialDto;
-
-export const zAdminControllerExtendTrialPath = z.object({
-    id: z.string()
-});
+export const zAdminControllerGetSubscriptionDetailResponse = zAdminSubscriptionDetailResponseDto;
 
 export const zAdminControllerListAllUsersQuery = z.object({
     page: z.number(),
@@ -7573,17 +7807,19 @@ export const zAdminControllerStartImpersonationPath = z.object({
     id: z.string()
 });
 
-export const zAdminControllerUpdateUserProfilePath = z.object({
-    id: z.string()
-});
+export const zAdminControllerUpdateUserProfileBody = zAdminUpdateUserProfileDto;
 
-export const zAdminControllerResetUserPasswordPath = z.object({
+export const zAdminControllerUpdateUserProfilePath = z.object({
     id: z.string()
 });
 
 export const zAdminControllerUpdateUserRoleBody = zUpdateUserRoleDto;
 
 export const zAdminControllerUpdateUserRolePath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerSendResetCodePath = z.object({
     id: z.string()
 });
 
@@ -7611,8 +7847,6 @@ export const zAdminControllerUnbanUserPath = z.object({
 export const zAdminControllerForceVerifyEmailPath = z.object({
     id: z.string()
 });
-
-export const zAdminControllerForceVerifyEmailResponse = z.record(z.string(), z.unknown());
 
 export const zAdminControllerGetWebhookEventsQuery = z.object({
     page: z.number(),
@@ -8066,6 +8300,82 @@ export const zAppointmentControllerUpdateStatusPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zBusinessBillingControllerDetailsPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerDetailsResponse = zBillingDetailsResponseDto;
+
+export const zBusinessBillingControllerUpdateDetailsBody = zUpdateBillingDetailsDto;
+
+export const zBusinessBillingControllerUpdateDetailsPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerUpdateDetailsResponse = zBillingDetailsResponseDto;
+
+export const zBusinessBillingControllerCancelPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerCancelResponse = zBillingActionResultDto;
+
+export const zBusinessBillingControllerChangePlanBody = zBusinessPlanSlugDto;
+
+export const zBusinessBillingControllerChangePlanPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerChangePlanResponse = zChangePlanResultDto;
+
+export const zBusinessBillingControllerCancelScheduledPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerCancelScheduledResponse = z.void();
+
+export const zBusinessBillingControllerCheckoutBody = zBusinessPlanSlugDto;
+
+export const zBusinessBillingControllerCheckoutPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerCheckoutResponse = zBusinessCheckoutResponseDto;
+
+export const zBusinessBillingControllerInvoicesPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerInvoicesQuery = z.object({
+    cursor: z.string().optional()
+});
+
+export const zBusinessBillingControllerInvoicesResponse = zBillingInvoicesResponseDto;
+
+export const zBusinessBillingControllerPortalPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerPortalResponse = zBusinessPortalResponseDto;
+
+export const zBusinessBillingControllerResumePath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerResumeResponse = zBillingActionResultDto;
+
+export const zBusinessBillingControllerSubscriptionPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerSubscriptionResponse = zBusinessBillingStateResponseDto;
+
+export const zBusinessBillingControllerUsageForPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerUsageForResponse = zBusinessUsageResponseDto;
 
 export const zCampaignControllerFindAllPath = z.object({
     businessId: z.string()
@@ -9897,9 +10207,9 @@ export const zOrderControllerGetOrdersQuery = z.object({
     offset: z.number().gte(0).optional(),
     status: z.enum([
         'active',
-        'refunded',
-        'ready',
         'cancelled',
+        'ready',
+        'refunded',
         'completed',
         'preparing',
         'serving',
@@ -9907,9 +10217,9 @@ export const zOrderControllerGetOrdersQuery = z.object({
     ]).optional(),
     paymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]).optional(),
     orderType: z.enum([
@@ -10024,9 +10334,9 @@ export const zOrderControllerGetOrdersSummaryPath = z.object({
 export const zOrderControllerGetOrdersSummaryQuery = z.object({
     status: z.enum([
         'active',
-        'refunded',
-        'ready',
         'cancelled',
+        'ready',
+        'refunded',
         'completed',
         'preparing',
         'serving',
@@ -10034,9 +10344,9 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
     ]).optional(),
     paymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]).optional(),
     orderType: z.enum([
@@ -10299,11 +10609,11 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'wallet'
     ]).optional(),
     status: z.enum([
-        'partially_refunded',
-        'refunded',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'partially_refunded',
+        'refunded',
         'completed'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -10339,11 +10649,11 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'wallet'
     ]).optional(),
     status: z.enum([
-        'partially_refunded',
-        'refunded',
+        'failed',
         'pending',
         'cancelled',
-        'failed',
+        'partially_refunded',
+        'refunded',
         'completed'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -11454,16 +11764,6 @@ export const zInvitationControllerAcceptPath = z.object({
 
 export const zInvitationControllerAcceptResponse = zInvitationAcceptResponseDto;
 
-export const zMailControllerSendNotificationResponse = z.record(z.string(), z.unknown());
-
-export const zMailControllerSendPasswordResetResponse = z.record(z.string(), z.unknown());
-
-export const zMailControllerSendResponse = z.record(z.string(), z.unknown());
-
-export const zMailControllerSendVerificationResponse = z.record(z.string(), z.unknown());
-
-export const zMailControllerSendWelcomeResponse = z.record(z.string(), z.unknown());
-
 export const zOnboardingSummaryControllerListIncompleteResponse = zIncompleteOnboardingListDto;
 
 export const zOnlineOrderControllerCheckoutBody = zOnlineOrderCheckoutDto;
@@ -11613,31 +11913,13 @@ export const zUnsubscribeControllerUnsubscribePath = z.object({
 
 export const zUnsubscribeControllerUnsubscribeResponse = zUnsubscribeResultDto;
 
-export const zSubscriptionControllerGetBusinessSubscriptionPath = z.object({
-    businessId: z.string()
-});
+export const zSubscriptionControllerBusinessesResponse = zAccountBillingResponseDto;
 
-export const zSubscriptionControllerGetBusinessSubscriptionResponse = zBusinessOwnerSubscriptionResponseDto;
+export const zSubscriptionControllerMovePlanBody = zMovePlanDto;
 
-export const zSubscriptionControllerCancelResponse = zSubscriptionActionResponseDto;
-
-export const zSubscriptionControllerChangePlanBody = zChangePlanDto;
-
-export const zSubscriptionControllerChangePlanResponse = zChangePlanResponseDto;
-
-export const zSubscriptionControllerCreateCheckoutBody = zCreateCheckoutDto;
-
-export const zSubscriptionControllerCreateCheckoutResponse = zCheckoutResponseDto;
-
-export const zSubscriptionControllerGetMySubscriptionResponse = zMySubscriptionResponseDto;
+export const zSubscriptionControllerMovePlanResponse = zMovePlanResponseDto;
 
 export const zSubscriptionControllerGetPlansResponse = zSubscriptionPlansResponseDto;
-
-export const zSubscriptionControllerGetPortalUrlResponse = zBillingPortalResponseDto;
-
-export const zSubscriptionControllerResumeResponse = zSubscriptionActionResponseDto;
-
-export const zSubscriptionControllerGetUsageResponse = zUsageResponseDto;
 
 export const zMediaControllerUploadImageBody = zUploadImageDto;
 
