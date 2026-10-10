@@ -67,6 +67,10 @@ CREATE TABLE IF NOT EXISTS "sales_daily_days" (
     REFERENCES "restaurants"("id") ON DELETE CASCADE ON UPDATE CASCADE
 );
 
+-- A database that ran an early draft of this migration has the table
+-- without the zone column; add it (no-op otherwise).
+ALTER TABLE "sales_daily_days" ADD COLUMN IF NOT EXISTS "time_zone" TEXT NOT NULL DEFAULT 'UTC';
+
 -- ── sales_daily_events: the rollup outbox (append-only) ──────────────────
 CREATE TABLE IF NOT EXISTS "sales_daily_events" (
   "id"            BIGSERIAL NOT NULL,
