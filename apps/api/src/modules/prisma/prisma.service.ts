@@ -10,6 +10,7 @@ import {
   createTenantExtension,
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
+import { createSessionCacheInvalidationExtension } from 'src/lib/auth/session-cache';
 
 @Injectable()
 export class PrismaService
@@ -65,7 +66,13 @@ export class PrismaService
     this.logger.log(
       `Tenant isolation active (mode: ${enforce ? 'ENFORCE' : 'shadow'})`,
     );
-    return this.$extends(createTenantExtension({ enforce })) as this;
+    //
+    // The session-cache extension drops cached staff sessions whenever a
+    // session or user row is written (sign-out, revoke, ban, role change);
+    // see src/lib/auth/session-cache.ts.
+    return this.$extends(createTenantExtension({ enforce })).$extends(
+      createSessionCacheInvalidationExtension(),
+    ) as unknown as this;
   }
 
   async onModuleInit() {
