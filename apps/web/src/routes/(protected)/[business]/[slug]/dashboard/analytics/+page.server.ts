@@ -1,0 +1,44 @@
+import { businessRoute, can, getResourceLabel } from '@ocopus/domain';
+import { capabilityContext } from '$lib/nav/tenant-nav';
+import type { PageServerLoad } from './$types';
+
+/**
+ * What the analytics page may show (analytics-brief §4, §6.2), from the
+ * capability map on the server so the manifest never reaches the browser.
+ *
+ *  - `allowed`: the page itself (`analytics/sales`, SA/FO/OWN/MGR). STAFF and
+ *    ACCOUNTANT get the forbidden state and no request is made (§4).
+ *  - each section's endpoint is checked on its own, so a narrower role or a
+ *    turned-off feature drops only that section;
+ *  - each drill-in only when the caller can open the page behind it.
+ */
+export const load: PageServerLoad = async ({ parent }) => {
+  const data = await parent();
+  if (data.outcome !== 'ok') return { analytics: null };
+  const ctx = capabilityContext(data.context);
+  const allowed = (path: string, features?: string[]) =>
+    can(ctx, { route: businessRoute(path), ...(features ? { features } : {}) }).allowed;
+  const type = data.context.business.type;
+  return {
+    analytics: {
+      allowed: allowed('analytics/sales'),
+      sections: {
+        trend: allowed('analytics/trend'),
+        breakdown: allowed('analytics/breakdown'),
+        heatmap: allowed('analytics/heatmap'),
+      },
+      links: {
+        orders: allowed('orders'),
+        payments: allowed('payments/summary'),
+        expenses: allowed('expenses/summary', ['expenses']),
+        variance: allowed('inventory/variance', ['inventory']),
+        wastage: allowed('inventory/wastage', ['inventory']),
+        team: allowed('team', ['team']),
+      },
+      labels: {
+        orders: getResourceLabel(type, 'operations'),
+        menu: getResourceLabel(type, 'catalog'),
+      },
+    },
+  };
+};

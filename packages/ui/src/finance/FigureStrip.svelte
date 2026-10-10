@@ -12,12 +12,21 @@
     tone?: 'default' | 'success' | 'warning' | 'destructive' | 'muted';
     /** Hover/focus explanation of how the figure is made. */
     title?: string;
+    /** A server delta under the value, in words (analytics an09). */
+    delta?: {
+      direction: 'up' | 'down' | 'flat' | 'new';
+      amount: string;
+      tone?: 'success' | 'destructive' | 'muted';
+    } | null;
+    /** A drill-in that carries the range ("View details"). */
+    link?: { href: string; label: string } | null;
   }
 </script>
 
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
+  import DeltaText from '../charts/DeltaText.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import { cn } from '../utils';
 
@@ -142,6 +151,21 @@
               {#if f.hint}<span class="truncate text-xs leading-4 text-muted-foreground"
                   >{f.hint}</span
                 >{/if}
+              {#if f.delta && f.value !== null}
+                <DeltaText
+                  direction={f.delta.direction}
+                  amount={f.delta.amount}
+                  tone={f.delta.tone ?? 'muted'}
+                  class="text-xs"
+                />
+              {/if}
+              {#if f.link && f.value !== null}
+                <a
+                  href={f.link.href}
+                  class="relative mt-0.5 self-start text-xs font-medium text-primary underline-offset-4 outline-none after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  >{f.link.label}<span class="sr-only">: {f.label}</span></a
+                >
+              {/if}
             {/if}
           </dd>
         </div>
