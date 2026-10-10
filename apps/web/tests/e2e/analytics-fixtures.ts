@@ -53,9 +53,9 @@ export function istMinutesNow(): number {
 export async function retimeOrder(orderId: string, at: Date): Promise<void> {
   await db(async (c) => {
     await c.query(
-      `update orders set created_at = $2,
-         invoiced_at = case when invoiced_at is null then null else $2 end,
-         updated_at = $2 where id = $1`,
+      `update orders set created_at = $2::timestamp,
+         invoiced_at = case when invoiced_at is null then null else $2::timestamp end,
+         updated_at = $2::timestamp where id = $1`,
       [orderId, at.toISOString()],
     );
     await c.query('update payments set created_at = $2, processed_at = $2 where order_id = $1', [
