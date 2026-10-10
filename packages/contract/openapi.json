@@ -2500,7 +2500,9 @@
       "AdminUpdateRoleDto": {
         "properties": {
           "reason": {
+            "description": "Why: goes on the platform audit (3 to 500 characters).",
             "maxLength": 500,
+            "minLength": 3,
             "type": "string"
           },
           "role": {
@@ -2512,7 +2514,8 @@
           }
         },
         "required": [
-          "role"
+          "role",
+          "reason"
         ],
         "type": "object"
       },
@@ -3971,10 +3974,15 @@
             "type": "number"
           },
           "reason": {
+            "description": "Why: on the audit (3 to 500 characters).",
             "maxLength": 500,
+            "minLength": 3,
             "type": "string"
           }
         },
+        "required": [
+          "reason"
+        ],
         "type": "object"
       },
       "BillingActionResultDto": {
@@ -4484,8 +4492,9 @@
             "type": "string"
           },
           "ids": {
+            "description": "User ids (Better Auth ids are not UUIDs).",
             "items": {
-              "format": "uuid",
+              "maxLength": 64,
               "type": "string"
             },
             "maxItems": 50,
@@ -26195,7 +26204,9 @@
       "TransferOwnershipDto": {
         "properties": {
           "newOwnerId": {
-            "format": "uuid",
+            "description": "A user id (Better Auth ids are not UUIDs).",
+            "maxLength": 64,
+            "minLength": 1,
             "type": "string"
           },
           "reason": {
@@ -26610,6 +26621,11 @@
       },
       "UpdateBusinessStatusDto": {
         "properties": {
+          "reason": {
+            "description": "Why: goes on the platform audit.",
+            "maxLength": 500,
+            "type": "string"
+          },
           "status": {
             "type": "string"
           }

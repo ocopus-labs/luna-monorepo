@@ -308,6 +308,7 @@ export class AdminController {
       id,
       dto.status,
       this.ctx(session, req),
+      dto.reason,
     );
     return { message: 'Business status updated successfully', business };
   }

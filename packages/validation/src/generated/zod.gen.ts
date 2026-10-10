@@ -577,7 +577,7 @@ export const zAdminUpdateBusinessDto = z.object({
 });
 
 export const zAdminUpdateRoleDto = z.object({
-    reason: z.string().max(500).optional(),
+    reason: z.string().min(3).max(500),
     role: z.enum(['user', 'super_admin'])
 });
 
@@ -842,7 +842,7 @@ export const zAttachItemModifierGroupDto = z.object({
 
 export const zBanUserDto = z.object({
     expiresIn: z.number().gte(3600).optional(),
-    reason: z.string().max(500).optional()
+    reason: z.string().min(3).max(500)
 });
 
 export const zBillingActionResultDto = z.object({
@@ -1031,7 +1031,7 @@ export const zBulkUpdatePricesDto = z.object({
 
 export const zBulkUserActionDto = z.object({
     action: z.enum(['ban', 'unban']),
-    ids: z.array(z.uuid()).max(50),
+    ids: z.array(z.string().max(64)).max(50),
     reason: z.string().max(500).optional()
 });
 
@@ -7155,7 +7155,7 @@ export const zTransferOrderDto = z.object({
 });
 
 export const zTransferOwnershipDto = z.object({
-    newOwnerId: z.uuid(),
+    newOwnerId: z.string().min(1).max(64),
     reason: z.string().min(3).max(500)
 });
 
@@ -7296,6 +7296,7 @@ export const zUpdateBusinessSettingsDto = z.object({
 });
 
 export const zUpdateBusinessStatusDto = z.object({
+    reason: z.string().max(500).optional(),
     status: z.string()
 });
 

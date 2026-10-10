@@ -920,6 +920,7 @@ export class AdminService {
     id: string,
     status: string,
     ctx: AdminContext,
+    reason?: string,
   ): Promise<any> {
     const business = await this.prisma.$transaction(async (tx) => {
       const previous = await tx.restaurant.findUnique({
@@ -949,6 +950,7 @@ export class AdminService {
         targetType: 'business',
         targetId: id,
         restaurantId: id,
+        reason: reason ?? null,
         before: { status: previous.status },
         after: { status },
       });
