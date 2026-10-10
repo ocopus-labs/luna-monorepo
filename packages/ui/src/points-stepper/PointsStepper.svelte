@@ -36,6 +36,8 @@
   }: Props = $props();
 
   const field = getFieldContext();
+  // A disabled Field disables the whole stepper.
+  const off = $derived(disabled || !!field?.disabled);
   const lo = $derived(Math.max(0, Math.trunc(min)));
   const hi = $derived(Math.max(lo, Math.trunc(max)));
   /** What is typed, while it is being typed; `null` = show `value`. */
@@ -96,7 +98,7 @@
     type="button"
     class={cn(buttonClass, 'rounded-l-lg border-r')}
     aria-label="Fewer {label.toLowerCase()}"
-    disabled={disabled || value <= lo}
+    disabled={off || value <= lo}
     onclick={() => set(value - step)}
   >
     <Icon name="minus" class="size-4" />
@@ -111,7 +113,7 @@
     aria-valuenow={value}
     aria-valuemin={lo}
     aria-valuemax={hi}
-    {disabled}
+    disabled={off}
     value={draft ?? String(value)}
     class="h-12 min-w-0 flex-1 rounded-none border-0 text-center text-lg font-semibold tabular-nums shadow-none sm:text-lg"
     oninput={(e) => {
@@ -126,7 +128,7 @@
     type="button"
     class={cn(buttonClass, 'rounded-r-lg border-l')}
     aria-label="More {label.toLowerCase()}"
-    disabled={disabled || value >= hi}
+    disabled={off || value >= hi}
     onclick={() => set(value + step)}
   >
     <Icon name="plus" class="size-4" />

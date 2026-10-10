@@ -676,15 +676,17 @@
             <div class="flex gap-2">
               <Button
                 variant="outline"
-                class="h-12 flex-1"
+                size="touch"
+                class="flex-1"
                 disabled={readOnly}
                 onclick={promoError === 'coupon' ? onRemoveCoupon : onRemovePoints}
                 >{promoError === 'coupon' ? 'Remove coupon' : 'Remove points'}</Button
               >
               <Button
                 variant="ghost"
-                class="h-12"
+                size="touch"
                 disabled={readOnly}
+                aria-label={promoError === 'coupon' ? `Change coupon ${couponCode ?? ''}`.trim() : 'Change points'}
                 onclick={promoError === 'coupon' ? onCoupon : onRedeem}>Change</Button
               >
             </div>
@@ -729,7 +731,7 @@
                   <dd class="flex items-center gap-1">
                     <Button
                       variant="link"
-                      class="h-11 px-1 text-sm"
+                      class="h-12 px-1 text-sm"
                       disabled={readOnly}
                       aria-label="Remove coupon {couponCode}"
                       onclick={onRemoveCoupon}>Remove</Button
@@ -750,7 +752,7 @@
                     {/if}
                     <Button
                       variant="link"
-                      class="h-11 px-1 text-sm"
+                      class="h-12 px-1 text-sm"
                       disabled={readOnly || !!cart.discount}
                       aria-describedby={cart.discount ? `${uid}-coupon-lock` : undefined}
                       onclick={onCoupon}>Apply coupon</Button
@@ -778,7 +780,7 @@
                   {/if}
                   <Button
                     variant="link"
-                    class="h-11 px-1 text-sm"
+                    class="h-12 px-1 text-sm"
                     disabled={readOnly || !!couponCode}
                     aria-describedby={couponCode ? `${uid}-discount-lock` : undefined}
                     onclick={onDiscount}
@@ -808,8 +810,9 @@
                   <dd class="flex items-center gap-1">
                     <Button
                       variant="link"
-                      class="h-11 px-1 text-sm"
+                      class="h-12 px-1 text-sm"
                       disabled={readOnly}
+                      aria-label="Change points"
                       onclick={onRedeem}>Change</Button
                     >
                     {#if pricing.pointsDiscountMinor > 0n}
@@ -828,7 +831,7 @@
                     {/if}
                     <Button
                       variant="link"
-                      class="h-11 px-1 text-sm"
+                      class="h-12 px-1 text-sm"
                       disabled={readOnly || !canRedeem}
                       aria-describedby={redeemWhy ? `${uid}-redeem-why` : undefined}
                       onclick={onRedeem}>Redeem points</Button

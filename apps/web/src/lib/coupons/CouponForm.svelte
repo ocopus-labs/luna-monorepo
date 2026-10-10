@@ -349,7 +349,6 @@
             <Button
               type="button"
               variant="outline"
-              class="h-11 shrink-0"
               onclick={() => {
                 d.code = generateCouponCode();
                 codeTaken = null;

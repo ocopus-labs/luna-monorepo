@@ -23,7 +23,7 @@
           class="w-full"
           onValueChange={(v) => (points = v)}
         />
-        <Field.Description>{points} pts = ₹{(points / 10).toFixed(2)}</Field.Description>
+        <Field.Description>{points} pts = {points} points</Field.Description>
       </Field.Root>
     </div>
   {/snippet}

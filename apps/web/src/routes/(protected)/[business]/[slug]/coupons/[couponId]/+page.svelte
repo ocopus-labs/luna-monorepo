@@ -177,7 +177,9 @@
         </div>
       {:else}
         <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
-          {#if detail.isPending && access.read}<Skeleton class="h-9 w-48" />{:else}Coupon{/if}
+          {#if detail.isPending && access.read}<span class="sr-only">Coupon</span><Skeleton
+              class="h-9 w-48"
+            />{:else}Coupon{/if}
         </h1>
       {/if}
     </header>
