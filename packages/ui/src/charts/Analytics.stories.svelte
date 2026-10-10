@@ -6,12 +6,26 @@
   import DeltaText from './DeltaText.svelte';
   import FigureStrip from '../finance/FigureStrip.svelte';
   import LiveList from '../live-list/LiveList.svelte';
+  import Heatmap from './Heatmap.svelte';
 
   const { Story } = defineMeta({ title: 'Analytics/Chart kit', tags: ['autodocs'] });
 
   const HOURS = [9, 10, 11, 12, 13, 14, 15];
   const TODAY = [3, 6, 9, 18, 22, 11, 0];
   const LAST = [4, 5, 11, 15, 25, 19, 9];
+
+  // A lunch-and-dinner week: weekends busier, quiet afternoons.
+  const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const LONG = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+  const HEAT_HOURS = Array.from({ length: 14 }, (_, i) => i + 9);
+  const shape = (h: number) =>
+    h >= 12 && h <= 14 ? 3 : h >= 19 && h <= 21 ? 4 : h === 9 || h === 22 ? 0.5 : 1;
+  const heat = DAYS.map((_, d) =>
+    HEAT_HOURS.map((h) => {
+      const n = Math.round(shape(h) * (d >= 4 ? 2.2 : 1.3) * (1 + ((d * 7 + h) % 3) / 4));
+      return { value: n, display: `${n} ${n === 1 ? 'order' : 'orders'}` };
+    }),
+  );
 </script>
 
 <Story name="FigureStrip with delta and spark">
@@ -131,5 +145,33 @@
 <Story name="LiveList loading">
   {#snippet template()}
     <LiveList label="Now" items={[]} loading />
+  {/snippet}
+</Story>
+
+<Story name="Heatmap, weekday × hour">
+  {#snippet template()}
+    <Heatmap
+      label="Orders by weekday and hour, last 30 days"
+      rows={DAYS.map((d, i) => ({ id: d, label: d, longLabel: LONG[i] }))}
+      columns={HEAT_HOURS.map((h) => ({
+        id: `h-${h}`,
+        label: String(h).padStart(2, '0'),
+        longLabel: `${String(h).padStart(2, '0')}:00`,
+      }))}
+      cells={heat}
+      emptyLabel="No orders"
+    />
+  {/snippet}
+</Story>
+
+<Story name="Heatmap, empty">
+  {#snippet template()}
+    <Heatmap
+      label="Orders by weekday and hour"
+      rows={DAYS.map((d, i) => ({ id: d, label: d, longLabel: LONG[i] }))}
+      columns={HEAT_HOURS.map((h) => ({ id: `h-${h}`, label: String(h) }))}
+      cells={DAYS.map(() => HEAT_HOURS.map(() => ({ value: 0, display: '0 orders' })))}
+      emptyLabel="No orders"
+    />
   {/snippet}
 </Story>

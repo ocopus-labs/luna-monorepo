@@ -52,6 +52,7 @@
     Heatmap,
     StackedBar,
     TrendChart,
+    chartToneClass,
     type BarListItem,
     type TrendDatum,
   } from '@ocopus/ui/charts';
@@ -134,7 +135,10 @@
     queryFn: () => fetchTrend(client, businessId, period.from, period.to, compare),
     enabled: on && !!access?.sections.trend,
   }));
-  const breakdown = (by: BreakdownData['by'], options: { limit?: number; sort?: 'quantity' | 'value' | null } = {}) => ({
+  const breakdown = (
+    by: BreakdownData['by'],
+    options: { limit?: number; sort?: 'quantity' | 'value' | null } = {},
+  ) => ({
     queryKey: analyticsKeys.breakdown(businessId, by, period.from, period.to, options.sort ?? null),
     queryFn: () => fetchBreakdown(client, businessId, by, period.from, period.to, options),
     enabled: on && !!access?.sections.breakdown,
@@ -153,13 +157,23 @@
 
   const salesState = $derived(toSectionState<SalesData>(sales, { isEmpty: () => false }));
   const trendState = $derived(toSectionState<TrendData>(trend, { isEmpty: () => false }));
-  const sourcesState = $derived(toSectionState<BreakdownData>(sources, { isEmpty: (d) => d.rows.length === 0 }));
-  const methodsState = $derived(
-    toSectionState<BreakdownData>(methods, { isEmpty: (d) => d.rows.every((r) => (r.count ?? 0) === 0 && r.refunds === 0) }),
+  const sourcesState = $derived(
+    toSectionState<BreakdownData>(sources, { isEmpty: (d) => d.rows.length === 0 }),
   );
-  const itemsState = $derived(toSectionState<BreakdownData>(items, { isEmpty: (d) => d.rows.length === 0 }));
-  const catsState = $derived(toSectionState<BreakdownData>(categories, { isEmpty: (d) => d.rows.length === 0 }));
-  const staffState = $derived(toSectionState<BreakdownData>(staff, { isEmpty: (d) => d.rows.length === 0 }));
+  const methodsState = $derived(
+    toSectionState<BreakdownData>(methods, {
+      isEmpty: (d) => d.rows.every((r) => (r.count ?? 0) === 0 && r.refunds === 0),
+    }),
+  );
+  const itemsState = $derived(
+    toSectionState<BreakdownData>(items, { isEmpty: (d) => d.rows.length === 0 }),
+  );
+  const catsState = $derived(
+    toSectionState<BreakdownData>(categories, { isEmpty: (d) => d.rows.length === 0 }),
+  );
+  const staffState = $derived(
+    toSectionState<BreakdownData>(staff, { isEmpty: (d) => d.rows.length === 0 }),
+  );
   const heatState = $derived(toSectionState<HeatmapData>(heat, { isEmpty: () => false }));
 
   // ── Words and formatting (display only) ──────────────────────────────
@@ -167,7 +181,8 @@
   const cmp = $derived(sales.data?.comparison ?? trend.data?.comparison ?? null);
   const cmpWords = $derived(cmp ? comparisonLabel(cmp) : '');
   const asOf = $derived(sales.data ? formatTime(sales.data.asOf, { timeZone: tz }) : null);
-  const plural = (n: number, one: string, many: string) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
+  const plural = (n: number, one: string, many: string) =>
+    `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
   const historyHref = (status: string) =>
     `${base}/orders/history?date=${period.from}..${period.to}&status=${status}`;
 
@@ -176,7 +191,8 @@
   const lead = $derived<Figure>({
     id: 'net',
     label: 'Net sales',
-    title: 'Bills settled in this period minus refunds made in it, including GST and service charge. Equals the GST return.',
+    title:
+      'Bills settled in this period minus refunds made in it, including GST and service charge. Equals the GST return.',
     value: s ? m(s.figures.netSales.value) : null,
     tone: s && s.figures.netSales.value < 0 ? 'destructive' : 'default',
     hint: s && s.figures.refunds.value > 0 ? `${m(s.figures.grossSales.value)} billed` : null,
@@ -193,7 +209,9 @@
         title: 'Bills settled in this period. A refunded bill still counts.',
         value: f ? f.bills.value.toLocaleString('en-IN') : null,
         delta: f ? deltaView(f.bills.compare) : null,
-        link: access?.links.orders ? { href: historyHref('completed'), label: 'View details' } : null,
+        link: access?.links.orders
+          ? { href: historyHref('completed'), label: 'View details' }
+          : null,
       },
       {
         id: 'avg',
@@ -207,7 +225,10 @@
         label: 'Refunds',
         title: 'Refunds completed in this period, whenever the bill was.',
         value: f ? m(f.refunds.value) : null,
-        hint: s && s.summary.creditNotes > 0 ? plural(s.summary.creditNotes, 'credit note', 'credit notes') : null,
+        hint:
+          s && s.summary.creditNotes > 0
+            ? plural(s.summary.creditNotes, 'credit note', 'credit notes')
+            : null,
         delta: f ? deltaView(f.refunds.compare, { higherIsBetter: false }) : null,
       },
       {
@@ -215,7 +236,10 @@
         label: 'Cancellation rate',
         title: `Cancelled ${ordersWord.toLowerCase()} ÷ every ${ordersWord.toLowerCase().replace(/s$/, '')} placed in this period.`,
         value: rate ? (rate.value === null ? '—' : `${rate.value.toLocaleString('en-IN')}%`) : null,
-        hint: rate && rate.created > 0 ? `${rate.cancelled} of ${rate.created.toLocaleString('en-IN')}` : null,
+        hint:
+          rate && rate.created > 0
+            ? `${rate.cancelled} of ${rate.created.toLocaleString('en-IN')}`
+            : null,
         delta:
           rateChange === null
             ? null
@@ -226,7 +250,10 @@
                   amount: pointsWords(rateChange),
                   tone: rateChange > 0 ? 'destructive' : 'success',
                 },
-        link: access?.links.orders && rate && rate.cancelled > 0 ? { href: historyHref('cancelled'), label: 'View details' } : null,
+        link:
+          access?.links.orders && rate && rate.cancelled > 0
+            ? { href: historyHref('cancelled'), label: 'View details' }
+            : null,
       },
     ];
   });
@@ -251,11 +278,19 @@
       display: { value: m(p.netSales), ghost: m(p.previous.netSales) },
     })),
   );
-  const trendDelta = $derived(t ? deltaView(t.netSalesChange) : null);
 
   // ── an10 sources and payment mix ─────────────────────────────────────
-  const SOURCE_TONES: Record<string, 1 | 2 | 3 | 4 | 5> = { pos: 1, customer_qr: 2, online: 3, appointment: 4 };
-  const toBar = (r: BreakdownRow, tone: BarListItem['tone'], hint?: string | null): BarListItem => ({
+  const SOURCE_TONES: Record<string, 1 | 2 | 3 | 4 | 5> = {
+    pos: 1,
+    customer_qr: 2,
+    online: 3,
+    appointment: 4,
+  };
+  const toBar = (
+    r: BreakdownRow,
+    tone: BarListItem['tone'],
+    hint?: string | null,
+  ): BarListItem => ({
     id: r.key,
     label: r.label,
     value: r.value,
@@ -273,11 +308,13 @@
       id: r.key,
       label: r.label,
       value: rank === 'quantity' ? (r.quantity ?? 0) : r.value,
-      display: rank === 'quantity' ? `${(r.quantity ?? 0).toLocaleString('en-IN')} sold` : m(r.value),
+      display:
+        rank === 'quantity' ? `${(r.quantity ?? 0).toLocaleString('en-IN')} sold` : m(r.value),
       hint: rank === 'quantity' ? m(r.value) : `${(r.quantity ?? 0).toLocaleString('en-IN')} sold`,
       tone,
     }));
-  const itemTotal = (d: BreakdownData) => (rank === 'quantity' ? (d.total.quantity ?? 0) : d.total.value);
+  const itemTotal = (d: BreakdownData) =>
+    rank === 'quantity' ? (d.total.quantity ?? 0) : d.total.value;
   const otherWords = (d: BreakdownData, noun: string) =>
     d.other
       ? `And ${plural(d.other.rows, noun, `${noun}s`)}: ${rank === 'quantity' ? `${(d.other.quantity ?? 0).toLocaleString('en-IN')} sold` : m(d.other.value)}`
@@ -296,7 +333,14 @@
         const orders = c?.orders ?? 0;
         return heatMode === 'sales'
           ? { value: c?.value ?? 0, display: m(c?.value ?? 0) }
-          : { value: orders, display: plural(orders, ordersWord.toLowerCase().replace(/s$/, ''), ordersWord.toLowerCase()) };
+          : {
+              value: orders,
+              display: plural(
+                orders,
+                ordersWord.toLowerCase().replace(/s$/, ''),
+                ordersWord.toLowerCase(),
+              ),
+            };
       }),
     );
   });
@@ -306,7 +350,15 @@
     let top = h.cells[0];
     for (const c of h.cells) if (top && c.orders > top.orders) top = c;
     if (!top) return null;
-    const day = ['Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays', 'Sundays'][top.weekday - 1];
+    const day = [
+      'Mondays',
+      'Tuesdays',
+      'Wednesdays',
+      'Thursdays',
+      'Fridays',
+      'Saturdays',
+      'Sundays',
+    ][top.weekday - 1];
     return `Busiest: ${day} ${String(top.hour).padStart(2, '0')}:00–${String((top.hour + 1) % 24).padStart(2, '0')}:00`;
   });
   const historyFrom = $derived(
@@ -333,14 +385,19 @@
         value: m(c.costOfSales),
         hint: c.costOfSalesPartial ? 'Some items have no cost yet' : null,
         tone: c.costOfSalesPartial ? 'warning' : 'default',
-        link: access?.links.variance ? { href: `${base}/inventory/variance`, label: 'Variance' } : null,
+        link: access?.links.variance
+          ? { href: `${base}/inventory/variance`, label: 'Variance' }
+          : null,
       });
       out.push({
         id: 'food',
         label: 'Food cost',
         title: 'Cost of sales ÷ net sales before tax.',
         value: c.foodCostPct === null ? '—' : `${c.foodCostPct.toLocaleString('en-IN')}%`,
-        hint: c.foodCostPct === null && c.costOfSalesPartial ? 'Needs costs for every item sold' : 'of net sales before tax',
+        hint:
+          c.foodCostPct === null && c.costOfSalesPartial
+            ? 'Needs costs for every item sold'
+            : 'of net sales before tax',
       });
     }
     if (c.wastage !== null) {
@@ -349,7 +406,12 @@
         label: 'Wastage',
         title: 'Stock written off as waste, at its average cost.',
         value: m(c.wastage),
-        link: access?.links.wastage ? { href: `${base}/inventory/wastage?from=${period.from}&to=${period.to}`, label: 'View details' } : null,
+        link: access?.links.wastage
+          ? {
+              href: `${base}/inventory/wastage?from=${period.from}&to=${period.to}`,
+              label: 'View details',
+            }
+          : null,
       });
     }
     if (c.expenses !== null && c.profit !== null) {
@@ -358,7 +420,12 @@
         label: 'Expenses',
         title: 'Approved and paid expenses dated in this period.',
         value: m(c.expenses),
-        link: access?.links.expenses ? { href: `${base}/expenses/range?from=${period.from}&to=${period.to}`, label: 'View details' } : null,
+        link: access?.links.expenses
+          ? {
+              href: `${base}/expenses/range?from=${period.from}&to=${period.to}`,
+              label: 'View details',
+            }
+          : null,
       });
     }
     return out;
@@ -396,7 +463,9 @@
   <div class="flex flex-col divide-y border-y">
     {#each Array.from({ length: rows }, (_, i) => i) as i (i)}
       <div class="flex flex-col gap-2 py-3">
-        <div class="flex justify-between gap-4"><Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-20" /></div>
+        <div class="flex justify-between gap-4">
+          <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-20" />
+        </div>
         <Skeleton class="h-1.5 w-full" />
       </div>
     {/each}
@@ -418,7 +487,9 @@
     <!-- Header: the range, the comparison, nothing else. -->
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-4">
       <div class="flex min-w-0 flex-col gap-1">
-        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">Analytics</h1>
+        <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+          Analytics
+        </h1>
         <p class="text-[0.875rem] leading-6 text-muted-foreground">
           {rangeLabel}{cmpWords ? ` · ${cmpWords}` : ''}
         </p>
@@ -431,7 +502,8 @@
             { value: 'prev', label: 'Previous period' },
             ...(canCompareWeek(period) ? [{ value: 'week', label: 'Same days last week' }] : []),
           ]}
-          onValueChange={(v) => setParams({ compare: v === 'week' ? 'week' : v === 'prev' ? 'prev' : null })}
+          onValueChange={(v) =>
+            setParams({ compare: v === 'week' ? 'week' : v === 'prev' ? 'prev' : null })}
         />
         <PeriodStepper
           label={rangeLabel}
@@ -465,7 +537,12 @@
       <h2 id="strip-title" class="sr-only">Sales, {rangeLabel}</h2>
       <SectionView state={salesState} noun="sales" onRetry={() => void sales.refetch()}>
         {#snippet loading()}
-          <FigureStrip label="Sales, {rangeLabel}" lead={{ ...lead, value: null }} figures={stripFigures} loading />
+          <FigureStrip
+            label="Sales, {rangeLabel}"
+            lead={{ ...lead, value: null }}
+            figures={stripFigures}
+            loading
+          />
         {/snippet}
         {#snippet empty()}{/snippet}
         {#snippet data(d)}
@@ -477,15 +554,29 @@
           >
             {#snippet delta()}
               {#if netDelta}
-                <DeltaText direction={netDelta.direction} amount={netDelta.amount} tone={netDelta.tone} context={cmpWords} />
+                <DeltaText
+                  direction={netDelta.direction}
+                  amount={netDelta.amount}
+                  tone={netDelta.tone}
+                  context={cmpWords}
+                />
               {/if}
             {/snippet}
           </FigureStrip>
           <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-            <span>{plural(d.orders.orders, ordersWord.toLowerCase().replace(/s$/, ''), ordersWord.toLowerCase())} placed</span>
+            <span
+              >{plural(
+                d.orders.orders,
+                ordersWord.toLowerCase().replace(/s$/, ''),
+                ordersWord.toLowerCase(),
+              )} placed</span
+            >
             <span>{m(d.summary.tax)} tax included</span>
-            {#if d.summary.discounts > 0}<span>{m(d.summary.discounts)} in discounts on these bills</span>{/if}
-            {#if d.summary.serviceCharge > 0}<span>{m(d.summary.serviceCharge)} service charge</span>{/if}
+            {#if d.summary.discounts > 0}<span
+                >{m(d.summary.discounts)} in discounts on these bills</span
+              >{/if}
+            {#if d.summary.serviceCharge > 0}<span>{m(d.summary.serviceCharge)} service charge</span
+              >{/if}
           </p>
           {#if d.excluded.count > 0}
             <p class="text-xs text-muted-foreground">
@@ -504,7 +595,9 @@
           {@render sectionHead(
             'trend-title',
             t?.grain === 'week' ? 'Net sales by week' : 'Net sales by day',
-            t ? `${ghostName} drawn hatched${trendDelta ? '' : ''}` : null,
+            t
+              ? `Bills settled minus refunds made, incl. GST · ${ghostName.toLowerCase()} hatched`
+              : null,
           )}
           <SegmentedControl
             aria-label="Show the trend as"
@@ -550,18 +643,32 @@
                       <Table.Cell class="h-11 py-1.5">{bucketLongLabel(p)}</Table.Cell>
                       <Table.Cell numeric class="h-11 py-1.5">{p.bills}</Table.Cell>
                       <Table.Cell numeric class="h-11 py-1.5">{m(p.grossSales)}</Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5 text-muted-foreground">{p.refunds > 0 ? m(-p.refunds) : '—'}</Table.Cell>
-                      <Table.Cell numeric class="h-11 py-1.5 font-medium">{m(p.netSales)}</Table.Cell>
-                      <Table.Cell numeric class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell">{m(p.previous.netSales)}</Table.Cell>
+                      <Table.Cell numeric class="h-11 py-1.5 text-muted-foreground"
+                        >{p.refunds > 0 ? m(-p.refunds) : '—'}</Table.Cell
+                      >
+                      <Table.Cell numeric class="h-11 py-1.5 font-medium"
+                        >{m(p.netSales)}</Table.Cell
+                      >
+                      <Table.Cell
+                        numeric
+                        class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell"
+                        >{m(p.previous.netSales)}</Table.Cell
+                      >
                     </Table.Row>
                   {/each}
                   <Table.Row class="border-t font-medium">
                     <Table.Cell class="h-11 py-1.5">Total</Table.Cell>
                     <Table.Cell numeric class="h-11 py-1.5">{d.total.bills}</Table.Cell>
                     <Table.Cell numeric class="h-11 py-1.5">{m(d.total.grossSales)}</Table.Cell>
-                    <Table.Cell numeric class="h-11 py-1.5">{d.total.refunds > 0 ? m(-d.total.refunds) : '—'}</Table.Cell>
+                    <Table.Cell numeric class="h-11 py-1.5"
+                      >{d.total.refunds > 0 ? m(-d.total.refunds) : '—'}</Table.Cell
+                    >
                     <Table.Cell numeric class="h-11 py-1.5">{m(d.total.netSales)}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell">{m(d.previousTotal.netSales)}</Table.Cell>
+                    <Table.Cell
+                      numeric
+                      class="hidden h-11 py-1.5 text-muted-foreground sm:table-cell"
+                      >{m(d.previousTotal.netSales)}</Table.Cell
+                    >
                   </Table.Row>
                 </Table.Body>
               </Table.Root>
@@ -575,8 +682,16 @@
       <div class="grid gap-12 lg:grid-cols-2 lg:gap-10">
         <!-- an10: sales by source, only when there is more than one. -->
         {#if sources.isPending || sources.isError || showSources}
-          <section aria-labelledby="sources-title" class="flex flex-col gap-3" data-section="sources">
-            {@render sectionHead('sources-title', 'Sales by source', 'Net sales, adds up to the total above')}
+          <section
+            aria-labelledby="sources-title"
+            class="flex flex-col gap-3"
+            data-section="sources"
+          >
+            {@render sectionHead(
+              'sources-title',
+              'Sales by source',
+              'Net sales, adds up to the total above',
+            )}
             <SectionView state={sourcesState} noun="sources" onRetry={() => void sources.refetch()}>
               {#snippet loading()}{@render listSkeleton(3)}{/snippet}
               {#snippet empty()}{@render quiet('No bills in this period.')}{/snippet}
@@ -585,7 +700,11 @@
                   label="Sales by source, {rangeLabel}"
                   total={d.total.value}
                   items={d.rows.map((r) =>
-                    toBar(r, SOURCE_TONES[r.key] ?? 5, r.count !== null ? plural(r.count, 'bill', 'bills') : null),
+                    toBar(
+                      r,
+                      SOURCE_TONES[r.key] ?? 5,
+                      r.count !== null ? plural(r.count, 'bill', 'bills') : null,
+                    ),
                   )}
                 />
               {/snippet}
@@ -596,35 +715,69 @@
         <!-- an10: payment mix, Finance's cash-basis summary. -->
         <section aria-labelledby="methods-title" class="flex flex-col gap-3" data-section="methods">
           <div class="flex items-end justify-between gap-3">
-            {@render sectionHead('methods-title', 'Money taken, by method', 'Payments taken minus refunds paid out, as on Payments')}
+            {@render sectionHead(
+              'methods-title',
+              'Money taken, by method',
+              'Payments taken minus refunds paid out, as on Payments',
+            )}
             {#if access.links.payments}
-              <Button variant="link" size="sm" class="px-0" href="{base}/payments?from={period.from}&to={period.to}">Payments</Button>
+              <Button
+                variant="link"
+                size="sm"
+                class="px-0"
+                href="{base}/payments?from={period.from}&to={period.to}">Payments</Button
+              >
             {/if}
           </div>
-          <SectionView state={methodsState} noun="the payment mix" onRetry={() => void methods.refetch()}>
-            {#snippet loading()}<Skeleton class="h-2.5 w-full rounded-full" />{@render listSkeleton(3)}{/snippet}
+          <SectionView
+            state={methodsState}
+            noun="the payment mix"
+            onRetry={() => void methods.refetch()}
+          >
+            {#snippet loading()}<Skeleton class="h-2.5 w-full rounded-full" />{@render listSkeleton(
+                3,
+              )}{/snippet}
             {#snippet empty()}{@render quiet('No payments in this period.')}{/snippet}
             {#snippet data(d)}
               {@const used = d.rows.filter((r) => (r.count ?? 0) > 0 || (r.refunds ?? 0) > 0)}
-              {#if used.some((r) => r.value > 0)}
+              {#if (d.total.grossSales ?? 0) > 0}
+                <!-- Geometry against the server's gross total (payments taken). -->
                 <StackedBar
-                  label="Money taken by method, {rangeLabel}"
-                  total={used.filter((r) => r.value > 0).length ? (d.total.value > 0 ? d.total.value : 1) : 1}
+                  label="Payments taken by method, {rangeLabel}"
+                  total={d.total.grossSales ?? 0}
                   segments={used
-                    .filter((r) => r.value > 0)
-                    .map((r) => ({ id: r.key, label: r.label, value: r.value, display: m(r.value), tone: METHOD_TONES[r.key] ?? 8 }))}
+                    .filter((r) => (r.grossSales ?? 0) > 0)
+                    .map((r) => ({
+                      id: r.key,
+                      label: r.label,
+                      value: r.grossSales ?? 0,
+                      display: m(r.grossSales ?? 0),
+                      tone: METHOD_TONES[r.key] ?? 8,
+                    }))}
                 />
               {/if}
-              <ul class="flex flex-col divide-y border-y" aria-label="Money taken by method, {rangeLabel}">
+              <ul
+                class="flex flex-col divide-y border-y"
+                aria-label="Money taken by method, {rangeLabel}"
+              >
                 {#each used as r (r.key)}
                   <li class="flex min-h-11 items-center justify-between gap-3 py-2 text-sm">
                     <span class="flex min-w-0 items-center gap-2">
-                      <span class="inline-block size-2.5 shrink-0 rounded-[3px] bg-current text-chart-{METHOD_TONES[r.key] ?? 8}" aria-hidden="true"></span>
+                      <span
+                        class="inline-block size-2.5 shrink-0 rounded-[3px] bg-current {chartToneClass(
+                          METHOD_TONES[r.key] ?? 8,
+                        )}"
+                        aria-hidden="true"
+                      ></span>
                       <span class="truncate">{r.label}</span>
-                      <span class="text-xs text-muted-foreground">{plural(r.count ?? 0, 'payment', 'payments')}</span>
+                      <span class="text-xs text-muted-foreground"
+                        >{plural(r.count ?? 0, 'payment', 'payments')}</span
+                      >
                     </span>
                     <span class="flex items-baseline gap-3 tabular-nums">
-                      {#if (r.refunds ?? 0) > 0}<span class="text-xs text-muted-foreground">{m(-(r.refunds ?? 0))} refunded</span>{/if}
+                      {#if (r.refunds ?? 0) > 0}<span class="text-xs text-muted-foreground"
+                          >{m(-(r.refunds ?? 0))} refunded</span
+                        >{/if}
                       <span class="font-medium">{m(r.value)}</span>
                     </span>
                   </li>
@@ -638,7 +791,11 @@
       <!-- an11: what sold. -->
       <section aria-labelledby="sold-title" class="flex flex-col gap-4" data-section="items">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          {@render sectionHead('sold-title', 'What sold', 'Item sales are line values before order discounts and refunds, excluding tax')}
+          {@render sectionHead(
+            'sold-title',
+            'What sold',
+            'Item sales are line values before order discounts and refunds, excluding tax',
+          )}
           <SegmentedControl
             aria-label="Rank by"
             value={rank}
@@ -652,23 +809,49 @@
         <div class="grid gap-10 lg:grid-cols-2">
           <div class="flex flex-col gap-2">
             <h3 class="text-sm font-medium text-foreground/80">Top items</h3>
-            <SectionView state={itemsState} noun="items" level={3} onRetry={() => void items.refetch()}>
+            <SectionView
+              state={itemsState}
+              noun="items"
+              level={3}
+              onRetry={() => void items.refetch()}
+            >
               {#snippet loading()}{@render listSkeleton(6)}{/snippet}
               {#snippet empty()}{@render quiet('Nothing sold in this period.')}{/snippet}
               {#snippet data(d)}
-                <BarList label="Top items by {rank === 'quantity' ? 'quantity' : 'item sales'}, {rangeLabel}" items={itemBars(d, 1)} total={itemTotal(d)} />
-                {#if otherWords(d, 'other item')}<p class="text-xs text-muted-foreground">{otherWords(d, 'other item')}</p>{/if}
+                <BarList
+                  label="Top items by {rank === 'quantity'
+                    ? 'quantity'
+                    : 'item sales'}, {rangeLabel}"
+                  items={itemBars(d, 1)}
+                  total={itemTotal(d)}
+                />
+                {#if otherWords(d, 'other item')}<p class="text-xs text-muted-foreground">
+                    {otherWords(d, 'other item')}
+                  </p>{/if}
               {/snippet}
             </SectionView>
           </div>
           <div class="flex flex-col gap-2">
             <h3 class="text-sm font-medium text-foreground/80">Categories</h3>
-            <SectionView state={catsState} noun="categories" level={3} onRetry={() => void categories.refetch()}>
+            <SectionView
+              state={catsState}
+              noun="categories"
+              level={3}
+              onRetry={() => void categories.refetch()}
+            >
               {#snippet loading()}{@render listSkeleton(4)}{/snippet}
               {#snippet empty()}{@render quiet('Nothing sold in this period.')}{/snippet}
               {#snippet data(d)}
-                <BarList label="Categories by {rank === 'quantity' ? 'quantity' : 'item sales'}, {rangeLabel}" items={itemBars(d, 2)} total={itemTotal(d)} />
-                {#if otherWords(d, 'other category')}<p class="text-xs text-muted-foreground">{otherWords(d, 'other category')}</p>{/if}
+                <BarList
+                  label="Categories by {rank === 'quantity'
+                    ? 'quantity'
+                    : 'item sales'}, {rangeLabel}"
+                  items={itemBars(d, 2)}
+                  total={itemTotal(d)}
+                />
+                {#if otherWords(d, 'other category')}<p class="text-xs text-muted-foreground">
+                    {otherWords(d, 'other category')}
+                  </p>{/if}
               {/snippet}
             </SectionView>
           </div>
@@ -676,7 +859,9 @@
         {#if s && s.voids.lines > 0}
           <p class="flex items-center gap-2 text-sm text-muted-foreground" data-voids>
             <Icon name="minus-circle" size={16} />
-            {plural(s.voids.lines, 'line', 'lines')} voided from live {ordersWord.toLowerCase()} · {m(s.voids.value)}
+            {plural(s.voids.lines, 'line', 'lines')} voided from live {ordersWord.toLowerCase()} · {m(
+              s.voids.value,
+            )}
           </p>
         {/if}
       </section>
@@ -686,7 +871,11 @@
     {#if access.sections.heatmap}
       <section aria-labelledby="heat-title" class="flex flex-col gap-4" data-section="heatmap">
         <div class="flex flex-wrap items-end justify-between gap-3">
-          {@render sectionHead('heat-title', 'When it’s busy', `By time ${ordersWord.toLowerCase().replace(/s$/, '')} placed, in ${tz.split('/').pop()?.replace(/_/g, ' ')} time${busiest ? ` · ${busiest}` : ''}`)}
+          {@render sectionHead(
+            'heat-title',
+            'When it’s busy',
+            `By time ${ordersWord.toLowerCase().replace(/s$/, '')} placed, in ${tz.split('/').pop()?.replace(/_/g, ' ')} time${busiest ? ` · ${busiest}` : ''}`,
+          )}
           {#if heat.data?.enoughHistory}
             <SegmentedControl
               aria-label="Show"
@@ -713,15 +902,25 @@
               {@render quiet(`No ${ordersWord.toLowerCase()} in this period.`)}
             {:else if heatView}
               <Heatmap
-                label="{heatMode === 'sales' ? 'Sales' : ordersWord} by weekday and hour, {rangeLabel}"
+                label="{heatMode === 'sales'
+                  ? 'Sales'
+                  : ordersWord} by weekday and hour, {rangeLabel}"
                 rows={heatView.rows}
                 columns={heatView.columns}
                 cells={heatCells}
                 emptyLabel="None"
-                formatLegend={heatMode === 'sales' ? (v) => formatMoneyCompact(v, cur) : (v) => String(Math.max(1, Math.round(v)))}
+                formatLegend={heatMode === 'sales'
+                  ? (v) => formatMoneyCompact(v, cur)
+                  : (v) => String(Math.max(1, Math.round(v)))}
               />
               <p class="text-xs text-muted-foreground">
-                Totals over {rangeLabel.toLowerCase().startsWith('last') ? rangeLabel.toLowerCase() : rangeLabel}: {plural(d.totalOrders, ordersWord.toLowerCase().replace(/s$/, ''), ordersWord.toLowerCase())}{heatMode === 'sales' ? ` worth ${m(d.totalValue)} (gross, before refunds)` : ''}.
+                Totals over {rangeLabel.toLowerCase().startsWith('last')
+                  ? rangeLabel.toLowerCase()
+                  : rangeLabel}: {plural(
+                  d.totalOrders,
+                  ordersWord.toLowerCase().replace(/s$/, ''),
+                  ordersWord.toLowerCase(),
+                )}{heatMode === 'sales' ? ` worth ${m(d.totalValue)} (gross, before refunds)` : ''}.
               </p>
             {/if}
           {/snippet}
@@ -733,7 +932,11 @@
     {#if access.sections.breakdown}
       <section aria-labelledby="staff-title" class="flex flex-col gap-3" data-section="staff">
         <div class="flex items-end justify-between gap-3">
-          {@render sectionHead('staff-title', 'By staff', `Bills each person took. Refunds follow the person who took the ${ordersWord.toLowerCase().replace(/s$/, '')}.`)}
+          {@render sectionHead(
+            'staff-title',
+            'By staff',
+            `Bills each person took. Refunds follow the person who took the ${ordersWord.toLowerCase().replace(/s$/, '')}.`,
+          )}
           {#if access.links.team}
             <Button variant="link" size="sm" class="px-0" href="{base}/team">Team</Button>
           {/if}
@@ -757,18 +960,32 @@
                 {#each d.rows as r (r.key)}
                   <Table.Row>
                     <Table.Cell class="h-12 py-1.5">
-                      <span class={r.key === 'none' || r.label === 'Removed staff' ? 'text-muted-foreground' : ''}>{r.label}</span>
+                      <span
+                        class={r.key === 'none' || r.label === 'Removed staff'
+                          ? 'text-muted-foreground'
+                          : ''}>{r.label}</span
+                      >
                     </Table.Cell>
                     <Table.Cell numeric class="h-12 py-1.5">{r.count ?? 0}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-12 py-1.5 md:table-cell">{m(r.grossSales ?? 0)}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-12 py-1.5 text-muted-foreground md:table-cell">{(r.refunds ?? 0) > 0 ? m(-(r.refunds ?? 0)) : '—'}</Table.Cell>
+                    <Table.Cell numeric class="hidden h-12 py-1.5 md:table-cell"
+                      >{m(r.grossSales ?? 0)}</Table.Cell
+                    >
+                    <Table.Cell
+                      numeric
+                      class="hidden h-12 py-1.5 text-muted-foreground md:table-cell"
+                      >{(r.refunds ?? 0) > 0 ? m(-(r.refunds ?? 0)) : '—'}</Table.Cell
+                    >
                     <Table.Cell numeric class="h-12 py-1.5 font-medium">{m(r.value)}</Table.Cell>
-                    <Table.Cell numeric class="hidden h-12 py-1.5 sm:table-cell">{r.averageBill === null ? '—' : m(r.averageBill)}</Table.Cell>
+                    <Table.Cell numeric class="hidden h-12 py-1.5 sm:table-cell"
+                      >{r.averageBill === null ? '—' : m(r.averageBill)}</Table.Cell
+                    >
                   </Table.Row>
                 {/each}
                 {#if d.other}
                   <Table.Row>
-                    <Table.Cell class="h-12 py-1.5 text-muted-foreground">{plural(d.other.rows, 'other person', 'other people')}</Table.Cell>
+                    <Table.Cell class="h-12 py-1.5 text-muted-foreground"
+                      >{plural(d.other.rows, 'other person', 'other people')}</Table.Cell
+                    >
                     <Table.Cell numeric class="h-12 py-1.5">—</Table.Cell>
                     <Table.Cell numeric class="hidden h-12 md:table-cell">—</Table.Cell>
                     <Table.Cell numeric class="hidden h-12 md:table-cell">—</Table.Cell>
