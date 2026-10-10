@@ -20,6 +20,8 @@ interface Props {
   mode: 'page' | 'band';
 }
 const { snap, trial, mode } = Astro.props;
+// Plan names sit under the page's h1 on /pricing, under a section h2 on home.
+const Heading = mode === 'page' ? 'h2' : 'h3';
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
 const columns = catalog
   ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name, plan: p }))
@@ -50,12 +52,11 @@ const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : 
     {
       columns.map((c) => (
         <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? "" : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
-          <h3 id={`plan-${mode}-${c.slug}`} class="h3">
+          <Heading id={`plan-${mode}-${c.slug}`} class="h3">
             {c.name}
             {c.slug === paidSlug && <span class="popular">Popular</span>}
-          </h3>
-          <p class="muted text-[0.9375rem]">{FOR[c.slug] ?? ''}</p>
-          {trial && trial.planSlug === c.slug && <p class="text-[0.9375rem]">{trial.days} days free on your first outlet</p>}
+          </Heading>
+          <p class="muted min-h-[3em] text-[0.9375rem]">{FOR[c.slug] ?? ''}</p>
           <p class="plan-price">
             <span data-price>{c.plan ? priceLabel(c.plan) : '—'}</span>
             <span class="plan-per"> / outlet / month{c.plan && c.plan.priceMonthly !== '0.00' ? gst : ''}</span>
@@ -85,6 +86,7 @@ const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : 
                 {CTA_LABEL}
               </a>
             )}
+            {trial && trial.planSlug === c.slug && <p class="muted mt-3 text-[0.875rem]">{trial.days} days free on your first outlet · no card</p>}
           </div>
         </article>
       ))

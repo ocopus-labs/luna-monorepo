@@ -22,3 +22,5 @@ if (root) {
     io.observe(root);
   }
 }
+
+export {};

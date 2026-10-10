@@ -76,3 +76,5 @@ const reveal = new IntersectionObserver(
   { rootMargin: '0px 0px -8% 0px' },
 );
 for (const el of document.querySelectorAll('.reveal')) reveal.observe(el);
+
+export {};

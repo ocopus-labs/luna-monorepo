@@ -50,6 +50,27 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!.env*", ".env.example"],
       "outputs": ["build/**", ".svelte-kit/output/**"]
     },
+    "marketing#build": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!e2e/**", "!test/**", "!.env*"],
+      "outputs": ["dist/**"],
+      "env": [
+        "API_ORIGIN",
+        "PUBLIC_API_BASE",
+        "PUBLIC_BRAND",
+        "PUBLIC_SITE_URL",
+        "PUBLIC_APP_URL",
+        "PUBLIC_SUPPORT_EMAIL",
+        "PUBLIC_SALES_EMAIL",
+        "PUBLIC_TRIAL_DAYS",
+        "PUBLIC_ANALYTICS_DOMAIN",
+        "PUBLIC_ANALYTICS_HOST",
+        "PUBLIC_NOINDEX",
+        "ALLOW_PRICELESS_BUILD",
+        "OG_STATIC"
+      ],
+      "cache": false
+    },
     "typecheck": {
       "dependsOn": ["^build", "db:generate"],
       "inputs": ["$TURBO_DEFAULT$", "!.env*"],

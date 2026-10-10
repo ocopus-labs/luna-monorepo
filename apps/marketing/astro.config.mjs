@@ -21,7 +21,6 @@ export default defineConfig({
     inlineStylesheets: 'auto',
   },
   server: { port: 4321, host: 'localhost' },
-  preview: { port: 4321, host: 'localhost' },
   devToolbar: { enabled: false },
   prefetch: false,
   integrations: [

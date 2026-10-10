@@ -19,6 +19,9 @@ jobs:
       # is unset, so `prisma generate` (turbo's db:generate) needs a value even
       # though nothing connects. Same placeholder as apps/api/Dockerfile.
       DATABASE_URL: postgresql://build:build@localhost:5432/build
+      # No API in this job: the marketing build renders the 'Prices are
+      # temporarily unavailable' state on purpose instead of failing.
+      ALLOW_PRICELESS_BUILD: '1'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -114,6 +117,32 @@ jobs:
 
       - name: Migrated database matches schema.prisma
         run: pnpm --filter api db:check-drift
+
+  # Marketing site: Lighthouse mobile budgets on the built dist/ (brief §3.6)
+  # plus the Playwright suite (axe on every route, no-JS, pricing states).
+  marketing:
+    name: Marketing (Lighthouse, axe)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ALLOW_PRICELESS_BUILD: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build
+        run: pnpm turbo run build --filter=marketing --concurrency=2
+      - name: Lighthouse CI
+        run: pnpm --filter marketing lhci
+      - name: Playwright (axe, no-JS, pricing)
+        run: |
+          pnpm --filter marketing exec playwright install --with-deps chromium
+          pnpm --filter marketing test:e2e
 
   docker-api:
     name: Docker build (apps/api)

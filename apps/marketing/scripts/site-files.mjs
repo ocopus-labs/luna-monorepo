@@ -23,7 +23,10 @@ export const REDIRECTS = [
   ['/about', '/'],
 ];
 
-/** @param {string} dir */
+/**
+ * @param {string} dir
+ * @returns {Generator<string>}
+ */
 function* htmlFiles(dir) {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
@@ -40,8 +43,9 @@ export function inlineScriptHashes(dist) {
   for (const file of htmlFiles(dist)) {
     const html = readFileSync(file, 'utf8');
     for (const m of html.matchAll(INLINE_SCRIPT)) {
-      if (!m[1].trim()) continue;
-      hashes.add(`'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
+      const body = m[1] ?? '';
+      if (!body.trim()) continue;
+      hashes.add(`'sha256-${createHash('sha256').update(body, 'utf8').digest('base64')}'`);
     }
   }
   return [...hashes].sort();
