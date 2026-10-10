@@ -2563,12 +2563,23 @@ model WebhookEvent {
   @@map("webhook_events")
 }
 
+/// Transactional outbox, drained by `OutboxPollerService` every 5 s.
+/// A row whose enqueue fails is retried with backoff (`attempts`,
+/// `nextAttemptAt`, `lastError`) and dead-lettered (`deadLetteredAt` set) after
+/// `OUTBOX_MAX_ATTEMPTS`, so one poison event can never block the rows behind
+/// it. The poll reads through a partial index on `created_at WHERE processed =
+/// false AND dead_lettered_at IS NULL` (`outbox_events_pending_idx`, SQL only:
+/// Prisma cannot express partial indexes).
 model OutboxEvent {
-  id        String   @id @default(cuid())
-  type      String // "order.created", "order.completed", "payment.received"
-  payload   Json
-  processed Boolean  @default(false)
-  createdAt DateTime @default(now()) @map("created_at")
+  id             String    @id @default(cuid())
+  type           String // "order.created", "order.completed", "payment.received"
+  payload        Json
+  processed      Boolean   @default(false)
+  attempts       Int       @default(0)
+  lastError      String?   @map("last_error")
+  nextAttemptAt  DateTime  @default(now()) @map("next_attempt_at")
+  deadLetteredAt DateTime? @map("dead_lettered_at")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
   @@index([processed, createdAt])
   @@map("outbox_events")
