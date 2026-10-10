@@ -136,7 +136,13 @@
     return out;
   });
   const tokens = (n: number | null) =>
-    n === null ? '—' : n >= 1000 ? `${Math.round(n / 1000).toLocaleString('en-IN')}k` : String(n);
+    n === null
+      ? '—'
+      : n >= 1_000_000
+        ? `${(n / 1_000_000).toLocaleString('en-IN', { maximumFractionDigits: 1 })}M`
+        : n >= 1000
+          ? `${Math.round(n / 1000).toLocaleString('en-IN')}k`
+          : String(n);
 </script>
 
 <svelte:head><title>AI providers · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>

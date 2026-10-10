@@ -113,7 +113,12 @@ export function countDelta(current: number, previous: number): string {
   if (d === 0) return 'No change';
   const pct = Math.round((d / previous) * 100);
   const sign = d > 0 ? '+' : '−';
-  return `${sign}${Math.abs(d).toLocaleString('en-IN')} (${sign}${Math.abs(pct)}%)`;
+  // Past 10× a percentage stops meaning anything: say the multiple.
+  const rel =
+    Math.abs(pct) > 999
+      ? `${Math.round(current / previous).toLocaleString('en-IN')}×`
+      : `${sign}${Math.abs(pct)}%`;
+  return `${sign}${Math.abs(d).toLocaleString('en-IN')} (${rel})`;
 }
 
 // ── Monitoring (pa12) ──────────────────────────────────────────────────

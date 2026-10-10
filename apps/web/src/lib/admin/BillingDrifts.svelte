@@ -5,6 +5,7 @@
     adminRevenueKeys,
     fetchBillingDrifts,
     formatDateTime,
+    formatMoney,
     runBillingReconcile,
     toPresentedError,
     type BillingDriftRow,
@@ -66,8 +67,21 @@
     await queryClient.invalidateQueries({ queryKey: ['admin'] });
   }
 
+  /** A finding's value as people read it (booleans and instants are worded). */
+  function shown(r: BillingDriftRow, value: string | null): string {
+    if (value === null) return '—';
+    if (r.field === 'cancel_at_period_end')
+      return value === 'true' ? 'Cancels at period end' : 'Renews';
+    if (r.field === 'period_end' && !Number.isNaN(Date.parse(value))) return formatDateTime(value);
+    if (r.field === 'amount' || r.field === 'ledger_mrr') {
+      const [cur, amount] = value.split(' ');
+      if (cur && amount) return formatMoney(amount, cur);
+    }
+    return value;
+  }
+  const ours = (r: BillingDriftRow) => shown(r, r.ours);
   const theirs = (r: BillingDriftRow) =>
-    r.field === 'ledger_mrr' ? `Ledger: ${r.theirs ?? '—'}` : (r.theirs ?? '—');
+    r.field === 'ledger_mrr' ? `Ledger: ${shown(r, r.theirs)}` : shown(r, r.theirs);
 </script>
 
 <section aria-labelledby="reconcile" class="flex flex-col gap-3">
@@ -131,8 +145,8 @@
               {/if}
             </Table.Cell>
             <Table.Cell class="text-sm">{DRIFT_FIELD_LABEL[row.field] ?? row.field}</Table.Cell>
-            <Table.Cell class="font-mono text-xs">{row.ours ?? '—'}</Table.Cell>
-            <Table.Cell class="font-mono text-xs">{theirs(row)}</Table.Cell>
+            <Table.Cell class="text-sm tabular-nums">{ours(row)}</Table.Cell>
+            <Table.Cell class="text-sm font-medium tabular-nums">{theirs(row)}</Table.Cell>
             <Table.Cell class="text-sm text-muted-foreground tabular-nums"
               >{formatDateTime(row.firstSeenAt)}</Table.Cell
             >

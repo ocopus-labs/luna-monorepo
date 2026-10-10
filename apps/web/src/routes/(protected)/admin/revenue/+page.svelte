@@ -86,22 +86,21 @@
   const v = <T,>(q: { isError: boolean; data?: T }, f: (d: T) => string) =>
     q.isError ? null : q.data !== undefined ? f(q.data) : null;
 
+  const word = $derived(month === thisMonth ? 'so far this month' : monthLabel(month));
+
   const figures = $derived.by((): { lead: Figure; rest: Figure[] } => {
     const o = overview.data;
-    const c = churn.data;
     const inr = collected.data?.buckets.find((b) => b.currency === 'INR');
-    const word = month === thisMonth ? 'this month so far' : monthLabel(month);
     return {
       lead: {
         id: 'mrr',
         label: 'MRR',
         value: v(overview, (d) => paise(d.mrrPaise)),
         hint: o
-          ? o.pastDue > 0
-            ? `${paise(o.pastDueMrrPaise)} at risk on ${count(o.pastDue)} past-due ${o.pastDue === 1 ? 'plan' : 'plans'}`
+          ? o.pastDue > 0 && o.pastDueMrrPaise > 0
+            ? `Includes ${paise(o.pastDueMrrPaise)} at risk on ${count(o.pastDue)} past-due ${o.pastDue === 1 ? 'plan' : 'plans'}`
             : 'INR, before GST'
           : null,
-        tone: 'default',
         title:
           'Monthly recurring amount of every paying business (Dodo, active or past due), yearly plans divided by 12. Trials, comps, on hold and Free count as zero.',
       },
@@ -116,39 +115,52 @@
           id: 'arpb',
           label: 'Average per business',
           value: v(overview, (d) => (d.arpbPaise === null ? '—' : paise(d.arpbPaise))),
-          title: 'MRR ÷ paying businesses.',
-        },
-        {
-          id: 'logo',
-          label: 'Logo churn',
-          value: v(churn, (d) => percentText(d.logoChurnRate)),
-          hint: c ? `${count(c.churned.length)} of ${count(c.payingAtStart)} · ${word}` : null,
-          title:
-            'Businesses paying at the start of the month and not at its end, ÷ businesses paying at the start. Leaving and coming back inside the month isn’t churn.',
-        },
-        {
-          id: 'gross',
-          label: 'Gross MRR churn',
-          value: v(churn, (d) => percentText(d.grossMrrChurnRate)),
-          hint: c ? `${paise(c.startCohortLossPaise)} lost · ${word}` : null,
-          title:
-            'Churn + contraction of the businesses paying at the start of the month, ÷ MRR at the start.',
-        },
-        {
-          id: 'nrr',
-          label: 'Net MRR retention',
-          value: v(churn, (d) => percentText(d.netMrrRetention)),
-          hint: word,
-          title:
-            'What the businesses paying at the start of the month pay at its end, ÷ what they paid at the start. Above 100% means expansion outweighed churn.',
+          hint: 'MRR ÷ paying',
         },
         {
           id: 'collected',
           label: 'Collected',
           value: collected.isError ? null : collected.data ? paise(inr?.netExGstPaise ?? 0) : null,
-          hint: collected.data ? `${paise(inr?.netPaise ?? 0)} incl. GST · ${word}` : null,
+          hint: collected.data ? `${paise(inr?.netPaise ?? 0)} incl. GST, ${word}` : null,
           title:
             'Cash: succeeded payments in the month minus refunds made in it, before GST. It is not MRR.',
+        },
+      ],
+    };
+  });
+
+  const retention = $derived.by((): { lead: Figure; rest: Figure[] } => {
+    const c = churn.data;
+    return {
+      lead: {
+        id: 'nrr',
+        label: 'Net MRR retention',
+        value: v(churn, (d) => percentText(d.netMrrRetention)),
+        hint: c ? `${count(c.payingAtStart)} paying on the 1st` : null,
+        title:
+          'What the businesses paying on the 1st pay at the month’s end, ÷ what they paid on the 1st. Above 100% means expansion outweighed churn.',
+      },
+      rest: [
+        {
+          id: 'logo',
+          label: 'Logo churn',
+          value: v(churn, (d) => percentText(d.logoChurnRate)),
+          hint: c ? `${count(c.churned.length)} of ${count(c.payingAtStart)} businesses` : null,
+          title:
+            'Businesses paying on the 1st and not at the month’s end, ÷ businesses paying on the 1st. Leaving and coming back inside the month isn’t churn.',
+        },
+        {
+          id: 'gross',
+          label: 'Gross MRR churn',
+          value: v(churn, (d) => percentText(d.grossMrrChurnRate)),
+          hint: c ? `${paise(c.startCohortLossPaise)} lost` : null,
+          title: 'Churn + contraction of the businesses paying on the 1st, ÷ their MRR on the 1st.',
+        },
+        {
+          id: 'arpb-end',
+          label: 'Average per business',
+          value: v(churn, (d) => (d.arpbPaise === null ? '—' : paise(d.arpbPaise))),
+          hint: month === thisMonth ? 'Now' : 'At the month’s end',
         },
       ],
     };
@@ -205,6 +217,7 @@
 
   <FigureStrip
     label="Revenue figures"
+    caption="Now"
     lead={figures.lead}
     figures={figures.rest}
     loading={overview.isPending}
@@ -263,13 +276,13 @@
       {#if selected}
         {@const m = selected.movement}
         <dl
-          class="grid grid-cols-2 gap-x-8 gap-y-3 border-y py-4 text-sm sm:grid-cols-3 lg:grid-cols-6"
+          class="grid grid-cols-2 gap-x-8 gap-y-3 border-y py-4 text-sm sm:grid-cols-3 xl:grid-cols-6"
           aria-label="Movement in {monthLabel(month)}"
         >
           {#each [{ k: 'New', v: m.newPaise, sign: '+' }, { k: 'Expansion', v: m.expansionPaise, sign: '+' }, { k: 'Reactivation', v: m.reactivationPaise, sign: '+' }, { k: 'Contraction', v: m.contractionPaise, sign: '−' }, { k: 'Churn', v: m.churnPaise, sign: '−' }] as row (row.k)}
             <div class="flex flex-col gap-0.5">
               <dt class="text-xs text-muted-foreground">{row.k}</dt>
-              <dd class="font-medium text-foreground tabular-nums">
+              <dd class="font-medium whitespace-nowrap text-foreground tabular-nums">
                 {row.v === 0 ? paise(0) : `${row.sign}${paise(row.v)}`}
               </dd>
             </div>
@@ -277,7 +290,7 @@
           <div class="flex flex-col gap-0.5">
             <dt class="text-xs text-muted-foreground">Net new, {monthShortLabel(month)}</dt>
             <dd
-              class="font-semibold tabular-nums {m.netNewPaise < 0
+              class="font-semibold whitespace-nowrap tabular-nums {m.netNewPaise < 0
                 ? 'text-destructive'
                 : 'text-foreground'}"
             >
@@ -294,6 +307,19 @@
         {/if}
       {/if}
     {/if}
+  </section>
+
+  <section aria-labelledby="retention" class="flex flex-col gap-5">
+    <h2 id="retention" class="text-base font-semibold text-foreground">
+      Churn and retention, {word}
+    </h2>
+    <FigureStrip
+      label="Churn and retention, {monthLabel(month)}"
+      lead={retention.lead}
+      figures={retention.rest}
+      loading={churn.isPending}
+      onRetry={churn.isError ? () => churn.refetch() : null}
+    />
   </section>
 
   <section aria-labelledby="churned" class="flex flex-col gap-3">
