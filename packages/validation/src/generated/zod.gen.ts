@@ -4342,9 +4342,9 @@ export const zCreateSplitPaymentResponseDto = z.object({
     message: z.string(),
     orderPaymentStatus: z.enum([
         'paid',
+        'pending',
         'partially_refunded',
         'refunded',
-        'pending',
         'partial'
     ]),
     payments: z.array(zPaymentDto),

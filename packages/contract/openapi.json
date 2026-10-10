@@ -7181,9 +7181,9 @@
           "orderPaymentStatus": {
             "enum": [
               "paid",
+              "pending",
               "partially_refunded",
               "refunded",
-              "pending",
               "partial"
             ],
             "type": "string"

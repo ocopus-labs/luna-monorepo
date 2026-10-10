@@ -10832,7 +10832,7 @@ export interface components {
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             /** @description One row per part, in request order. */
             payments: components["schemas"]["PaymentDto"][];
             remainingBalance: number;
