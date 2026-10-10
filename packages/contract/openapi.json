@@ -24808,8 +24808,9 @@
       "SubscriptionPlansTrialDto": {
         "properties": {
           "days": {
-            "description": "Trial length in days.",
-            "type": "number"
+            "description": "Trial length in whole days.",
+            "minimum": 1,
+            "type": "integer"
           },
           "planSlug": {
             "description": "Slug of the plan the trial runs on; always one of `plans[].slug`.",

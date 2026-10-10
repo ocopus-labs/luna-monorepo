@@ -55,7 +55,8 @@ export class SubscriptionPlanDto {
  * and decided at business creation; this only says what the trial is.
  */
 export class SubscriptionPlansTrialDto {
-  /** Trial length in days. */
+  /** Trial length in whole days. */
+  @ApiProperty({ type: 'integer', minimum: 1 })
   days: number;
   /** Slug of the plan the trial runs on; always one of `plans[].slug`. */
   planSlug: string;

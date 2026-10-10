@@ -13,13 +13,9 @@ interface Props {
   noindex?: boolean;
   /** JSON-LD objects for this page, on top of Organization + WebSite. */
   jsonLd?: Record<string, unknown>[];
-  /** Phase of the page's top surface (the header sits on it). */
-  phase?: 'day' | 'dusk' | 'night';
-  /** Show the M2 service clock in the header (home). */
-  clock?: boolean;
 }
 
-const { title, description, og = 'home', noindex = false, jsonLd = [], phase = 'day', clock = false } = Astro.props;
+const { title, description, og = 'home', noindex = false, jsonLd = [] } = Astro.props;
 const canonical = new URL(Astro.url.pathname === '/' ? '/' : Astro.url.pathname.replace(/\/$/, ''), BRAND.siteUrl).toString();
 const ogImage = new URL(`/og/${og}.png`, BRAND.siteUrl).toString();
 const robots = noindex || CONFIG.noindex ? 'noindex, nofollow' : 'index, follow';
@@ -37,16 +33,13 @@ const ld = [
   ...jsonLd,
 ];
 
-// Runs before first paint: `js` turns the motion layer on; `data-lite` keeps
-// low-end, data-saver and reduced-motion visitors on the resting state, with
-// demos that load on first tap (brief §3.5).
-const lite = `(()=>{const d=document.documentElement;d.classList.add('js');try{const n=navigator,c=n.connection;if(matchMedia('(prefers-reduced-motion: reduce)').matches||(c&&c.saveData)||(n.deviceMemory&&n.deviceMemory<=2)||(n.hardwareConcurrency&&n.hardwareConcurrency<=4))d.setAttribute('data-lite','')}catch(e){}})()`;
+// Before first paint: `js` lets below-the-fold sections fade in (brief §3.0).
+const boot = `document.documentElement.classList.add('js')`;
 ---
 
 <!doctype html>
 <html
   lang="en-IN"
-  data-phase={phase}
   data-analytics={CONFIG.analytics?.domain}
   data-analytics-host={CONFIG.analytics?.host}
 >
@@ -61,7 +54,7 @@ const lite = `(()=>{const d=document.documentElement;d.classList.add('js');try{c
     <link rel="alternate" hreflang="x-default" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
-    <meta name="theme-color" content="#f8f4ea" />
+    <meta name="theme-color" content="#fdfefd" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content={BRAND.name} />
     <meta property="og:locale" content="en_IN" />
@@ -72,20 +65,18 @@ const lite = `(()=>{const d=document.documentElement;d.classList.add('js');try{c
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" href="/fonts/display.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/fonts/text.woff2" as="font" type="font/woff2" crossorigin />
-    <script is:inline set:html={lite} />
+    <link rel="preload" href="/fonts/sans.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline set:html={boot} />
     <style is:inline set:html={tokensCss(BRAND.accent)} />
     {ld.map((o) => <script type="application/ld+json" is:inline set:html={JSON.stringify(o)} />)}
   </head>
   <body>
-    <a href="#main" class="sr-only-focusable fixed top-2 left-2 z-50 rounded-md bg-ink px-4 py-2 text-paper">Skip to content</a>
-    <Header phase={phase} clock={clock} />
+    <a href="#main" class="sr-only-focusable fixed top-2 left-2 z-50 rounded-md bg-fg px-4 py-2 text-bg">Skip to content</a>
+    <Header />
     <main id="main" tabindex="-1">
       <slot />
     </main>
     <Footer />
-    <div id="order-trail"></div>
     <script>
       import '../scripts/site';
     </script>

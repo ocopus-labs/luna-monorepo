@@ -1,0 +1,17 @@
+---
+import icons from '../content/icons.json';
+
+/**
+ * Solar icons (480 Design, CC BY 4.0; credited in the footer), copied from
+ * packages/ui's generated glyphs. The marketing site doesn't import
+ * @ocopus/ui (brief §4.2), so the few it needs live in content/icons.json.
+ */
+interface Props {
+  name: keyof typeof icons;
+  size?: number;
+}
+const { name, size = 22 } = Astro.props;
+const g = icons[name];
+---
+
+<svg width={size} height={size} viewBox={g.viewBox} aria-hidden="true" focusable="false" set:html={g.body} />

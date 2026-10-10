@@ -1,38 +1,25 @@
 ---
-import { PLAN_SLUG_TIERS } from '@ocopus/domain';
 import Base from '../layouts/Base.astro';
-import StoryScript from '../components/StoryScript.astro';
 import Cta from '../components/Cta.astro';
 import Faq from '../components/Faq.astro';
+import Plans from '../components/Plans.astro';
+import PricingScript from '../components/PricingScript.astro';
+import { PLAN_SLUG_TIERS } from '@ocopus/domain';
 import { BRAND, CONFIG } from '../lib/config';
-import { CTA_LABEL, ctaHref, mailto, type Placement } from '../lib/cta';
 import { plansForBuild } from '../lib/plans';
-import { SALES_PLANS, availability, featureGroups, freeExtrasNote, limitLabel, priceLabel } from '../lib/pricing';
+import { availability, featureGroups, freeExtrasNote } from '../lib/pricing';
 import { softwareApplicationLd } from '../lib/seo';
 import { planName, trialLine, trialOf } from '../lib/trial';
 
 const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
 const trial = trialOf(snap, CONFIG.trialDaysFallback);
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
-
-// Without a build snapshot the columns still render (by the known plan
-// slugs), with no amounts, and the browser fills them in if the API answers.
 const columns = catalog
-  ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name, description: p.description, plan: p }))
-  : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug), description: null, plan: undefined }));
-
-// Our own one-line 'for' per slug (brief §2.3, PRD 19 edge case 9). The API's
-// plan descriptions aren't rendered: they're admin-edited free text and could
-// claim what the allowlist doesn't (an unknown slug gets no line).
-const FOR: Record<string, string> = {
-  free: 'For a small counter getting started.',
-  pro: 'For a full service: kitchen display and no extra limits.',
-  enterprise: 'For groups with more than five outlets.',
-};
-const gstLine = catalog?.pricesTaxExclusive ? `Prices exclude ${catalog.gstRatePercent}% GST.` : null;
+  ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name }))
+  : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug) }));
+const gstLine = catalog?.pricesTaxExclusive ? ` Prices exclude ${catalog.gstRatePercent}% GST.` : '';
 const groups = featureGroups();
-const sub = `Prices in rupees, per outlet, per month.${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
-const placementFor = (slug: string): Placement => (slug === 'free' ? 'pricing_free' : 'pricing_pro');
+const sub = `Prices in rupees, per outlet, per month.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
 
 const faq = [
   {
@@ -42,32 +29,12 @@ const faq = [
       ? [`${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet, with no card. It’s one trial per owner; a returning owner starts on Free.`]
       : ['Trials are off right now. Start on the Free plan, with no card.'],
   },
-  {
-    id: 'after-trial',
-    q: 'What happens when the trial ends?',
-    a: ['You move to Free, with its limits, unless you choose a plan.'],
-  },
+  { id: 'after-trial', q: 'What happens when the trial ends?', a: ['You move to Free, with its limits, unless you choose a plan.'] },
   { id: 'gst-invoice', q: 'Do I get a GST invoice?', a: ['Yes. Add your GSTIN in billing and the invoice carries it.'] },
-  {
-    id: 'change-plan',
-    q: 'Can I change plans?',
-    a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'],
-  },
-  {
-    id: 'failed-payment',
-    q: 'What if a payment fails?',
-    a: ['You get 7 days of grace to update your payment method before the plan changes.'],
-  },
-  {
-    id: 'outlets',
-    q: 'I have more than one outlet.',
-    a: ['Each outlet is its own business with its own plan. Switch between them in one account.'],
-  },
-  {
-    id: 'cut',
-    q: 'Do you take a cut of my sales?',
-    a: ['No. Online payments go through your own Razorpay or Stripe account, straight to you.'],
-  },
+  { id: 'change-plan', q: 'Can I change plans?', a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'] },
+  { id: 'failed-payment', q: 'What if a payment fails?', a: ['You get 7 days of grace to update your payment method before the plan changes.'] },
+  { id: 'outlets', q: 'I have more than one outlet.', a: ['Each outlet is its own business with its own plan. Switch between them in one account.'] },
+  { id: 'cut', q: 'Do you take a cut of my sales?', a: ['No. Online payments go through your own Razorpay or Stripe account, straight to you.'] },
 ];
 const ld = softwareApplicationLd(snap);
 ---
@@ -78,74 +45,20 @@ const ld = softwareApplicationLd(snap);
   og="pricing"
   jsonLd={ld ? [ld] : []}
 >
-  <section data-phase="day" aria-labelledby="pricing-title">
-    <div class="wrap pt-14 pb-8 md:pt-20">
-      <h1 id="pricing-title" class="display display-xl">Pricing</h1>
-      <p class="lede mt-6">{sub}</p>
-      {gstLine && <p class="mt-2 text-ink-muted">{gstLine}</p>}
+  <section aria-labelledby="pricing-title">
+    <div class="wrap pt-16 pb-12 md:pt-24">
+      <h1 id="pricing-title" class="h1">Pricing</h1>
+      <p class="lede mt-5 max-w-2xl">{sub}</p>
+    </div>
+    <div class="wrap pb-20">
+      <Plans snap={snap} trial={trial} mode="page" />
     </div>
   </section>
 
-  <section
-    data-phase="day"
-    aria-label="Plans"
-    data-pricing="page"
-    data-api={CONFIG.apiBase ?? undefined}
-    data-state={catalog ? 'build' : 'unavailable'}
-  >
-    <div class="wrap pb-16">
-      <div class="notice mb-8" data-prices-unavailable hidden={!!catalog} role="status">
-        <p class="font-semibold">Prices are temporarily unavailable.</p>
-        <p class="mt-1 text-ink-muted">You can still start the free trial; the plan prices show in the app.</p>
-        <button type="button" class="demo-btn mt-3" data-retry hidden>Retry</button>
-        <noscript><p class="mt-2"><a class="link" href="/pricing">Reload the page</a></p></noscript>
-      </div>
-      <div class="plans" style={`--cols: ${columns.length}`}>
-        {
-          columns.map((c) => (
-            <article class="plan" data-plan={c.slug} aria-labelledby={`plan-${c.slug}`}>
-              <h2 id={`plan-${c.slug}`} class="stamp text-ink">
-                {c.name}
-                {trial && trial.planSlug === c.slug && <span class="text-accent-text"> · {trial.days} days free</span>}
-              </h2>
-              <p class="price-amount tabular">
-                <span data-price>{c.plan ? priceLabel(c.plan) : '—'}</span>
-                <span class="price-per"> / month</span>
-              </p>
-              <p class="text-ink-muted">{FOR[c.slug] ?? ''}</p>
-              <dl class="plan-limits">
-                <div>
-                  <dt>Orders a month</dt>
-                  <dd class="tabular" data-limit="maxOrdersPerMonth">{c.plan ? limitLabel(c.plan.limits.maxOrdersPerMonth) : '—'}</dd>
-                </div>
-                <div>
-                  <dt>Team members</dt>
-                  <dd class="tabular" data-limit="maxTeamMembers">{c.plan ? limitLabel(c.plan.limits.maxTeamMembers) : '—'}</dd>
-                </div>
-              </dl>
-              <div class="mt-auto">
-                {SALES_PLANS.has(c.slug) ? (
-                  <a class="quiet" href={mailto(CONFIG.salesEmail, `${c.name} plan`)} data-mailto="sales">
-                    Email us
-                  </a>
-                ) : (
-                  <a href={ctaHref(placementFor(c.slug), c.slug)} class={c.slug === (trial?.planSlug ?? 'pro') ? 'cta' : 'quiet'} data-cta={placementFor(c.slug)} data-plan={c.slug}>
-                    {CTA_LABEL}
-                  </a>
-                )}
-              </div>
-            </article>
-          ))
-        }
-      </div>
-      <p class="mt-6 text-[0.9375rem] text-ink-muted">{trialLine(trial, catalog)} Monthly billing. Cancel any time.</p>
-    </div>
-  </section>
-
-  <section data-phase="day" class="border-t border-rule" aria-labelledby="compare-title">
-    <div class="wrap py-16 md:py-20">
-      <h2 id="compare-title" class="display display-md">What’s on each plan</h2>
-      <div class="mt-8 overflow-x-auto">
+  <section class="section" aria-labelledby="compare-title">
+    <div class="wrap">
+      <h2 id="compare-title" class="h2">What’s on each plan</h2>
+      <div class="mt-10 overflow-x-auto">
         <table class="compare">
           <caption class="sr-only">Features by plan. A check means included; “Choose” means it’s one of the extras you pick on Free.</caption>
           <thead>
@@ -186,23 +99,23 @@ const ld = softwareApplicationLd(snap);
           </tbody>
         </table>
       </div>
-      <p class="mt-5 text-[0.9375rem] text-ink-muted">{freeExtrasNote()}</p>
+      <p class="muted mt-5 text-[0.9375rem]">{freeExtrasNote()}</p>
     </div>
   </section>
 
-  <section data-phase="day" class="border-t border-rule" aria-labelledby="pricing-faq-title">
-    <div class="wrap py-16 md:py-20">
-      <h2 id="pricing-faq-title" class="display display-md">Pricing questions</h2>
-      <div class="mt-10"><Faq items={faq} /></div>
+  <section class="section" aria-labelledby="pricing-faq-title">
+    <div class="wrap grid gap-10 md:grid-cols-12">
+      <h2 id="pricing-faq-title" class="h2 md:col-span-4">Pricing questions</h2>
+      <div class="md:col-span-8"><Faq items={faq} /></div>
     </div>
   </section>
 
-  <section data-phase="night" aria-labelledby="pricing-final">
+  <section data-tone="dark" aria-labelledby="pricing-final">
     <div class="wrap py-20 md:py-24">
-      <h2 id="pricing-final" class="display display-lg">Try it on tonight’s service.</h2>
+      <h2 id="pricing-final" class="h2">Try it on your next service.</h2>
+      <p class="muted mt-3">{trialLine(trial, catalog)}</p>
       <div class="mt-8"><Cta placement="pricing_final" size="lg" /></div>
-      <p class="mt-4 text-ink-muted">{trialLine(trial, catalog)}</p>
     </div>
   </section>
-  <StoryScript />
+  <PricingScript />
 </Base>

@@ -55,8 +55,8 @@ for (const page of pages) {
 }
 
 // 3. JS budgets (brief §3.6): what each page runs before any interaction.
-const BEFORE = { 'index.html': 2.5 * 1024, 'pricing.html': 6 * 1024, default: 1.5 * 1024 };
-const TOTAL_HOME = 45 * 1024;
+const BEFORE = { 'index.html': 2 * 1024, 'pricing.html': 6 * 1024, default: 1 * 1024 };
+const TOTAL_HOME = 8 * 1024; // no islands since the calm direction (was 45 KB with the demos)
 const jsSize = new Map();
 for (const f of files(join(DIST, '_astro'), '.js')) jsSize.set(`/_astro/${relative(join(DIST, '_astro'), f).replace(/\\/g, '/')}`, gz(readFileSync(f)));
 const totalJs = [...jsSize.values()].reduce((a, b) => a + b, 0);

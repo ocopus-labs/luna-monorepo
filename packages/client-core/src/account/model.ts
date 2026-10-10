@@ -423,10 +423,6 @@ export function parseBusinessUsage(raw: unknown): BusinessUsageView {
   };
 }
 
-/**
- * `GET /subscription/plans` with its GST flags: show "+ 18% GST" only when
- * `pricesTaxExclusive` (platform-admin brief §3.7).
- */
 /** The trial new owners get on their first business (MKT-BE-2). */
 export interface PlanTrial {
   readonly days: number;
@@ -434,6 +430,10 @@ export interface PlanTrial {
   readonly planSlug: string;
 }
 
+/**
+ * `GET /subscription/plans` with its GST flags: show "+ 18% GST" only when
+ * `pricesTaxExclusive` (platform-admin brief §3.7).
+ */
 export interface PlanCatalog {
   readonly plans: readonly Plan[];
   readonly pricesTaxExclusive: boolean;

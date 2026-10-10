@@ -6703,7 +6703,7 @@ export const zSubscriptionPlanDto = z.object({
 });
 
 export const zSubscriptionPlansTrialDto = z.object({
-    days: z.number(),
+    days: z.int().gte(1),
     planSlug: z.string()
 });
 

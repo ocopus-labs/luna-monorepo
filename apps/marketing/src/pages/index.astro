@@ -1,310 +1,176 @@
 ---
-import { KDS_THRESHOLDS, LAUNCH_CONFIG } from '@ocopus/domain';
+import { KDS_THRESHOLDS } from '@ocopus/domain';
 import Base from '../layouts/Base.astro';
-import StoryScript from '../components/StoryScript.astro';
-import Beat from '../components/Beat.astro';
 import Cta from '../components/Cta.astro';
-import Demo from '../components/Demo.astro';
 import Faq from '../components/Faq.astro';
-import PriceBand from '../components/PriceBand.astro';
-import Printer from '../components/Printer.astro';
+import Icon from '../components/Icon.astro';
+import Plans from '../components/Plans.astro';
+import PricingScript from '../components/PricingScript.astro';
 import Shot from '../components/Shot.astro';
-import Spike from '../components/Spike.astro';
-import TableTent from '../components/TableTent.astro';
-import ZReport from '../components/ZReport.astro';
-import PosDemo from '../demos/PosDemo.svelte';
-import KdsDemo from '../demos/KdsDemo.svelte';
-import FloorDemo from '../demos/FloorDemo.svelte';
-import QrDemo from '../demos/QrDemo.svelte';
 import { objections } from '../content/faq';
 import { BRAND, CONFIG } from '../lib/config';
-import { mailto } from '../lib/cta';
 import { plansForBuild } from '../lib/plans';
 import { softwareApplicationLd } from '../lib/seo';
-import { trialLine, trialOf } from '../lib/trial';
+import { trialLine, trialOf, trialShort } from '../lib/trial';
 
 const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
 const trial = trialOf(snap, CONFIG.trialDaysFallback);
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
 const trialText = trialLine(trial, catalog);
-const late = KDS_THRESHOLDS.criticalMinutes;
-const RESTAURANT = 'Masala Junction';
 
-const TYPE_NAMES: Record<string, string> = { restaurant: 'Restaurants', cafe: 'Cafés', bar: 'Bars', food_truck: 'Food trucks' };
-const types = LAUNCH_CONFIG.launchBusinessTypes.map((t) => TYPE_NAMES[t] ?? t);
+/** Four product sections (brief §3.0): facts only from the claims allowlist. */
+const products = [
+  {
+    id: 'pos',
+    eyebrow: 'Billing',
+    title: 'Bill at the counter in a few taps',
+    facts: [
+      'GST worked out per item: CGST and SGST, or IGST for an out-of-state customer.',
+      'Cash, card, UPI or split on one bill. Show your UPI QR on the payment screen.',
+      'Dine-in, takeaway and tables on one bill. Discounts above the limit need a manager’s approval.',
+    ],
+    shot: 'pos-dine-in',
+    alt: 'The billing screen: menu tiles on the left and a dine-in bill on the right with CGST and SGST lines and the total.',
+  },
+  {
+    id: 'kitchen',
+    eyebrow: 'Kitchen display',
+    title: 'Orders reach the kitchen as they’re placed',
+    facts: [
+      'Tickets by station, from the counter and from guests’ QR orders.',
+      `A ticket turns red after ${KDS_THRESHOLDS.criticalMinutes} minutes.`,
+      'Cooks mark lines as preparing and ready, then complete the ticket. On Pro.',
+    ],
+    shot: 'kds-queue',
+    alt: 'The kitchen display: order tickets in columns with their items and timers; one ticket is marked late.',
+  },
+  {
+    id: 'tables',
+    eyebrow: 'Tables and QR ordering',
+    title: 'See the floor, and let tables order',
+    facts: [
+      'A floor plan with seat-accurate tables, coloured by status. Merge and move tables.',
+      'A QR code per table. Guests order from their phone and staff confirm each order. Only a seated table can order.',
+      'Reservations on a timeline and a waitlist with quoted waits.',
+    ],
+    shot: 'tables-floor',
+    alt: 'The floor plan: tables drawn with their chairs, coloured by status, with a legend for free, seated and booked.',
+  },
+  {
+    id: 'reports',
+    eyebrow: 'Reports and GST',
+    title: 'Close the day with the numbers done',
+    facts: [
+      'The month’s GST return from your invoices: B2B, B2CL, B2CS and the HSN/SAC summary.',
+      'Open and close the cash drawer. Any difference is recorded.',
+      'Today against the same day last week. Export to CSV or Tally.',
+    ],
+    shot: 'gst-month',
+    alt: 'The GST page for the month: tax payable split into CGST, SGST and IGST, with the B2B, B2CL, B2CS and HSN summary sections.',
+  },
+];
+
+const caps = [
+  { icon: 'inventory' as const, title: 'Inventory', line: 'Stock comes off by recipe as you sell, with counts and suppliers.' },
+  { icon: 'customers' as const, title: 'Customers and loyalty', line: 'Phone numbers encrypted and masked for staff. Points earned on what the customer paid.' },
+  { icon: 'team' as const, title: 'Team and shifts', line: 'Roles that keep money figures from staff, a weekly rota and leave requests.' },
+  { icon: 'expenses' as const, title: 'Expenses', line: 'Record expenses by day or month, with approvals.' },
+];
 
 const title = `Restaurant POS and billing software with GST · ${BRAND.name}`;
 const description = `Billing with per-item GST, UPI, a kitchen display, tables and QR ordering for restaurants, cafés, bars and food trucks in India.${trial ? ` ${trial.days} days of Pro free.` : ''}`;
 const ld = softwareApplicationLd(snap);
 ---
 
-<Base title={title} description={description} og="home" jsonLd={ld ? [ld] : []} clock>
-  <div class="story" id="story">
+<Base title={title} description={description} og="home" jsonLd={ld ? [ld] : []}>
+  <section aria-labelledby="hero-title">
+    <div class="wrap pt-20 text-center md:pt-28">
+      <p class="eyebrow">POS for restaurants in India</p>
+      <h1 id="hero-title" class="h1 mx-auto mt-5 max-w-4xl">Billing, kitchen and tables for restaurants in India</h1>
+      <p class="lede mx-auto mt-6 max-w-3xl">One system for the counter, the kitchen and the floor, with GST on every bill.</p>
+      <div class="mt-9 flex flex-col items-center gap-3">
+        <Cta placement="hero" size="lg" />
+        <p class="muted text-[0.9375rem]">{trialShort(trial)}</p>
+      </div>
+    </div>
+    <div class="wrap mt-16 md:mt-20">
+      <Shot
+        name="pos-hero"
+        priority
+        sizes="(min-width: 78rem) 78rem, 96vw"
+        alt="The billing screen with a dine-in order in progress: menu tiles by category on the left, and the bill with item lines, CGST, SGST and the total on the right."
+      />
+    </div>
+  </section>
 
-    <!-- 1 · Hero · 09:00 ───────────────────────────────────────────── -->
-    <section class="hero grain" data-beat="1" data-phase="day" aria-labelledby="hero-title">
-      <div class="wrap hero-grid pt-12 pb-16 md:pt-20 md:pb-24">
-        <div class="hero-copy">
-          <p class="stamp beat-stamp"><time datetime="09:00">09:00</time><span aria-hidden="true">·</span><span>Opening the drawer</span></p>
-          <h1 id="hero-title" class="display display-xl mt-5">
-            Bills, kitchen tickets and tables. <span class="hero-sub-h">One screen, from first chai to last table.</span>
-          </h1>
-          <p class="lede mt-7">
-            Restaurant software for India, with GST done per item, UPI at the counter and a kitchen display. For
-            restaurants, cafés, bars and food trucks.
-          </p>
-          <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
-            <Cta placement="hero" size="lg" />
-            <a class="quiet" href="/pricing">See pricing</a>
+  <div id="product" class="mt-20 md:mt-28">
+    {
+      products.map((p, i) => (
+        <section class="section reveal" aria-labelledby={`${p.id}-title`}>
+          <div class="wrap grid items-center gap-10 lg:grid-cols-12 lg:gap-16">
+            <div class:list={['lg:col-span-5', i % 2 === 1 && 'lg:order-2']}>
+              <p class="eyebrow">{p.eyebrow}</p>
+              <h2 id={`${p.id}-title`} class="h2 mt-3">{p.title}</h2>
+              <ul class="facts mt-6" role="list">
+                {p.facts.map((f) => (
+                  <li>{f}</li>
+                ))}
+              </ul>
+            </div>
+            <div class:list={['lg:col-span-7', i % 2 === 1 && 'lg:order-1']}>
+              <Shot name={p.shot} alt={p.alt} sizes="(min-width: 64rem) 44rem, 92vw" />
+            </div>
           </div>
-          <p class="mt-4 text-[0.9375rem] text-ink-muted">{trialText}</p>
-          <ul class="hero-types mt-10" role="list" aria-label="Built for">
-            {types.map((t) => <li>{t}</li>)}
-          </ul>
-        </div>
-        <div class="hero-printer">
-          <Printer />
-        </div>
-      </div>
-    </section>
-
-    <!-- 2 · The counter · 12:30 ─────────────────────────────────────── -->
-    <Beat id="beat-pos" beat={2} time="12:30" name="The counter" phase="day" next="rush">
-      <Fragment slot="copy">
-        <h2 id="beat-pos-title" class="display display-lg mt-4">Take the order in three taps.</h2>
-        <ul class="points mt-8" role="list">
-          <li>Photo tiles and category chips, big enough for a busy thumb.</li>
-          <li>Dine-in, takeaway and tables on one bill.</li>
-          <li>Split by item or by payment method: cash, card or UPI.</li>
-          <li>Discounts above the limit need a manager’s approval.</li>
-        </ul>
-      </Fragment>
-      <Fragment slot="device">
-        <Shot
-          name="pos-dine-in"
-          frame="tablet"
-          alt="The point-of-sale screen: menu tiles on the left, a dine-in bill for a table on the right with CGST and SGST lines and a Send to kitchen button."
-          caption="The counter (POS), light mode, 1280 px."
-        />
-      </Fragment>
-      <Fragment slot="demo">
-        <Demo
-          name="pos"
-          title="Tap to bill"
-          summary="This demo shows a counter bill. Tap dishes to add them, choose an option for the dosa, see the subtotal with CGST 2.5% and SGST 2.5%, pick cash, UPI or split, and send the order to the kitchen demo below."
-        >
-          <PosDemo />
-        </Demo>
-      </Fragment>
-      <Fragment slot="end"><Cta placement="beat_pos" /></Fragment>
-    </Beat>
-
-    <!-- 3 · The kitchen · 13:15 (the rush) ──────────────────────────── -->
-    <Beat id="beat-kds" beat={3} time="13:15" name="The rush" phase="rush" next="dusk">
-      <Fragment slot="copy">
-        <h2 id="beat-kds-title" class="display display-lg mt-4">The kitchen sees it before the waiter walks back.</h2>
-        <ul class="points mt-8" role="list">
-          <li>Tickets by station, the moment the counter or a guest sends them.</li>
-          <li>Late tickets turn red at {late} minutes.</li>
-          <li>Tap a line to start it, complete the ticket to clear the pass.</li>
-          <li>An all-day count of what’s still to cook.</li>
-        </ul>
-        <p class="mt-6 text-ink-muted">The kitchen display is on Pro.</p>
-      </Fragment>
-      <Fragment slot="device">
-        <Shot
-          name="kds-queue"
-          frame="tv"
-          alt="The kitchen display in dark mode: a row of order tickets with item lines and timers; one ticket is marked late in red."
-          caption="The kitchen display, dark mode, 1920 px."
-        />
-      </Fragment>
-      <Fragment slot="demo">
-        <Demo
-          name="kds"
-          title="The pass"
-          summary={`This demo shows the kitchen display. Orders sent from the counter demo above or the guest phone demo below arrive as tickets. Tap a line to start it and again when it is ready, then complete the ticket. One takeaway ticket runs fast and turns late at ${late} minutes.`}
-        >
-          <KdsDemo />
-        </Demo>
-      </Fragment>
-      <Fragment slot="end"><Cta placement="beat_kds" /></Fragment>
-    </Beat>
-
-    <!-- 4 · The floor · 19:30 ───────────────────────────────────────── -->
-    <Beat id="beat-tables" beat={4} time="19:30" name="The floor" phase="dusk">
-      <Fragment slot="copy">
-        <h2 id="beat-tables-title" class="display display-lg mt-4">Your floor plan, live: who’s seated and who’s ordered.</h2>
-        <ul class="points mt-8" role="list">
-          <li>Seat-accurate tables, coloured by status.</li>
-          <li>Merge tables for a big party; move a table to another.</li>
-          <li>Reservations on a timeline, and a waitlist with quoted waits.</li>
-        </ul>
-      </Fragment>
-      <Fragment slot="device">
-        <Shot
-          name="tables-floor"
-          frame="tablet"
-          alt="The floor plan: tables drawn with their chairs, coloured by status, with a legend for free, seated and booked."
-          caption="Tables and floor plan, light mode, 1440 px."
-        />
-      </Fragment>
-      <Fragment slot="demo">
-        <Demo
-          name="tables"
-          title="Seat a walk-in"
-          summary="This demo shows the floor plan. Tap a free table, choose how many guests, and seat them. When the counter or a guest’s phone sends an order for a table, it turns to Ordered here."
-        >
-          <FloorDemo />
-        </Demo>
-      </Fragment>
-      <Fragment slot="end"><Cta placement="beat_tables" /></Fragment>
-    </Beat>
-
-    <!-- 5 · The table orders itself · 20:10 ─────────────────────────── -->
-    <Beat id="beat-qr" beat={5} time="20:10" name="The table orders itself" phase="dusk" next="night">
-      <Fragment slot="copy">
-        <h2 id="beat-qr-title" class="display display-lg mt-4">Guests scan, order and you confirm. No app to download.</h2>
-        <ul class="points mt-8" role="list">
-          <li>A QR per table, printed from the app.</li>
-          <li>Only a seated table can order, so a photo of the QR can’t.</li>
-          <li>The guest sees their order move from sent to ready.</li>
-        </ul>
-        <p class="mt-6 text-ink-muted">In the app, staff confirm each QR order before it reaches the kitchen. The demo skips that step.</p>
-      </Fragment>
-      <Fragment slot="device">
-        <Shot
-          name="store-menu"
-          frame="phone"
-          sizes="(min-width: 64rem) 19rem, 80vw"
-          alt="The guest’s phone after scanning a table QR: the restaurant’s menu with dish names, prices and Add buttons, and the table number at the top."
-          caption="The guest menu after a scan, 390 px."
-        />
-      </Fragment>
-      <Fragment slot="demo">
-        <div id="demo-qr" class="qr-pair">
-          <TableTent />
-          <Demo
-            name="qr"
-            title="Scan T4"
-            summary="This demo shows a guest ordering from their phone at table T4. Scan the table’s QR, add two dishes and place the order. It arrives on the kitchen pass demo and turns T4 to Ordered on the floor plan."
-            props={{ restaurant: RESTAURANT }}
-          >
-            <QrDemo restaurant={RESTAURANT} />
-          </Demo>
-        </div>
-      </Fragment>
-      <Fragment slot="end"><Cta placement="beat_qr" /></Fragment>
-    </Beat>
-
-    <!-- 6 · Close the day · 23:30 ───────────────────────────────────── -->
-    <Beat id="beat-close" beat={6} time="23:30" name="Close the day" phase="night" next="day">
-      <Fragment slot="copy">
-        <h2 id="beat-close-title" class="display display-lg mt-4">Close the drawer and the GST is already done.</h2>
-        <ul class="points mt-8" role="list">
-          <li>Open and close the cash drawer; any difference is recorded.</li>
-          <li>Expenses with approvals.</li>
-          <li>The month’s GST return from your invoices: B2B, B2CL, B2CS and the HSN/SAC summary.</li>
-          <li>Export to CSV or Tally.</li>
-        </ul>
-      </Fragment>
-      <Fragment slot="device">
-        <Shot
-          name="gst-month"
-          frame="tablet"
-          alt="The GST page for the month: tax payable by CGST, SGST and IGST, with the return sections B2B, B2CL, B2CS and the HSN summary."
-          caption="GST for the month, light mode, 1280 px."
-        />
-      </Fragment>
-      <Fragment slot="demo">
-        <div class="close-pair">
-          <ZReport />
-          <Shot
-            name="drawer-close"
-            frame="plain"
-            alt="Closing the cash drawer: counted cash against expected, with a ₹20 short difference to confirm."
-            caption="Closing the drawer, with the difference recorded."
-          />
-        </div>
-      </Fragment>
-      <Fragment slot="end"><Cta placement="beat_close" /></Fragment>
-    </Beat>
-
-    <!-- 7 · Next morning · 08:30 ────────────────────────────────────── -->
-    <section id="beat-morning" class="beat" data-beat="7" data-phase="day" aria-labelledby="beat-morning-title">
-      <div class="wrap py-20 md:py-28">
-        <p class="stamp beat-stamp"><time datetime="08:30">08:30</time><span aria-hidden="true">·</span><span>Next morning</span></p>
-        <h2 id="beat-morning-title" class="display display-lg mt-4 max-w-4xl">And the morning after: what sold, what’s running low, who came back.</h2>
-        <ul class="morning mt-12" role="list">
-          <li>
-            <div>
-              <h3 class="text-[1.375rem] font-semibold">Stock</h3>
-              <p class="mt-2 text-ink-muted">Stock comes off by recipe as you sell, and a count shows what’s off.</p>
-            </div>
-            <Shot name="inventory-count" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="An inventory count under review: items with expected and counted quantities and the variance for each." caption="Inventory count review." />
-          </li>
-          <li>
-            <div>
-              <h3 class="text-[1.375rem] font-semibold">Customers and loyalty</h3>
-              <p class="mt-2 text-ink-muted">Points earned on what the customer paid; their visits and orders on one profile.</p>
-            </div>
-            <Shot name="customer-profile" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="A customer profile with visit count, loyalty points and recent orders; the phone number is masked." caption="A customer profile." />
-          </li>
-          <li>
-            <div>
-              <h3 class="text-[1.375rem] font-semibold">The owner’s dashboard</h3>
-              <p class="mt-2 text-ink-muted">Today against the same day last week.</p>
-            </div>
-            <Shot name="dashboard-owner" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="The owner’s home dashboard: today’s sales, orders and average bill against the same day last week, with a chart by hour." caption="The owner’s dashboard." />
-          </li>
-        </ul>
-      </div>
-    </section>
+        </section>
+      ))
+    }
   </div>
 
-  <!-- 8 · Objections ──────────────────────────────────────────────────── -->
-  <section id="questions" class="border-t border-rule" data-phase="day" aria-labelledby="faq-title">
+  <section class="section reveal" aria-labelledby="caps-title">
+    <div class="wrap">
+      <h2 id="caps-title" class="h2 max-w-2xl">Also included</h2>
+      <ul class="caps mt-12" role="list">
+        {
+          caps.map((c) => (
+            <li>
+              <span class="cap-icon">
+                <Icon name={c.icon} />
+              </span>
+              <h3 class="h3 mt-4">{c.title}</h3>
+              <p class="muted mt-2">{c.line}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+
+  <section id="pricing" class="section reveal" aria-labelledby="price-title">
+    <div class="wrap">
+      <div class="flex flex-wrap items-end justify-between gap-4">
+        <h2 id="price-title" class="h2">Pricing</h2>
+        <a class="quiet" href="/pricing">Compare plans <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="mt-10"><Plans snap={snap} trial={trial} mode="band" /></div>
+    </div>
+  </section>
+
+  <section id="faq" class="section reveal" aria-labelledby="faq-title">
+    <div class="wrap grid gap-10 md:grid-cols-12">
+      <h2 id="faq-title" class="h2 md:col-span-4">Questions owners ask first</h2>
+      <div class="md:col-span-8"><Faq items={objections({ trialDays: trial?.days ?? null })} /></div>
+    </div>
+  </section>
+
+  <section data-tone="dark" aria-labelledby="final-title">
     <div class="wrap py-20 md:py-28">
-      <h2 id="faq-title" class="display display-lg max-w-3xl">Questions owners ask us first.</h2>
-      <div class="mt-12"><Faq items={objections({ trialDays: trial?.days ?? null })} /></div>
-    </div>
-  </section>
-
-  <!-- 9 · Price band ──────────────────────────────────────────────────── -->
-  <PriceBand snap={snap} trial={trial} />
-
-  <!-- 10 · Founder note ───────────────────────────────────────────────── -->
-  <section class="border-t border-rule" data-phase="day" aria-labelledby="note-title">
-    <div class="wrap grid gap-8 py-20 md:grid-cols-[1fr_1.4fr] md:py-24">
-      <h2 id="note-title" class="display display-md">We answer every email ourselves.</h2>
-      <div class="founder">
-        <p>
-          We’re onboarding our first restaurants now. There are no reviews or logos on this page because we don’t have
-          customers to quote yet, so everything here is the product itself: try the demos above, then try it on a real
-          service.
-        </p>
-        <p class="mt-4">If something gets in the way at the counter or in the kitchen, write to us. A person who builds it will reply.</p>
-        <p class="mt-6 font-semibold">Rohit Kushwaha</p>
-        <p class="text-ink-muted">
-          <a class="link" href={mailto(BRAND.supportEmail, `About ${BRAND.name}`)} data-mailto="support">{BRAND.supportEmail}</a>
-        </p>
+      <h2 id="final-title" class="h2 max-w-2xl">Try it on your next service.</h2>
+      <p class="muted mt-3">{trialText}</p>
+      <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Cta placement="final" size="lg" />
+        <a class="quiet" href="/contact">Talk to us</a>
       </div>
     </div>
   </section>
-
-  <!-- 11 · Final CTA ──────────────────────────────────────────────────── -->
-  <section class="final" data-phase="night" aria-labelledby="final-title">
-    <div class="wrap final-grid py-24 md:py-32">
-      <div>
-        <h2 id="final-title" class="display display-xl">Try it on tonight’s service.</h2>
-        <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
-          <Cta placement="final" size="lg" />
-          <a class="quiet" href="/pricing">See pricing</a>
-        </div>
-        <p class="mt-4 text-ink-muted">{trialText}</p>
-      </div>
-      <Spike />
-    </div>
-  </section>
-  <StoryScript />
+  <PricingScript />
 </Base>

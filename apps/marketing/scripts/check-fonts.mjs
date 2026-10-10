@@ -1,7 +1,7 @@
 /**
  * The ₹ check (marketing-brief §3.2, D4): every shipped font subset and the
- * build-time instances must contain U+20B9, and the three shipped faces must
- * stay within the 95 KB budget. Fails the test run otherwise.
+ * build-time instances must contain U+20B9, and the shipped face must
+ * stay within its budget. Fails the test run otherwise.
  */
 import { readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,7 +9,7 @@ import * as fontkit from 'fontkit';
 
 const RUPEE = 0x20b9;
 const REQUIRED = [0x2013, 0x2014, 0x2019, 0x201c, 0x201d, 0xd7, 0xe9];
-const BUDGET = 95 * 1024;
+const BUDGET = 60 * 1024; // one variable face with optical sizes (brief §3.0; was 95 KB for three faces)
 
 const files = [
   ...readdirSync('public/fonts').filter((f) => f.endsWith('.woff2')).map((f) => join('public/fonts', f)),

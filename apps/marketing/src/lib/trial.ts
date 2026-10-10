@@ -19,3 +19,8 @@ export function trialLine(trial: TrialInfo | null, catalog?: PlanCatalog): strin
   if (!trial) return 'Start on the Free plan. No card.';
   return `${planName(trial.planSlug, catalog)} free for ${trial.days} days on your first outlet. No card.`;
 }
+
+/** The short line under the hero CTA: "14 days free · no card". */
+export function trialShort(trial: TrialInfo | null): string {
+  return trial ? `${trial.days} days free · no card` : 'Free plan · no card';
+}

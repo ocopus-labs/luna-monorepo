@@ -132,10 +132,22 @@
   let intentName = $state<string | null>(null);
   $effect(() => {
     const slug = intent?.slug;
+    intentName = null;
     if (!slug) return;
+    // The plan's display name when the catalog answers; its slug otherwise,
+    // so the note never silently disappears. `live` drops a stale answer.
+    const fallback = slug.charAt(0).toUpperCase() + slug.slice(1);
+    let live = true;
     fetchPlanCatalog(browserStaffClient())
-      .then((c) => (intentName = c.plans.find((p) => p.slug === slug)?.name ?? null))
-      .catch(() => (intentName = null));
+      .then((c) => {
+        if (live) intentName = c.plans.find((p) => p.slug === slug)?.name ?? fallback;
+      })
+      .catch(() => {
+        if (live) intentName = fallback;
+      });
+    return () => {
+      live = false;
+    };
   });
 
   const hours = $derived(hoursReadiness(business.businessHours));

@@ -15988,7 +15988,7 @@ export interface components {
             trial: components["schemas"]["SubscriptionPlansTrialDto"] | null;
         };
         SubscriptionPlansTrialDto: {
-            /** @description Trial length in days. */
+            /** @description Trial length in whole days. */
             days: number;
             /** @description Slug of the plan the trial runs on; always one of `plans[].slug`. */
             planSlug: string;

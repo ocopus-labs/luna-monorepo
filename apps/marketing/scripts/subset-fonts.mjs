@@ -4,12 +4,9 @@
  *
  *   node scripts/subset-fonts.mjs <dir with the source TTFs>
  *
- * Sources (google/fonts, OFL): BricolageGrotesque[opsz,wdth,wght].ttf,
- * SchibstedGrotesk[wght].ttf, IBMPlexMono-Regular.ttf, IBMPlexMono-Bold.ttf.
- * The outputs are committed; `check-fonts.mjs` verifies ₹ is in each of them.
- * Instrument Sans and JetBrains Mono (the brief's first picks) have no ₹
- * glyph, so the text face is Schibsted Grotesk and the ticket face is IBM Plex
- * Mono (D4's named fallback).
+ * Source (google/fonts, OFL): Inter[opsz,wght].ttf, the one face (brief §3.0).
+ * It has the ₹ glyph. The outputs are committed; check-fonts.mjs verifies ₹
+ * is in each of them.
  */
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -23,8 +20,7 @@ if (!src) {
 
 // ASCII, ₹, the typographic dashes and quotes, and the few other characters
 // the copy uses (no-break space, ©, ·, ×, é for café, →, −, …, •, thin and
-// narrow no-break spaces). Keeping Latin-1 out holds the three faces under
-// the 95 KB budget; a new accented word needs its code point added here.
+// narrow no-break spaces). Keeping Latin-1 out holds the face small; a new accented word needs its code point added here.
 const ranges = [
   [0x20, 0x7e],
   [0xa0, 0xa0],
@@ -53,33 +49,18 @@ mkdirSync(out, { recursive: true });
 mkdirSync(build, { recursive: true });
 
 const jobs = [
+  // The site's one face (brief §3.0 reference lock): Inter, variable 400–500,
+  // optical sizes kept so 60 px headlines get Inter's display cut.
   {
-    from: 'BricolageGrotesque[opsz,wdth,wght].ttf',
-    to: join(out, 'display.woff2'),
+    from: 'Inter[opsz,wght].ttf',
+    to: join(out, 'sans.woff2'),
     format: 'woff2',
-    axes: { opsz: 96, wght: 700, wdth: { min: 75, max: 100 } },
+    axes: { wght: { min: 400, max: 500 }, opsz: { min: 14, max: 32 } },
   },
-  {
-    from: 'SchibstedGrotesk[wght].ttf',
-    to: join(out, 'text.woff2'),
-    format: 'woff2',
-    axes: { wght: { min: 400, max: 600 } },
-  },
-  { from: 'IBMPlexMono-Regular.ttf', to: join(out, 'mono-400.woff2'), format: 'woff2' },
-  { from: 'IBMPlexMono-Bold.ttf', to: join(out, 'mono-700.woff2'), format: 'woff2' },
   // Static instances for the build only (opentype.js wordmark, Satori OG).
-  {
-    from: 'BricolageGrotesque[opsz,wdth,wght].ttf',
-    to: join(build, 'display-700.ttf'),
-    format: 'truetype',
-    axes: { opsz: 96, wght: 720, wdth: 88 },
-  },
-  {
-    from: 'SchibstedGrotesk[wght].ttf',
-    to: join(build, 'text-500.ttf'),
-    format: 'truetype',
-    axes: { wght: 500 },
-  },
+  { from: 'Inter[opsz,wght].ttf', to: join(build, 'sans-600.ttf'), format: 'truetype', axes: { wght: 600, opsz: 32 } },
+  { from: 'Inter[opsz,wght].ttf', to: join(build, 'sans-500.ttf'), format: 'truetype', axes: { wght: 500, opsz: 32 } },
+  { from: 'Inter[opsz,wght].ttf', to: join(build, 'sans-400.ttf'), format: 'truetype', axes: { wght: 400, opsz: 14 } },
 ];
 
 let shipped = 0;
@@ -94,4 +75,4 @@ for (const job of jobs) {
   if (job.format === 'woff2') shipped += size;
   console.log(`${job.to}  ${(size / 1024).toFixed(1)} KB`);
 }
-console.log(`shipped woff2 total ${(shipped / 1024).toFixed(1)} KB (budget 95 KB)`);
+console.log(`shipped woff2 total ${(shipped / 1024).toFixed(1)} KB (budget 60 KB)`);

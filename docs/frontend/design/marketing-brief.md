@@ -1,6 +1,6 @@
 # Marketing site rebuild: design and build brief
 
-- **Status:** research done, nothing built. Every decision in §9 is a default waiting for confirmation.
+- **Status:** Phase A built on feat/marketing-rebuild. The visual direction was changed on 2026-10-11 to "Product-led, calm" (§3.0). Every other §9 decision is still a default awaiting confirmation.
 - **Scope:** the marketing part of [PRD 19](../prd/19-public-site-tracking.md): landing, pricing, legal, contact, about, integrations and feature pages. The display board, trackers and maintenance page are out of scope; they live in `apps/web`.
 - **Builds on:** [00-foundations.md](../prd/00-foundations.md) §12 (formatting) and §13 (tokens and accessibility); [theme-options.md](theme-options.md) (Ledger palette); `packages/domain` (`feature-registry.ts`, `launch-config.ts`); `D:\ocopus\APP-FEATURES.md` (feature inventory, 2026-10-10).
 - **Fixed by the user:** delete `apps/marketing` and rebuild it from scratch (no reuse of its design, copy or components). It should be an "extremely crazy" site that converts, cinematic but fast. The brand is a swappable token. The primary CTA is "Start free trial" (14-day Pro, no card). Pricing is live from the API. The market is India only, and the business types are restaurant, café, bar and food truck.
@@ -127,6 +127,8 @@ The header has four items, Product (`/#story` in A, `/features` in B), Pricing, 
 
 ### 2.2 Home (`/`): sections in order
 
+> **Superseded by §3.0** (product-led, calm). The table below is the rejected first concept.
+
 The story is **one dinner service, from opening the drawer to closing the books**. The page's colour temperature and a clock follow the day (§3.3). Each beat is one capability that's shipped.
 
 | # | Section | Clock | Content and visual | Draft headline / copy direction |
@@ -167,6 +169,45 @@ States: prices unavailable → the columns render without amounts, with "Prices 
 ---
 
 ## 3. Visual and motion direction
+
+### 3.0 Direction change (2026-10-11): **"Product-led, calm"**: the reference lock
+
+The first build used the "Service Ticket" concept (§3.1–3.5 below): a day arc of four surfaces, torn-paper seams, a CSS thermal printer, a scroll clock, four chained live demos and an order spike. The user rejected it as too busy, generic and wrong in tone: *"let's keep it professional and less AI slop"*. **It is replaced completely.** §3.1–3.5 and the old §2.2 table stay below only as history; none of it is built.
+
+**References** (Refero): the styles of sunday (sundayapp.com, restaurant payments), 7shifts (restaurant SaaS) and Mews (hospitality tech); screens of Square for Restaurants and Shopify POS.
+
+**Primary: sunday / Shopify POS, monochrome discipline.**
+
+| Token or rule | Value |
+|---|---|
+| Canvas | `#fff`. A secondary band surface is a very subtle warm near-white from the same neutral scale (not "paper"). |
+| Ink | Near-black text; muted text ≈ `#6e6d6c`; hairlines ≈ `#e5e7eb`. |
+| Primary CTA | A filled near-black pill (`border-radius: 9999px`) with white text, **Start free trial**. The secondary is a text link ("Sign in", "See pricing"). |
+| Accent | Ledger green, the app's primary. Used **only** for links, focus rings, the small eyebrow label and the pricing "Popular" marker. Never a large fill, never decoration. |
+| Type | One family, **Inter** (OFL, has ₹), weights 400/500, tabular numerals for prices. No mono, serif or script. Headlines at weight 500 and normal width: −0.03em tracking at 56–64 px, −0.02em at 36–48 px. |
+
+**Borrowed 1 (7shifts): the screenshots carry each section.** Each sits in a quiet frame: a 1 px hairline border, a 12–16 px radius and a subtle neutral backdrop. Only a thin browser bezel; no glow, tilt, 3D or floating badges. Feature sections are two columns, text and image alternating sides: an eyebrow, an H2 of 36–40 px, 2–3 lines of body copy and an optional text link.
+
+**Borrowed 2 (Mews): the ledger rhythm.** 96–120 px between sections, content up to ~1200–1280 px wide, hairline dividers instead of cards. The FAQ is a hairline accordion (a 1 px top border per item, no boxes). There is at most one dark (ink) band, and it's for the final CTA.
+
+**Home, in order (replaces §2.2):**
+1. **Header:** wordmark, Product · Pricing · FAQ, Sign in, the pill CTA.
+2. **Hero, centred:** an accent eyebrow ("POS for restaurants in India"), an H1 of about 60 px in at most two lines ("Billing, kitchen and tables for restaurants in India"), one muted subline, the pill, a muted "14 days free · no card" (days from the plans API), then one large real POS screenshot at full content width, starting just below the fold. No background imagery, gradients or blobs.
+3. **Four product sections**, alternating sides: POS and billing (GST, UPI, split bills); Kitchen display; Tables and QR ordering; Reports and GST.
+4. **Other capabilities:** a 4-column list (2 on mobile) for inventory, customers and loyalty, team and shifts, and expenses. Each has a Solar line icon in ink, a title and one muted line. No card backgrounds.
+5. **Pricing**, live: three columns separated by hairlines, not boxed. The Pro column has a subtle neutral fill and the accent "Popular" label. "+18% GST" when tax-exclusive. The unavailable and Retry states are kept.
+6. **FAQ:** the honest objections, including the "not yet" answers.
+7. **Final CTA**, the one ink band; then the footer.
+
+**Copy:** short, factual and specific, for a restaurant owner. No exclamation marks, rhetorical questions or puns, and none of: seamless, effortless, supercharge, revolutionize, unlock, elevate, game-changer, all-in-one powerhouse. Claims come only from the §4.5 allowlist.
+
+**Motion:** only a 150–200 ms opacity and 8 px translate reveal as a section enters, off under `prefers-reduced-motion`. No scroll-driven animation.
+
+**Rejected:** gradients, glow, glassmorphism and blobs; more than one accent; bold or condensed display type and word-swap highlights; scroll-driven animation; testimonials and logo walls (we have none, so there are no fakes); stat counters; emoji; stock photos of people; anything on the claims blocklist.
+
+**Removed with the old concept:** the four live demos and their shared store (the code is deleted, not hidden), the founder note, the saffron and chili state colours, and the `story_beat` and `demo_*` analytics events. D19 (day arc) and D20 (demo chaining) are void. JS is about 1 KB before interaction on every page, plus the price revalidation (≈ 3 KB) where plans show.
+
+> **History, superseded by §3.0.** §3.1–3.5 describe the rejected first concept.
 
 ### 3.1 Aesthetic: **"Service Ticket"**
 
@@ -488,7 +529,7 @@ All drawn in CSS/SVG (no Apple/Samsung trade-dress, no PNG frames), themed by to
 | D1 | Origins | Marketing on the apex `https://{domain}`, the app on `app.{domain}`, the API on `api.{domain}`. `apps/web` `/` redirects to the marketing site for anonymous visitors. **Default — confirm.** |
 | D2 | Hosting | Cloudflare Pages (static `dist/`, `_redirects`, `_headers`, deploy hook). **Default — confirm.** |
 | D3 | Brand module | A new `packages/brand` with a `BRANDS` preset map and `BRAND = BRANDS.placeholder`; marketing reads it now, web asserts parity with `PUBLIC_APP_NAME` and adopts it later. **Default — confirm.** |
-| D4 | Type | Bricolage Grotesque (display) + Instrument Sans (text) + JetBrains Mono (tickets), all OFL and self-hosted, with a ₹-glyph build check (mono fallback Martian Mono). **Default — confirm.** |
+| D4 | Type (superseded by §3.0: Inter 400/500 only) | Bricolage Grotesque (display) + Instrument Sans (text) + JetBrains Mono (tickets), all OFL and self-hosted, with a ₹-glyph build check (mono fallback Martian Mono). **Default — confirm.** |
 | D5 | Analytics | Plausible (cookieless), with no banner and disclosure in the privacy page; Cloudflare Web Analytics as the free alternative. **Default — confirm.** |
 | D6 | Header session (PUB-FR-02) | Not session-aware: always "Sign in" + CTA; the app bounces signed-in users. Record the deviation in PRD 19. **Default — confirm.** |
 | D7 | Pricing data | Build-time fetch + in-browser revalidation + a deploy hook on plan edits (+ a daily rebuild); production builds fail on a fetch failure unless overridden. **Default — confirm.** |
@@ -503,8 +544,8 @@ All drawn in CSS/SVG (no Apple/Samsung trade-dress, no PNG frames), themed by to
 | D16 | Trial copy | "Pro free for 14 days on your first outlet. No card." Days from MKT-BE-2 (until then `PUBLIC_TRIAL_DAYS`, which is tested against the API default). **Default — confirm.** |
 | D17 | Thermal printing claim | Claimed only after a real ESC/POS 58/80 mm printer test from `apps/web` (R4); until then "Print kitchen tickets and bills" without the hardware claim. **Default — confirm.** |
 | D18 | `/for/*` pages | Phase B, generated from the launch config (restaurants, cafés, bars, food trucks); the old non-food slugs 301 to `/`. **Default — confirm.** |
-| D19 | Day-arc story | One dinner service (09:00 → 23:30) as the home narrative, with the page colour following the day. **Default — confirm.** |
-| D20 | Demo chaining | The four demos share one store, so an order flows counter/guest → kitchen → floor (M4). **Default — confirm.** |
+| D19 | Day-arc story | **Void (2026-10-11).** Replaced by the product-led, calm direction (§3.0). |
+| D20 | Demo chaining | **Void (2026-10-11).** No live demos; real screenshots instead (§3.0). |
 
 ### Dependencies outside `apps/marketing`
 

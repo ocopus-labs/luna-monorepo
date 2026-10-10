@@ -1,0 +1,94 @@
+---
+import { PLAN_SLUG_TIERS } from '@ocopus/domain';
+import { CONFIG } from '../lib/config';
+import { CTA_LABEL, ctaHref, mailto, type Placement } from '../lib/cta';
+import type { PlansSnapshot, TrialInfo } from '../lib/plans';
+import { SALES_PLANS, limitLabel, priceLabel } from '../lib/pricing';
+import { planName, trialLine } from '../lib/trial';
+
+/**
+ * The plan columns (brief §2.3, §4.4), on /pricing and the home page. Amounts
+ * and limits come from the build's plans snapshot and are revalidated in the
+ * browser (src/scripts/pricing-live.ts). With no snapshot the columns render
+ * by the known plan slugs with no amounts, plus "Prices are temporarily
+ * unavailable" and Retry; the CTAs still work.
+ */
+interface Props {
+  snap: PlansSnapshot;
+  trial: TrialInfo | null;
+  /** `page` revalidates on load; `band` (home) when scrolled near. */
+  mode: 'page' | 'band';
+}
+const { snap, trial, mode } = Astro.props;
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const columns = catalog
+  ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name, plan: p }))
+  : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug), plan: undefined }));
+
+// Our own line per slug (PRD 19 edge case 9). The API's plan descriptions
+// aren't rendered: they're admin-edited free text and could claim what the
+// allowlist doesn't, so an unknown slug simply gets no line.
+const FOR: Record<string, string> = {
+  free: 'For a small counter getting started.',
+  pro: 'For a full service, with the kitchen display and no order limit.',
+  enterprise: 'For groups with more than five outlets.',
+};
+const paidSlug = trial?.planSlug ?? 'pro';
+const placementFor = (slug: string): Placement =>
+  mode === 'band' ? 'price_band' : slug === 'free' ? 'pricing_free' : 'pricing_pro';
+const gst = catalog?.pricesTaxExclusive ? ` + ${catalog.gstRatePercent}% GST` : '';
+---
+
+<div data-pricing={mode} data-api={CONFIG.apiBase ?? undefined} data-state={catalog ? 'build' : 'unavailable'}>
+  <div class="notice mb-8" data-prices-unavailable hidden={!!catalog} role="status">
+    <p class="font-semibold">Prices are temporarily unavailable.</p>
+    <p class="muted mt-1">You can still start the free trial; plan prices show in the app.</p>
+    <button type="button" class="btn-quiet mt-3" data-retry hidden>Retry</button>
+    <noscript><p class="mt-2"><a class="link" href="/pricing">Reload the page</a></p></noscript>
+  </div>
+  <div class="plans" style={`--cols: ${columns.length}`}>
+    {
+      columns.map((c) => (
+        <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? "" : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
+          <h3 id={`plan-${mode}-${c.slug}`} class="h3">
+            {c.name}
+            {c.slug === paidSlug && <span class="popular">Popular</span>}
+          </h3>
+          <p class="muted text-[0.9375rem]">{FOR[c.slug] ?? ''}</p>
+          {trial && trial.planSlug === c.slug && <p class="text-[0.9375rem]">{trial.days} days free on your first outlet</p>}
+          <p class="plan-price">
+            <span data-price>{c.plan ? priceLabel(c.plan) : '—'}</span>
+            <span class="plan-per"> / outlet / month{c.plan && c.plan.priceMonthly !== '0.00' ? gst : ''}</span>
+          </p>
+          <dl class="plan-limits">
+            <div>
+              <dt>Orders a month</dt>
+              <dd class="tabular" data-limit="maxOrdersPerMonth">{c.plan ? limitLabel(c.plan.limits.maxOrdersPerMonth) : '—'}</dd>
+            </div>
+            <div>
+              <dt>Team members</dt>
+              <dd class="tabular" data-limit="maxTeamMembers">{c.plan ? limitLabel(c.plan.limits.maxTeamMembers) : '—'}</dd>
+            </div>
+          </dl>
+          <div class="mt-auto">
+            {SALES_PLANS.has(c.slug) ? (
+              <a class="quiet" href={mailto(CONFIG.salesEmail, `${c.name} plan`)} data-mailto="sales">
+                Email us <span aria-hidden="true">→</span>
+              </a>
+            ) : (
+              <a
+                href={ctaHref(placementFor(c.slug), c.slug)}
+                class={c.slug === paidSlug ? 'cta' : 'quiet'}
+                data-cta={placementFor(c.slug)}
+                data-plan={c.slug}
+              >
+                {CTA_LABEL}
+              </a>
+            )}
+          </div>
+        </article>
+      ))
+    }
+  </div>
+  <p class="muted mt-6 text-[0.9375rem]">{trialLine(trial, catalog)} Monthly billing. Cancel any time.</p>
+</div>

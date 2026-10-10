@@ -61,10 +61,11 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
 
 /**
  * The trial line of `GET /subscription/plans` (MKT-BE-2). There is no trial
- * on/off env: a trial starts only when the `BILLING_TRIAL_PLAN_SLUG` plan
- * exists, so "off" here means that plan is not among the public, active
- * plans the response lists (a client can't render a trial of a plan it
- * can't see).
+ * on/off env. `null` means the `BILLING_TRIAL_PLAN_SLUG` plan isn't listed
+ * (not public or not active), since a client can't render a trial of a plan
+ * it can't see. Note the grant path looks the plan up by slug alone, so a
+ * private trial plan still gives owners a trial while this says `null`;
+ * keep the trial plan public.
  */
 export function toPlansTrialDto(
   cfg: { trialDays: number; trialPlanSlug: string },

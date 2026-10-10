@@ -29,7 +29,9 @@ export const publicEnvSchema = z.object({
   /**
    * The marketing site's origin (`apps/marketing`). `/terms` and `/privacy`
    * on this app 308 there (MKT-WEB-1). Empty: `http://localhost:4321` (the
-   * marketing dev server) in development, `DEFAULT_MARKETING_URL` otherwise.
+   * marketing dev server) in development, `DEFAULT_MARKETING_URL` otherwise;
+   * a fallback origin only ever gets a temporary 307 (a cached 308 to a
+   * domain we may not own couldn't be undone).
    */
   PUBLIC_MARKETING_URL: optionalUrl.default(''),
   /**
@@ -107,7 +109,14 @@ export function resolveMarketingUrl(publicEnv: PublicEnv, dev: boolean): string 
 export function validateEnv(
   raw: Record<string, string | undefined>,
   options: { production: boolean; dev: boolean },
-): { publicEnv: PublicEnv; serverEnv: ServerEnv; apiOrigin: string; marketingUrl: string } {
+): {
+  publicEnv: PublicEnv;
+  serverEnv: ServerEnv;
+  apiOrigin: string;
+  marketingUrl: string;
+  /** PUBLIC_MARKETING_URL was set: the legal redirects may be permanent. */
+  marketingUrlSet: boolean;
+} {
   if (options.production) {
     const mocks = FORBIDDEN_IN_PRODUCTION.filter(
       (key) => raw[key] !== undefined && raw[key] !== '',
@@ -122,5 +131,6 @@ export function validateEnv(
     serverEnv,
     apiOrigin: resolveServerApiOrigin(publicEnv, serverEnv, options.dev),
     marketingUrl: resolveMarketingUrl(publicEnv, options.dev),
+    marketingUrlSet: !!publicEnv.PUBLIC_MARKETING_URL,
   };
 }

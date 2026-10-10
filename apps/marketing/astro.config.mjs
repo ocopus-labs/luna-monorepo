@@ -1,7 +1,6 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import sitemap from '@astrojs/sitemap';
-import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { resolveBrand } from '@ocopus/brand';
 import { fileURLToPath } from 'node:url';
@@ -26,7 +25,6 @@ export default defineConfig({
   devToolbar: { enabled: false },
   prefetch: false,
   integrations: [
-    svelte(),
     sitemap({
       filter: (page) => !/\/404\/?$/.test(page),
     }),

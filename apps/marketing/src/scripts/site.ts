@@ -1,7 +1,7 @@
 /**
  * The only script every page loads up front (< 1 KB gz): cookieless
  * analytics, UTM carry-through on the CTA, and the click events (brief §6).
- * Pages with a story or live prices add ./story-entry (StoryScript.astro).
+ * Pages that show plans add ./pricing-entry (PricingScript.astro).
  */
 
 const html = document.documentElement;
@@ -63,3 +63,16 @@ document.addEventListener(
   true,
 );
 
+
+// The page's one motion: below-the-fold sections fade in once (brief §3.0).
+const reveal = new IntersectionObserver(
+  (entries, obs) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      en.target.classList.add('is-in');
+      obs.unobserve(en.target);
+    }
+  },
+  { rootMargin: '0px 0px -8% 0px' },
+);
+for (const el of document.querySelectorAll('.reveal')) reveal.observe(el);
