@@ -10,7 +10,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   BusinessRoles,
   RequireBusinessFeature,
@@ -52,7 +52,7 @@ export class SegmentController {
 
   @Post()
   @Sanitize()
-  @ApiOkResponse({ type: SegmentMutationResponseDto })
+  @ApiCreatedResponse({ type: SegmentMutationResponseDto })
   create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateSegmentDto,

@@ -12,7 +12,11 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { ApiOkResponse } from '@nestjs/swagger';
+import {
+  ApiAcceptedResponse,
+  ApiCreatedResponse,
+  ApiOkResponse,
+} from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
@@ -70,7 +74,7 @@ export class CampaignController {
 
   @Post()
   @Sanitize()
-  @ApiOkResponse({ type: CampaignDetailResponseDto })
+  @ApiCreatedResponse({ type: CampaignDetailResponseDto })
   async create(
     @Param('businessId') businessId: string,
     @Body() dto: CreateCampaignDto,
@@ -163,7 +167,7 @@ export class CampaignController {
   /** Send now or schedule, once per attempt key (BE-CUS-07). */
   @Post(':id/send')
   @HttpCode(202)
-  @ApiOkResponse({ type: CampaignSendResponseDto })
+  @ApiAcceptedResponse({ type: CampaignSendResponseDto })
   send(
     @Param('businessId') businessId: string,
     @Param('id', ParseUUIDPipe) id: string,

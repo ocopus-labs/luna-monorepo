@@ -466,6 +466,7 @@ export const zCampaignViewDto = z.object({
     createdAt: z.iso.datetime(),
     createdByName: z.string().nullable(),
     figures: zCampaignFiguresDto,
+    fromName: z.string().nullable(),
     id: z.string(),
     name: z.string(),
     pausedReason: z.string().nullable(),
