@@ -4,70 +4,57 @@
     USAGE_METRICS,
     USAGE_METRIC_LIMIT,
     exceededLimits,
-    formatMoney,
     isFreePlan,
-    planAction,
-    type AccountUsage,
+    type BusinessBilling,
+    type BusinessPlanAction,
+    type BusinessUsageView,
     type Plan,
-    type PlanAction,
     type PlanLimit,
-    type Subscription,
     type UsageMetric,
   } from '@ocopus/client-core';
   import { planFeatureLabel } from '@ocopus/domain';
   import { Badge, Button, Icon } from '@ocopus/ui';
-  import { METRIC_COPY } from './copy';
+  import { METRIC_COPY, gstSuffix, planPrice } from './copy';
+  import { planChoice, type GstFlags } from './summary';
 
   /**
-   * Plan comparison built from the plan rows (PRD 18 BIL-FR-17): one card
-   * per plan (cards are right here: each is a discrete, selectable choice),
-   * the current one marked, INR prices as the API sent them, each limit
-   * with the user's usage beside it, and a warning for every limit the
-   * usage would exceed. Nothing comes from a hard-coded tier table.
+   * Plan comparison for one business (PRD 18 BIL-FR-17, platform-admin §4):
+   * one card per plan (each is a discrete, selectable choice), this
+   * business's plan marked, prices as the API sent them, each limit with
+   * this business's usage beside it, and a warning for every limit the usage
+   * would exceed. What a choice does is `planChoice` (`businessPlanAction`):
+   * a checkout from Free or a trial, an upgrade now, a downgrade from the
+   * next billing date, or a cancel to Free.
    */
   interface Props {
     plans: readonly Plan[];
-    me: Subscription;
-    usage: AccountUsage | null;
-    pendingTarget: string | null;
+    billing: BusinessBilling;
+    usage: BusinessUsageView | null;
+    catalog?: GstFlags;
     busySlug: string | null;
     supportEmail: string;
-    onChoose: (plan: Plan, action: PlanAction) => void;
+    onChoose: (plan: Plan, action: BusinessPlanAction) => void;
   }
 
-  let { plans, me, usage, pendingTarget, busySlug, supportEmail, onChoose }: Props = $props();
+  let { plans, billing, usage, catalog = null, busySlug, supportEmail, onChoose }: Props = $props();
 
   const METRIC_FOR: Record<string, UsageMetric> = Object.fromEntries(
     USAGE_METRICS.map((m) => [USAGE_METRIC_LIMIT[m], m]),
   );
+  const gst = $derived(gstSuffix(catalog));
 
   function limitLine(limit: PlanLimit, metric: UsageMetric): string {
     if (limit.kind === 'not-included') return `${METRIC_COPY[metric].label}: not included`;
     return METRIC_COPY[metric].limit(limit.kind === 'unlimited' ? null : limit.max);
   }
-
-  const currentOrder = $derived(me.plan.sortOrder);
-
-  function actionLabel(plan: Plan, action: PlanAction): string {
-    switch (action.kind) {
-      case 'checkout':
-      case 'change':
-        return plan.sortOrder > currentOrder ? `Upgrade to ${plan.name}` : `Switch to ${plan.name}`;
-      case 'cancel':
-        return `Move to ${plan.name}`;
-      case 'contact':
-        return 'Talk to us';
-      default:
-        return '';
-    }
-  }
 </script>
 
 <ul class="grid gap-3 md:grid-cols-2 xl:grid-cols-3" aria-label="Plans">
   {#each plans as plan (plan.id || plan.slug)}
-    {@const action = planAction(me, plan, pendingTarget)}
+    {@const choice = planChoice(billing, plan, plans)}
+    {@const action = choice.action}
     {@const exceeded = action.kind === 'current' ? [] : exceededLimits(plan, usage)}
-    {@const current = action.kind === 'current'}
+    {@const current = choice.marked}
     <li
       class="flex flex-col gap-5 rounded-xl border p-5 {current
         ? 'border-primary/50 bg-accent/40 ring-1 ring-primary/30'
@@ -77,7 +64,7 @@
       <div class="flex flex-col gap-1">
         <div class="flex items-center justify-between gap-3">
           <h3 class="text-lg font-semibold tracking-tight text-foreground">{plan.name}</h3>
-          {#if current}<Badge tone="primary">Your plan</Badge>{/if}
+          {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>{/if}
         </div>
         {#if plan.description}
           <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>
@@ -91,9 +78,9 @@
           >
         {:else}
           <span class="text-[1.75rem] leading-none font-semibold tracking-[-0.03em] text-foreground"
-            >{formatMoney(plan.priceMonthly, plan.currency)}</span
+            >{planPrice(plan)}</span
           >
-          <span class="text-sm text-muted-foreground">a month</span>
+          <span class="text-sm text-muted-foreground">a month{gst ? ` ${gst}` : ''}</span>
         {/if}
       </p>
 
@@ -116,7 +103,7 @@
             </span>
             {#if usage && limit.kind !== 'not-included'}
               <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
-                >you have {usage.meters[metric].used}</span
+                >{usage.meters[metric].used} now</span
               >
             {/if}
           </li>
@@ -153,16 +140,15 @@
 
       <div class="mt-auto flex flex-col gap-2">
         {#if action.kind === 'current'}
-          <p class="text-sm text-muted-foreground">You’re on this plan.</p>
+          <p class="text-sm text-muted-foreground">{choice.note}</p>
         {:else if action.kind === 'scheduled'}
-          <p class="text-sm text-muted-foreground">You move to {plan.name} when your plan ends.</p>
+          <p class="flex items-start gap-2 text-sm text-foreground">
+            <Icon name="date" size={16} class="mt-0.5 shrink-0 text-muted-foreground" />
+            {choice.note}
+          </p>
         {:else if action.kind === 'blocked'}
-          <Button variant="outline" disabled block
-            >{plan.sortOrder > currentOrder
-              ? `Upgrade to ${plan.name}`
-              : `Switch to ${plan.name}`}</Button
-          >
-          <p class="text-xs text-muted-foreground">{action.reason}</p>
+          <Button variant="outline" disabled block>{choice.label}</Button>
+          <p class="text-xs text-muted-foreground">{choice.note}</p>
         {:else if action.kind === 'contact'}
           <Button
             variant="outline"
@@ -174,12 +160,16 @@
         {:else}
           <Button
             block
-            variant={action.kind === 'cancel' ? 'outline' : 'primary'}
+            variant={action.kind === 'cancel' || action.kind === 'downgrade'
+              ? 'outline'
+              : 'primary'}
             loading={busySlug === plan.slug}
+            disabled={busySlug !== null && busySlug !== plan.slug}
             onclick={() => onChoose(plan, action)}
           >
-            {actionLabel(plan, action)}
+            {choice.label}
           </Button>
+          {#if choice.note}<p class="text-xs text-muted-foreground">{choice.note}</p>{/if}
         {/if}
       </div>
     </li>

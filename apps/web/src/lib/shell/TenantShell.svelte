@@ -7,12 +7,12 @@
   import { publicEnv } from '$lib/env';
   import { navIcon } from '$lib/nav/icons';
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
-  import type { PlanNotice } from '$lib/tenant/shell-data';
+  import type { PlanBanner } from '$lib/tenant/shell-data';
+  import BillingBanner from '$lib/billing/BillingBanner.svelte';
   import Brand from './Brand.svelte';
   import BusinessSwitcher from './BusinessSwitcher.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import NavGroups from './NavGroups.svelte';
-  import PlanCard from './PlanCard.svelte';
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
@@ -39,7 +39,8 @@
     user: { name: string; email: string; image?: string | null };
     roleLabel: string;
     planBadge: string | null;
-    planNotice: PlanNotice | null;
+    /** pa24: this business's plan banner, if its plan needs attention. */
+    planBanner: PlanBanner | null;
     /** A pending account deletion (AUTH-FR-27). */
     deletion?: PendingDeletion | null;
     /** The time clock (team-brief §6.1); absent with `team` off. */
@@ -54,12 +55,14 @@
     user,
     roleLabel,
     planBadge,
-    planNotice,
+    planBanner,
     deletion = null,
     clock = null,
     children,
   }: Props = $props();
   const pendingDeletion = $derived(effectiveDeletion(deletion));
+  // The billing page says it in full; the banner would repeat it.
+  const showPlanBanner = $derived(!page.url.pathname.endsWith('/settings/billing'));
 
   const appName = publicEnv().PUBLIC_APP_NAME;
   const business = $derived({ id: context.business.id, name: context.business.name });
@@ -93,8 +96,12 @@
   }
 </script>
 
-{#snippet deletionBanner()}
+{#snippet banners()}
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
+  {#if showPlanBanner && planBanner}<BillingBanner
+      banner={planBanner.banner}
+      href={planBanner.href}
+    />{/if}
 {/snippet}
 
 {#snippet plan()}
@@ -112,7 +119,7 @@
 {:else}
   <ShellPlanes
     contentClass="max-w-6xl"
-    banner={pendingDeletion ? deletionBanner : undefined}
+    banner={pendingDeletion || (showPlanBanner && planBanner) ? banners : undefined}
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
   >
     {#snippet railHeader()}
@@ -142,7 +149,6 @@
       <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" />
     {/snippet}
     {#snippet railFooter()}
-      {#if planNotice}<PlanCard notice={planNotice} />{/if}
       <div class="border-t border-sidebar-border pt-2">
         <UserMenu {user} wide />
       </div>

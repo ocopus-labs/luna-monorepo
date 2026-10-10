@@ -89,7 +89,7 @@
         body: access.isOwner
           ? 'Upgrade to Pro to use it.'
           : "The owner's plan doesn't include it. Ask them to upgrade.",
-        href: access.isOwner ? '/dashboard/billing' : null,
+        href: access.isOwner ? `${ws.base}/billing` : null,
         action: 'See plans',
       };
     }

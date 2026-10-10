@@ -20,7 +20,8 @@ export type SettingsSectionId =
   | 'loyalty'
   | 'inventory'
   | 'features'
-  | 'api-keys';
+  | 'api-keys'
+  | 'billing';
 
 export interface SectionAccess {
   readonly read: boolean;
@@ -185,6 +186,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/api-keys',
         icon: 'key',
         description: 'Keys for integrations and the assistant',
+      },
+      {
+        id: 'billing',
+        label: 'Plan and billing',
+        path: '/billing',
+        icon: 'billing',
+        description: 'This business’s plan, invoices and GST details',
       },
     ],
   },

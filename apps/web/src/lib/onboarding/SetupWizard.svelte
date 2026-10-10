@@ -32,12 +32,11 @@
     onboarding: OnboardingStatus | null;
     can: SetupCapabilities | null;
     mode: SetupMode;
-    onLimit: (message: string) => void;
     /** A pending account deletion, which creating a business cancels (AUTH-FR-36). */
     deletionPending?: boolean;
   }
 
-  let { user, business, onboarding, can, mode, onLimit, deletionPending = false }: Props = $props();
+  let { user, business, onboarding, can, mode, deletionPending = false }: Props = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
   const queryClient = useQueryClient();
   // Remounted per business (keyed in the page), so the initial props are the state.
@@ -286,7 +285,6 @@
                     canEdit={can?.editEssentials ?? true}
                     canEditLogo={can?.editLogo ?? true}
                     {onCreated}
-                    {onLimit}
                   />
                 {:else if wizard.current === 'features'}
                   <FeaturesStep

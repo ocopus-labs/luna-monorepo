@@ -26,8 +26,21 @@ describe('admin subscriptions (pa06)', () => {
       limit: 25,
     });
     expect(
-      adminSubscriptionParams({ page: 3, status: 'past_due', planId: 'p1', source: 'dodo', search: ' asha ' }),
-    ).toEqual({ page: 3, limit: 25, status: 'past_due', planId: 'p1', source: 'dodo', search: 'asha' });
+      adminSubscriptionParams({
+        page: 3,
+        status: 'past_due',
+        planId: 'p1',
+        source: 'dodo',
+        search: ' asha ',
+      }),
+    ).toEqual({
+      page: 3,
+      limit: 25,
+      status: 'past_due',
+      planId: 'p1',
+      source: 'dodo',
+      search: 'asha',
+    });
   });
 
   it.each([
@@ -35,7 +48,11 @@ describe('admin subscriptions (pa06)', () => {
     [row({ source: 'free', currentPeriodEnd: null }), 'Free', 'neutral'],
     [row({ status: 'past_due' }), 'Payment failed', 'destructive'],
     [row({ status: 'on_hold' }), 'On hold', 'destructive'],
-    [row({ status: 'trialing', source: 'trial', trialEnd: '2026-10-29T10:00:00Z' }), 'Trial · 9 days left', 'info'],
+    [
+      row({ status: 'trialing', source: 'trial', trialEnd: '2026-10-29T10:00:00Z' }),
+      'Trial · 9 days left',
+      'info',
+    ],
     [row({ source: 'comp', compUntil: '2026-11-23T00:00:00Z' }), 'Comp until 23 Nov 2026', 'info'],
     [row({ cancelAtPeriodEnd: true }), 'Cancels 12 Nov 2026', 'warning'],
     [row({ status: 'canceled' }), 'Canceled', 'neutral'],
@@ -46,7 +63,9 @@ describe('admin subscriptions (pa06)', () => {
   it('says what the next date means', () => {
     expect(adminRenewal(row())).toEqual({ label: 'Renews', at: '2026-11-12T00:00:00Z' });
     expect(adminRenewal(row({ cancelAtPeriodEnd: true }))?.label).toBe('Ends');
-    expect(adminRenewal(row({ source: 'admin', compUntil: '2026-11-23T00:00:00Z' }))?.label).toBe('Comp ends');
+    expect(adminRenewal(row({ source: 'admin', compUntil: '2026-11-23T00:00:00Z' }))?.label).toBe(
+      'Comp ends',
+    );
     expect(adminRenewal(row({ source: 'free', currentPeriodEnd: null }))).toBeNull();
     expect(sourceLabel('comp')).toBe('Migration');
     expect(sourceLabel('some_new')).toBe('some new');

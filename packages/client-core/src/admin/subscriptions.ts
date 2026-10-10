@@ -54,7 +54,9 @@ export async function fetchAdminSubscriptions(
   q: AdminSubscriptionQuery,
 ): Promise<AdminSubscriptionPage> {
   return unwrap(
-    client.api.GET('/api/v1/admin/subscriptions', { params: { query: adminSubscriptionParams(q) } }),
+    client.api.GET('/api/v1/admin/subscriptions', {
+      params: { query: adminSubscriptionParams(q) },
+    }),
   );
 }
 

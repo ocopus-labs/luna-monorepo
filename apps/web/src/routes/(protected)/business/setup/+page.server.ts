@@ -10,7 +10,6 @@ import {
   fetchBusiness,
   fetchFranchises,
   fetchOnboarding,
-  fetchUsage,
   loginUrl,
   returnToFromUrl,
   toPresentedError,
@@ -87,7 +86,8 @@ export const load: PageServerLoad = async (event) => {
     };
   }
 
-  // ── New business: franchise check, then the location-limit pre-check ──
+  // ── New business: the franchise check. There is no location limit (D6):
+  // each business has its own plan, so creating one is never plan-gated.
   let mode: SetupMode = { kind: 'new' };
   if (franchiseId) {
     let franchises;
@@ -110,24 +110,6 @@ export const load: PageServerLoad = async (event) => {
       };
     }
     mode = { kind: 'franchise', franchise };
-  } else {
-    // ONB-FR-02. A failed usage read lets the form through; the server
-    // still enforces the limit on create.
-    const usage = await fetchUsage(api).catch((cause) => {
-      unauthorized(cause);
-      return null;
-    });
-    if (usage && usage.locationLimit >= 0 && usage.locationsCount >= usage.locationLimit) {
-      return {
-        gate: {
-          kind: 'limit',
-          count: usage.locationsCount,
-          limit: usage.locationLimit,
-        } as SetupGate,
-        business: null,
-        mode,
-      };
-    }
   }
 
   return { gate: null, mode, business: null };

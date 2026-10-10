@@ -54,8 +54,6 @@
     canEditLogo: boolean;
     /** Called after a successful create with the new business (ONB-FR-06). */
     onCreated: (business: BusinessRecord) => Promise<void>;
-    /** Location limit hit on create (ONB-FR-02 race). */
-    onLimit: (message: string) => void;
     busy?: boolean;
   }
 
@@ -67,7 +65,6 @@
     canEdit,
     canEditLogo,
     onCreated,
-    onLimit,
     busy = $bindable(false),
   }: Props = $props();
 
@@ -269,10 +266,6 @@
 
   async function handleCreateError(error: unknown) {
     const presented = toPresentedError(error);
-    if (presented.code === 'LOCATION_LIMIT_REACHED' && !existing) {
-      onLimit(presented.message);
-      return;
-    }
     if (presented.kind === 'network' && !existing) {
       // ONB-FR-07: the create may have committed before the connection
       // dropped. Resume a business with this name from the last 10 minutes

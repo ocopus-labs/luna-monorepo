@@ -1,23 +1,23 @@
 <script lang="ts">
-  import { accountDate } from '$lib/account/time.svelte';
   import {
     USAGE_METRICS,
     meterView,
-    type AccountUsage,
+    type BusinessUsageView,
     type UsageMetric,
   } from '@ocopus/client-core';
   import { Badge, Button, Progress } from '@ocopus/ui';
-  import { METRIC_COPY } from './copy';
+  import { METRIC_COPY, billingDate } from './copy';
 
   /**
-   * Usage against the plan's limits (PRD 18 BIL-FR-13): `null` is
-   * unlimited and `0` is not included; neither draws a bar or a percentage.
-   * A not-included metric gets an upgrade link instead.
+   * One business's usage against its plan (PRD 18 BIL-FR-13, platform-admin
+   * §3.8): the team and this month's orders. `null` is unlimited and `0` is
+   * not included; neither draws a bar or a percentage. A not-included metric
+   * links to the plans instead.
    */
   interface Props {
-    usage: AccountUsage;
-    /** Where the upgrade links go (the plans section). */
-    upgradeHref?: string;
+    usage: BusinessUsageView;
+    /** Where "See plans" goes; omitted for read-only viewers. */
+    upgradeHref?: string | null;
   }
 
   let { usage, upgradeHref = '#plans' }: Props = $props();
@@ -30,7 +30,7 @@
   );
 </script>
 
-<ul class="flex flex-col divide-y border-y">
+<ul class="flex flex-col divide-y border-y" aria-label="Usage">
   {#each rows as { metric, view } (metric)}
     <li
       class="grid items-center gap-x-6 gap-y-2 py-4 sm:grid-cols-[minmax(0,13rem)_minmax(0,1fr)_auto]"
@@ -56,13 +56,13 @@
       {:else if view.kind === 'unlimited'}
         <p class="text-sm text-foreground tabular-nums">
           <span class="font-medium">{view.used}</span>
-          <span class="text-muted-foreground"> · no limit on your plan</span>
+          <span class="text-muted-foreground"> · no limit on this plan</span>
         </p>
       {:else}
-        <p class="text-sm text-muted-foreground">Not included in your plan</p>
+        <p class="text-sm text-muted-foreground">Not included in this plan</p>
       {/if}
       <div class="justify-self-start sm:justify-self-end">
-        {#if view.kind === 'not-included'}
+        {#if view.kind === 'not-included' && upgradeHref}
           <Button href={upgradeHref} variant="outline" size="sm">See plans</Button>
         {:else if view.state === 'over'}
           <Badge tone="destructive">Over the limit</Badge>
@@ -79,7 +79,7 @@
 </ul>
 {#if usage.periodStart && usage.periodEnd}
   <p class="text-xs text-muted-foreground">
-    Orders are counted per calendar month, {accountDate(usage.periodStart)} to {accountDate(
+    Orders are counted per calendar month, {billingDate(usage.periodStart)} to {billingDate(
       usage.periodEnd,
     )}, not per billing period.
   </p>
