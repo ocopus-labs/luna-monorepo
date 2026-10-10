@@ -181,11 +181,12 @@ export async function setAdminBusinessStatus(
   client: PolicyClient,
   id: string,
   status: 'active' | 'suspended',
+  reason?: string,
 ): Promise<void> {
   await unwrap(
     client.api.PATCH('/api/v1/admin/businesses/{id}/status', {
       params: { path: { id } },
-      body: { status },
+      body: { status, ...(reason ? { reason } : {}) },
     }),
   );
 }
@@ -240,9 +241,7 @@ export function fetchAdminUsers(client: PolicyClient, q: AdminUserQuery): Promis
 }
 
 export async function fetchAdminUser(client: PolicyClient, id: string): Promise<AdminUserDetail> {
-  const r = await unwrap(
-    client.api.GET('/api/v1/admin/users/{id}', { params: { path: { id } } }),
-  );
+  const r = await unwrap(client.api.GET('/api/v1/admin/users/{id}', { params: { path: { id } } }));
   return r.user;
 }
 
@@ -275,9 +274,7 @@ export async function banAdminUser(
   id: string,
   body: { reason: string; expiresIn?: number },
 ): Promise<void> {
-  await unwrap(
-    client.api.POST('/api/v1/admin/users/{id}/ban', { params: { path: { id } }, body }),
-  );
+  await unwrap(client.api.POST('/api/v1/admin/users/{id}/ban', { params: { path: { id } }, body }));
 }
 
 export async function setAdminUserRole(
@@ -425,9 +422,7 @@ export async function createAdminPlanVersion(
 }
 
 export async function toggleAdminPlanArchive(client: PolicyClient, id: string): Promise<void> {
-  await unwrap(
-    client.api.PATCH('/api/v1/admin/plans/{id}/archive', { params: { path: { id } } }),
-  );
+  await unwrap(client.api.PATCH('/api/v1/admin/plans/{id}/archive', { params: { path: { id } } }));
 }
 
 /** A plan limit as people read it: -1 = Unlimited, 0 = Not included. */
@@ -531,10 +526,7 @@ export function fetchPlatformAudit(
 export function auditActionLabel(action: string): string {
   const parts = action.replace(/^admin\./, '').split('.');
   const head = parts[0]?.replace(/_/g, ' ') ?? action;
-  const tail = parts
-    .slice(1)
-    .join(' ')
-    .replace(/_/g, ' ');
+  const tail = parts.slice(1).join(' ').replace(/_/g, ' ');
   const cap = head.charAt(0).toUpperCase() + head.slice(1);
   return tail ? `${cap} · ${tail}` : cap;
 }
@@ -633,3 +625,13 @@ export const BAN_DURATIONS: readonly { value: string; label: string; seconds: nu
 ];
 
 export const dateLabel = (d: string | Date | null | undefined) => (d ? formatDate(d) : '—');
+
+export type ImpersonationState = Schema<'ImpersonationStateDto'>;
+
+/** The caller's support-session state (pa19 banner), or null. */
+export async function fetchImpersonationState(
+  client: PolicyClient,
+): Promise<ImpersonationState | null> {
+  const r = await unwrap(client.api.GET('/api/v1/account/impersonation'));
+  return r.impersonation ?? null;
+}
