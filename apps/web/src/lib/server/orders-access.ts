@@ -66,6 +66,9 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     clearGuard: ORDERS_API.gatewayAttempt && allowed(order('POST', '/gateway-attempt/clear'), []),
     gatewayAttempt: ORDERS_API.gatewayAttempt && allowed(order('GET', '/gateway-attempt'), []),
     kitchen: kitchenEntry(context),
+    kitchenDisplay:
+      context.business.enabledFeatures.includes('kds') &&
+      context.subscription?.planFeatures?.kds !== false,
   };
 }
 

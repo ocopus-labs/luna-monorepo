@@ -14,7 +14,7 @@ export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatu
   // `PATCH …/status`; the table still records the server's move.
   pending_approval: ['active', 'cancelled'],
   active: ['preparing', 'completed', 'cancelled'],
-  preparing: ['ready', 'cancelled'],
+  preparing: ['ready', 'completed', 'cancelled'],
   ready: ['serving', 'completed', 'cancelled'],
   serving: ['completed', 'cancelled'],
   completed: [],
@@ -121,6 +121,12 @@ export interface OrderVerbInput {
   readonly status: string;
   readonly orderType?: string | null;
   readonly items: readonly ReadinessItem[];
+  /**
+   * The business runs a kitchen display (the KDS is on and on its plan).
+   * Without one nothing marks items ready, so every open order offers
+   * Complete straight away. Defaults to true.
+   */
+  readonly kitchenDisplay?: boolean;
 }
 
 /**
@@ -129,6 +135,7 @@ export interface OrderVerbInput {
  * - kitchen done on a dine-in order → Serve (→ serving), otherwise Complete;
  * - `ready` / `serving` → Complete (dine-in `ready` → Serve first).
  * `preparing` has no forward verb: the kitchen moves it by finishing items.
+ * With no kitchen display, every open order offers Complete instead.
  * Every verb is a legal transition from the current status.
  */
 export function nextOrderVerb(order: OrderVerbInput): { verb: OrderVerb; to: OrderStatus } | null {
@@ -136,6 +143,11 @@ export function nextOrderVerb(order: OrderVerbInput): { verb: OrderVerb; to: Ord
   const dineIn = order.orderType === 'dine_in';
   const pick = (verb: OrderVerb, to: OrderStatus) =>
     canMoveOrder(order.status, to) ? { verb, to } : null;
+  if (order.kitchenDisplay === false) {
+    return OPEN_ORDER_STATUSES.includes(order.status as OrderStatus)
+      ? pick('complete', 'completed')
+      : null;
+  }
   switch (order.status) {
     case 'active':
       if (r.allReady) return pick('complete', 'completed');

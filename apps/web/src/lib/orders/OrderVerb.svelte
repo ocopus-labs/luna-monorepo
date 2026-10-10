@@ -5,6 +5,7 @@
   import { money } from '$lib/pos/money';
   import { classifyWrite } from './errors';
   import { shortNumber } from './format';
+  import { getWorkspace } from './workspace';
 
   /**
    * The one forward action for an order (orders-kds-brief §1.2, ORD-FR-01):
@@ -20,24 +21,33 @@
     onChanged: () => void;
     /** Open the payment surface instead of completing unpaid. */
     onTakePayment?: (order: OrderView) => void;
+    /** The business runs a kitchen display; defaults to the Orders workspace's answer. */
+    kitchenDisplay?: boolean;
     size?: 'sm' | 'md' | 'touch';
     variant?: 'primary' | 'outline';
     class?: string;
   }
 
+  const workspace = getWorkspace();
   let {
     order,
     businessId,
     client,
     onChanged,
     onTakePayment,
+    kitchenDisplay = workspace?.page.access.kitchenDisplay ?? true,
     size = 'sm',
     variant = 'outline',
     class: className,
   }: Props = $props();
 
   const verb = $derived(
-    nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }),
+    nextOrderVerb({
+      status: order.status,
+      orderType: order.orderType,
+      items: order.lines,
+      kitchenDisplay,
+    }),
   );
   const LABEL = { start: 'Start', serve: 'Serve', complete: 'Complete' } as const;
   let busy = $state(false);

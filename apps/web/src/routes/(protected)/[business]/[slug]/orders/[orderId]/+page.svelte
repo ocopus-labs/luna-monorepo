@@ -154,7 +154,7 @@
   // While the guard holds, nothing offers payment (POS-FR-44); an unread
   // attempt (loading) also holds it, so a stale page can't charge twice.
   const canPay = $derived(payable && !guard && (!access.gatewayAttempt || attemptQ.isSuccess || attemptQ.isError));
-  const verb = $derived(order && access.changeStatus ? nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines }) : null);
+  const verb = $derived(order && access.changeStatus ? nextOrderVerb({ status: order.status, orderType: order.orderType, items: order.lines, kitchenDisplay: access.kitchenDisplay }) : null);
   const name = $derived(order ? order.customerName : null);
   const source = $derived(order ? sourceLabel(order) : null);
   const tableMoves = $derived(!!order && access.tables && order.orderType === 'dine_in' && !!order.tableId && !closed);
