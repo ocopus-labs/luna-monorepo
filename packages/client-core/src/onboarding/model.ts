@@ -84,12 +84,6 @@ export interface BusinessFeatures {
   readonly graceActive: boolean;
 }
 
-export interface SubscriptionUsage {
-  readonly locationsCount: number;
-  /** `-1` = unlimited. */
-  readonly locationLimit: number;
-}
-
 export interface TaxRegimeInfo {
   readonly id: string;
   readonly name: string;
@@ -261,14 +255,6 @@ export function parseBusinessFeatures(raw: unknown): BusinessFeatures {
     tier: tier(r.tier),
     businessType: str(r.businessType),
     graceActive: r.graceActive === true,
-  };
-}
-
-export function parseUsage(raw: unknown): SubscriptionUsage {
-  const usage = isRecord(raw) && isRecord(raw.usage) ? raw.usage : {};
-  return {
-    locationsCount: num(usage.locationsCount),
-    locationLimit: num(usage.locationLimit, -1),
   };
 }
 

@@ -66,6 +66,8 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
     features: section(b('features'), b('features/enable', 'POST')),
     'api-keys': apiKeys,
+    // Owners and managers read the plan; only owners change it (platform-admin §8).
+    billing: section(b('billing/subscription'), b('billing/checkout', 'POST')),
   };
 
   const qr = section(b('ordering/settings'), b('ordering/settings', 'PUT'), ['qr-ordering']);

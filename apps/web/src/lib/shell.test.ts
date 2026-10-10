@@ -5,24 +5,35 @@ import { NAV_ICON_NAMES } from './nav/icons';
 import { activeNavHref, buildShellNav } from './nav/tenant-nav';
 import { NAV_ITEMS } from '@ocopus/domain';
 import { activeHref, canonicalTenantUrl, tenantBase } from './tenant/paths';
-import { planBadge, planNotice } from './tenant/shell-data';
+import { planBadge, planBanner } from './tenant/shell-data';
 
 /** The per-business plan summary, from the legacy fixture shape. */
-const billing = (s?: { status?: string; cancelAtPeriodEnd?: boolean; currentPeriodEnd?: string; plan?: { slug: string; name: string } }) => ({
+type BillingFixture = {
+  status?: string;
+  cancelAtPeriodEnd?: boolean;
+  currentPeriodEnd?: string;
+  plan?: { slug: string; name: string };
+  entitled?: string;
+  trialEndsAt?: string;
+  compUntil?: string;
+  pastDueEndsAt?: string;
+  graceExpiresAt?: string;
+};
+const billing = (s?: BillingFixture) => ({
   planSlug: s?.plan?.slug ?? 'free',
   planName: s?.plan?.name ?? 'Free',
   tier: s?.plan?.slug === 'pro' ? 'PRO' : 'FREE',
-  entitled: s?.plan ? 'paid' : 'free',
+  entitled: s?.entitled ?? (s?.plan ? 'paid' : 'free'),
   status: s?.status ?? 'active',
   source: s?.plan ? 'dodo' : 'free',
   currentPeriodEnd: s?.currentPeriodEnd ?? null,
   cancelAtPeriodEnd: !!s?.cancelAtPeriodEnd,
-  trialEndsAt: null,
-  compUntil: null,
-  pastDueEndsAt: null,
+  trialEndsAt: s?.trialEndsAt ?? null,
+  compUntil: s?.compUntil ?? null,
+  pastDueEndsAt: s?.pastDueEndsAt ?? null,
   pendingPlanName: null,
   pendingPlanEffectiveAt: null,
-  graceExpiresAt: null,
+  graceExpiresAt: s?.graceExpiresAt ?? null,
 });
 
 const context = (
@@ -113,25 +124,46 @@ describe('plan state in the shell (FND-FR-116)', () => {
     expect(planBadge(context({ role: 'manager', subscription: pro }))).toBeNull();
   });
 
-  it('shows a card only when the plan needs attention, dated in the business zone', () => {
-    expect(planNotice(context({ role: 'restaurant_owner' }))).toBeNull();
-    const cancelling = {
-      status: 'active',
-      cancelAtPeriodEnd: true,
-      currentPeriodEnd: '2026-10-31T20:00:00Z', // 1 Nov 01:30 IST
-      plan: { slug: 'pro', name: 'Pro' },
-    };
-    expect(planNotice(context({ role: 'restaurant_owner', subscription: cancelling }))?.title).toBe(
-      'Cancels on 1 Nov 2026',
-    );
+  const NOW = new Date('2026-10-20T10:00:00Z');
+  const pro = { slug: 'pro', name: 'Pro' };
+
+  it('shows no banner for a quiet plan', () => {
+    expect(planBanner(context({ role: 'restaurant_owner' }), NOW)).toBeNull();
     expect(
-      planNotice(context({ role: 'restaurant_owner', subscription: { status: 'past_due' } })),
-    ).toMatchObject({
-      tone: 'destructive',
-    });
-    expect(
-      planNotice(context({ role: 'manager', subscription: { status: 'past_due' } })),
+      planBanner(context({ role: 'restaurant_owner', subscription: { plan: pro } }), NOW),
     ).toBeNull();
+  });
+
+  it('owners get the action into this business’s billing; others the text only', () => {
+    const pastDue = { status: 'past_due', plan: pro, pastDueEndsAt: '2026-10-27T00:00:00Z' };
+    const owner = planBanner(context({ role: 'restaurant_owner', subscription: pastDue }), NOW);
+    expect(owner).toMatchObject({
+      banner: { kind: 'past-due', tone: 'destructive', action: 'Update payment method' },
+      href: '/restaurant/spice-route/settings/billing',
+    });
+    expect(owner?.banner.body).toContain('27 Oct 2026');
+    const manager = planBanner(context({ role: 'manager', subscription: pastDue }), NOW);
+    expect(manager?.banner.kind).toBe('past-due');
+    expect(manager?.href).toBeNull();
+    expect(planBanner(context({ role: 'staff', subscription: pastDue }), NOW)?.href).toBeNull();
+  });
+
+  it.each([
+    [{ status: 'on_hold', plan: pro, entitled: 'free' }, 'on-hold'],
+    [
+      { plan: pro, entitled: 'trial', status: 'trialing', trialEndsAt: '2026-10-22T00:00:00Z' },
+      'trial-ending',
+    ],
+    [{ plan: pro, entitled: 'comp', compUntil: '2026-11-01T00:00:00Z' }, 'comp-ending'],
+    [
+      { plan: pro, cancelAtPeriodEnd: true, currentPeriodEnd: '2026-11-12T00:00:00Z' },
+      'cancel-scheduled',
+    ],
+    [{ graceExpiresAt: '2026-10-25T00:00:00Z' }, 'grace'],
+  ])('%#: one banner per business: %o → %s', (subscription, kind) => {
+    expect(planBanner(context({ role: 'restaurant_owner', subscription }), NOW)?.banner.kind).toBe(
+      kind,
+    );
   });
 });
 

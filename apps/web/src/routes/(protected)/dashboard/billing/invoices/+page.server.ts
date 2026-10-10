@@ -1,7 +1,7 @@
 import { redirect } from '@sveltejs/kit';
 import type { PageServerLoad } from './$types';
 
-/** Invoices live in the provider's portal, linked from the billing page (BIL-FR-14). */
+/** Invoices are per business now, on each business's billing page; pa21 lists them all. */
 export const load: PageServerLoad = () => {
-  redirect(308, '/dashboard/billing#invoices');
+  redirect(308, '/dashboard/billing');
 };

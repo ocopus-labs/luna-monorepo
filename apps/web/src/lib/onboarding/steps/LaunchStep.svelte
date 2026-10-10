@@ -2,13 +2,18 @@
   import { Icon } from '@ocopus/ui';
   import { ONBOARDING_STEP_LABELS } from '@ocopus/domain';
   import {
+    TRIAL_INELIGIBLE_COPY,
+    daysLeft,
+    fetchBusinessBilling,
     fetchPaymentCredentials,
     hoursReadiness,
     paymentsReadiness,
     serviceChargeReadiness,
     toPresentedError,
+    type BusinessBilling,
     type Readiness,
   } from '@ocopus/client-core';
+  import { billingDate } from '$lib/billing/copy';
   import { Alert, Badge, Button, Skeleton } from '@ocopus/ui';
   import { tenantBase } from '$lib/tenant/paths';
   import { browserStaffClient } from '$lib/session/staff';
@@ -59,6 +64,53 @@
     void readPayments();
   });
 
+  // pa25: what plan the new business starts on, and why (platform-admin §3.5).
+  let plan = $state<
+    | { status: 'loading' }
+    | { status: 'ready'; billing: BusinessBilling }
+    | { status: 'error'; detail: string }
+  >({ status: 'loading' });
+  async function readPlan() {
+    plan = { status: 'loading' };
+    try {
+      plan = {
+        status: 'ready',
+        billing: await fetchBusinessBilling(browserStaffClient(), business.id),
+      };
+    } catch (error) {
+      plan = { status: 'error', detail: toPresentedError(error).message };
+    }
+  }
+  $effect(() => {
+    void readPlan();
+  });
+  const planLine = $derived.by(() => {
+    if (plan.status !== 'ready') return null;
+    const b = plan.billing;
+    if (b.entitled === 'trial' && b.trialEndsAt) {
+      const d = daysLeft(b.trialEndsAt);
+      return {
+        trial: true,
+        title: `${b.plan.displayName} free for ${d} ${d === 1 ? 'day' : 'days'}, then Free unless you choose a plan`,
+        detail: `The trial ends on ${billingDate(b.trialEndsAt)}. No card needed until you choose a plan.`,
+      };
+    }
+    if (b.entitled === 'free') {
+      return {
+        trial: false,
+        title: 'Starts on Free',
+        detail: b.trialIneligibleReason
+          ? TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason]
+          : 'Choose a plan for this business any time from its billing settings.',
+      };
+    }
+    return {
+      trial: false,
+      title: `Starts on ${b.plan.displayName}`,
+      detail: 'Manage it from this business’s billing settings.',
+    };
+  });
+
   const hours = $derived(hoursReadiness(business.businessHours));
   // Label + status on one line, the action under them on phones and beside them from `sm`.
   const rowClass =
@@ -96,6 +148,34 @@
       {launchError} Nothing was lost; try again.
     </Alert>
   {/if}
+
+  <section class="flex flex-col gap-3" aria-labelledby="review-plan">
+    <h2 id="review-plan" class="text-base font-semibold text-foreground">Your plan</h2>
+    <div class="flex items-start gap-3 border-y py-3" data-testid="launch-plan">
+      {#if plan.status === 'loading'}
+        <Skeleton class="size-5 shrink-0 rounded-full" />
+        <div class="flex flex-1 flex-col gap-1.5">
+          <Skeleton class="h-4 w-64 max-w-full" /><Skeleton class="h-3.5 w-48 max-w-full" />
+        </div>
+      {:else if plan.status === 'error'}
+        <Icon name="warning" class="size-5 shrink-0 text-muted-foreground" />
+        <p class="min-w-0 flex-1 text-sm text-muted-foreground">
+          Couldn't load the plan. {plan.detail}
+        </p>
+        <Button variant="ghost" size="sm" onclick={readPlan}>Retry</Button>
+      {:else if planLine}
+        <Icon
+          name={planLine.trial ? 'surprise' : 'info'}
+          variant={planLine.trial ? 'duotone' : 'linear'}
+          class="size-5 shrink-0 {planLine.trial ? 'text-primary' : 'text-muted-foreground'}"
+        />
+        <div class="flex min-w-0 flex-1 flex-col">
+          <span class="text-sm font-medium text-foreground">{planLine.title}</span>
+          <span class="text-sm text-muted-foreground">{planLine.detail}</span>
+        </div>
+      {/if}
+    </div>
+  </section>
 
   <section class="flex flex-col gap-3" aria-labelledby="review-setup">
     <h2 id="review-setup" class="text-base font-semibold text-foreground">Your setup</h2>

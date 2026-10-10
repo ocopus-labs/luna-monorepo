@@ -2,6 +2,7 @@ import pg from 'pg';
 import { API_URL, BASE_URL, createVerifiedUser, grantFeatures } from './support';
 import { apiSession, consent, setFeature, type Owner } from './catalog-fixtures';
 import { seedPosMenu, seedTables, type PosMenuSeed } from './pos-fixtures';
+import { businessOnPro } from './billing-fixtures';
 
 /**
  * Orders and KDS test setup through the real API (PRD 04 release criteria).
@@ -53,43 +54,13 @@ export async function restaurantOwner(tag: string, businessName: string): Promis
 }
 
 /**
- * Put the owner on the Pro plan, as a platform admin's complimentary plan
- * change would (`PATCH /admin/subscriptions/:id/change-plan`). The KDS is a
- * Pro feature (`minimumTier: 'PRO'`). Needs the local super admin
- * (`E2E_SUPER_ADMIN_EMAIL` / `E2E_SUPER_ADMIN_PASSWORD`); returns false
- * without them.
+ * Put the owner's business on Pro. Plans are per business now and the old
+ * account route (`GET /subscription/me`) and the admin plan change answer
+ * 410, so this sets the business's live row the way an admin comp does
+ * (`billing-fixtures` `businessOnPro`). The KDS is a Pro feature.
  */
 export async function upgradeToPro(host: Owner): Promise<boolean> {
-  const email = process.env.E2E_SUPER_ADMIN_EMAIL;
-  const password = process.env.E2E_SUPER_ADMIN_PASSWORD;
-  const me = await host.call<{ subscription: { id: string; plan?: { slug?: string } } }>('GET', '/api/v1/subscription/me');
-  if (me.subscription.plan?.slug === 'pro') return true;
-  if (!email || !password) {
-    // No super-admin login here: set the plan in the dev database instead
-    // (as team-fixtures' proPlan does), so plan limits don't skew the run.
-    const client = new pg.Client({
-      connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
-    });
-    await client.connect();
-    try {
-      await client.query(
-        `update subscriptions set plan_id = (select id from subscription_plans where slug = 'pro'), status = 'active',
-           current_period_end = now() + interval '30 days' where id = $1`,
-        [me.subscription.id],
-      );
-    } finally {
-      await client.end();
-    }
-    return true;
-  }
-  const plans = await host.call<{ plans: { id: string; slug: string }[] }>('GET', '/api/v1/subscription/plans');
-  const pro = plans.plans.find((p) => p.slug === 'pro');
-  if (!pro) return false;
-  const admin = await apiSession(email, password);
-  await admin('PATCH', `/api/v1/admin/subscriptions/${me.subscription.id}/change-plan`, {
-    planId: pro.id,
-    reason: 'QA: kitchen display screenshots and e2e',
-  });
+  await businessOnPro(host.business.id);
   return true;
 }
 

@@ -44,6 +44,17 @@ export const ACCOUNT_NAV: readonly AccountNavGroup[] = [
   },
 ];
 
+/** Platform admins also get the admin console (pa06; the only admin entry for now). */
+export const ADMIN_NAV_GROUP: AccountNavGroup = {
+  id: 'platform',
+  label: 'Platform',
+  items: [{ href: '/admin', label: 'Platform admin', short: 'Admin', icon: 'security' }],
+};
+
+export function accountNav(role: string | null | undefined): readonly AccountNavGroup[] {
+  return role === 'super_admin' ? [...ACCOUNT_NAV, ADMIN_NAV_GROUP] : ACCOUNT_NAV;
+}
+
 /** The three bottom-nav slots before More, most used first. */
 export const ACCOUNT_BOTTOM_NAV: readonly string[] = [
   '/dashboard',

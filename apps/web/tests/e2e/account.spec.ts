@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { stubBilling, subscription } from './billing-fixtures';
 import {
   API_URL,
   PASSWORD,
@@ -11,10 +10,8 @@ import {
   totp,
 } from './support';
 
-// PRD 01 §12 (account part) and PRD 18 §12 (billing): the account area
-// against the real local API. Billing states the dev API can't produce
-// (past due, a scheduled cancel, a paid plan) are stubbed at the network
-// layer; everything else is real.
+// PRD 01 §12 (account part): the account area against the real local API.
+// Per-business billing has its own spec (billing.spec.ts).
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 
@@ -374,127 +371,7 @@ test('notifications: a failed load blocks Save (AUTH-FR-32)', async ({ page }) =
   await expect(page.getByRole('button', { name: 'Save changes' })).toBeDisabled();
 });
 
-// ── Billing (stubbed provider states) ────────────────────────────────────
-
-test('billing: free plan from the real API, with plan cards and no NaN', async ({ page }) => {
-  await signedInUser(page, 'acct-bill-free');
-  await open(page, '/dashboard/billing');
-  const summary = page.getByRole('region', { name: 'Current plan' });
-  await expect(summary).toContainText('Free');
-  await expect(
-    page.getByRole('list', { name: 'Plans' }).locator(':scope > li').first(),
-  ).toContainText('Your plan');
-  await expect(page.locator('body')).not.toContainText(/NaN|Infinity/);
-  await expectNoA11yViolations(page);
-});
-
-test('billing: usage semantics (0 = not included, null = unlimited) and exceed warnings', async ({
-  page,
-}) => {
-  await signedInUser(page, 'acct-bill-usage');
-  await stubBilling(page, () => subscription('pro'));
-  await open(page, '/dashboard/billing');
-  await expect(page.getByText('Not included in your plan')).toBeVisible();
-  await expect(page.getByText('no limit on your plan')).toBeVisible();
-  await expect(page.getByRole('progressbar', { name: 'Outlets' })).toHaveAttribute(
-    'aria-valuetext',
-    '3 of 5',
-  );
-  // The Free card lists what the current usage would exceed (BIL-FR-17).
-  await expect(page.getByText('You have 3 outlets; this plan allows 1.')).toBeVisible();
-  await expect(
-    page.getByText('Your largest team has 9 people; this plan allows 2 per business.'),
-  ).toBeVisible();
-  await expect(page.locator('body')).not.toContainText(/NaN|Infinity/);
-  await expectNoA11yViolations(page);
-});
-
-test('billing: cancel at period end, then keep the plan', async ({ page }) => {
-  await signedInUser(page, 'acct-bill-cancel');
-  let cancelled = false;
-  await stubBilling(page, () => subscription('pro', { cancelAtPeriodEnd: cancelled }));
-  await page.route('**/api/v1/subscription/cancel', (r) => {
-    cancelled = true;
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: '{"message":"ok","success":true,"cancelAtPeriodEnd":true}',
-    });
-  });
-  await page.route('**/api/v1/subscription/resume', (r) => {
-    cancelled = false;
-    return r.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: '{"message":"ok","success":true,"cancelAtPeriodEnd":false}',
-    });
-  });
-  await open(page, '/dashboard/billing');
-  await page.getByRole('button', { name: 'Cancel plan' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Keep my plan' })).toBeFocused();
-  await expectNoA11yViolations(page);
-  await dialog.getByRole('button', { name: 'Cancel at period end' }).click();
-  const summary = page.getByRole('region', { name: 'Current plan' });
-  await expect(summary).toContainText('Cancellation scheduled');
-  await expect(summary).toContainText('Ends on');
-  await page.getByRole('button', { name: 'Keep Pro' }).click();
-  await expect(summary).toContainText('Renews on');
-});
-
-test('billing: past due blocks plan changes and offers the payment portal', async ({ page }) => {
-  await signedInUser(page, 'acct-bill-pastdue');
-  await stubBilling(page, () => subscription('pro', { status: 'past_due' }));
-  await open(page, '/dashboard/billing');
-  await expect(page.getByText('Your last payment didn’t go through')).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Current plan' })).toContainText('Payment failed');
-  await expect(page.getByRole('button', { name: 'Switch to Free' })).toBeDisabled();
-  await expect(page.getByRole('button', { name: 'Upgrade to Enterprise' })).toBeDisabled();
-  await expect(
-    page.getByText('Update your payment method before changing plans.').first(),
-  ).toBeVisible();
-  await expectNoA11yViolations(page);
-});
-
-test('billing: checkout only from free; result page waits for the target plan', async ({
-  page,
-}) => {
-  await signedInUser(page, 'acct-bill-checkout');
-  let plan = 'free';
-  await stubBilling(page, () => subscription(plan));
-  let checkoutCalls = 0;
-  await page.route('**/api/v1/subscription/checkout', (r) => {
-    checkoutCalls += 1;
-    return r.fulfill({
-      status: 201,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        checkoutUrl: `${BASE_URL}/dashboard/subscriptions/success?subscription_id=sub_1&status=active`,
-      }),
-    });
-  });
-  await open(page, '/dashboard/billing');
-  await page.getByRole('button', { name: 'Upgrade to Pro' }).click();
-  // The old success path is a 307 to the result page with the query kept.
-  await page.waitForURL('**/dashboard/subscriptions/result?**');
-  expect(new URL(page.url()).searchParams.get('subscription_id')).toBe('sub_1');
-  await expect(page.getByRole('heading', { name: 'Confirming your plan…' })).toBeVisible();
-  await expectNoA11yViolations(page);
-  plan = 'pro'; // the webhook lands
-  await expect(page.getByRole('heading', { name: 'You’re on Pro' })).toBeVisible({
-    timeout: 15_000,
-  });
-  expect(checkoutCalls).toBe(1);
-  await expectNoA11yViolations(page);
-});
-
-test('billing: a cancelled checkout says so and nothing changed', async ({ page }) => {
-  await signedInUser(page, 'acct-bill-abandon');
-  await stubBilling(page, () => subscription('free'));
-  await open(page, '/dashboard/subscriptions/result?from=checkout&status=cancelled');
-  await expect(page.getByRole('heading', { name: 'Checkout cancelled' })).toBeVisible();
-  await expectNoA11yViolations(page);
-});
+// Billing is per business now: tests/e2e/billing.spec.ts.
 
 test('mobile: bottom nav has three slots and More; More lists every page', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 800 });

@@ -1,12 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import {
+  accountRowBanner,
   billingBanner,
+  billingKeys,
+  billingTargetKey,
   billingStatusView,
   businessPlanAction,
   businessResultOutcome,
+  targetPlanStorageKey,
   worstBanner,
+  type AccountBillingRow,
   type BusinessBilling,
 } from '../src/billing';
+import { readStored, storageKey, writeStored } from '../src/storage/registry';
 import type { Plan } from '../src/account/model';
 
 const NOW = new Date('2026-10-20T10:00:00Z');
@@ -133,5 +139,71 @@ describe('businessResultOutcome (pa23)', () => {
     expect(businessResultOutcome({ ...base, billing: null, dodoStatus: 'failed' }).kind).toBe('payment-failed');
     expect(businessResultOutcome({ ...base, billing: null, dodoStatus: 'cancelled' }).kind).toBe('cancelled');
     expect(businessResultOutcome({ ...base, billing: b(), elapsedMs: 130_000 }).kind).toBe('timeout');
+  });
+});
+
+describe('account rail card (pa24)', () => {
+  const row = (over: Partial<AccountBillingRow> = {}): AccountBillingRow =>
+    ({
+      businessId: 'biz-1',
+      name: 'Bandra',
+      type: 'cafe',
+      slug: 'bandra',
+      plan: ref('pro'),
+      entitled: 'paid',
+      status: 'active',
+      source: 'dodo',
+      currentPeriodEnd: '2026-11-12T00:00:00Z',
+      cancelAtPeriodEnd: false,
+      trialEndsAt: null,
+      compUntil: null,
+      pastDueEndsAt: null,
+      pendingPlan: null,
+      monthlyPaise: 249_900,
+      currency: 'INR',
+      holdsMigratedPlan: false,
+      ...over,
+    }) as AccountBillingRow;
+
+  it('reads a row with the business rule and names the plan', () => {
+    expect(accountRowBanner(row(), NOW)).toBeNull();
+    expect(accountRowBanner(row({ cancelAtPeriodEnd: true }), NOW)?.title).toBe('pro ends 12 Nov 2026');
+    const worst = worstBanner([
+      accountRowBanner(row({ cancelAtPeriodEnd: true }), NOW),
+      accountRowBanner(row({ status: 'past_due' }), NOW),
+    ]);
+    expect(worst?.kind).toBe('past-due');
+  });
+});
+
+describe('checkout target (BIL-FR-07)', () => {
+  it('is kept per business in session storage, scoped to the user', () => {
+    const mem = () => {
+      const m = new Map<string, string>();
+      return {
+        getItem: (k: string) => m.get(k) ?? null,
+        setItem: (k: string, v: string) => void m.set(k, v),
+        removeItem: (k: string) => void m.delete(k),
+        key: (i: number) => [...m.keys()][i] ?? null,
+        get length() {
+          return m.size;
+        },
+        clear: () => m.clear(),
+      } as Storage;
+    };
+    const areas = { local: mem(), session: mem() };
+    const def = billingTargetKey('biz-1');
+    expect(def.storage).toBe('session');
+    expect(storageKey(def, 'u1')).toBe(`u:u1:${targetPlanStorageKey('biz-1')}`);
+    writeStored(areas, def, { slug: 'pro' }, 'u1');
+    expect(readStored(areas, billingTargetKey('biz-2'), 'u1')).toBeNull();
+    expect(readStored(areas, def, 'u1')).toEqual({ slug: 'pro' });
+    expect(areas.local.length).toBe(0);
+  });
+
+  it('keys every billing read under the business, so leaving it drops them', () => {
+    for (const k of [billingKeys.subscription('b1'), billingKeys.usage('b1'), billingKeys.invoices('b1')]) {
+      expect(k.slice(0, 3)).toEqual(['biz', 'b1', 'billing']);
+    }
   });
 });

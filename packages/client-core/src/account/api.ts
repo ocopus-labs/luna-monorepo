@@ -3,24 +3,20 @@ import type { ConsentType } from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
 import { parseEffectiveConsent, parseFranchises } from '../onboarding/model';
 import {
-  parseAccountUsage,
-  parseChangePlan,
   parseConsentHistory,
   parseDeletionStatus,
+  parsePlanCatalog,
   parsePlans,
   parsePreferences,
   parseProfile,
-  parseSubscription,
   toEffectiveConsent,
   type AccountProfile,
-  type AccountUsage,
-  type ChangePlanResult,
   type ConsentRecord,
   type DeletionStatus,
   type EffectiveConsent,
   type NotificationPreferences,
   type Plan,
-  type Subscription,
+  type PlanCatalog,
   type UserPreferences,
 } from './model';
 
@@ -167,59 +163,16 @@ export async function revokeConsent(client: PolicyClient, type: ConsentType): Pr
   );
 }
 
-// ── Subscription and billing ────────────────────────────────────────────
-// The account-scoped routes below answer 410 ENDPOINT_RETIRED: plans are per
-// business (platform-admin brief §3.9). Use `src/billing` instead; these
-// stay only until apps/web stops importing them.
-
-export async function fetchSubscription(client: PolicyClient): Promise<Subscription> {
-  return parseSubscription(await unwrap(client.api.GET('/api/v1/subscription/me')));
-}
+// ── Plans ───────────────────────────────────────────────────────────────
+// The account-scoped subscription routes answer 410 ENDPOINT_RETIRED: plans
+// are per business (platform-admin brief §3.9), in `src/billing`. Only the
+// public plan list stays here.
 
 export async function fetchPlans(client: PolicyClient): Promise<Plan[]> {
   return parsePlans(await unwrap(client.api.GET('/api/v1/subscription/plans')));
 }
 
-export async function fetchAccountUsage(client: PolicyClient): Promise<AccountUsage> {
-  return parseAccountUsage(await unwrap(client.api.GET('/api/v1/subscription/usage')));
-}
-
-/**
- * `POST /subscription/checkout` without a `returnUrl`: the API's default is
- * `/dashboard/subscriptions/result` on the frontend origin (BIL-FR-10).
- */
-export async function startCheckout(client: PolicyClient, planSlug: string): Promise<string> {
-  const { checkoutUrl } = await unwrap(
-    client.api.POST('/api/v1/subscription/checkout', { body: { planSlug } } as never),
-  );
-  if (!checkoutUrl) throw new Error('Checkout returned no URL');
-  return checkoutUrl;
-}
-
-export async function changePlan(
-  client: PolicyClient,
-  planSlug: string,
-): Promise<ChangePlanResult> {
-  return parseChangePlan(
-    await unwrap(
-      client.api.POST('/api/v1/subscription/change-plan', { body: { planSlug } } as never),
-    ),
-  );
-}
-
-/** Cancel at the end of the period (IDT-06). */
-export async function cancelSubscription(client: PolicyClient): Promise<void> {
-  await unwrap(client.api.POST('/api/v1/subscription/cancel'));
-}
-
-/** Undo a scheduled cancellation. */
-export async function resumeSubscription(client: PolicyClient): Promise<void> {
-  await unwrap(client.api.POST('/api/v1/subscription/resume'));
-}
-
-/** The provider's customer portal (invoices, payment method). */
-export async function fetchPortalUrl(client: PolicyClient): Promise<string> {
-  const { url } = await unwrap(client.api.POST('/api/v1/subscription/portal'));
-  if (!url) throw new Error('The billing portal returned no link');
-  return url;
+/** The plan list with its GST flags (`pricesTaxExclusive`, `gstRatePercent`). */
+export async function fetchPlanCatalog(client: PolicyClient): Promise<PlanCatalog> {
+  return parsePlanCatalog(await unwrap(client.api.GET('/api/v1/subscription/plans')));
 }

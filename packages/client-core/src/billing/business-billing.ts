@@ -1,8 +1,10 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
-import type { Plan } from '../account/model';
+import { parseBusinessUsage, type BusinessUsageView, type Plan } from '../account/model';
 import { isFreePlan } from '../account/billing';
+import { queryKeys } from '../query/keys';
+import { STORAGE_KEYS, type StorageKeyDef } from '../storage/registry';
 
 /**
  * Per-business billing (platform-admin brief §3, §12.1): the plan belongs to
@@ -40,11 +42,14 @@ export async function fetchBusinessBilling(
   ).subscription;
 }
 
+/** This business's meters (team, orders this month), limits read once (Q39). */
 export async function fetchBusinessUsage(
   client: PolicyClient,
   businessId: string,
-): Promise<BusinessBillingUsage> {
-  return unwrap(client.api.GET('/api/v1/business/{businessId}/billing/usage', biz(businessId)));
+): Promise<BusinessUsageView> {
+  return parseBusinessUsage(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/billing/usage', biz(businessId))),
+  );
 }
 
 export async function fetchBusinessInvoices(
@@ -391,3 +396,59 @@ export function businessResultOutcome(input: {
 
 /** BIL-FR-07: the plan a business is checking out to, kept across the redirect. */
 export const targetPlanStorageKey = (businessId: string) => `billing.targetPlan.${businessId}`;
+
+/**
+ * The registry entry for one business's checkout target: session storage,
+ * user scope (cleared on logout), 24 h at most. Read and write it with
+ * `readStored`/`writeStored` and the user id.
+ */
+export function billingTargetKey(businessId: string): StorageKeyDef {
+  return { ...STORAGE_KEYS.billingTarget, name: targetPlanStorageKey(businessId) };
+}
+
+// ── Query keys ─────────────────────────────────────────────────────────
+
+/**
+ * Per-business billing reads live under `['biz', businessId]`, so leaving a
+ * business drops them (FND-FR-09); the account list is account-scoped.
+ */
+export const billingKeys = {
+  all: (businessId: string) => queryKeys.businessResource(businessId, 'billing'),
+  subscription: (businessId: string) =>
+    queryKeys.businessResource(businessId, 'billing', { part: 'subscription' }),
+  usage: (businessId: string) =>
+    queryKeys.businessResource(businessId, 'billing', { part: 'usage' }),
+  invoices: (businessId: string) =>
+    queryKeys.businessResource(businessId, 'billing', { part: 'invoices' }),
+  details: (businessId: string) =>
+    queryKeys.businessResource(businessId, 'billing', { part: 'details' }),
+  account: () => queryKeys.account.billing(),
+  plans: () => queryKeys.account.plans(),
+} as const;
+
+/** The account billing row as the banner rule reads it (pa24 rail card). */
+export function accountRowBanner(row: AccountBillingRow, now: Date = new Date()): BillingBanner | null {
+  return billingBanner(
+    {
+      status: row.status,
+      entitled: row.entitled,
+      cancelAtPeriodEnd: row.cancelAtPeriodEnd,
+      currentPeriodEnd: row.currentPeriodEnd,
+      trialEndsAt: row.trialEndsAt,
+      compUntil: row.compUntil,
+      pastDueEndsAt: row.pastDueEndsAt,
+      graceExpiresAt: null,
+      planName: row.plan.displayName,
+    },
+    now,
+  );
+}
+
+export type TrialIneligibleReason = NonNullable<BusinessBilling['trialIneligibleReason']>;
+
+/** pa25 and pa21: why a business started on Free instead of the trial. */
+export const TRIAL_INELIGIBLE_COPY: Readonly<Record<TrialIneligibleReason, string>> = {
+  trial_used: 'You have already used your free trial on another business.',
+  gstin_used: 'That GSTIN has already had a free trial.',
+  unverified_new_account: 'Verify your email first to get the free trial on your next business.',
+};
