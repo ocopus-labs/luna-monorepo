@@ -17,6 +17,7 @@ import { registerDeliveryTools } from './delivery.tools';
 import { registerKitchenStationTools } from './kitchen-station.tools';
 import { registerLoyaltyTools } from './loyalty.tools';
 import { registerCouponTools } from './coupon.tools';
+import { registerCampaignTools } from './campaign.tools';
 import { registerCashDrawerTools } from './cash-drawer.tools';
 import { registerReceiptTools } from './receipt.tools';
 import { registerTaxTools } from './tax.tools';
@@ -74,6 +75,7 @@ const TOOL_GROUPS: readonly ToolGroup[] = [
   // Money & loyalty
   ['loyalty', registerLoyaltyTools],
   ['coupons', registerCouponTools],
+  ['campaigns', registerCampaignTools],
   ['cash-drawer', registerCashDrawerTools],
   ['receipts', registerReceiptTools],
   ['tax', registerTaxTools],

@@ -26,17 +26,17 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
   },
   {
     tool: 'delete-customer-segment',
-    scope: 'customers',
+    scope: 'campaigns',
     permission: 'campaigns:manage',
   },
   {
     tool: 'send-campaign',
-    scope: 'customers',
+    scope: 'campaigns',
     permission: 'campaigns:manage',
   },
   {
     tool: 'delete-campaign',
-    scope: 'customers',
+    scope: 'campaigns',
     permission: 'campaigns:manage',
   },
   {

@@ -82,8 +82,12 @@ export class CustomerConsentService {
     });
     const from = (current?.state as ConsentState | undefined) ?? null;
     if (from === change.to) return false;
-    // Withdrawing what was never given changes nothing.
-    if (from === null && change.to !== 'granted') return false;
+    // Withdrawing what was never given changes nothing — except the
+    // customer's own unsubscribe, which is recorded so a later grant needs a
+    // fresh attestation (the stricter state is the safer one).
+    if (from === null && change.to !== 'granted' && change.source !== 'unsubscribe_link') {
+      return false;
+    }
     const refused = consentTransitionError(from, change.to, change.source);
     if (refused) {
       throw new UnprocessableEntityException({
