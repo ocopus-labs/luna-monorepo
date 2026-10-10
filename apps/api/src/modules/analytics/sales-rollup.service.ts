@@ -6,11 +6,7 @@ import {
   formatDateOnlyInTz,
   isValidTimeZone,
 } from 'src/lib/common/utils/date.util';
-import {
-  recomputeSalesDay,
-  type RecomputeResult,
-  type RollupClient,
-} from 'src/lib/reporting';
+import { recomputeSalesDay, type RecomputeResult } from 'src/lib/reporting';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 
 /** A day is recomputed once its events have been quiet this long (debounce). */
@@ -92,7 +88,12 @@ export class SalesRollupService {
     }
     let done = 0;
     for (const d of due) {
-      const ok = await this.recompute(d.restaurant_id, d.day, d.timezone, d.ids);
+      const ok = await this.recompute(
+        d.restaurant_id,
+        d.day,
+        d.timezone,
+        d.ids,
+      );
       if (ok) done += 1;
     }
     return done;
@@ -132,12 +133,7 @@ export class SalesRollupService {
     try {
       return await this.prisma.$transaction(
         async (tx) => {
-          const result = await recomputeSalesDay(
-            tx as unknown as RollupClient,
-            restaurantId,
-            day,
-            tz,
-          );
+          const result = await recomputeSalesDay(tx, restaurantId, day, tz);
           if (eventIds.length) {
             await tx.$executeRaw(Prisma.sql`
               DELETE FROM sales_daily_events

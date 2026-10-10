@@ -12,3 +12,4 @@ export * from './compare';
 export * from './range';
 export * from './trends';
 export * from './rollup';
+export * from './register';

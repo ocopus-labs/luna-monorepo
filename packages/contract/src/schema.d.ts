@@ -73,6 +73,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/outlets/today": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The home's multi-outlet strip (an08): each outlet today on its own
+         *     clock and currency; money only where the caller's role there allows.
+         */
+        get: operations["AccountController_getOutletsToday"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activity-feed": {
         parameters: {
             query?: never;
@@ -1474,7 +1494,31 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The reports hub (an13; ACCOUNTANT: summary only, an16, D9). Closed days
+         *     from the `sales_daily` rollup, today live (D8); uncached.
+         */
         get: operations["AnalyticsController_getReport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/report/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The report as CSV (§11, ANL-FR-27): built on the server from the same
+         *     payload; first line names the period and timezone. Audited.
+         */
+        get: operations["AnalyticsController_exportReport"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1490,6 +1534,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Dimensions and metrics (with labels, formats, additivity) in one call. */
         get: operations["ReportBuilderController_getDimensions"];
         put?: never;
         post?: never;
@@ -1525,6 +1570,27 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["ReportBuilderController_executeQuery"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/reports/query/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The shown result as CSV (ANL-FR-36): the rows the builder shows plus the
+         *     server TOTAL row (additive metrics only); a truncated result says so on
+         *     its first line. Audited (who, range, rows), never the content.
+         */
+        post: operations["ReportBuilderController_exportQuery"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4588,6 +4654,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The sales register as CSV (BE-ANA-16, analytics-brief §11): the
+         *     period's invoices and credit notes on the one definition of sales, so Σ
+         *     Net is the period's Net sales per currency. Business-timezone dates and
+         *     filename; every row (413 `EXPORT_TOO_LARGE` above 50,000, never a silent
+         *     cap); customer by name only. ACCOUNTANT may download it (D9). Audited.
+         */
         get: operations["OrderController_exportOrders"];
         put?: never;
         post?: never;
@@ -9588,7 +9661,7 @@ export interface components {
         ConfirmSelfReportResponseDto: {
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -10191,7 +10264,7 @@ export interface components {
             drawerRecorded?: boolean;
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -10690,6 +10763,9 @@ export interface components {
             };
             message: string;
         };
+        DeleteSavedReportResponseDto: {
+            message: string;
+        };
         DeletionBlockerDto: {
             id: string;
             name: string;
@@ -10985,7 +11061,7 @@ export interface components {
             recurringSourceId: string | null;
             rejectionReason: string | null;
             /** @enum {string} */
-            status: "approved" | "pending" | "paid" | "rejected";
+            status: "approved" | "paid" | "pending" | "rejected";
             tags: string[];
             taxAmount: number | null;
             taxPercentage: number | null;
@@ -12513,7 +12589,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            paymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
             /**
@@ -12538,7 +12614,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -12589,7 +12665,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            paymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
             /**
              * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
              *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
@@ -12607,7 +12683,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -12892,6 +12968,42 @@ export interface components {
              */
             version: number;
         };
+        OutletTodayDto: {
+            /** @description Bills today (M8); null without a revenue role. */
+            bills: number | null;
+            businessId: string;
+            currency: string;
+            /** @description This outlet's business day, `YYYY-MM-DD`. */
+            date: string;
+            /** @description From its business hours; true when it has none set. */
+            isOpenNow: boolean;
+            /** @description Whether money below is present for the caller's role. */
+            money: boolean;
+            name: string;
+            /** @description Net sales today (M1), in `currency`; null without a revenue role. */
+            netSales: number | null;
+            /** @description Orders placed today, not cancelled (M10; every member). */
+            orders: number;
+            /** @description The caller's role in this outlet. */
+            role: string;
+            slug: string;
+            timeZone: string;
+            /** @description The business type (the URL's first segment). */
+            type: string;
+        };
+        OutletsTodayResponseDto: {
+            asOf: string;
+            outlets: components["schemas"]["OutletTodayDto"][];
+            /**
+             * @description Σ net sales over the money outlets, only when they share one currency
+             *     (`soleCurrency`); null otherwise, never a cross-currency sum.
+             */
+            total: components["schemas"]["OutletsTotalDto"] | null;
+        };
+        OutletsTotalDto: {
+            currency: string;
+            netSales: number;
+        };
         OvertimeEntryDto: {
             approved: boolean;
             extraMinutes: number;
@@ -13018,7 +13130,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+            status: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -13059,7 +13171,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+            status: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -13641,7 +13753,7 @@ export interface components {
              * @description Absent when a resumed gateway refund had already been finalised.
              * @enum {string}
              */
-            orderPaymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+            orderPaymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
             payment: components["schemas"]["PaymentDto"];
             refundAmount: number;
             /** @description True when this call completed an earlier, unconfirmed gateway refund. */
@@ -13716,19 +13828,197 @@ export interface components {
         ReorderCategoriesDto: {
             categoryIds: string[];
         };
+        ReportCategoryRowDto: {
+            categoryId: string | null;
+            name: string;
+            quantity: number;
+            value: number;
+        };
+        ReportColumnDto: {
+            /** @description For metrics: whether the TOTAL row may show it for this query. */
+            additive: boolean;
+            /** @enum {string} */
+            format: "number" | "currency" | "text";
+            key: string;
+            /** @enum {string} */
+            kind: "metric" | "dimension";
+            label: string;
+        };
+        ReportDimensionDto: {
+            description: string;
+            /**
+             * @description `item` dimensions take item metrics only.
+             * @enum {string}
+             */
+            family: "time" | "order" | "item";
+            key: string;
+            label: string;
+        };
+        ReportDimensionsResponseDto: {
+            dimensions: components["schemas"]["ReportDimensionDto"][];
+            maxRows: number;
+            metrics: components["schemas"]["ReportMetricDto"][];
+        };
         ReportFilterDto: {
+            /** @description A menu category id (the id stamped on order lines). */
             category?: string;
-            endDate?: string;
+            /** @description Inclusive `YYYY-MM-DD` in the business timezone (≤ 366 days with `to`). */
+            from?: string;
+            orderSource?: string;
             orderStatus?: string;
             paymentMethod?: string;
+            /** @description The order taker (`Order.staffId`). */
             staffId?: string;
-            startDate?: string;
+            to?: string;
+        };
+        ReportHubResponseDto: {
+            asOf: string;
+            categories: components["schemas"]["ReportCategoryRowDto"][] | null;
+            categoriesTotal: components["schemas"]["ReportTotalsDto"] | null;
+            currency: string;
+            daily: components["schemas"]["DailySalesRowDto"][] | null;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            items: components["schemas"]["ReportItemRowDto"][] | null;
+            itemsTotal: components["schemas"]["ReportTotalsDto"] | null;
+            payments: components["schemas"]["ReportPaymentsDto"] | null;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            reconciliation: components["schemas"]["ReportReconciliationDto"];
+            source: components["schemas"]["ReportSourceDto"];
+            sources: components["schemas"]["ReportSourceRowDto"][] | null;
+            staff: components["schemas"]["StaffSalesRowDto"][] | null;
+            summary: components["schemas"]["ReportSummaryDto"];
+            /**
+             * @description `full` for MANAGER and above; `summary` for ACCOUNTANT (D9).
+             * @enum {string}
+             */
+            view: "full" | "summary";
+        };
+        ReportItemRowDto: {
+            categoryId: string | null;
+            key: string;
+            name: string;
+            quantity: number;
+            /** @description Σ line totals: before order discounts and refunds, excl. tax. */
+            value: number;
+        };
+        ReportMetricDto: {
+            /** @description Summing the rows gives the total (the TOTAL row shows only these). */
+            additive: boolean;
+            description: string;
+            /** @enum {string} */
+            family: "order" | "item";
+            /** @enum {string} */
+            format: "number" | "currency";
+            key: string;
+            label: string;
+        };
+        ReportMetricsResponseDto: {
+            metrics: components["schemas"]["ReportMetricDto"][];
+        };
+        ReportPaymentMethodRowDto: {
+            count: number;
+            gross: number;
+            key: string;
+            label: string;
+            net: number;
+            refunds: number;
+        };
+        ReportPaymentsDto: {
+            grossAmount: number;
+            /** @description All 8 buckets, `other` always listed (Finance's cash-basis summary). */
+            methods: components["schemas"]["ReportPaymentMethodRowDto"][];
+            /** @description "Money taken": settled payments − refunds made in the range. */
+            netAmount: number;
+            refundedAmount: number;
         };
         ReportQueryDto: {
+            /** @description At most two (an17). */
             dimensions: string[];
             filters?: components["schemas"]["ReportFilterDto"];
             metrics: string[];
+            /** @description Dimension or metric keys of this query, `-` prefix for descending. */
             sortBy?: string[];
+        };
+        ReportQueryResponseDto: {
+            result: components["schemas"]["ReportResultDto"];
+        };
+        ReportReconciliationDto: {
+            discounts: number;
+            itemSales: number;
+            netSales: number;
+            other: number;
+            refunds: number;
+            serviceCharge: number;
+            tax: number;
+        };
+        ReportResultDto: {
+            columns: components["schemas"]["ReportColumnDto"][];
+            meta: components["schemas"]["ReportResultMetaDto"];
+            rows: components["schemas"]["ReportRowDto"][];
+            /** @description Over every row, not only the shown ones; null where not defined. */
+            totals: {
+                [key: string]: number | null;
+            };
+        };
+        ReportResultMetaDto: {
+            currency: string;
+            dimensions: string[];
+            executedAt: string;
+            from: string;
+            limit: number;
+            metrics: string[];
+            /** @description Rows in this response (≤ `limit`). */
+            rowCount: number;
+            timeZone: string;
+            to: string;
+            /** @description Rows the query produced; `truncated` when larger than `rowCount`. */
+            totalRows: number;
+            truncated: boolean;
+        };
+        ReportRowDto: {
+            /** @description Dimension keys, in `columns` order (stable ids: a staff id, a day). */
+            keys: string[];
+            /** @description Dimension labels, in `columns` order ("Mon", "09:00", a name). */
+            labels: string[];
+            metrics: {
+                [key: string]: number | null;
+            };
+        };
+        ReportSourceDto: {
+            /** @description Days read live (today, and any day not yet computed). */
+            liveDays: number;
+            /** @description Closed days read from the rollup. */
+            rolledDays: number;
+        };
+        ReportSourceRowDto: {
+            bills: number;
+            grossSales: number;
+            key: string;
+            label: string;
+            netSales: number;
+            refunds: number;
+        };
+        ReportSummaryDto: {
+            averageBill: number | null;
+            bills: number;
+            /** @description Tax reversed by the period's credit notes. */
+            creditNoteTax: number;
+            creditNotes: number;
+            discounts: number;
+            grossSales: number;
+            /** @description Tax on the period's invoices, before credit notes (the GST order). */
+            invoiceTax: number;
+            netSales: number;
+            refunds: number;
+            serviceCharge: number;
+            tax: number;
+            taxableValue: number;
+        };
+        ReportTotalsDto: {
+            /** @description Rows with sales in the range (the listed ones may be fewer). */
+            count: number;
+            quantity: number;
+            value: number;
         };
         RequestManagerApprovalDto: {
             /** @description The approving manager's membership id (from `GET …/manager-pin/approvers`). */
@@ -13847,16 +14137,6 @@ export interface components {
             /** @description M10: created in the range, not cancelled, not deleted. */
             orders: number;
         };
-        SalesReportResponseDto: {
-            asOf: string;
-            currency: string;
-            daily: components["schemas"]["DailySalesRowDto"][];
-            excluded: components["schemas"]["AnalyticsExcludedDto"];
-            range: components["schemas"]["AnalyticsRangeDto"];
-            staff: components["schemas"]["StaffSalesRowDto"][];
-            summary: components["schemas"]["SalesFiguresDto"];
-            topItems: components["schemas"]["OverviewItemDto"][];
-        };
         SalesStripDto: {
             averageBill: components["schemas"]["AnalyticsAverageFigureDto"];
             bills: components["schemas"]["AnalyticsCountFigureDto"];
@@ -13918,6 +14198,30 @@ export interface components {
             config: components["schemas"]["ReportQueryDto"];
             isShared?: boolean;
             name: string;
+        };
+        SavedReportDto: {
+            config: {
+                [key: string]: unknown;
+            };
+            createdAt: string;
+            createdBy: string;
+            /** @description The creator's current name; "Removed staff" once they've left. */
+            creatorName: string;
+            id: string;
+            isShared: boolean;
+            /** @description The caller created it (only they may delete it, ANL-FR-48). */
+            mine: boolean;
+            name: string;
+        };
+        SavedReportResponseDto: {
+            report: components["schemas"]["SavedReportDto"];
+        };
+        SavedReportRunResponseDto: {
+            report: components["schemas"]["SavedReportDto"];
+            result: components["schemas"]["ReportResultDto"];
+        };
+        SavedReportsResponseDto: {
+            reports: components["schemas"]["SavedReportDto"][];
         };
         ScanReceiveDto: {
             idempotencyKey?: string;
@@ -14977,7 +15281,7 @@ export interface components {
             enabled?: boolean;
             keyId?: string;
             /** @enum {string} */
-            mode?: "test" | "live";
+            mode?: "live" | "test";
             publishableKey?: string;
             secretKey?: string;
             webhookSecret?: string;
@@ -15311,7 +15615,7 @@ export interface components {
         UpdateOrderStatusDto: {
             reason?: string;
             /** @enum {string} */
-            status: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving";
+            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -15937,6 +16241,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImpersonationStatusResponseDto"];
+                };
+            };
+        };
+    };
+    AccountController_getOutletsToday: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OutletsTodayResponseDto"];
                 };
             };
         };
@@ -17725,7 +18048,7 @@ export interface operations {
                  * @description `business` aggregates every operator and is restricted to the roles that
                  *     carry the bill; it reports totals only and never names who spent what.
                  */
-                scope?: "me" | "business";
+                scope?: "business" | "me";
             };
             header?: never;
             path: {
@@ -18012,8 +18335,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SalesReportResponseDto"];
+                    "application/json": components["schemas"]["ReportHubResponseDto"];
                 };
+            };
+        };
+    };
+    AnalyticsController_exportReport: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -18030,7 +18381,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReportDimensionsResponseDto"];
+                };
             };
         };
     };
@@ -18047,7 +18400,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["ReportMetricsResponseDto"];
+                };
             };
         };
     };
@@ -18066,7 +18421,32 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReportQueryResponseDto"];
+                };
+            };
+        };
+    };
+    ReportBuilderController_exportQuery: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportQueryDto"];
+            };
+        };
+        responses: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18089,7 +18469,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SavedReportsResponseDto"];
+                };
             };
         };
     };
@@ -18108,11 +18490,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SavedReportResponseDto"];
+                };
             };
         };
     };
@@ -18132,7 +18516,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DeleteSavedReportResponseDto"];
+                };
             };
         };
     };
@@ -18152,7 +18538,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SavedReportRunResponseDto"];
+                };
             };
         };
     };
@@ -23659,9 +24047,9 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+                paymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -23859,10 +24247,13 @@ export interface operations {
     };
     OrderController_exportOrders: {
         parameters: {
-            query: {
-                status: string;
-                startDate: string;
-                endDate: string;
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
             };
             header?: never;
             path: {
@@ -23933,9 +24324,9 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "ready" | "cancelled" | "completed" | "refunded" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "pending" | "partially_refunded" | "refunded" | "partial" | "paid";
+                paymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -24733,7 +25124,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                status?: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -24794,7 +25185,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "pending" | "cancelled" | "failed" | "completed" | "partially_refunded" | "refunded";
+                status?: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */

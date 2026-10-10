@@ -12,11 +12,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import {
-  ApiGoneResponse,
-  ApiOkResponse,
-  ApiProduces,
-} from '@nestjs/swagger';
+import { ApiGoneResponse, ApiOkResponse, ApiProduces } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { Session } from '@thallesp/nestjs-better-auth';
 import {
@@ -233,11 +229,7 @@ export class AnalyticsController {
     @Session() session: UserSession,
     @Res() res: Response,
   ) {
-    const report = await this.reports.getReport(
-      businessId,
-      query,
-      roleOf(req),
-    );
+    const report = await this.reports.getReport(businessId, query, roleOf(req));
     const csv = this.reports.toCsv(report);
     await recordExportAudit(this.prisma, {
       restaurantId: businessId,

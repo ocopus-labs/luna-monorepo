@@ -1349,7 +1349,7 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'finance',
     description:
-      'The saved report does not exist in this business, or it is a colleague's private report (run: yours or shared; delete: yours only).',
+      'The saved report does not exist in this business, or it is a colleague’s private report (run: yours or shared; delete: yours only).',
   },
   HOME_LINE_FAILED: {
     httpStatus: null,

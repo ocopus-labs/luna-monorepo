@@ -43,7 +43,8 @@ const DIMENSIONS: Record<ReportDimensionKey, ReportDimensionDto> = {
   date: {
     key: 'date',
     label: 'Date',
-    description: 'Business day (invoice date; refunds on the day they were made)',
+    description:
+      'Business day (invoice date; refunds on the day they were made)',
     family: 'time',
   },
   hour: {
@@ -94,7 +95,8 @@ const METRICS: Record<ReportMetricKey, ReportMetricDto> = {
   netSales: {
     key: 'netSales',
     label: 'Net sales',
-    description: 'Bills settled minus refunds made, incl. GST and service charge',
+    description:
+      'Bills settled minus refunds made, incl. GST and service charge',
     format: 'currency',
     additive: true,
     family: 'order',
@@ -204,6 +206,9 @@ interface AggRow {
   total_rows?: number;
 }
 
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  !!v && typeof v === 'object' && !Array.isArray(v);
+
 const invalid = (message: string): never => {
   throw new BadRequestException({ code: 'REPORT_QUERY_INVALID', message });
 };
@@ -257,13 +262,14 @@ export class ReportBuilderService {
       typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)
         ? v.slice(0, 10)
         : undefined;
+    const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
     const plain = {
-      dimensions: Array.isArray(src.dimensions) ? src.dimensions : [],
-      metrics: (Array.isArray(src.metrics) ? src.metrics : []).map((m) =>
+      dimensions: list(src.dimensions),
+      metrics: list(src.metrics).map((m) =>
         typeof m === 'string' ? (LEGACY_METRICS[m] ?? m) : m,
       ),
       sortBy: Array.isArray(src.sortBy)
-        ? src.sortBy.map((s) =>
+        ? list(src.sortBy).map((s) =>
             typeof s === 'string'
               ? s.replace(
                   /^(-?)(\w+)$/,
@@ -308,7 +314,10 @@ export class ReportBuilderService {
     }
     for (const s of dto.sortBy ?? []) {
       const k = s.replace(/^-/, '');
-      if (!dims.includes(k as ReportDimensionKey) && !mets.includes(k as ReportMetricKey)) {
+      if (
+        !dims.includes(k as ReportDimensionKey) &&
+        !mets.includes(k as ReportMetricKey)
+      ) {
         invalid(`sortBy "${k}" is not a dimension or metric of this report.`);
       }
     }
@@ -479,7 +488,7 @@ export class ReportBuilderService {
             },
             select: { id: true, name: true },
           })
-        : Promise.resolve([]),
+        : Promise.resolve([] as Array<{ id: string; name: string | null }>),
       dims.includes('category')
         ? menuCategoryNames(this.prisma, restaurantId)
         : Promise.resolve(new Map<string, string>()),
@@ -613,9 +622,7 @@ export class ReportBuilderService {
       creatorName: names.get(r.createdBy) || 'Removed staff',
       mine: r.createdBy === userId,
       createdAt: r.createdAt.toISOString(),
-      config: (r.config && typeof r.config === 'object' && !Array.isArray(r.config)
-        ? r.config
-        : {}) as Record<string, unknown>,
+      config: isRecord(r.config) ? r.config : {},
     }));
   }
 

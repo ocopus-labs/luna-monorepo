@@ -3,7 +3,9 @@ import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   businessFinanceContext,
   parseFinanceRange,
+  type FinanceRange,
 } from 'src/lib/common/utils/finance-range.util';
+import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
   itemSales,
@@ -13,7 +15,14 @@ import {
   markOrderSalesDays,
   salesByDay,
   salesFigures,
+  salesRegister,
+  salesRegisterCount,
+  type SalesRegisterRow,
 } from 'src/lib/reporting';
+import {
+  recordExportAudit,
+  type FinanceExportAudit,
+} from 'src/lib/common/utils/export-audit.util';
 import {
   Injectable,
   Logger,
@@ -24,6 +33,7 @@ import {
   Optional,
   ServiceUnavailableException,
   UnprocessableEntityException,
+  PayloadTooLargeException,
 } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
@@ -4653,6 +4663,45 @@ export class OrderService {
    * currency) and `averageOrderValue` is gross ÷ bills, so the tile equals
    * the home and the GST page. Business-timezone days (BE-ANA-03).
    */
+  /**
+   * The sales register for `orders/export` (BE-ANA-16): counted first, 413
+   * `EXPORT_TOO_LARGE` above `FINANCE_EXPORT_MAX_ROWS` (never a silent cap),
+   * then every invoice and credit note of the range in time order.
+   */
+  async exportSales(
+    businessId: string,
+    from: string | undefined,
+    to: string | undefined,
+  ): Promise<{
+    rows: SalesRegisterRow[];
+    timeZone: string;
+    range: FinanceRange;
+  }> {
+    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
+    const keyOf = (v: string | undefined) => v?.slice(0, 10);
+    const range = parseFinanceRange(keyOf(from), keyOf(to), timeZone);
+    const count = await salesRegisterCount(this.prisma, businessId, range);
+    if (count > FINANCE_EXPORT_MAX_ROWS) {
+      throw new PayloadTooLargeException({
+        code: 'EXPORT_TOO_LARGE',
+        message: `This export has ${count} rows, more than the ${FINANCE_EXPORT_MAX_ROWS} one file can hold. Narrow the range.`,
+        details: { limit: FINANCE_EXPORT_MAX_ROWS, rows: count },
+      });
+    }
+    const rows = await salesRegister(
+      this.prisma,
+      businessId,
+      range,
+      FINANCE_EXPORT_MAX_ROWS,
+    );
+    return { rows, timeZone, range };
+  }
+
+  /** One audit row per sales export: who, which range, how many rows. */
+  recordSalesExport(e: FinanceExportAudit): Promise<void> {
+    return recordExportAudit(this.prisma, e);
+  }
+
   async getOrderStats(businessId: string, date?: string, period?: string) {
     const { currency, range } = await this.statsRange(businessId, date, period);
     const [counts, sales] = await Promise.all([

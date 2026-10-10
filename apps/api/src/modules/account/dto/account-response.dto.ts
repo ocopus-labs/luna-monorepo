@@ -131,3 +131,49 @@ export class BusinessSummaryDto implements BusinessSummary {
 export class BusinessSummariesResponseDto {
   summaries: BusinessSummaryDto[];
 }
+
+/**
+ * One outlet on the home's "Your other outlets today" strip (an08). Each
+ * outlet's own business day, timezone and currency; money only where the
+ * caller holds a revenue role in that outlet (BE-ANA-02 b): a STAFF member
+ * there sees its name, status and order count, never its sales.
+ */
+export class OutletTodayDto {
+  businessId: string;
+  name: string;
+  slug: string;
+  /** The business type (the URL's first segment). */
+  type: string;
+  /** The caller's role in this outlet. */
+  role: string;
+  currency: string;
+  timeZone: string;
+  /** This outlet's business day, `YYYY-MM-DD`. */
+  date: string;
+  /** From its business hours; true when it has none set. */
+  isOpenNow: boolean;
+  /** Orders placed today, not cancelled (M10; every member). */
+  orders: number;
+  /** Whether money below is present for the caller's role. */
+  money: boolean;
+  /** Net sales today (M1), in `currency`; null without a revenue role. */
+  netSales: number | null;
+  /** Bills today (M8); null without a revenue role. */
+  bills: number | null;
+}
+
+export class OutletsTotalDto {
+  currency: string;
+  netSales: number;
+}
+
+/** `GET /account/outlets/today`. */
+export class OutletsTodayResponseDto {
+  asOf: string;
+  outlets: OutletTodayDto[];
+  /**
+   * Σ net sales over the money outlets, only when they share one currency
+   * (`soleCurrency`); null otherwise, never a cross-currency sum.
+   */
+  total: OutletsTotalDto | null;
+}

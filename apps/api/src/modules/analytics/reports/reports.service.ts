@@ -28,10 +28,7 @@ const FULL_ROLES: readonly string[] = [
 ];
 
 /** Who reads the summary (D9: ACCOUNTANT too). */
-const SUMMARY_ROLES: readonly string[] = [
-  ...FULL_ROLES,
-  USER_ROLES.ACCOUNTANT,
-];
+const SUMMARY_ROLES: readonly string[] = [...FULL_ROLES, USER_ROLES.ACCOUNTANT];
 
 /** Rows listed in the items and categories tables. */
 const ITEM_ROWS = 100;
@@ -192,7 +189,9 @@ export class ReportsService {
               refunds: f.refunds,
               netSales: f.netSales,
             }))
-            .sort((a, b) => b.netSales - a.netSales || a.key.localeCompare(b.key))
+            .sort(
+              (a, b) => b.netSales - a.netSales || a.key.localeCompare(b.key),
+            )
         : null,
       payments: summary
         ? {
@@ -227,8 +226,18 @@ export class ReportsService {
     const c = r.currency;
     const rows: (string | number)[][] = [];
     const s = r.summary;
-    const add = (section: string, metric: string, value: number, money = true) =>
-      rows.push([section, metric, money ? value.toFixed(2) : value, money ? c : '']);
+    const add = (
+      section: string,
+      metric: string,
+      value: number,
+      money = true,
+    ) =>
+      rows.push([
+        section,
+        metric,
+        money ? value.toFixed(2) : value,
+        money ? c : '',
+      ]);
     add('Summary', 'Gross sales', s.grossSales);
     add('Summary', 'Refunds', s.refunds);
     add('Summary', 'Net sales', s.netSales);

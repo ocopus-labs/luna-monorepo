@@ -85,10 +85,9 @@ export async function markOrderSalesDays(
   orderIds: readonly string[],
   now: Date = new Date(),
 ): Promise<void> {
-  const client = db as Partial<RollupClient> | null | undefined;
-  if (!client || typeof client.$executeRaw !== 'function') return;
-  const exec = (q: Prisma.Sql) =>
-    Promise.resolve((client.$executeRaw as RollupClient['$executeRaw'])(q));
+  const run = (db as Partial<RollupClient> | null | undefined)?.$executeRaw;
+  if (typeof run !== 'function') return;
+  const exec = (q: Prisma.Sql) => Promise.resolve(run.call(db, q));
   const ids = [...new Set(orderIds.filter(Boolean))];
   let savepoint = false;
   try {
@@ -436,7 +435,9 @@ async function rolledExcluded(
 const D = (v: Num) =>
   v instanceof Prisma.Decimal
     ? v
-    : new Prisma.Decimal(v === null || v === undefined || v === '' ? 0 : String(v));
+    : new Prisma.Decimal(
+        v === null || v === undefined || v === '' ? 0 : String(v),
+      );
 
 /** Add raw sums key by key (no rounding: that happens once, in `figuresOf`). */
 function addRows(into: Map<string, SalesAggRow>, rows: SalesAggRow[]): void {

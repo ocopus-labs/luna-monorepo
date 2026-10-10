@@ -75,11 +75,14 @@ describe('AnalyticsController role metadata', () => {
     expect(roles).not.toContain(R.STAFF);
   });
 
-  it.each(REPORT_ROUTES)('%s: revenue roles (ACCOUNTANT yes, STAFF no)', (method) => {
-    const roles = rolesFor(method);
-    expect(new Set(roles)).toEqual(new Set([...MANAGERS, R.ACCOUNTANT]));
-    expect(roles).not.toContain(R.STAFF);
-  });
+  it.each(REPORT_ROUTES)(
+    '%s: revenue roles (ACCOUNTANT yes, STAFF no)',
+    (method) => {
+      const roles = rolesFor(method);
+      expect(new Set(roles)).toEqual(new Set([...MANAGERS, R.ACCOUNTANT]));
+      expect(roles).not.toContain(R.STAFF);
+    },
+  );
 
   it.each(MONEY_ROUTES)('%s: MANAGER and above only', (method) => {
     const roles = rolesFor(method);
@@ -165,12 +168,12 @@ describe('AnalyticsController retired endpoints', () => {
     getBreakdown: jest.fn(),
     getHeatmap: jest.fn(),
   };
-    const reports = { getReport: jest.fn(), toCsv: jest.fn() };
+  const reports = { getReport: jest.fn(), toCsv: jest.fn() };
   const controller = new AnalyticsController(
-    analytics as any,
-    trends as any,
-    reports as any,
-    {} as any,
+    analytics as never,
+    trends as never,
+    reports as never,
+    {} as never,
   );
 
   it.each(RETIRED_ROUTES)(

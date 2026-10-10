@@ -151,7 +151,9 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
       FROM orders o
       CROSS JOIN LATERAL ${ORDER_LINES_SQL}
       WHERE (${Prisma.join(
-        windows.map((w) => Prisma.sql`(${invoiceWindowSql(q.restaurantId, w)})`),
+        windows.map(
+          (w) => Prisma.sql`(${invoiceWindowSql(q.restaurantId, w)})`,
+        ),
         ' OR ',
       )})
         AND o.currency = ${q.currency}
@@ -170,11 +172,14 @@ export function itemLinesSql(q: ItemQuery): Prisma.Sql {
   if (live && rolled) return Prisma.sql`${live} UNION ALL ${rolled}`;
   if (rolled) return rolled;
   // No window at all matches nothing (still a well-typed row set).
-  return live ?? Prisma.sql`
+  return (
+    live ??
+    Prisma.sql`
       SELECT NULL::text AS key, NULL::text AS menu_item_id, NULL::text AS name,
              NULL::text AS category_id, 0::numeric AS quantity, 0::numeric AS value,
              NULL::timestamp AS ts
-      WHERE FALSE`;
+      WHERE FALSE`
+  );
 }
 
 export interface ItemSalesRow {
