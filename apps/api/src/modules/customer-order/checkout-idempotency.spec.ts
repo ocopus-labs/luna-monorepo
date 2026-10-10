@@ -483,3 +483,51 @@ describe('online and QR price options from the menu (BE-43 linked groups)', () =
     expect(store.orders).toHaveLength(0);
   });
 });
+
+describe('tracking token column (indexed guest lookup)', () => {
+  const uuid =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('QR place writes the token to the column and keeps the JSON copy', async () => {
+    const { store, qr } = world();
+    const placed = await qr.placeCustomerOrder('shop', qrBody());
+    const row = store.orders[0];
+    expect(placed.trackingToken).toMatch(uuid);
+    expect(row.trackingToken).toBe(placed.trackingToken);
+    expect(row.customerInfo.trackingToken).toBe(placed.trackingToken);
+  });
+
+  it('online checkout writes the token to the column and keeps the JSON copy', async () => {
+    const { store, online } = world();
+    const placed = await online.checkout('shop', onlineBody());
+    const row = store.orders[0];
+    expect(placed.trackingToken).toMatch(uuid);
+    expect(row.trackingToken).toBe(placed.trackingToken);
+    expect(row.customerInfo.trackingToken).toBe(placed.trackingToken);
+  });
+
+  it('a QR replay returns the token the column holds, which the lookup resolves', async () => {
+    const { store, qr } = world();
+    const first = await qr.placeCustomerOrder('shop', qrBody());
+    const retry = await qr.placeCustomerOrder('shop', qrBody());
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    expect(retry.trackingToken).toBe(first.trackingToken);
+    expect(retry.trackingToken).toBe(store.orders[0].trackingToken);
+    const found = await store.client.order.findUnique({
+      where: { trackingToken: retry.trackingToken },
+    });
+    expect(found.id).toBe(first.order.id);
+  });
+
+  it('a replay of an order placed before the column existed falls back to the JSON token', async () => {
+    const { store, qr, online } = world();
+    const qrFirst = await qr.placeCustomerOrder('shop', qrBody());
+    const onlineFirst = await online.checkout('shop', onlineBody());
+    for (const o of store.orders) o.trackingToken = null;
+
+    const qrRetry = await qr.placeCustomerOrder('shop', qrBody());
+    const onlineRetry = await online.checkout('shop', onlineBody());
+    expect(qrRetry.trackingToken).toBe(qrFirst.trackingToken);
+    expect(onlineRetry.trackingToken).toBe(onlineFirst.trackingToken);
+  });
+});

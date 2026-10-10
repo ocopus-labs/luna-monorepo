@@ -35,7 +35,7 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
   let txInserted: Set<string> | null = null;
 
   const insertOrder = (data: Row): Row => {
-    const row = {
+    const row: Row = {
       id: `o-${++seq}`,
       createdAt: new Date(),
       deletedAt: null,
@@ -44,7 +44,12 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
       ...data,
     };
     const k = keyOf(row);
-    if (k && store.orders.some((o) => keyOf(o) === k)) {
+    if (
+      (k && store.orders.some((o) => keyOf(o) === k)) ||
+      // `orders.tracking_token` is globally unique (NULLs don't collide).
+      (row.trackingToken &&
+        store.orders.some((o) => o.trackingToken === row.trackingToken))
+    ) {
       throw Object.assign(new Error('Unique constraint failed'), {
         code: 'P2002',
       });
@@ -79,6 +84,12 @@ export function createFakeOrderStore(extra: Record<string, any> = {}) {
         );
       }),
       findUnique: jest.fn(({ where }: { where: Row }) => {
+        if (where.trackingToken !== undefined) {
+          const byToken = store.orders.find(
+            (o) => o.trackingToken && o.trackingToken === where.trackingToken,
+          );
+          return Promise.resolve(byToken ? { ...byToken, table: null } : null);
+        }
         const k = where.restaurantId_idempotencyKey;
         if (!k) return Promise.resolve(null);
         const row = store.orders.find(

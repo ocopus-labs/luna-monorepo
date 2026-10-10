@@ -1070,6 +1070,12 @@ model Order {
   /// BE-OO-30: the QR order total crossed `ordering.qrPrepayAbove`; staff
   /// can't accept it until it is paid.
   prepayRequired          Boolean                @default(false) @map("prepay_required")
+  /// The guest tracking token of a QR or online order (a uuid issued at
+  /// placement, also kept in `customerInfo.trackingToken` for older readers).
+  /// Globally unique: the public track routes have no business context, so
+  /// they look the order up by this column alone. Null on staff orders and on
+  /// orders split off another (the token stays with the order it was issued to).
+  trackingToken           String?                @unique @map("tracking_token")
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   customer                Customer?              @relation(fields: [customerId], references: [id])
