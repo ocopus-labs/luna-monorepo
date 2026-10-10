@@ -44,7 +44,9 @@ export interface Targeted {
 export function targetPlanSlugs(meta: Prisma.JsonValue | null): string[] {
   if (!meta || typeof meta !== 'object' || Array.isArray(meta)) return [];
   const m = meta as Record<string, unknown>;
-  const list = Array.isArray(m.planSlugs) ? m.planSlugs : [];
+  const list: unknown[] = Array.isArray(m.planSlugs)
+    ? (m.planSlugs as unknown[])
+    : [];
   const one = typeof m.planSlug === 'string' ? [m.planSlug] : [];
   return [...list, ...one].filter((s): s is string => typeof s === 'string');
 }
@@ -53,7 +55,10 @@ export function targetPlanSlugs(meta: Prisma.JsonValue | null): string[] {
  * BE-PA-33: targeting reads business memberships and each business's live
  * plan. An unknown target is shown to nobody (fail closed), never everyone.
  */
-export function announcementMatches(a: Targeted, who: AnnouncementAudience): boolean {
+export function announcementMatches(
+  a: Targeted,
+  who: AnnouncementAudience,
+): boolean {
   if (who.platformRole === USER_ROLES.SUPER_ADMIN) return true;
   switch (a.target) {
     case 'all':
@@ -105,7 +110,10 @@ export class AnnouncementService {
     ]);
 
     return {
-      data: rows.map(({ _count, ...a }) => ({ ...a, dismissals: _count.dismissals })),
+      data: rows.map(({ _count, ...a }) => ({
+        ...a,
+        dismissals: _count.dismissals,
+      })),
       total,
       page: safePage,
       limit: safeLimit,
@@ -114,7 +122,10 @@ export class AnnouncementService {
   }
 
   /** The audience facts for one person: active memberships and their businesses' live plans. */
-  async audienceOf(userId: string, platformRole?: string | null): Promise<AnnouncementAudience> {
+  async audienceOf(
+    userId: string,
+    platformRole?: string | null,
+  ): Promise<AnnouncementAudience> {
     const memberships = await this.prisma.businessUser.findMany({
       where: { userId, status: 'active' },
       select: { role: true, restaurantId: true },
@@ -122,7 +133,10 @@ export class AnnouncementService {
     const ids = [...new Set(memberships.map((m) => m.restaurantId))];
     const live = ids.length
       ? await this.prisma.subscription.findMany({
-          where: { restaurantId: { in: ids }, status: { in: [...LIVE_STATUSES] } },
+          where: {
+            restaurantId: { in: ids },
+            status: { in: [...LIVE_STATUSES] },
+          },
           select: { restaurantId: true, plan: { select: { slug: true } } },
         })
       : [];
@@ -160,8 +174,12 @@ export class AnnouncementService {
   private async targeting(
     target: string,
     meta: { planSlugs?: string[] } | null | undefined,
-  ): Promise<{ target: string; targetMeta: Prisma.InputJsonValue | typeof Prisma.DbNull }> {
-    if (target !== 'specific_plan') return { target, targetMeta: Prisma.DbNull };
+  ): Promise<{
+    target: string;
+    targetMeta: Prisma.InputJsonValue | typeof Prisma.DbNull;
+  }> {
+    if (target !== 'specific_plan')
+      return { target, targetMeta: Prisma.DbNull };
     const slugs = [...new Set(meta?.planSlugs ?? [])];
     if (!slugs.length) {
       throw new BadRequestException({
@@ -225,12 +243,20 @@ export class AnnouncementService {
       });
       return a;
     });
-    this.logger.log(`Announcement created: ${announcement.id} by ${actor.adminId}`);
+    this.logger.log(
+      `Announcement created: ${announcement.id} by ${actor.adminId}`,
+    );
     return announcement;
   }
 
-  async update(id: string, dto: UpdateAnnouncementDto, actor: AnnouncementActor) {
-    const existing = await this.prisma.announcement.findUnique({ where: { id } });
+  async update(
+    id: string,
+    dto: UpdateAnnouncementDto,
+    actor: AnnouncementActor,
+  ) {
+    const existing = await this.prisma.announcement.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException(`Announcement with ID ${id} not found`);
     }
@@ -289,7 +315,9 @@ export class AnnouncementService {
   }
 
   async remove(id: string, actor: AnnouncementActor) {
-    const existing = await this.prisma.announcement.findUnique({ where: { id } });
+    const existing = await this.prisma.announcement.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException(`Announcement with ID ${id} not found`);
     }
@@ -299,7 +327,11 @@ export class AnnouncementService {
         ...this.auditCtx(actor),
         action: 'admin.announcement.delete',
         targetId: id,
-        before: { type: existing.type, target: existing.target, isActive: existing.isActive },
+        before: {
+          type: existing.type,
+          target: existing.target,
+          isActive: existing.isActive,
+        },
       });
     });
     this.logger.log(`Announcement deleted: ${id}`);
@@ -307,7 +339,9 @@ export class AnnouncementService {
   }
 
   async togglePublish(id: string, actor: AnnouncementActor) {
-    const existing = await this.prisma.announcement.findUnique({ where: { id } });
+    const existing = await this.prisma.announcement.findUnique({
+      where: { id },
+    });
     if (!existing) {
       throw new NotFoundException(`Announcement with ID ${id} not found`);
     }
@@ -322,7 +356,9 @@ export class AnnouncementService {
       });
       await writePlatformAudit(tx, {
         ...this.auditCtx(actor),
-        action: a.isActive ? 'admin.announcement.publish' : 'admin.announcement.unpublish',
+        action: a.isActive
+          ? 'admin.announcement.publish'
+          : 'admin.announcement.unpublish',
         targetId: id,
         before: { isActive: existing.isActive },
         after: { isActive: a.isActive },
@@ -341,7 +377,9 @@ export class AnnouncementService {
       where: { id: announcementId },
     });
     if (!announcement) {
-      throw new NotFoundException(`Announcement with ID ${announcementId} not found`);
+      throw new NotFoundException(
+        `Announcement with ID ${announcementId} not found`,
+      );
     }
 
     await this.prisma.announcementDismissal.upsert({

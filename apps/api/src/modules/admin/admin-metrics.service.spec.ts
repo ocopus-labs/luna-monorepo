@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/require-await -- hand-built Prisma mocks are untyped */
 /**
  * Platform metrics service (platform-admin brief §7, phase C "done when").
  *
@@ -20,21 +21,63 @@ import {
 
 let db: PGlite;
 const client: ReportingClient = {
-  $queryRaw: async <T>(q: Prisma.Sql) => (await db.query(q.text, q.values)).rows as T,
+  $queryRaw: async <T>(q: Prisma.Sql) =>
+    (await db.query(q.text, q.values)).rows as T,
 };
 
 const BUSINESSES = [
-  { id: 'in-1', name: 'Bandra Social', type: 'restaurant', currency: 'INR', timezone: 'Asia/Kolkata' },
-  { id: 'in-2', name: 'Koramangala Cafe', type: 'cafe', currency: 'INR', timezone: 'Asia/Kolkata' },
-  { id: 'in-3', name: 'Quiet Kitchen', type: 'restaurant', currency: 'INR', timezone: 'Asia/Kolkata' },
-  { id: 'dxb', name: 'Marina Grill', type: 'restaurant', currency: 'AED', timezone: 'Asia/Dubai' },
-  { id: 'ny', name: 'Hudson Diner', type: 'restaurant', currency: 'USD', timezone: 'America/New_York' },
+  {
+    id: 'in-1',
+    name: 'Bandra Social',
+    type: 'restaurant',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+  },
+  {
+    id: 'in-2',
+    name: 'Koramangala Cafe',
+    type: 'cafe',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+  },
+  {
+    id: 'in-3',
+    name: 'Quiet Kitchen',
+    type: 'restaurant',
+    currency: 'INR',
+    timezone: 'Asia/Kolkata',
+  },
+  {
+    id: 'dxb',
+    name: 'Marina Grill',
+    type: 'restaurant',
+    currency: 'AED',
+    timezone: 'Asia/Dubai',
+  },
+  {
+    id: 'ny',
+    name: 'Hudson Diner',
+    type: 'restaurant',
+    currency: 'USD',
+    timezone: 'America/New_York',
+  },
   // A business with a broken zone falls back to IST rather than failing the page.
-  { id: 'bad-tz', name: 'Typo Zone', type: 'bar', currency: 'INR', timezone: 'Mars/Olympus' },
+  {
+    id: 'bad-tz',
+    name: 'Typo Zone',
+    type: 'bar',
+    currency: 'INR',
+    timezone: 'Mars/Olympus',
+  },
 ];
 
 let n = 0;
-async function order(rid: string, at: Date, total: number, opts: { currency?: string; paymentStatus?: string; invoiced?: boolean } = {}) {
+async function order(
+  rid: string,
+  at: Date,
+  total: number,
+  opts: { currency?: string; paymentStatus?: string; invoiced?: boolean } = {},
+) {
   n++;
   const id = `o${n}`;
   await db.query(
@@ -48,12 +91,15 @@ async function order(rid: string, at: Date, total: number, opts: { currency?: st
       `INV-${id}`,
       opts.invoiced === false ? null : at,
       at,
-      opts.currency ?? BUSINESSES.find((b) => b.id === rid)!.currency,
+      opts.currency ?? BUSINESSES.find((b) => b.id === rid).currency,
       opts.paymentStatus ?? 'paid',
       JSON.stringify({ total, taxAmount: 0, subtotal: total }),
     ],
   );
-  await db.query(`INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`, [`pay-${id}`, rid, id]);
+  await db.query(
+    `INSERT INTO payments (id, restaurant_id, order_id) VALUES ($1,$2,$3)`,
+    [`pay-${id}`, rid, id],
+  );
   return id;
 }
 
@@ -86,7 +132,10 @@ beforeAll(async () => {
   await order('in-1', ist('2026-10-05T23:30:00'), 999.99);
   await order('in-1', ist('2026-10-06T00:10:00'), 5000); // the 6th in India: out
   await order('in-1', ist('2026-10-03T12:00:00'), 777, { currency: 'USD' }); // not the business currency: excluded
-  await order('in-1', ist('2026-10-03T13:00:00'), 400, { invoiced: false, paymentStatus: 'pending' }); // never invoiced: out
+  await order('in-1', ist('2026-10-03T13:00:00'), 400, {
+    invoiced: false,
+    paymentStatus: 'pending',
+  }); // never invoiced: out
   const big = await order('in-2', ist('2026-10-02T20:00:00'), 3200);
   await refund('in-2', big, 200.25, ist('2026-10-04T10:00:00'));
   await order('in-2', ist('2026-09-30T23:59:00'), 10_000); // the 30th in India: out
@@ -124,10 +173,13 @@ describe('tenant sales (P11)', () => {
         currency: b.currency,
         window: parseFinanceRange('2026-10-01', '2026-10-05', tz),
       });
-      expected.set(b.currency, (expected.get(b.currency) ?? new Prisma.Decimal(0)).plus(f.netSales));
+      expected.set(
+        b.currency,
+        (expected.get(b.currency) ?? new Prisma.Decimal(0)).plus(f.netSales),
+      );
     }
     for (const bucket of buckets) {
-      expect(bucket.netSales).toBe(expected.get(bucket.currency)!.toFixed(2));
+      expect(bucket.netSales).toBe(expected.get(bucket.currency).toFixed(2));
     }
     expect(buckets.map((b) => b.currency)).toEqual(['INR', 'AED', 'USD']);
   });
@@ -144,8 +196,18 @@ describe('tenant sales (P11)', () => {
       bills: 4,
       businesses: 3,
     });
-    expect(buckets[1]).toMatchObject({ currency: 'AED', netSales: '700.00', bills: 2, businesses: 1 });
-    expect(buckets[2]).toMatchObject({ currency: 'USD', netSales: '48.75', bills: 1, businesses: 1 });
+    expect(buckets[1]).toMatchObject({
+      currency: 'AED',
+      netSales: '700.00',
+      bills: 2,
+      businesses: 1,
+    });
+    expect(buckets[2]).toMatchObject({
+      currency: 'USD',
+      netSales: '48.75',
+      bills: 1,
+      businesses: 1,
+    });
   });
 
   it('ranks top businesses within a currency, never across', async () => {
@@ -167,7 +229,13 @@ describe('tenant sales (P11)', () => {
       businessName: `B${i}`,
       businessType: 'cafe',
       currency: 'INR',
-      figures: { netSales: 0.1, grossSales: 0.1, refunds: 0, bills: 1, creditNotes: 0 } as never,
+      figures: {
+        netSales: 0.1,
+        grossSales: 0.1,
+        refunds: 0,
+        bills: 1,
+        creditNotes: 0,
+      } as never,
     }));
     expect(tenantSalesBuckets(rows)[0].netSales).toBe('100.00');
   });
@@ -182,10 +250,17 @@ describe('ranges', () => {
 
   it('an MRR series is at most 24 months and in order', async () => {
     const svc = service();
-    await expect(svc.mrr({ from: '2024-01', to: '2026-10' }, new Date('2026-10-20T00:00:00Z'))).rejects.toMatchObject({
+    await expect(
+      svc.mrr(
+        { from: '2024-01', to: '2026-10' },
+        new Date('2026-10-20T00:00:00Z'),
+      ),
+    ).rejects.toMatchObject({
       response: { code: 'FINANCE_RANGE_INVALID' },
     });
-    await expect(svc.mrr({ from: '2026-10', to: '2026-09' })).rejects.toMatchObject({
+    await expect(
+      svc.mrr({ from: '2026-10', to: '2026-09' }),
+    ).rejects.toMatchObject({
       response: { code: 'FINANCE_RANGE_INVALID' },
     });
   });
@@ -216,16 +291,29 @@ describe('MRR series over the ledger', () => {
     ];
     const prisma = {
       subscriptionMrrEvent: {
-        findMany: jest.fn(async ({ where }: { where: { occurredAt: { lt: Date } } }) =>
-          events.filter((e) => e.occurredAt < where.occurredAt.lt),
+        findMany: jest.fn(
+          async ({ where }: { where: { occurredAt: { lt: Date } } }) =>
+            events.filter((e) => e.occurredAt < where.occurredAt.lt),
         ),
-        findFirst: jest.fn().mockResolvedValue({ occurredAt: events[0].occurredAt }),
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ occurredAt: events[0].occurredAt }),
         groupBy: jest.fn().mockResolvedValue([]),
       },
     };
     const svc = new AdminMetricsService(prisma as never, {} as never);
-    const out = await svc.mrr({ from: '2026-08', to: '2026-10' }, new Date('2026-10-20T00:00:00Z'));
-    expect(out.months.map((m) => [m.month, m.mrrStartPaise, m.mrrEndPaise, m.partial])).toEqual([
+    const out = await svc.mrr(
+      { from: '2026-08', to: '2026-10' },
+      new Date('2026-10-20T00:00:00Z'),
+    );
+    expect(
+      out.months.map((m) => [
+        m.month,
+        m.mrrStartPaise,
+        m.mrrEndPaise,
+        m.partial,
+      ]),
+    ).toEqual([
       ['2026-08', 0, 99900, false],
       ['2026-09', 99900, 99900, false],
       ['2026-10', 99900, 349800, true],
@@ -233,7 +321,10 @@ describe('MRR series over the ledger', () => {
     for (const m of out.months) {
       expect(m.mrrEndPaise - m.mrrStartPaise).toBe(m.movement.netNewPaise);
     }
-    expect(out.months[2].movement).toMatchObject({ newPaise: 249900 + 99900, churnPaise: 99900 });
+    expect(out.months[2].movement).toMatchObject({
+      newPaise: 249900 + 99900,
+      churnPaise: 99900,
+    });
     expect(out.ledgerStartsAt).toEqual(events[0].occurredAt);
   });
 });
@@ -243,10 +334,18 @@ describe('collected (P9)', () => {
     const prisma = {
       subscriptionPayment: {
         groupBy: jest.fn().mockResolvedValue([
-          { currency: 'INR', _sum: { amountPaise: 294882, taxPaise: 44982 }, _count: { _all: 2 } },
+          {
+            currency: 'INR',
+            _sum: { amountPaise: 294882, taxPaise: 44982 },
+            _count: { _all: 2 },
+          },
         ]),
       },
-      $queryRaw: jest.fn().mockResolvedValue([{ currency: 'INR', n: 1, refunded: 117882n, refunded_ex: 99900n }]),
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValue([
+          { currency: 'INR', n: 1, refunded: 117882n, refunded_ex: 99900n },
+        ]),
     };
     const svc = new AdminMetricsService(prisma as never, {} as never);
     const [b] = await svc.collectedIn({ start: new Date(0), end: new Date() });
@@ -262,7 +361,9 @@ describe('collected (P9)', () => {
       netExGstPaise: 150000,
     });
     // Succeeded payments only, paid in the window.
-    expect(prisma.subscriptionPayment.groupBy.mock.calls[0][0].where).toMatchObject({
+    expect(
+      prisma.subscriptionPayment.groupBy.mock.calls[0][0].where,
+    ).toMatchObject({
       status: 'succeeded',
       paidAt: { gte: expect.any(Date), lt: expect.any(Date) },
     });

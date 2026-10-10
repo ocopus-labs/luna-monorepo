@@ -59,7 +59,7 @@ export class AdminMetricsController {
     return {
       adminId: session.user.id,
       ipAddress: req.ip,
-      userAgent: Array.isArray(ua) ? ua[0] : ua,
+      userAgent: typeof ua === 'string' ? ua : ua?.[0],
     };
   }
 
@@ -99,7 +99,9 @@ export class AdminMetricsController {
   @Get('metrics/tenant-sales')
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: MetricsTenantSalesDto })
-  tenantSales(@Query() q: MetricsRangeQueryDto): Promise<MetricsTenantSalesDto> {
+  tenantSales(
+    @Query() q: MetricsRangeQueryDto,
+  ): Promise<MetricsTenantSalesDto> {
     return this.metrics.tenantSales(q);
   }
 
@@ -145,7 +147,10 @@ export class AdminMetricsController {
   @HttpCode(HttpStatus.OK)
   @Throttle({ default: { limit: 2, ttl: 60_000 } })
   @ApiOkResponse({ type: BillingReconcileResultDto })
-  run(@Session() session: UserSession, @Req() req: Request): Promise<BillingReconcileResultDto> {
+  run(
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ): Promise<BillingReconcileResultDto> {
     return this.metrics.runReconcile(this.actor(session, req));
   }
 
@@ -159,6 +164,10 @@ export class AdminMetricsController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<BillingDriftRowDto> {
-    return this.metrics.acknowledgeDrift(id, dto.reason, this.actor(session, req));
+    return this.metrics.acknowledgeDrift(
+      id,
+      dto.reason,
+      this.actor(session, req),
+    );
   }
 }

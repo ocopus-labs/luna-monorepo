@@ -13,7 +13,12 @@ import {
   ValidateNested,
 } from 'class-validator';
 
-export const ANNOUNCEMENT_TYPES = ['info', 'warning', 'critical', 'maintenance'] as const;
+export const ANNOUNCEMENT_TYPES = [
+  'info',
+  'warning',
+  'critical',
+  'maintenance',
+] as const;
 /**
  * Who sees it (platform-admin brief §11, BE-PA-33). Roles are read from the
  * person's **business memberships** (`BusinessUser`), not their global
@@ -22,7 +27,12 @@ export const ANNOUNCEMENT_TYPES = ['info', 'warning', 'critical', 'maintenance']
  * live plan of any business they belong to; the console doesn't offer it at
  * launch (Q39), but the server evaluates it correctly.
  */
-export const ANNOUNCEMENT_TARGETS = ['all', 'business_owners', 'staff', 'specific_plan'] as const;
+export const ANNOUNCEMENT_TARGETS = [
+  'all',
+  'business_owners',
+  'staff',
+  'specific_plan',
+] as const;
 
 export class AnnouncementTargetMetaDto {
   /** Plan slugs (`specific_plan` only). */

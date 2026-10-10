@@ -603,7 +603,10 @@ describe('Dodo product must match the plan (money-path review)', () => {
         CTX,
       ),
     ).rejects.toMatchObject({
-      response: { code: 'PLAN_PRODUCT_INVALID', details: { mismatch: 'interval' } },
+      response: {
+        code: 'PLAN_PRODUCT_INVALID',
+        details: { mismatch: 'interval' },
+      },
     });
   });
 
@@ -611,13 +614,18 @@ describe('Dodo product must match the plan (money-path review)', () => {
     [0, 'zero'],
     [-1, 'negative'],
     [2499 * 12 + 0.01, 'more than twelve months'],
-  ])('refuses a yearly price of %p (%s) on an unused plan (BE-PA-37)', async (yearly) => {
-    const t = service();
-    await expect(
-      t.svc.updatePlan('plan-pro', { priceYearly: yearly } as never, CTX),
-    ).rejects.toMatchObject({ response: { code: 'PLAN_YEARLY_PRICE_INVALID' } });
-    expect(t.tx.subscriptionPlan.update).not.toHaveBeenCalled();
-  });
+  ])(
+    'refuses a yearly price of %p (%s) on an unused plan (BE-PA-37)',
+    async (yearly) => {
+      const t = service();
+      await expect(
+        t.svc.updatePlan('plan-pro', { priceYearly: yearly } as never, CTX),
+      ).rejects.toMatchObject({
+        response: { code: 'PLAN_YEARLY_PRICE_INVALID' },
+      });
+      expect(t.tx.subscriptionPlan.update).not.toHaveBeenCalled();
+    },
+  );
 
   it('accepts a yearly price up to twelve months', async () => {
     const t = service();

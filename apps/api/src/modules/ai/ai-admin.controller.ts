@@ -74,7 +74,7 @@ export class AiAdminController {
       targetId,
       after,
       ip: req.ip ?? null,
-      userAgent: (Array.isArray(ua) ? ua[0] : ua) ?? null,
+      userAgent: (typeof ua === 'string' ? ua : ua?.[0]) ?? null,
     });
   }
 
@@ -103,10 +103,19 @@ export class AiAdminController {
     @Req() req: Request,
   ): Promise<AiProviderMutationDto> {
     const provider = await this.providers.setEnabled(slug, dto.enabled);
-    await this.audit(session, req, 'admin.ai.provider_enabled', 'ai_provider', slug, {
-      enabled: dto.enabled,
-    });
-    this.logger.log(`AI provider ${slug} ${dto.enabled ? 'enabled' : 'disabled'}`);
+    await this.audit(
+      session,
+      req,
+      'admin.ai.provider_enabled',
+      'ai_provider',
+      slug,
+      {
+        enabled: dto.enabled,
+      },
+    );
+    this.logger.log(
+      `AI provider ${slug} ${dto.enabled ? 'enabled' : 'disabled'}`,
+    );
     return { provider };
   }
 

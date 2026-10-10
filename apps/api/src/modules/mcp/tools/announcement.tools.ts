@@ -31,7 +31,9 @@ export function registerAnnouncementTools(server: McpServer, ctx: McpContext) {
       async () => {
         // BE-PA-33: the audience is derived from the caller's memberships,
         // never from a role or plan the caller claims.
-        const result = await ctx.announcementService.getActiveForUser(ctx.userId);
+        const result = await ctx.announcementService.getActiveForUser(
+          ctx.userId,
+        );
         await ctx.audit('announcement.list', 'announcement', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],

@@ -1,8 +1,5 @@
 import { Prisma } from '@prisma/client';
-import {
-  limitOrNull,
-  toPlanDto,
-} from './subscription.mapper';
+import { limitOrNull, toPlanDto } from './subscription.mapper';
 
 /**
  * Billing responses (PRD 18 BIL-FR-*): limits go out as `null` = unlimited,

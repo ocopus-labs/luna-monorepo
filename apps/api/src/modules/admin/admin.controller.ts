@@ -1280,7 +1280,8 @@ export class AdminController {
   getRevenueBreakdown(): never {
     throw new GoneException({
       code: 'ENDPOINT_RETIRED',
-      message: 'Revenue moved to GET /admin/metrics/mrr and /admin/metrics/collected.',
+      message:
+        'Revenue moved to GET /admin/metrics/mrr and /admin/metrics/collected.',
       details: { replacement: 'GET /admin/metrics/mrr' },
     });
   }

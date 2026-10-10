@@ -19,7 +19,10 @@ import { ApiOkResponse } from '@nestjs/swagger';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { AnnouncementService, type AnnouncementActor } from './announcement.service';
+import {
+  AnnouncementService,
+  type AnnouncementActor,
+} from './announcement.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
 import {
@@ -36,7 +39,7 @@ function actorOf(session: UserSession, req: Request): AnnouncementActor {
   return {
     adminId: session.user.id,
     ipAddress: req.ip,
-    userAgent: Array.isArray(ua) ? ua[0] : ua,
+    userAgent: typeof ua === 'string' ? ua : ua?.[0],
   };
 }
 
@@ -62,7 +65,10 @@ export class AdminAnnouncementController {
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
   ): Promise<AnnouncementListDto> {
-    return this.announcementService.getAll(page, limit) as Promise<AnnouncementListDto>;
+    return this.announcementService.getAll(
+      page,
+      limit,
+    ) as Promise<AnnouncementListDto>;
   }
 
   @Post()
@@ -73,7 +79,10 @@ export class AdminAnnouncementController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<AnnouncementMutationDto> {
-    const announcement = await this.announcementService.create(dto, actorOf(session, req));
+    const announcement = await this.announcementService.create(
+      dto,
+      actorOf(session, req),
+    );
     return {
       message: 'Announcement created successfully',
       announcement: announcement as unknown as AnnouncementDto,
@@ -89,7 +98,11 @@ export class AdminAnnouncementController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<AnnouncementMutationDto> {
-    const announcement = await this.announcementService.update(id, dto, actorOf(session, req));
+    const announcement = await this.announcementService.update(
+      id,
+      dto,
+      actorOf(session, req),
+    );
     return {
       message: 'Announcement updated successfully',
       announcement: announcement as unknown as AnnouncementDto,
@@ -115,7 +128,10 @@ export class AdminAnnouncementController {
     @Session() session: UserSession,
     @Req() req: Request,
   ): Promise<AnnouncementMutationDto> {
-    const announcement = await this.announcementService.togglePublish(id, actorOf(session, req));
+    const announcement = await this.announcementService.togglePublish(
+      id,
+      actorOf(session, req),
+    );
     return {
       message: `Announcement ${announcement.isActive ? 'published' : 'unpublished'} successfully`,
       announcement: announcement as unknown as AnnouncementDto,
@@ -134,7 +150,9 @@ export class UserAnnouncementController {
   /** Active announcements for the current user, targeted by their business roles and plans. */
   @Get('active')
   @ApiOkResponse({ type: ActiveAnnouncementsDto })
-  async getActive(@Session() session: UserSession): Promise<ActiveAnnouncementsDto> {
+  async getActive(
+    @Session() session: UserSession,
+  ): Promise<ActiveAnnouncementsDto> {
     const announcements = await this.announcementService.getActiveForUser(
       session.user.id,
       session.user.role,

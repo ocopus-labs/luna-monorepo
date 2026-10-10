@@ -94,7 +94,11 @@ export function compareWithDodo(
   const out: DriftFinding[] = [];
   const theirStatus = (dodo.status ?? '').toLowerCase();
   if (!(AGREEING_STATUS[row.status] ?? [row.status]).includes(theirStatus)) {
-    out.push({ field: 'status', ours: row.status, theirs: theirStatus || null });
+    out.push({
+      field: 'status',
+      ours: row.status,
+      theirs: theirStatus || null,
+    });
   }
   const live = (LIVE_STATUSES as readonly string[]).includes(row.status);
   if (!live) return out;
@@ -130,7 +134,8 @@ export function compareWithDodo(
     theirEnd &&
     !Number.isNaN(theirEnd.getTime()) &&
     (!row.currentPeriodEnd ||
-      Math.abs(theirEnd.getTime() - row.currentPeriodEnd.getTime()) > PERIOD_SLACK_MS)
+      Math.abs(theirEnd.getTime() - row.currentPeriodEnd.getTime()) >
+        PERIOD_SLACK_MS)
   ) {
     out.push({
       field: 'period_end',
@@ -144,7 +149,9 @@ export function compareWithDodo(
     out.push({
       field: 'scheduled_change',
       ours: row.pendingPlan?.slug ?? null,
-      theirs: theirPending ? (planOfProduct(theirPending) ?? theirPending) : null,
+      theirs: theirPending
+        ? (planOfProduct(theirPending) ?? theirPending)
+        : null,
     });
   }
   return out;
@@ -180,7 +187,10 @@ export class BillingReconcileService {
     );
   }
 
-  async run(actorUserId: string | null = null, now = new Date()): Promise<ReconcileResult> {
+  async run(
+    actorUserId: string | null = null,
+    now = new Date(),
+  ): Promise<ReconcileResult> {
     const rows = await this.prisma.subscription.findMany({
       where: {
         source: 'dodo',
@@ -214,20 +224,39 @@ export class BillingReconcileService {
 
     let checked = 0;
     let skipped = 0;
-    const found = new Map<string, { row: { id: string; restaurantId: string; dodoSubscriptionId: string | null }; findings: DriftFinding[] }>();
+    const found = new Map<
+      string,
+      {
+        row: {
+          id: string;
+          restaurantId: string;
+          dodoSubscriptionId: string | null;
+        };
+        findings: DriftFinding[];
+      }
+    >();
     for (let i = 0; i < rows.length; i += BATCH) {
       const batch = rows.slice(i, i + BATCH);
       await Promise.all(
         batch.map(async (r) => {
-          const pending = r.pendingPlanId ? (planById.get(r.pendingPlanId) ?? null) : null;
+          const pending = r.pendingPlanId
+            ? (planById.get(r.pendingPlanId) ?? null)
+            : null;
           const row: ReconcileRow = {
             ...r,
-            pendingPlan: pending ? { slug: pending.slug, dodoProductId: pending.dodoProductId } : null,
+            pendingPlan: pending
+              ? { slug: pending.slug, dodoProductId: pending.dodoProductId }
+              : null,
           };
           try {
-            const snap = await this.gateway.getSubscription(r.dodoSubscriptionId!);
+            const snap = await this.gateway.getSubscription(
+              r.dodoSubscriptionId ?? '',
+            );
             checked++;
-            found.set(r.id, { row: r, findings: compareWithDodo(row, snap, planOfProduct) });
+            found.set(r.id, {
+              row: r,
+              findings: compareWithDodo(row, snap, planOfProduct),
+            });
           } catch (err) {
             if ((err as { status?: number })?.status === 404) {
               checked++;
@@ -323,7 +352,17 @@ export class BillingReconcileService {
       currency: string;
       dodoSubscriptionId: string | null;
     }>,
-    found: Map<string, { row: { id: string; restaurantId: string; dodoSubscriptionId: string | null }; findings: DriftFinding[] }>,
+    found: Map<
+      string,
+      {
+        row: {
+          id: string;
+          restaurantId: string;
+          dodoSubscriptionId: string | null;
+        };
+        findings: DriftFinding[];
+      }
+    >,
   ): Promise<void> {
     const ids = [...new Set(rows.map((r) => r.restaurantId))];
     if (!ids.length) return;
@@ -334,7 +373,9 @@ export class BillingReconcileService {
         FROM subscription_mrr_events
        WHERE restaurant_id = ANY(${ids}::text[])
        ORDER BY restaurant_id, occurred_at DESC, created_at DESC`;
-    const ledgerOf = new Map(latest.map((l) => [l.restaurant_id, Number(l.mrr_after_paise)]));
+    const ledgerOf = new Map(
+      latest.map((l) => [l.restaurant_id, Number(l.mrr_after_paise)]),
+    );
     // One row per business decides: the live one if any, else the latest.
     const byBusiness = new Map<string, (typeof rows)[number]>();
     for (const r of rows) {

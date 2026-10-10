@@ -108,7 +108,9 @@ export function replayLedger(events: readonly LedgerEvent[]): ReplayedEvent[] {
  * on → the business it came from (followed to the first), so churn and
  * retention see one customer.
  */
-export function moveAliases(replayed: readonly ReplayedEvent[]): Map<string, string> {
+export function moveAliases(
+  replayed: readonly ReplayedEvent[],
+): Map<string, string> {
   const from = new Map<string, string>();
   const to = new Map<string, string>();
   for (const e of replayed) {
@@ -210,7 +212,12 @@ export function movementBetween(
     }
   }
   m.netNew =
-    m.new + m.expansion + m.reactivation - m.contraction - m.churn + m.transfers;
+    m.new +
+    m.expansion +
+    m.reactivation -
+    m.contraction -
+    m.churn +
+    m.transfers;
   return m;
 }
 
@@ -271,7 +278,8 @@ export function churnBetween(
   for (const [b, v] of cohort) {
     const e = atEnd.get(b) ?? 0;
     cohortEnd += e;
-    if (e === 0) churned.push({ business: b, mrrStartPaise: v, churnedAt: null });
+    if (e === 0)
+      churned.push({ business: b, mrrStartPaise: v, churnedAt: null });
   }
   if (churned.length) {
     const idx = new Map(churned.map((c) => [c.business, c]));
@@ -391,7 +399,12 @@ export function istMonthWindow(key: string): { start: Date; end: Date } {
   const mo = Number(m[2]);
   return {
     start: zonedWallClockToUtc(y, mo, 1, PLATFORM_TIME_ZONE),
-    end: zonedWallClockToUtc(mo === 12 ? y + 1 : y, mo === 12 ? 1 : mo + 1, 1, PLATFORM_TIME_ZONE),
+    end: zonedWallClockToUtc(
+      mo === 12 ? y + 1 : y,
+      mo === 12 ? 1 : mo + 1,
+      1,
+      PLATFORM_TIME_ZONE,
+    ),
   };
 }
 

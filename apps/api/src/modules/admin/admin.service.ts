@@ -3496,7 +3496,10 @@ export class AdminService {
    * above zero and at most twelve monthly prices (a yearly plan is a
    * discount, never a surcharge). Free has no yearly price.
    */
-  private assertYearlyPrice(monthly: number, yearly: number | null | undefined) {
+  private assertYearlyPrice(
+    monthly: number,
+    yearly: number | null | undefined,
+  ) {
     if (yearly === null || yearly === undefined) return;
     if (!(yearly > 0) || yearly > Math.round(monthly * 12 * 100) / 100) {
       throw new BadRequestException({
@@ -3562,11 +3565,11 @@ export class AdminService {
       : info.interval && info.interval !== 'month'
         ? 'interval'
         : info.currency &&
-          info.currency.toUpperCase() !== expected.currency.toUpperCase()
-        ? 'currency'
-        : info.pricePaise !== null && info.pricePaise !== want
-          ? 'price'
-          : null;
+            info.currency.toUpperCase() !== expected.currency.toUpperCase()
+          ? 'currency'
+          : info.pricePaise !== null && info.pricePaise !== want
+            ? 'price'
+            : null;
     if (mismatch) {
       throw new BadRequestException({
         code: 'PLAN_PRODUCT_INVALID',
@@ -3576,8 +3579,8 @@ export class AdminService {
             : mismatch === 'interval'
               ? 'That Dodo product bills yearly. A plan’s product must bill monthly; yearly isn’t sold yet.'
               : mismatch === 'currency'
-              ? `That Dodo product is priced in ${info.currency}, not ${expected.currency}.`
-              : `That Dodo product charges ${(info.pricePaise! / 100).toFixed(2)} a month, not ${(want / 100).toFixed(2)}. Make them match.`,
+                ? `That Dodo product is priced in ${info.currency}, not ${expected.currency}.`
+                : `That Dodo product charges ${(info.pricePaise! / 100).toFixed(2)} a month, not ${(want / 100).toFixed(2)}. Make them match.`,
         details: { field: 'dodoProductId', mismatch },
       });
     }

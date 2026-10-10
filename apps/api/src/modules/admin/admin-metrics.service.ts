@@ -21,7 +21,6 @@ import {
   shiftMonthKey,
   trialConversion,
   writePlatformAudit,
-  type LedgerEvent,
   type Movement,
   type ReplayedEvent,
   type TrialConversion,
@@ -88,7 +87,9 @@ const movementDto = (m: Movement): MrrMovementDto => ({
   netNewPaise: m.netNew,
 });
 
-const windowDto = (r: FinanceRange | (InstantWindowDto & { from: string; to: string })): InstantWindowDto => ({
+const windowDto = (
+  r: FinanceRange | (InstantWindowDto & { from: string; to: string }),
+): InstantWindowDto => ({
   from: r.from,
   to: r.to,
   start: r.start,
@@ -116,17 +117,29 @@ export interface BusinessSales {
  * Each business's figure is already rounded to the paisa by the reporting
  * library; sums are Decimal, so nothing is lost on the way.
  */
-export function tenantSalesBuckets(rows: readonly BusinessSales[]): TenantSalesBucketDto[] {
+export function tenantSalesBuckets(
+  rows: readonly BusinessSales[],
+): TenantSalesBucketDto[] {
   const acc = new Map<
     string,
-    { net: Prisma.Decimal; gross: Prisma.Decimal; refunds: Prisma.Decimal; bills: number; businesses: number }
+    {
+      net: Prisma.Decimal;
+      gross: Prisma.Decimal;
+      refunds: Prisma.Decimal;
+      bills: number;
+      businesses: number;
+    }
   >();
   for (const r of rows) {
     const f = r.figures;
     if (f.bills === 0 && f.creditNotes === 0) continue;
-    const a =
-      acc.get(r.currency) ??
-      { net: D(0), gross: D(0), refunds: D(0), bills: 0, businesses: 0 };
+    const a = acc.get(r.currency) ?? {
+      net: D(0),
+      gross: D(0),
+      refunds: D(0),
+      bills: 0,
+      businesses: 0,
+    };
     a.net = a.net.plus(D(f.netSales));
     a.gross = a.gross.plus(D(f.grossSales));
     a.refunds = a.refunds.plus(D(f.refunds));
@@ -134,17 +147,25 @@ export function tenantSalesBuckets(rows: readonly BusinessSales[]): TenantSalesB
     a.businesses += 1;
     acc.set(r.currency, a);
   }
-  return [...acc.entries()]
-    // INR first (the launch bucket), then the rest by code.
-    .sort(([a], [b]) => (a === PLATFORM_CURRENCY ? -1 : b === PLATFORM_CURRENCY ? 1 : a.localeCompare(b)))
-    .map(([currency, a]) => ({
-      currency,
-      netSales: a.net.toFixed(2),
-      grossSales: a.gross.toFixed(2),
-      refunds: a.refunds.toFixed(2),
-      bills: a.bills,
-      businesses: a.businesses,
-    }));
+  return (
+    [...acc.entries()]
+      // INR first (the launch bucket), then the rest by code.
+      .sort(([a], [b]) =>
+        a === PLATFORM_CURRENCY
+          ? -1
+          : b === PLATFORM_CURRENCY
+            ? 1
+            : a.localeCompare(b),
+      )
+      .map(([currency, a]) => ({
+        currency,
+        netSales: a.net.toFixed(2),
+        grossSales: a.gross.toFixed(2),
+        refunds: a.refunds.toFixed(2),
+        bills: a.bills,
+        businesses: a.businesses,
+      }))
+  );
 }
 
 /** Top businesses by net sales, ranked within each currency, never across. */
@@ -158,11 +179,21 @@ export function topBusinessesByCurrency(
     by.set(r.currency, [...(by.get(r.currency) ?? []), r]);
   }
   return [...by.entries()]
-    .sort(([a], [b]) => (a === PLATFORM_CURRENCY ? -1 : b === PLATFORM_CURRENCY ? 1 : a.localeCompare(b)))
+    .sort(([a], [b]) =>
+      a === PLATFORM_CURRENCY
+        ? -1
+        : b === PLATFORM_CURRENCY
+          ? 1
+          : a.localeCompare(b),
+    )
     .map(([currency, list]) => ({
       currency,
       businesses: list
-        .sort((x, y) => y.figures.netSales - x.figures.netSales || x.businessName.localeCompare(y.businessName))
+        .sort(
+          (x, y) =>
+            y.figures.netSales - x.figures.netSales ||
+            x.businessName.localeCompare(y.businessName),
+        )
         .slice(0, limit)
         .map((r) => ({
           businessId: r.businessId,
@@ -190,13 +221,16 @@ export class AdminMetricsService {
   ) {}
 
   private get raw(): ReportingClient {
-    return this.prisma as unknown as ReportingClient;
+    return this.prisma;
   }
 
   // ── Ledger ─────────────────────────────────────────────────────────────
 
   /** The ledger of one currency, events strictly before `before`, replayed. */
-  async ledger(before: Date, currency = PLATFORM_CURRENCY): Promise<ReplayedEvent[]> {
+  async ledger(
+    before: Date,
+    currency = PLATFORM_CURRENCY,
+  ): Promise<ReplayedEvent[]> {
     const rows = await this.prisma.subscriptionMrrEvent.findMany({
       where: { currency, occurredAt: { lt: before } },
       select: {
@@ -210,7 +244,7 @@ export class AdminMetricsService {
       },
       orderBy: [{ occurredAt: 'asc' }, { createdAt: 'asc' }],
     });
-    return replayLedger(rows as LedgerEvent[]);
+    return replayLedger(rows);
   }
 
   private async ledgerMeta(currency = PLATFORM_CURRENCY) {
@@ -235,7 +269,10 @@ export class AdminMetricsService {
     if (!at) return now;
     const t = new Date(at);
     if (Number.isNaN(t.getTime())) {
-      throw new BadRequestException({ code: 'METRICS_AT_INVALID', message: 'at must be an ISO date-time.' });
+      throw new BadRequestException({
+        code: 'METRICS_AT_INVALID',
+        message: 'at must be an ISO date-time.',
+      });
     }
     return t > now ? now : t;
   }
@@ -250,7 +287,10 @@ export class AdminMetricsService {
     });
     const w = { start: new Date(t.getTime() - 30 * 86_400_000), end: t };
     let n = 0;
-    for (const ids of chunks(active.map((r) => r.id), SCOPE_CHUNK)) {
+    for (const ids of chunks(
+      active.map((r) => r.id),
+      SCOPE_CHUNK,
+    )) {
       const rows = await this.raw.$queryRaw<Array<{ n: number }>>(Prisma.sql`
         SELECT COUNT(DISTINCT o.restaurant_id)::int AS n
           FROM orders o
@@ -280,7 +320,10 @@ export class AdminMetricsService {
         }),
         this.activeBusinesses(at),
         this.prisma.subscription.findMany({
-          where: { status: { in: ['past_due', 'on_hold'] }, currency: PLATFORM_CURRENCY },
+          where: {
+            status: { in: ['past_due', 'on_hold'] },
+            currency: PLATFORM_CURRENCY,
+          },
           select: {
             status: true,
             source: true,
@@ -309,7 +352,10 @@ export class AdminMetricsService {
       onHold: onHold.length,
       onHoldRecurringPaise: onHold
         .filter((r) => r.source === 'dodo')
-        .reduce((s, r) => s + monthlyPaise(r.recurringAmountPaise, r.billingInterval), 0),
+        .reduce(
+          (s, r) => s + monthlyPaise(r.recurringAmountPaise, r.billingInterval),
+          0,
+        ),
       webhooksNeedingAttention: webhooks,
       openBillingDrifts: drifts,
       currentAsOf: now,
@@ -319,7 +365,10 @@ export class AdminMetricsService {
 
   // ── MRR series (P1 + P2) ───────────────────────────────────────────────
 
-  async mrr(q: { from?: string; to?: string }, now = new Date()): Promise<MetricsMrrDto> {
+  async mrr(
+    q: { from?: string; to?: string },
+    now = new Date(),
+  ): Promise<MetricsMrrDto> {
     const thisMonth = istMonthKey(now);
     const to = q.to ?? thisMonth;
     const from = q.from ?? shiftMonthKey(to, -11);
@@ -337,7 +386,9 @@ export class AdminMetricsService {
       });
     }
     const edgeNow = new Date(now.getTime() + 1);
-    const lastEnd = keys.length ? istMonthWindow(keys[keys.length - 1]).end : edgeNow;
+    const lastEnd = keys.length
+      ? istMonthWindow(keys[keys.length - 1]).end
+      : edgeNow;
     const [replayed, meta] = await Promise.all([
       this.ledger(lastEnd < edgeNow ? lastEnd : edgeNow),
       this.ledgerMeta(),
@@ -372,7 +423,10 @@ export class AdminMetricsService {
 
   // ── Churn (P4–P6) ──────────────────────────────────────────────────────
 
-  async churn(q: { month?: string }, now = new Date()): Promise<MetricsChurnDto> {
+  async churn(
+    q: { month?: string },
+    now = new Date(),
+  ): Promise<MetricsChurnDto> {
     const month = q.month ?? istMonthKey(now);
     if (!isMonthKey(month) || month > istMonthKey(now)) {
       throw new BadRequestException({
@@ -386,22 +440,29 @@ export class AdminMetricsService {
     const replayed = await this.ledger(end);
     const c = churnBetween(replayed, w.start, end);
 
-    const ids = c.churned.map((x) => x.business).filter((b) => !b.startsWith('sub:') && !b.startsWith('event:'));
+    const ids = c.churned
+      .map((x) => x.business)
+      .filter((b) => !b.startsWith('sub:') && !b.startsWith('event:'));
+    // An empty `in` matches nothing, so no special case for "nobody churned".
     const [businesses, lastRows] = await Promise.all([
-      ids.length
-        ? this.prisma.restaurant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })
-        : Promise.resolve([]),
-      ids.length
-        ? this.prisma.subscription.findMany({
-            where: { restaurantId: { in: ids }, source: 'dodo' },
-            orderBy: { createdAt: 'desc' },
-            select: { restaurantId: true, plan: { select: { displayName: true } } },
-          })
-        : Promise.resolve([]),
+      this.prisma.restaurant.findMany({
+        where: { id: { in: ids } },
+        select: { id: true, name: true },
+      }),
+      this.prisma.subscription.findMany({
+        where: { restaurantId: { in: ids }, source: 'dodo' },
+        orderBy: { createdAt: 'desc' },
+        select: {
+          restaurantId: true,
+          plan: { select: { displayName: true } },
+        },
+      }),
     ]);
     const nameOf = new Map(businesses.map((b) => [b.id, b.name]));
     const planOf = new Map<string, string>();
-    for (const r of lastRows) if (!planOf.has(r.restaurantId)) planOf.set(r.restaurantId, r.plan.displayName);
+    for (const r of lastRows)
+      if (!planOf.has(r.restaurantId))
+        planOf.set(r.restaurantId, r.plan.displayName);
     const endPaying = mrrAt(replayed, end);
     return {
       asOf: now,
@@ -420,7 +481,10 @@ export class AdminMetricsService {
       netMrrRetention: c.netMrrRetention,
       arpbPaise: arpbPaise(endPaying.mrrPaise, endPaying.payingBusinesses),
       churned: c.churned.map((x) => {
-        const id = x.business.startsWith('sub:') || x.business.startsWith('event:') ? null : x.business;
+        const id =
+          x.business.startsWith('sub:') || x.business.startsWith('event:')
+            ? null
+            : x.business;
         return {
           businessId: id,
           businessName: id ? (nameOf.get(id) ?? null) : null,
@@ -433,14 +497,21 @@ export class AdminMetricsService {
   }
 
   /** P8 trial conversion for trials ending in an IST range. */
-  async trialConversion(range: FinanceRange, now = new Date()): Promise<TrialConversion> {
+  async trialConversion(
+    range: FinanceRange,
+    now = new Date(),
+  ): Promise<TrialConversion> {
     const trials = await this.prisma.subscription.findMany({
       where: { source: 'trial', trialEnd: { gte: range.start, lt: range.end } },
       select: { restaurantId: true, trialStart: true, trialEnd: true },
     });
     const replayed = await this.ledger(new Date(now.getTime() + 1));
     return trialConversion(
-      trials.map((t) => ({ restaurantId: t.restaurantId, trialStart: t.trialStart, trialEnd: t.trialEnd! })),
+      trials.map((t) => ({
+        restaurantId: t.restaurantId,
+        trialStart: t.trialStart,
+        trialEnd: t.trialEnd ?? range.start,
+      })),
       replayed,
       now,
     );
@@ -448,16 +519,27 @@ export class AdminMetricsService {
 
   // ── Collected (P9) ─────────────────────────────────────────────────────
 
-  private istRange(from: string | undefined, to: string | undefined, now: Date): FinanceRange {
+  private istRange(
+    from: string | undefined,
+    to: string | undefined,
+    now: Date,
+  ): FinanceRange {
     if (!from && !to) {
       const month = istMonthWindow(istMonthKey(now));
       const today = formatDateOnlyInTz(now, PLATFORM_TIME_ZONE);
-      return parseFinanceRange(formatDateOnlyInTz(month.start, PLATFORM_TIME_ZONE), today, PLATFORM_TIME_ZONE);
+      return parseFinanceRange(
+        formatDateOnlyInTz(month.start, PLATFORM_TIME_ZONE),
+        today,
+        PLATFORM_TIME_ZONE,
+      );
     }
     return parseFinanceRange(from, to, PLATFORM_TIME_ZONE);
   }
 
-  async collectedIn(w: { start: Date; end: Date }): Promise<CollectedBucketDto[]> {
+  async collectedIn(w: {
+    start: Date;
+    end: Date;
+  }): Promise<CollectedBucketDto[]> {
     const [paid, refunds] = await Promise.all([
       this.prisma.subscriptionPayment.groupBy({
         by: ['currency'],
@@ -466,7 +548,12 @@ export class AdminMetricsService {
         _count: { _all: true },
       }),
       this.raw.$queryRaw<
-        Array<{ currency: string; n: number; refunded: bigint | number | null; refunded_ex: bigint | number | string | null }>
+        Array<{
+          currency: string;
+          n: number;
+          refunded: bigint | number | null;
+          refunded_ex: bigint | number | string | null;
+        }>
       >(Prisma.sql`
         SELECT rf.currency,
                COUNT(*)::int AS n,
@@ -479,8 +566,17 @@ export class AdminMetricsService {
          WHERE rf.refunded_at >= ${w.start} AND rf.refunded_at < ${w.end}
          GROUP BY rf.currency`),
     ]);
-    const currencies = [...new Set([...paid.map((p) => p.currency), ...refunds.map((r) => r.currency)])].sort(
-      (a, b) => (a === PLATFORM_CURRENCY ? -1 : b === PLATFORM_CURRENCY ? 1 : a.localeCompare(b)),
+    const currencies = [
+      ...new Set([
+        ...paid.map((p) => p.currency),
+        ...refunds.map((r) => r.currency),
+      ]),
+    ].sort((a, b) =>
+      a === PLATFORM_CURRENCY
+        ? -1
+        : b === PLATFORM_CURRENCY
+          ? 1
+          : a.localeCompare(b),
     );
     return currencies.map((currency) => {
       const p = paid.find((x) => x.currency === currency);
@@ -503,7 +599,10 @@ export class AdminMetricsService {
     });
   }
 
-  async collected(q: { from?: string; to?: string }, now = new Date()): Promise<MetricsCollectedDto> {
+  async collected(
+    q: { from?: string; to?: string },
+    now = new Date(),
+  ): Promise<MetricsCollectedDto> {
     const range = this.istRange(q.from, q.to, now);
     const cmp = compareRange(range, now);
     const [buckets, previousBuckets] = await Promise.all([
@@ -529,7 +628,13 @@ export class AdminMetricsService {
    */
   async businessSales(from: string, to: string): Promise<BusinessSales[]> {
     const businesses = await this.prisma.restaurant.findMany({
-      select: { id: true, name: true, type: true, currency: true, timezone: true },
+      select: {
+        id: true,
+        name: true,
+        type: true,
+        currency: true,
+        timezone: true,
+      },
     });
     const groups = new Map<string, typeof businesses>();
     for (const b of businesses) {
@@ -550,7 +655,13 @@ export class AdminMetricsService {
         for (const b of part) {
           const f = figures.get(b.id);
           if (!f) continue;
-          out.push({ businessId: b.id, businessName: b.name, businessType: b.type, currency, figures: f });
+          out.push({
+            businessId: b.id,
+            businessName: b.name,
+            businessType: b.type,
+            currency,
+            figures: f,
+          });
         }
       }
     }
@@ -573,26 +684,47 @@ export class AdminMetricsService {
       const [tz, currency] = key.split('|');
       const window = parseFinanceRange(from, to, tz);
       for (const part of chunks(ids, SCOPE_CHUNK)) {
-        const byDay = await salesFiguresBy(this.raw, { scope: part, currency, window }, { by: 'day', timeZone: tz });
+        const byDay = await salesFiguresBy(
+          this.raw,
+          { scope: part, currency, window },
+          { by: 'day', timeZone: tz },
+        );
         const days = acc.get(currency) ?? new Map<string, Prisma.Decimal>();
-        for (const [day, f] of byDay) days.set(day, (days.get(day) ?? D(0)).plus(D(f.netSales)));
+        for (const [day, f] of byDay)
+          days.set(day, (days.get(day) ?? D(0)).plus(D(f.netSales)));
         acc.set(currency, days);
       }
     }
     const keys: string[] = [];
-    for (let t = Date.parse(`${from}T00:00:00Z`); t <= Date.parse(`${to}T00:00:00Z`); t += 86_400_000) {
+    for (
+      let t = Date.parse(`${from}T00:00:00Z`);
+      t <= Date.parse(`${to}T00:00:00Z`);
+      t += 86_400_000
+    ) {
       keys.push(new Date(t).toISOString().slice(0, 10));
     }
     return [...acc.entries()]
       .filter(([, days]) => [...days.values()].some((v) => !v.isZero()))
-      .sort(([a], [b]) => (a === PLATFORM_CURRENCY ? -1 : b === PLATFORM_CURRENCY ? 1 : a.localeCompare(b)))
+      .sort(([a], [b]) =>
+        a === PLATFORM_CURRENCY
+          ? -1
+          : b === PLATFORM_CURRENCY
+            ? 1
+            : a.localeCompare(b),
+      )
       .map(([currency, days]) => ({
         currency,
-        days: keys.map((date) => ({ date, netSales: (days.get(date) ?? D(0)).toFixed(2) })),
+        days: keys.map((date) => ({
+          date,
+          netSales: (days.get(date) ?? D(0)).toFixed(2),
+        })),
       }));
   }
 
-  async tenantSales(q: { from?: string; to?: string }, now = new Date()): Promise<MetricsTenantSalesDto> {
+  async tenantSales(
+    q: { from?: string; to?: string },
+    now = new Date(),
+  ): Promise<MetricsTenantSalesDto> {
     const range = this.istRange(q.from, q.to, now);
     const cmp = compareRange(range, now);
     const [current, previous] = await Promise.all([
@@ -610,16 +742,27 @@ export class AdminMetricsService {
   }
 
   /** pa11: tenant sales (P11) with the previous range, growth counts and the daily series. */
-  async analytics(q: { from?: string; to?: string }, now = new Date()): Promise<AdminAnalyticsDto> {
+  async analytics(
+    q: { from?: string; to?: string },
+    now = new Date(),
+  ): Promise<AdminAnalyticsDto> {
     const sales = await this.tenantSales(q, now);
     const r = sales.range;
     const p = sales.previous;
     const [series, usersNow, usersPrev, bizNow, bizPrev] = await Promise.all([
       this.salesSeries(r.from, r.to),
-      this.prisma.user.count({ where: { createdAt: { gte: r.start, lt: r.end } } }),
-      this.prisma.user.count({ where: { createdAt: { gte: p.start, lt: p.end } } }),
-      this.prisma.restaurant.count({ where: { createdAt: { gte: r.start, lt: r.end } } }),
-      this.prisma.restaurant.count({ where: { createdAt: { gte: p.start, lt: p.end } } }),
+      this.prisma.user.count({
+        where: { createdAt: { gte: r.start, lt: r.end } },
+      }),
+      this.prisma.user.count({
+        where: { createdAt: { gte: p.start, lt: p.end } },
+      }),
+      this.prisma.restaurant.count({
+        where: { createdAt: { gte: r.start, lt: r.end } },
+      }),
+      this.prisma.restaurant.count({
+        where: { createdAt: { gte: p.start, lt: p.end } },
+      }),
     ]);
     return {
       ...sales,
@@ -642,34 +785,46 @@ export class AdminMetricsService {
     };
     const first = new Date(hourStart(now).getTime() - 23 * 3_600_000);
     const since24 = new Date(now.getTime() - 86_400_000);
-    const [orders, hours, sales, newUsers, newBusinesses, hooks, errors] = await Promise.all([
-      this.raw.$queryRaw<Array<{ placed: number; cancelled: number; businesses: number }>>(Prisma.sql`
+    const [orders, hours, sales, newUsers, newBusinesses, hooks, errors] =
+      await Promise.all([
+        this.raw.$queryRaw<
+          Array<{ placed: number; cancelled: number; businesses: number }>
+        >(Prisma.sql`
         SELECT COUNT(*) FILTER (WHERE o.status <> 'cancelled')::int AS placed,
                COUNT(*) FILTER (WHERE o.status = 'cancelled')::int AS cancelled,
                COUNT(DISTINCT o.restaurant_id) FILTER (WHERE o.status <> 'cancelled')::int AS businesses
           FROM orders o
          WHERE o.deleted_at IS NULL AND o.created_at >= ${day.start} AND o.created_at < ${day.end}`),
-      this.raw.$queryRaw<Array<{ h: string; n: number }>>(Prisma.sql`
+        this.raw.$queryRaw<Array<{ h: string; n: number }>>(Prisma.sql`
         SELECT to_char(date_trunc('hour', o.created_at AT TIME ZONE 'UTC' AT TIME ZONE ${PLATFORM_TIME_ZONE}), 'YYYY-MM-DD"T"HH24') AS h,
                COUNT(*)::int AS n
           FROM orders o
          WHERE o.deleted_at IS NULL AND o.status <> 'cancelled' AND o.created_at >= ${first}
          GROUP BY 1`),
-      this.businessSales(today, today),
-      this.prisma.user.count({ where: { createdAt: { gte: day.start, lt: day.end } } }),
-      this.prisma.restaurant.count({ where: { createdAt: { gte: day.start, lt: day.end } } }),
-      this.prisma.webhookEvent.groupBy({
-        by: ['status'],
-        where: { createdAt: { gte: since24 } },
-        _count: { _all: true },
-      }),
-      this.prisma.webhookEvent.findMany({
-        where: { status: { in: ['failed', 'needs_attention'] } },
-        orderBy: { createdAt: 'desc' },
-        take: 5,
-        select: { errorMessage: true, createdAt: true, provider: true, eventType: true },
-      }),
-    ]);
+        this.businessSales(today, today),
+        this.prisma.user.count({
+          where: { createdAt: { gte: day.start, lt: day.end } },
+        }),
+        this.prisma.restaurant.count({
+          where: { createdAt: { gte: day.start, lt: day.end } },
+        }),
+        this.prisma.webhookEvent.groupBy({
+          by: ['status'],
+          where: { createdAt: { gte: since24 } },
+          _count: { _all: true },
+        }),
+        this.prisma.webhookEvent.findMany({
+          where: { status: { in: ['failed', 'needs_attention'] } },
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: {
+            errorMessage: true,
+            createdAt: true,
+            provider: true,
+            eventType: true,
+          },
+        }),
+      ]);
     const perHour = new Map(hours.map((h) => [h.h, Number(h.n)]));
     const ordersByHour = Array.from({ length: 24 }, (_, i) => {
       const start = new Date(first.getTime() + i * 3_600_000);
@@ -680,7 +835,8 @@ export class AdminMetricsService {
         orders: perHour.get(local.slice(0, 13)) ?? 0,
       };
     });
-    const hook = (s: string) => hooks.find((h) => h.status === s)?._count._all ?? 0;
+    const hook = (s: string) =>
+      hooks.find((h) => h.status === s)?._count._all ?? 0;
     const o = orders[0];
     return {
       asOf: now,
@@ -720,8 +876,12 @@ export class AdminMetricsService {
       connected = false;
     }
     const [pendingWebhooks, failedWebhooks] = await Promise.all([
-      this.prisma.webhookEvent.count({ where: { status: { in: ['pending', 'pending_retry'] } } }),
-      this.prisma.webhookEvent.count({ where: { status: { in: ['failed', 'needs_attention'] } } }),
+      this.prisma.webhookEvent.count({
+        where: { status: { in: ['pending', 'pending_retry'] } },
+      }),
+      this.prisma.webhookEvent.count({
+        where: { status: { in: ['failed', 'needs_attention'] } },
+      }),
     ]);
     const mem = process.memoryUsage();
     return {
@@ -731,7 +891,9 @@ export class AdminMetricsService {
       memory: {
         usedMb: Math.round(mem.heapUsed / 1024 / 1024),
         totalMb: Math.round(mem.heapTotal / 1024 / 1024),
-        percentage: mem.heapTotal ? Math.round((mem.heapUsed / mem.heapTotal) * 100) : 0,
+        percentage: mem.heapTotal
+          ? Math.round((mem.heapUsed / mem.heapTotal) * 100)
+          : 0,
       },
       database: { connected, latencyMs },
       pendingWebhooks,
@@ -741,11 +903,17 @@ export class AdminMetricsService {
 
   // ── Billing drift (reconcile) ──────────────────────────────────────────
 
-  async drifts(status: 'open' | 'resolved' = 'open'): Promise<BillingDriftListDto> {
+  async drifts(
+    status: 'open' | 'resolved' = 'open',
+  ): Promise<BillingDriftListDto> {
     const [rows, lastRun] = await Promise.all([
       this.prisma.billingDrift.findMany({
-        where: status === 'open' ? { resolvedAt: null } : { resolvedAt: { not: null } },
-        orderBy: status === 'open' ? { lastSeenAt: 'desc' } : { resolvedAt: 'desc' },
+        where:
+          status === 'open'
+            ? { resolvedAt: null }
+            : { resolvedAt: { not: null } },
+        orderBy:
+          status === 'open' ? { lastSeenAt: 'desc' } : { resolvedAt: 'desc' },
         take: 100,
       }),
       this.prisma.platformAuditLog.findFirst({
@@ -754,32 +922,39 @@ export class AdminMetricsService {
         select: { createdAt: true },
       }),
     ]);
-    const ids = [...new Set(rows.map((r) => r.restaurantId).filter((x): x is string => !!x))];
+    const ids = [
+      ...new Set(
+        rows.map((r) => r.restaurantId).filter((x): x is string => !!x),
+      ),
+    ];
     const names = ids.length
       ? new Map(
-          (await this.prisma.restaurant.findMany({ where: { id: { in: ids } }, select: { id: true, name: true } })).map(
-            (b) => [b.id, b.name],
-          ),
+          (
+            await this.prisma.restaurant.findMany({
+              where: { id: { in: ids } },
+              select: { id: true, name: true },
+            })
+          ).map((b) => [b.id, b.name]),
         )
       : new Map<string, string>();
     return {
-      data: rows.map(
-        (r): BillingDriftRowDto => ({
-          id: r.id,
-          subscriptionId: r.subscriptionId,
-          businessId: r.restaurantId,
-          businessName: r.restaurantId ? (names.get(r.restaurantId) ?? null) : null,
-          dodoSubscriptionId: r.dodoSubscriptionId,
-          field: r.field,
-          ours: r.ours,
-          theirs: r.theirs,
-          firstSeenAt: r.firstSeenAt,
-          lastSeenAt: r.lastSeenAt,
-          resolvedAt: r.resolvedAt,
-          resolution: r.resolution,
-          resolutionReason: r.resolutionReason,
-        }),
-      ),
+      data: rows.map((r): BillingDriftRowDto => ({
+        id: r.id,
+        subscriptionId: r.subscriptionId,
+        businessId: r.restaurantId,
+        businessName: r.restaurantId
+          ? (names.get(r.restaurantId) ?? null)
+          : null,
+        dodoSubscriptionId: r.dodoSubscriptionId,
+        field: r.field,
+        ours: r.ours,
+        theirs: r.theirs,
+        firstSeenAt: r.firstSeenAt,
+        lastSeenAt: r.lastSeenAt,
+        resolvedAt: r.resolvedAt,
+        resolution: r.resolution,
+        resolutionReason: r.resolutionReason,
+      })),
       lastRunAt: lastRun?.createdAt ?? null,
     };
   }
@@ -789,7 +964,11 @@ export class AdminMetricsService {
    * right and waiting for its webhook). Nothing about the subscription
    * changes here.
    */
-  async acknowledgeDrift(id: string, reason: string, actor: AdminActor): Promise<BillingDriftRowDto> {
+  async acknowledgeDrift(
+    id: string,
+    reason: string,
+    actor: AdminActor,
+  ): Promise<BillingDriftRowDto> {
     const trimmed = reason.trim();
     if (trimmed.length < 3) {
       throw new BadRequestException('Say what you did about it.');
@@ -797,7 +976,10 @@ export class AdminMetricsService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const row = await tx.billingDrift.findUnique({ where: { id } });
       if (!row) {
-        throw new NotFoundException({ code: 'BILLING_DRIFT_NOT_FOUND', message: 'No such finding.' });
+        throw new NotFoundException({
+          code: 'BILLING_DRIFT_NOT_FOUND',
+          message: 'No such finding.',
+        });
       }
       if (row.resolvedAt) {
         throw new ConflictException({
@@ -808,7 +990,12 @@ export class AdminMetricsService {
       const now = new Date();
       const u = await tx.billingDrift.update({
         where: { id },
-        data: { resolvedAt: now, resolution: 'acknowledged', resolvedBy: actor.adminId, resolutionReason: trimmed },
+        data: {
+          resolvedAt: now,
+          resolution: 'acknowledged',
+          resolvedBy: actor.adminId,
+          resolutionReason: trimmed,
+        },
       });
       await writePlatformAudit(tx, {
         actorUserId: actor.adminId,
@@ -845,4 +1032,3 @@ export class AdminMetricsService {
     return this.reconcile.run(actor.adminId);
   }
 }
-
