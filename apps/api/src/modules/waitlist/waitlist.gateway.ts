@@ -12,6 +12,7 @@ import { Logger } from '@nestjs/common';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import {
   frontendOrigins,
+  currentSocketUser,
   getSocketUser,
   isBusinessBlocked,
   loadBusinessStatus,
@@ -64,7 +65,7 @@ export class WaitlistGateway
       client.disconnect(true);
       return;
     }
-    this.logger.log(`Client connected: ${client.id} (user ${user.id})`);
+    this.logger.debug(`Client connected: ${client.id} (user ${user.id})`);
   }
 
   /** Staff session for this socket — resolved once, awaited by every handler. */
@@ -73,7 +74,7 @@ export class WaitlistGateway
   }
 
   handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+    this.logger.debug(`Client disconnected: ${client.id}`);
   }
 
   @SubscribeMessage('join:business')
@@ -85,7 +86,8 @@ export class WaitlistGateway
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
 
-    const user = await this.userOf(client);
+    // Re-check the session on every join, not the connect-time answer.
+    const user = await currentSocketUser(client, this.betterAuth.api);
     if (!user) {
       return wsError(
         'UNAUTHENTICATED',
@@ -118,7 +120,9 @@ export class WaitlistGateway
     }
 
     await client.join(`business:${businessId}`);
-    this.logger.log(`Client ${client.id} joined business room: ${businessId}`);
+    this.logger.debug(
+      `Client ${client.id} joined business room: ${businessId}`,
+    );
     return { event: 'joined', data: { businessId } };
   }
 
@@ -131,7 +135,7 @@ export class WaitlistGateway
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
     await client.leave(`business:${businessId}`);
-    this.logger.log(`Client ${client.id} left business room: ${businessId}`);
+    this.logger.debug(`Client ${client.id} left business room: ${businessId}`);
     return { event: 'left', data: { businessId } };
   }
 

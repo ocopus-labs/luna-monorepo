@@ -53,6 +53,7 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   currency: 'INR',
   balanceDue: 300,
   pricing: { subtotal: 280, taxAmount: 20, total: 300 },
+  trackingToken: 'tok',
   customerInfo: { trackingToken: 'tok' },
   items: [],
   ...overrides,
@@ -63,13 +64,11 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
   });
-  // The service filters orders on a JSON path (customerInfo.trackingToken).
-  db.client.order.findMany = ({ where }: any) =>
+  // The service resolves the token on the unique `trackingToken` column.
+  db.client.order.findUnique = ({ where }: any) =>
     Promise.resolve(
-      db.orders.filter(
-        (o) =>
-          o.deletedAt == null &&
-          o.customerInfo?.trackingToken === where.customerInfo.equals,
+      structuredClone(
+        db.orders.find((o) => o.trackingToken === where.trackingToken) ?? null,
       ),
     );
   const none = {} as never;
@@ -363,9 +362,9 @@ describe('CustomerOrderService.getOrderByToken — tracker flags', () => {
 
   it('an accepted or partly paid order cannot be cancelled by the customer', async () => {
     const accepted = setup({ orders: [seedOrder({ status: 'active' })] });
-    expect((await accepted.service.getOrderByToken('tok')).order.canCancel).toBe(
-      false,
-    );
+    expect(
+      (await accepted.service.getOrderByToken('tok')).order.canCancel,
+    ).toBe(false);
     const partial = setup({
       orders: [
         seedOrder({

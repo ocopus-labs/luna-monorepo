@@ -33,6 +33,19 @@ export class PaymentDto {
   updatedAt: Date;
 }
 
+/**
+ * Cash that went into no drawer (load benchmark #5): the money was recorded,
+ * but no drawer session was open. Sent only when the business has opened a
+ * drawer before, so the POS can show it as-is; businesses that never use
+ * drawers just get `drawerRecorded: false`.
+ */
+export class DrawerWarningDto {
+  /** `CASH_NOT_IN_DRAWER` (see `ERROR_CODES`). Not an error. */
+  code: 'CASH_NOT_IN_DRAWER';
+  /** Ready-to-show sentence for the cashier. */
+  message: string;
+}
+
 export class CreatePaymentResponseDto {
   message: string;
   payment: PaymentDto;
@@ -45,6 +58,23 @@ export class CreatePaymentResponseDto {
    * this cash is in no drawer's reconciliation.
    */
   drawerRecorded?: boolean;
+  /** Present when `drawerRecorded` is false and the business uses drawers. */
+  drawerWarning?: DrawerWarningDto;
+}
+
+export class CreateSplitPaymentResponseDto {
+  message: string;
+  /** One row per part, in request order. */
+  payments: PaymentDto[];
+  orderPaymentStatus: OrderPaymentStatus;
+  remainingBalance: number;
+  /**
+   * Splits with a cash part only: false when no cash drawer was open, so
+   * the cash parts are in no drawer's reconciliation.
+   */
+  drawerRecorded?: boolean;
+  /** Present when `drawerRecorded` is false and the business uses drawers. */
+  drawerWarning?: DrawerWarningDto;
 }
 
 export class ConfirmSelfReportResponseDto {
@@ -80,4 +110,6 @@ export class RefundResponseDto {
    * this cash-out is in no drawer's reconciliation.
    */
   drawerRecorded?: boolean;
+  /** Present when `drawerRecorded` is false and the business uses drawers. */
+  drawerWarning?: DrawerWarningDto;
 }

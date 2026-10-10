@@ -22,6 +22,7 @@ import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
 import {
   ConfirmSelfReportResponseDto,
   CreatePaymentResponseDto,
+  CreateSplitPaymentResponseDto,
   RefundResponseDto,
   RejectSelfReportResponseDto,
 } from './dto/payment-response.dto';
@@ -43,6 +44,8 @@ import {
   PaymentSummaryResponseDto,
 } from './dto/payment-finance.dto';
 import {
+  ActorThrottle,
+  type ActorThrottleOptions,
   BusinessRoles,
   generateCsv,
   clampPagination,
@@ -61,6 +64,35 @@ const PAYMENT_READ_ROLES = [
   USER_ROLES.ACCOUNTANT,
 ] as const;
 
+/**
+ * Recording a payment is limited per cashier (signed-in user + business), not
+ * per IP: every till in a restaurant shares one NAT address, and the old
+ * per-IP 1-per-2s / 5-per-10s limit 429'd 1.5-10 % of cash payments with only
+ * two tills (load benchmark bug #4). Single and split payments share the
+ * bucket. Double charges are prevented by the idempotency key, not by this.
+ *
+ * - `short` 4 / 2 s: the worst honest burst is two tender legs posted back to
+ *   back, each retried once after a dropped response (the retry is a cheap
+ *   409 on the idempotency key, but it still counts).
+ * - `medium` 15 / 10 s: a fast cashier closes a bill every ~3 s (3-4 per 10 s,
+ *   ~8 with split legs); a manager settling a stack of tabs at close clicks
+ *   through about one a second. A client looping on the endpoint is held to
+ *   1.5/s.
+ * - `long` 60 / 60 s: a payment every second for a whole minute is beyond any
+ *   person at a till, so this only ever stops a runaway client.
+ *
+ * The global per-IP tiers (15/1s, 100/10s, 300/60s) still apply first, as the
+ * outer bound for the restaurant's address.
+ */
+export const PAYMENT_WRITE_THROTTLE: ActorThrottleOptions = {
+  scope: 'payments',
+  limits: {
+    short: { ttl: 2_000, limit: 4 },
+    medium: { ttl: 10_000, limit: 15 },
+    long: { ttl: 60_000, limit: 60 },
+  },
+};
+
 @Controller('business/:businessId/payments')
 @UsePipes(new ValidationPipe({ transform: true }))
 export class PaymentController {
@@ -75,10 +107,7 @@ export class PaymentController {
     USER_ROLES.MANAGER,
     USER_ROLES.STAFF,
   )
-  @Throttle({
-    short: { ttl: 2000, limit: 1 },
-    medium: { ttl: 10000, limit: 5 },
-  })
+  @ActorThrottle(PAYMENT_WRITE_THROTTLE)
   async createPayment(
     @Param('businessId') businessId: string,
     @Body() dto: CreatePaymentDto,
@@ -92,6 +121,7 @@ export class PaymentController {
   }
 
   @Post('split')
+  @ApiCreatedResponse({ type: CreateSplitPaymentResponseDto })
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
     USER_ROLES.FRANCHISE_OWNER,
@@ -99,10 +129,7 @@ export class PaymentController {
     USER_ROLES.MANAGER,
     USER_ROLES.STAFF,
   )
-  @Throttle({
-    short: { ttl: 2000, limit: 1 },
-    medium: { ttl: 10000, limit: 5 },
-  })
+  @ActorThrottle(PAYMENT_WRITE_THROTTLE)
   async createSplitPayment(
     @Param('businessId') businessId: string,
     @Body() dto: CreateSplitPaymentDto,

@@ -10,6 +10,17 @@ import {
   createTenantExtension,
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
+import { createSessionCacheInvalidationExtension } from 'src/lib/auth/session-cache';
+
+/**
+ * pg pool size per process (`DATABASE_POOL_MAX`, default 20). Keep
+ * processes x pool below Postgres `max_connections`, leaving headroom for
+ * migrations, psql and a deploy's old+new overlap, or put PgBouncer in front.
+ */
+export function resolvePoolMax(raw = process.env.DATABASE_POOL_MAX): number {
+  const n = Number(raw);
+  return Number.isInteger(n) && n > 0 ? n : 20;
+}
 
 @Injectable()
 export class PrismaService
@@ -25,7 +36,7 @@ export class PrismaService
     // waiting for a free pooled connection).
     const adapter = new PrismaPg({
       connectionString: process.env.DATABASE_URL ?? '',
-      max: 20,
+      max: resolvePoolMax(),
       connectionTimeoutMillis: 30_000,
     });
 
@@ -65,12 +76,18 @@ export class PrismaService
     this.logger.log(
       `Tenant isolation active (mode: ${enforce ? 'ENFORCE' : 'shadow'})`,
     );
-    return this.$extends(createTenantExtension({ enforce })) as this;
+    //
+    // The session-cache extension drops cached staff sessions whenever a
+    // session or user row is written (sign-out, revoke, ban, role change);
+    // see src/lib/auth/session-cache.ts.
+    return this.$extends(createTenantExtension({ enforce })).$extends(
+      createSessionCacheInvalidationExtension(),
+    ) as unknown as this;
   }
 
   async onModuleInit() {
     await this.$connect();
-    this.logger.log('Prisma connected (pg pool: max=20)');
+    this.logger.log(`Prisma connected (pg pool: max=${resolvePoolMax()})`);
   }
 
   async onModuleDestroy() {

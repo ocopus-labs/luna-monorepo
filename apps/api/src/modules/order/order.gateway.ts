@@ -13,6 +13,7 @@ import { OnEvent } from '@nestjs/event-emitter';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import {
   frontendOrigins,
+  currentSocketUser,
   getSocketUser,
   isBusinessBlocked,
   loadBusinessStatus,
@@ -50,10 +51,15 @@ const displayFields = (order: unknown): [unknown, unknown] => {
   return [o.id, o.status];
 };
 
-/** Order fields that copy customer PII; never sent over a socket (BE-CUS-18). */
+/**
+ * Order fields never sent over a socket: customer PII (BE-CUS-18), and the
+ * guest's `trackingToken`, which is a bearer capability for the public
+ * track/cancel/pay routes and has no use on a staff screen.
+ */
 const ORDER_PII_FIELDS = [
   'customerInfo',
   'deliveryAddress',
+  'trackingToken',
   // Not Order columns, but flattened shapes some callers emit.
   'customerPhone',
   'customerEmail',
@@ -132,7 +138,7 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   async handleConnection(client: Socket) {
     const user = await this.userOf(client);
-    this.logger.log(
+    this.logger.debug(
       `Client connected: ${client.id} (${user ? `user ${user.id}` : 'anonymous'})`,
     );
   }
@@ -143,7 +149,7 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   handleDisconnect(client: Socket) {
-    this.logger.log(`Client disconnected: ${client.id}`);
+    this.logger.debug(`Client disconnected: ${client.id}`);
   }
 
   @SubscribeMessage('join:business')
@@ -155,7 +161,8 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
 
-    const user = await this.userOf(client);
+    // Re-check the session on every join, not the connect-time answer.
+    const user = await currentSocketUser(client, this.betterAuth.api);
     if (!user) {
       return wsError('UNAUTHENTICATED', 'Sign in to subscribe to orders.');
     }
@@ -185,7 +192,9 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
     }
 
     await client.join(`business:${businessId}`);
-    this.logger.log(`Client ${client.id} joined business room: ${businessId}`);
+    this.logger.debug(
+      `Client ${client.id} joined business room: ${businessId}`,
+    );
     return { event: 'joined', data: { businessId } };
   }
 
@@ -198,7 +207,7 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
       return wsError('INVALID_BUSINESS_ID', 'A business id is required.');
     }
     await client.leave(`business:${businessId}`);
-    this.logger.log(`Client ${client.id} left business room: ${businessId}`);
+    this.logger.debug(`Client ${client.id} left business room: ${businessId}`);
     return { event: 'left', data: { businessId } };
   }
 

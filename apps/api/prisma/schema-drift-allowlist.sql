@@ -1,0 +1,20 @@
+-- Objects the migrations create on purpose that schema.prisma cannot (or does
+-- not) describe. `prisma migrate diff` from a freshly migrated database to the
+-- schema proposes dropping them; scripts/check-migration-drift.mjs fails on any
+-- other difference, and on an entry here that no longer shows up.
+--
+-- One statement per entry, exactly as `migrate diff --script` prints it.
+
+-- Tenant FK on the stock-derived availability rows (inventory_core). The
+-- model has no relation field for it.
+ALTER TABLE "catalog_stock_state" DROP CONSTRAINT "catalog_stock_state_restaurant_id_fkey";
+
+-- Same-tenant FK from a prep-item recipe to its inventory item (inventory_core).
+ALTER TABLE "recipes" DROP CONSTRAINT "recipes_prep_item_fkey";
+
+-- One recipe per owner, NULLS NOT DISTINCT (inventory_core). Prisma has no
+-- syntax for NULLS NOT DISTINCT.
+DROP INDEX "recipes_owner_key";
+
+-- Lines the inventory_core backfill could not convert, kept for operators.
+DROP TABLE "_inventory_backfill_report";

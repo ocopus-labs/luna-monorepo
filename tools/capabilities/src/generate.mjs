@@ -175,11 +175,16 @@ const globalPrefix = evaluate(prefixCall.getArguments()[0]);
 const prefixOptions = prefixCall.getArguments()[1] ? evaluate(prefixCall.getArguments()[1]) : {};
 const exclusions = (prefixOptions.exclude ?? []).map((p) => {
   if (typeof p !== 'string') throw new Error('main.ts: only string prefix exclusions are supported');
+  // Wildcards: path-to-regexp v8's `/{*name}` is optional (it also matches
+  // the bare prefix); the legacy `(.*)` matches anything after the prefix.
   const body = p
     .replace(/^\//, '')
-    .split('(.*)')
-    .map((s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]\w*/g, '[^/]+'))
-    .join('.*');
+    .split(/(\/\{\*[A-Za-z_]\w*\}|\(\.\*\))/)
+    .map((s, i) => {
+      if (i % 2 === 1) return s === '(.*)' ? '.*' : '(?:/.*)?';
+      return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/:[A-Za-z_]\w*/g, '[^/]+');
+    })
+    .join('');
   return { pattern: p, re: new RegExp(`^${body}$`) };
 });
 
@@ -205,6 +210,7 @@ function readMeta(decorators) {
       case 'RequireBusinessFeature': meta.features = all(); break;
       case 'Throttle': meta.throttle = evaluate(args[0]); break;
       case 'SkipThrottle': meta.skipThrottle = args.length ? evaluate(args[0]) : true; break;
+      case 'ActorThrottle': meta.actorThrottle = evaluate(args[0]); break;
       case 'HttpCacheTTL': meta.cacheTtlSeconds = evaluate(args[0]); break;
       default: break;
     }
@@ -267,6 +273,9 @@ for (const sf of project.getSourceFiles()) {
             allowGraceWrites: m.allowGraceWrites ?? false,
             throttle: m.throttle ?? null,
             skipThrottle: m.skipThrottle ?? false,
+            // Per signed-in user + business limits (`@ActorThrottle`), on top of
+            // the per-IP ones. Only present where set.
+            ...(m.actorThrottle && { actorThrottle: m.actorThrottle }),
             cacheTtlSeconds: m.cacheTtlSeconds ?? null,
           });
         }

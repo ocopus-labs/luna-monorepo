@@ -46,8 +46,17 @@ export interface RouteCapability {
   readonly allowInactiveBusiness: boolean;
   /** `@AllowGraceWrites()`: writes stay open during feature grace (clock in / out). */
   readonly allowGraceWrites?: boolean;
+  /** `@Throttle` overrides of the global per-IP limits. */
   readonly throttle: Readonly<Record<string, ThrottleLimit>> | null;
   readonly skipThrottle: boolean;
+  /**
+   * `@ActorThrottle`: limits per signed-in user + business, applied after the
+   * per-IP ones. Routes in one `scope` share counters. Absent when unset.
+   */
+  readonly actorThrottle?: {
+    readonly scope: string;
+    readonly limits: Readonly<Record<string, ThrottleLimit>>;
+  };
   readonly cacheTtlSeconds: number | null;
 }
 

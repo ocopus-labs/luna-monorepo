@@ -715,6 +715,9 @@ export class CustomerOrderService {
             staffName: null,
             orderSource: 'customer_qr',
             orderType: 'dine_in',
+            // The indexed column the track routes look up; the JSON copy
+            // stays for older readers.
+            trackingToken,
             customerInfo: {
               name: dto.customerName,
               phone: dto.customerPhone,
@@ -829,28 +832,31 @@ export class CustomerOrderService {
         createdAt: order.createdAt,
         prepayRequired: order.prepayRequired === true,
       },
-      trackingToken: info.trackingToken as string,
+      // The column the track routes resolve; the JSON copy only for an order
+      // placed before the column existed and not yet backfilled.
+      trackingToken: (order.trackingToken ?? info.trackingToken) as string,
       idempotentReplay: true as const,
     };
   }
 
-  /** The order a tracking token belongs to, or a 404. */
+  /**
+   * The order a tracking token belongs to, or a 404 (unknown or deleted).
+   *
+   * A unique-index lookup on `orders.tracking_token`. The public track routes
+   * have no business context, so this is deliberately not scoped by
+   * `restaurantId`: the token is a globally unique uuid and is the capability.
+   * It used to filter `customerInfo.trackingToken` (a JSON path), which no
+   * index serves, so every guest call scanned every tenant's orders.
+   */
   private async orderForToken(trackingToken: string) {
-    const orders = await this.prisma.order.findMany({
-      where: {
-        deletedAt: null,
-        customerInfo: {
-          path: ['trackingToken'],
-          equals: trackingToken,
-        },
-      },
+    const order = await this.prisma.order.findUnique({
+      where: { trackingToken },
       include: { table: true },
-      take: 1,
     });
-    if (orders.length === 0) {
+    if (!order || order.deletedAt) {
       throw new NotFoundException('Order not found');
     }
-    return orders[0];
+    return order;
   }
 
   /** The open (pending) self-report on an order, if any. */

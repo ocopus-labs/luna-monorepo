@@ -413,6 +413,52 @@ describe('CashDrawerService', () => {
       ).resolves.toBe(false);
     });
 
+    describe('unrecordedCashWarning (bench #5)', () => {
+      const CLOSED = { ...OPEN, status: 'closed' };
+
+      it('a business that has never opened a drawer gets no warning', async () => {
+        const { service } = makeDb({
+          sessions: [{ ...CLOSED, restaurantId: 'r-other' }],
+        });
+        await expect(
+          service.unrecordedCashWarning('r-1', 'payment'),
+        ).resolves.toBeUndefined();
+      });
+
+      it('a business that uses drawers, with none open, is warned', async () => {
+        const { service } = makeDb({ sessions: [CLOSED] });
+        await expect(
+          service.recordTransaction('r-1', sale('x', 10)),
+        ).resolves.toBe(false);
+        const warning = await service.unrecordedCashWarning('r-1', 'payment');
+        expect(warning).toEqual({
+          code: 'CASH_NOT_IN_DRAWER',
+          message: expect.stringMatching(/No cash drawer is open/),
+        });
+        const refund = await service.unrecordedCashWarning('r-1', 'refund');
+        expect(refund?.message).toMatch(/refund/);
+      });
+
+      it('scopes the drawer-use check to the business', async () => {
+        const { client, service } = makeDb({ sessions: [CLOSED] });
+        const spy = jest.spyOn(client.cashDrawerSession, 'findFirst');
+        await service.unrecordedCashWarning('r-1', 'payment');
+        expect(spy).toHaveBeenCalledWith({
+          where: { restaurantId: 'r-1' },
+          select: { id: true },
+        });
+      });
+
+      it('never throws: a failed lookup still warns (the cash is in no drawer)', async () => {
+        const { client, service } = makeDb();
+        client.cashDrawerSession.findFirst = () =>
+          Promise.reject(new Error('db down'));
+        await expect(
+          service.unrecordedCashWarning('r-1', 'payment'),
+        ).resolves.toMatchObject({ code: 'CASH_NOT_IN_DRAWER' });
+      });
+    });
+
     it('requires a note at a difference of ₹100 or more (D6), not below', async () => {
       const { service, state } = makeDb({ sessions: [OPEN] });
       const err = await service
