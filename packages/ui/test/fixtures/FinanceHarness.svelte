@@ -92,6 +92,14 @@
     ]}
     total={{ label: 'Expected in drawer', amount: '₹7,820.00' }}
   />
+  <LedgerTable
+    caption="Points history"
+    columns={{ label: 'What', amount: 'Points', balance: 'Balance' }}
+    rows={[
+      { id: 'e1', label: 'Earned · Order 1042', hint: '8 Oct, 14:05', amount: '+320 pts', balance: '1,250 pts' },
+      { id: 'r1', label: 'Redeemed · Order 1050', hint: '9 Oct, 12:10', amount: '−200 pts', balance: '1,050 pts' },
+    ]}
+  />
   <DenominationCounter
     denominations={[
       { key: 'note_500', label: '₹500', kind: 'note' },

@@ -13,6 +13,9 @@
     type PosMenu,
     type PosPricing,
     type PosTable,
+    formatPoints,
+    isCouponErrorCode,
+    isLoyaltyErrorCode,
   } from '@ocopus/client-core';
   import type { OrderPriority, OrderType } from '@ocopus/domain';
   import {
@@ -34,6 +37,7 @@
   import type { Snippet } from 'svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import { money, type QuoteView } from './money';
+  import type { TicketPromotions } from './promotions';
 
   /**
    * The ticket (pos-redesign-brief §6): who and where in one row of chips,
@@ -84,6 +88,15 @@
     onRemove: (lineId: string) => void;
     onEdit: (line: CartLine, focusNote?: boolean) => void;
     onDiscount: () => void;
+    /**
+     * Coupon and points on the bill (customers-brief §5.3). Absent = neither
+     * feature is on, and the bill is exactly as before.
+     */
+    promotions?: TicketPromotions | null;
+    onCoupon?: () => void;
+    onRemoveCoupon?: () => void;
+    onRedeem?: () => void;
+    onRemovePoints?: () => void;
     onRetryQuote: () => void;
     onClear: () => void;
     onPriority: (p: OrderPriority) => void;
@@ -128,6 +141,11 @@
     onRemove,
     onEdit,
     onDiscount,
+    promotions = null,
+    onCoupon,
+    onRemoveCoupon,
+    onRedeem,
+    onRemovePoints,
     onRetryQuote,
     onClear,
     onPriority,
@@ -159,6 +177,31 @@
   const ready = $derived(quote.status === 'ready' && !busy && !blockedReason);
   const dineInNeedsTable = $derived(mode === 'dine_in' && !cart.tableId);
   let gstOpen = $state(false);
+  const couponsOn = $derived(!!promotions?.couponsOn && !round);
+  const pointsInfo = $derived(round ? null : (promotions?.points ?? null));
+  /** The coupon on the cart; its amount is the quote's. */
+  const couponCode = $derived(cart.couponCode ?? null);
+  const pointsOnBill = $derived(cart.pointsToRedeem ?? null);
+  const offer = $derived(pointsInfo?.offer ?? null);
+  const canRedeem = $derived(!!offer && offer.enabled && offer.maxPoints > 0);
+  /** Why Redeem is off, in a few words (the sheet says the rest). */
+  const redeemWhy = $derived(
+    !offer || canRedeem || !offer.enabled
+      ? null
+      : offer.balance < Math.max(1, offer.minimumRedemption)
+        ? `From ${formatPoints(Math.max(1, offer.minimumRedemption))}`
+        : 'None on this bill',
+  );
+  /** The quote was refused because of the coupon or the points on it. */
+  const promoError = $derived(
+    quote.status !== 'error'
+      ? null
+      : isCouponErrorCode(quote.code) && couponCode
+        ? ('coupon' as const)
+        : isLoyaltyErrorCode(quote.code) && pointsOnBill
+          ? ('points' as const)
+          : null,
+  );
   const m = (minor: bigint) => money(minor, currency);
   const masked = (phone: string | null) => (phone ? `••${phone.slice(-4)}` : '');
   const disabledWhy = $derived(
@@ -385,11 +428,26 @@
             customer ? `${customer.name} ${masked(customer.phone)}`.trim() : null,
             'customer',
             onCustomer,
-            customer ? `Customer: ${customer.name}` : 'Add customer',
+            customer
+              ? `Customer: ${customer.name} ${masked(customer.phone)}`.trim()
+              : 'Add customer',
           )}
         {/if}
       {/if}
     </div>
+    {#if customer && pointsInfo && pointsInfo.balance !== null}
+      <p
+        class="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground"
+        data-customer-loyalty
+      >
+        <Icon name="loyalty" size={16} class="shrink-0 text-primary" />
+        <span class="truncate">
+          {pointsInfo.shortName} ·
+          <span class="text-foreground tabular-nums">{formatPoints(pointsInfo.balance)}</span
+          >{#if pointsInfo.tierName}&nbsp;· {pointsInfo.tierName}{/if}
+        </span>
+      </p>
+    {/if}
   </header>
 
   <div class="relative min-h-0 flex-1 overflow-y-auto">
@@ -605,6 +663,32 @@
       <div class="flex flex-col gap-1.5" data-bill-totals>
         {#if quote.status === 'error' && quote.code === 'DISCOUNT_REQUIRES_MANAGER'}
           <!-- The manager notice above says it; the total isn't repeated as an error. -->
+        {:else if quote.status === 'error' && promoError}
+          <!-- The coupon or the points stopped fitting the bill (an item came
+               off, the customer changed): say why, and offer the way out. -->
+          <div class="flex flex-col gap-2" role="alert" data-promotion-error>
+            <p class="text-sm font-semibold text-foreground">
+              {promoError === 'coupon'
+                ? `Coupon ${couponCode} can't be used`
+                : "Points can't be used"}
+            </p>
+            <p class="text-sm text-muted-foreground">{quote.message}</p>
+            <div class="flex gap-2">
+              <Button
+                variant="outline"
+                class="h-12 flex-1"
+                disabled={readOnly}
+                onclick={promoError === 'coupon' ? onRemoveCoupon : onRemovePoints}
+                >{promoError === 'coupon' ? 'Remove coupon' : 'Remove points'}</Button
+              >
+              <Button
+                variant="ghost"
+                class="h-12"
+                disabled={readOnly}
+                onclick={promoError === 'coupon' ? onCoupon : onRedeem}>Change</Button
+              >
+            </div>
+          </div>
         {:else if quote.status === 'error'}
           <div class="flex flex-col gap-1" role="alert">
             <p class="text-sm font-semibold text-foreground">Total unavailable</p>
@@ -633,6 +717,48 @@
               </dt>
               <dd class="text-foreground tabular-nums">{m(pricing.subtotalMinor)}</dd>
             </div>
+            {#if couponsOn}
+              <div class="flex items-center justify-between gap-3" data-bill-coupon>
+                {#if couponCode}
+                  <dt class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                    <Icon name="coupons" size={16} class="shrink-0" />
+                    <span class="truncate font-mono font-semibold text-foreground"
+                      >{couponCode}</span
+                    >
+                  </dt>
+                  <dd class="flex items-center gap-1">
+                    <Button
+                      variant="link"
+                      class="h-11 px-1 text-sm"
+                      disabled={readOnly}
+                      aria-label="Remove coupon {couponCode}"
+                      onclick={onRemoveCoupon}>Remove</Button
+                    >
+                    {#if pricing.coupon && pricing.discountMinor > 0n}
+                      <span class="font-semibold text-success tabular-nums"
+                        >−{m(pricing.discountMinor)}</span
+                      >
+                    {/if}
+                  </dd>
+                {:else}
+                  <dt class="text-muted-foreground">Coupon</dt>
+                  <dd class="flex min-w-0 items-center gap-2">
+                    {#if cart.discount}
+                      <span class="truncate text-xs text-muted-foreground" id="{uid}-coupon-lock"
+                        >Remove the discount first</span
+                      >
+                    {/if}
+                    <Button
+                      variant="link"
+                      class="h-11 px-1 text-sm"
+                      disabled={readOnly || !!cart.discount}
+                      aria-describedby={cart.discount ? `${uid}-coupon-lock` : undefined}
+                      onclick={onCoupon}>Apply coupon</Button
+                    >
+                  </dd>
+                {/if}
+              </div>
+            {/if}
             {#if !round}
               <div class="flex items-center justify-between gap-3">
                 <dt class="text-muted-foreground">
@@ -644,22 +770,71 @@
                     Discount
                   {/if}
                 </dt>
-                <dd class="flex items-center gap-1">
+                <dd class="flex min-w-0 items-center gap-2">
+                  {#if couponCode}
+                    <span class="truncate text-xs text-muted-foreground" id="{uid}-discount-lock"
+                      >Remove the coupon first</span
+                    >
+                  {/if}
                   <Button
                     variant="link"
                     class="h-11 px-1 text-sm"
-                    disabled={readOnly}
+                    disabled={readOnly || !!couponCode}
+                    aria-describedby={couponCode ? `${uid}-discount-lock` : undefined}
                     onclick={onDiscount}
                     aria-keyshortcuts="F9"
                   >
                     {cart.discount ? 'Change' : 'Add'}
                   </Button>
-                  {#if pricing.discountMinor > 0n}
+                  {#if pricing.discountMinor > 0n && !couponCode}
                     <span class="font-semibold text-success tabular-nums"
                       >−{m(pricing.discountMinor)}</span
                     >
                   {/if}
                 </dd>
+              </div>
+            {/if}
+            {#if pointsInfo && (pointsOnBill || (offer && offer.enabled && offer.balance > 0))}
+              <div class="flex items-center justify-between gap-3" data-bill-points>
+                {#if pointsOnBill}
+                  <dt class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                    <Icon name="loyalty" size={16} class="shrink-0" />
+                    <span class="truncate"
+                      >Points <span class="tabular-nums"
+                        >({formatPoints(pricing.pointsRedeemed || pointsOnBill)})</span
+                      ></span
+                    >
+                  </dt>
+                  <dd class="flex items-center gap-1">
+                    <Button
+                      variant="link"
+                      class="h-11 px-1 text-sm"
+                      disabled={readOnly}
+                      onclick={onRedeem}>Change</Button
+                    >
+                    {#if pricing.pointsDiscountMinor > 0n}
+                      <span class="font-semibold text-success tabular-nums"
+                        >−{m(pricing.pointsDiscountMinor)}</span
+                      >
+                    {/if}
+                  </dd>
+                {:else}
+                  <dt class="text-muted-foreground">Points</dt>
+                  <dd class="flex min-w-0 items-center gap-2">
+                    {#if redeemWhy}
+                      <span class="truncate text-xs text-muted-foreground" id="{uid}-redeem-why"
+                        >{redeemWhy}</span
+                      >
+                    {/if}
+                    <Button
+                      variant="link"
+                      class="h-11 px-1 text-sm"
+                      disabled={readOnly || !canRedeem}
+                      aria-describedby={redeemWhy ? `${uid}-redeem-why` : undefined}
+                      onclick={onRedeem}>Redeem points</Button
+                    >
+                  </dd>
+                {/if}
               </div>
             {/if}
             {#if pricing.serviceChargeMinor > 0n}

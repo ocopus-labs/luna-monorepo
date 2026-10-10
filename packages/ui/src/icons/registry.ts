@@ -203,6 +203,9 @@ export const ICON_REGISTRY = {
   'on-the-way': 'bicycling',
   'order-placed': 'bill-list',
   home: 'home-2',
+  // Coupons (customers-brief §5.5)
+  archive: 'archive-minimalistic',
+  unarchive: 'archive-up-minimlistic',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;
