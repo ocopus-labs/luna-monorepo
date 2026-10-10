@@ -65,6 +65,9 @@ const makeGuard = (opts: {
     businessUser: {
       findFirst: jest.fn().mockResolvedValue(opts.businessUser ?? null),
     },
+    // resolveEntitlement: no subscription row → Free.
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({
         franchiseId: opts.franchiseIdOfBusiness ?? null,
@@ -467,6 +470,9 @@ const makeLiveGuard = (opts: {
         Promise.resolve(db.membership ? [{ userId: 'u-1' }] : []),
       ),
     },
+    // resolveEntitlement: no subscription row → Free.
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     restaurant: {
       findUnique: jest.fn(() =>
         Promise.resolve({

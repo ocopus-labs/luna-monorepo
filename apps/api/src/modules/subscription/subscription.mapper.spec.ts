@@ -66,8 +66,9 @@ describe('toPlanDto', () => {
       features: {
         kitchenDisplay: true,
         analytics: 'advanced',
-        inventory: false,
-        expenses: false,
+        // Display only, from the registry tiers (D7): Free-tier features.
+        inventory: true,
+        expenses: true,
         api: false,
         whiteLabel: false,
       },

@@ -63,11 +63,25 @@ const makeMocks = (
       findUnique: jest.fn(),
       update: jest.fn(),
     },
+    // The business's own live row (per-business billing, resolveEntitlement).
     subscription: {
-      findFirst: jest
-        .fn()
-        .mockResolvedValue(opts.plan ? { plan: { slug: opts.plan } } : null),
+      findMany: jest.fn().mockResolvedValue(
+        opts.plan
+          ? [
+              {
+                id: 's-1',
+                status: 'active',
+                source: opts.plan === 'free' ? 'free' : 'dodo',
+                dodoSubscriptionId: opts.plan === 'free' ? null : 'sub_1',
+                cancelAtPeriodEnd: false,
+                plan: { id: `p-${opts.plan}`, slug: opts.plan, displayName: opts.plan, maxTeamMembers: -1, maxOrdersPerMonth: -1 },
+                pendingPlan: null,
+              },
+            ]
+          : [],
+      ),
     },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
   };
   const cache = {

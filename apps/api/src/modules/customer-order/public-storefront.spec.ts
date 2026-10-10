@@ -1,3 +1,9 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
 // Real OnlineOrderService / CustomerOrderService with plain mocks: M4 public
 // status checks, CUS-04 server-side Stripe amount, 7c credentials removed
 // mid-checkout, CUS-09 encrypted Customer PII on the QR self-order path.

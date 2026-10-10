@@ -90,12 +90,6 @@ export const ERROR_CODES = {
     description:
       'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
   },
-  RETURN_URL_NOT_ALLOWED: {
-    httpStatus: 400,
-    area: 'account',
-    description:
-      'A checkout `returnUrl` whose origin is not one of the configured frontend origins (`FRONTEND_URL`; BE-39).',
-  },
 
   // ── Business context ─────────────────────────────────────────────────
   BUSINESS_NOT_FOUND: {
@@ -402,6 +396,33 @@ export const ERROR_CODES = {
     httpStatus: 410,
     area: 'request',
     description: 'The route is retired. `details.replacement` names the route to use.',
+  },
+
+  // ── Platform admin (platform-admin brief §8) ─────────────────────────
+  ROLE_CHANGE_SELF: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'An admin cannot change their own platform role (BE-PA-03).',
+  },
+  LAST_SUPER_ADMIN: {
+    httpStatus: 409,
+    area: 'account',
+    description: 'Demoting the last super admin is refused (BE-PA-03).',
+  },
+  NEW_OWNER_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description: 'The ownership-transfer target does not exist or is banned (BE-PA-25).',
+  },
+  EMAIL_TAKEN: {
+    httpStatus: 409,
+    area: 'account',
+    description: 'Another account already uses that email (admin profile edit).',
+  },
+  WEBHOOK_IN_FLIGHT: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The webhook event is being processed right now; retry it in a moment.',
   },
 
   // ── Feature and plan access ──────────────────────────────────────────

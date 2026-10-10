@@ -1,13 +1,4 @@
-// Real Dodo webhook controller on the money db; Dodo/subscription services
-// stubbed (only the order-payment path is exercised here).
-jest.mock('@thallesp/nestjs-better-auth', () => ({
-  AllowAnonymous: () => () => {},
-  Session: () => () => {},
-}));
-jest.mock('./dodo.service', () => ({ DodoService: class DodoService {} }));
-jest.mock('../subscription.service', () => ({
-  SubscriptionService: class SubscriptionService {},
-}));
+// Dodo order settlement on the money db (only the order-payment path).
 jest.mock('../../prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -18,7 +9,7 @@ jest.mock('src/modules/tax', () => ({
 }));
 
 import { Logger } from '@nestjs/common';
-import { DodoWebhookController } from './dodo-webhook.controller';
+import { DodoOrderSettlement } from './dodo-order-settlement';
 import {
   createFakeMoneyDb,
   netHeld,
@@ -88,27 +79,11 @@ function setup(
       },
     ],
   });
-  let payload = orderPaid();
-  const dodo = {
-    verifyAndUnwrapWebhook: jest.fn(() => payload),
-  };
-  const controller = new DodoWebhookController(
-    db.client,
-    dodo as never,
-    {} as never,
-  );
-  let n = 0;
+  const settlement = new DodoOrderSettlement(db.client, undefined);
   const deliver = async (p = orderPaid()) => {
-    payload = p;
-    const res = makeRes();
-    await controller.handleWebhook(
-      `wh-${++n}`,
-      'sig',
-      'ts',
-      { rawBody: JSON.stringify(p) } as never,
-      res,
-    );
-    return res;
+    const data = p.data as Record<string, any>;
+    await settlement.settle(data.metadata, data.payment_id, data);
+    return makeRes();
   };
   const order = () => db.orders[0];
   const rows = () =>

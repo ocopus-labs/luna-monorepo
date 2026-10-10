@@ -1,3 +1,9 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
 // OrderService on the in-memory money db (same harness as order-money.spec).
 // Covers BE-29 (approval policy), BE-ORD-05 (KDS query), BE-ORD-02/BE-47
 // (list filters), BE-ORD-01 (summary), BE-ORD-04 (audit names) and BE-DR-05

@@ -135,7 +135,8 @@ function makeWorld(opts: {
         .fn()
         .mockResolvedValue({ status: opts.franchiseStatus ?? 'active' }),
     },
-    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     impersonationSession: { findUnique: jest.fn().mockResolvedValue(null) },
   };
 

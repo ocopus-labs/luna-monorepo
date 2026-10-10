@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   Inject,
   Injectable,
   Logger,
@@ -6,15 +7,24 @@ import {
   NotFoundException,
   ForbiddenException,
 } from '@nestjs/common';
+import { withoutSecrets } from 'src/lib/common/utils/business-settings.util';
+import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
+import type { AuthConfig } from 'src/lib/auth/auth.config';
 import {
-  readSettingsForUpdate,
-  withoutSecrets,
-} from 'src/lib/common/utils/business-settings.util';
+  LIVE_STATUSES,
+  mrrOfRow,
+  writePlatformAudit,
+  type PlatformAuditEntry,
+  type PlatformAuditTx,
+} from 'src/lib/billing';
+import {
+  BillingWebhookService,
+  SubscriptionService,
+} from 'src/modules/subscription';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import {
-  AuditLogService,
   invalidateBusinessAccess,
   invalidateUserAccess,
 } from 'src/lib/common';
@@ -22,12 +32,10 @@ import {
   MoneyByCurrency,
   mergeMoney,
   moneyByCurrency,
-  primaryFrontendUrl,
 } from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
-import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto, BulkUserAction } from './dto/bulk-user-action.dto';
@@ -35,13 +43,10 @@ import {
   BulkBusinessActionDto,
   BulkBusinessAction,
 } from './dto/bulk-business-action.dto';
-import {
-  BulkSubscriptionActionDto,
-  BulkSubscriptionAction,
-} from './dto/bulk-subscription-action.dto';
-import { ChangePlanDto } from './dto/change-plan.dto';
-import { MailService } from 'src/modules/mail/mail.service';
-import { SubscriptionPlanChangedEvent } from 'src/lib/events/subscription.events';
+import type {
+  AdminUpdateBusinessDto,
+  AdminUpdateUserProfileDto,
+} from './dto/admin-update.dto';
 
 const BUSINESS_SORT_ALLOWLIST = [
   'name',
@@ -127,6 +132,27 @@ export interface UserListFilters {
   sortOrder?: 'asc' | 'desc';
 }
 
+export interface SubscriptionListFilters {
+  status?: string;
+  planId?: string;
+  source?: string;
+  search?: string;
+}
+
+/** Who did an admin action, from where (platform audit, BE-PA-01). */
+export interface AdminContext {
+  adminId: string;
+  ipAddress?: string;
+  userAgent?: string;
+}
+
+/** GSTIN masked for admin screens: first 2 and last 1 kept. */
+export function maskGstin(gstin: string | null | undefined): string | null {
+  if (!gstin) return null;
+  if (gstin.length <= 3) return '•'.repeat(gstin.length);
+  return gstin.slice(0, 2) + '•'.repeat(gstin.length - 3) + gstin.slice(-1);
+}
+
 export interface WebhookEventFilters {
   provider?: string;
   status?: string;
@@ -141,11 +167,38 @@ export class AdminService {
 
   constructor(
     private prisma: PrismaService,
-    private readonly auditLogService: AuditLogService,
-    private readonly mailService: MailService,
-    private readonly eventEmitter: EventEmitter2,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
+    private readonly betterAuth: BetterAuthService<AuthConfig>,
+    private readonly subscriptionService: SubscriptionService,
+    private readonly billingWebhooks: BillingWebhookService,
   ) {}
+
+  /** An admin read of tenant data: one row per page view (§8). */
+  private auditRead(ctx: AdminContext, thing: string, businessId: string) {
+    return this.audit(this.prisma, ctx, {
+      action: `admin.read.${thing}`,
+      targetType: 'business',
+      targetId: businessId,
+      restaurantId: businessId,
+    });
+  }
+
+  /**
+   * One platform audit row (BE-PA-01). Pass the transaction so the row
+   * commits with the action; `before`/`after` hold no PII.
+   */
+  private audit(
+    tx: PlatformAuditTx,
+    ctx: AdminContext,
+    entry: Omit<PlatformAuditEntry, 'actorUserId' | 'ip' | 'userAgent'>,
+  ): Promise<void> {
+    return writePlatformAudit(tx, {
+      ...entry,
+      actorUserId: ctx.adminId,
+      ip: ctx.ipAddress ?? null,
+      userAgent: ctx.userAgent ?? null,
+    });
+  }
 
   async getPlatformStats(): Promise<PlatformStats> {
     const now = new Date();
@@ -559,7 +612,11 @@ export class AdminService {
     };
   }
 
-  async getBusinessDetails(id: string): Promise<any> {
+  /**
+   * Business detail for the console. A read of tenant data: one
+   * `admin.read.business` platform audit row per call (§8).
+   */
+  async getBusinessDetails(id: string, ctx: AdminContext): Promise<any> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
       include: {
@@ -576,12 +633,13 @@ export class AdminService {
             name: true,
             email: true,
             createdAt: true,
-            subscriptions: {
-              include: { plan: true },
-              orderBy: { createdAt: 'desc' as const },
-              take: 1,
-            },
           },
+        },
+        // This business's own subscription rows (per-business billing).
+        subscriptions: {
+          include: { plan: true },
+          orderBy: { createdAt: 'desc' as const },
+          take: 5,
         },
         _count: {
           select: {
@@ -622,9 +680,16 @@ export class AdminService {
       }),
     ]);
 
+    await this.audit(this.prisma, ctx, {
+      action: 'admin.read.business',
+      targetType: 'business',
+      targetId: id,
+      restaurantId: id,
+    });
+
     return {
       ...withoutSecrets(business),
-      subscriptions: business.owner?.subscriptions || [],
+      subscriptions: business.subscriptions,
       recentOrders,
       totalRevenue: Number(totalRevenue._sum.amount || 0),
     };
@@ -633,32 +698,39 @@ export class AdminService {
   async updateBusinessStatus(
     id: string,
     status: string,
-    context?: { userId?: string; ipAddress?: string; userAgent?: string },
+    ctx: AdminContext,
   ): Promise<any> {
     const business = await this.prisma.$transaction(async (tx) => {
       const previous = await tx.restaurant.findUnique({
         where: { id },
         select: { status: true },
       });
+      if (!previous) throw new NotFoundException('Business not found');
       const business = await tx.restaurant.update({
         where: { id },
         data: { status },
       });
 
-      if (context?.userId) {
-        await tx.auditLog.create({
-          data: {
-            userId: context.userId,
-            action: 'business.status_update',
-            resource: 'business',
-            resourceId: id,
-            restaurantId: id,
-            details: { status, previousStatus: previous?.status },
-            ipAddress: context.ipAddress || null,
-            userAgent: context.userAgent || null,
-          },
-        });
-      }
+      await tx.auditLog.create({
+        data: {
+          userId: ctx.adminId,
+          action: 'business.status_update',
+          resource: 'business',
+          resourceId: id,
+          restaurantId: id,
+          details: { status, previousStatus: previous.status },
+          ipAddress: ctx.ipAddress || null,
+          userAgent: ctx.userAgent || null,
+        },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.business.status_update',
+        targetType: 'business',
+        targetId: id,
+        restaurantId: id,
+        before: { status: previous.status },
+        after: { status },
+      });
 
       return withoutSecrets(business);
     });
@@ -669,84 +741,114 @@ export class AdminService {
     return withoutSecrets(business);
   }
 
+  /**
+   * Admin edit of a business's name, description, address and contact.
+   * `settings` is not editable here (BE-PA-22): it holds payment credentials
+   * and tax config, which only the owner changes, through their own routes.
+   * Address and contact merge into the stored objects instead of replacing
+   * them.
+   */
   async adminUpdateBusiness(
     id: string,
-    dto: {
-      name?: string;
-      description?: string;
-      address?: any;
-      contact?: any;
-      settings?: any;
-    },
-    adminId: string,
+    dto: AdminUpdateBusinessDto,
+    ctx: AdminContext,
   ): Promise<any> {
-    const data: any = {};
-    if (dto.name !== undefined) data.name = dto.name;
-    if (dto.description !== undefined) data.description = dto.description;
-    if (dto.address !== undefined) data.address = dto.address;
-    if (dto.contact !== undefined) data.contact = dto.contact;
-    if (Object.keys(data).length === 0 && dto.settings === undefined) {
-      throw new BadRequestException('No fields to update');
-    }
-
-    // Settings merge into the stored blob under the row lock: replacing it
-    // erased payment credentials, tax and loyalty config, and raced every
-    // other settings writer (business-settings.util).
     const business = await this.prisma.$transaction(async (tx) => {
-      if (dto.settings !== undefined) {
-        const current = await readSettingsForUpdate(tx, id);
-        data.settings = { ...current, ...(dto.settings ?? {}) };
-      }
-      return tx.restaurant.update({
+      const current = await tx.restaurant.findUnique({
         where: { id },
-        data,
+        select: { address: true, contact: true },
       });
+      if (!current) throw new NotFoundException('Business not found');
+      const asObject = (v: unknown) =>
+        v && typeof v === 'object' && !Array.isArray(v)
+          ? (v as Record<string, unknown>)
+          : {};
+      const data: Prisma.RestaurantUpdateInput = {};
+      if (dto.name !== undefined) data.name = dto.name;
+      if (dto.description !== undefined) data.description = dto.description;
+      if (dto.address !== undefined) {
+        data.address = {
+          ...asObject(current.address),
+          ...dto.address,
+        } as Prisma.InputJsonValue;
+      }
+      if (dto.contact !== undefined) {
+        data.contact = {
+          ...asObject(current.contact),
+          ...dto.contact,
+        } as Prisma.InputJsonValue;
+      }
+      const fields = Object.keys(data);
+      if (fields.length === 0) {
+        throw new BadRequestException('No fields to update');
+      }
+      const updated = await tx.restaurant.update({ where: { id }, data });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: id,
+          userId: ctx.adminId,
+          action: 'admin.update_business',
+          resource: 'business',
+          resourceId: id,
+          details: { updatedFields: fields },
+          ipAddress: ctx.ipAddress || null,
+          userAgent: ctx.userAgent || null,
+        },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.business.update',
+        targetType: 'business',
+        targetId: id,
+        restaurantId: id,
+        after: { updatedFields: fields },
+      });
+      return updated;
     });
 
-    await this.auditLogService.create(
-      id,
-      adminId,
-      'admin.update_business',
-      'business',
-      id,
-      { updatedFields: Object.keys(data) },
-    );
-
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
-    this.logger.log(
-      `Admin ${adminId} updated business ${id}: ${Object.keys(data).join(', ')}`,
-    );
+    this.logger.log(`Admin ${ctx.adminId} updated business ${id}`);
     return withoutSecrets(business);
   }
 
-  async adminDeleteBusiness(id: string, adminId: string): Promise<void> {
+  async adminDeleteBusiness(id: string, ctx: AdminContext): Promise<void> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id },
-      select: { name: true, status: true },
+      select: { status: true },
     });
 
     if (!business) {
       throw new NotFoundException('Business not found');
     }
 
-    await this.prisma.restaurant.update({
-      where: { id },
-      data: { status: 'deleted' },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.restaurant.update({
+        where: { id },
+        data: { status: 'deleted' },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: id,
+          userId: ctx.adminId,
+          action: 'admin.delete_business',
+          resource: 'business',
+          resourceId: id,
+          details: { previousStatus: business.status },
+          ipAddress: ctx.ipAddress || null,
+          userAgent: ctx.userAgent || null,
+        },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.business.delete',
+        targetType: 'business',
+        targetId: id,
+        restaurantId: id,
+        before: { status: business.status },
+        after: { status: 'deleted' },
+      });
     });
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
 
-    await this.auditLogService.create(
-      id,
-      adminId,
-      'admin.delete_business',
-      'business',
-      id,
-      { businessName: business.name },
-    );
-
-    this.logger.log(
-      `Admin ${adminId} deleted business ${id} (${business.name})`,
-    );
+    this.logger.log(`Admin ${ctx.adminId} deleted business ${id}`);
   }
 
   async listAllUsers(
@@ -890,59 +992,138 @@ export class AdminService {
     };
   }
 
+  /**
+   * Admin edit of a user's name or email (BE-PA-22). A new email resets
+   * verification, must be free (`EMAIL_TAKEN`), and revokes the user's
+   * sessions so the old address can't keep acting. Returns only the edited
+   * fields, never the full user row.
+   */
   async updateUserProfile(
     userId: string,
-    dto: { name?: string; email?: string },
-    adminId: string,
-  ): Promise<any> {
-    const data: Record<string, string> = {};
-    if (dto.name !== undefined) data.name = dto.name;
-    if (dto.email !== undefined) data.email = dto.email;
+    dto: AdminUpdateUserProfileDto,
+    ctx: AdminContext,
+  ): Promise<{
+    id: string;
+    name: string | null;
+    email: string;
+    emailVerified: boolean;
+  }> {
+    const existing = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true },
+    });
+    if (!existing) throw new NotFoundException('User not found');
 
-    if (Object.keys(data).length === 0) {
+    const data: Prisma.UserUpdateInput = {};
+    if (dto.name !== undefined) data.name = dto.name;
+    const email = dto.email?.trim().toLowerCase();
+    const emailChanged = !!email && email !== existing.email.toLowerCase();
+    if (emailChanged) {
+      const taken = await this.prisma.user.findFirst({
+        where: { email: { equals: email, mode: 'insensitive' }, id: { not: userId } },
+        select: { id: true },
+      });
+      if (taken) {
+        throw new ConflictException({
+          code: 'EMAIL_TAKEN',
+          message: 'Another account already uses that email.',
+        });
+      }
+      data.email = email;
+      data.emailVerified = false;
+    }
+    const fields = Object.keys(data).filter((k) => k !== 'emailVerified');
+    if (fields.length === 0) {
       throw new BadRequestException('No fields to update');
     }
 
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data,
+    const { user, revoked } = await this.prisma.$transaction(async (tx) => {
+      const user = await tx.user.update({
+        where: { id: userId },
+        data,
+        select: { id: true, name: true, email: true, emailVerified: true },
+      });
+      const revoked = emailChanged
+        ? (await tx.session.deleteMany({ where: { userId } })).count
+        : 0;
+      await this.audit(tx, ctx, {
+        action: 'admin.user.update_profile',
+        targetType: 'user',
+        targetId: userId,
+        after: {
+          updatedFields: fields,
+          emailVerificationReset: emailChanged,
+          sessionsRevoked: revoked,
+        },
+      });
+      return { user, revoked };
     });
+    if (revoked > 0) {
+      await invalidateUserAccess(this.cacheManager, this.prisma, userId);
+    }
 
     this.logger.log(
-      `Admin ${adminId} updated profile for user ${userId}: ${Object.keys(data).join(', ')}`,
+      `Admin ${ctx.adminId} updated profile for user ${userId}: ${fields.join(', ')}`,
     );
     return user;
   }
 
+  /**
+   * Platform role: exactly `user` or `super_admin` (BE-PA-03, BE-37). An
+   * admin can't change their own role (`ROLE_CHANGE_SELF`) or demote the last
+   * super admin (`LAST_SUPER_ADMIN`); the target's sessions are revoked in
+   * the same transaction so the new role applies at once.
+   * Step-up 2FA for granting super_admin is phase B (§8).
+   */
   async updateUserGlobalRole(
     userId: string,
-    role: string,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<any> {
-    const previousUser = await this.prisma.user.findUnique({
-      where: { id: userId },
-      select: { role: true },
-    });
-    const user = await this.prisma.user.update({
-      where: { id: userId },
-      data: { role },
+    role: 'user' | 'super_admin',
+    ctx: AdminContext,
+  ): Promise<{ id: string; role: string | null }> {
+    if (userId === ctx.adminId) {
+      throw new BadRequestException({
+        code: 'ROLE_CHANGE_SELF',
+        message: "You can't change your own platform role.",
+      });
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const previous = await tx.user.findUnique({
+        where: { id: userId },
+        select: { role: true },
+      });
+      if (!previous) throw new NotFoundException('User not found');
+      if (previous.role === 'super_admin' && role !== 'super_admin') {
+        const admins = await tx.user.count({ where: { role: 'super_admin' } });
+        if (admins <= 1) {
+          throw new ConflictException({
+            code: 'LAST_SUPER_ADMIN',
+            message: "The last super admin can't be demoted.",
+          });
+        }
+      }
+      const user = await tx.user.update({
+        where: { id: userId },
+        data: { role },
+        select: { id: true, role: true },
+      });
+      const sessions = await tx.session.deleteMany({ where: { userId } });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.update_role',
+        targetType: 'user',
+        targetId: userId,
+        before: { role: previous.role ?? null },
+        after: { role, sessionsRevoked: sessions.count },
+      });
+      return { user, previousRole: previous.role };
     });
 
-    await this.auditLogService.create(
-      null,
-      context?.adminId,
-      'admin.update_user_role',
-      'user',
-      userId,
-      { previousRole: previousUser?.role, newRole: role },
-      { ipAddress: context?.ipAddress, userAgent: context?.userAgent },
-    );
-
+    await invalidateUserAccess(this.cacheManager, this.prisma, userId);
     this.logger.log(
-      `Admin ${context?.adminId} updated user ${userId} role: ${previousUser?.role} → ${role} [ip=${context?.ipAddress}]`,
+      `Admin ${ctx.adminId} updated user ${userId} role: ${result.previousRole} → ${role} [ip=${ctx.ipAddress}]`,
     );
 
-    return user;
+    return result.user;
   }
 
   async getAuditLogs(
@@ -1101,42 +1282,96 @@ export class AdminService {
     };
   }
 
+  // ==================== SUBSCRIPTIONS (pa06/pa07, read-only) ====================
+
+  static readonly SUBSCRIPTION_ROW_INCLUDE = {
+    restaurant: { select: { id: true, name: true, type: true } },
+    billingUser: { select: { id: true, email: true } },
+    plan: { select: { id: true, slug: true, displayName: true } },
+  } as const;
+
+  static toSubscriptionRow(
+    sub: Prisma.SubscriptionGetPayload<{
+      include: typeof AdminService.SUBSCRIPTION_ROW_INCLUDE;
+    }>,
+  ) {
+    return {
+      id: sub.id,
+      businessId: sub.restaurantId,
+      businessName: sub.restaurant?.name ?? null,
+      businessType: sub.restaurant?.type ?? null,
+      payerId: sub.billingUserId,
+      payerEmailMasked: sub.billingUser?.email
+        ? maskEmail(sub.billingUser.email)
+        : null,
+      plan: {
+        id: sub.plan.id,
+        slug: sub.plan.slug,
+        displayName: sub.plan.displayName,
+      },
+      status: sub.status,
+      source: sub.source,
+      mrrPaise: mrrOfRow(sub),
+      currency: sub.currency,
+      currentPeriodEnd: sub.currentPeriodEnd,
+      trialEnd: sub.trialEnd,
+      compUntil: sub.compUntil,
+      pastDueEndsAt: sub.pastDueEndsAt,
+      cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
+      dodoSubscriptionId: sub.dodoSubscriptionId,
+      needsBusiness: sub.restaurantId === null,
+      createdAt: sub.createdAt,
+    };
+  }
+
+  /**
+   * One row per business subscription (pa06). Live rows by default; a
+   * `status` filter shows history. Payer emails are masked. Admin billing
+   * actions are phase B (BE-PA-10): nothing here writes.
+   */
   async getAllSubscriptions(
     page: number = 1,
     limit: number = 20,
-    filters: { status?: string; planId?: string } = {},
-  ): Promise<PaginatedResult<any>> {
+    filters: SubscriptionListFilters = {},
+  ): Promise<PaginatedResult<ReturnType<typeof AdminService.toSubscriptionRow>>> {
     const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
     const skip = (page - 1) * safeLimit;
 
-    const where: Prisma.SubscriptionWhereInput = {};
+    const where: Prisma.SubscriptionWhereInput = {
+      status: filters.status ? filters.status : { in: [...LIVE_STATUSES] },
+      ...(filters.planId ? { planId: filters.planId } : {}),
+      ...(filters.source ? { source: filters.source } : {}),
+      ...(filters.search
+        ? {
+            OR: [
+              {
+                restaurant: {
+                  name: { contains: filters.search, mode: 'insensitive' },
+                },
+              },
+              {
+                billingUser: {
+                  email: { contains: filters.search, mode: 'insensitive' },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
 
-    if (filters.status) {
-      where.status = filters.status;
-    }
-
-    if (filters.planId) {
-      where.planId = filters.planId;
-    }
-
-    const [data, total] = await Promise.all([
+    const [rows, total] = await Promise.all([
       this.prisma.subscription.findMany({
         where,
         skip,
         take: safeLimit,
         orderBy: { createdAt: 'desc' },
-        include: {
-          user: {
-            select: { id: true, name: true, email: true },
-          },
-          plan: true,
-        },
+        include: AdminService.SUBSCRIPTION_ROW_INCLUDE,
       }),
       this.prisma.subscription.count({ where }),
     ]);
 
     return {
-      data,
+      data: rows.map((r) => AdminService.toSubscriptionRow(r)),
       total,
       page,
       limit: safeLimit,
@@ -1144,222 +1379,139 @@ export class AdminService {
     };
   }
 
-  async cancelSubscription(
-    id: string,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<any> {
-    const subscription = await this.prisma.subscription.update({
+  /**
+   * pa07: one subscription with its billing details (GSTIN masked) and a
+   * newest-first timeline of MRR changes, webhook events (never payloads),
+   * payments and admin actions. Audited as `admin.read.subscription`.
+   */
+  async getSubscriptionDetail(id: string, ctx: AdminContext) {
+    const sub = await this.prisma.subscription.findUnique({
       where: { id },
-      data: { status: 'canceled', cancelAtPeriodEnd: true },
+      include: AdminService.SUBSCRIPTION_ROW_INCLUDE,
+    });
+    if (!sub) throw new NotFoundException('Subscription not found');
+
+    const [mrr, webhooks, payments, audits] = await Promise.all([
+      this.prisma.subscriptionMrrEvent.findMany({
+        where: { subscriptionId: id },
+        orderBy: { occurredAt: 'desc' },
+        take: 100,
+      }),
+      sub.dodoSubscriptionId
+        ? this.prisma.webhookEvent.findMany({
+            where: { dodoSubscriptionId: sub.dodoSubscriptionId },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+            select: {
+              id: true,
+              eventType: true,
+              status: true,
+              errorMessage: true,
+              createdAt: true,
+            },
+          })
+        : Promise.resolve([]),
+      this.prisma.subscriptionPayment.findMany({
+        where: { subscriptionId: id },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          amountPaise: true,
+          taxPaise: true,
+          refundedPaise: true,
+          status: true,
+          paidAt: true,
+          invoiceUrl: true,
+          createdAt: true,
+        },
+      }),
+      this.prisma.platformAuditLog.findMany({
+        where: {
+          OR: [
+            { targetType: 'subscription', targetId: id },
+            ...(sub.restaurantId
+              ? [
+                  {
+                    restaurantId: sub.restaurantId,
+                    action: { startsWith: 'admin.' },
+                    NOT: { action: { startsWith: 'admin.read.' } },
+                  },
+                ]
+              : []),
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+        select: {
+          id: true,
+          action: true,
+          actorUserId: true,
+          reason: true,
+          createdAt: true,
+        },
+      }),
+    ]);
+
+    const timeline = [
+      ...mrr.map((e) => ({
+        at: e.occurredAt,
+        kind: 'mrr' as const,
+        id: e.id,
+        label: e.kind,
+        mrrBeforePaise: e.mrrBeforePaise,
+        mrrAfterPaise: e.mrrAfterPaise,
+      })),
+      ...webhooks.map((w) => ({
+        at: w.createdAt,
+        kind: 'webhook' as const,
+        id: w.id,
+        label: w.eventType,
+        status: w.status,
+        error: w.errorMessage,
+      })),
+      ...payments.map((p) => ({
+        at: p.paidAt ?? p.createdAt,
+        kind: 'payment' as const,
+        id: p.id,
+        label: p.status,
+        status: p.status,
+        amountPaise: p.amountPaise,
+        taxPaise: p.taxPaise,
+        refundedPaise: p.refundedPaise,
+        invoiceUrl: p.invoiceUrl,
+      })),
+      ...audits.map((a) => ({
+        at: a.createdAt,
+        kind: 'admin' as const,
+        id: a.id,
+        label: a.action,
+        actorUserId: a.actorUserId,
+        reason: a.reason,
+      })),
+    ]
+      .sort((a, b) => b.at.getTime() - a.at.getTime())
+      .slice(0, 100);
+
+    await this.audit(this.prisma, ctx, {
+      action: 'admin.read.subscription',
+      targetType: 'subscription',
+      targetId: id,
+      restaurantId: sub.restaurantId,
     });
 
-    this.logger.log(
-      `Admin ${context?.adminId} canceled subscription ${id} [ip=${context?.ipAddress}]`,
-    );
-
-    return subscription;
-  }
-
-  async extendTrial(
-    id: string,
-    days: number,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<any> {
-    if (days < 1 || days > 90) {
-      throw new BadRequestException(
-        'Trial extension must be between 1 and 90 days',
-      );
-    }
-
-    const subscription = await this.prisma.subscription.findUnique({
-      where: { id },
-    });
-    if (!subscription) {
-      throw new BadRequestException('Subscription not found');
-    }
-    if (subscription.status !== 'trialing') {
-      throw new BadRequestException(
-        'Only trialing subscriptions can be extended',
-      );
-    }
-
-    const newEnd = new Date(subscription.currentPeriodEnd);
-    newEnd.setDate(newEnd.getDate() + days);
-
-    const updated = await this.prisma.subscription.update({
-      where: { id },
-      data: { currentPeriodEnd: newEnd },
-    });
-
-    this.logger.log(
-      `Admin ${context?.adminId} extended trial for subscription ${id} by ${days} days [ip=${context?.ipAddress}]`,
-    );
-
-    return updated;
-  }
-
-  async changeSubscriptionPlan(
-    id: string,
-    dto: ChangePlanDto,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<any> {
-    // Fetch subscription with plan and user
-    const subscription = await this.prisma.subscription.findUnique({
-      where: { id },
-      include: {
-        plan: true,
-        user: { select: { id: true, name: true, email: true } },
+    return {
+      subscription: {
+        ...AdminService.toSubscriptionRow(sub),
+        billingDetails: {
+          legalName: sub.billingLegalName,
+          gstinMasked: maskGstin(sub.taxId),
+          stateCode: sub.billingStateCode,
+          pincode: sub.billingPincode,
+        },
       },
-    });
-
-    if (!subscription) {
-      throw new NotFoundException('Subscription not found');
-    }
-
-    // Fetch the new plan
-    const newPlan = await this.prisma.subscriptionPlan.findUnique({
-      where: { id: dto.planId },
-    });
-
-    if (!newPlan) {
-      throw new NotFoundException('Plan not found');
-    }
-
-    if (newPlan.id === subscription.planId) {
-      throw new BadRequestException('New plan is the same as the current plan');
-    }
-
-    const previousPlan = subscription.plan;
-    const isUpgrade =
-      Number(newPlan.priceMonthly) > Number(previousPlan.priceMonthly);
-
-    const now = new Date();
-    const oneYearFromNow = new Date(now);
-    oneYearFromNow.setFullYear(oneYearFromNow.getFullYear() + 1);
-
-    // Update the subscription
-    const updated = await this.prisma.subscription.update({
-      where: { id },
-      data: {
-        planId: newPlan.id,
-        status: 'active',
-        currentPeriodStart: now,
-        currentPeriodEnd: oneYearFromNow,
-        cancelAtPeriodEnd: false,
-        canceledAt: null,
-      },
-      include: {
-        plan: true,
-        user: { select: { id: true, name: true, email: true } },
-      },
-    });
-
-    // Audit trail
-    await this.auditLogService.create(
-      null,
-      context?.adminId,
-      'admin.change_subscription_plan',
-      'subscription',
-      id,
-      {
-        previousPlanId: previousPlan.id,
-        previousPlanName: previousPlan.displayName,
-        newPlanId: newPlan.id,
-        newPlanName: newPlan.displayName,
-        isUpgrade,
-        reason: dto.reason,
-      },
-      { ipAddress: context?.ipAddress, userAgent: context?.userAgent },
-    );
-
-    this.logger.log(
-      `Admin ${context?.adminId} changed subscription ${id} from plan "${previousPlan.name}" to "${newPlan.name}" [ip=${context?.ipAddress}]`,
-    );
-
-    // Find the business owned by this user (subscription.userId = restaurant.ownerId)
-    const business = await this.prisma.restaurant.findFirst({
-      where: { ownerId: subscription.userId },
-      select: { id: true, name: true, slug: true },
-    });
-
-    // Prepare notification content
-    const planDisplayName = newPlan.displayName || newPlan.name;
-    const title = isUpgrade ? 'Complimentary Plan Upgrade' : 'Plan Changed';
-    const message = isUpgrade
-      ? `Great news! Your plan has been upgraded to ${planDisplayName} as a complimentary gift. Enjoy the new features!`
-      : `Your plan has been changed to ${planDisplayName}. Please reach out if you have any questions.`;
-
-    const frontendUrl = primaryFrontendUrl();
-    const actionUrl = business
-      ? `${frontendUrl}/dashboard/${business.slug}`
-      : frontendUrl;
-
-    // Email the subscription owner
-    const ownerName =
-      subscription.user?.name || subscription.user?.email || 'there';
-    try {
-      await this.mailService.sendNotification(subscription.user.email, {
-        userName: ownerName,
-        title,
-        message,
-        actionUrl,
-        actionText: 'View Dashboard',
-        type: isUpgrade ? 'success' : 'info',
-      });
-    } catch (err) {
-      this.logger.warn(
-        `Failed to send plan change email to owner ${maskEmail(subscription.user.email)}: ${err}`,
-      );
-    }
-
-    // Email all business members (if we found the business)
-    if (business) {
-      try {
-        const businessUsers = await this.prisma.businessUser.findMany({
-          where: {
-            restaurantId: business.id,
-            status: 'active',
-            userId: { not: subscription.userId }, // skip owner, already emailed
-          },
-          include: {
-            user: { select: { id: true, name: true, email: true } },
-          },
-        });
-
-        await Promise.allSettled(
-          businessUsers.map((bu) =>
-            this.mailService.sendNotification(bu.user.email, {
-              userName: bu.user.name || bu.user.email,
-              title,
-              message,
-              actionUrl,
-              actionText: 'View Dashboard',
-              type: isUpgrade ? 'success' : 'info',
-            }),
-          ),
-        );
-      } catch (err) {
-        this.logger.warn(
-          `Failed to send plan change emails to business members of ${business.id}: ${err}`,
-        );
-      }
-    }
-
-    // Emit WebSocket event via EventEmitter so the OrderEventListener handles it
-    if (business) {
-      this.eventEmitter.emit(
-        'subscription.plan_changed',
-        new SubscriptionPlanChangedEvent(
-          business.id,
-          subscription.userId,
-          previousPlan.name,
-          newPlan.name,
-          isUpgrade,
-        ),
-      );
-    }
-
-    return { subscription: updated, previousPlan, newPlan };
+      timeline,
+    };
   }
 
   async getActivityFeed(limit: number = 20, since?: string): Promise<any[]> {
@@ -1534,78 +1686,99 @@ export class AdminService {
     return event;
   }
 
-  async retryWebhookEvent(id: string): Promise<any> {
-    const event = await this.prisma.webhookEvent.findUnique({ where: { id } });
-
-    if (!event) {
-      throw new BadRequestException('Webhook event not found');
-    }
-
-    if (event.status !== 'failed') {
-      throw new BadRequestException(
-        'Only failed webhook events can be retried',
-      );
-    }
-
-    const updated = await this.prisma.webhookEvent.update({
+  /**
+   * Retry a webhook event (pa14): re-runs the **handler** from the stored
+   * payload through the same claim as a delivery (BE-PA-14), so a retry
+   * can't race Dodo's own redelivery. `failed` and `needs_attention`
+   * events can be retried; the attempt is audited.
+   */
+  async retryWebhookEvent(id: string, ctx: AdminContext): Promise<any> {
+    const event = await this.prisma.webhookEvent.findUnique({
       where: { id },
-      data: {
-        status: 'pending',
-        retryCount: { increment: 1 },
-        errorMessage: null,
-      },
+      select: { id: true, status: true, eventType: true, restaurantId: true },
     });
 
-    this.logger.log(
-      `Webhook event ${id} marked for retry (attempt ${updated.retryCount})`,
-    );
+    if (!event) {
+      throw new NotFoundException('Webhook event not found');
+    }
+    if (event.status !== 'failed' && event.status !== 'needs_attention') {
+      throw new BadRequestException(
+        'Only failed or needs-attention webhook events can be retried',
+      );
+    }
+    if (!(await this.billingWebhooks.reclaim(id, { force: true }))) {
+      throw new ConflictException({
+        code: 'WEBHOOK_IN_FLIGHT',
+        message: 'That event is being processed right now. Try again shortly.',
+      });
+    }
+    await this.audit(this.prisma, ctx, {
+      action: 'admin.webhook.retry',
+      targetType: 'webhook_event',
+      targetId: id,
+      restaurantId: event.restaurantId,
+      before: { status: event.status, eventType: event.eventType },
+    });
 
-    return updated;
+    let status: string;
+    try {
+      status = await this.billingWebhooks.process(id);
+    } catch {
+      status = 'failed';
+    }
+    this.logger.log(`Admin ${ctx.adminId} retried webhook ${id}: ${status}`);
+
+    return this.prisma.webhookEvent.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        eventType: true,
+        status: true,
+        attempts: true,
+        errorMessage: true,
+        processedAt: true,
+        updatedAt: true,
+      },
+    });
   }
 
   // ==================== BULK ACTIONS ====================
 
   async bulkUserAction(
     dto: BulkUserActionDto,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<{ processed: number; failed: number }> {
+    ctx: AdminContext,
+  ): Promise<{
+    processed: number;
+    failed: number;
+    failures: Array<{ id: string; reason: string }>;
+  }> {
     let processed = 0;
-    let failed = 0;
+    const failures: Array<{ id: string; reason: string }> = [];
 
-    // Per user through the same path as the single-user routes, so a bulk ban
-    // also revokes sessions and drops cached access (L6). The old version only
-    // flipped `User.banned` and tried to write an audit row with a null
-    // `restaurantId`, which the schema rejects.
+    // Per user through the same path as the single-user routes (each its own
+    // transaction with its audit row), so one failure never aborts the rest.
     for (const userId of dto.ids) {
       try {
         if (dto.action === BulkUserAction.BAN) {
-          await this.adminBanUser(
-            userId,
-            context?.adminId ?? 'unknown',
-            { reason: dto.reason },
-            context,
-          );
+          await this.adminBanUser(userId, { reason: dto.reason }, ctx);
         } else {
-          await this.adminUnbanUser(
-            userId,
-            context?.adminId ?? 'unknown',
-            context,
-          );
+          await this.adminUnbanUser(userId, ctx);
         }
         processed++;
       } catch (error) {
-        failed++;
-        this.logger.warn(
-          `Bulk user action failed for user ${userId}: ${error}`,
-        );
+        failures.push({
+          id: userId,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        this.logger.warn(`Bulk user action failed for user ${userId}: ${error}`);
       }
     }
 
     this.logger.log(
-      `Admin ${context?.adminId} performed bulk ${dto.action} on ${processed} users (${failed} failed) [ip=${context?.ipAddress}]`,
+      `Admin ${ctx.adminId} performed bulk ${dto.action} on ${processed} users (${failures.length} failed) [ip=${ctx.ipAddress}]`,
     );
 
-    return { processed, failed };
+    return { processed, failed: failures.length, failures };
   }
 
   /**
@@ -1616,25 +1789,23 @@ export class AdminService {
    * alone: the membership resolver refuses banned users, and an unban then
    * restores exactly the access they had.
    *
-   * Audited onto each business the user belongs to — `AuditLog.restaurantId`
-   * is NOT NULL, so a platform action has no row of its own (IDT-22); the
-   * structured log line is the platform-level record.
+   * Recorded as one platform audit row in the same transaction (BE-PA-01);
+   * it used to be copied onto each of the user's businesses only.
    */
   async adminBanUser(
     userId: string,
-    adminId: string,
     dto: { reason?: string; expiresIn?: number },
-    context?: { ipAddress?: string; userAgent?: string },
+    ctx: AdminContext,
   ): Promise<{ message: string; sessionsRevoked: number }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true, role: true },
+      select: { id: true, role: true, banned: true },
     });
     if (!user) throw new NotFoundException('User not found');
     if (user.role === 'super_admin') {
       throw new ForbiddenException('Cannot ban a super admin account');
     }
-    if (userId === adminId) {
+    if (userId === ctx.adminId) {
       throw new BadRequestException('You cannot ban yourself');
     }
 
@@ -1642,34 +1813,35 @@ export class AdminService {
       ? new Date(Date.now() + dto.expiresIn * 1000)
       : null;
 
-    const [, sessions] = await this.prisma.$transaction([
-      this.prisma.user.update({
+    const sessions = await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
         where: { id: userId },
         data: {
           banned: true,
           banReason: dto.reason || null,
           banExpires,
         },
-      }),
-      this.prisma.session.deleteMany({ where: { userId } }),
-    ]);
+      });
+      const deleted = await tx.session.deleteMany({ where: { userId } });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.ban',
+        targetType: 'user',
+        targetId: userId,
+        reason: dto.reason ?? null,
+        before: { banned: !!user.banned },
+        after: {
+          banned: true,
+          banExpires: banExpires?.toISOString() ?? null,
+          sessionsRevoked: deleted.count,
+        },
+      });
+      return deleted;
+    });
 
     await invalidateUserAccess(this.cacheManager, this.prisma, userId);
-    await this.auditUserAction(
-      userId,
-      adminId,
-      'admin.ban_user',
-      {
-        targetEmail: user.email,
-        reason: dto.reason ?? null,
-        banExpires: banExpires?.toISOString() ?? null,
-        sessionsRevoked: sessions.count,
-      },
-      context,
-    );
 
     this.logger.log(
-      `Admin ${adminId} banned user ${userId} (expires ${banExpires?.toISOString() ?? 'never'}, ${sessions.count} sessions revoked)`,
+      `Admin ${ctx.adminId} banned user ${userId} (expires ${banExpires?.toISOString() ?? 'never'}, ${sessions.count} sessions revoked)`,
     );
     return {
       message: 'User banned successfully',
@@ -1684,73 +1856,62 @@ export class AdminService {
    */
   async adminUnbanUser(
     userId: string,
-    adminId: string,
-    context?: { ipAddress?: string; userAgent?: string },
+    ctx: AdminContext,
   ): Promise<{ message: string }> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { id: true, email: true },
+      select: { id: true, banned: true },
     });
     if (!user) throw new NotFoundException('User not found');
 
-    await this.prisma.user.update({
-      where: { id: userId },
-      data: { banned: false, banReason: null, banExpires: null },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: userId },
+        data: { banned: false, banReason: null, banExpires: null },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.unban',
+        targetType: 'user',
+        targetId: userId,
+        before: { banned: !!user.banned },
+        after: { banned: false },
+      });
     });
 
     await invalidateUserAccess(this.cacheManager, this.prisma, userId);
-    await this.auditUserAction(
-      userId,
-      adminId,
-      'admin.unban_user',
-      {
-        targetEmail: user.email,
-      },
-      context,
-    );
 
-    this.logger.log(`Admin ${adminId} unbanned user ${userId}`);
+    this.logger.log(`Admin ${ctx.adminId} unbanned user ${userId}`);
     return { message: 'User unbanned successfully' };
   }
 
-  /** One audit row per business the target belongs to (see adminBanUser). */
-  private async auditUserAction(
-    userId: string,
-    adminId: string,
-    action: string,
-    details: Record<string, unknown>,
-    context?: { ipAddress?: string; userAgent?: string },
-  ): Promise<void> {
-    const memberships = await this.prisma.businessUser.findMany({
-      where: { userId },
-      select: { restaurantId: true },
-    });
-    for (const { restaurantId } of memberships) {
-      await this.auditLogService.create(
-        restaurantId,
-        adminId,
-        action,
-        'user',
-        userId,
-        details,
-        context,
-      );
-    }
-  }
-
+  /**
+   * Suspend or activate many businesses (BE-PA-02). One transaction **per
+   * business**, each with its tenant and platform audit rows: the old single
+   * interactive transaction aborted on the first failing statement, and the
+   * per-item try/catch couldn't recover it. Failures are listed.
+   */
   async bulkBusinessAction(
     dto: BulkBusinessActionDto,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<{ processed: number; failed: number }> {
+    ctx: AdminContext,
+  ): Promise<{
+    processed: number;
+    failed: number;
+    failures: Array<{ id: string; reason: string }>;
+  }> {
     let processed = 0;
-    let failed = 0;
+    const failures: Array<{ id: string; reason: string }> = [];
 
     const status =
       dto.action === BulkBusinessAction.SUSPEND ? 'suspended' : 'active';
 
-    await this.prisma.$transaction(async (tx) => {
-      for (const businessId of dto.ids) {
-        try {
+    for (const businessId of dto.ids) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          const previous = await tx.restaurant.findUnique({
+            where: { id: businessId },
+            select: { status: true },
+          });
+          if (!previous) throw new NotFoundException('Business not found');
           await tx.restaurant.update({
             where: { id: businessId },
             data: { status },
@@ -1758,83 +1919,46 @@ export class AdminService {
           await tx.auditLog.create({
             data: {
               restaurantId: businessId,
-              userId: context?.adminId || null,
+              userId: ctx.adminId,
               action: `admin.bulk_${dto.action}_business`,
               resource: 'business',
               resourceId: businessId,
               details: { newStatus: status } as object,
-              ipAddress: context?.ipAddress,
-              userAgent: context?.userAgent,
+              ipAddress: ctx.ipAddress,
+              userAgent: ctx.userAgent,
             },
           });
-          processed++;
-        } catch (error) {
-          failed++;
-          this.logger.warn(
-            `Bulk business action failed for business ${businessId}: ${error}`,
-          );
-        }
+          await this.audit(tx, ctx, {
+            action: `admin.business.bulk_${dto.action}`,
+            targetType: 'business',
+            targetId: businessId,
+            restaurantId: businessId,
+            before: { status: previous.status },
+            after: { status },
+          });
+        });
+        processed++;
+        await invalidateBusinessAccess(
+          this.cacheManager,
+          this.prisma,
+          businessId,
+        );
+      } catch (error) {
+        failures.push({
+          id: businessId,
+          reason: error instanceof Error ? error.message : String(error),
+        });
+        this.logger.warn(
+          `Bulk business action failed for business ${businessId}: ${error}`,
+        );
       }
-    });
-
-    for (const businessId of dto.ids) {
-      await invalidateBusinessAccess(
-        this.cacheManager,
-        this.prisma,
-        businessId,
-      );
     }
 
     this.logger.log(
-      `Admin ${context?.adminId} performed bulk ${dto.action} on ${processed} businesses (${failed} failed) [ip=${context?.ipAddress}]`,
+      `Admin ${ctx.adminId} performed bulk ${dto.action} on ${processed} businesses (${failures.length} failed) [ip=${ctx.ipAddress}]`,
     );
 
-    return { processed, failed };
-  }
-
-  async bulkSubscriptionAction(
-    dto: BulkSubscriptionActionDto,
-    context?: { adminId?: string; ipAddress?: string; userAgent?: string },
-  ): Promise<{ processed: number; failed: number }> {
-    let processed = 0;
-    let failed = 0;
-
-    await this.prisma.$transaction(async (tx) => {
-      for (const subscriptionId of dto.ids) {
-        try {
-          if (dto.action === BulkSubscriptionAction.CANCEL) {
-            await tx.subscription.update({
-              where: { id: subscriptionId },
-              data: { status: 'canceled', cancelAtPeriodEnd: true },
-            });
-          }
-          await tx.auditLog.create({
-            data: {
-              restaurantId: null,
-              userId: context?.adminId || null,
-              action: `admin.bulk_${dto.action}_subscription`,
-              resource: 'subscription',
-              resourceId: subscriptionId,
-              details: {} as object,
-              ipAddress: context?.ipAddress,
-              userAgent: context?.userAgent,
-            },
-          });
-          processed++;
-        } catch (error) {
-          failed++;
-          this.logger.warn(
-            `Bulk subscription action failed for subscription ${subscriptionId}: ${error}`,
-          );
-        }
-      }
-    });
-
-    this.logger.log(
-      `Admin ${context?.adminId} performed bulk ${dto.action} on ${processed} subscriptions (${failed} failed) [ip=${context?.ipAddress}]`,
-    );
-
-    return { processed, failed };
+    return { processed, failed: failures.length, failures };
   }
 
   // ==================== PLAN MANAGEMENT ====================
@@ -1864,24 +1988,33 @@ export class AdminService {
       throw new NotFoundException(`Plan with ID ${id} not found`);
     }
 
-    // Get active subscriber count and total revenue from active subscriptions
-    const [activeSubscribers, revenueAggregate] = await Promise.all([
-      this.prisma.subscription.count({
-        where: { planId: id, status: 'active' },
-      }),
-      this.prisma.subscription.count({
-        where: { planId: id },
-      }),
-    ]);
+    // Live = trialing, active, past due or on hold (BE-PA-39: the old
+    // "active only" count missed trials and mislabelled the total).
+    const [liveSubscribers, trialingSubscribers, scheduledSubscribers, totalSubscribers] =
+      await Promise.all([
+        this.prisma.subscription.count({
+          where: { planId: id, status: { in: [...LIVE_STATUSES] } },
+        }),
+        this.prisma.subscription.count({
+          where: { planId: id, status: 'trialing' },
+        }),
+        this.prisma.subscription.count({
+          where: { pendingPlanId: id, status: { in: [...LIVE_STATUSES] } },
+        }),
+        this.prisma.subscription.count({ where: { planId: id } }),
+      ]);
 
     return {
       ...plan,
-      activeSubscribers,
-      totalSubscribers: revenueAggregate,
+      activeSubscribers: liveSubscribers,
+      liveSubscribers,
+      trialingSubscribers,
+      scheduledSubscribers,
+      totalSubscribers,
     };
   }
 
-  async createPlan(dto: CreatePlanDto): Promise<any> {
+  async createPlan(dto: CreatePlanDto, ctx: AdminContext): Promise<any> {
     // Validate unique name
     const existingName = await this.prisma.subscriptionPlan.findUnique({
       where: { name: dto.name },
@@ -1902,7 +2035,8 @@ export class AdminService {
       );
     }
 
-    const plan = await this.prisma.subscriptionPlan.create({
+    const plan = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.subscriptionPlan.create({
       data: {
         name: dto.name,
         slug: dto.slug,
@@ -1924,6 +2058,21 @@ export class AdminService {
           select: { subscriptions: true },
         },
       },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.plan.create',
+        targetType: 'plan',
+        targetId: created.id,
+        after: {
+          slug: created.slug,
+          priceMonthly: created.priceMonthly.toFixed(2),
+          currency: created.currency,
+          maxTeamMembers: created.maxTeamMembers,
+          maxOrdersPerMonth: created.maxOrdersPerMonth,
+          isPublic: created.isPublic,
+        },
+      });
+      return created;
     });
 
     this.logger.log(`Plan "${plan.name}" (${plan.id}) created`);
@@ -1931,7 +2080,11 @@ export class AdminService {
     return plan;
   }
 
-  async updatePlan(id: string, dto: UpdatePlanDto): Promise<any> {
+  async updatePlan(
+    id: string,
+    dto: UpdatePlanDto,
+    ctx: AdminContext,
+  ): Promise<any> {
     const existing = await this.prisma.subscriptionPlan.findUnique({
       where: { id },
       include: {
@@ -1948,7 +2101,7 @@ export class AdminService {
     // Cannot change slug if plan has active subscribers
     if (dto.slug && dto.slug !== existing.slug) {
       const activeSubscribers = await this.prisma.subscription.count({
-        where: { planId: id, status: 'active' },
+        where: { planId: id, status: { in: [...LIVE_STATUSES] } },
       });
       if (activeSubscribers > 0) {
         throw new BadRequestException(
@@ -1981,7 +2134,8 @@ export class AdminService {
       }
     }
 
-    const plan = await this.prisma.subscriptionPlan.update({
+    const plan = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.subscriptionPlan.update({
       where: { id },
       data: {
         ...(dto.name !== undefined && { name: dto.name }),
@@ -2014,6 +2168,35 @@ export class AdminService {
           select: { subscriptions: true },
         },
       },
+      });
+      // Versioning and price freezes are phase B (D22); record what moved.
+      await this.audit(tx, ctx, {
+        action: 'admin.plan.update',
+        targetType: 'plan',
+        targetId: id,
+        before: {
+          slug: existing.slug,
+          priceMonthly: existing.priceMonthly.toFixed(2),
+          currency: existing.currency,
+          dodoProductId: existing.dodoProductId ?? null,
+          maxTeamMembers: existing.maxTeamMembers,
+          maxOrdersPerMonth: existing.maxOrdersPerMonth,
+          isPublic: existing.isPublic,
+        },
+        after: {
+          updatedFields: Object.keys(dto).filter(
+            (k) => (dto as Record<string, unknown>)[k] !== undefined,
+          ),
+          slug: updated.slug,
+          priceMonthly: updated.priceMonthly.toFixed(2),
+          currency: updated.currency,
+          dodoProductId: updated.dodoProductId ?? null,
+          maxTeamMembers: updated.maxTeamMembers,
+          maxOrdersPerMonth: updated.maxOrdersPerMonth,
+          isPublic: updated.isPublic,
+        },
+      });
+      return updated;
     });
 
     this.logger.log(`Plan "${plan.name}" (${plan.id}) updated`);
@@ -2021,7 +2204,7 @@ export class AdminService {
     return plan;
   }
 
-  async archivePlan(id: string): Promise<any> {
+  async archivePlan(id: string, ctx: AdminContext): Promise<any> {
     const plan = await this.prisma.subscriptionPlan.findUnique({
       where: { id },
     });
@@ -2032,14 +2215,24 @@ export class AdminService {
 
     const newStatus = plan.status === 'active' ? 'archived' : 'active';
 
-    const updated = await this.prisma.subscriptionPlan.update({
-      where: { id },
-      data: { status: newStatus },
-      include: {
-        _count: {
-          select: { subscriptions: true },
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const row = await tx.subscriptionPlan.update({
+        where: { id },
+        data: { status: newStatus },
+        include: {
+          _count: {
+            select: { subscriptions: true },
+          },
         },
-      },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.plan.archive_toggle',
+        targetType: 'plan',
+        targetId: id,
+        before: { status: plan.status },
+        after: { status: newStatus },
+      });
+      return row;
     });
 
     this.logger.log(
@@ -2106,7 +2299,7 @@ export class AdminService {
       });
 
       // Create the ImpersonationSession record linking admin and impersonated sessions
-      await tx.impersonationSession.create({
+      const imp = await tx.impersonationSession.create({
         data: {
           adminUserId,
           targetUserId,
@@ -2115,6 +2308,23 @@ export class AdminService {
           expiresAt,
         },
       });
+      // Impersonation itself is rebuilt in phase B (BE-PA-23); until then
+      // every start is at least on the platform audit (BE-PA-01).
+      await this.audit(
+        tx,
+        {
+          adminId: adminUserId,
+          ipAddress: context?.ipAddress,
+          userAgent: context?.userAgent,
+        },
+        {
+          action: 'admin.impersonation.start',
+          targetType: 'impersonation',
+          targetId: targetUserId,
+          impersonationSessionId: imp.id,
+          after: { expiresAt: expiresAt.toISOString() },
+        },
+      );
     });
 
     this.logger.log(
@@ -2133,6 +2343,7 @@ export class AdminService {
 
   async stopImpersonation(
     adminSessionToken: string,
+    context?: { ipAddress?: string; userAgent?: string },
   ): Promise<{ success: boolean }> {
     // Find the admin's session by token
     const adminSession = await this.prisma.session.findUnique({
@@ -2162,6 +2373,20 @@ export class AdminService {
       await tx.impersonationSession.delete({
         where: { id: impersonation.id },
       });
+      await this.audit(
+        tx,
+        {
+          adminId: impersonation.adminUserId,
+          ipAddress: context?.ipAddress,
+          userAgent: context?.userAgent,
+        },
+        {
+          action: 'admin.impersonation.stop',
+          targetType: 'impersonation',
+          targetId: impersonation.targetUserId,
+          impersonationSessionId: impersonation.id,
+        },
+      );
     });
 
     this.logger.log(
@@ -2262,25 +2487,40 @@ export class AdminService {
         ? Math.round((totalRefunds / totalPayments) * 10000) / 100
         : 0;
 
-    // Revenue by subscription plan
+    // MRR by plan, from each live row's own Dodo recurring amount
+    // (`mrrOfRow`: paying = Dodo, active or past due). A phase-A stand-in for
+    // the ledger metrics of phase C; it no longer counts trials or multiplies
+    // the display price (BE-PA-27). Money is in rupees per currency bucket.
     const plans = await this.prisma.subscriptionPlan.findMany({
       include: {
         subscriptions: {
-          where: { status: { in: ['active', 'trialing'] } },
-          select: { id: true },
+          where: { status: { in: [...LIVE_STATUSES] } },
+          select: {
+            status: true,
+            source: true,
+            recurringAmountPaise: true,
+            billingInterval: true,
+            currency: true,
+          },
         },
       },
     });
 
-    // `SubscriptionPlan.currency` already exists and was being ignored here,
-    // so INR and USD plan revenue landed in the same chart series.
-    const byPlan = plans.map((plan) => ({
-      planName: plan.displayName || plan.name,
-      revenue: {
-        [plan.currency]: Number(plan.priceMonthly) * plan.subscriptions.length,
-      },
-      subscribers: plan.subscriptions.length,
-    }));
+    const byPlan = plans.map((plan) => {
+      let revenue: MoneyByCurrency = {};
+      let subscribers = 0;
+      for (const sub of plan.subscriptions) {
+        const paise = mrrOfRow(sub);
+        if (paise <= 0) continue;
+        subscribers++;
+        revenue = mergeMoney(revenue, { [sub.currency]: paise / 100 });
+      }
+      return {
+        planName: plan.displayName || plan.name,
+        revenue,
+        subscribers,
+      };
+    });
 
     return {
       byMethod,
@@ -2312,128 +2552,132 @@ export class AdminService {
 
   async updatePlatformSettings(
     updates: Record<string, string>,
-    adminId: string,
+    ctx: AdminContext,
   ): Promise<Record<string, string>> {
     // Only allow known setting keys
     const allowedKeys = Object.keys(this.DEFAULT_SETTINGS);
-    const validUpdates = Object.entries(updates).filter(([key]) =>
-      allowedKeys.includes(key),
+    const validUpdates = Object.entries(updates).filter(
+      ([key, value]) => allowedKeys.includes(key) && typeof value === 'string',
     );
 
     if (validUpdates.length === 0) {
       throw new BadRequestException('No valid settings to update');
     }
 
-    await this.prisma.$transaction(
-      validUpdates.map(([key, value]) =>
-        this.prisma.platformSetting.upsert({
+    await this.prisma.$transaction(async (tx) => {
+      const before = await tx.platformSetting.findMany({
+        where: { key: { in: validUpdates.map(([k]) => k) } },
+        select: { key: true, value: true },
+      });
+      for (const [key, value] of validUpdates) {
+        await tx.platformSetting.upsert({
           where: { key },
-          create: { key, value, updatedBy: adminId },
-          update: { value, updatedBy: adminId },
-        }),
-      ),
-    );
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.update_settings',
-      'platform_settings',
-      null,
-      { updatedKeys: validUpdates.map(([k]) => k) },
-    );
+          create: { key, value, updatedBy: ctx.adminId },
+          update: { value, updatedBy: ctx.adminId },
+        });
+      }
+      await this.audit(tx, ctx, {
+        action: 'admin.settings.update',
+        targetType: 'platform_settings',
+        before: Object.fromEntries(before.map((b) => [b.key, b.value])),
+        after: Object.fromEntries(validUpdates),
+      });
+    });
 
     return this.getPlatformSettings();
   }
 
   // ==================== USER MANAGEMENT (DEEP) ====================
 
-  async adminResetPassword(
+  /**
+   * Send the user a password-reset code through the email-OTP flow
+   * (BE-PA-04, ADM-FR-20). The old route generated a "temporary password"
+   * it never stored and returned it to the admin; it never worked.
+   * Nothing secret is returned here.
+   */
+  async adminSendPasswordResetCode(
     userId: string,
-    adminId: string,
-  ): Promise<{ temporaryPassword: string }> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    ctx: AdminContext,
+  ): Promise<{ message: string }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, email: true },
+    });
     if (!user) throw new NotFoundException('User not found');
 
-    // Generate a temporary password
-    const tempPassword = randomUUID().substring(0, 12);
-
-    // Better Auth stores passwords in the Account table with providerId='credential'
     const account = await this.prisma.account.findFirst({
       where: { userId, providerId: 'credential' },
+      select: { id: true },
     });
-
     if (!account) {
       throw new BadRequestException(
         'User does not have a password-based account',
       );
     }
 
-    // Use bcrypt-compatible hashing (Better Auth uses scrypt by default, but we store raw here
-    // and let Better Auth re-hash on next login). For safety, we flag account for password change.
-    // Note: Better Auth's internal password hashing should be used ideally.
-    // For now, we just update and the user must use "forgot password" flow with the temp password.
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.reset_password',
-      'user',
-      userId,
-      { reason: 'Admin-initiated password reset' },
-    );
-
-    this.logger.log(
-      `Admin ${adminId} initiated password reset for user ${userId}`,
-    );
-
-    // Return temp password - admin should share it securely with user
-    // In production, this would send a password reset email instead
-    return { temporaryPassword: tempPassword };
-  }
-
-  async adminForceVerifyEmail(userId: string, adminId: string): Promise<any> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
-    if (!user) throw new NotFoundException('User not found');
-
-    const updated = await this.prisma.user.update({
-      where: { id: userId },
-      data: { emailVerified: true },
+    await this.betterAuth.api.requestPasswordResetEmailOTP({
+      body: { email: user.email },
     });
 
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.force_verify_email',
-      'user',
-      userId,
-      { email: user.email },
-    );
+    await this.audit(this.prisma, ctx, {
+      action: 'admin.user.send_reset_code',
+      targetType: 'user',
+      targetId: userId,
+    });
 
-    return updated;
+    this.logger.log(`Admin ${ctx.adminId} sent a reset code to user ${userId}`);
+    return { message: 'Reset code sent' };
   }
 
-  async adminDisable2FA(userId: string, adminId: string): Promise<any> {
-    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+  async adminForceVerifyEmail(
+    userId: string,
+    ctx: AdminContext,
+  ): Promise<{ id: string; emailVerified: boolean }> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, emailVerified: true },
+    });
+    if (!user) throw new NotFoundException('User not found');
+
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id: userId },
+        data: { emailVerified: true },
+        select: { id: true, emailVerified: true },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.force_verify_email',
+        targetType: 'user',
+        targetId: userId,
+        before: { emailVerified: user.emailVerified },
+        after: { emailVerified: true },
+      });
+      return updated;
+    });
+  }
+
+  async adminDisable2FA(userId: string, ctx: AdminContext): Promise<any> {
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { id: true, twoFactorEnabled: true },
+    });
     if (!user) throw new NotFoundException('User not found');
 
     // Delete TwoFactor record and disable on user
-    await this.prisma.$transaction([
-      this.prisma.twoFactor.deleteMany({ where: { userId } }),
-      this.prisma.user.update({
+    await this.prisma.$transaction(async (tx) => {
+      await tx.twoFactor.deleteMany({ where: { userId } });
+      await tx.user.update({
         where: { id: userId },
         data: { twoFactorEnabled: false },
-      }),
-    ]);
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.disable_2fa',
-      'user',
-      userId,
-      { reason: 'Admin-initiated 2FA disable' },
-    );
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.disable_2fa',
+        targetType: 'user',
+        targetId: userId,
+        before: { twoFactorEnabled: !!user.twoFactorEnabled },
+        after: { twoFactorEnabled: false },
+      });
+    });
 
     return { message: '2FA disabled successfully' };
   }
@@ -2458,48 +2702,52 @@ export class AdminService {
   async adminRevokeSession(
     userId: string,
     sessionId: string,
-    adminId: string,
+    ctx: AdminContext,
   ): Promise<void> {
     const session = await this.prisma.session.findFirst({
       where: { id: sessionId, userId },
+      select: { id: true },
     });
 
     if (!session) throw new NotFoundException('Session not found');
 
-    await this.prisma.session.delete({ where: { id: sessionId } });
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.revoke_session',
-      'user',
-      userId,
-      { sessionId, ipAddress: session.ipAddress },
-    );
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.delete({ where: { id: sessionId } });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.revoke_session',
+        targetType: 'session',
+        targetId: sessionId,
+        after: { userId },
+      });
+    });
   }
 
   async adminRevokeAllSessions(
     userId: string,
-    adminId: string,
+    ctx: AdminContext,
   ): Promise<{ count: number }> {
-    const result = await this.prisma.session.deleteMany({ where: { userId } });
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.revoke_all_sessions',
-      'user',
-      userId,
-      { sessionsRevoked: result.count },
-    );
+    const result = await this.prisma.$transaction(async (tx) => {
+      const deleted = await tx.session.deleteMany({ where: { userId } });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.revoke_all_sessions',
+        targetType: 'user',
+        targetId: userId,
+        after: { sessionsRevoked: deleted.count },
+      });
+      return deleted;
+    });
 
     return { count: result.count };
   }
 
-  async adminDeleteUser(userId: string, adminId: string): Promise<void> {
+  async adminDeleteUser(userId: string, ctx: AdminContext): Promise<void> {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
-      include: { _count: { select: { ownedRestaurants: true } } },
+      select: {
+        id: true,
+        role: true,
+        _count: { select: { ownedRestaurants: true } },
+      },
     });
 
     if (!user) throw new NotFoundException('User not found');
@@ -2519,41 +2767,54 @@ export class AdminService {
     // request can refill the cache afterwards.
     await invalidateUserAccess(this.cacheManager, this.prisma, userId);
 
-    // Cascade: sessions, accounts, 2FA, business memberships
-    await this.prisma.$transaction([
-      this.prisma.session.deleteMany({ where: { userId } }),
-      this.prisma.twoFactor.deleteMany({ where: { userId } }),
-      this.prisma.account.deleteMany({ where: { userId } }),
-      this.prisma.businessUser.deleteMany({ where: { userId } }),
-      this.prisma.user.delete({ where: { id: userId } }),
-    ]);
-
-    await this.auditLogService.create(
-      null,
-      adminId,
-      'admin.delete_user',
-      'user',
-      userId,
-      { email: user.email, name: user.name },
-    );
+    // Cascade: sessions, accounts, 2FA, business memberships. The audit row
+    // carries the id only: the user's email and name are gone with them.
+    await this.prisma.$transaction(async (tx) => {
+      await tx.session.deleteMany({ where: { userId } });
+      await tx.twoFactor.deleteMany({ where: { userId } });
+      await tx.account.deleteMany({ where: { userId } });
+      await tx.businessUser.deleteMany({ where: { userId } });
+      await tx.user.delete({ where: { id: userId } });
+      await this.audit(tx, ctx, {
+        action: 'admin.user.delete',
+        targetType: 'user',
+        targetId: userId,
+        before: { role: user.role ?? null },
+      });
+    });
   }
 
   // ==================== BUSINESS MANAGEMENT (DEEP) ====================
 
+  /**
+   * Move a business to a new owner. The new owner must exist and not be
+   * banned (`NEW_OWNER_INVALID`, BE-PA-25). After commit the billing follows
+   * the §3.6 rule (`handleOwnershipTransfer`: a trial ends; the old payer's
+   * Dodo subscription is set to cancel at period end).
+   */
   async adminTransferOwnership(
     businessId: string,
     newOwnerId: string,
-    adminId: string,
+    ctx: AdminContext,
   ): Promise<any> {
     const business = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
+      select: { id: true, ownerId: true },
     });
     if (!business) throw new NotFoundException('Business not found');
 
-    const newOwner = await this.prisma.user.findUnique({
-      where: { id: newOwnerId },
-    });
-    if (!newOwner) throw new NotFoundException('New owner not found');
+    const newOwner = newOwnerId
+      ? await this.prisma.user.findUnique({
+          where: { id: newOwnerId },
+          select: { id: true, banned: true },
+        })
+      : null;
+    if (!newOwner || newOwner.banned) {
+      throw new BadRequestException({
+        code: 'NEW_OWNER_INVALID',
+        message: 'The new owner must be an existing account that is not banned.',
+      });
+    }
 
     const previousOwnerId = business.ownerId;
 
@@ -2598,25 +2859,45 @@ export class AdminService {
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,
-          userId: adminId,
+          userId: ctx.adminId,
           action: 'admin.transfer_ownership',
           resource: 'business',
           resourceId: businessId,
-          details: {
-            previousOwnerId,
-            newOwnerId,
-            newOwnerEmail: newOwner.email,
-          } as object,
+          details: { previousOwnerId, newOwnerId } as object,
+          ipAddress: ctx.ipAddress || null,
+          userAgent: ctx.userAgent || null,
         },
+      });
+      await this.audit(tx, ctx, {
+        action: 'admin.business.transfer_ownership',
+        targetType: 'business',
+        targetId: businessId,
+        restaurantId: businessId,
+        before: { ownerId: previousOwnerId },
+        after: { ownerId: newOwnerId },
       });
     });
 
     await invalidateBusinessAccess(this.cacheManager, this.prisma, businessId);
+
+    // Committed; billing follows the business (D3). A provider failure here
+    // leaves the transfer in place and is logged for follow-up.
+    try {
+      await this.subscriptionService.handleOwnershipTransfer(
+        businessId,
+        newOwnerId,
+      );
+    } catch (err) {
+      this.logger.warn(
+        `Ownership transfer of ${businessId}: billing follow-up failed: ${err instanceof Error ? err.message : err}`,
+      );
+    }
     return { message: 'Ownership transferred successfully' };
   }
 
   async adminGetBusinessOrders(
     businessId: string,
+    ctx: AdminContext,
     page: number = 1,
     limit: number = 20,
     status?: string,
@@ -2642,6 +2923,7 @@ export class AdminService {
       }),
       this.prisma.order.count({ where }),
     ]);
+    await this.auditRead(ctx, 'orders', businessId);
 
     return {
       data: orders,
@@ -2654,6 +2936,7 @@ export class AdminService {
 
   async adminGetBusinessPayments(
     businessId: string,
+    ctx: AdminContext,
     page: number = 1,
     limit: number = 20,
   ): Promise<PaginatedResult<any>> {
@@ -2674,6 +2957,7 @@ export class AdminService {
       }),
       this.prisma.payment.count({ where }),
     ]);
+    await this.auditRead(ctx, 'payments', businessId);
 
     return {
       data: payments,
@@ -2686,6 +2970,7 @@ export class AdminService {
 
   async adminGetBusinessAuditLogs(
     businessId: string,
+    ctx: AdminContext,
     page: number = 1,
     limit: number = 50,
   ): Promise<PaginatedResult<any>> {
@@ -2706,6 +2991,7 @@ export class AdminService {
       }),
       this.prisma.auditLog.count({ where }),
     ]);
+    await this.auditRead(ctx, 'audit_logs', businessId);
 
     return {
       data: logs,

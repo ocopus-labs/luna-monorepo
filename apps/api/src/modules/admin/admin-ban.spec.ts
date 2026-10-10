@@ -17,7 +17,10 @@ jest.mock('better-auth/node', () => ({
   fromNodeHeaders: () => new Headers(),
   toNodeHandler: () => () => undefined,
 }));
-jest.mock('src/modules/mail/mail.service', () => ({ MailService: class {} }));
+jest.mock('src/modules/subscription', () => ({
+  SubscriptionService: class {},
+  BillingWebhookService: class {},
+}));
 
 import { ForbiddenException } from '@nestjs/common';
 import { AdminService } from './admin.service';
@@ -31,14 +34,17 @@ import {
 
 /**
  * H1 / L6: platform ban and unban, which replace the removed legacy
- * `/users/users/:userId/ban|unban` routes.
+ * `/users/users/:userId/ban|unban` routes. Each writes one platform audit
+ * row in its own transaction (BE-PA-01).
  */
+
+const CTX = { adminId: 'admin-1', ipAddress: '10.0.0.1', userAgent: 'jest' };
 
 const makeService = (
   user: Record<string, unknown> | null = {
     id: 'u-1',
-    email: 'u@x.test',
     role: 'user',
+    banned: false,
   },
 ) => {
   const store = new Map<string, unknown>();
@@ -53,7 +59,7 @@ const makeService = (
       return Promise.resolve();
     }),
   };
-  const prisma = {
+  const prisma: Record<string, any> = {
     user: {
       findUnique: jest.fn().mockResolvedValue(user),
       update: jest.fn().mockResolvedValue({}),
@@ -65,29 +71,34 @@ const makeService = (
     },
     franchiseUser: { findMany: jest.fn().mockResolvedValue([]) },
     restaurant: { findMany: jest.fn().mockResolvedValue([]) },
-    $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
+    platformAuditLog: { create: jest.fn().mockResolvedValue({}) },
   };
-  const audit = { create: jest.fn().mockResolvedValue(undefined) };
+  // Interactive transactions run against the same mock (tx === prisma).
+  prisma.$transaction = jest.fn((fn: (tx: unknown) => Promise<unknown>) =>
+    fn(prisma),
+  );
+  const subscriptions = { handleOwnershipTransfer: jest.fn() };
   const service = new AdminService(
     prisma as never,
-    audit as never,
-    {} as never,
-    { emit: jest.fn() } as never,
     cacheManager as never,
+    {} as never,
+    subscriptions as never,
+    {} as never,
   );
-  return { service, prisma, audit, store };
+  return { service, prisma, store, subscriptions };
 };
 
 describe('AdminService.adminBanUser (H1)', () => {
   it('sets banned with reason and expiry, revokes sessions, drops cached access, audits', async () => {
-    const { service, prisma, audit, store } = makeService();
+    const { service, prisma, store } = makeService();
     store.set(accessCacheKeys.membership('u-1', 'b-1'), { role: 'manager' });
 
     const before = Date.now();
-    const result = await service.adminBanUser('u-1', 'admin-1', {
-      reason: 'fraud',
-      expiresIn: 3600,
-    });
+    const result = await service.adminBanUser(
+      'u-1',
+      { reason: 'fraud', expiresIn: 3600 },
+      CTX,
+    );
 
     const [[update]] = prisma.user.update.mock.calls as [
       [{ data: { banned: boolean; banReason: string; banExpires: Date } }],
@@ -102,20 +113,21 @@ describe('AdminService.adminBanUser (H1)', () => {
     });
     expect(result.sessionsRevoked).toBe(3);
     expect(store.has(accessCacheKeys.membership('u-1', 'b-1'))).toBe(false);
-    expect(audit.create).toHaveBeenCalledWith(
-      'b-1',
-      'admin-1',
-      'admin.ban_user',
-      'user',
-      'u-1',
-      expect.any(Object),
-      undefined,
-    );
+    expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: 'admin-1',
+        action: 'admin.user.ban',
+        targetType: 'user',
+        targetId: 'u-1',
+        reason: 'fraud',
+        ip: '10.0.0.1',
+      }),
+    });
   });
 
   it('a ban without expiresIn is permanent', async () => {
     const { service, prisma } = makeService();
-    await service.adminBanUser('u-1', 'admin-1', {});
+    await service.adminBanUser('u-1', {}, CTX);
     const [[update]] = prisma.user.update.mock.calls as [
       [{ data: { banExpires: Date | null } }],
     ];
@@ -125,28 +137,31 @@ describe('AdminService.adminBanUser (H1)', () => {
   it('refuses to ban a super admin', async () => {
     const { service, prisma } = makeService({
       id: 'u-1',
-      email: 'a@x.test',
       role: 'super_admin',
     });
 
-    await expect(service.adminBanUser('u-1', 'admin-1', {})).rejects.toThrow(
+    await expect(service.adminBanUser('u-1', {}, CTX)).rejects.toThrow(
       ForbiddenException,
     );
     expect(prisma.user.update).not.toHaveBeenCalled();
+    expect(prisma.platformAuditLog.create).not.toHaveBeenCalled();
   });
 });
 
 describe('AdminService.adminUnbanUser (H1)', () => {
-  it('clears the ban and never touches membership status', async () => {
+  it('clears the ban, never touches membership status, audits', async () => {
     const { service, prisma } = makeService();
 
-    await service.adminUnbanUser('u-1', 'admin-1');
+    await service.adminUnbanUser('u-1', CTX);
 
     expect(prisma.user.update).toHaveBeenCalledWith({
       where: { id: 'u-1' },
       data: { banned: false, banReason: null, banExpires: null },
     });
     expect(prisma.businessUser.updateMany).not.toHaveBeenCalled();
+    expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ action: 'admin.user.unban' }),
+    });
   });
 });
 
@@ -157,10 +172,10 @@ describe('AdminService.bulkUserAction (L6)', () => {
 
     const result = await service.bulkUserAction(
       { ids: ['u-1'], action: BulkUserAction.BAN, reason: 'spam' },
-      { adminId: 'admin-1' },
+      CTX,
     );
 
-    expect(result).toEqual({ processed: 1, failed: 0 });
+    expect(result).toEqual({ processed: 1, failed: 0, failures: [] });
     expect(prisma.session.deleteMany).toHaveBeenCalled();
     expect(store.has(accessCacheKeys.userBusinesses('u-1'))).toBe(false);
   });
@@ -168,11 +183,15 @@ describe('AdminService.bulkUserAction (L6)', () => {
 
 describe('ownership transfer resets permission lists (M2)', () => {
   it('the new owner and the demoted owner both get permissions: []', async () => {
-    const { service, prisma } = makeService({ id: 'u-new', email: 'n@x.test' });
+    const { service, prisma, subscriptions } = makeService({
+      id: 'u-new',
+      banned: false,
+    });
     const tx = {
       restaurant: { update: jest.fn() },
       businessUser: { upsert: jest.fn(), updateMany: jest.fn() },
       auditLog: { create: jest.fn() },
+      platformAuditLog: { create: jest.fn() },
     };
     Object.assign(prisma, {
       restaurant: {
@@ -184,7 +203,7 @@ describe('ownership transfer resets permission lists (M2)', () => {
       $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
     });
 
-    await service.adminTransferOwnership('b-1', 'u-new', 'admin-1');
+    await service.adminTransferOwnership('b-1', 'u-new', CTX);
 
     const [[upsert]] = tx.businessUser.upsert.mock.calls as [
       [{ update: { permissions: string[] } }],
@@ -194,6 +213,30 @@ describe('ownership transfer resets permission lists (M2)', () => {
       [{ data: { role: string; permissions: string[] } }],
     ];
     expect(demote.data).toEqual({ role: 'manager', permissions: [] });
+    expect(tx.platformAuditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: 'admin.business.transfer_ownership',
+        restaurantId: 'b-1',
+      }),
+    });
+    // Billing follows the business after commit (§3.6).
+    expect(subscriptions.handleOwnershipTransfer).toHaveBeenCalledWith(
+      'b-1',
+      'u-new',
+    );
+  });
+
+  it('refuses a banned new owner', async () => {
+    const { service, prisma } = makeService({ id: 'u-new', banned: true });
+    Object.assign(prisma, {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
+      },
+    });
+    await expect(
+      service.adminTransferOwnership('b-1', 'u-new', CTX),
+    ).rejects.toMatchObject({ response: { code: 'NEW_OWNER_INVALID' } });
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it('owners always hold their full role, whatever the stored list says', () => {

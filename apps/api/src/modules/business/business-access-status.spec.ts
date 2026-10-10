@@ -107,7 +107,8 @@ const makeService = (opts: {
         ),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn((cb: (tx: unknown) => unknown) => cb(prisma)),
   };
@@ -172,7 +173,7 @@ describe('BusinessService.update — type change busts the guard feature cache (
 
     await service.update('b-1', { type: 'salon' }, 'u-1');
 
-    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:b-1');
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v2:b-1');
   });
 });
 

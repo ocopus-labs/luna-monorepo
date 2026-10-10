@@ -81,15 +81,22 @@ export class FeatureAccessGuard implements CanActivate {
     if (!granted(requiredFeature)) {
       const requiredTier =
         getFeatureBySlug(requiredFeature)?.minimumTier ?? 'ENTERPRISE';
-      if (inGrace && !isWrite) return true;
+      if (inGrace) {
+        if (!isWrite) return true;
+        throw new ForbiddenException({
+          code: 'FEATURE_GRACE_READONLY',
+          feature: requiredFeature,
+          requiredTier,
+          details: { feature: requiredFeature, requiredTier },
+          message: `"${requiredFeature}" is read-only until the grace period ends. Choose a plan to keep using it.`,
+        });
+      }
       throw new ForbiddenException({
-        code: inGrace ? 'FEATURE_GRACE_READONLY' : 'FEATURE_NOT_IN_PLAN',
+        code: 'FEATURE_NOT_IN_PLAN',
         feature: requiredFeature,
         requiredTier,
         details: { feature: requiredFeature, requiredTier },
-        message: inGrace
-          ? `"${requiredFeature}" is read-only until the grace period ends. Choose a plan to keep using it.`
-          : `"${requiredFeature}" isn't on this business's plan. The owner can upgrade to turn it on.`,
+        message: `"${requiredFeature}" isn't on this business's plan. The owner can upgrade to turn it on.`,
       });
     }
 

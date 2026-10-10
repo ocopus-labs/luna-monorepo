@@ -309,7 +309,7 @@ describe('TeamInvitationService — create', () => {
     ).rejects.toMatchObject({
       response: expect.objectContaining({
         code: 'PLAN_LIMIT_REACHED',
-        details: { current: 5, limit: 5 },
+        details: expect.objectContaining({ current: 5, limit: 5, metric: 'teamMembers' }),
       }),
     });
   });

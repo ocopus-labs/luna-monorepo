@@ -14,23 +14,30 @@ import {
   Logger,
   ParseIntPipe,
   NotFoundException,
+  GoneException,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
+import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { Roles, Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { AdminService } from './admin.service';
+import { AdminService, type AdminContext } from './admin.service';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { generateCsv, UserSession } from 'src/lib/common';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 import { UpdateUserRoleDto } from './dto/update-user-role.dto';
-import { ExtendTrialDto } from './dto/extend-trial.dto';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
 import { BulkUserActionDto } from './dto/bulk-user-action.dto';
 import { BulkBusinessActionDto } from './dto/bulk-business-action.dto';
-import { BulkSubscriptionActionDto } from './dto/bulk-subscription-action.dto';
-import { ChangePlanDto } from './dto/change-plan.dto';
+import {
+  AdminUpdateBusinessDto,
+  AdminUpdateUserProfileDto,
+} from './dto/admin-update.dto';
+import {
+  AdminSubscriptionDetailResponseDto,
+  AdminSubscriptionListResponseDto,
+} from './dto/admin-subscriptions.dto';
 import { BanUserDto } from './dto/ban-user.dto';
 import { Request, Response } from 'express';
 
@@ -41,6 +48,16 @@ export class AdminController {
   private readonly logger = new Logger(AdminController.name);
 
   constructor(private adminService: AdminService) {}
+
+  /** The acting admin and request origin, for the platform audit row. */
+  private ctx(session: UserSession, req: Request): AdminContext {
+    const ua = req.headers['user-agent'];
+    return {
+      adminId: session.user.id,
+      ipAddress: req.ip,
+      userAgent: Array.isArray(ua) ? ua[0] : ua,
+    };
+  }
 
   /**
    * Get platform-wide statistics
@@ -130,8 +147,15 @@ export class AdminController {
    * Get detailed business information
    */
   @Get('businesses/:id')
-  async getBusinessDetails(@Param('id') id: string) {
-    const business = await this.adminService.getBusinessDetails(id);
+  async getBusinessDetails(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const business = await this.adminService.getBusinessDetails(
+      id,
+      this.ctx(session, req),
+    );
     if (!business) {
       throw new NotFoundException(`Business with ID ${id} not found`);
     }
@@ -145,20 +169,14 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async updateBusinessDetails(
     @Param('id') id: string,
-    @Body()
-    dto: {
-      name?: string;
-      description?: string;
-      address?: any;
-      contact?: any;
-      settings?: any;
-    },
+    @Body() dto: AdminUpdateBusinessDto,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
     const business = await this.adminService.adminUpdateBusiness(
       id,
       dto,
-      session.user.id,
+      this.ctx(session, req),
     );
     return { message: 'Business updated', business };
   }
@@ -171,8 +189,9 @@ export class AdminController {
   async deleteBusiness(
     @Param('id') id: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    await this.adminService.adminDeleteBusiness(id, session.user.id);
+    await this.adminService.adminDeleteBusiness(id, this.ctx(session, req));
     return { message: 'Business deleted' };
   }
 
@@ -184,16 +203,13 @@ export class AdminController {
   async updateBusinessStatus(
     @Param('id') id: string,
     @Body() dto: UpdateBusinessStatusDto,
+    @Session() session: UserSession,
     @Req() req: Request,
   ) {
     const business = await this.adminService.updateBusinessStatus(
       id,
       dto.status,
-      {
-        userId: (req as any).user?.id,
-        ipAddress: req.ip,
-        userAgent: req.headers['user-agent'],
-      },
+      this.ctx(session, req),
     );
     return { message: 'Business status updated successfully', business };
   }
@@ -287,13 +303,14 @@ export class AdminController {
   @HttpCode(HttpStatus.OK)
   async updateUserProfile(
     @Param('id') id: string,
-    @Body() dto: { name?: string; email?: string },
+    @Body() dto: AdminUpdateUserProfileDto,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
     const user = await this.adminService.updateUserProfile(
       id,
       dto,
-      session.user.id,
+      this.ctx(session, req),
     );
     return { message: 'User profile updated', user };
   }
@@ -306,13 +323,14 @@ export class AdminController {
   async updateUserRole(
     @Param('id') id: string,
     @Body() dto: UpdateUserRoleDto,
+    @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    const user = await this.adminService.updateUserGlobalRole(id, dto.role, {
-      adminId: (req as any).user?.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    const user = await this.adminService.updateUserGlobalRole(
+      id,
+      dto.role,
+      this.ctx(session, req),
+    );
     return { message: 'User role updated successfully', user };
   }
 
@@ -412,55 +430,69 @@ export class AdminController {
   }
 
   /**
-   * Get all subscriptions
+   * pa06: subscriptions by business, read-only (live rows unless `status`).
    */
   @Get('subscriptions')
+  @ApiQuery({ name: 'status', required: false })
+  @ApiQuery({ name: 'planId', required: false })
+  @ApiQuery({ name: 'source', required: false })
+  @ApiQuery({ name: 'search', required: false })
+  @ApiOkResponse({ type: AdminSubscriptionListResponseDto })
   async getAllSubscriptions(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
     @Query('status') status?: string,
     @Query('planId') planId?: string,
-  ) {
-    const result = await this.adminService.getAllSubscriptions(page, limit, {
+    @Query('source') source?: string,
+    @Query('search') search?: string,
+  ): Promise<AdminSubscriptionListResponseDto> {
+    return this.adminService.getAllSubscriptions(page, limit, {
       status,
       planId,
+      source,
+      search,
     });
-    return result;
   }
 
   /**
-   * Export subscriptions as CSV
+   * Export subscriptions as CSV (payer masked, MRR in rupees).
    */
   @Get('subscriptions/export')
   async exportSubscriptions(
+    @Res() res: Response,
     @Query('status') status?: string,
     @Query('planId') planId?: string,
-    @Res() res?: Response,
+    @Query('source') source?: string,
+    @Query('search') search?: string,
   ) {
     const result = await this.adminService.getAllSubscriptions(1, 10000, {
       status,
       planId,
+      source,
+      search,
     });
 
     const headers = [
-      'User Email',
+      'Business',
+      'Payer',
       'Plan',
       'Status',
-      'Period Start',
+      'Source',
+      'MRR (INR)',
       'Period End',
-      'Created',
+      'Dodo Subscription',
     ];
-    const rows = result.data.map((sub: any) => [
-      sub.user?.email || '',
-      sub.plan?.displayName || sub.plan?.name || '',
-      sub.status || '',
-      sub.currentPeriodStart
-        ? new Date(sub.currentPeriodStart).toISOString().split('T')[0]
-        : '',
+    const rows = result.data.map((sub) => [
+      sub.businessName ?? '(needs a business)',
+      sub.payerEmailMasked ?? '',
+      sub.plan.displayName,
+      sub.status,
+      sub.source,
+      (sub.mrrPaise / 100).toFixed(2),
       sub.currentPeriodEnd
         ? new Date(sub.currentPeriodEnd).toISOString().split('T')[0]
         : '',
-      sub.createdAt ? new Date(sub.createdAt).toISOString().split('T')[0] : '',
+      sub.dodoSubscriptionId ?? '',
     ]);
 
     const csv = generateCsv(headers, rows);
@@ -472,54 +504,17 @@ export class AdminController {
   }
 
   /**
-   * Cancel a subscription
+   * pa07: one subscription with billing details (GSTIN masked) and its
+   * timeline. Admin billing actions are phase B (BE-PA-10).
    */
-  @Patch('subscriptions/:id/cancel')
-  @HttpCode(HttpStatus.OK)
-  async cancelSubscription(@Param('id') id: string, @Req() req: Request) {
-    const subscription = await this.adminService.cancelSubscription(id, {
-      adminId: (req as any).user?.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    return { message: 'Subscription canceled successfully', subscription };
-  }
-
-  /**
-   * Extend trial period for a subscription
-   */
-  @Patch('subscriptions/:id/extend-trial')
-  @HttpCode(HttpStatus.OK)
-  async extendTrial(
+  @Get('subscriptions/:id')
+  @ApiOkResponse({ type: AdminSubscriptionDetailResponseDto })
+  getSubscriptionDetail(
     @Param('id') id: string,
-    @Body() dto: ExtendTrialDto,
-    @Req() req: Request,
-  ) {
-    const subscription = await this.adminService.extendTrial(id, dto.days, {
-      adminId: (req as any).user?.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    return { message: 'Trial extended successfully', subscription };
-  }
-
-  /**
-   * Change a business subscription plan (admin complimentary plan change)
-   */
-  @Patch('subscriptions/:id/change-plan')
-  @HttpCode(HttpStatus.OK)
-  async changeSubscriptionPlan(
-    @Param('id') id: string,
-    @Body() dto: ChangePlanDto,
     @Session() session: UserSession,
     @Req() req: Request,
-  ) {
-    const result = await this.adminService.changeSubscriptionPlan(id, dto, {
-      adminId: session.user.id,
-      ipAddress: (req as any).ip,
-      userAgent: req.headers['user-agent'],
-    });
-    return { message: 'Plan changed successfully', ...result };
+  ): Promise<AdminSubscriptionDetailResponseDto> {
+    return this.adminService.getSubscriptionDetail(id, this.ctx(session, req));
   }
 
   /**
@@ -562,9 +557,16 @@ export class AdminController {
    */
   @Post('webhooks/:id/retry')
   @HttpCode(HttpStatus.OK)
-  async retryWebhookEvent(@Param('id') id: string) {
-    const event = await this.adminService.retryWebhookEvent(id);
-    return { message: 'Webhook event queued for retry', event };
+  async retryWebhookEvent(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const event = await this.adminService.retryWebhookEvent(
+      id,
+      this.ctx(session, req),
+    );
+    return { message: 'Webhook event retried', event };
   }
 
   // ==================== BULK ACTIONS ====================
@@ -579,11 +581,10 @@ export class AdminController {
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    const result = await this.adminService.bulkUserAction(dto, {
-      adminId: session.user.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    const result = await this.adminService.bulkUserAction(
+      dto,
+      this.ctx(session, req),
+    );
     return { message: `Bulk user action completed`, ...result };
   }
 
@@ -597,30 +598,11 @@ export class AdminController {
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    const result = await this.adminService.bulkBusinessAction(dto, {
-      adminId: session.user.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    const result = await this.adminService.bulkBusinessAction(
+      dto,
+      this.ctx(session, req),
+    );
     return { message: `Bulk business action completed`, ...result };
-  }
-
-  /**
-   * Bulk action on subscriptions (cancel)
-   */
-  @Post('subscriptions/bulk-action')
-  @HttpCode(HttpStatus.OK)
-  async bulkSubscriptionAction(
-    @Body() dto: BulkSubscriptionActionDto,
-    @Session() session: UserSession,
-    @Req() req: Request,
-  ) {
-    const result = await this.adminService.bulkSubscriptionAction(dto, {
-      adminId: session.user.id,
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
-    return { message: `Bulk subscription action completed`, ...result };
   }
 
   // ==================== PLAN MANAGEMENT ====================
@@ -648,8 +630,15 @@ export class AdminController {
    */
   @Post('plans')
   @HttpCode(HttpStatus.CREATED)
-  async createPlan(@Body() dto: CreatePlanDto) {
-    const plan = await this.adminService.createPlan(dto);
+  async createPlan(
+    @Body() dto: CreatePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const plan = await this.adminService.createPlan(
+      dto,
+      this.ctx(session, req),
+    );
     return { message: 'Plan created successfully', plan };
   }
 
@@ -658,8 +647,17 @@ export class AdminController {
    */
   @Patch('plans/:id')
   @HttpCode(HttpStatus.OK)
-  async updatePlan(@Param('id') id: string, @Body() dto: UpdatePlanDto) {
-    const plan = await this.adminService.updatePlan(id, dto);
+  async updatePlan(
+    @Param('id') id: string,
+    @Body() dto: UpdatePlanDto,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const plan = await this.adminService.updatePlan(
+      id,
+      dto,
+      this.ctx(session, req),
+    );
     return { message: 'Plan updated successfully', plan };
   }
 
@@ -668,8 +666,15 @@ export class AdminController {
    */
   @Patch('plans/:id/archive')
   @HttpCode(HttpStatus.OK)
-  async archivePlan(@Param('id') id: string) {
-    const plan = await this.adminService.archivePlan(id);
+  async archivePlan(
+    @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: Request,
+  ) {
+    const plan = await this.adminService.archivePlan(
+      id,
+      this.ctx(session, req),
+    );
     return {
       message: `Plan ${plan.status === 'archived' ? 'archived' : 'restored'} successfully`,
       plan,
@@ -759,7 +764,11 @@ export class AdminController {
       throw new NotFoundException('No impersonation session found');
     }
 
-    await this.adminService.stopImpersonation(adminSessionToken);
+    const ua = req.headers['user-agent'];
+    await this.adminService.stopImpersonation(adminSessionToken, {
+      ipAddress: req.ip,
+      userAgent: Array.isArray(ua) ? ua[0] : ua,
+    });
 
     const isProduction = process.env.NODE_ENV === 'production';
     const cookieName = isProduction
@@ -823,8 +832,12 @@ export class AdminController {
   async updatePlatformSettings(
     @Body() body: Record<string, string>,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.updatePlatformSettings(body, session.user.id);
+    return this.adminService.updatePlatformSettings(
+      body,
+      this.ctx(session, req),
+    );
   }
 
   // ==================== DEEP USER MANAGEMENT ====================
@@ -842,10 +855,11 @@ export class AdminController {
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    return this.adminService.adminBanUser(userId, session.user.id, dto, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
-    });
+    return this.adminService.adminBanUser(
+      userId,
+      dto,
+      this.ctx(session, req),
+    );
   }
 
   /** Lift a platform ban. Never changes membership status. Audited. */
@@ -856,19 +870,35 @@ export class AdminController {
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
-    return this.adminService.adminUnbanUser(userId, session.user.id, {
-      ipAddress: req.ip,
-      userAgent: req.headers['user-agent'],
+    return this.adminService.adminUnbanUser(userId, this.ctx(session, req));
+  }
+
+  /**
+   * Retired (BE-PA-04): it returned a "temporary password" that was never
+   * stored and never worked. Use `send-reset-code`.
+   */
+  @Post('users/:id/reset-password')
+  @HttpCode(HttpStatus.GONE)
+  resetUserPassword(): never {
+    throw new GoneException({
+      code: 'ENDPOINT_RETIRED',
+      message: 'Send the user a reset code instead.',
+      details: { replacement: 'POST /admin/users/:id/send-reset-code' },
     });
   }
 
-  @Post('users/:id/reset-password')
+  /** Email the user a password-reset code (email-OTP flow). Audited. */
+  @Post('users/:id/send-reset-code')
   @HttpCode(HttpStatus.OK)
-  async resetUserPassword(
+  sendResetCode(
     @Param('id') userId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminResetPassword(userId, session.user.id);
+    return this.adminService.adminSendPasswordResetCode(
+      userId,
+      this.ctx(session, req),
+    );
   }
 
   @Post('users/:id/verify-email')
@@ -876,8 +906,12 @@ export class AdminController {
   async forceVerifyEmail(
     @Param('id') userId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminForceVerifyEmail(userId, session.user.id);
+    return this.adminService.adminForceVerifyEmail(
+      userId,
+      this.ctx(session, req),
+    );
   }
 
   @Post('users/:id/disable-2fa')
@@ -885,8 +919,9 @@ export class AdminController {
   async disable2FA(
     @Param('id') userId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminDisable2FA(userId, session.user.id);
+    return this.adminService.adminDisable2FA(userId, this.ctx(session, req));
   }
 
   @Get('users/:id/sessions')
@@ -900,11 +935,12 @@ export class AdminController {
     @Param('id') userId: string,
     @Param('sessionId') sessionId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
     await this.adminService.adminRevokeSession(
       userId,
       sessionId,
-      session.user.id,
+      this.ctx(session, req),
     );
   }
 
@@ -913,8 +949,12 @@ export class AdminController {
   async revokeAllUserSessions(
     @Param('id') userId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminRevokeAllSessions(userId, session.user.id);
+    return this.adminService.adminRevokeAllSessions(
+      userId,
+      this.ctx(session, req),
+    );
   }
 
   @Delete('users/:id')
@@ -922,8 +962,9 @@ export class AdminController {
   async deleteUser(
     @Param('id') userId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    await this.adminService.adminDeleteUser(userId, session.user.id);
+    await this.adminService.adminDeleteUser(userId, this.ctx(session, req));
   }
 
   // ==================== DEEP BUSINESS MANAGEMENT ====================
@@ -934,11 +975,12 @@ export class AdminController {
     @Param('id') businessId: string,
     @Body('newOwnerId') newOwnerId: string,
     @Session() session: UserSession,
+    @Req() req: Request,
   ) {
     return this.adminService.adminTransferOwnership(
       businessId,
       newOwnerId,
-      session.user.id,
+      this.ctx(session, req),
     );
   }
 
@@ -947,10 +989,13 @@ export class AdminController {
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status?: string,
+    @Query('status') status: string | undefined,
+    @Session() session: UserSession,
+    @Req() req: Request,
   ) {
     return this.adminService.adminGetBusinessOrders(
       businessId,
+      this.ctx(session, req),
       page,
       limit,
       status,
@@ -962,8 +1007,15 @@ export class AdminController {
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminGetBusinessPayments(businessId, page, limit);
+    return this.adminService.adminGetBusinessPayments(
+      businessId,
+      this.ctx(session, req),
+      page,
+      limit,
+    );
   }
 
   @Get('businesses/:id/audit-logs')
@@ -971,7 +1023,14 @@ export class AdminController {
     @Param('id') businessId: string,
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Session() session: UserSession,
+    @Req() req: Request,
   ) {
-    return this.adminService.adminGetBusinessAuditLogs(businessId, page, limit);
+    return this.adminService.adminGetBusinessAuditLogs(
+      businessId,
+      this.ctx(session, req),
+      page,
+      limit,
+    );
   }
 }
