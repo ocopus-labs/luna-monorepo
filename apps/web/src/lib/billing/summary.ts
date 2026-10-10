@@ -1,4 +1,5 @@
 import {
+  TRIAL_INELIGIBLE_COPY,
   USAGE_METRICS,
   USAGE_METRIC_LIMIT,
   businessPlanAction,
@@ -100,6 +101,9 @@ export function summaryFacts(
 
   if (free && current) {
     list.push({ label: 'Includes', value: planIncludes(current) });
+    if (b.trialIneligibleReason && b.status !== 'on_hold') {
+      list.push({ label: 'No free trial', value: TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason] });
+    }
     const next = plans.find((p) => p.sortOrder > current.sortOrder && !isFreePlan(p)) ?? null;
     if (next) {
       const suffix = gstSuffix(gst);

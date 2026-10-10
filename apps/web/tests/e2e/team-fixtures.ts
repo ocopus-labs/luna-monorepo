@@ -2,6 +2,7 @@ import pg from 'pg';
 import { apiSession, consent, type Call, type Owner } from './catalog-fixtures';
 import { restaurantOwner } from './orders-fixtures';
 import { createVerifiedUser, grantFeatures, inviteToken } from './support';
+import { businessOnPro } from './billing-fixtures';
 
 /**
  * Team setup through the real API (PRD 11 §12): an owner with `team` on, and
@@ -36,19 +37,12 @@ export async function setUserEmail(email: string, name: string): Promise<string>
 }
 
 /**
- * Test-only: the owner's subscription on the Pro plan, straight in the
- * database. The free plan seats two members, and a real team needs more; the
- * admin plan-change route needs super-admin credentials e2e doesn't have.
+ * Test-only: the owner's business on the Pro plan, straight in the database
+ * (`billing-fixtures` `businessOnPro`). The free plan seats two members, and
+ * a real team needs more.
  */
 export async function proPlan(host: Owner): Promise<void> {
-  const me = await host.call<{ subscription: { id: string } }>('GET', '/api/v1/subscription/me');
-  await db((c) =>
-    c.query(
-      `update subscriptions set plan_id = (select id from subscription_plans where slug = 'pro'), status = 'active',
-         current_period_end = now() + interval '30 days' where id = $1`,
-      [me.subscription.id],
-    ),
-  );
+  await businessOnPro(host.business.id);
 }
 
 export async function teamOwner(

@@ -126,6 +126,12 @@ describe('pa22 plan summary, every §4 state', () => {
     });
   });
 
+  it('Free after a used trial says why', () => {
+    expect(facts(b({ trialIneligibleReason: 'trial_used' }))['No free trial']).toBe(
+      'You have already used your free trial on another business.',
+    );
+  });
+
   it('Trial: ends on a date, then Free, no card', () => {
     const f = facts(
       b({
