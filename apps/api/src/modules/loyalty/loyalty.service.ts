@@ -412,19 +412,28 @@ export class LoyaltyService {
     });
     if (!refusal) return;
     switch (refusal.code) {
+      // The figures ride in `details` (the exception filter passes only
+      // `code`, `message` and `details` to the client).
       case 'LOYALTY_BELOW_MINIMUM_REDEMPTION':
         throw new UnprocessableEntityException({
           ...refusal,
+          details: { minimum: refusal.minimum },
           message: `At least ${refusal.minimum} points can be redeemed at a time.`,
         });
       case 'LOYALTY_INSUFFICIENT_POINTS':
         throw new ConflictException({
           ...refusal,
+          details: { available: refusal.available },
           message: `The customer has ${refusal.available} points.`,
         });
       case 'LOYALTY_REDEMPTION_CAP':
         throw new UnprocessableEntityException({
           ...refusal,
+          details: {
+            maxPoints: refusal.maxPoints,
+            maxValue: refusal.maxValue,
+            maxPctOfBill: refusal.maxPctOfBill,
+          },
           message: `Up to ${refusal.maxPoints} points (${refusal.maxValue.toFixed(2)}, ${refusal.maxPctOfBill}% of the bill).`,
         });
     }
@@ -463,6 +472,7 @@ export class LoyaltyService {
       throw new ConflictException({
         code: 'LOYALTY_INSUFFICIENT_POINTS',
         available: 0,
+        details: { available: 0 },
         message: 'The customer has no points yet.',
       });
     }
@@ -514,6 +524,7 @@ export class LoyaltyService {
       throw new ConflictException({
         code: 'LOYALTY_INSUFFICIENT_POINTS',
         available: locked.points,
+        details: { available: locked.points },
         message: `The customer has ${locked.points} points.`,
       });
     }

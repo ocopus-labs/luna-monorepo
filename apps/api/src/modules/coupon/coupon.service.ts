@@ -96,6 +96,7 @@ function refuse(r: Refusal, audience: 'public' | 'staff' = 'staff'): never {
     code: r.code,
     message: r.message,
     ...r.extra,
+    ...(r.extra && { details: r.extra }),
   });
 }
 
@@ -357,6 +358,7 @@ export class CouponService {
         code: 'COUPON_IN_USE',
         message: 'This coupon has been used. Archive it instead.',
         uses: Math.max(uses, coupon.redemptionCount),
+        details: { uses: Math.max(uses, coupon.redemptionCount) },
       });
     }
     try {
