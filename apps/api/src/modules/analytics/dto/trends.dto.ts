@@ -226,6 +226,8 @@ export class BreakdownTotalDto {
   value: number;
   quantity: number | null;
   count: number | null;
+  /** Source, staff: gross sales; method: payments taken before refunds. */
+  grossSales: number | null;
 }
 
 export class BreakdownOtherDto {

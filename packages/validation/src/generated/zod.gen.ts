@@ -233,6 +233,7 @@ export const zBreakdownRowDto = z.object({
 
 export const zBreakdownTotalDto = z.object({
     count: z.number().nullable(),
+    grossSales: z.number().nullable(),
     quantity: z.number().nullable(),
     value: z.number()
 });

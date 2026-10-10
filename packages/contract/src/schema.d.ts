@@ -8868,6 +8868,8 @@ export interface components {
         };
         BreakdownTotalDto: {
             count: number | null;
+            /** @description Source, staff: gross sales; method: payments taken before refunds. */
+            grossSales: number | null;
             quantity: number | null;
             value: number;
         };

@@ -526,7 +526,12 @@ export class AnalyticsTrendsService {
           ...head,
           metric: 'net_sales',
           rows,
-          total: { value: total.netSales, quantity: null, count: total.bills },
+          total: {
+            value: total.netSales,
+            quantity: null,
+            count: total.bills,
+            grossSales: total.grossSales,
+          },
           other: rest.length
             ? {
                 rows: rest.length,
@@ -579,6 +584,7 @@ export class AnalyticsTrendsService {
             value: summary.netAmount,
             quantity: null,
             count: summary.settledCount,
+            grossSales: summary.grossAmount,
           },
           other: null,
           excluded: null,
@@ -614,7 +620,12 @@ export class AnalyticsTrendsService {
         refunds: null,
         averageBill: null,
       })),
-      total: { value: totalValue, quantity: totalQuantity, count: null },
+      total: {
+        value: totalValue,
+        quantity: totalQuantity,
+        count: null,
+        grossSales: null,
+      },
       other:
         count > rows.length
           ? {

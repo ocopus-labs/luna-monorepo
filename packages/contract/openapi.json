@@ -1400,6 +1400,11 @@
             "nullable": true,
             "type": "number"
           },
+          "grossSales": {
+            "description": "Source, staff: gross sales; method: payments taken before refunds.",
+            "nullable": true,
+            "type": "number"
+          },
           "quantity": {
             "nullable": true,
             "type": "number"
@@ -1411,7 +1416,8 @@
         "required": [
           "value",
           "quantity",
-          "count"
+          "count",
+          "grossSales"
         ],
         "type": "object"
       },
