@@ -52,7 +52,8 @@ describe('transition tables match the API (CI diff)', () => {
 
 describe('canMoveOrder / canMoveItem', () => {
   it('offers Complete only where the table allows it', () => {
-    expect(canMoveOrder('preparing', 'completed')).toBe(false);
+    expect(canMoveOrder('preparing', 'completed')).toBe(true);
+    expect(canMoveOrder('preparing', 'serving')).toBe(false);
     expect(canMoveOrder('ready', 'completed')).toBe(true);
     expect(canMoveOrder('completed', 'ready')).toBe(false);
     expect(canMoveOrder('nonsense', 'ready')).toBe(false);
@@ -118,13 +119,38 @@ describe('nextOrderVerb', () => {
       expect(v(s, ['ready'])).toBeNull();
     }
   });
+  it('completes any open order straight away without a kitchen display', () => {
+    const nk = (status: string, items: string[], orderType = 'dine_in') =>
+      nextOrderVerb({
+        status,
+        orderType,
+        items: items.map((s) => ({ status: s })),
+        kitchenDisplay: false,
+      });
+    for (const s of ['active', 'preparing', 'ready', 'serving']) {
+      expect(nk(s, ['pending'])).toEqual({ verb: 'complete', to: 'completed' });
+    }
+    expect(nk('preparing', ['preparing', 'pending'], 'takeaway')).toEqual({
+      verb: 'complete',
+      to: 'completed',
+    });
+    for (const s of ['completed', 'cancelled', 'refunded', 'pending_approval']) {
+      expect(nk(s, ['pending'])).toBeNull();
+    }
+  });
   it('every verb is a legal transition', () => {
     for (const s of ORDER_STATUSES)
       for (const items of [['pending'], ['preparing'], ['ready'], ['served']])
-        for (const t of ['dine_in', 'takeaway']) {
-          const next = v(s, items, t);
-          if (next) expect(canMoveOrder(s, next.to)).toBe(true);
-        }
+        for (const orderType of ['dine_in', 'takeaway'])
+          for (const kitchenDisplay of [true, false]) {
+            const next = nextOrderVerb({
+              status: s,
+              orderType,
+              items: items.map((x) => ({ status: x })),
+              kitchenDisplay,
+            });
+            if (next) expect(canMoveOrder(s, next.to)).toBe(true);
+          }
   });
 });
 

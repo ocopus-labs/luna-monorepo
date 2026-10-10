@@ -39,6 +39,11 @@ export interface OrdersAccess {
   readonly gatewayAttempt: boolean;
   /** The way to the kitchen display from Orders (null = show nothing). */
   readonly kitchen: { readonly state: 'on' | 'off' | 'off-can-enable' | 'plan' } | null;
+  /**
+   * The business runs a kitchen display (on, and on its plan), whatever the
+   * caller's role. Without one, open orders offer Complete straight away.
+   */
+  readonly kitchenDisplay: boolean;
 }
 
 export interface KdsAccess {
