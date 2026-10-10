@@ -40,9 +40,11 @@
           data-tone={status.tone}
         >
           <span
-            class="size-1.5 rounded-full {status.tone === 'destructive' || status.tone === 'warning'
-              ? 'bg-warning'
-              : 'bg-current'}"
+            class="size-1.5 rounded-full {status.tone === 'destructive'
+              ? 'bg-destructive'
+              : status.tone === 'warning'
+                ? 'bg-warning'
+                : 'bg-current'}"
             aria-hidden="true"
           ></span>
           {status.label}

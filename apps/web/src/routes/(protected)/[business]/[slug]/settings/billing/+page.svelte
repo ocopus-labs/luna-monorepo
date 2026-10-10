@@ -222,7 +222,7 @@
 
 {#snippet sectionHead(id: string, title: string, description: string)}
   <div class="flex flex-col gap-1">
-    <h2 {id} class="text-base font-semibold text-foreground">{title}</h2>
+    <h2 {id} class="scroll-mt-6 text-base font-semibold text-foreground">{title}</h2>
     <p class="max-w-prose text-sm leading-6 text-pretty text-muted-foreground">{description}</p>
   </div>
 {/snippet}
@@ -268,16 +268,16 @@
 
     {#if billingSection.current.status === 'loading'}
       <div
-        class="flex flex-col gap-6 rounded-2xl bg-muted p-6 sm:p-8"
+        class="flex flex-col gap-6 rounded-2xl bg-accent-panel p-6 sm:p-8"
         aria-busy="true"
         aria-label="Loading the plan"
       >
-        <Skeleton class="h-3 w-24 bg-border" />
-        <Skeleton class="h-10 w-40 bg-border" />
-        <div class="grid gap-4 border-t pt-5 sm:grid-cols-3">
-          <Skeleton class="h-8 bg-border" /><Skeleton class="h-8 bg-border" /><Skeleton
-            class="h-8 bg-border"
-          />
+        <Skeleton class="h-3 w-24 bg-accent-panel-foreground/15" />
+        <Skeleton class="h-10 w-40 bg-accent-panel-foreground/15" />
+        <div class="grid gap-4 border-t border-accent-panel-foreground/15 pt-5 sm:grid-cols-3">
+          <Skeleton class="h-8 bg-accent-panel-foreground/15" /><Skeleton
+            class="h-8 bg-accent-panel-foreground/15"
+          /><Skeleton class="h-8 bg-accent-panel-foreground/15" />
         </div>
       </div>
     {:else if billingSection.current.status === 'error'}

@@ -42,8 +42,10 @@ export function accountRowView(row: AccountBillingRow, now: Date = new Date()): 
     next,
     price: row.monthlyPaise > 0 ? paise(row.monthlyPaise, row.currency) : 'Free',
     pending:
-      row.pendingPlan && row.currentPeriodEnd
-        ? `Changes to ${row.pendingPlan.displayName} on ${billingDate(row.currentPeriodEnd)}`
+      row.pendingPlan && (row.pendingPlanEffectiveAt ?? row.currentPeriodEnd)
+        ? `Changes to ${row.pendingPlan.displayName} on ${billingDate(
+            (row.pendingPlanEffectiveAt ?? row.currentPeriodEnd) as string,
+          )}`
         : null,
   };
 }

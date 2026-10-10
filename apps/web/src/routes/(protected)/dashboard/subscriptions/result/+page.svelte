@@ -12,6 +12,7 @@
     resultPollDelay,
     type BusinessBilling,
     type BusinessResultOutcome,
+    toPresentedError,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { Button, Icon, Progress, Spinner } from '@ocopus/ui';
@@ -53,6 +54,8 @@
   let elapsed = $state(0);
   let checking = $state(false);
   let offline = $state(false);
+  /** A 4xx (not this business's owner, unknown business): stop, say why. */
+  let failure = $state<string | null>(null);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let started = 0;
@@ -65,7 +68,15 @@
     let billing: BusinessBilling | null;
     try {
       billing = await fetchBusinessBilling(client, businessId);
-    } catch {
+    } catch (error) {
+      const presented = toPresentedError(error);
+      const status = presented.status ?? 0;
+      if (status >= 400 && status < 500 && status !== 429) {
+        stopped = true;
+        checking = false;
+        failure = presented.message;
+        return;
+      }
       billing = null;
     }
     checking = false;
@@ -172,6 +183,10 @@
         'Which business was this for?',
         'This link doesn’t name a business. Each business has its own plan; check them on the billing page.',
       )}
+      <Button href="/dashboard/billing">See your plans</Button>
+    {:else if failure}
+      {@render mark('muted', 'minus-circle')}
+      {@render heading('We can’t show this business’s plan', failure)}
       <Button href="/dashboard/billing">See your plans</Button>
     {:else if outcome.kind === 'pending'}
       {@render mark('muted', null)}

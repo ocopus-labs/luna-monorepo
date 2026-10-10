@@ -244,7 +244,7 @@
                 <Button
                   variant="link"
                   size="sm"
-                  class="h-auto px-0 font-medium text-foreground"
+                  class="px-0 font-medium text-foreground"
                   data-row-primary
                   onclick={(e: MouseEvent) => {
                     e.stopPropagation();
