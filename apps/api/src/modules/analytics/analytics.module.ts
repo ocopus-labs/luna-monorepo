@@ -1,21 +1,43 @@
 import { Module } from '@nestjs/common';
-import { AnalyticsController } from './analytics.controller';
+import { AnalyticsController, HomeController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
+import { HomeService } from './home.service';
 import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportBuilderService } from './reports/report-builder.service';
 import { PredictionController } from './predictions/prediction.controller';
 import { PredictionService } from './predictions/prediction.service';
 import { PrismaModule } from '../prisma/prisma.module';
 import { BusinessModule } from '../business/business.module';
+import { PaymentModule } from '../payment/payment.module';
+import { CashDrawerModule } from '../cash-drawer/cash-drawer.module';
+import { ExpenseModule } from '../expense/expense.module';
+import { TableModule } from '../table/table.module';
+import { InventoryModule } from '../inventory/inventory.module';
+import { TeamModule } from '../team/team.module';
 
 @Module({
-  imports: [PrismaModule, BusinessModule],
+  imports: [
+    PrismaModule,
+    BusinessModule,
+    PaymentModule,
+    CashDrawerModule,
+    ExpenseModule,
+    TableModule,
+    InventoryModule,
+    TeamModule,
+  ],
   controllers: [
+    HomeController,
     AnalyticsController,
     ReportBuilderController,
     PredictionController,
   ],
-  providers: [AnalyticsService, ReportBuilderService, PredictionService],
-  exports: [AnalyticsService, ReportBuilderService, PredictionService],
+  providers: [
+    AnalyticsService,
+    HomeService,
+    ReportBuilderService,
+    PredictionService,
+  ],
+  exports: [AnalyticsService, HomeService, ReportBuilderService, PredictionService],
 })
 export class AnalyticsModule {}

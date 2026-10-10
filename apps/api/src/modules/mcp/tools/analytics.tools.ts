@@ -9,46 +9,66 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('analytics:view')) {
     server.tool(
       'get-dashboard-stats',
-      "Get today's dashboard statistics (revenue, orders, AOV, comparisons)",
+      "Get today's figures: net sales (bills settled minus refunds made today), bills, average bill and money taken, compared with the same weekday last week up to now",
       {},
       async () => {
-        const result = await ctx.analyticsService.getDashboardStats(
+        const o = await ctx.analyticsService.getOverview(
           ctx.businessId,
+          {},
+          ctx.role ?? '',
         );
         await ctx.audit('analytics.dashboard', 'analytics', null);
-        return recordResult(result, { title: "Today's dashboard", max: 12 });
+        return recordResult(
+          {
+            netSales: o.figures.netSales.value,
+            netSalesChangePct: o.figures.netSales.compare.changePct,
+            grossSales: o.figures.grossSales.value,
+            refunds: o.figures.refunds.value,
+            bills: o.figures.bills.value,
+            averageBill: o.figures.averageBill.value,
+            moneyTaken: o.figures.moneyTaken.value,
+            comparedWith: o.comparison.from,
+            comparedUntil: o.comparison.cutoff,
+            currency: o.currency,
+          },
+          { title: "Today's figures", max: 12 },
+        );
       },
     );
 
     server.tool(
       'get-sales-summary',
-      'Get sales summary for a date range',
+      'Get net sales (invoice basis, refunds in the period they were made; equals the GST return) for a date range',
       {
-        startDate: z.string().describe('Start date (ISO 8601)'),
-        endDate: z.string().describe('End date (ISO 8601)'),
+        startDate: z.string().describe('Start date, YYYY-MM-DD (business timezone)'),
+        endDate: z.string().describe('End date, YYYY-MM-DD, inclusive'),
       },
       async ({ startDate, endDate }) => {
         const result = await ctx.analyticsService.getSalesSummary(
           ctx.businessId,
-          new Date(startDate),
-          new Date(endDate),
+          { startDate, endDate },
         );
         await ctx.audit('analytics.sales_summary', 'analytics', null, {
           startDate,
           endDate,
         });
-        return recordResult(result, {
-          prefer: [
-            'totalRevenue',
-            'netRevenue',
-            'totalOrders',
-            'averageOrderValue',
-            'totalTax',
-            'totalDiscount',
-          ],
-          title: 'Sales summary',
-          max: 8,
-        });
+        return recordResult(
+          { ...result.summary, currency: result.currency },
+          {
+            prefer: [
+              'netSales',
+              'grossSales',
+              'refunds',
+              'bills',
+              'averageBill',
+              'taxableValue',
+              'tax',
+              'discounts',
+            ],
+            title: 'Sales summary',
+            max: 10,
+          },
+        );
       },
     );
 
@@ -150,25 +170,31 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
 
     server.tool(
       'get-payment-breakdown',
-      'Get payment method breakdown for a date range',
+      'Get money taken by payment method for a date range (cash basis, as the Payments page shows it)',
       {
-        startDate: z.string().describe('Start date (ISO 8601)'),
-        endDate: z.string().describe('End date (ISO 8601)'),
+        startDate: z.string().describe('Start date, YYYY-MM-DD (business timezone)'),
+        endDate: z.string().describe('End date, YYYY-MM-DD, inclusive'),
       },
       async ({ startDate, endDate }) => {
-        const result = await ctx.analyticsService.getPaymentMethodBreakdown(
+        const { summary } = await ctx.paymentService.getPaymentSummary(
           ctx.businessId,
-          new Date(startDate),
-          new Date(endDate),
+          { from: startDate.slice(0, 10), to: endDate.slice(0, 10) },
         );
         await ctx.audit('analytics.payment_breakdown', 'analytics', null, {
           startDate,
           endDate,
         });
-        return tableResult(result, {
-          prefer: ['method', 'count', 'amount', 'percentage'],
-          formats: { percentage: 'percent', amount: 'money', count: 'number' },
-          labels: { count: 'Payments', percentage: 'Share' },
+        const rows = Object.entries(summary.byMethod).map(([method, m]) => ({
+          method,
+          count: m.count,
+          gross: m.gross,
+          refunds: m.refunds,
+          net: m.net,
+        }));
+        return tableResult(rows, {
+          prefer: ['method', 'count', 'gross', 'refunds', 'net'],
+          formats: { gross: 'money', refunds: 'money', net: 'money', count: 'number' },
+          labels: { count: 'Payments' },
           title: 'Payment methods',
         });
       },

@@ -106,7 +106,8 @@ export type SalesKey =
   | { by: 'day'; timeZone: string }
   | { by: 'restaurant' }
   | { by: 'restaurant_day'; timeZone: string }
-  | { by: 'source' };
+  | { by: 'source' }
+  | { by: 'staff' };
 
 function keySql(key: SalesKey): Prisma.Sql {
   switch (key.by) {
@@ -120,6 +121,8 @@ function keySql(key: SalesKey): Prisma.Sql {
       return Prisma.sql`x.rid || '|' || ${localDaySql(Prisma.sql`x.ts`, key.timeZone)}`;
     case 'source':
       return Prisma.sql`COALESCE(x.order_source, 'pos')`;
+    case 'staff':
+      return Prisma.sql`COALESCE(x.staff_id, '')`;
   }
 }
 

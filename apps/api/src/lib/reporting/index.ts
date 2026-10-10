@@ -9,3 +9,4 @@ export * from './sql';
 export * from './sales';
 export * from './orders';
 export * from './compare';
+export * from './range';

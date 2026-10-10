@@ -1,6 +1,4 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { Cron } from '@nestjs/schedule';
-import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { STANDARD_UNITS } from '@ocopus/domain';
@@ -439,11 +437,12 @@ export class PredictionService {
   }
 
   /**
-   * Daily cron job: generate 7-day forecasts for all active businesses.
-   * Runs at 3:00 AM every day.
+   * Generate 7-day forecasts for all active businesses. No longer scheduled
+   * (analytics-brief D11, BE-ANA-10/-12): the forecast read the gross daily
+   * snapshot, which is no longer written, so `sales_forecasts` stops being
+   * written too. It comes back on the phase C rollup with eight weeks of
+   * history, per business-timezone hour.
    */
-  @Cron('0 3 * * *')
-  @CronLock('prediction:daily-forecast', { ttlMs: 15 * 60 * 1000 })
   async handleDailyForecastGeneration(): Promise<void> {
     this.logger.log('Starting daily forecast generation...');
 

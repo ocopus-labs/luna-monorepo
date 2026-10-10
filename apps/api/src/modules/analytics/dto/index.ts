@@ -8,3 +8,4 @@ export {
   ReportFilterDto,
   SaveReportDto,
 } from './report-builder.dto';
+export * from './home.dto';

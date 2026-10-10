@@ -12,7 +12,6 @@ import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { MailModule } from 'src/modules/mail/mail.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
 import { LoyaltyModule } from 'src/modules/loyalty/loyalty.module';
-import { AnalyticsModule } from 'src/modules/analytics/analytics.module';
 import { TwilioSmsProvider } from 'src/modules/notification/providers/twilio-sms.provider';
 import { FirebasePushProvider } from 'src/modules/notification/providers/firebase-push.provider';
 import { NotificationConfigService } from 'src/modules/notification/config/notification.config';
@@ -79,7 +78,6 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
     MailModule,
     SubscriptionModule,
     LoyaltyModule,
-    AnalyticsModule,
   ],
   providers: [
     EmailProcessor,

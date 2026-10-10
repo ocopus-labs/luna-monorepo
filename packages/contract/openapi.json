@@ -472,6 +472,236 @@
         },
         "type": "object"
       },
+      "AnalyticsAverageFigureDto": {
+        "properties": {
+          "compare": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnalyticsChangeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "value": {
+            "description": "Null with no bills.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "compare"
+        ],
+        "type": "object"
+      },
+      "AnalyticsChangeDto": {
+        "properties": {
+          "change": {
+            "type": "number"
+          },
+          "changePct": {
+            "description": "One decimal; null when the base is 0 (\"new\").",
+            "nullable": true,
+            "type": "number"
+          },
+          "previous": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "previous",
+          "change",
+          "changePct"
+        ],
+        "type": "object"
+      },
+      "AnalyticsComparisonDto": {
+        "properties": {
+          "cutoff": {
+            "description": "`HH:mm` the comparison stops at, business clock; null for ranges.",
+            "nullable": true,
+            "type": "string"
+          },
+          "from": {
+            "type": "string"
+          },
+          "mode": {
+            "description": "`same_weekday`: today vs the same weekday last week up to `cutoff` (D4).",
+            "enum": [
+              "same_weekday",
+              "previous_period"
+            ],
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "from",
+          "to",
+          "cutoff"
+        ],
+        "type": "object"
+      },
+      "AnalyticsCountFigureDto": {
+        "properties": {
+          "compare": {
+            "$ref": "#/components/schemas/AnalyticsChangeDto"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "compare"
+        ],
+        "type": "object"
+      },
+      "AnalyticsExcludedDto": {
+        "properties": {
+          "count": {
+            "description": "Invoices and credit notes in the range in another currency.",
+            "type": "number"
+          },
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "currencies"
+        ],
+        "type": "object"
+      },
+      "AnalyticsMoneyFigureDto": {
+        "properties": {
+          "compare": {
+            "$ref": "#/components/schemas/AnalyticsChangeDto"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "compare"
+        ],
+        "type": "object"
+      },
+      "AnalyticsOverviewResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "categories": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewCategoryDto"
+            },
+            "type": "array"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "drawer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverviewDrawerDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/OverviewFiguresDto"
+          },
+          "hours": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewHourDto"
+            },
+            "type": "array"
+          },
+          "profit": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OverviewProfitDto"
+              }
+            ],
+            "description": "OWN/FO/MGR/SA with `expenses` on; null otherwise.",
+            "nullable": true,
+            "type": "object"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "recentOrders": {
+            "description": "Amounts of the home's recent orders (same window, same order).",
+            "items": {
+              "$ref": "#/components/schemas/OverviewRecentOrderAmountDto"
+            },
+            "type": "array"
+          },
+          "spark": {
+            "description": "Net sales per day, the 14 days ending `range.to`.",
+            "items": {
+              "$ref": "#/components/schemas/OverviewSparkPointDto"
+            },
+            "type": "array"
+          },
+          "topItems": {
+            "$ref": "#/components/schemas/OverviewItemsDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "comparison",
+          "figures",
+          "excluded",
+          "spark",
+          "hours",
+          "topItems",
+          "categories",
+          "recentOrders",
+          "drawer",
+          "profit"
+        ],
+        "type": "object"
+      },
+      "AnalyticsRangeDto": {
+        "properties": {
+          "from": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          },
+          "timeZone": {
+            "type": "string"
+          },
+          "to": {
+            "description": "`YYYY-MM-DD`, inclusive.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to",
+          "timeZone"
+        ],
+        "type": "object"
+      },
       "ApplicableCouponDto": {
         "properties": {
           "code": {
@@ -1627,10 +1857,11 @@
             "type": "number"
           },
           "revenueChange": {
+            "nullable": true,
             "type": "number"
           },
           "sparkline": {
-            "description": "Last 7 days of revenue, oldest to newest.",
+            "description": "Last 7 days of net sales, oldest to newest; empty without money.",
             "items": {
               "type": "number"
             },
@@ -1640,9 +1871,12 @@
             "type": "number"
           },
           "todayOrders": {
+            "description": "Bills today.",
             "type": "number"
           },
           "todayRevenue": {
+            "description": "Today's net sales; null where the caller's role there can't see money (BE-ANA-02).",
+            "nullable": true,
             "type": "number"
           }
         },
@@ -6827,6 +7061,33 @@
         ],
         "type": "object"
       },
+      "DailySalesRowDto": {
+        "properties": {
+          "bills": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "netSales",
+          "grossSales",
+          "refunds",
+          "bills"
+        ],
+        "type": "object"
+      },
       "DataExportResponseDto": {
         "properties": {
           "data": {
@@ -8749,18 +9010,6 @@
         },
         "type": "object"
       },
-      "GenerateDailyReportDto": {
-        "properties": {
-          "date": {
-            "format": "date-time",
-            "type": "string"
-          }
-        },
-        "required": [
-          "date"
-        ],
-        "type": "object"
-      },
       "GeneratePaymentQrDto": {
         "properties": {
           "amount": {
@@ -9232,6 +9481,543 @@
           "igst",
           "otherTax",
           "totalTax"
+        ],
+        "type": "object"
+      },
+      "HomeApprovalsDto": {
+        "properties": {
+          "pending": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pending"
+        ],
+        "type": "object"
+      },
+      "HomeBookingDto": {
+        "properties": {
+          "partySize": {
+            "type": "number"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "time": {
+            "description": "`HH:mm`, business clock.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "time",
+          "partySize",
+          "tableNumber"
+        ],
+        "type": "object"
+      },
+      "HomeDrawerDto": {
+        "properties": {
+          "closedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "openedBy": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "closed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "openedAt",
+          "openedBy",
+          "closedAt"
+        ],
+        "type": "object"
+      },
+      "HomeFeaturesDto": {
+        "properties": {
+          "expenses": {
+            "type": "boolean"
+          },
+          "inventory": {
+            "type": "boolean"
+          },
+          "kds": {
+            "type": "boolean"
+          },
+          "qrOrdering": {
+            "type": "boolean"
+          },
+          "reservations": {
+            "type": "boolean"
+          },
+          "tables": {
+            "type": "boolean"
+          },
+          "team": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kds",
+          "tables",
+          "reservations",
+          "inventory",
+          "expenses",
+          "team",
+          "qrOrdering"
+        ],
+        "type": "object"
+      },
+      "HomeHourDto": {
+        "properties": {
+          "hour": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "previousOrders": {
+            "description": "The comparison window's orders in the same hour.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "orders",
+          "previousOrders"
+        ],
+        "type": "object"
+      },
+      "HomeHoursDto": {
+        "properties": {
+          "buckets": {
+            "description": "All 24 hours, business clock, by time ordered (D6).",
+            "items": {
+              "$ref": "#/components/schemas/HomeHourDto"
+            },
+            "type": "array"
+          },
+          "comparison": {
+            "$ref": "#/components/schemas/AnalyticsComparisonDto"
+          },
+          "currentHour": {
+            "description": "The current hour on the business clock when the range is today, else null.",
+            "nullable": true,
+            "type": "number"
+          },
+          "tradingHours": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeTradingHoursDto"
+              }
+            ],
+            "description": "Trading hours seen in the last 28 days (first, last), for the axis; null with no orders.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "comparison",
+          "buckets",
+          "currentHour",
+          "tradingHours"
+        ],
+        "type": "object"
+      },
+      "HomeKitchenDto": {
+        "properties": {
+          "oldestAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "oldestMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "slaMinutes": {
+            "description": "Minutes after which a ticket is late (KDS setting, default 20).",
+            "type": "number"
+          },
+          "tickets": {
+            "description": "Kitchen tickets: open orders with a line still pending or preparing.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "tickets",
+          "oldestAt",
+          "oldestMinutes",
+          "slaMinutes"
+        ],
+        "type": "object"
+      },
+      "HomeLineErrorDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "line": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "line",
+          "code"
+        ],
+        "type": "object"
+      },
+      "HomeLiveDto": {
+        "properties": {
+          "approvals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeApprovalsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "drawer": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeDrawerDto"
+              }
+            ],
+            "description": "Null for a business that has never opened a drawer.",
+            "nullable": true,
+            "type": "object"
+          },
+          "kitchen": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeKitchenDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lowStock": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeLowStockDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "onDuty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeOnDutyDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "openOrders": {
+            "type": "number"
+          },
+          "reservations": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeReservationsDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "tables": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeTablesDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "openOrders",
+          "kitchen",
+          "tables",
+          "drawer",
+          "approvals",
+          "lowStock",
+          "reservations",
+          "onDuty"
+        ],
+        "type": "object"
+      },
+      "HomeLowStockDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "items": {
+            "description": "The first five, lowest first. Names and quantities only; no cost.",
+            "items": {
+              "$ref": "#/components/schemas/HomeLowStockItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "items"
+        ],
+        "type": "object"
+      },
+      "HomeLowStockItemDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "description": "In the item's display unit, as the inventory list shows it.",
+            "type": "number"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "quantity",
+          "unit"
+        ],
+        "type": "object"
+      },
+      "HomeOnDutyDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count"
+        ],
+        "type": "object"
+      },
+      "HomeOrderCountsDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "orders": {
+            "description": "M10: created in the range, not cancelled, not deleted.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "open",
+          "completed",
+          "cancelled"
+        ],
+        "type": "object"
+      },
+      "HomeRecentOrderDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderSource": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tableNumber": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "orderType",
+          "orderSource",
+          "status",
+          "paymentStatus",
+          "tableNumber",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "HomeReservationsDto": {
+        "properties": {
+          "next": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/HomeBookingDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "remainingToday": {
+            "description": "Holding bookings still to come today.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "next",
+          "remainingToday"
+        ],
+        "type": "object"
+      },
+      "HomeResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "errors": {
+            "description": "Lines that failed to load (each line is null then).",
+            "items": {
+              "$ref": "#/components/schemas/HomeLineErrorDto"
+            },
+            "type": "array"
+          },
+          "features": {
+            "$ref": "#/components/schemas/HomeFeaturesDto"
+          },
+          "firstOrderAt": {
+            "description": "The business's first order ever; null until it has one (an04).",
+            "nullable": true,
+            "type": "string"
+          },
+          "hours": {
+            "$ref": "#/components/schemas/HomeHoursDto"
+          },
+          "isToday": {
+            "type": "boolean"
+          },
+          "live": {
+            "$ref": "#/components/schemas/HomeLiveDto"
+          },
+          "orders": {
+            "$ref": "#/components/schemas/HomeOrderCountsDto"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "recentOrders": {
+            "items": {
+              "$ref": "#/components/schemas/HomeRecentOrderDto"
+            },
+            "type": "array"
+          },
+          "topItems": {
+            "items": {
+              "$ref": "#/components/schemas/HomeTopItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "range",
+          "isToday",
+          "firstOrderAt",
+          "orders",
+          "hours",
+          "topItems",
+          "recentOrders",
+          "live",
+          "features",
+          "errors"
+        ],
+        "type": "object"
+      },
+      "HomeTablesDto": {
+        "properties": {
+          "occupied": {
+            "type": "number"
+          },
+          "occupiedSeats": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalSeats": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "occupied",
+          "total",
+          "occupiedSeats",
+          "totalSeats"
+        ],
+        "type": "object"
+      },
+      "HomeTopItemDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "HomeTradingHoursDto": {
+        "properties": {
+          "first": {
+            "type": "number"
+          },
+          "last": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "first",
+          "last"
         ],
         "type": "object"
       },
@@ -13846,6 +14632,7 @@
             "type": "number"
           },
           "averageOrderValue": {
+            "description": "Average bill (M9): gross sales ÷ bills; 0 with no bills.",
             "type": "number"
           },
           "cancelledOrders": {
@@ -13858,7 +14645,7 @@
             "type": "number"
           },
           "totalRevenue": {
-            "description": "Net revenue of completed orders. Revenue fields are only sent to MANAGER+\nand ACCOUNTANT (Q33, BE-ORD-09); absent for STAFF.",
+            "description": "Net sales (analytics-brief M1): bills settled in the window minus refunds\nmade in it, business currency; equals the home and the GST page.\nRevenue fields are only sent to MANAGER+ and ACCOUNTANT (Q33,\nBE-ORD-09); absent for STAFF.",
             "type": "number"
           }
         },
@@ -14107,6 +14894,244 @@
           "totalExtraMinutes",
           "totalExtraHours",
           "entries"
+        ],
+        "type": "object"
+      },
+      "OverviewCategoryDto": {
+        "properties": {
+          "categoryId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "categoryId",
+          "name",
+          "quantity",
+          "value"
+        ],
+        "type": "object"
+      },
+      "OverviewDrawerDto": {
+        "properties": {
+          "expectedAmount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "expectedAmount"
+        ],
+        "type": "object"
+      },
+      "OverviewFiguresDto": {
+        "properties": {
+          "averageBill": {
+            "$ref": "#/components/schemas/AnalyticsAverageFigureDto"
+          },
+          "bills": {
+            "$ref": "#/components/schemas/AnalyticsCountFigureDto"
+          },
+          "discounts": {
+            "type": "number"
+          },
+          "grossSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "moneyTaken": {
+            "$ref": "#/components/schemas/OverviewMoneyTakenDto"
+          },
+          "netSales": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "refunds": {
+            "$ref": "#/components/schemas/AnalyticsMoneyFigureDto"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "netSales",
+          "grossSales",
+          "refunds",
+          "taxableValue",
+          "tax",
+          "discounts",
+          "serviceCharge",
+          "bills",
+          "averageBill",
+          "moneyTaken"
+        ],
+        "type": "object"
+      },
+      "OverviewHourDto": {
+        "properties": {
+          "hour": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "previousOrders": {
+            "type": "number"
+          },
+          "previousValue": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Gross value of the orders placed in the hour.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "hour",
+          "orders",
+          "value",
+          "previousOrders",
+          "previousValue"
+        ],
+        "type": "object"
+      },
+      "OverviewItemDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Before order discounts and refunds, excl. tax.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "quantity",
+          "value"
+        ],
+        "type": "object"
+      },
+      "OverviewItemsDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewItemDto"
+            },
+            "type": "array"
+          },
+          "totalQuantity": {
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "totalQuantity",
+          "totalValue"
+        ],
+        "type": "object"
+      },
+      "OverviewMoneyTakenDto": {
+        "properties": {
+          "pending": {
+            "$ref": "#/components/schemas/OverviewPendingDto"
+          },
+          "value": {
+            "description": "M13: the payments summary `netAmount` for the range (cash basis).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "value",
+          "pending"
+        ],
+        "type": "object"
+      },
+      "OverviewPendingDto": {
+        "properties": {
+          "refundAmount": {
+            "type": "number"
+          },
+          "selfReportAmount": {
+            "type": "number"
+          },
+          "selfReportCount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "selfReportAmount",
+          "selfReportCount",
+          "refundAmount"
+        ],
+        "type": "object"
+      },
+      "OverviewProfitDto": {
+        "properties": {
+          "expenses": {
+            "description": "M21: approved + paid expenses dated in the range.",
+            "type": "number"
+          },
+          "profitBeforeStockCost": {
+            "description": "M22 without stock cost (D7): taxable net sales − expenses.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "expenses",
+          "profitBeforeStockCost"
+        ],
+        "type": "object"
+      },
+      "OverviewRecentOrderAmountDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "total"
+        ],
+        "type": "object"
+      },
+      "OverviewSparkPointDto": {
+        "properties": {
+          "date": {
+            "type": "string"
+          },
+          "netSales": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "date",
+          "netSales"
         ],
         "type": "object"
       },
@@ -16783,6 +17808,129 @@
         ],
         "type": "object"
       },
+      "SalesFiguresDto": {
+        "properties": {
+          "averageBill": {
+            "nullable": true,
+            "type": "number"
+          },
+          "bills": {
+            "type": "number"
+          },
+          "creditNotes": {
+            "type": "number"
+          },
+          "discounts": {
+            "type": "number"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "refunds": {
+            "type": "number"
+          },
+          "serviceCharge": {
+            "type": "number"
+          },
+          "tax": {
+            "type": "number"
+          },
+          "taxableValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "netSales",
+          "grossSales",
+          "refunds",
+          "taxableValue",
+          "tax",
+          "discounts",
+          "serviceCharge",
+          "bills",
+          "creditNotes",
+          "averageBill"
+        ],
+        "type": "object"
+      },
+      "SalesReportResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/DailySalesRowDto"
+            },
+            "type": "array"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffSalesRowDto"
+            },
+            "type": "array"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SalesFiguresDto"
+          },
+          "topItems": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewItemDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "summary",
+          "excluded",
+          "daily",
+          "topItems",
+          "staff"
+        ],
+        "type": "object"
+      },
+      "SalesSummaryResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/AnalyticsExcludedDto"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "summary": {
+            "$ref": "#/components/schemas/SalesFiguresDto"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "summary",
+          "excluded"
+        ],
+        "type": "object"
+      },
       "SalesTaxConfigDto": {
         "properties": {
           "nexusStates": {
@@ -17787,6 +18935,67 @@
         "required": [
           "amount",
           "method"
+        ],
+        "type": "object"
+      },
+      "StaffSalesResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "staff": {
+            "items": {
+              "$ref": "#/components/schemas/StaffSalesRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "staff"
+        ],
+        "type": "object"
+      },
+      "StaffSalesRowDto": {
+        "properties": {
+          "averageBill": {
+            "nullable": true,
+            "type": "number"
+          },
+          "bills": {
+            "type": "number"
+          },
+          "grossSales": {
+            "type": "number"
+          },
+          "name": {
+            "description": "From the current user record; \"Removed staff\" for a deleted member.",
+            "type": "string"
+          },
+          "netSales": {
+            "type": "number"
+          },
+          "staffId": {
+            "description": "Null: orders taken without a staff member (\"No staff\").",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "staffId",
+          "name",
+          "bills",
+          "grossSales",
+          "netSales",
+          "averageBill"
         ],
         "type": "object"
       },
@@ -20035,6 +21244,40 @@
           "businessName",
           "quantity",
           "revenue"
+        ],
+        "type": "object"
+      },
+      "TopItemsResponseDto": {
+        "properties": {
+          "asOf": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/OverviewItemDto"
+            },
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/AnalyticsRangeDto"
+          },
+          "totalQuantity": {
+            "type": "number"
+          },
+          "totalValue": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "asOf",
+          "currency",
+          "range",
+          "items",
+          "totalQuantity",
+          "totalValue"
         ],
         "type": "object"
       },
@@ -25981,30 +27224,11 @@
     },
     "/api/v1/business/{businessId}/analytics/daily/generate": {
       "post": {
-        "operationId": "AnalyticsController_generateDailyAnalytics",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/GenerateDailyReportDto"
-              }
-            }
-          },
-          "required": true
-        },
+        "operationId": "AnalyticsController_generateDaily",
+        "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_REMOVED: the daily snapshot is no longer written"
           }
         },
         "tags": [
@@ -26014,7 +27238,49 @@
     },
     "/api/v1/business/{businessId}/analytics/daily/{date}": {
       "get": {
-        "operationId": "AnalyticsController_getDailyAnalytics",
+        "operationId": "AnalyticsController_getDaily",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": "ENDPOINT_REMOVED: the daily snapshot is no longer written"
+          }
+        },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/dashboard": {
+      "get": {
+        "operationId": "AnalyticsController_getDashboard",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": "ENDPOINT_REMOVED: use home + overview"
+          }
+        },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/hourly": {
+      "get": {
+        "operationId": "AnalyticsController_getHourly",
+        "parameters": [],
+        "responses": {
+          "410": {
+            "description": "ENDPOINT_REMOVED: use overview hours"
+          }
+        },
+        "tags": [
+          "Analytics"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/analytics/overview": {
+      "get": {
+        "operationId": "AnalyticsController_getOverview",
         "parameters": [
           {
             "in": "path",
@@ -26025,55 +27291,44 @@
             }
           },
           {
-            "in": "path",
-            "name": "date",
-            "required": true,
+            "in": "query",
+            "name": "from",
+            "required": false,
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Analytics"
-        ]
-      }
-    },
-    "/api/v1/business/{businessId}/analytics/dashboard": {
-      "get": {
-        "operationId": "AnalyticsController_getDashboardStats",
-        "parameters": [
+          },
           {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
+            "in": "query",
+            "name": "to",
+            "required": false,
             "schema": {
               "type": "string"
             }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "Analytics"
-        ]
-      }
-    },
-    "/api/v1/business/{businessId}/analytics/hourly": {
-      "get": {
-        "operationId": "AnalyticsController_getHourlyBreakdown",
-        "parameters": [
+          },
           {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -26081,9 +27336,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnalyticsOverviewResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The home's money (an01). Uncached: a refund shows on the next read.",
         "tags": [
           "Analytics"
         ]
@@ -26091,20 +27354,11 @@
     },
     "/api/v1/business/{businessId}/analytics/payments": {
       "get": {
-        "operationId": "AnalyticsController_getPaymentBreakdown",
-        "parameters": [
-          {
-            "in": "path",
-            "name": "businessId",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "AnalyticsController_getPayments",
+        "parameters": [],
         "responses": {
-          "200": {
-            "description": ""
+          "410": {
+            "description": "ENDPOINT_REMOVED: use payments/summary"
           }
         },
         "tags": [
@@ -26192,10 +27446,60 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesReportResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26392,10 +27696,60 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesSummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26415,10 +27769,60 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffSalesResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -26438,10 +27842,69 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{1,3}$",
+              "type": "string"
+            }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TopItemsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -30945,6 +32408,79 @@
         "summary": "Save the editor in one transaction. 409 `FLOOR_LAYOUT_CONFLICT` when\n`expectedVersion` is stale; 400 `FLOOR_LAYOUT_INVALID` for unknown or\nrepeated ids, items off the canvas or a seat layout that doesn't match.",
         "tags": [
           "FloorPlan"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/home": {
+      "get": {
+        "operationId": "HomeController_getHome",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `from`.",
+            "in": "query",
+            "name": "startDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: use `to`.",
+            "in": "query",
+            "name": "endDate",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Deprecated: `today | yesterday | week | month | quarter | year`.",
+            "in": "query",
+            "name": "period",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HomeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Home"
         ]
       }
     },
@@ -36238,7 +37774,7 @@
             }
           },
           {
-            "description": "A day (its server-local calendar day); wins over `period`.",
+            "description": "A `YYYY-MM-DD` business day (business timezone); wins over `period`.",
             "in": "query",
             "name": "date",
             "required": false,

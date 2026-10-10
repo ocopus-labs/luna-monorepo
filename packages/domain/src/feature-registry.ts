@@ -196,6 +196,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
   {
     slug: 'analytics',
     labels: { default: 'Analytics' },
+    // Core for every type (analytics-brief Q35, BE-ANA-17): it can't be
+    // switched off; what it shows follows the other features.
     description: 'Basic analytics and reports',
     icon: 'BarChart3',
     routes: ['/dashboard/analytics', '/dashboard/reports'],
@@ -299,7 +301,7 @@ export interface BusinessTypeConfig {
  */
 export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   restaurant: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'tables',
       'menu',
@@ -310,7 +312,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'loyalty',
       'qr-ordering',
       'team',
-      'analytics',
       'delivery',
       'scheduling',
       'ai-assistant',
@@ -321,7 +322,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   cafe: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'tables',
       // The registry labels this 'Bookings' for cafes (see the `reservations`
@@ -338,7 +339,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'expenses',
       'loyalty',
       'team',
-      'analytics',
       'delivery',
       'scheduling',
       'ai-assistant',
@@ -349,7 +349,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 2,
   },
   bar: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'tables',
       // Dine-in follows the enabled features, not the type (PRD 05 TBL-FR-01):
@@ -362,7 +362,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'expenses',
       'loyalty',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -372,7 +371,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   salon: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'appointments',
       'services',
@@ -380,7 +379,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'loyalty',
       'expenses',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -390,7 +388,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   spa: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'appointments',
       'services',
@@ -398,7 +396,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'loyalty',
       'expenses',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -408,7 +405,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   gym: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'memberships',
       'classes',
@@ -422,7 +419,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'loyalty',
       'expenses',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -432,14 +428,13 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   clinic: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'appointments',
       'services',
       'inventory',
       'expenses',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -449,7 +444,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
     freeExtraSlots: 3,
   },
   food_truck: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       // Offered, not default: most trucks have no seating, but one with a
       // few tables gets the whole dine-in surface (PRD 05 TBL-FR-01, Q55).
@@ -460,7 +455,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'kds',
       'inventory',
       'expenses',
-      'analytics',
       'delivery',
       'ai-assistant',
       'coupons',
@@ -477,14 +471,13 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   // It is a default extra because a POS with no catalog has nothing to sell;
   // the two free slots fit `inventory` + `menu` exactly.
   retail: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       'menu',
       'inventory',
       'loyalty',
       'expenses',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -498,7 +491,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
   // accident — which meant the feature set for a type users can pick was
   // defined by a fallback nobody would think to look at.
   other: {
-    coreFeatures: ['pos', 'orders', 'customers'],
+    coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
     availableFeatures: [
       // Offered, not default: `other` is the catch-all, so what it sells is
       // unknown — but every vertical must be *able* to reach a catalog, or its
@@ -508,7 +501,6 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'expenses',
       'loyalty',
       'team',
-      'analytics',
       'scheduling',
       'ai-assistant',
       'coupons',
@@ -527,12 +519,11 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
  * live should ever land here.
  */
 const DEFAULT_CONFIG: BusinessTypeConfig = {
-  coreFeatures: ['pos', 'orders', 'customers'],
+  coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
   availableFeatures: [
     'inventory',
     'expenses',
     'team',
-    'analytics',
     'ai-assistant',
   ],
   defaultExtras: [],

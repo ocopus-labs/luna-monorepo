@@ -232,7 +232,7 @@ export class OrderController {
   ) {
     const result = await this.orderService.getOrderStats(
       businessId,
-      query.date ? new Date(query.date) : undefined,
+      query.date,
       query.period,
     );
     // Q33 / BE-ORD-09: STAFF get operational counts only.

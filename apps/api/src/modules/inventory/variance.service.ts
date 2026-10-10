@@ -8,7 +8,7 @@ import {
   type FinanceRange,
 } from 'src/lib/common/utils/finance-range.util';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
-import { sumNetRevenue } from 'src/lib/payments';
+import { salesFigures } from 'src/lib/reporting';
 import {
   CONSUMING_ORDER_STATUSES,
   dec,
@@ -132,7 +132,7 @@ export class VarianceService {
           'The variance report is for managers, owners and the accountant.',
       });
     }
-    const { timeZone } = await businessFinanceContext(
+    const { timeZone, currency } = await businessFinanceContext(
       this.prisma,
       restaurantId,
     );
@@ -345,8 +345,15 @@ export class VarianceService {
              OR jsonb_array_length(CASE WHEN jsonb_typeof(li->'stock'->'parts') = 'array' THEN li->'stock'->'parts' ELSE '[]'::jsonb END) = 0)
       GROUP BY 1 ORDER BY 3 DESC LIMIT 10`;
 
-    const net = await sumNetRevenue(this.prisma, restaurantId, start, end);
-    const netSales = dec(net.revenue);
+    // "% of sales" is of taxable net sales (analytics-brief M4/M24,
+    // BE-ANA-01): the period's invoices minus its credit notes, before tax,
+    // in the business currency — the figure food cost % will use too.
+    const net = await salesFigures(this.prisma, {
+      scope: restaurantId,
+      currency,
+      window: { start, end },
+    });
+    const netSales = dec(net.taxableValue);
     const pctSales = pctOf(variance, netSales);
     const coverage = dec(lineSales).gt(0)
       ? dec(lineSales)

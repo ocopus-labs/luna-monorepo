@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 614,
+  "routeCount": 616,
   "routes": [
     {
       "method": "GET",
@@ -2078,7 +2078,7 @@
       "path": "/api/v1/business/:businessId/analytics/daily/:date",
       "routePath": "/business/:businessId/analytics/daily/:date",
       "controller": "AnalyticsController",
-      "handler": "getDailyAnalytics",
+      "handler": "getDaily",
       "file": "src/modules/analytics/analytics.controller.ts",
       "mounted": true,
       "public": false,
@@ -2086,32 +2086,32 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 600
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
       "path": "/api/v1/business/:businessId/analytics/daily/generate",
       "routePath": "/business/:businessId/analytics/daily/generate",
       "controller": "AnalyticsController",
-      "handler": "generateDailyAnalytics",
+      "handler": "generateDaily",
       "file": "src/modules/analytics/analytics.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": [
-        "restaurant_owner",
-        "franchise_owner",
-        "manager"
-      ],
+      "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -2124,7 +2124,7 @@
       "path": "/api/v1/business/:businessId/analytics/dashboard",
       "routePath": "/business/:businessId/analytics/dashboard",
       "controller": "AnalyticsController",
-      "handler": "getDashboardStats",
+      "handler": "getDashboard",
       "file": "src/modules/analytics/analytics.controller.ts",
       "mounted": true,
       "public": false,
@@ -2132,20 +2132,22 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
       "path": "/api/v1/business/:businessId/analytics/hourly",
       "routePath": "/business/:businessId/analytics/hourly",
       "controller": "AnalyticsController",
-      "handler": "getHourlyBreakdown",
+      "handler": "getHourly",
       "file": "src/modules/analytics/analytics.controller.ts",
       "mounted": true,
       "public": false,
@@ -2153,20 +2155,51 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 30
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/overview",
+      "routePath": "/business/:businessId/analytics/overview",
+      "controller": "AnalyticsController",
+      "handler": "getOverview",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "analytics"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
       "path": "/api/v1/business/:businessId/analytics/payments",
       "routePath": "/business/:businessId/analytics/payments",
       "controller": "AnalyticsController",
-      "handler": "getPaymentBreakdown",
+      "handler": "getPayments",
       "file": "src/modules/analytics/analytics.controller.ts",
       "mounted": true,
       "public": false,
@@ -2174,13 +2207,15 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -2268,19 +2303,22 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 120
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -2467,16 +2505,23 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -2489,19 +2534,22 @@
       "public": false,
       "optionalAuth": false,
       "roles": [
-        "restaurant_owner",
+        "super_admin",
         "franchise_owner",
+        "restaurant_owner",
         "manager"
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 120
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -2513,16 +2561,23 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "analytics"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 120
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -5440,6 +5495,27 @@
       "features": [
         "tables"
       ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/home",
+      "routePath": "/business/:businessId/home",
+      "controller": "HomeController",
+      "handler": "getHome",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
