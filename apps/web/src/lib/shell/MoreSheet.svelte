@@ -19,7 +19,7 @@
     returnFocusTo: HTMLElement | null;
     user: { name: string; email: string };
     roleLabel: string;
-    business: { id: string; name: string };
+    business: { id: string; name: string; logo?: string | null };
     businesses: readonly BusinessSummary[] | null;
     groups: readonly ShellNavGroup[];
     activeHref: string | null;

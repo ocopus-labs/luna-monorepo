@@ -14,7 +14,7 @@ import { buildShellNav } from '$lib/nav/tenant-nav';
 import { ordersAccess } from '$lib/server/orders-access';
 import { clockAccess } from '$lib/server/team-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
-import { isOwner, planBadge, planBanner, roleLabel } from '$lib/tenant/shell-data';
+import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -72,7 +72,6 @@ export const load: LayoutServerLoad = async (event) => {
     businesses,
     nav: buildShellNav(context),
     roleLabel: roleLabel(context.role),
-    planBadge: planBadge(context),
     planBanner: planBanner(context),
     // Managers hear about QR / online orders anywhere in the app (ORD-FR-49).
     approvalAlerts: ordersAccess(context).approve,
