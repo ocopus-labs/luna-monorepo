@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 647,
+  "routeCount": 655,
   "routes": [
     {
       "method": "GET",
@@ -228,7 +228,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "default": {
+          "limit": 3,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -297,7 +302,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "default": {
+          "limit": 6,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -305,9 +315,9 @@
       "method": "GET",
       "path": "/api/v1/admin/analytics",
       "routePath": "/admin/analytics",
-      "controller": "AdminController",
-      "handler": "getPlatformAnalytics",
-      "file": "src/modules/admin/admin.controller.ts",
+      "controller": "AdminMetricsController",
+      "handler": "analytics",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -528,6 +538,80 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing-drift",
+      "routePath": "/admin/billing-drift",
+      "controller": "AdminMetricsController",
+      "handler": "drifts",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/billing-drift/:id/acknowledge",
+      "routePath": "/admin/billing-drift/:id/acknowledge",
+      "controller": "AdminMetricsController",
+      "handler": "acknowledge",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/billing-drift/run",
+      "routePath": "/admin/billing-drift/run",
+      "controller": "AdminMetricsController",
+      "handler": "run",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 2,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -816,9 +900,9 @@
       "method": "GET",
       "path": "/api/v1/admin/health",
       "routePath": "/admin/health",
-      "controller": "AdminController",
-      "handler": "getSystemHealth",
-      "file": "src/modules/admin/admin.controller.ts",
+      "controller": "AdminMetricsController",
+      "handler": "health",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -860,9 +944,9 @@
       "method": "GET",
       "path": "/api/v1/admin/live-stats",
       "routePath": "/admin/live-stats",
-      "controller": "AdminController",
-      "handler": "getLiveStats",
-      "file": "src/modules/admin/admin.controller.ts",
+      "controller": "AdminMetricsController",
+      "handler": "liveStats",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
@@ -909,6 +993,121 @@
       "controller": "AdminController",
       "handler": "setMaintenance",
       "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/churn",
+      "routePath": "/admin/metrics/churn",
+      "controller": "AdminMetricsController",
+      "handler": "churn",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/collected",
+      "routePath": "/admin/metrics/collected",
+      "controller": "AdminMetricsController",
+      "handler": "collected",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/mrr",
+      "routePath": "/admin/metrics/mrr",
+      "controller": "AdminMetricsController",
+      "handler": "mrr",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/overview",
+      "routePath": "/admin/metrics/overview",
+      "controller": "AdminMetricsController",
+      "handler": "overview",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/metrics/tenant-sales",
+      "routePath": "/admin/metrics/tenant-sales",
+      "controller": "AdminMetricsController",
+      "handler": "tenantSales",
+      "file": "src/modules/admin/admin-metrics.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,

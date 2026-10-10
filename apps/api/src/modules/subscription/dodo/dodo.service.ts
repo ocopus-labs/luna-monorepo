@@ -166,14 +166,28 @@ export class DodoService implements BillingGateway {
       const p = (await this.client.products.retrieve(productId)) as unknown as {
         product_id?: string;
         is_recurring?: boolean;
-        price?: { price?: number; currency?: string; type?: string } | null;
+        price?: {
+          price?: number;
+          currency?: string;
+          type?: string;
+          payment_frequency_interval?: string;
+          payment_frequency_count?: number;
+        } | null;
       };
+      const unit = p.price?.payment_frequency_interval?.toLowerCase();
+      const every = p.price?.payment_frequency_count ?? 1;
       return {
         productId: p.product_id ?? productId,
         pricePaise: typeof p.price?.price === 'number' ? p.price.price : null,
         currency: p.price?.currency ?? null,
         recurring:
           p.is_recurring === true || p.price?.type === 'recurring_price',
+        interval:
+          unit === 'month' && every === 1
+            ? 'month'
+            : unit === 'year' && every === 1
+              ? 'year'
+              : null,
       };
     } catch (err) {
       if ((err as { status?: number })?.status === 404) return null;

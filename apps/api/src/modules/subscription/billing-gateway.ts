@@ -44,6 +44,8 @@ export interface GatewayProductInfo {
   pricePaise: number | null;
   currency: string | null;
   recurring: boolean;
+  /** The billing interval Dodo charges on (`month`/`year`), when it says. */
+  interval: 'month' | 'year' | null;
 }
 
 export interface BillingGateway {

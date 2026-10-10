@@ -1,8 +1,5 @@
 import { Prisma } from '@prisma/client';
-import {
-  limitOrNull,
-  toPlanDto,
-} from './subscription.mapper';
+import { limitOrNull, toPlanDto } from './subscription.mapper';
 
 /**
  * Billing responses (PRD 18 BIL-FR-*): limits go out as `null` = unlimited,
@@ -57,7 +54,8 @@ describe('toPlanDto', () => {
       displayName: 'Pro',
       description: null,
       priceMonthly: '2499.00',
-      priceYearly: '24990.50',
+      // Yearly isn't sold yet (D10): hidden from the public plan list.
+      priceYearly: null,
       currency: 'INR',
       purchasable: true,
       maxLocations: 5,

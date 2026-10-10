@@ -20,6 +20,8 @@ import {
   limitForApi,
   loadEntitlementRow,
   monthlyPaise,
+  mrrOfRow,
+  PLAN_MOVED_CAUSE,
   openBillingField,
   sealBillingField,
   resolveEntitlement,
@@ -1454,6 +1456,49 @@ export class BusinessBillingService {
             movedFrom: toBusinessId,
           } as Prisma.InputJsonValue,
         },
+      });
+      // The MRR moves with the subscription (§7 P2): the old business drops
+      // to 0 and the new one rises by the same amount, at the same instant,
+      // both tagged as a plan move so the metrics report a transfer, not a
+      // churn plus a new business.
+      // The pair must net to zero: the new business gets exactly what the
+      // ledger says the old one had (re-read under the lock). If the ledger
+      // disagrees with the row, the reconcile flags it; the move never
+      // invents movement.
+      const fresh = await tx.subscription.findUnique({
+        where: { id: primary.id },
+        select: {
+          status: true,
+          source: true,
+          recurringAmountPaise: true,
+          billingInterval: true,
+        },
+      });
+      const lastFrom = await tx.subscriptionMrrEvent.findFirst({
+        where: { restaurantId: from },
+        orderBy: [{ occurredAt: 'desc' }, { createdAt: 'desc' }],
+        select: { mrrAfterPaise: true },
+      });
+      const moved = lastFrom
+        ? lastFrom.mrrAfterPaise
+        : fresh
+          ? mrrOfRow(fresh)
+          : 0;
+      await recordMrr(tx, {
+        restaurantId: from,
+        subscriptionId: primary.id,
+        after: 0,
+        currency: primary.currency,
+        occurredAt: now,
+        cause: PLAN_MOVED_CAUSE,
+      });
+      await recordMrr(tx, {
+        restaurantId: toBusinessId,
+        subscriptionId: primary.id,
+        after: moved,
+        currency: primary.currency,
+        occurredAt: now,
+        cause: PLAN_MOVED_CAUSE,
       });
       for (const id of [from, toBusinessId]) {
         await this.audit(tx, id, userId, 'billing.plan_moved', {

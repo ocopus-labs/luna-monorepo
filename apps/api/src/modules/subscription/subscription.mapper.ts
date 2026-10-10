@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client';
 import type { SubscriptionPlan } from '@prisma/client';
-import { TIER_ORDER, planSlugToTier } from '@ocopus/domain';
+import {
+  TIER_ORDER,
+  YEARLY_BILLING_ENABLED,
+  planSlugToTier,
+} from '@ocopus/domain';
 import type {
   PlanFeaturesDto,
   SubscriptionPlanDto,
@@ -46,7 +50,12 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     displayName: plan.displayName,
     description: plan.description ?? null,
     priceMonthly: money(plan.priceMonthly),
-    priceYearly: plan.priceYearly == null ? null : money(plan.priceYearly),
+    // Yearly isn't sold yet (D10, BE-PA-37): the public list never shows a
+    // yearly price an owner can't buy.
+    priceYearly:
+      YEARLY_BILLING_ENABLED && plan.priceYearly != null
+        ? money(plan.priceYearly)
+        : null,
     currency: plan.currency,
     purchasable:
       !!plan.dodoProductId && plan.status === 'active' && plan.isPublic,

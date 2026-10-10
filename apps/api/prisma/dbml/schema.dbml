@@ -1940,6 +1940,29 @@ Table platform_audit_logs {
 Append-only (no update or delete route); before/after are PII-free.'
 }
 
+Table billing_drifts {
+  id String [pk]
+  subscriptionId String
+  restaurantId String
+  dodoSubscriptionId String
+  field String [not null, note: 'status | plan | amount | cancel_at_period_end | period_end |
+scheduled_change | ledger_mrr | missing_at_dodo']
+  ours String [note: 'Our value and Dodo\'s, as display strings (PII-free).']
+  theirs String
+  firstSeenAt DateTime [default: `now()`, not null]
+  lastSeenAt DateTime [default: `now()`, not null]
+  resolvedAt DateTime
+  resolution String [note: 'cleared (agree again) | acknowledged (an admin, with a reason)']
+  resolvedBy String
+  resolutionReason String
+
+  Note: 'Daily Dodo reconcile (platform-admin brief §5, phase C): one row per
+field where our subscription row and Dodo disagree. Never a fix: an admin
+acknowledges it after correcting the row through the billing actions. A
+finding Dodo and we agree on again at the next run is closed `cleared`.
+At most one open finding per (subscription, field) (partial unique index).'
+}
+
 Table notice_deliveries {
   id String [pk]
   noticeKey String [not null]

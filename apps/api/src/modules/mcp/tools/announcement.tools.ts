@@ -26,25 +26,22 @@ export function registerAnnouncementTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('business:read')) {
     server.tool(
       'list-my-announcements',
-      'List the active platform announcements targeted at the calling user (not yet dismissed)',
-      {
-        userRole: z
-          .string()
-          .optional()
-          .describe('Optional role used to match role-targeted announcements'),
-        planSlug: z
-          .string()
-          .optional()
-          .describe(
-            'Optional plan slug used to match plan-targeted announcements',
-          ),
-      },
-      async ({ userRole, planSlug }) => {
-        const result = await ctx.announcementService.getActiveForUser(
-          ctx.userId,
-          userRole,
-          planSlug,
-        );
+      'List the active platform announcements targeted at the calling user (not yet dismissed). Targeting is read from their business roles and plans on the server.',
+      {},
+      async () => {
+        // BE-PA-33: the audience is derived from the caller's memberships,
+        // never from a role or plan the caller claims.
+        const rows = await ctx.announcementService.getActiveForUser(ctx.userId);
+        // The public shape: never the posting admin or the targeting internals.
+        const result = rows.map((a) => ({
+          id: a.id,
+          title: a.title,
+          content: a.content,
+          type: a.type,
+          isPinned: a.isPinned,
+          publishAt: a.publishAt,
+          expiresAt: a.expiresAt,
+        }));
         await ctx.audit('announcement.list', 'announcement', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
