@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import { recordResult, seriesResult, tableResult, toPoints } from './envelope';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import { canSeeAnalyticsPage } from 'src/modules/analytics/trends.service';
 
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -142,7 +143,11 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
             labels: { quantity: 'Sold', value: 'Item sales' },
             title: `Top items, ${keys.from} to ${keys.to}`,
           });
-        const trends = ctx.analyticsTrendsService;
+        // The analytics page's routes are MANAGER+ (§4); ACCOUNTANT keys keep
+        // the revenue-role services they had.
+        const trends = canSeeAnalyticsPage(ctx.role)
+          ? ctx.analyticsTrendsService
+          : undefined;
         if (!trends) {
           const result = await ctx.analyticsService.getTopSellingItems(
             ctx.businessId,
@@ -225,7 +230,11 @@ export function registerAnalyticsTools(server: McpServer, ctx: McpContext) {
         const keys = await rangeKeys(ctx, days, startDate, endDate);
         await ctx.audit('analytics.revenue_trends', 'analytics', null, keys);
         const title = `Net sales, ${keys.from} to ${keys.to}`;
-        const trends = ctx.analyticsTrendsService;
+        // The analytics page's routes are MANAGER+ (§4); ACCOUNTANT keys keep
+        // the revenue-role services they had.
+        const trends = canSeeAnalyticsPage(ctx.role)
+          ? ctx.analyticsTrendsService
+          : undefined;
         if (!trends) {
           const result = await ctx.orderService.getRevenueTrends(
             ctx.businessId,

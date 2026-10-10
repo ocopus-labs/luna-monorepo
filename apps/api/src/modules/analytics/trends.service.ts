@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
   ORDER_SOURCE_LABELS,
@@ -51,6 +51,31 @@ import type {
   SalesCostsDto,
   TrendValuesDto,
 } from './dto/trends.dto';
+
+/**
+ * The analytics page (§4): SA, FO, OWN, MGR. Enforced here as well as on the
+ * controller, so a caller that skips the controller (the MCP tools) can't
+ * reach it as STAFF or ACCOUNTANT.
+ */
+export const ANALYTICS_PAGE_ROLES: readonly string[] = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+];
+
+export function canSeeAnalyticsPage(role: string | null | undefined): boolean {
+  return !!role && ANALYTICS_PAGE_ROLES.includes(role);
+}
+
+function assertAnalyticsRole(role: string): void {
+  if (!canSeeAnalyticsPage(role)) {
+    throw new ForbiddenException({
+      code: 'ROLE_REQUIRED',
+      message: 'Analytics is for managers and owners.',
+    });
+  }
+}
 
 /** Expenses and profit (§4: OWN, FO, MGR and SA; never ACCOUNTANT or STAFF). */
 const PROFIT_ROLES: readonly string[] = [
@@ -141,6 +166,7 @@ export class AnalyticsTrendsService {
     query: CompareQuery,
     role: string,
   ): Promise<AnalyticsSalesResponseDto> {
+    assertAnalyticsRole(role);
     return this.cache.remember(
       restaurantId,
       'sales',
@@ -310,6 +336,7 @@ export class AnalyticsTrendsService {
     query: TrendQuery,
     role: string,
   ): Promise<AnalyticsTrendResponseDto> {
+    assertAnalyticsRole(role);
     return this.cache.remember(
       restaurantId,
       'trend',
@@ -383,6 +410,7 @@ export class AnalyticsTrendsService {
     query: BreakdownQuery,
     role: string,
   ): Promise<AnalyticsBreakdownResponseDto> {
+    assertAnalyticsRole(role);
     return this.cache.remember(
       restaurantId,
       'breakdown',
@@ -609,6 +637,7 @@ export class AnalyticsTrendsService {
     query: AnalyticsRangeQuery,
     role: string,
   ): Promise<AnalyticsHeatmapResponseDto> {
+    assertAnalyticsRole(role);
     return this.cache.remember(
       restaurantId,
       'heatmap',

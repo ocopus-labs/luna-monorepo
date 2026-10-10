@@ -779,6 +779,30 @@ describe('analytics/sales blocks', () => {
 
 // ── 5. Cache (BE-ANA-11) ────────────────────────────────────────────────
 
+describe('role floor (§4): the service refuses STAFF and ACCOUNTANT too', () => {
+  it.each([USER_ROLES.STAFF, USER_ROLES.ACCOUNTANT, ''])(
+    '%s → 403 ROLE_REQUIRED, nothing computed',
+    (role) => {
+      const { trends, payments } = build();
+      for (const call of [
+        () => trends.getSales(R, OCT, role),
+        () => trends.getTrend(R, OCT, role),
+        () => trends.getBreakdown(R, { ...OCT, by: 'method' }, role),
+        () => trends.getHeatmap(R, OCT, role),
+      ]) {
+        expect(call).toThrow(
+          expect.objectContaining({
+            response: expect.objectContaining({
+              code: 'ROLE_REQUIRED',
+            }) as unknown,
+          }),
+        );
+      }
+      expect(payments.getPaymentSummary).not.toHaveBeenCalled();
+    },
+  );
+});
+
 describe('range cache', () => {
   it('serves the cached figures with their asOf; an order event invalidates', async () => {
     const { trends, cache, payments } = build();
