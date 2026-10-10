@@ -103,7 +103,12 @@ const shots: Shot[] = [
     path: (c) => home(c.host),
     widths: [375],
     as: 'owner',
-    act: ready,
+    act: async (p) => {
+      await ready(p);
+      await p.locator('[data-now="stacked"]').scrollIntoViewIfNeeded();
+      await p.evaluate(() => window.scrollBy(0, -16));
+      await p.waitForTimeout(300);
+    },
   },
   {
     name: 'an07a-state-overview-error',

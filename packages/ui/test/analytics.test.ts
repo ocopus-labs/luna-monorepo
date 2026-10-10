@@ -13,10 +13,10 @@ describe('analytics kit (analytics-brief §5.2)', () => {
   it('DeltaText says the direction in words, a zero base is "New"', () => {
     render(AnalyticsHarness);
     const strip = screen.getByRole('region', { name: 'Sales, Today' });
-    expect(within(strip).getByText('Up')).toHaveClass('sr-only');
+    expect(within(strip).getByText('Up by')).toHaveClass('sr-only');
     expect(within(strip).getByText('vs last Sat by 14:05')).toBeInTheDocument();
     expect(document.querySelector('[data-delta="new"]')).toHaveTextContent('New');
-    expect(document.querySelector('[data-delta="down"]')).toHaveTextContent('Down4.5%');
+    expect(document.querySelector('[data-delta="down"]')).toHaveTextContent('Down by 4.5%');
   });
 
   it('the sparkline is decorative: hidden from assistive tech', () => {

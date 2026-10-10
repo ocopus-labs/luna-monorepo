@@ -231,10 +231,11 @@
   const ghostName = $derived(
     cmp?.mode === 'same_weekday' ? `Last ${weekdayOf(cmp.from)}` : 'Previous period',
   );
+  const showSales = $derived(chartMode === 'sales' && !!o);
   const hourData = $derived.by<ComparisonDatum[]>(() => {
     if (!h) return [];
     const hours = chartHours(h.hours.buckets, h.hours.tradingHours, h.hours.currentHour);
-    const sales = chartMode === 'sales' && o;
+    const sales = showSales;
     return hours.map((hour) => {
       const b = h.hours.buckets[hour];
       const ob = o?.hours[hour];
@@ -361,8 +362,11 @@
   {:else if onboarding.isError}
     <p class="text-sm text-muted-foreground">
       Couldn’t check your setup.
-      <Button variant="link" size="sm" class="h-auto px-0" onclick={() => void onboarding.refetch()}
-        >Retry</Button
+      <Button
+        variant="link"
+        size="sm"
+        class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
+        onclick={() => void onboarding.refetch()}>Retry</Button
       >
     </p>
   {/if}
@@ -382,8 +386,11 @@
     {#if home.isError && !h}
       <p class="py-3 text-sm text-muted-foreground">
         Couldn’t load what’s happening now.
-        <Button variant="link" size="sm" class="h-auto px-0" onclick={() => void home.refetch()}
-          >Retry</Button
+        <Button
+          variant="link"
+          size="sm"
+          class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
+          onclick={() => void home.refetch()}>Retry</Button
         >
       </p>
     {:else if variant === 'side'}
@@ -464,7 +471,7 @@
     {#if access.assistant && !firstDay}
       <a
         href="{base}/assistant"
-        class="-my-3 inline-flex items-center gap-2 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        class="-my-3 inline-flex min-h-11 items-center gap-2 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
       >
         <Icon name="assistant" size={16} /> Ask about your business
         <Icon name="arrow-right" size={16} />
@@ -475,12 +482,8 @@
       <div class="flex flex-col gap-6" aria-busy="true">
         <FigureStrip
           label="Today"
-          lead={{ id: 'l', label: money ? 'Net sales' : 'Orders', value: null }}
-          figures={[
-            { id: 'a', label: 'Orders', value: null },
-            { id: 'b', label: 'Average bill', value: null },
-            { id: 'c', label: 'Money taken', value: null },
-          ]}
+          lead={money ? { ...leadMoney, value: null } : { ...staffLead, value: null }}
+          figures={(money ? moneyFigures : staffFigures).map((f) => ({ ...f, value: null }))}
           loading
         />
         <Skeleton class="h-56 w-full rounded-xl" />
@@ -590,7 +593,7 @@
             <div class="flex flex-wrap items-end justify-between gap-3">
               <div class="flex flex-col gap-0.5">
                 <h2 id="hours-title" class="text-base font-semibold tracking-tight">
-                  {chartMode === 'sales' ? 'Sales' : access.labels.orders} by hour
+                  {showSales ? 'Sales' : access.labels.orders} by hour
                 </h2>
                 <p class="text-[0.8125rem] leading-5 text-muted-foreground">
                   By time ordered · {cmpWords}
@@ -621,7 +624,7 @@
                 valueLabel={isToday ? 'Today' : 'This period'}
                 ghostLabel={ghostName}
                 data={hourData}
-                formatTick={chartMode === 'sales'
+                formatTick={showSales
                   ? (v) => formatMoneyCompact(v, cur)
                   : (v) => String(Math.round(v))}
               />
@@ -657,6 +660,16 @@
                   <div class="flex flex-col gap-3">
                     {#each [0, 1, 2] as i (i)}<Skeleton class="h-9 w-full" />{/each}
                   </div>
+                {:else if overview.isError}
+                  <p class="py-4 text-sm text-muted-foreground">
+                    Couldn’t load categories.
+                    <Button
+                      variant="link"
+                      size="sm"
+                      class="h-auto px-0 after:-inset-x-1 after:-inset-y-3"
+                      onclick={() => void overview.refetch()}>Retry</Button
+                    >
+                  </p>
                 {:else if categoryRows.length === 0}
                   <p class="py-4 text-sm text-muted-foreground">Nothing sold in this period yet.</p>
                 {:else}
@@ -677,9 +690,7 @@
                 Recent {access.labels.orders.toLowerCase()}
               </h2>
               {#if access.links.orders}
-                <Button variant="link" size="sm" class="h-auto px-0" href="{base}/orders"
-                  >View all</Button
-                >
+                <Button variant="link" size="sm" class="px-0" href="{base}/orders">View all</Button>
               {/if}
             </div>
             {#if h.recentOrders.length === 0}

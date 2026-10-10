@@ -38,7 +38,6 @@ export const load: PageServerLoad = async ({ parent }) => {
         inventory: allowed('inventory', 'GET', ['inventory']),
         reservations: allowed('reservations', 'GET', ['reservations']),
         team: allowed('team', 'GET', ['team']),
-        payments: allowed('payments/summary'),
         qr: allowed('tables', 'GET', ['qr-ordering']),
         menu: allowed('menu/items', 'POST'),
       },

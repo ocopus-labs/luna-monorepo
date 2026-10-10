@@ -18,6 +18,7 @@
 
 <script lang="ts">
   import Button from '../button/Button.svelte';
+  import StatusBadge from '../badge/StatusBadge.svelte';
   import Icon from '../icons/Icon.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import { cn } from '../utils';
@@ -39,15 +40,6 @@
   }
 
   let { label, items, loading = false, placeholderRows = 5, class: className }: Props = $props();
-
-  const statusClass = (tone: NonNullable<LiveListItem['status']>['tone']) =>
-    tone === 'warning'
-      ? 'bg-warning-soft text-warning-soft-foreground'
-      : tone === 'destructive'
-        ? 'bg-destructive-soft text-destructive-soft-foreground'
-        : tone === 'success'
-          ? 'bg-success-soft text-success-soft-foreground'
-          : 'bg-muted text-muted-foreground';
 </script>
 
 <ul aria-label={label} class={cn('flex flex-col divide-y', className)} data-live-list>
@@ -91,12 +83,10 @@
                 {item.value ?? '—'}
               </span>
               {#if item.status}
-                <span
-                  class={cn(
-                    'rounded-md px-1.5 py-px text-[0.6875rem] leading-4 font-medium',
-                    statusClass(item.status.tone),
-                  )}>{item.status.word}</span
-                >
+                <StatusBadge
+                  tone={item.status.tone === 'muted' ? 'neutral' : item.status.tone}
+                  label={item.status.word}
+                />
               {/if}
             </span>
             {#if item.hint}
@@ -112,8 +102,11 @@
           {/if}
         </svelte:element>
         {#if item.value === null && item.onRetry}
-          <Button variant="link" size="sm" class="mb-2 ml-11 h-auto px-0" onclick={item.onRetry}
-            >Couldn’t load. Retry</Button
+          <Button
+            variant="link"
+            size="sm"
+            class="mb-2 ml-11 h-auto px-0 after:-inset-x-1 after:-inset-y-3"
+            onclick={item.onRetry}>Couldn’t load. Retry</Button
           >
         {/if}
       </li>

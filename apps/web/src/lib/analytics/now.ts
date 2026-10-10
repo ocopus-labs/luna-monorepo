@@ -6,6 +6,7 @@ import {
   type HomeData,
   type OverviewData,
 } from '@ocopus/client-core';
+import { USER_ROLES } from '@ocopus/domain';
 import type { LiveListItem } from '@ocopus/ui';
 
 /**
@@ -56,7 +57,7 @@ export function nowRows(
   const failed = new Set(home.errors.map((e) => e.line));
   const href = (ok: boolean, path: string) => (ok ? `${ctx.base}${path}` : null);
   const retry = (line: string) => (failed.has(line) ? { value: null, onRetry: ctx.onRetry } : null);
-  const accountant = ctx.role === 'accountant';
+  const accountant = ctx.role === USER_ROLES.ACCOUNTANT;
   const rows: LiveListItem[] = [];
 
   if (!accountant && live.kitchen) {

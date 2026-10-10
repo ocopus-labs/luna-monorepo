@@ -36,10 +36,10 @@
   <span class={cn('inline-flex items-center gap-0.5 font-medium tabular-nums', toneClass)}>
     {#if direction === 'up'}
       <Icon name="arrow-up" size={16} />
-      <span class="sr-only">Up</span>{amount}
+      <span class="sr-only">{'Up by '}</span>{amount}
     {:else if direction === 'down'}
       <Icon name="arrow-down" size={16} />
-      <span class="sr-only">Down</span>{amount}
+      <span class="sr-only">{'Down by '}</span>{amount}
     {:else if direction === 'new'}
       New
     {:else}
