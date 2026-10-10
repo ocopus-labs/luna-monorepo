@@ -21,7 +21,7 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-8 pb-8">
+  <div class="flex flex-col gap-8 pb-28 sm:pb-8">
     <header class="flex flex-col gap-3">
       <Button
         variant="ghost"

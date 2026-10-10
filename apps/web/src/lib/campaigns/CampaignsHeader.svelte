@@ -20,9 +20,24 @@
 
   const tabs = $derived<PageTab[]>(
     [
-      { id: 'campaigns' as const, href: `${page.tenant}/campaigns`, label: 'Campaigns', show: access.read },
-      { id: 'segments' as const, href: `${page.tenant}/campaigns/segments`, label: 'Segments', show: access.segments },
-      { id: 'settings' as const, href: `${page.tenant}/campaigns/settings`, label: 'Sending', show: access.settings },
+      {
+        id: 'campaigns' as const,
+        href: `${page.tenant}/campaigns`,
+        label: 'Campaigns',
+        show: access.read,
+      },
+      {
+        id: 'segments' as const,
+        href: `${page.tenant}/campaigns/segments`,
+        label: 'Segments',
+        show: access.segments,
+      },
+      {
+        id: 'settings' as const,
+        href: `${page.tenant}/campaigns/settings`,
+        label: 'Sending',
+        show: access.settings,
+      },
     ]
       .filter((t) => t.show || t.id === current)
       .map((t) => ({ href: t.href, label: t.label, current: t.id === current })),

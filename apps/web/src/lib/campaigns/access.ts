@@ -34,7 +34,14 @@ export interface CampaignsPage {
 export function campaignsPage(data: {
   outcome: string;
   context?: {
-    business: { id: string; name: string; type: string; slug: string; timezone: string; currency: string };
+    business: {
+      id: string;
+      name: string;
+      type: string;
+      slug: string;
+      timezone: string;
+      currency: string;
+    };
   };
 }): CampaignsPage | null {
   if (data.outcome !== 'ok' || !data.context) return null;

@@ -18,7 +18,9 @@
 
 <figure class="flex flex-col overflow-hidden rounded-xl border bg-card" aria-label="Email preview">
   <figcaption class="flex flex-col gap-0.5 border-b px-4 py-3">
-    <span class="text-xs text-muted-foreground">From <span class="text-foreground">{fromName}</span></span>
+    <span class="text-xs text-muted-foreground"
+      >From <span class="text-foreground">{fromName}</span></span
+    >
     <span class="truncate text-sm font-medium text-foreground">{subject || 'No subject yet'}</span>
   </figcaption>
   {#if html}
@@ -31,9 +33,9 @@
     ></iframe>
   {:else}
     <div class="flex flex-col gap-3 p-5" aria-busy="true">
-      <Skeleton class="h-4 w-1/3" /><Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-5/6" /><Skeleton
-        class="mt-6 h-3 w-2/3"
-      />
+      <Skeleton class="h-4 w-1/3" /><Skeleton class="h-4 w-full" /><Skeleton
+        class="h-4 w-5/6"
+      /><Skeleton class="mt-6 h-3 w-2/3" />
     </div>
   {/if}
 </figure>

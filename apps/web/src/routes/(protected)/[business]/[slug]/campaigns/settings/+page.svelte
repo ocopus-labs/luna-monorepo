@@ -16,7 +16,17 @@
     CAMPAIGN_FREQUENCY_CAP_LIMITS,
     CAMPAIGN_SEND_WINDOW_LIMITS,
   } from '@ocopus/domain';
-  import { Alert, Button, Field, Input, Select, Skeleton, Textarea, TimeInput, toast } from '@ocopus/ui';
+  import {
+    Alert,
+    Button,
+    Field,
+    Input,
+    Select,
+    Skeleton,
+    Textarea,
+    TimeInput,
+    toast,
+  } from '@ocopus/ui';
   import { campaignsPage } from '$lib/campaigns/access';
   import CampaignsHeader from '$lib/campaigns/CampaignsHeader.svelte';
   import CampaignsNotice from '$lib/campaigns/CampaignsNotice.svelte';
@@ -90,10 +100,13 @@
       e.start = `Email can go out between ${W.earliest} and ${W.latest} at the widest.`;
     } else if (en - s < 60) e.start = 'Leave at least an hour between start and end.';
     const days = Number(d.days);
-    if (!Number.isInteger(days) || days < F.minDays || days > F.maxDays) e.days = `Between ${F.minDays} and ${F.maxDays} days.`;
+    if (!Number.isInteger(days) || days < F.minDays || days > F.maxDays)
+      e.days = `Between ${F.minDays} and ${F.maxDays} days.`;
     const cap = Number(d.dailyCap);
-    if (!Number.isInteger(cap) || cap < 1 || cap > CAMPAIGN_DAILY_CAP_MAX) e.dailyCap = `Between 1 and ${formatCount(CAMPAIGN_DAILY_CAP_MAX)}.`;
-    if (d.replyTo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.replyTo.trim())) e.replyTo = 'Enter an email address, or leave it empty.';
+    if (!Number.isInteger(cap) || cap < 1 || cap > CAMPAIGN_DAILY_CAP_MAX)
+      e.dailyCap = `Between 1 and ${formatCount(CAMPAIGN_DAILY_CAP_MAX)}.`;
+    if (d.replyTo.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(d.replyTo.trim()))
+      e.replyTo = 'Enter an email address, or leave it empty.';
     return e;
   });
 
@@ -140,16 +153,28 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else}
-  <div class="flex flex-col gap-6 pb-8">
-    <CampaignsHeader page={p} {access} current="settings" lead="When emails may go out, how often, and who they come from." />
+  <div class="flex flex-col gap-6 pb-28 sm:pb-8">
+    <CampaignsHeader
+      page={p}
+      {access}
+      current="settings"
+      lead="When emails may go out, how often, and who they come from."
+    />
     {#if !access.settings}
       <CampaignsNotice page={p} {access} />
     {:else}
-      <SectionView state={section} noun="sending settings" onRetry={() => q.refetch()} retrying={q.isFetching}>
+      <SectionView
+        state={section}
+        noun="sending settings"
+        onRetry={() => q.refetch()}
+        retrying={q.isFetching}
+      >
         {#snippet loading()}
           <div class="flex flex-col divide-y">
             {#each [0, 1, 2, 3] as i (i)}
-              <div class="grid gap-6 py-6 md:grid-cols-[16rem_1fr]"><Skeleton class="h-4 w-40" /><Skeleton class="h-10 w-72" /></div>
+              <div class="grid gap-6 py-6 md:grid-cols-[16rem_1fr]">
+                <Skeleton class="h-4 w-40" /><Skeleton class="h-10 w-72" />
+              </div>
             {/each}
           </div>
         {/snippet}
@@ -163,8 +188,12 @@
                   Every marketing email shows where it comes from.
                 </Alert>
               {/if}
-              {#if formError}<Alert tone="destructive" title="Couldn’t save">{formError}</Alert>{/if}
-              <fieldset disabled={!access.editSettings || busy} class="flex flex-col divide-y border-b">
+              {#if formError}<Alert tone="destructive" title="Couldn’t save">{formError}</Alert
+                >{/if}
+              <fieldset
+                disabled={!access.editSettings || busy}
+                class="flex flex-col divide-y border-b"
+              >
                 <legend class="sr-only">Sending settings</legend>
                 {#snippet windowBody()}
                   <div class="flex flex-wrap items-end gap-3">
@@ -225,17 +254,31 @@
                   <Field.Root>
                     <Field.Label>From name</Field.Label>
                     <Input bind:value={d!.fromName} maxlength={80} placeholder={p.businessName} />
-                    <Field.Description>Shown as the sender. Defaults to the business name.</Field.Description>
+                    <Field.Description
+                      >Shown as the sender. Defaults to the business name.</Field.Description
+                    >
                   </Field.Root>
                   <Field.Root invalid={!!errors.replyTo}>
                     <Field.Label>Reply-to</Field.Label>
-                    <Input bind:value={d!.replyTo} type="email" maxlength={254} placeholder="hello@yourcafe.in" />
-                    <Field.Description>Where replies go. Leave empty for no replies.</Field.Description>
+                    <Input
+                      bind:value={d!.replyTo}
+                      type="email"
+                      maxlength={254}
+                      placeholder="hello@yourcafe.in"
+                    />
+                    <Field.Description
+                      >Where replies go. Leave empty for no replies.</Field.Description
+                    >
                     {#if errors.replyTo}<Field.Error>{errors.replyTo}</Field.Error>{/if}
                   </Field.Root>
                   <Field.Root>
                     <Field.Label>Postal address</Field.Label>
-                    <Textarea bind:value={d!.postalAddress} rows={2} maxlength={300} placeholder={s.effectivePostalAddress ?? ''} />
+                    <Textarea
+                      bind:value={d!.postalAddress}
+                      rows={2}
+                      maxlength={300}
+                      placeholder={s.effectivePostalAddress ?? ''}
+                    />
                     <Field.Description>
                       {s.effectivePostalAddress && !d!.postalAddress
                         ? 'Empty uses the business address shown.'
@@ -243,11 +286,20 @@
                     </Field.Description>
                   </Field.Root>
                 {/snippet}
-                {@render row('Sender', 'The footer of every email names the business and its address.', senderBody)}
+                {@render row(
+                  'Sender',
+                  'The footer of every email names the business and its address.',
+                  senderBody,
+                )}
               </fieldset>
               {#if access.editSettings}
                 <div class="flex justify-end gap-2 pt-5">
-                  <Button variant="ghost" type="button" disabled={!dirty || busy} onclick={() => q.data && (d = draftOf(q.data))}>Discard</Button>
+                  <Button
+                    variant="ghost"
+                    type="button"
+                    disabled={!dirty || busy}
+                    onclick={() => q.data && (d = draftOf(q.data))}>Discard</Button
+                  >
                   <Button type="submit" disabled={!dirty || busy || Object.keys(errors).length > 0}
                     >{busy ? 'Saving…' : 'Save'}</Button
                   >

@@ -82,17 +82,23 @@
     enabled: open && access.loyalty && fields.includes('tierId'),
   }));
 
-  const unused = $derived(FIELDS.filter((f) => !fields.includes(f.id) && (!f.loyalty || access.loyalty)));
+  const unused = $derived(
+    FIELDS.filter((f) => !fields.includes(f.id) && (!f.loyalty || access.loyalty)),
+  );
   const L = SEGMENT_RULE_LIMITS;
   const int = (v: string) => (/^\d+$/.test(v.trim()) ? Number(v) : NaN);
 
   const errors = $derived.by(() => {
     const e: Partial<Record<Field | 'name', string>> = {};
     if (!name.trim()) e.name = 'Name the segment.';
-    if (fields.includes('minOrders') && !(int(minOrders) >= 0 && int(minOrders) <= L.minOrdersMax)) {
+    if (
+      fields.includes('minOrders') &&
+      !(int(minOrders) >= 0 && int(minOrders) <= L.minOrdersMax)
+    ) {
       e.minOrders = 'A whole number, 0 or more.';
     }
-    if (fields.includes('minSpend') && !(Number(minSpend) >= 0 && minSpend.trim() !== '')) e.minSpend = 'An amount, 0 or more.';
+    if (fields.includes('minSpend') && !(Number(minSpend) >= 0 && minSpend.trim() !== ''))
+      e.minSpend = 'An amount, 0 or more.';
     if (
       fields.includes('lastVisitDays') &&
       !(int(lastVisitDays) >= L.lastVisitDaysMin && int(lastVisitDays) <= L.lastVisitDaysMax)
@@ -104,7 +110,14 @@
     return e;
   });
   const tagList = $derived(
-    [...new Set(tags.split(',').map((t) => t.trim()).filter(Boolean))].slice(0, L.tagsMax),
+    [
+      ...new Set(
+        tags
+          .split(',')
+          .map((t) => t.trim())
+          .filter(Boolean),
+      ),
+    ].slice(0, L.tagsMax),
   );
 
   /** The rules the server will evaluate; invalid blocks are left out of the live count. */
@@ -112,7 +125,8 @@
     const r: SegmentRules = {};
     const e = errors;
     if (fields.includes('minOrders') && !e.minOrders) r.minOrders = int(minOrders);
-    if (fields.includes('minSpend') && !e.minSpend) r.minSpend = Math.round(Number(minSpend) * 100) / 100;
+    if (fields.includes('minSpend') && !e.minSpend)
+      r.minSpend = Math.round(Number(minSpend) * 100) / 100;
     if (fields.includes('lastVisitDays') && !e.lastVisitDays) r.lastVisitDays = int(lastVisitDays);
     if (fields.includes('tags') && !e.tags) r.tags = tagList;
     if (fields.includes('status')) r.status = status;
@@ -165,9 +179,13 @@
 <Sheet.Root {open} onOpenChange={(o) => !o && onClose()}>
   <Sheet.Content side="right" class="flex w-[min(30rem,100%)] flex-col gap-0 p-0 max-md:w-full">
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={save} novalidate>
-      <div class="flex flex-col gap-1 border-b px-6 pt-6 pb-4 pr-14">
-        <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground">New segment</Sheet.Title>
-        <Sheet.Description class="text-sm text-muted-foreground">Customers must match every rule.</Sheet.Description>
+      <div class="flex flex-col gap-1 border-b px-6 pt-6 pr-14 pb-4">
+        <Sheet.Title class="text-xl font-semibold tracking-tight text-foreground"
+          >New segment</Sheet.Title
+        >
+        <Sheet.Description class="text-sm text-muted-foreground"
+          >Customers must match every rule.</Sheet.Description
+        >
       </div>
       <div class="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-5">
         {#if error}<Alert tone="destructive" title="Couldn’t save the segment">{error}</Alert>{/if}
@@ -248,7 +266,9 @@
           <DropdownMenu.Root>
             <DropdownMenu.Trigger>
               {#snippet child({ props })}
-                <Button {...props} variant="outline" class="self-start"><Icon name="plus" size={16} />Add rule</Button>
+                <Button {...props} variant="outline" class="self-start"
+                  ><Icon name="plus" size={16} />Add rule</Button
+                >
               {/snippet}
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="start">
@@ -264,7 +284,9 @@
             <h3 id="pv-h" class="text-sm font-medium text-foreground">Matches</h3>
             {#if previewQ.data}
               <span class="text-sm text-muted-foreground tabular-nums" data-testid="segment-count">
-                <span class="font-semibold text-foreground">{formatCount(previewQ.data.count)}</span> customers ·
+                <span class="font-semibold text-foreground">{formatCount(previewQ.data.count)}</span
+                >
+                customers ·
                 {formatCount(previewQ.data.emailReachable)} can be emailed
               </span>
             {:else}
@@ -281,7 +303,9 @@
                 {#each previewQ.data.customers as c (c.id)}
                   <li class="flex items-center justify-between gap-3 py-2">
                     <span class="truncate text-foreground">{c.name}</span>
-                    <span class="shrink-0 text-xs text-muted-foreground tabular-nums">{c.emailMasked || c.phoneMasked || '—'}</span>
+                    <span class="shrink-0 text-xs text-muted-foreground tabular-nums"
+                      >{c.emailMasked || c.phoneMasked || '—'}</span
+                    >
                   </li>
                 {/each}
               </ul>
@@ -292,13 +316,17 @@
               {/if}
             {/if}
           {:else}
-            <div class="flex flex-col gap-2"><Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-5/6" /></div>
+            <div class="flex flex-col gap-2">
+              <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-5/6" />
+            </div>
           {/if}
         </section>
       </div>
       <div class="flex justify-end gap-2 border-t px-6 py-4">
         <Button variant="ghost" type="button" onclick={onClose}>Cancel</Button>
-        <Button type="submit" disabled={busy || !access.createSegment}>{busy ? 'Saving…' : 'Save segment'}</Button>
+        <Button type="submit" disabled={busy || !access.createSegment}
+          >{busy ? 'Saving…' : 'Save segment'}</Button
+        >
       </div>
     </form>
   </Sheet.Content>

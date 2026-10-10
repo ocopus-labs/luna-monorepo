@@ -46,9 +46,8 @@
         data-testid="will-receive">{formatCount(audience.willReceive)}</span
       >
       <span class="text-sm text-muted-foreground tabular-nums">
-        of {formatCount(audience.total)} {noun} in this audience{excluded > 0
-          ? ` · ${formatCount(excluded)} won’t get it`
-          : ''}
+        of {formatCount(audience.total)}
+        {noun} in this audience{excluded > 0 ? ` · ${formatCount(excluded)} won’t get it` : ''}
       </span>
     {/if}
   </div>

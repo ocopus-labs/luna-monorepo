@@ -50,7 +50,9 @@
     enabled: !!p && !!access?.segments,
   }));
   const section = $derived(toSectionState(list, { isEmpty: (d) => d.length === 0 }));
-  const featureHref = $derived(p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null);
+  const featureHref = $derived(
+    p && access?.canEnableFeature ? `${p.tenant}/settings/features` : null,
+  );
 
   let sheetOpen = $state(false);
   let refreshing = $state<string | null>(null);
@@ -102,10 +104,17 @@
   <!-- the tenant layout renders the outcome -->
 {:else}
   <div class="flex flex-col gap-6 pb-40 sm:pb-8">
-    <CampaignsHeader page={p} {access} current="segments" lead="Saved groups of customers to send a campaign to.">
+    <CampaignsHeader
+      page={p}
+      {access}
+      current="segments"
+      lead="Saved groups of customers to send a campaign to."
+    >
       {#snippet actions()}
         {#if access.segments && access.createSegment}
-          <Button onclick={() => (sheetOpen = true)} class="max-sm:hidden"><Icon name="plus" size={16} />New segment</Button>
+          <Button onclick={() => (sheetOpen = true)} class="max-sm:hidden"
+            ><Icon name="plus" size={16} />New segment</Button
+          >
         {/if}
       {/snippet}
     </CampaignsHeader>
@@ -126,7 +135,9 @@
           <div class="divide-y border-y">
             {#each [0, 1, 2] as i (i)}
               <div class="flex items-center gap-6 py-4">
-                <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-64 max-md:hidden" /><Skeleton class="ml-auto h-4 w-16" />
+                <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-64 max-md:hidden" /><Skeleton
+                  class="ml-auto h-4 w-16"
+                />
               </div>
             {/each}
           </div>
@@ -140,7 +151,9 @@
           >
             {#snippet actions()}
               {#if access.createSegment}
-                <Button onclick={() => (sheetOpen = true)}><Icon name="plus" size={16} />New segment</Button>
+                <Button onclick={() => (sheetOpen = true)}
+                  ><Icon name="plus" size={16} />New segment</Button
+                >
               {/if}
             {/snippet}
           </EmptyState>
@@ -163,31 +176,50 @@
                 {#each d as s (s.id)}
                   <tr>
                     <td class="py-3 pr-3 font-medium text-foreground">{s.name}</td>
-                    <td class="py-3 pr-3 text-muted-foreground tabular-nums">{rulesInWords(s.rules, p.currency)}</td>
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums">{formatCount(s.customerCount)}</td>
-                    <td class="py-3 pr-3 text-right text-foreground tabular-nums">{formatCount(s.emailReachableCount)}</td>
-                    <td class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden">{refreshed(s)}</td>
+                    <td class="py-3 pr-3 text-muted-foreground tabular-nums"
+                      >{rulesInWords(s.rules, p.currency)}</td
+                    >
+                    <td class="py-3 pr-3 text-right text-foreground tabular-nums"
+                      >{formatCount(s.customerCount)}</td
+                    >
+                    <td class="py-3 pr-3 text-right text-foreground tabular-nums"
+                      >{formatCount(s.emailReachableCount)}</td
+                    >
+                    <td
+                      class="py-3 pr-3 whitespace-nowrap text-muted-foreground tabular-nums max-lg:hidden"
+                      >{refreshed(s)}</td
+                    >
                     <td class="py-1.5 text-right whitespace-nowrap">
                       <Button
                         variant="ghost"
                         size="sm"
                         onclick={() => refresh(s)}
                         disabled={refreshing === s.id}
-                        ><Icon name="refresh" size={16} />{refreshing === s.id ? 'Refreshing…' : 'Refresh'}</Button
+                        ><Icon name="refresh" size={16} />{refreshing === s.id
+                          ? 'Refreshing…'
+                          : 'Refresh'}</Button
                       >
                       <DropdownMenu.Root>
                         <DropdownMenu.Trigger>
                           {#snippet child({ props })}
-                            <IconButton {...props} icon="more" label="More for {s.name}" variant="ghost" />
+                            <IconButton
+                              {...props}
+                              icon="more"
+                              label="More for {s.name}"
+                              variant="ghost"
+                            />
                           {/snippet}
                         </DropdownMenu.Trigger>
                         <DropdownMenu.Content align="end">
                           {#if access.create}
-                            <DropdownMenu.Item onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
+                            <DropdownMenu.Item
+                              onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
                               >New campaign to this segment</DropdownMenu.Item
                             >
                           {/if}
-                          <DropdownMenu.Item onSelect={() => (toDelete = s)}>Delete</DropdownMenu.Item>
+                          <DropdownMenu.Item onSelect={() => (toDelete = s)}
+                            >Delete</DropdownMenu.Item
+                          >
                         </DropdownMenu.Content>
                       </DropdownMenu.Root>
                     </td>
@@ -200,8 +232,11 @@
             {#each d as s (s.id)}
               <li class="flex items-start justify-between gap-3 py-3">
                 <span class="flex min-w-0 flex-col gap-1">
-                  <span class="truncate text-[0.9375rem] font-medium text-foreground">{s.name}</span>
-                  <span class="text-xs text-muted-foreground">{rulesInWords(s.rules, p.currency)}</span>
+                  <span class="truncate text-[0.9375rem] font-medium text-foreground">{s.name}</span
+                  >
+                  <span class="text-xs text-muted-foreground"
+                    >{rulesInWords(s.rules, p.currency)}</span
+                  >
                   <span class="text-xs text-muted-foreground tabular-nums"
                     >{formatCount(s.customerCount)} customers · {formatCount(s.emailReachableCount)} reachable</span
                   >
@@ -209,13 +244,20 @@
                 <DropdownMenu.Root>
                   <DropdownMenu.Trigger>
                     {#snippet child({ props })}
-                      <IconButton {...props} icon="more" label="More for {s.name}" variant="ghost" />
+                      <IconButton
+                        {...props}
+                        icon="more"
+                        label="More for {s.name}"
+                        variant="ghost"
+                      />
                     {/snippet}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
-                    <DropdownMenu.Item onSelect={() => refresh(s)}>Refresh counts</DropdownMenu.Item>
+                    <DropdownMenu.Item onSelect={() => refresh(s)}>Refresh counts</DropdownMenu.Item
+                    >
                     {#if access.create}
-                      <DropdownMenu.Item onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
+                      <DropdownMenu.Item
+                        onSelect={() => goto(`${p.tenant}/campaigns/new?segment=${s.id}`)}
                         >New campaign to this segment</DropdownMenu.Item
                       >
                     {/if}
@@ -232,7 +274,9 @@
 
   {#if access.segments && access.createSegment}
     <div class="fixed inset-x-0 bottom-16 z-20 border-t bg-background px-4 py-3 sm:hidden">
-      <Button class="w-full" size="lg" onclick={() => (sheetOpen = true)}><Icon name="plus" size={16} />New segment</Button>
+      <Button class="w-full" size="lg" onclick={() => (sheetOpen = true)}
+        ><Icon name="plus" size={16} />New segment</Button
+      >
     </div>
     <SegmentSheet open={sheetOpen} page={p} {access} {client} onClose={() => (sheetOpen = false)} />
   {/if}

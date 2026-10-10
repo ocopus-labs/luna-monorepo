@@ -49,9 +49,8 @@
     const at = c.sentAt ?? c.sendStartedAt ?? c.scheduledAt ?? c.createdAt;
     return formatDate(at, { timeZone: p!.timezone });
   };
-  const sent = (c: CampaignView) => (c.status === 'draft' || c.status === 'scheduled' ? '—' : formatCount(c.figures.sent));
-  const failed = (c: CampaignView) =>
-    c.status === 'draft' || c.status === 'scheduled' ? '—' : formatCount(c.figures.failed);
+  const sent = (c: CampaignView) => (c.sendStartedAt ? formatCount(c.figures.sent) : '—');
+  const failed = (c: CampaignView) => (c.sendStartedAt ? formatCount(c.figures.failed) : '—');
 </script>
 
 <svelte:head><title>Campaigns{p ? ` · ${p.businessName}` : ''}</title></svelte:head>
@@ -120,7 +119,9 @@
         {/snippet}
         {#snippet data(d)}
           <div class="overflow-x-auto max-md:hidden">
-            <table class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-90')}>
+            <table
+              class={cn('w-full border-collapse text-[0.875rem]', list.isFetching && 'opacity-90')}
+            >
               <caption class="sr-only">Campaigns, newest first</caption>
               <thead>
                 <tr class="border-b text-left text-[0.75rem] text-muted-foreground">
@@ -155,7 +156,9 @@
                     <td class="py-3 pr-3">
                       <span class="flex flex-wrap items-center gap-2">
                         <Badge tone={s.tone}>{s.label}</Badge>
-                        {#if detail}<span class="text-xs text-muted-foreground tabular-nums">{detail}</span>{/if}
+                        {#if detail}<span class="text-xs text-muted-foreground tabular-nums"
+                            >{detail}</span
+                          >{/if}
                       </span>
                     </td>
                     <td class="py-3 pr-3 text-right text-foreground tabular-nums">{sent(c)}</td>
@@ -165,7 +168,9 @@
                         c.figures.failed > 0 ? 'text-foreground' : 'text-muted-foreground',
                       )}>{failed(c)}</td
                     >
-                    <td class="py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums">{when(c)}</td>
+                    <td class="py-3 text-right whitespace-nowrap text-muted-foreground tabular-nums"
+                      >{when(c)}</td
+                    >
                   </tr>
                 {/each}
               </tbody>
@@ -181,14 +186,16 @@
                   class="h-auto w-full justify-between gap-3 rounded-none px-1 py-3 text-left font-normal"
                 >
                   <span class="flex min-w-0 flex-col gap-1">
-                    <span class="truncate text-[0.9375rem] font-medium text-foreground">{c.name}</span>
+                    <span class="truncate text-[0.9375rem] font-medium text-foreground"
+                      >{c.name}</span
+                    >
                     <span class="truncate text-xs text-muted-foreground"
                       >{audience(c)} · {when(c)}</span
                     >
                   </span>
                   <span class="flex shrink-0 flex-col items-end gap-1">
                     <Badge tone={s.tone}>{s.label}</Badge>
-                    {#if c.status !== 'draft' && c.status !== 'scheduled'}
+                    {#if c.sendStartedAt}
                       <span class="text-xs text-muted-foreground tabular-nums"
                         >{formatCount(c.figures.sent)} sent</span
                       >

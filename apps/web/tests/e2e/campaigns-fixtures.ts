@@ -83,7 +83,10 @@ export async function withdrawConsent(host: Owner, customerId: string): Promise<
   });
 }
 
-export async function campaignsFixture(tag: string, name = 'QA Letters Cafe'): Promise<CampaignsFixture> {
+export async function campaignsFixture(
+  tag: string,
+  name = 'QA Letters Cafe',
+): Promise<CampaignsFixture> {
   const host = await owner(tag, name);
   await grantFeatures(host.business.id, ['menu', 'pos', 'orders', 'team']);
   await proPlan(host);
@@ -123,10 +126,14 @@ export async function campaignsFixture(tag: string, name = 'QA Letters Cafe'): P
   await paidOrder(host, meera.id, menu.paneer, 260);
   await paidOrder(host, ravi.id, menu.chai, 40, 2);
 
-  const seg = await host.call<{ segment: { id: string } }>('POST', `${base(host)}/customers/segments`, {
-    name: 'Regulars',
-    rules: { tags: ['Regular'], minOrders: 1 },
-  });
+  const seg = await host.call<{ segment: { id: string } }>(
+    'POST',
+    `${base(host)}/customers/segments`,
+    {
+      name: 'Regulars',
+      rules: { tags: ['Regular'], minOrders: 1 },
+    },
+  );
   const manager = await member(host, `${tag}-mgr`, 'manager');
   return { host, menu, asha, meera, ravi, kabir, nisha, segmentId: seg.segment.id, manager };
 }
@@ -142,22 +149,40 @@ function blindIndexKey(): string | null {
  * email itself is never delivered with MAIL_DELIVERY=off). Mirrors
  * `apps/api/src/lib/customers/unsubscribe-token.ts` with the dev key.
  */
-export function unsubscribeToken(restaurantId: string, customerId: string, campaignId: string | null): string {
+export function unsubscribeToken(
+  restaurantId: string,
+  customerId: string,
+  campaignId: string | null,
+): string {
   const explicit = process.env.UNSUBSCRIBE_TOKEN_KEY;
   const blind = blindIndexKey();
-  const key = explicit && explicit.length >= 16
-    ? Buffer.from(explicit, 'utf8')
-    : blind && blind.length >= 16
-      ? Buffer.from(hkdfSync('sha256', Buffer.from(blind, 'utf8'), Buffer.alloc(0), 'unsubscribe-token-v1', 32))
-      : Buffer.from('ocopus-dev-unsubscribe-key-not-for-production', 'utf8');
-  const body = Buffer.from([restaurantId, customerId, 'email', campaignId ?? '-'].join('.'), 'utf8').toString('base64url');
+  const key =
+    explicit && explicit.length >= 16
+      ? Buffer.from(explicit, 'utf8')
+      : blind && blind.length >= 16
+        ? Buffer.from(
+            hkdfSync(
+              'sha256',
+              Buffer.from(blind, 'utf8'),
+              Buffer.alloc(0),
+              'unsubscribe-token-v1',
+              32,
+            ),
+          )
+        : Buffer.from('ocopus-dev-unsubscribe-key-not-for-production', 'utf8');
+  const body = Buffer.from(
+    [restaurantId, customerId, 'email', campaignId ?? '-'].join('.'),
+    'utf8',
+  ).toString('base64url');
   const mac = createHmac('sha256', key).update(`v1.${body}`).digest('base64url');
   return `v1.${body}.${mac}`;
 }
 
 /** Recipient status counts for a campaign, straight from the table. */
 export async function recipientCounts(campaignId: string): Promise<Record<string, number>> {
-  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL });
+  const client = new pg.Client({
+    connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+  });
   await client.connect();
   try {
     const r = await client.query<{ status: string; n: string }>(

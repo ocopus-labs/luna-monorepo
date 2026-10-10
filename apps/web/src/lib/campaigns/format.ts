@@ -86,7 +86,10 @@ export interface ExclusionCounts {
   frequencyCap: number;
 }
 
-export function exclusionRows(e: ExclusionCounts, frequency: { count: number; days: number } | null) {
+export function exclusionRows(
+  e: ExclusionCounts,
+  frequency: { count: number; days: number } | null,
+) {
   return [
     { id: 'noConsent', label: 'No email consent', value: e.noConsent },
     { id: 'unsubscribed', label: 'Unsubscribed', value: e.unsubscribed },
@@ -103,17 +106,23 @@ export function exclusionRows(e: ExclusionCounts, frequency: { count: number; da
 
 /** "5+ orders · spent ₹2,000.00+ · visited in the last 30 days · tag VIP". */
 export function rulesInWords(
-  rules: SegmentRules,
+  rules: Omit<SegmentRules, 'status'> & { status?: string },
   currency: string,
   tierName?: (id: string) => string | null,
 ): string {
   const parts: string[] = [];
-  if (rules.minOrders) parts.push(`${formatCount(rules.minOrders)}+ order${rules.minOrders === 1 ? '' : 's'}`);
+  if (rules.minOrders)
+    parts.push(`${formatCount(rules.minOrders)}+ order${rules.minOrders === 1 ? '' : 's'}`);
   if (rules.minSpend) parts.push(`spent ${formatMoney(rules.minSpend, currency)}+`);
   if (rules.lastVisitDays) {
-    parts.push(rules.lastVisitDays === 1 ? 'visited today' : `visited in the last ${rules.lastVisitDays} days`);
+    parts.push(
+      rules.lastVisitDays === 1
+        ? 'visited today'
+        : `visited in the last ${rules.lastVisitDays} days`,
+    );
   }
-  if (rules.tags?.length) parts.push(`${rules.tags.length === 1 ? 'tag' : 'tags'} ${rules.tags.join(', ')}`);
+  if (rules.tags?.length)
+    parts.push(`${rules.tags.length === 1 ? 'tag' : 'tags'} ${rules.tags.join(', ')}`);
   if (rules.status === 'inactive') parts.push('inactive');
   if (rules.tierId) parts.push(`tier ${tierName?.(rules.tierId) ?? 'set'}`);
   return parts.length ? parts.join(' · ') : 'All active customers';
@@ -125,8 +134,14 @@ export function windowLabel(w: { start: string; end: string }): string {
 }
 
 /** The local wall clock a schedule input holds, from an instant. */
-export function wallClockOf(at: string | number | Date, timezone: string): { date: string; time: string } {
-  return { date: dateKey(at, { timeZone: timezone }), time: formatTime(at, { timeZone: timezone }) };
+export function wallClockOf(
+  at: string | number | Date,
+  timezone: string,
+): { date: string; time: string } {
+  return {
+    date: dateKey(at, { timeZone: timezone }),
+    time: formatTime(at, { timeZone: timezone }),
+  };
 }
 
 /** `HH:mm` → minutes, or null. */
