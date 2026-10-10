@@ -171,3 +171,4 @@ export * from './customers/api';
 export * from './customers/display';
 export * from './loyalty/api';
 export * from './coupons/api';
+export * from './campaigns/api';
