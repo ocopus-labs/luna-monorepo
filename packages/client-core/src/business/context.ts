@@ -1,6 +1,8 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
 import {
   LAUNCH_CONFIG,
+  FEATURE_TIERS,
+  TIER_ORDER,
   planSlugToTier,
   resolveBusinessPalette,
   type BusinessPalette,
@@ -57,20 +59,30 @@ export interface BusinessView extends BusinessSummary {
   readonly fyStartMonth: number;
 }
 
+/** This business's plan as the shell needs it (pa24 banners, gates). */
+export type BusinessPlanSummary = Schema<'BusinessPlanSummaryDto'>;
+
 export interface SubscriptionView {
   readonly status: string;
   readonly cancelAtPeriodEnd: boolean;
   readonly currentPeriodEnd: string | null;
   readonly planSlug: string | null;
   readonly planName: string | null;
-  readonly planFeatures: Readonly<Record<string, unknown>> | null;
+  /**
+   * Display flags derived from the server-resolved tier (D7: the registry's
+   * `minimumTier` is the source of truth, not the plan's JSON).
+   */
+  readonly planFeatures: Readonly<Record<string, boolean>>;
 }
 
 export interface BusinessContext {
   readonly business: BusinessView;
   readonly role: string;
-  /** The business owner's subscription (not the caller's); null = none (FREE). */
-  readonly subscription: SubscriptionView | null;
+  /** This business's plan (per business, platform-admin brief §3). */
+  readonly subscription: SubscriptionView;
+  /** The full plan summary: entitlement, trial/comp/past-due dates, grace. */
+  readonly billing: BusinessPlanSummary;
+  /** The tier the server resolved (what the feature guard enforces). */
   readonly tier: FeatureTier;
   /** Feature grace is read-only while `featureGraceExpiresAt` is in the future. */
   readonly graceActive: boolean;
@@ -112,15 +124,25 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   };
 }
 
-function toSubscription(raw: BusinessContextResponse['subscription']): SubscriptionView | null {
-  if (!raw) return null;
+function featuresForTier(tier: FeatureTier): Record<string, boolean> {
+  const level = TIER_ORDER[tier] ?? 0;
+  return {
+    kitchenDisplay: level >= TIER_ORDER.PRO,
+    inventory: true,
+    expenses: true,
+    api: level >= TIER_ORDER.ENTERPRISE,
+    whiteLabel: level >= TIER_ORDER.ENTERPRISE,
+  };
+}
+
+function toSubscription(raw: BusinessPlanSummary, tier: FeatureTier): SubscriptionView {
   return {
     status: raw.status,
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd,
     currentPeriodEnd: raw.currentPeriodEnd ?? null,
-    planSlug: raw.plan?.slug ?? null,
-    planName: raw.plan?.name ?? null,
-    planFeatures: raw.plan?.features ?? null,
+    planSlug: raw.planSlug,
+    planName: raw.planName,
+    planFeatures: featuresForTier(tier),
   };
 }
 
@@ -130,13 +152,17 @@ export function parseBusinessContext(
   now: Date = new Date(),
 ): BusinessContext {
   const business = toView(raw.business);
-  const subscription = toSubscription(raw.subscription);
+  const tier: FeatureTier = FEATURE_TIERS.includes(raw.billing.tier)
+    ? raw.billing.tier
+    : planSlugToTier(raw.billing.planSlug);
+  const subscription = toSubscription(raw.billing, tier);
   const grace = business.featureGraceExpiresAt ? Date.parse(business.featureGraceExpiresAt) : NaN;
   return {
     business,
     role: raw.userRole,
     subscription,
-    tier: planSlugToTier(subscription?.planSlug),
+    billing: raw.billing,
+    tier,
     graceActive: Number.isFinite(grace) && grace > now.getTime(),
   };
 }

@@ -120,6 +120,7 @@ export * from './account/billing';
 export * from './account/sessions';
 export * from './account/two-factor';
 export * from './account/image';
+export * from './billing';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';

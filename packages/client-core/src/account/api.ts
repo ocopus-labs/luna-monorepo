@@ -168,6 +168,9 @@ export async function revokeConsent(client: PolicyClient, type: ConsentType): Pr
 }
 
 // ── Subscription and billing ────────────────────────────────────────────
+// The account-scoped routes below answer 410 ENDPOINT_RETIRED: plans are per
+// business (platform-admin brief §3.9). Use `src/billing` instead; these
+// stay only until apps/web stops importing them.
 
 export async function fetchSubscription(client: PolicyClient): Promise<Subscription> {
   return parseSubscription(await unwrap(client.api.GET('/api/v1/subscription/me')));
@@ -187,7 +190,7 @@ export async function fetchAccountUsage(client: PolicyClient): Promise<AccountUs
  */
 export async function startCheckout(client: PolicyClient, planSlug: string): Promise<string> {
   const { checkoutUrl } = await unwrap(
-    client.api.POST('/api/v1/subscription/checkout', { body: { planSlug } }),
+    client.api.POST('/api/v1/subscription/checkout', { body: { planSlug } } as never),
   );
   if (!checkoutUrl) throw new Error('Checkout returned no URL');
   return checkoutUrl;
@@ -198,7 +201,9 @@ export async function changePlan(
   planSlug: string,
 ): Promise<ChangePlanResult> {
   return parseChangePlan(
-    await unwrap(client.api.POST('/api/v1/subscription/change-plan', { body: { planSlug } })),
+    await unwrap(
+      client.api.POST('/api/v1/subscription/change-plan', { body: { planSlug } } as never),
+    ),
   );
 }
 
