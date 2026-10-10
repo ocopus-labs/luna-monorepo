@@ -196,6 +196,8 @@
             {@const cell = cells[r]?.[c] ?? { value: 0, display: '' }}
             {@const step = stepOf(cell.value)}
             {@const isActive = active.r === r && active.c === c}
+            <!-- Keys are handled once, on the grid (roving tabindex). -->
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
             <span
               role="gridcell"
               tabindex={isActive ? 0 : -1}

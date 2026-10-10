@@ -117,7 +117,8 @@
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} data-trend-chart>
-  <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+  <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
   <div
     role="group"
     tabindex={data.length ? 0 : -1}
