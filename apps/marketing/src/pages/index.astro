@@ -1,8 +1,8 @@
 ---
 import { KDS_THRESHOLDS, LAUNCH_CONFIG } from '@ocopus/domain';
 import Base from '../layouts/Base.astro';
+import StoryScript from '../components/StoryScript.astro';
 import Beat from '../components/Beat.astro';
-import Clock from '../components/Clock.astro';
 import Cta from '../components/Cta.astro';
 import Demo from '../components/Demo.astro';
 import Faq from '../components/Faq.astro';
@@ -38,9 +38,8 @@ const description = `Billing with per-item GST, UPI, a kitchen display, tables a
 const ld = softwareApplicationLd(snap);
 ---
 
-<Base title={title} description={description} og="home" jsonLd={ld ? [ld] : []}>
+<Base title={title} description={description} og="home" jsonLd={ld ? [ld] : []} clock>
   <div class="story" id="story">
-    <Clock />
 
     <!-- 1 · Hero · 09:00 ───────────────────────────────────────────── -->
     <section class="hero grain" data-beat="1" data-phase="day" aria-labelledby="hero-title">
@@ -307,4 +306,5 @@ const ld = softwareApplicationLd(snap);
       <Spike />
     </div>
   </section>
+  <StoryScript />
 </Base>

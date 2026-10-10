@@ -1,12 +1,15 @@
 ---
 import Cta from './Cta.astro';
+import Clock from './Clock.astro';
 import Wordmark from './Wordmark.astro';
 import { signInHref } from '../lib/cta';
 
 interface Props {
   phase?: 'day' | 'dusk' | 'night';
+  /** M2: the service clock, on the home page's story. */
+  clock?: boolean;
 }
-const { phase = 'day' } = Astro.props;
+const { phase = 'day', clock = false } = Astro.props;
 const path = Astro.url.pathname;
 const links = [
   { href: '/#story', label: 'Product' },
@@ -38,6 +41,7 @@ const links = [
       </ul>
     </nav>
     <div class="flex items-center gap-2 md:ml-auto">
+      {clock && <Clock />}
       <a href={signInHref()} data-signin="header" class="inline-flex min-h-11 items-center rounded-md px-2 text-[0.9375rem] font-medium text-ink hover:underline hover:underline-offset-4 max-[380px]:hidden">
         Sign in
       </a>

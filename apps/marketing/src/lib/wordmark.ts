@@ -1,6 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse, type Font } from 'opentype.js';
+import * as opentype from 'opentype.js';
+import type { Font } from 'opentype.js';
+
+// The package's CJS main (what Node loads at build) has no named exports;
+// its ESM build (what Vite loads in dev) has no default. Accept either.
+const ot = opentype as unknown as { parse?: typeof opentype.parse; default?: { parse: typeof opentype.parse } };
+const parse = (ot.parse ?? ot.default?.parse) as typeof opentype.parse;
 
 /**
  * The wordmark, generated at build from the display face (brief §4.3): the
@@ -35,7 +41,7 @@ export function wordmark(name: string, size = 100): Wordmark {
   const y0 = box.y1 - pad;
   const shifted = font.getPath(name, -x0, baseline - y0, size, { kerning: true, letterSpacing: -0.03 });
   return {
-    d: shifted.toPathData({ decimalPlaces: 1 }),
+    d: shifted.toPathData({ decimalPlaces: 1, flipY: false }),
     width: Math.ceil(box.x2 - box.x1 + 2 * pad),
     height: Math.ceil(box.y2 - box.y1 + 2 * pad),
   };

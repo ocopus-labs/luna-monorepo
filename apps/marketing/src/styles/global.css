@@ -1,4 +1,5 @@
 @import 'tailwindcss';
+@import './sections.css';
 
 /*
  * "Service Ticket" (marketing-brief §3). Phase tokens (--paper, --ink, …) are
@@ -130,14 +131,14 @@
   .display {
     font-family: var(--font-display);
     font-weight: 700;
-    letter-spacing: -0.035em;
-    line-height: 0.92;
-    font-stretch: 86%;
+    letter-spacing: -0.025em;
+    line-height: 0.94;
+    font-stretch: 90%;
   }
   .display-xl {
     font-size: clamp(3rem, 1.4rem + 7.2vw, 8.5rem);
-    letter-spacing: -0.045em;
-    font-stretch: 78%;
+    letter-spacing: -0.03em;
+    font-stretch: 84%;
   }
   .display-lg {
     font-size: clamp(2.5rem, 1.5rem + 4.4vw, 5.25rem);
@@ -270,7 +271,7 @@
     inset: 0;
     z-index: -1;
     pointer-events: none;
-    background: url('/grain.avif') 0 0 / 160px 160px repeat;
+    background: url('/grain.avif') 0 0 / 128px 128px repeat;
     mix-blend-mode: multiply;
     opacity: 0.9;
   }
@@ -433,7 +434,7 @@
 
     /* M2: the clock follows the story's beats (scroll-driven). */
     @supports (animation-timeline: view()) {
-      .story {
+      body {
         timeline-scope: --b1, --b2, --b3, --b4, --b5, --b6, --b7;
       }
       .story [data-beat='1'] { view-timeline-name: --b1; }
@@ -443,7 +444,7 @@
       .story [data-beat='5'] { view-timeline-name: --b5; }
       .story [data-beat='6'] { view-timeline-name: --b6; }
       .story [data-beat='7'] { view-timeline-name: --b7; }
-      .story .clock {
+      .clock {
         animation:
           t2 linear both,
           t3 linear forwards,
@@ -454,7 +455,7 @@
         animation-timeline: --b2, --b3, --b4, --b5, --b6, --b7;
         animation-range: entry 20% cover 45%;
       }
-      .story .clock-colon {
+      .clock-colon {
         animation: rush-colon linear both;
         animation-timeline: --b3;
         animation-range: cover 20% cover 80%;

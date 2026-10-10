@@ -1,0 +1,7 @@
+---
+import Legal from '../components/Legal.astro';
+import * as doc from '../content/legal/privacy.md';
+const html = await doc.compiledContent();
+---
+
+<Legal title={doc.frontmatter.title} lastUpdated={doc.frontmatter.lastUpdated} status={doc.frontmatter.status} html={html} og="privacy" />

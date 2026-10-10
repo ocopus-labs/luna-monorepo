@@ -1,0 +1,29 @@
+---
+import Base from '../layouts/Base.astro';
+import { BRAND } from '../lib/config';
+import { brandText, formatLegalDate } from '../lib/legal';
+
+interface Props {
+  title: string;
+  lastUpdated: string | Date;
+  status?: string;
+  html: string;
+  og: string;
+}
+const { title, lastUpdated, status, html, og } = Astro.props;
+---
+
+<Base title={`${title} · ${BRAND.name}`} description={`${title} for ${BRAND.name}, restaurant software for India.`} og={og}>
+  <section data-phase="day" aria-labelledby="legal-title">
+    <div class="wrap py-14 md:py-20">
+      <h1 id="legal-title" class="display display-lg">{title}</h1>
+      <p class="mt-4 text-ink-muted">Last updated {formatLegalDate(lastUpdated)}</p>
+      {
+        status === 'draft' && (
+          <p class="notice mt-6 max-w-2xl">This is a draft waiting for legal review. It describes how the product works today.</p>
+        )
+      }
+      <div class="legal mt-8" set:html={brandText(html)} />
+    </div>
+  </section>
+</Base>

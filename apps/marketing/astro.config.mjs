@@ -4,6 +4,7 @@ import sitemap from '@astrojs/sitemap';
 import svelte from '@astrojs/svelte';
 import tailwindcss from '@tailwindcss/vite';
 import { resolveBrand } from '@ocopus/brand';
+import { fileURLToPath } from 'node:url';
 import { siteFiles } from './scripts/site-files.mjs';
 
 // Build env only (never a .env file in this app): brand overrides, the API
@@ -33,9 +34,20 @@ export default defineConfig({
   ],
   vite: {
     plugins: [tailwindcss()],
+    resolve: {
+      alias: {
+        // The domain package's dist is one bundled file, so the islands would
+        // carry all of it (roles, permissions…). Its source is per-module and
+        // side-effect free, so only what a demo uses ships.
+        '@ocopus/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
+      },
+    },
     build: {
       // Keep the demo chunks separate and readable for the budget check.
       assetsInlineLimit: 4096,
+      // No preload helper in the entry (~0.7 KB): the demo chunks carry no
+      // CSS (it's all in the page stylesheet), so there's nothing to preload.
+      modulePreload: false,
     },
   },
 });
