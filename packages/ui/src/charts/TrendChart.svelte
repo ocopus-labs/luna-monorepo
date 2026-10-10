@@ -92,7 +92,10 @@
   const readout = $derived.by(() => {
     if (!point) return '';
     const open = tail && at === data.length - 1 ? ', so far' : '';
-    const parts = [`${point.longLabel ?? point.label}`, `${valueLabel} ${point.display.value}${open}`];
+    const parts = [
+      `${point.longLabel ?? point.label}`,
+      `${valueLabel} ${point.display.value}${open}`,
+    ];
     if (hasGhost && point.display.ghost) parts.push(`${ghostLabel} ${point.display.ghost}`);
     return parts.join(' · ');
   });
@@ -131,47 +134,50 @@
       at = null;
     }}
   >
-  <div aria-hidden="true">
-    <EvilAreaChart
-      {config}
-      data={rows}
-      xDataKey="label"
-      curveType="monotone"
-      animationType="left-to-right"
-      class="aspect-auto h-56 w-full"
-      initialDimension={{ width: 640, height: 224 }}
-    >
-      <EvilAreaChart.Grid />
-      <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
-      <EvilAreaChart.YAxis
-        tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-      />
-      <EvilAreaChart.Tooltip valueFormatter={formatValue} />
-      {#if hasGhost}
-        <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
-      {/if}
-      <EvilAreaChart.Area
-        dataKey="value"
-        variant="gradient"
-        strokeVariant="solid"
-        strokeWidth={1.5}
-      />
-      {#if tail}
+    <div aria-hidden="true">
+      <EvilAreaChart
+        {config}
+        data={rows}
+        xDataKey="label"
+        curveType="monotone"
+        animationType="left-to-right"
+        class="aspect-auto h-56 w-full"
+        initialDimension={{ width: 640, height: 224 }}
+      >
+        <EvilAreaChart.Grid />
+        <EvilAreaChart.XAxis dataKey="label" minTickGap={18} />
+        <EvilAreaChart.YAxis
+          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+        />
+        <EvilAreaChart.Tooltip valueFormatter={formatValue} />
+        {#if hasGhost}
+          <EvilAreaChart.Area dataKey="ghost" variant="hatched" strokeVariant="dashed" />
+        {/if}
         <EvilAreaChart.Area
-          dataKey="pending"
-          variant="dotted"
-          strokeVariant="dashed"
+          dataKey="value"
+          variant="gradient"
+          strokeVariant="solid"
           strokeWidth={1.5}
         />
-      {/if}
-    </EvilAreaChart>
+        {#if tail}
+          <EvilAreaChart.Area
+            dataKey="pending"
+            variant="dotted"
+            strokeVariant="dashed"
+            strokeWidth={1.5}
+          />
+        {/if}
+      </EvilAreaChart>
+    </div>
   </div>
-  </div>
-  {#if focused}
-    <p class="min-h-5 text-xs text-foreground tabular-nums" aria-live="polite" data-chart-readout>
-      {readout || 'Use ← and → to read each value'}
-    </p>
-  {/if}
+  <!-- Always mounted, so the first value is announced; hidden until focused. -->
+  <p
+    class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
+    aria-live="polite"
+    data-chart-readout
+  >
+    {focused ? readout || 'Use ← and → to read each value' : ''}
+  </p>
   {#if hasGhost}
     <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
       <li class="flex items-center gap-1.5">

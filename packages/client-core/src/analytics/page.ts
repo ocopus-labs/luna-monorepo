@@ -55,11 +55,7 @@ export function analyticsPresetPeriod(
   return presetPeriod(preset, today);
 }
 
-export function classifyAnalyticsPeriod(
-  from: string,
-  to: string,
-  today: string,
-): AnalyticsPreset {
+export function classifyAnalyticsPeriod(from: string, to: string, today: string): AnalyticsPreset {
   for (const p of ANALYTICS_PRESETS) {
     const r = analyticsPresetPeriod(p.id, today);
     if (r.from === from && r.to === to) return p.id;

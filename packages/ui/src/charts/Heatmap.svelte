@@ -29,7 +29,8 @@
    * Keyboard: the grid is one tab stop; arrow keys move between cells,
    * Home/End to the start/end of the row, Ctrl+Home/End to the corners. The
    * focused (or hovered) cell's value shows in a tooltip and is read out
-   * ("Fri 20:00 · 34 orders"). A visually hidden table carries every value.
+   * ("Fri 20:00 · 34 orders", the cell's name). A visually hidden table
+   * carries every value; callers also offer a visible Table view.
    * Values are preformatted server figures; the steps are display geometry
    * against the largest value.
    */
@@ -65,13 +66,11 @@
   const STEPS = 8;
   const uid = $props.id();
 
-  const max = $derived(
-    cells.reduce((m, row) => row.reduce((n, c) => Math.max(n, c.value), m), 0),
-  );
+  const max = $derived(cells.reduce((m, row) => row.reduce((n, c) => Math.max(n, c.value), m), 0));
   /** 0 = empty; 1..8 by share of the largest value. */
   const stepOf = (v: number) =>
     v <= 0 || max <= 0 ? 0 : Math.max(1, Math.min(STEPS, Math.ceil((v / max) * STEPS)));
-  const opacityOf = (step: number) => 0.14 + ((step - 1) / (STEPS - 1)) * 0.86;
+  const opacityOf = (step: number) => 0.24 + ((step - 1) / (STEPS - 1)) * 0.76;
 
   const legend = $derived(
     max > 0
@@ -105,7 +104,7 @@
     if (!el || !wrap) return;
     const a = el.getBoundingClientRect();
     const b = wrap.getBoundingClientRect();
-    tip = { left: a.left - b.left + a.width / 2, top: a.top - b.top };
+    tip = { left: a.left - b.left + wrap.scrollLeft + a.width / 2, top: a.top - b.top };
   }
 
   function show(r: number, c: number) {
@@ -156,7 +155,8 @@
 </script>
 
 <figure class={cn('flex flex-col gap-3', className)} data-heatmap>
-  <div class="relative" bind:this={wrap}>
+  <!-- Cells keep at least 24 px (WCAG 2.5.8); a narrow screen scrolls sideways. -->
+  <div class="relative -mt-9 overflow-x-auto pt-9" bind:this={wrap}>
     <div
       bind:this={grid}
       role="grid"
@@ -164,7 +164,8 @@
       aria-describedby="{uid}-legend"
       tabindex="-1"
       class="grid gap-[3px]"
-      style:grid-template-columns="2.25rem repeat({columns.length}, minmax(0, 1fr))"
+      style:grid-template-columns="2.25rem repeat({columns.length}, minmax(1.5rem, 1fr))"
+      style:min-width="calc(2.25rem + {columns.length} * (1.5rem + 3px))"
       onkeydown={onKeydown}
       onpointerleave={() => (shown = null)}
       onfocusout={(e) => {
@@ -172,7 +173,8 @@
       }}
     >
       <div role="row" class="contents">
-        <span role="columnheader" class="sr-only">{rowLabel}</span>
+        <!-- A real grid cell (an sr-only span would leave the grid and shift every column). -->
+        <span role="columnheader"><span class="sr-only">{rowLabel}</span></span>
         {#each columns as col, c (col.id)}
           <span
             role="columnheader"
@@ -204,9 +206,8 @@
               data-cell="{r}-{c}"
               data-step={step}
               aria-label={readout(r, c)}
-              aria-selected={isActive}
               class={cn(
-                'relative h-6 rounded-[3px] outline-none sm:h-7',
+                'relative h-7 rounded-[3px] outline-none',
                 'focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-background',
                 step === 0 ? 'bg-muted' : chartToneClass(tone),
               )}
@@ -241,7 +242,6 @@
       </div>
     {/if}
   </div>
-  <p class="sr-only" aria-live="polite">{shown ? readout(shown.r, shown.c) : ''}</p>
 
   <div
     id="{uid}-legend"
@@ -252,7 +252,7 @@
       {emptyLabel}
     </span>
     {#if legend.length}
-      <span class="flex items-center gap-1" aria-label="Scale from fewer to more">
+      <span class="flex items-center gap-1" role="group" aria-label="Scale from fewer to more">
         {#each legend as l (l.step)}
           <span class="flex flex-col items-center gap-0.5">
             <span
