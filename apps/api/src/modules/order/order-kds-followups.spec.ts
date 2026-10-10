@@ -188,6 +188,23 @@ describe('BE-ORD-11 daily order number', () => {
     expect(new Set(created.map((o) => o.businessDay)).size).toBe(1);
   });
 
+  it('POS orders take the business day from the outlet timezone read before the transaction', async () => {
+    const { service, created } = setup({ orders: [] });
+    // 18:31 UTC is 00:01 IST on the 8th.
+    jest.useFakeTimers({ now: new Date('2026-10-07T18:31:00Z') });
+    try {
+      await service.createOrder('r-1', 'u-1', 'Staff', dto, {
+        actorRole: 'staff',
+      });
+    } finally {
+      jest.useRealTimers();
+    }
+    expect(created[0]).toMatchObject({
+      dailyNumber: 1,
+      businessDay: '2026-10-08',
+    });
+  });
+
   it('restarts at the start of the business-timezone day, per business', async () => {
     const { db } = setup({ orders: [] });
     // 18:29 UTC = 23:59 IST on the 7th; 18:31 UTC = 00:01 IST on the 8th.
@@ -215,6 +232,36 @@ describe('BE-ORD-11 daily order number', () => {
     expect(again).toEqual({ dailyNumber: 2, businessDay: '2026-10-07' });
     expect(after).toEqual({ dailyNumber: 1, businessDay: '2026-10-08' });
     expect(other).toEqual({ dailyNumber: 1, businessDay: '2026-10-07' });
+  });
+
+  it('uses a timezone the caller already read, without reading the business', async () => {
+    const { db } = setup({ orders: [] });
+    const findUnique = jest.spyOn(db.client.restaurant, 'findUnique');
+    // r-2 is stored as UTC; the caller's Asia/Kolkata wins, and nothing is read.
+    const known = await assignDailyNumber(
+      db.client,
+      'r-2',
+      new Date('2026-10-07T18:31:00Z'),
+      'Asia/Kolkata',
+    );
+    expect(known).toEqual({ dailyNumber: 1, businessDay: '2026-10-08' });
+    expect(findUnique).not.toHaveBeenCalled();
+    // An unknown or missing zone falls back to UTC, as a stored one does.
+    const bad = await assignDailyNumber(
+      db.client,
+      'r-2',
+      new Date('2026-10-07T18:31:00Z'),
+      'Mars/Olympus',
+    );
+    expect(bad.businessDay).toBe('2026-10-07');
+    const none = await assignDailyNumber(
+      db.client,
+      'r-3',
+      new Date('2026-10-07T18:31:00Z'),
+      null,
+    );
+    expect(none.businessDay).toBe('2026-10-07');
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it('a rolled-back create gives its number back', async () => {

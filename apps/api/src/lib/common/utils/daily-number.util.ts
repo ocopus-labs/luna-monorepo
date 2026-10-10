@@ -27,13 +27,22 @@ export async function assignDailyNumber(
   tx: DailyNumberTx,
   restaurantId: string,
   now: Date = new Date(),
+  /**
+   * The business's timezone when the caller already read it (before opening
+   * the transaction), saving a round-trip inside it. Omit to read it here.
+   */
+  knownTimezone?: string | null,
 ): Promise<DailyNumber> {
-  const row = await tx.restaurant.findUnique({
-    where: { id: restaurantId },
-    select: { timezone: true },
-  });
-  const tz =
-    row?.timezone && isValidTimeZone(row.timezone) ? row.timezone : 'UTC';
+  const timezone =
+    knownTimezone !== undefined
+      ? knownTimezone
+      : (
+          await tx.restaurant.findUnique({
+            where: { id: restaurantId },
+            select: { timezone: true },
+          })
+        )?.timezone;
+  const tz = timezone && isValidTimeZone(timezone) ? timezone : 'UTC';
   const businessDay = formatDateOnlyInTz(now, tz);
   const rows = await tx.$queryRawUnsafe<Array<{ last_number: number }>>(
     `INSERT INTO "order_day_counters" ("restaurant_id", "day", "last_number", "updated_at")

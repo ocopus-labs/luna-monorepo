@@ -1560,7 +1560,12 @@ export class OrderService {
     // from the request body (ORD-07).
     const outlet = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { currency: true, settings: true, enabledFeatures: true },
+      select: {
+        currency: true,
+        settings: true,
+        enabledFeatures: true,
+        timezone: true,
+      },
     });
     const currency = outlet?.currency ?? 'INR';
     // Table state is only touched when the business uses tables: with the
@@ -1736,6 +1741,9 @@ export class OrderService {
         options,
         orderNumber,
         currency,
+        // Read with the outlet above, so the call number needs no extra
+        // round-trip inside the transaction.
+        timezone: outlet?.timezone ?? null,
         orderItems,
         pricing,
         discountsApplied,
@@ -1859,6 +1867,8 @@ export class OrderService {
     options?: CreateOrderOptions;
     orderNumber: string;
     currency: string;
+    /** The business timezone, for the daily call number. */
+    timezone?: string | null;
     orderItems: OrderItem[];
     pricing: OrderPricing;
     discountsApplied: OrderDiscount[];
@@ -1900,7 +1910,12 @@ export class OrderService {
     } = p;
     return this.prisma.$transaction(async (tx) => {
       // BE-ORD-11: the call number, inside the create transaction.
-      const daily = await assignDailyNumber(tx, businessId);
+      const daily = await assignDailyNumber(
+        tx,
+        businessId,
+        new Date(),
+        p.timezone,
+      );
       const created = await tx.order.create({
         data: {
           orderNumber,
