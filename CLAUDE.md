@@ -78,7 +78,7 @@ Never run `prisma migrate dev` / `migrate reset` — see Migrations below.
 | Lint | `pnpm --filter web lint` (convention guards first, then ESLint) |
 | Unit tests | `pnpm --filter web test` |
 
-Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`.
+Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`, `PUBLIC_MARKETING_URL` (marketing origin; `/terms` and `/privacy` 308 there).
 
 ### UI and client-core (`packages/ui`, `packages/client-core`)
 
