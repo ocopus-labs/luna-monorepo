@@ -1,15 +1,14 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
-  import { Badge, BottomNav } from '@ocopus/ui';
+  import { BottomNav } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
-  import { publicEnv } from '$lib/env';
   import { navIcon } from '$lib/nav/icons';
   import { activeNavHref, type ShellNav } from '$lib/nav/tenant-nav';
   import type { PlanBanner } from '$lib/tenant/shell-data';
   import BillingBanner from '$lib/billing/BillingBanner.svelte';
-  import Brand from './Brand.svelte';
+  import BusinessMark from './BusinessMark.svelte';
   import BusinessSwitcher from './BusinessSwitcher.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import NavGroups from './NavGroups.svelte';
@@ -22,8 +21,9 @@
 
   /**
    * The tenant app shell (PRD 00 §3–4; design refs R01, R05, R06, R14). Same
-   * planes as the account shell (`ShellPlanes`): the rail holds the wordmark
-   * with the owner's plan badge, the business switcher, the capability-
+   * planes as the account shell (`ShellPlanes`): the rail is the business's
+   * own (its logo and name in the switcher, no product wordmark or plan
+   * badge; billing lives in Settings), the capability-
    * filtered nav and the user menu; the page is the second plane. Below `md`
    * the rail becomes a bottom nav of at most three slots plus More, and More
    * opens the identity, the switcher and the full nav in a sheet.
@@ -38,7 +38,6 @@
     nav: ShellNav;
     user: { name: string; email: string; image?: string | null };
     roleLabel: string;
-    planBadge: string | null;
     /** pa24: this business's plan banner, if its plan needs attention. */
     planBanner: PlanBanner | null;
     /** A pending account deletion (AUTH-FR-27). */
@@ -54,7 +53,6 @@
     nav,
     user,
     roleLabel,
-    planBadge,
     planBanner,
     deletion = null,
     clock = null,
@@ -64,8 +62,11 @@
   // The billing page says it in full; the banner would repeat it.
   const showPlanBanner = $derived(!page.url.pathname.endsWith('/settings/billing'));
 
-  const appName = publicEnv().PUBLIC_APP_NAME;
-  const business = $derived({ id: context.business.id, name: context.business.name });
+  const business = $derived({
+    id: context.business.id,
+    name: context.business.name,
+    logo: context.business.logo ?? null,
+  });
   const currentHref = $derived(activeNavHref(nav, page.url.pathname));
   const bottomItems = $derived(
     nav.bottom.map((item) => ({
@@ -104,14 +105,6 @@
     />{/if}
 {/snippet}
 
-{#snippet plan()}
-  {#if planBadge}
-    <span data-rail-text
-      ><Badge tone="primary" aria-label="Plan: {planBadge}">{planBadge}</Badge></span
-    >
-  {/if}
-{/snippet}
-
 {#if till}
   <main id="main" tabindex="-1" data-till class="h-dvh overflow-hidden bg-background outline-none">
     {@render children()}
@@ -123,13 +116,7 @@
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
   >
     {#snippet railHeader()}
-      <div class="flex flex-col gap-4">
-        <div class="flex items-center justify-between gap-2 px-3 pt-2" data-rail-item>
-          <a href="/dashboard" class="-m-1 rounded-lg p-1" aria-label="{appName}, all businesses">
-            <Brand name={appName} />
-          </a>
-          {@render plan()}
-        </div>
+      <div class="flex flex-col gap-4 pt-2">
         <BusinessSwitcher current={business} {roleLabel} {businesses} side="bottom" />
         {#if clock?.enabled}
           {#key context.business.id}
@@ -155,10 +142,7 @@
     {/snippet}
     {#snippet mobileHeader()}
       <div class="flex min-w-0 items-center gap-2.5">
-        <span
-          class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary text-sm font-semibold text-primary-foreground"
-          aria-hidden="true">{business.name.charAt(0)}</span
-        >
+        <BusinessMark name={business.name} logo={business.logo} size="sm" />
         <span class="truncate font-semibold text-foreground">{business.name}</span>
       </div>
       <div class="flex shrink-0 items-center gap-2">
@@ -173,7 +157,6 @@
             />
           {/key}
         {/if}
-        <span class="max-sm:hidden">{@render plan()}</span>
         <UserMenu {user} {roleLabel} />
       </div>
     {/snippet}
