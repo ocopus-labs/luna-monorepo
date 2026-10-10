@@ -17,3 +17,4 @@ export {
 } from './notifications.processor';
 export { SmsProcessor, type SmsJobData } from './sms.processor';
 export { PushProcessor, type PushJobData } from './push.processor';
+export { orderEventJobId } from './order-event-job';

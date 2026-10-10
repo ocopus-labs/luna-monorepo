@@ -24,18 +24,22 @@ export class UsageTrackingService {
    * while their invoice runs 15th-to-15th. Anything user-facing must label
    * these two windows separately rather than conflating them.
    */
-  private getCurrentPeriod(): { start: Date; end: Date } {
-    const now = new Date();
-    const start = new Date(now.getFullYear(), now.getMonth(), 1);
-    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59);
+  private getCurrentPeriod(at: Date = new Date()): { start: Date; end: Date } {
+    const start = new Date(at.getFullYear(), at.getMonth(), 1);
+    const end = new Date(at.getFullYear(), at.getMonth() + 1, 0, 23, 59, 59);
     return { start, end };
   }
 
   /**
-   * Get or create usage record for current period
+   * Get or create the usage record for the period containing `at` (default:
+   * now, the current period).
    */
-  async getOrCreateUsageRecord(subscriptionId: string, restaurantId: string) {
-    const { start, end } = this.getCurrentPeriod();
+  async getOrCreateUsageRecord(
+    subscriptionId: string,
+    restaurantId: string,
+    at?: Date,
+  ) {
+    const { start, end } = this.getCurrentPeriod(at);
 
     let usageRecord = await this.prisma.usageRecord.findFirst({
       where: {
@@ -98,9 +102,12 @@ export class UsageTrackingService {
   }
 
   /**
-   * Increment order usage for a restaurant
+   * Increment order usage for a restaurant, in the calendar month the order
+   * was placed (`at`, default now). An order delivered late (the outbox
+   * backlog, a retried job) counts toward its own month, never the current
+   * one, so a backlog can't eat into this month's plan limit.
    */
-  async incrementOrderUsage(restaurantId: string): Promise<void> {
+  async incrementOrderUsage(restaurantId: string, at?: Date): Promise<void> {
     const subscription = await this.getSubscriptionForRestaurant(restaurantId);
 
     if (!subscription) {
@@ -113,6 +120,7 @@ export class UsageTrackingService {
     const usageRecord = await this.getOrCreateUsageRecord(
       subscription.id,
       restaurantId,
+      at,
     );
 
     await this.prisma.usageRecord.update({

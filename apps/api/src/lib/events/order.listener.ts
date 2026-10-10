@@ -12,6 +12,9 @@ import {
 import { SubscriptionPlanChangedEvent } from './subscription.events';
 import { OrderGateway } from 'src/modules/order/order.gateway';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+// The file, not the `src/lib/queues` barrel, which also loads the queue
+// processors and their module graph.
+import { orderEventJobId } from 'src/lib/queues/order-event-job';
 
 @Injectable()
 export class OrderEventListener {
@@ -63,7 +66,9 @@ export class OrderEventListener {
       this.logger.warn(`WebSocket emit failed for order.created: ${err}`);
     }
 
-    // Queue async work (usage tracking, analytics)
+    // Queue async work (usage tracking, analytics). The outbox poller
+    // enqueues the same event again a few seconds later; the shared job id
+    // makes that second add a no-op.
     try {
       await this.orderEventsQueue.add(
         'order.created',
@@ -73,8 +78,9 @@ export class OrderEventListener {
           orderId: event.orderId,
           orderNumber: event.orderNumber,
           total: event.total,
+          occurredAt: occurredAt(event.order),
         },
-        { jobId: `order.created:${event.orderId}` },
+        { jobId: orderEventJobId('order.created', event.orderId) },
       );
     } catch (err) {
       this.logger.warn(
@@ -156,4 +162,14 @@ export class OrderEventListener {
       );
     }
   }
+}
+
+/** When the order was created, for the usage month; now if unknown. */
+function occurredAt(order: unknown): string {
+  const raw = (order as { createdAt?: unknown } | null)?.createdAt;
+  const at =
+    raw instanceof Date || typeof raw === 'string' ? new Date(raw) : null;
+  return at && !Number.isNaN(at.getTime())
+    ? at.toISOString()
+    : new Date().toISOString();
 }

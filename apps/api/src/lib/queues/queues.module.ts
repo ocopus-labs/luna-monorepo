@@ -8,6 +8,10 @@ import { NotificationsProcessor } from './notifications.processor';
 import { SmsProcessor } from './sms.processor';
 import { PushProcessor } from './push.processor';
 import { OutboxPollerService } from './outbox-poller.service';
+import {
+  ORDER_EVENTS_KEEP_COMPLETED,
+  ORDER_EVENTS_KEEP_FAILED,
+} from './order-event-job';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
 import { MailModule } from 'src/modules/mail/mail.module';
 import { SubscriptionModule } from 'src/modules/subscription/subscription.module';
@@ -42,8 +46,11 @@ import { NotificationConfigService } from 'src/modules/notification/config/notif
         defaultJobOptions: {
           attempts: 3,
           backoff: { type: 'exponential', delay: 3000 },
-          removeOnComplete: 200,
-          removeOnFail: 500,
+          // Also the jobId dedupe window between the listener and the outbox
+          // poller (see order-event-job.ts): keep finished jobs long enough
+          // that the poller's re-enqueue always finds the listener's job.
+          removeOnComplete: ORDER_EVENTS_KEEP_COMPLETED,
+          removeOnFail: ORDER_EVENTS_KEEP_FAILED,
         },
       },
       {

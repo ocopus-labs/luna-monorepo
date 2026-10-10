@@ -1824,7 +1824,19 @@ Table outbox_events {
   type String [not null]
   payload Json [not null]
   processed Boolean [not null, default: false]
+  attempts Int [not null, default: 0]
+  lastError String
+  nextAttemptAt DateTime [default: `now()`, not null]
+  deadLetteredAt DateTime
   createdAt DateTime [default: `now()`, not null]
+
+  Note: 'Transactional outbox, drained by `OutboxPollerService` every 5 s.
+A row whose enqueue fails is retried with backoff (`attempts`,
+`nextAttemptAt`, `lastError`) and dead-lettered (`deadLetteredAt` set) after
+`OUTBOX_MAX_ATTEMPTS`, so one poison event can never block the rows behind
+it. The poll reads through a partial index on `created_at WHERE processed =
+false AND dead_lettered_at IS NULL` (`outbox_events_pending_idx`, SQL only:
+Prisma cannot express partial indexes).'
 }
 
 Table announcements {

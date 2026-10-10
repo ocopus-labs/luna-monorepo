@@ -13,6 +13,8 @@ export interface OrderEventJobData {
   customerId?: string | null;
   previousStatus?: string;
   newStatus?: string;
+  /** ISO time the event happened (the order's creation for `order.created`). */
+  occurredAt?: string;
 }
 
 @Processor('order-events')
@@ -53,7 +55,10 @@ export class OrderEventsProcessor extends WorkerHost {
 
   private async handleOrderCreated(data: OrderEventJobData): Promise<void> {
     try {
-      await this.usageTrackingService.incrementOrderUsage(data.businessId);
+      await this.usageTrackingService.incrementOrderUsage(
+        data.businessId,
+        parseOccurredAt(data.occurredAt),
+      );
     } catch (err) {
       this.logger.warn(
         `Usage tracking failed for order ${data.orderId}: ${err}`,
@@ -93,4 +98,11 @@ export class OrderEventsProcessor extends WorkerHost {
     );
     return Promise.resolve();
   }
+}
+
+/** The event time, or undefined (= now) when missing or unparseable. */
+function parseOccurredAt(value: string | undefined): Date | undefined {
+  if (!value) return undefined;
+  const at = new Date(value);
+  return Number.isNaN(at.getTime()) ? undefined : at;
 }
