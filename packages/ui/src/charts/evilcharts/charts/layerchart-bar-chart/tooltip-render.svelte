@@ -30,7 +30,10 @@
 		return chart.seriesKeys.map((key) => ({
 			dataKey: key,
 			name: key,
-			value: row[key] as number | string | null,
+			// ocopus edit: preformatted by the caller when it gives a formatter.
+			value: slot?.valueFormatter
+				? slot.valueFormatter(row[key], key, row)
+				: (row[key] as number | string | null),
 			payload: row
 		}));
 	}

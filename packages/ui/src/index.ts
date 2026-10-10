@@ -121,6 +121,7 @@ export {
 export { default as PageTabs, type PageTab } from './page-tabs/PageTabs.svelte';
 export { default as StatStrip, type Stat } from './stat-strip/StatStrip.svelte';
 export { default as ActivityList, type ActivityEntry } from './activity-list/ActivityList.svelte';
+export { default as LiveList, type LiveListItem } from './live-list/LiveList.svelte';
 export { default as ConnectionIndicator } from './connection-indicator/ConnectionIndicator.svelte';
 export {
   default as KitchenTicket,
