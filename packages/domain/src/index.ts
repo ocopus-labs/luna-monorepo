@@ -25,3 +25,4 @@ export * from './team';
 export * from './finance';
 export * from './inventory';
 export * from './customers';
+export * from './campaigns';

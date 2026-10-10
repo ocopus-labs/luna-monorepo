@@ -23,6 +23,7 @@ export const VALID_SCOPES = [
   // Money & loyalty
   'loyalty',
   'coupons',
+  'campaigns',
   'cash-drawer',
   'receipts',
   'tax',
@@ -153,10 +154,10 @@ export const SCOPE_FEATURES: Readonly<Partial<Record<McpScope, string>>> = {
   delivery: 'delivery',
   kitchen: 'kds',
   loyalty: 'loyalty',
-  // BE-CUS-16. There is no `campaigns` scope yet: the segment and campaign
-  // tools ride on `customers`, a core feature, and are gated by the
-  // `campaigns:manage` permission until phase C splits them out.
   coupons: 'coupons',
+  // BE-CUS-26: segments and campaigns are their own scope, gated like the
+  // controllers (and still MANAGER+ through `campaigns:manage`).
+  campaigns: 'campaigns',
   'staff-schedule': 'scheduling',
 };
 

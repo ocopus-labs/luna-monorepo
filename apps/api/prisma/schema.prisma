@@ -103,6 +103,7 @@ model Restaurant {
   accountingExports     AccountingExport[]
   customerSegments      CustomerSegment[]
   campaigns             Campaign[]
+  marketingSendCounters MarketingSendCounter[]
   savedReports          SavedReport[]
   salesForecasts        SalesForecast[]
   agentSessions         AgentSession[]
@@ -3080,14 +3081,18 @@ model AccountingExport {
 // ==================== CUSTOMER SEGMENTATION & CAMPAIGNS ====================
 
 model CustomerSegment {
-  id            String   @id @default(uuid())
-  restaurantId  String   @map("restaurant_id")
-  name          String
-  rules         Json // {"minOrders": 5, "lastVisitDays": 30, "minSpend": 1000, "tags": ["vip"]}
-  autoRefresh   Boolean  @default(false) @map("auto_refresh")
-  customerCount Int      @default(0) @map("customer_count")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id                  String    @id @default(uuid())
+  restaurantId        String    @map("restaurant_id")
+  name                String
+  /// Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}
+  rules               Json
+  autoRefresh         Boolean   @default(false) @map("auto_refresh")
+  customerCount       Int       @default(0) @map("customer_count")
+  /// Members with email consent granted and an email address, at the last refresh.
+  emailReachableCount Int       @default(0) @map("email_reachable_count")
+  refreshedAt         DateTime? @map("refreshed_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   campaigns  Campaign[]
@@ -3096,42 +3101,94 @@ model CustomerSegment {
   @@map("customer_segments")
 }
 
+/// A marketing campaign (customers-brief §6.7). Email only at launch.
 model Campaign {
-  id           String    @id @default(uuid())
-  restaurantId String    @map("restaurant_id")
-  segmentId    String?   @map("segment_id")
-  name         String
-  channel      String // email, sms, both
-  subject      String?
-  body         String
-  status       String    @default("draft") // draft, scheduled, sending, sent, failed
-  scheduledAt  DateTime? @map("scheduled_at")
-  sentAt       DateTime? @map("sent_at")
-  stats        Json? // {"sent": 0, "delivered": 0, "opened": 0, "failed": 0}
-  createdBy    String    @map("created_by")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  segmentId        String?   @map("segment_id")
+  /// all | segment. A `segment` campaign whose segment was deleted can't send.
+  audience         String    @default("all")
+  name             String
+  /// email | sms | whatsapp (CHECK); only email is accepted at launch
+  channel          String    @default("email")
+  subject          String?
+  body             String
+  /// draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled (CHECK)
+  status           String    @default("draft")
+  scheduledAt      DateTime? @map("scheduled_at")
+  sentAt           DateTime? @map("sent_at")
+  /// Legacy counters; figures are computed from recipient rows.
+  stats            Json?
+  /// The send request's attempt key; replay with the same key returns the first result.
+  idempotencyKey   String?   @map("idempotency_key")
+  /// SHA-256 of the send body (sendAt), to refuse a key reused with a different body.
+  sendRequestHash  String?   @map("send_request_hash")
+  sendStartedAt    DateTime? @map("send_started_at")
+  sendFinishedAt   DateTime? @map("send_finished_at")
+  /// FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED
+  pausedReason     String?   @map("paused_reason")
+  /// When an automatic pause lifts (null for a manual/feature pause).
+  resumeAt         DateTime? @map("resume_at")
+  /// Counts by exclusion reason when the audience was built; no ids.
+  audienceSnapshot Json?     @map("audience_snapshot")
+  fromName         String?   @map("from_name")
+  replyTo          String?   @map("reply_to")
+  footerVersion    String?   @map("footer_version")
+  createdBy        String    @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  segment    CustomerSegment?    @relation(fields: [segmentId], references: [id])
+  segment    CustomerSegment?    @relation(fields: [segmentId], references: [id], onDelete: SetNull)
   recipients CampaignRecipient[]
 
   @@index([restaurantId, status])
+  @@index([status, scheduledAt])
   @@map("campaigns")
 }
 
+/// One row per (campaign, customer, channel): the unique is what makes a send
+/// and every retry deliver at most once (BE-CUS-07). No contact details here.
 model CampaignRecipient {
-  id         String    @id @default(uuid())
-  campaignId String    @map("campaign_id")
-  customerId String    @map("customer_id")
-  status     String    @default("pending") // pending, sent, delivered, failed, opened
-  sentAt     DateTime? @map("sent_at")
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  campaignId        String    @map("campaign_id")
+  customerId        String    @map("customer_id")
+  channel           String    @default("email")
+  /// pending | sending | sent | failed | deferred | excluded | cancelled
+  status            String    @default("pending")
+  sentAt            DateTime? @map("sent_at")
+  claimedAt         DateTime? @map("claimed_at")
+  attempts          Int       @default(0)
+  providerMessageId String?   @map("provider_message_id")
+  errorCode         String?   @map("error_code")
+  /// Set when excluded at send time: no_email | unsubscribed | no_consent | frequency_cap | inactive
+  excludedReason    String?   @map("excluded_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [customerId], references: [id])
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
+  @@unique([campaignId, customerId, channel])
   @@index([campaignId, status])
+  @@index([restaurantId, customerId, sentAt])
   @@map("campaign_recipients")
+}
+
+/// Emails sent per business per business-timezone day, for the daily cap
+/// (D14). Incremented in the transaction that claims a recipient.
+model MarketingSendCounter {
+  restaurantId String   @map("restaurant_id")
+  day          DateTime @db.Date
+  channel      String
+  sent         Int      @default(0)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, day, channel])
+  @@map("marketing_send_counters")
 }
 
 model SavedReport {
