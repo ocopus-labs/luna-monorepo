@@ -71,18 +71,19 @@
   const tz = $derived(q.data?.timezone ?? p?.timezone ?? 'Asia/Kolkata');
 
   // The message as sent, rendered by the server with the fixed footer.
-  let html = $state<string | null>(null);
-  let renderedFor = '';
-  $effect(() => {
-    const c = q.data?.campaign;
-    if (!c || !p) return;
-    const key = `${c.id}:${c.updatedAt}`;
-    if (key === renderedFor) return;
-    renderedFor = key;
-    renderCampaign(client, p.businessId, { subject: c.subject ?? '', body: c.body })
-      .then((r) => (html = r.html))
-      .catch(() => undefined);
-  });
+  const preview = createQuery(() => ({
+    queryKey: [
+      ...campaignKeys.detail(p?.businessId ?? '', id),
+      'render',
+      q.data?.campaign.updatedAt ?? '',
+    ] as const,
+    queryFn: () =>
+      renderCampaign(client, p!.businessId, {
+        subject: q.data!.campaign.subject ?? '',
+        body: q.data!.campaign.body,
+      }),
+    enabled: !!p && !!q.data,
+  }));
 
   const at = (v: string | null | undefined) => (v ? formatDateTime(v, { timeZone: tz }) : null);
 
@@ -391,7 +392,7 @@
                   >
                 {/if}
                 {#if c.status === 'draft' || TERMINAL.includes(c.status)}
-                  <Button variant="ghost" onclick={() => (confirm = 'delete')}
+                  <Button variant="destructive-ghost" onclick={() => (confirm = 'delete')}
                     ><Icon name="trash" size={16} />Delete</Button
                   >
                 {/if}
@@ -451,7 +452,21 @@
               </div>
               <section class="flex flex-col gap-3" aria-labelledby="msg-h">
                 <h2 id="msg-h" class="text-base font-semibold text-foreground">Message</h2>
-                <EmailPreview {html} subject={c.subject ?? ''} fromName={p.businessName} />
+                {#if preview.isError}
+                  <Alert tone="destructive" title="Couldn’t show the email">
+                    {toPresentedError(preview.error).message}
+                    <Button variant="link" class="px-1" onclick={() => preview.refetch()}
+                      >Retry</Button
+                    >
+                  </Alert>
+                {:else}
+                  <EmailPreview
+                    html={preview.data?.html ?? null}
+                    subject={c.subject ?? ''}
+                    fromName={c.fromName ?? p.businessName}
+                    loading={preview.isFetching}
+                  />
+                {/if}
               </section>
             </div>
           </div>

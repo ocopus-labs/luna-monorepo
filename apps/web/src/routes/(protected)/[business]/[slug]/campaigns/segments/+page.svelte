@@ -5,6 +5,7 @@
     fetchSegments,
     formatCount,
     formatDateTime,
+    formatMoney,
     invalidateCampaigns,
     refreshSegment,
     toPresentedError,
@@ -147,7 +148,7 @@
             icon="audience"
             align="start"
             title="No segments yet"
-            description="Group customers by what they do: 5 or more orders, spent ₹2,000 or more, visited in the last 30 days, or a tag such as VIP. Then send a campaign to just them."
+            description={`Group customers by what they do: 5 or more orders, spent ${formatMoney(2000, p.currency)} or more, visited in the last 30 days, or a tag such as VIP. Then send a campaign to just them.`}
           >
             {#snippet actions()}
               {#if access.createSegment}
@@ -261,7 +262,9 @@
                         >New campaign to this segment</DropdownMenu.Item
                       >
                     {/if}
-                    <DropdownMenu.Item onSelect={() => (toDelete = s)}>Delete</DropdownMenu.Item>
+                    {#if access.createSegment}<DropdownMenu.Item onSelect={() => (toDelete = s)}
+                        >Delete</DropdownMenu.Item
+                      >{/if}
                   </DropdownMenu.Content>
                 </DropdownMenu.Root>
               </li>

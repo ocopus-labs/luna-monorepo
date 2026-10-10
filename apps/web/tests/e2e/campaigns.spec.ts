@@ -42,7 +42,11 @@ async function as(page: Page, email: string, path: string) {
     // Sign-in is rate limited; earlier suites in the same run may have used it up.
     for (let attempt = 0; ; attempt++) {
       try {
+        // A refused sign-in stays on /login; fail fast and retry instead of
+        // waiting out the whole test.
+        page.setDefaultNavigationTimeout(15_000);
         await signIn(page, email);
+        page.setDefaultNavigationTimeout(0);
         break;
       } catch (error) {
         if (attempt >= 5) throw error;
@@ -65,6 +69,38 @@ test('the audience says who gets it and who doesn’t, and why', async ({ page }
   await expect(excluded.getByText('No email consent')).toBeVisible();
   await expect(excluded.getByText('No email address')).toBeVisible();
   await expectNoA11yViolations(page);
+});
+
+// Before the send tests: they use up Asha's frequency cap and Meera unsubscribes.
+test('a schedule at 22:00 is refused', async ({ page }) => {
+  const id = await createCampaign(f.host, { name: 'Late one', subject: 'Late', body: 'Late' });
+  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
+    new Date(Date.now() + 86_400_000),
+  );
+  const refused = await f.host
+    .call('POST', `${api()}/campaigns/${id}/send`, {
+      idempotencyKey: `late-${Date.now()}`,
+      sendAt: `${day}T22:00`,
+    })
+    .then(
+      () => null,
+      (e: unknown) => String(e),
+    );
+  expect(refused).toContain('CAMPAIGN_OUTSIDE_SEND_WINDOW');
+
+  await as(page, f.manager.email, `${biz()}/campaigns/new`);
+  await expect(page.getByTestId('will-receive')).not.toHaveText('');
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await page.getByRole('textbox', { name: /Campaign name/ }).fill('Late');
+  await page.getByRole('textbox', { name: /^Subject/ }).fill('Late');
+  await page.getByRole('textbox', { name: /^Message/ }).fill('Late');
+  await page.getByRole('button', { name: /^Next/ }).click();
+  await page.getByRole('radio', { name: /Schedule/ }).click();
+  await page.getByLabel(/Time/).fill('22:30');
+  await expect(
+    page.getByRole('alert').filter({ hasText: 'Emails go out between 08:00 and 22:00' }),
+  ).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Schedule$/ })).toBeDisabled();
 });
 
 test('compose, review and send: 5 customers, 2 consented → 2 emails; status and figures follow', async ({
@@ -118,6 +154,8 @@ test('the unsubscribe page works anonymously and the next audience excludes that
   const page = await context.newPage();
   const token = unsubscribeToken(f.host.business.id, f.meera.id, null);
   await page.goto(`/unsubscribe/${token}`);
+  // The button needs the page hydrated (it posts from the browser).
+  await page.waitForLoadState('networkidle');
   await expect(page.getByRole('heading', { name: /Unsubscribe from/ })).toBeVisible();
   await expect(page.getByText(/m•••@example\.in/)).toBeVisible();
   await expect(page.getByText(/meera\./)).toHaveCount(0);
@@ -147,37 +185,6 @@ test('the unsubscribe page works anonymously and the next audience excludes that
     {},
   );
   expect(audience.excluded.unsubscribed).toBeGreaterThanOrEqual(1);
-});
-
-test('a schedule at 22:00 is refused', async ({ page }) => {
-  const id = await createCampaign(f.host, { name: 'Late one', subject: 'Late', body: 'Late' });
-  const day = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(
-    new Date(Date.now() + 86_400_000),
-  );
-  const refused = await f.host
-    .call('POST', `${api()}/campaigns/${id}/send`, {
-      idempotencyKey: `late-${Date.now()}`,
-      sendAt: `${day}T22:00`,
-    })
-    .then(
-      () => null,
-      (e: unknown) => String(e),
-    );
-  expect(refused).toContain('CAMPAIGN_OUTSIDE_SEND_WINDOW');
-
-  await as(page, f.manager.email, `${biz()}/campaigns/new`);
-  await expect(page.getByTestId('will-receive')).not.toHaveText('');
-  await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByRole('textbox', { name: /Campaign name/ }).fill('Late');
-  await page.getByRole('textbox', { name: /^Subject/ }).fill('Late');
-  await page.getByRole('textbox', { name: /^Message/ }).fill('Late');
-  await page.getByRole('button', { name: /^Next/ }).click();
-  await page.getByRole('radio', { name: /Schedule/ }).click();
-  await page.getByLabel(/Time/).fill('22:30');
-  await expect(
-    page.getByRole('alert').filter({ hasText: 'Emails go out between 08:00 and 22:00' }),
-  ).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Schedule$/ })).toBeDisabled();
 });
 
 test('the segment builder shows a live count and masked rows only', async ({ page }) => {

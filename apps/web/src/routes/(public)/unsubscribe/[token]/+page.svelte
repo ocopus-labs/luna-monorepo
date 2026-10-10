@@ -6,6 +6,7 @@
     type UnsubscribeView,
   } from '@ocopus/client-core';
   import { Alert, Button, Icon } from '@ocopus/ui';
+  import { invalidateAll } from '$app/navigation';
   import { page } from '$app/state';
   import { storeClient } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
@@ -117,6 +118,11 @@
           </p>
         </div>
         {#if error}<Alert tone="destructive" title="That didn’t work">{error}</Alert>{/if}
+        {#if !view && error}
+          <Button variant="outline" class="self-start" onclick={() => invalidateAll()}
+            >Try again</Button
+          >
+        {/if}
         <Button size="lg" class="self-start" onclick={unsubscribe} disabled={busy || !view}
           >{busy ? 'Unsubscribing…' : 'Unsubscribe'}</Button
         >

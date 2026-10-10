@@ -204,10 +204,10 @@
                     <Field.Root invalid={!!errors.start} class="w-32">
                       <Field.Label>Until</Field.Label>
                       <TimeInput bind:value={d!.end} min={W.earliest} max={W.latest} />
+                      {#if errors.start}<Field.Error>{errors.start}</Field.Error>{/if}
                     </Field.Root>
                     <span class="pb-2.5 text-sm text-muted-foreground">{zone}</span>
                   </div>
-                  {#if errors.start}<p class="text-sm text-destructive">{errors.start}</p>{/if}
                 {/snippet}
                 {@render row(
                   'Send window',
@@ -229,9 +229,9 @@
                     <Field.Root invalid={!!errors.days} class="w-32">
                       <Field.Label>Every (days)</Field.Label>
                       <Input bind:value={d!.days} inputmode="numeric" />
+                      {#if errors.days}<Field.Error>{errors.days}</Field.Error>{/if}
                     </Field.Root>
                   </div>
-                  {#if errors.days}<p class="text-sm text-destructive">{errors.days}</p>{/if}
                 {/snippet}
                 {@render row(
                   'Per customer',

@@ -1,6 +1,7 @@
 <script lang="ts">
   import {
     ApiError,
+    addDays,
     campaignKeys,
     createCampaign,
     dateKey,
@@ -108,9 +109,11 @@
     {
       value: 'segment',
       label: 'A segment',
-      description: segments.length
-        ? 'Only customers who match a segment’s rules.'
-        : 'Make a segment first, under Segments.',
+      description: segmentsQ.isError
+        ? 'Couldn’t load segments.'
+        : segments.length
+          ? 'Only customers who match a segment’s rules.'
+          : 'Make a segment first, under Segments.',
       disabled: segments.length === 0,
     },
   ]);
@@ -143,6 +146,7 @@
 
   let previewHtml = $state<string | null>(null);
   let previewing = $state(false);
+  let previewError = $state<string | null>(null);
   let previewTimer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
     const s = subject;
@@ -154,8 +158,9 @@
       try {
         previewHtml = (await renderCampaign(client, p.businessId, { subject: s, body: b || ' ' }))
           .html;
-      } catch {
-        // The preview is a courtesy; the send path reports its own errors.
+        previewError = null;
+      } catch (e) {
+        previewError = toPresentedError(e).message;
       } finally {
         previewing = false;
       }
@@ -229,16 +234,11 @@
         schedDate = todayKey;
         schedTime = `${String(Math.floor(slot / 60)).padStart(2, '0')}:${String(slot % 60).padStart(2, '0')}`;
       } else {
-        schedDate = nextDay(todayKey);
+        schedDate = addDays(todayKey, 1);
         schedTime = win.start;
       }
     }
   });
-  function nextDay(key: string): string {
-    const [y = 1970, m = 1, d = 1] = key.split('-').map(Number);
-    const t = new Date(Date.UTC(y, m - 1, d + 1));
-    return t.toISOString().slice(0, 10);
-  }
   const scheduleError = $derived.by(() => {
     if (when !== 'later') return null;
     if (!schedDate || !schedTime) return 'Pick a date and a time.';
@@ -264,7 +264,8 @@
   let sendError = $state<string | null>(null);
 
   const canSend = $derived(
-    access.send &&
+    !!settings &&
+      access.send &&
       senderComplete &&
       audienceReady &&
       Object.keys(messageErrors).length === 0 &&
@@ -345,7 +346,7 @@
         {#if state === 'done'}
           <Button
             variant="link"
-            class="h-auto px-0 text-sm text-foreground"
+            class="min-h-11 px-1 text-sm text-foreground"
             onclick={() => (step = s.id)}>{s.label}<span class="sr-only"> (done)</span></Button
           >
         {:else}
@@ -402,7 +403,7 @@
         {:else}
           <AudienceBreakdown
             {audience}
-            loading={audienceQ.isPending || audienceQ.isFetching}
+            loading={audienceQ.isFetching}
             frequency={settings?.settings.frequencyCap ?? null}
           />
           {#if zeroReason}<p class="text-sm leading-6 text-muted-foreground">{zeroReason}</p>{/if}
@@ -452,13 +453,25 @@
           >
         </div>
       </div>
-      <EmailPreview
-        html={previewHtml}
-        {subject}
-        fromName={settings?.effectiveFromName ?? p.businessName}
-        loading={previewing}
-      />
+      <div class="flex min-w-0 flex-col gap-3">
+        {#if previewError}
+          <Alert tone="destructive" title="Couldn’t show the email">{previewError}</Alert>
+        {/if}
+        <EmailPreview
+          html={previewHtml}
+          {subject}
+          fromName={settings?.effectiveFromName ?? p.businessName}
+          loading={previewing}
+        />
+      </div>
     </section>
+  {:else if settingsQ.isError}
+    <Alert tone="destructive" title="Couldn’t load your sending settings">
+      {toPresentedError(settingsQ.error).message}
+      <Button variant="link" class="px-1" onclick={() => settingsQ.refetch()}>Retry</Button>
+    </Alert>
+  {:else if !settings}
+    <Skeleton class="h-40 w-full max-w-xl" />
   {:else}
     <section
       class="grid items-start gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,1fr)_22rem]"
@@ -504,11 +517,9 @@
             <Field.Root invalid={!!scheduleError} class="w-36">
               <Field.Label>Time ({zone})</Field.Label>
               <TimeInput bind:value={schedTime} min={win.start} max={win.end} />
+              {#if scheduleError}<Field.Error>{scheduleError}</Field.Error>{/if}
             </Field.Root>
           </div>
-          {#if scheduleError}<p class="text-sm text-destructive" role="alert">
-              {scheduleError}
-            </p>{/if}
         {/if}
         {#if sendError}<Alert tone="destructive" title="Couldn’t send it">{sendError}</Alert>{/if}
       </div>

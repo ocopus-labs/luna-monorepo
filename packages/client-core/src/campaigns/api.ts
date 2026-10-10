@@ -23,6 +23,10 @@ export type SegmentRules = Schema<'SegmentRulesDto'>;
 export type SegmentPreview = Schema<'SegmentPreviewResponseDto'>;
 export type UnsubscribeView = Schema<'UnsubscribeViewDto'>;
 export type UnsubscribeResult = Schema<'UnsubscribeResultDto'>;
+export type RenderCampaignInput = Schema<'RenderCampaignDto'>;
+export type SendCampaignInput = Schema<'SendCampaignDto'>;
+export type CampaignTestSent = Schema<'CampaignTestSendResponseDto'>;
+export type SegmentInput = Schema<'CreateSegmentDto'>;
 
 export const campaignKeys = {
   all: (businessId: string) => ['biz', businessId, 'campaigns'] as const,
@@ -91,7 +95,7 @@ export async function fetchCampaignAudience(
 export async function renderCampaign(
   client: PolicyClient,
   businessId: string,
-  body: { subject: string; body: string },
+  body: RenderCampaignInput,
 ): Promise<RenderedCampaign> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/campaigns/render', { ...biz(businessId), body }),
@@ -103,7 +107,7 @@ export async function sendCampaign(
   client: PolicyClient,
   businessId: string,
   id: string,
-  body: { idempotencyKey: string; sendAt?: string },
+  body: SendCampaignInput,
 ): Promise<CampaignSendResult> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/campaigns/{id}/send', {
@@ -117,7 +121,7 @@ export async function sendCampaignTest(
   client: PolicyClient,
   businessId: string,
   id: string,
-): Promise<{ sentTo: string }> {
+): Promise<CampaignTestSent> {
   return unwrap(
     client.api.POST('/api/v1/business/{businessId}/campaigns/{id}/test', one(businessId, id)),
   );
@@ -211,7 +215,7 @@ export async function previewSegment(
 export async function createSegment(
   client: PolicyClient,
   businessId: string,
-  body: { name: string; rules: SegmentRules },
+  body: SegmentInput,
 ): Promise<SegmentView> {
   const r = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/customers/segments', {

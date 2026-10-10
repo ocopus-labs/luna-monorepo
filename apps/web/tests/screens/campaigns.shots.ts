@@ -5,6 +5,7 @@ import { member, owner, setFeature } from '../e2e/catalog-fixtures';
 import {
   campaignsFixture,
   createCampaign,
+  insideCampaignWindow,
   unsubscribeToken,
   type CampaignsFixture,
 } from '../e2e/campaigns-fixtures';

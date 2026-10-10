@@ -5,6 +5,7 @@
     fetchLoyaltyTiers,
     formatCount,
     invalidateCampaigns,
+    loyaltyKeys,
     previewSegment,
     toPresentedError,
     type PolicyClient,
@@ -77,7 +78,7 @@
   });
 
   const tiersQ = createQuery(() => ({
-    queryKey: ['biz', p.businessId, 'loyalty', 'tiers'] as const,
+    queryKey: loyaltyKeys.tiers(p.businessId),
     queryFn: () => fetchLoyaltyTiers(client, p.businessId),
     enabled: open && access.loyalty && fields.includes('tierId'),
   }));
@@ -125,8 +126,7 @@
     const r: SegmentRules = {};
     const e = errors;
     if (fields.includes('minOrders') && !e.minOrders) r.minOrders = int(minOrders);
-    if (fields.includes('minSpend') && !e.minSpend)
-      r.minSpend = Math.round(Number(minSpend) * 100) / 100;
+    if (fields.includes('minSpend') && !e.minSpend) r.minSpend = Number(minSpend);
     if (fields.includes('lastVisitDays') && !e.lastVisitDays) r.lastVisitDays = int(lastVisitDays);
     if (fields.includes('tags') && !e.tags) r.tags = tagList;
     if (fields.includes('status')) r.status = status;
