@@ -365,9 +365,13 @@ export class LoyaltyService {
     if (!program.featureOn) return null;
     const account = await this.prisma.loyaltyAccount.findFirst({
       where: { restaurantId: businessId, customerId },
-      select: { points: true },
+      select: { id: true, points: true },
     });
     const s = program.settings;
+    const redeemedToday =
+      account && s.redemption.oncePerDay
+        ? await this.redeemedToday(this.prisma, account.id, program.timezone)
+        : false;
     const cap = redemptionCap({
       balance: account?.points ?? 0,
       discountedSubtotal,
@@ -381,9 +385,58 @@ export class LoyaltyService {
       minimumRedemption: s.minimumRedemption,
       maxPctOfBill: s.redemption.maxPctOfBill,
       oncePerDay: s.redemption.oncePerDay,
-      maxPoints: cap.maxPoints >= s.minimumRedemption ? cap.maxPoints : 0,
-      maxValue: cap.maxPoints >= s.minimumRedemption ? cap.maxValue : 0,
+      redeemedToday,
+      maxPoints:
+        !redeemedToday && cap.maxPoints >= s.minimumRedemption
+          ? cap.maxPoints
+          : 0,
+      maxValue:
+        !redeemedToday && cap.maxPoints >= s.minimumRedemption
+          ? cap.maxValue
+          : 0,
     };
+  }
+
+  /**
+   * A redemption on another order today (business timezone), for the
+   * once-a-day rule. Advisory outside the lock; the order path re-checks.
+   */
+  async redeemedToday(
+    db: Db,
+    accountId: string,
+    timezone: string,
+    exceptOrderId?: string,
+  ): Promise<boolean> {
+    const day = dayRangeInTz(new Date(), timezone);
+    const n = await db.loyaltyTransaction.count({
+      where: {
+        loyaltyAccountId: accountId,
+        type: 'redeem',
+        createdAt: { gte: day.start, lt: day.end },
+        ...(exceptOrderId && { orderId: { not: exceptOrderId } }),
+      },
+    });
+    return n > 0;
+  }
+
+  /** Refuse once-a-day before the transaction (quote, order create). */
+  async assertNotRedeemedToday(businessId: string, customerId: string) {
+    const program = await this.getProgram(businessId);
+    if (!program.settings.redemption.oncePerDay) return;
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true },
+    });
+    if (
+      account &&
+      (await this.redeemedToday(this.prisma, account.id, program.timezone))
+    ) {
+      throw new ConflictException({
+        code: 'LOYALTY_ONCE_PER_DAY',
+        message:
+          'Points can be redeemed once a day. The customer already did today.',
+      });
+    }
   }
 
   /**

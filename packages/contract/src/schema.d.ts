@@ -11244,6 +11244,22 @@ export interface components {
             id: string;
             referralCode: string;
         };
+        LoyaltyReferralDto: {
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            referralCode: string;
+            referredCustomerId: string | null;
+            referrerId: string;
+            rewardPoints: number;
+            /** @description pending | completed */
+            status: string;
+        };
+        LoyaltyReferralMutationResponseDto: {
+            referral: components["schemas"]["LoyaltyReferralDto"];
+        };
         LoyaltyReferralResponseDto: {
             referral: components["schemas"]["LoyaltyReferralCodeDto"] | null;
         };
@@ -11990,13 +12006,15 @@ export interface components {
             /** @description Redemption at the till is on (feature, programme and its switch). */
             enabled: boolean;
             maxPctOfBill: number;
-            /** @description Most points this bill takes (0 when below the minimum). */
+            /** @description Most points this bill takes (0 when below the minimum or redeemed today). */
             maxPoints: number;
             maxValue: number;
             minimumRedemption: number;
             oncePerDay: boolean;
             /** @description Currency per point. */
             rate: number;
+            /** @description Once a day is on and the customer already redeemed today (business tz). */
+            redeemedToday: boolean;
         };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
@@ -12830,6 +12848,10 @@ export interface components {
             changed: boolean;
             consents: components["schemas"]["CustomerConsentStateDto"][];
             events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        ReferralCustomerDto: {
+            /** Format: uuid */
+            customerId: string;
         };
         RefundResponseDto: {
             balanceDue?: number;
@@ -20670,13 +20692,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };
@@ -20690,13 +20718,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };

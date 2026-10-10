@@ -475,6 +475,7 @@ export class CouponService {
       throw new ForbiddenException({
         code: 'FEATURE_DISABLED',
         feature: 'coupons',
+        details: { feature: 'coupons' },
         message: 'Coupons are switched off for this business.',
       });
     }

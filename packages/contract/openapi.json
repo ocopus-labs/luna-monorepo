@@ -10302,6 +10302,61 @@
         ],
         "type": "object"
       },
+      "LoyaltyReferralDto": {
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referralCode": {
+            "type": "string"
+          },
+          "referredCustomerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "referrerId": {
+            "type": "string"
+          },
+          "rewardPoints": {
+            "type": "number"
+          },
+          "status": {
+            "description": "pending | completed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referralCode",
+          "referrerId",
+          "referredCustomerId",
+          "rewardPoints",
+          "status",
+          "completedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralMutationResponseDto": {
+        "properties": {
+          "referral": {
+            "$ref": "#/components/schemas/LoyaltyReferralDto"
+          }
+        },
+        "required": [
+          "referral"
+        ],
+        "type": "object"
+      },
       "LoyaltyReferralResponseDto": {
         "properties": {
           "referral": {
@@ -12826,7 +12881,7 @@
             "type": "number"
           },
           "maxPoints": {
-            "description": "Most points this bill takes (0 when below the minimum).",
+            "description": "Most points this bill takes (0 when below the minimum or redeemed today).",
             "type": "number"
           },
           "maxValue": {
@@ -12841,6 +12896,10 @@
           "rate": {
             "description": "Currency per point.",
             "type": "number"
+          },
+          "redeemedToday": {
+            "description": "Once a day is on and the customer already redeemed today (business tz).",
+            "type": "boolean"
           }
         },
         "required": [
@@ -12850,6 +12909,7 @@
           "minimumRedemption",
           "maxPctOfBill",
           "oncePerDay",
+          "redeemedToday",
           "maxPoints",
           "maxValue"
         ],
@@ -15657,6 +15717,18 @@
           "consents",
           "events",
           "changed"
+        ],
+        "type": "object"
+      },
+      "ReferralCustomerDto": {
+        "properties": {
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId"
         ],
         "type": "object"
       },
@@ -31882,8 +31954,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -31913,8 +32002,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

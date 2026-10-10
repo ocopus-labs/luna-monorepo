@@ -297,6 +297,7 @@ function setup(
       settings: { redemptionRate: RATE, redemption: { maxPctOfBill: MAX_PCT } },
     }),
     assertRedemptionAllowed: jest.fn(),
+    assertNotRedeemedToday: jest.fn().mockResolvedValue(undefined),
     earnOnCompletionTx: jest.fn(() => {
       ledger.push({
         orderId: 'o-1',
