@@ -268,10 +268,10 @@ describe('OrderGateway', () => {
       gateway.emitOrderUpdated('biz-1', order);
       expect(to).toHaveBeenCalledWith('business:biz-1');
       expect(to).toHaveBeenCalledWith('display:biz-1');
+      // trackingToken is the guest's bearer capability: stripped like PII.
       expect(roomEmit).toHaveBeenCalledWith('order:updated', {
         id: 'o1',
         status: 'ready',
-        trackingToken: 'secret',
       });
       expect(roomEmit).toHaveBeenCalledWith('display:changed', {
         orderId: 'o1',

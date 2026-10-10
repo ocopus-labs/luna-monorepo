@@ -783,6 +783,30 @@ describe('#6 split / merge keep what was paid (ORD-10)', () => {
     expect(order().balanceDue + created[0].balanceDue).toBe(70);
   });
 
+  it("split never copies the guest's trackingToken column (unique) onto the new order", async () => {
+    const { service, order, created } = setup({
+      orders: [
+        seedOrder({
+          paymentStatus: 'partial',
+          balanceDue: 70,
+          orderSource: 'customer_qr',
+          trackingToken: 'tok',
+          customerInfo: { name: 'Guest', trackingToken: 'tok' },
+        }),
+      ],
+      payments: [paidCash(30)],
+    });
+
+    await service.splitOrder('r-1', 'o-1', 'u-1', 'Staff', {
+      itemIds: ['i-2'],
+      targetTableId: 't-9',
+    } as never);
+
+    // A second row with the same token would hit the unique index (P2002).
+    expect(created[0].trackingToken).toBeUndefined();
+    expect(order().trackingToken).toBe('tok');
+  });
+
   it("split re-points only the moved lines' stock rows to the new order, in this tenant", async () => {
     const { service, created, stockRepoint } = setup({
       orders: [seedOrder({ paymentStatus: 'partial', balanceDue: 70 })],

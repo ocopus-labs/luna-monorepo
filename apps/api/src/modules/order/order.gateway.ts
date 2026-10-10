@@ -50,10 +50,15 @@ const displayFields = (order: unknown): [unknown, unknown] => {
   return [o.id, o.status];
 };
 
-/** Order fields that copy customer PII; never sent over a socket (BE-CUS-18). */
+/**
+ * Order fields never sent over a socket: customer PII (BE-CUS-18), and the
+ * guest's `trackingToken`, which is a bearer capability for the public
+ * track/cancel/pay routes and has no use on a staff screen.
+ */
 const ORDER_PII_FIELDS = [
   'customerInfo',
   'deliveryAddress',
+  'trackingToken',
   // Not Order columns, but flattened shapes some callers emit.
   'customerPhone',
   'customerEmail',

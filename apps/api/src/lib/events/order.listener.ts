@@ -164,7 +164,7 @@ export class OrderEventListener {
   }
 }
 
-/** When the order was created, for the usage month; now if unknown. */
+/** When the order was created (ISO), carried on the job for consumers; now if unknown. */
 function occurredAt(order: unknown): string {
   const raw = (order as { createdAt?: unknown } | null)?.createdAt;
   const at =

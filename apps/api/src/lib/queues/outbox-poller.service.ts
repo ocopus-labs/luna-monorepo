@@ -120,8 +120,9 @@ export class OutboxPollerService {
       {
         ...payload,
         type: event.type,
-        // The order's own time, so usage lands in the month it was placed
-        // even when the row is delivered late.
+        // The order's own time, for consumers that care when it happened
+        // (usage is not counted here: consumeOrderQuota does that in the
+        // order transaction).
         occurredAt: toIso(event.created_at),
       },
       orderId ? { jobId: orderEventJobId(event.type, orderId) } : undefined,
