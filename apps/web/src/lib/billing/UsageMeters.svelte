@@ -6,7 +6,7 @@
     type UsageMetric,
   } from '@ocopus/client-core';
   import { Badge, Button, Progress } from '@ocopus/ui';
-  import { METRIC_COPY, billingDate } from './copy';
+  import { METRIC_COPY, billingDate, count } from './copy';
 
   /**
    * One business's usage against its plan (PRD 18 BIL-FR-13, platform-admin
@@ -46,16 +46,18 @@
             max={view.bar.max}
             hatched
             label={METRIC_COPY[metric].label}
-            valueText="{view.used} of {view.bar.max}"
+            valueText="{count(view.used)} of {count(view.bar.max)}"
           />
           <span
-            class="w-16 shrink-0 text-right text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
-            >{view.used}<span class="text-muted-foreground">&nbsp;/&nbsp;{view.bar.max}</span></span
+            class="w-20 shrink-0 text-right text-sm font-medium whitespace-nowrap text-foreground tabular-nums"
+            >{count(view.used)}<span class="text-muted-foreground"
+              >&nbsp;/&nbsp;{count(view.bar.max)}</span
+            ></span
           >
         </div>
       {:else if view.kind === 'unlimited'}
         <p class="text-sm text-foreground tabular-nums">
-          <span class="font-medium">{view.used}</span>
+          <span class="font-medium">{count(view.used)}</span>
           <span class="text-muted-foreground"> · no limit on this plan</span>
         </p>
       {:else}

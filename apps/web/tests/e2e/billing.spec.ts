@@ -24,10 +24,15 @@ const billingOf = (b: { base: string }) => `${b.base}/settings/billing`;
 const summary = (page: Page) => page.getByRole('region', { name: 'Current plan' });
 const plans = (page: Page) => page.getByRole('list', { name: 'Plans' });
 const card = (page: Page, name: string) =>
-  plans(page).locator(':scope > li').filter({ has: page.getByRole('heading', { name }) });
+  plans(page)
+    .locator(':scope > li')
+    .filter({ has: page.getByRole('heading', { name }) });
 
 /** Wait until the fake gateway's webhook has landed on the live row. */
-async function waitForRow(businessId: string, want: (r: Awaited<ReturnType<typeof liveRow>>) => boolean) {
+async function waitForRow(
+  businessId: string,
+  want: (r: Awaited<ReturnType<typeof liveRow>>) => boolean,
+) {
   await expect.poll(async () => want(await liveRow(businessId)), { timeout: 20_000 }).toBe(true);
 }
 
@@ -182,7 +187,9 @@ test('past due blocks plan changes and offers the payment method update (stubbed
   await expect(page.getByText('The last payment didn’t go through')).toBeVisible();
   await expect(summary(page)).toContainText('Payment failed');
   await expect(summary(page).getByRole('button', { name: /Update payment method/ })).toBeVisible();
-  await expect(card(page, 'Enterprise').getByRole('button', { name: 'Upgrade to Enterprise' })).toBeDisabled();
+  await expect(
+    card(page, 'Enterprise').getByRole('button', { name: 'Upgrade to Enterprise' }),
+  ).toBeDisabled();
   await expect(
     page.getByText('Update the payment method before changing plans.').first(),
   ).toBeVisible();
@@ -204,7 +211,11 @@ test('a cancelled checkout says so and names the business', async ({ page }) => 
 test('the old billing paths land on the list', async ({ page }) => {
   const host = await owner('bill-redirect', 'Sion Sweets');
   await signedIn(page, host);
-  for (const path of ['/dashboard/billing/usage', '/dashboard/billing/invoices', '/dashboard/subscriptions']) {
+  for (const path of [
+    '/dashboard/billing/usage',
+    '/dashboard/billing/invoices',
+    '/dashboard/subscriptions',
+  ]) {
     const res = await page.request.get(path, { maxRedirects: 0 });
     expect(res.status(), path).toBe(308);
     expect(res.headers().location).toBe('/dashboard/billing');

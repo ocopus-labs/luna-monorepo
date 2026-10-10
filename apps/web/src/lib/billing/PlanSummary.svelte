@@ -53,9 +53,8 @@
       </p>
       <p class="pt-1 text-base text-accent-panel-foreground/80 tabular-nums">
         {#if price}
-          <span class="font-medium text-accent-panel-foreground">{price}</span> a month{gst
-            ? ` ${gst}`
-            : ''}
+          <span class="font-medium text-accent-panel-foreground">{price}</span> a month
+          {#if gst}<span class="block text-sm text-accent-panel-foreground/70">{gst}</span>{/if}
         {:else if billing.entitled === 'trial' || billing.entitled === 'comp'}
           No charge for now
         {:else}

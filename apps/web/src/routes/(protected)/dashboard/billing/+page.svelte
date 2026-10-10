@@ -56,7 +56,7 @@
       <ul class="flex flex-col divide-y border-y">
         {#each [0, 1, 2] as i (i)}
           <li
-            class="grid items-center gap-4 py-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_7rem_6rem]"
+            class="grid items-center gap-4 py-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem_7rem_6rem]"
           >
             <div class="flex items-center gap-3">
               <Skeleton class="size-10 rounded-xl" />
@@ -128,7 +128,7 @@
 
       <div class="flex flex-col">
         <div
-          class="hidden gap-4 border-b pb-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_7rem_6rem]"
+          class="hidden gap-4 border-b pb-2 text-xs font-medium text-muted-foreground md:grid md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem_7rem_6rem]"
           aria-hidden="true"
         >
           <span>Business</span><span>Plan</span><span>Renews or ends</span><span class="text-right"
@@ -139,7 +139,7 @@
           {#each data.businesses as row (row.businessId)}
             {@const view = accountRowView(row)}
             <li
-              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_8rem_7rem_6rem]"
+              class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-3 py-4 md:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_10rem_7rem_6rem]"
             >
               <div class="flex min-w-0 items-center gap-3">
                 <span
@@ -155,16 +155,20 @@
                 class="col-span-2 col-start-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 md:col-span-1 md:col-start-2"
               >
                 <span class="text-sm font-medium text-foreground">{row.plan.displayName}</span>
-                <StatusBadge tone={view.status.tone} label={view.status.label} />
+                {#if view.status.label !== row.plan.displayName}<StatusBadge
+                    tone={view.status.tone}
+                    label={view.status.label}
+                  />{/if}
                 {#if view.pending}<span class="w-full text-xs text-muted-foreground"
                     >{view.pending}</span
                   >{/if}
               </div>
               <div class="col-start-1 text-sm md:col-start-3">
                 {#if view.next}
-                  <span class="text-muted-foreground md:sr-only">{view.next.label} </span><span
-                    class="text-foreground tabular-nums">{view.next.date}</span
-                  >
+                  <span
+                    class="text-muted-foreground {view.next.label === 'Renews' ? 'md:sr-only' : ''}"
+                    >{`${view.next.label} `}</span
+                  ><span class="text-foreground tabular-nums">{view.next.date}</span>
                 {:else}
                   <span class="text-muted-foreground">No renewal</span>
                 {/if}

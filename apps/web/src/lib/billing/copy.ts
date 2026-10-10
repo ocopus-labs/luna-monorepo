@@ -20,6 +20,9 @@ interface MetricCopy {
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
 
+/** A count with en-IN grouping ("1,840"). */
+export const count = (n: number) => new Intl.NumberFormat('en-IN').format(n);
+
 /**
  * How each metered limit is named on the billing screens (PRD 18 BIL-FR-13/17,
  * per business since platform-admin §3.8: there is no outlets meter).
@@ -29,17 +32,19 @@ export const METRIC_COPY: Readonly<Record<UsageMetric, MetricCopy>> = {
     label: 'Team',
     hint: 'People with access to this business',
     limit: (max) =>
-      max === null ? 'Unlimited team members' : `${max} team ${plural(max, 'member', 'members')}`,
+      max === null
+        ? 'Unlimited team members'
+        : `${count(max)} team ${plural(max, 'member', 'members')}`,
     exceeded: (used, max) =>
-      `This business has ${used} ${plural(used, 'person', 'people')} on the team; ${max ? `this plan allows ${max}` : 'this plan doesn’t include a team'}.`,
+      `This business has ${count(used)} ${plural(used, 'person', 'people')} on the team; ${max ? `this plan allows ${count(max)}` : 'this plan doesn’t include a team'}.`,
   },
   ordersPerMonth: {
     label: 'Orders this month',
     hint: 'Counted per calendar month',
     limit: (max) =>
-      max === null ? 'Unlimited orders' : `${max} ${plural(max, 'order', 'orders')} a month`,
+      max === null ? 'Unlimited orders' : `${count(max)} ${plural(max, 'order', 'orders')} a month`,
     exceeded: (used, max) =>
-      `This business has ${used} ${plural(used, 'order', 'orders')} this month; ${max ? `this plan allows ${max} a month` : 'this plan doesn’t include orders'}.`,
+      `This business has ${count(used)} ${plural(used, 'order', 'orders')} this month; ${max ? `this plan allows ${count(max)} a month` : 'this plan doesn’t include orders'}.`,
   },
 };
 

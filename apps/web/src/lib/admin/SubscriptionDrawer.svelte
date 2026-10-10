@@ -94,10 +94,11 @@
       {@const renewal = adminRenewal(s)}
       <Sheet.Header class="pr-12">
         <Sheet.Title>{s.businessName ?? 'No business yet'}</Sheet.Title>
-        <Sheet.Description>
-          {s.payerEmailMasked ?? 'No payer'}{#if s.dodoSubscriptionId}<span aria-hidden="true">
-              ·
-            </span><span class="font-mono text-xs">{s.dodoSubscriptionId}</span>{/if}
+        <Sheet.Description class="flex flex-wrap items-baseline gap-x-2">
+          <span>{s.payerEmailMasked ?? 'No payer'}</span>
+          {#if s.dodoSubscriptionId}<span class="font-mono text-xs break-all"
+              >{s.dodoSubscriptionId}</span
+            >{/if}
         </Sheet.Description>
         {#if s.needsBusiness}<Badge tone="warning" class="mt-1 self-start">Needs a business</Badge
           >{/if}
