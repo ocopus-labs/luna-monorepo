@@ -53,9 +53,15 @@ export function fetchMetricsOverview(client: PolicyClient): Promise<MetricsOverv
   return unwrap(client.api.GET('/api/v1/admin/metrics/overview'));
 }
 
-export function fetchMrrSeries(client: PolicyClient, from: string, to: string): Promise<MetricsMrr> {
+export function fetchMrrSeries(
+  client: PolicyClient,
+  from: string,
+  to: string,
+): Promise<MetricsMrr> {
   return unwrap(
-    client.api.GET('/api/v1/admin/metrics/mrr', { params: { query: { from, to, grain: 'month' } } }),
+    client.api.GET('/api/v1/admin/metrics/mrr', {
+      params: { query: { from, to, grain: 'month' } },
+    }),
   );
 }
 
@@ -271,7 +277,10 @@ export async function setAiModelEnabled(
   enabled: boolean,
 ): Promise<void> {
   await unwrap(
-    client.api.PATCH('/api/v1/admin/ai/models/{id}', { params: { path: { id } }, body: { enabled } }),
+    client.api.PATCH('/api/v1/admin/ai/models/{id}', {
+      params: { path: { id } },
+      body: { enabled },
+    }),
   );
 }
 
@@ -279,7 +288,9 @@ export function syncAiModels(client: PolicyClient): Promise<AiModelSync> {
   return unwrap(client.api.POST('/api/v1/admin/ai/models/sync'));
 }
 
-export const AI_STATUS: Readonly<Record<string, { label: string; tone: 'success' | 'warning' | 'destructive' | 'neutral' }>> = {
+export const AI_STATUS: Readonly<
+  Record<string, { label: string; tone: 'success' | 'warning' | 'destructive' | 'neutral' }>
+> = {
   HEALTHY: { label: 'Healthy', tone: 'success' },
   DEGRADED: { label: 'Degraded', tone: 'warning' },
   ERROR: { label: 'Error', tone: 'destructive' },
