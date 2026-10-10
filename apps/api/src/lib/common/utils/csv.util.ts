@@ -5,7 +5,12 @@
  * phone (`+919876543210`) is data, not a formula (BE-CUS-36).
  */
 export function csvCell(val: unknown): string {
-  let str = String(val ?? '');
+  let str =
+    val === null || val === undefined
+      ? ''
+      : typeof val === 'object'
+        ? JSON.stringify(val)
+        : String(val as string | number | boolean | bigint);
   const numeric =
     (typeof val === 'number' && Number.isFinite(val)) ||
     /^-?\d+(\.\d+)?$/.test(str) ||

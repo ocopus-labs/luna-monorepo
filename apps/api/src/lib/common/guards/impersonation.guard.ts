@@ -51,10 +51,14 @@ export class ImpersonationGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
-    const req = context.switchToHttp().getRequest();
-    const session = req.session?.session as
-      | { id?: string; impersonatedBy?: string | null }
-      | undefined;
+    const req = context.switchToHttp().getRequest<
+      Parameters<typeof checkImpersonation>[1] & {
+        session?: {
+          session?: { id?: string; impersonatedBy?: string | null };
+        };
+      }
+    >();
+    const session = req.session?.session;
     if (!session?.impersonatedBy || !session.id) return true;
     return checkImpersonation(this.prisma, req, session.id, new Date());
   }
@@ -101,10 +105,9 @@ export async function checkImpersonation(
   }
   const decision = impersonationDecision(req.method, url, mode);
   if (decision.allow === false) {
-    const refused = decision as Extract<typeof decision, { allow: false }>;
     throw new ForbiddenException({
-      code: refused.code,
-      message: refused.message,
+      code: decision.code,
+      message: decision.message,
     });
   }
 

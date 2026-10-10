@@ -2,7 +2,11 @@ import { ServiceUnavailableException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MaintenanceService } from 'src/modules/maintenance/maintenance.service';
-import { MaintenanceGuard, isMaintenanceExempt } from './maintenance.guard';
+import {
+  MaintenanceGuard,
+  isMaintenanceExempt,
+  maintenanceSocketMiddleware,
+} from './maintenance.guard';
 
 /**
  * Maintenance mode (platform-admin brief §10, D17, BE-PA-32): super admins
@@ -162,7 +166,9 @@ describe('MaintenanceGuard', () => {
 
   it('a database error reads as off (fail-open) instead of 503ing everything', async () => {
     const prisma = {
-      platformSetting: { findMany: jest.fn().mockRejectedValue(new Error('db')) },
+      platformSetting: {
+        findMany: jest.fn().mockRejectedValue(new Error('db')),
+      },
     } as unknown as PrismaService;
     const guard = new MaintenanceGuard(
       new MaintenanceService(prisma, memoryCache() as never),
@@ -244,5 +250,41 @@ describe('MaintenanceService cache', () => {
     });
     expect(cache.del).toHaveBeenCalledWith('platform:maintenance:v1');
     expect(state.on).toBe(true);
+  });
+});
+
+describe('maintenanceSocketMiddleware', () => {
+  const run = (
+    on: boolean,
+    role: string | null,
+    impersonatedBy: string | null = null,
+  ) =>
+    new Promise<Error | undefined>((resolve) => {
+      const state = {
+        getState: jest
+          .fn()
+          .mockResolvedValue({ on, message: 'Back at 2', until: null }),
+      };
+      maintenanceSocketMiddleware(
+        state,
+        (authAs(role ? { role } : null, impersonatedBy) as { api: never }).api,
+      )({ handshake: { headers: {} } }, resolve);
+    });
+
+  it('refuses non-admin sockets at the handshake with the MAINTENANCE payload', async () => {
+    const err = (await run(true, 'user')) as Error & { data?: unknown };
+    expect(err?.message).toBe('MAINTENANCE');
+    expect(err.data).toEqual({
+      code: 'MAINTENANCE',
+      message: 'Back at 2',
+      details: { maintenance: true, until: null },
+    });
+    expect(await run(true, null)).toBeInstanceOf(Error);
+    expect(await run(true, 'super_admin', 'u-admin')).toBeInstanceOf(Error);
+  });
+
+  it('lets a super admin (own session) and everyone when off through', async () => {
+    expect(await run(true, 'super_admin')).toBeUndefined();
+    expect(await run(false, 'user')).toBeUndefined();
   });
 });

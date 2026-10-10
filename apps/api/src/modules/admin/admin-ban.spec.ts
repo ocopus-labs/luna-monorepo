@@ -232,7 +232,9 @@ describe('ownership transfer resets permission lists (M2)', () => {
     const { service, prisma } = makeService({ id: 'u-new', banned: true });
     Object.assign(prisma, {
       restaurant: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
       },
     });
     await expect(

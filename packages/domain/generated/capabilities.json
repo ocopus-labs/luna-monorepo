@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 632,
+  "routeCount": 646,
   "routes": [
     {
       "method": "GET",
@@ -104,6 +104,27 @@
       "routePath": "/account/outlets/today",
       "controller": "AccountController",
       "handler": "getOutletsToday",
+      "file": "src/modules/account/account.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/account/support-access",
+      "routePath": "/account/support-access",
+      "controller": "AccountController",
+      "handler": "getSupportAccess",
       "file": "src/modules/account/account.controller.ts",
       "mounted": true,
       "public": false,
@@ -466,6 +487,52 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/audit/platform",
+      "routePath": "/admin/audit/platform",
+      "controller": "AdminController",
+      "handler": "listPlatformAudit",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/audit/platform/export",
+      "routePath": "/admin/audit/platform/export",
+      "controller": "AdminController",
+      "handler": "exportPlatformAudit",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/businesses",
       "routePath": "/admin/businesses",
       "controller": "AdminController",
@@ -599,6 +666,34 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/businesses/:id/orders/:orderId/reveal",
+      "routePath": "/admin/businesses/:id/orders/:orderId/reveal",
+      "controller": "AdminController",
+      "handler": "revealOrderCustomer",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 20,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -744,11 +839,32 @@
       "method": "POST",
       "path": "/api/v1/admin/impersonate/stop",
       "routePath": "/admin/impersonate/stop",
+      "controller": "AdminImpersonationController",
+      "handler": "stop",
+      "file": "src/modules/admin/admin-impersonation.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/live-stats",
+      "routePath": "/admin/live-stats",
       "controller": "AdminController",
-      "handler": "stopImpersonation",
+      "handler": "getLiveStats",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
-      "public": true,
+      "public": false,
       "optionalAuth": false,
       "roles": null,
       "platformRoles": [
@@ -765,10 +881,33 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/admin/live-stats",
-      "routePath": "/admin/live-stats",
+      "path": "/api/v1/admin/maintenance",
+      "routePath": "/admin/maintenance",
       "controller": "AdminController",
-      "handler": "getLiveStats",
+      "handler": "getMaintenance",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/admin/maintenance",
+      "routePath": "/admin/maintenance",
+      "controller": "AdminController",
+      "handler": "setMaintenance",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -902,6 +1041,29 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/plans/:id/versions",
+      "routePath": "/admin/plans/:id/versions",
+      "controller": "AdminController",
+      "handler": "createPlanVersion",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/admin/revenue-breakdown",
       "routePath": "/admin/revenue-breakdown",
@@ -995,6 +1157,57 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/admin/step-up",
+      "routePath": "/admin/step-up",
+      "controller": "AdminController",
+      "handler": "stepUpStatus",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/step-up",
+      "routePath": "/admin/step-up",
+      "controller": "AdminController",
+      "handler": "verifyStepUp",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 5,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/admin/subscriptions",
       "routePath": "/admin/subscriptions",
       "controller": "AdminController",
@@ -1063,6 +1276,29 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/subscriptions/:id/cancel",
+      "routePath": "/admin/subscriptions/:id/cancel",
+      "controller": "AdminController",
+      "handler": "cancelSubscription",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/admin/subscriptions/:id/change-plan",
       "routePath": "/admin/subscriptions/:id/change-plan",
@@ -1086,11 +1322,80 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/admin/subscriptions/:id/change-plan",
+      "routePath": "/admin/subscriptions/:id/change-plan",
+      "controller": "AdminController",
+      "handler": "changeSubscriptionPlan",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/subscriptions/:id/comp",
+      "routePath": "/admin/subscriptions/:id/comp",
+      "controller": "AdminController",
+      "handler": "compSubscription",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/admin/subscriptions/:id/extend-trial",
       "routePath": "/admin/subscriptions/:id/extend-trial",
       "controller": "AdminController",
       "handler": "retiredExtendTrial",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/subscriptions/:id/extend-trial",
+      "routePath": "/admin/subscriptions/:id/extend-trial",
+      "controller": "AdminController",
+      "handler": "extendTrial",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -14849,6 +15154,27 @@
           "limit": 10
         }
       },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/maintenance",
+      "routePath": "/maintenance",
+      "controller": "MaintenanceController",
+      "handler": "status",
+      "file": "src/modules/maintenance/maintenance.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

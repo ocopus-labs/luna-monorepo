@@ -41,8 +41,9 @@ export interface StreamCsvResult {
 }
 
 async function drained(sink: CsvSink, ok: boolean) {
-  if (ok || !sink.once) return;
-  await new Promise<void>((resolve) => sink.once!('drain', resolve));
+  const once = sink.once?.bind(sink);
+  if (ok || !once) return;
+  await new Promise<void>((resolve) => once('drain', resolve));
 }
 
 export async function streamCsv<C>(

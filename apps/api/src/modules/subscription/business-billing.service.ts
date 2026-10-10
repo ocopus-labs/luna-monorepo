@@ -1090,7 +1090,10 @@ export class BusinessBillingService {
     const max = billingConfig().maxTrialDays;
     const trialEnd = new Date(row.trialEnd.getTime() + days * DAY_MS);
     if (trialEnd.getTime() - start.getTime() > max * DAY_MS) {
-      throw refuse('too_long', `A trial can last at most ${max} days in total.`);
+      throw refuse(
+        'too_long',
+        `A trial can last at most ${max} days in total.`,
+      );
     }
     await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, row.restaurantId);

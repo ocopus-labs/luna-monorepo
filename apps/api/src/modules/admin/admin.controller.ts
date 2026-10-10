@@ -117,7 +117,9 @@ export class AdminController {
   @Get('step-up')
   @AllowWithout2fa()
   @ApiOkResponse({ type: StepUpStatusDto })
-  async stepUpStatus(@Session() session: UserSession): Promise<StepUpStatusDto> {
+  async stepUpStatus(
+    @Session() session: UserSession,
+  ): Promise<StepUpStatusDto> {
     const s = await this.stepUp.status(session.user.id, session.session?.id);
     return { ...s, twoFactorRequired: adminRequires2fa() };
   }
@@ -137,7 +139,11 @@ export class AdminController {
       dto.code,
       req.headers,
     );
-    return { ...s, twoFactorEnabled: true, twoFactorRequired: adminRequires2fa() };
+    return {
+      ...s,
+      twoFactorEnabled: true,
+      twoFactorRequired: adminRequires2fa(),
+    };
   }
 
   // ==================== OVERVIEW ====================
@@ -193,7 +199,11 @@ export class AdminController {
     @Query('billingStatus') billingStatus?: string,
   ) {
     const filters = { status, type, search, plan, billingStatus };
-    await this.adminService.auditExport(this.ctx(session, req), 'businesses', filters);
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'businesses',
+      filters,
+    );
     await streamCsv(res, {
       filename: `businesses-${day()}.csv`,
       headers: [
@@ -420,7 +430,11 @@ export class AdminController {
       search,
       role,
     };
-    await this.adminService.auditExport(this.ctx(session, req), 'users', filters);
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'users',
+      filters,
+    );
     await streamCsv(res, {
       filename: `users-${day()}.csv`,
       headers: [
@@ -716,7 +730,11 @@ export class AdminController {
     @Query('search') search?: string,
   ) {
     const filters = { status, planId, source, search };
-    await this.adminService.auditExport(this.ctx(session, req), 'subscriptions', filters);
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'subscriptions',
+      filters,
+    );
     await streamCsv(res, {
       filename: `subscriptions-${day()}.csv`,
       headers: [
@@ -955,10 +973,21 @@ export class AdminController {
       startDate: optionalDate(startDate),
       endDate: optionalDate(endDate),
     };
-    await this.adminService.auditExport(this.ctx(session, req), 'audit_logs', filters);
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'audit_logs',
+      filters,
+    );
     await streamCsv(res, {
       filename: `audit-logs-${day()}.csv`,
-      headers: ['Timestamp', 'User', 'Action', 'Resource', 'Business', 'IP address'],
+      headers: [
+        'Timestamp',
+        'User',
+        'Action',
+        'Resource',
+        'Business',
+        'IP address',
+      ],
       batch: (cursor: string | null, take) =>
         this.adminService.exportAuditLogsBatch(filters, cursor, take),
     });
@@ -1024,7 +1053,11 @@ export class AdminController {
       from: optionalDate(from),
       to: optionalDate(to),
     };
-    await this.adminService.auditExport(this.ctx(session, req), 'platform_audit', filters);
+    await this.adminService.auditExport(
+      this.ctx(session, req),
+      'platform_audit',
+      filters,
+    );
     await streamCsv(res, {
       filename: `platform-audit-${day()}.csv`,
       headers: [
@@ -1219,7 +1252,8 @@ export class AdminController {
   updatePlatformSettings(): never {
     throw new GoneException({
       code: 'ENDPOINT_RETIRED',
-      message: 'Platform settings are maintenance only; use PUT /admin/maintenance.',
+      message:
+        'Platform settings are maintenance only; use PUT /admin/maintenance.',
       details: { replacement: 'PUT /admin/maintenance' },
     });
   }

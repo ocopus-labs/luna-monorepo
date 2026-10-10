@@ -47,13 +47,22 @@ function gateway(): jest.Mocked<BillingGateway> {
   } as any;
 }
 
-function setup(row: Record<string, unknown>, extra: Record<string, any[]> = {}) {
+function setup(
+  row: Record<string, unknown>,
+  extra: Record<string, any[]> = {},
+) {
   const db = createFakeBillingDb({
     subscriptionPlan: [
       PLANS.free,
       PLANS.pro,
       PLANS.enterprise,
-      { ...PLANS.enterprise, id: 'plan-ent-private', slug: 'enterprise-v2', dodoProductId: 'pdt_ent2', isPublic: false },
+      {
+        ...PLANS.enterprise,
+        id: 'plan-ent-private',
+        slug: 'enterprise-v2',
+        dodoProductId: 'pdt_ent2',
+        isPublic: false,
+      },
     ],
     restaurant: [seedBusiness('biz-1', 'u-owner')],
     subscription: [
@@ -175,7 +184,9 @@ describe('admin cancel', () => {
 
   it('a Dodo failure changes nothing locally and writes no audit row', async () => {
     const t = setup(paid());
-    t.gw.cancelNow.mockRejectedValueOnce(Object.assign(new Error('x'), { status: 500 }));
+    t.gw.cancelNow.mockRejectedValueOnce(
+      Object.assign(new Error('x'), { status: 500 }),
+    );
     await expect(
       t.service.adminCancel('row-1', 'immediate', REASON, ADMIN, NOW),
     ).rejects.toMatchObject({ response: { code: 'BILLING_PROVIDER_ERROR' } });
@@ -228,7 +239,11 @@ describe('admin change plan', () => {
     await expect(
       t.service.adminChangePlan('row-1', 'enterprise', REASON, ADMIN, NOW),
     ).resolves.toEqual({ status: 'changed', effectiveAt: NOW });
-    expect(t.gw.changePlan).toHaveBeenCalledWith('sub_1', 'pdt_ent', 'immediately');
+    expect(t.gw.changePlan).toHaveBeenCalledWith(
+      'sub_1',
+      'pdt_ent',
+      'immediately',
+    );
     expect(t.db.tables.subscription[0].planId).toBe('plan-pro');
     expect(platformRows(t.db)[0]).toMatchObject({
       action: 'admin.billing.plan_upgrade_requested',
@@ -239,8 +254,18 @@ describe('admin change plan', () => {
 
   it('may target a private version (moving subscribers to v2, D22)', async () => {
     const t = setup(paid());
-    await t.service.adminChangePlan('row-1', 'enterprise-v2', REASON, ADMIN, NOW);
-    expect(t.gw.changePlan).toHaveBeenCalledWith('sub_1', 'pdt_ent2', 'immediately');
+    await t.service.adminChangePlan(
+      'row-1',
+      'enterprise-v2',
+      REASON,
+      ADMIN,
+      NOW,
+    );
+    expect(t.gw.changePlan).toHaveBeenCalledWith(
+      'sub_1',
+      'pdt_ent2',
+      'immediately',
+    );
   });
 
   it('downgrade: scheduled at the next billing date, stored after Dodo answered', async () => {
@@ -248,7 +273,11 @@ describe('admin change plan', () => {
     await expect(
       t.service.adminChangePlan('row-1', 'pro', REASON, ADMIN, NOW),
     ).resolves.toMatchObject({ status: 'scheduled' });
-    expect(t.gw.changePlan).toHaveBeenCalledWith('sub_1', 'pdt_pro', 'next_billing_date');
+    expect(t.gw.changePlan).toHaveBeenCalledWith(
+      'sub_1',
+      'pdt_pro',
+      'next_billing_date',
+    );
     expect(t.db.tables.subscription[0]).toMatchObject({
       planId: 'plan-ent',
       pendingPlanId: 'plan-pro',
@@ -258,7 +287,13 @@ describe('admin change plan', () => {
   it('the owner rules hold: past due is refused, the same plan is refused', async () => {
     const pastDue = setup(paid({ status: 'past_due' }));
     await expect(
-      pastDue.service.adminChangePlan('row-1', 'enterprise', REASON, ADMIN, NOW),
+      pastDue.service.adminChangePlan(
+        'row-1',
+        'enterprise',
+        REASON,
+        ADMIN,
+        NOW,
+      ),
     ).rejects.toMatchObject({ response: { code: 'PAYMENT_PAST_DUE' } });
     const same = setup(paid());
     await expect(
@@ -269,7 +304,11 @@ describe('admin change plan', () => {
   });
 
   it('a comp row has no Dodo plan to change', async () => {
-    const t = setup({ planId: 'plan-pro', source: 'comp', compUntil: new Date('2026-12-01') });
+    const t = setup({
+      planId: 'plan-pro',
+      source: 'comp',
+      compUntil: new Date('2026-12-01'),
+    });
     await expect(
       t.service.adminChangePlan('row-1', 'enterprise', REASON, ADMIN, NOW),
     ).rejects.toMatchObject({ response: { code: 'NO_PAID_SUBSCRIPTION' } });
@@ -307,11 +346,16 @@ describe('admin extend trial', () => {
       metadata: { trialExtended: true },
     });
     expect(t.db.tables.trialGrant[0].endsAt).toEqual(r.trialEndsAt);
-    expect(Object.values(t.gw).filter((f: any) => f?.mock?.calls?.length)).toHaveLength(0);
+    expect(
+      Object.values(t.gw).filter((f: any) => f?.mock?.calls?.length),
+    ).toHaveLength(0);
     await expect(
       t.service.adminExtendTrial('row-1', 1, REASON, ADMIN, NOW),
     ).rejects.toMatchObject({
-      response: { code: 'TRIAL_EXTENSION_INVALID', details: { reason: 'already_extended' } },
+      response: {
+        code: 'TRIAL_EXTENSION_INVALID',
+        details: { reason: 'already_extended' },
+      },
     });
   });
 
@@ -324,7 +368,10 @@ describe('admin extend trial', () => {
     await expect(
       u.service.adminExtendTrial('row-1', 16, REASON, ADMIN, NOW),
     ).rejects.toMatchObject({
-      response: { code: 'TRIAL_EXTENSION_INVALID', details: { reason: 'too_long' } },
+      response: {
+        code: 'TRIAL_EXTENSION_INVALID',
+        details: { reason: 'too_long' },
+      },
     });
   });
 
@@ -333,7 +380,10 @@ describe('admin extend trial', () => {
     await expect(
       t.service.adminExtendTrial('row-1', 3, REASON, ADMIN, NOW),
     ).rejects.toMatchObject({
-      response: { code: 'TRIAL_EXTENSION_INVALID', details: { reason: 'not_trialing' } },
+      response: {
+        code: 'TRIAL_EXTENSION_INVALID',
+        details: { reason: 'not_trialing' },
+      },
     });
   });
 });
@@ -342,7 +392,13 @@ describe('admin comp', () => {
   it('closes the Free row and opens an admin comp until the date (no Dodo)', async () => {
     const t = setup({ planId: 'plan-free', source: 'free' });
     const until = new Date('2026-12-31T18:30:00Z');
-    const r = await t.service.adminComp('row-1', { planSlug: 'pro', until }, REASON, ADMIN, NOW);
+    const r = await t.service.adminComp(
+      'row-1',
+      { planSlug: 'pro', until },
+      REASON,
+      ADMIN,
+      NOW,
+    );
     expect(live(t.db)).toEqual([
       expect.objectContaining({
         id: r.subscriptionId,
@@ -352,7 +408,9 @@ describe('admin comp', () => {
         billingUserId: 'u-previous-owner',
       }),
     ]);
-    expect(t.db.tables.subscription.find((x: any) => x.id === 'row-1')).toMatchObject({
+    expect(
+      t.db.tables.subscription.find((x: any) => x.id === 'row-1'),
+    ).toMatchObject({
       status: 'canceled',
     });
     expect(platformRows(t.db)[0]).toMatchObject({
@@ -365,7 +423,13 @@ describe('admin comp', () => {
   it('refused while Dodo bills the business', async () => {
     const t = setup(paid());
     await expect(
-      t.service.adminComp('row-1', { planSlug: 'enterprise', until: new Date('2026-12-01') }, REASON, ADMIN, NOW),
+      t.service.adminComp(
+        'row-1',
+        { planSlug: 'enterprise', until: new Date('2026-12-01') },
+        REASON,
+        ADMIN,
+        NOW,
+      ),
     ).rejects.toMatchObject({ response: { code: 'ALREADY_SUBSCRIBED' } });
   });
 
@@ -373,11 +437,23 @@ describe('admin comp', () => {
     const t = setup({ planId: 'plan-free', source: 'free' });
     for (const until of [new Date('2026-10-01'), new Date('2028-01-01')]) {
       await expect(
-        t.service.adminComp('row-1', { planSlug: 'pro', until }, REASON, ADMIN, NOW),
+        t.service.adminComp(
+          'row-1',
+          { planSlug: 'pro', until },
+          REASON,
+          ADMIN,
+          NOW,
+        ),
       ).rejects.toMatchObject({ response: { code: 'COMP_INVALID' } });
     }
     await expect(
-      t.service.adminComp('row-1', { planSlug: 'free', until: new Date('2026-12-01') }, REASON, ADMIN, NOW),
+      t.service.adminComp(
+        'row-1',
+        { planSlug: 'free', until: new Date('2026-12-01') },
+        REASON,
+        ADMIN,
+        NOW,
+      ),
     ).rejects.toMatchObject({ response: { code: 'COMP_INVALID' } });
   });
 });

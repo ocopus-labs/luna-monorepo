@@ -59,11 +59,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Whether the current session is an admin impersonation (BE-08). Every
-         *     protected shell renders its banner from this, never from a cookie. Not
-         *     business-scoped and keyed to the caller's own session id.
-         */
         get: operations["AccountController_getImpersonation"];
         put?: never;
         post?: never;
@@ -93,6 +88,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/support-access": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Whether the current session is an admin impersonation (BE-08). Every
+         *     protected shell renders its banner from this, never from a cookie. Not
+         *     business-scoped and keyed to the caller's own session id.
+         */
+        get: operations["AccountController_getSupportAccess"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/activity-feed": {
         parameters: {
             query?: never;
@@ -100,7 +116,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get recent activity feed for admin dashboard */
         get: operations["AdminController_getActivityFeed"];
         put?: never;
         post?: never;
@@ -214,7 +229,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get platform analytics */
         get: operations["AdminController_getPlatformAnalytics"];
         put?: never;
         post?: never;
@@ -284,7 +298,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get audit logs */
         get: operations["AdminController_getAuditLogs"];
         put?: never;
         post?: never;
@@ -301,8 +314,41 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export audit logs as CSV */
         get: operations["AdminController_exportAuditLogs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/platform": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Platform audit, newest first, cursor-paged (pa15). */
+        get: operations["AdminController_listPlatformAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit/platform/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Streamed CSV of the filtered platform audit (filters before export). */
+        get: operations["AdminController_exportPlatformAudit"];
         put?: never;
         post?: never;
         delete?: never;
@@ -318,7 +364,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all businesses with pagination and filters */
         get: operations["AdminController_listAllBusinesses"];
         put?: never;
         post?: never;
@@ -337,7 +382,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bulk action on businesses (suspend/activate) */
+        /** Suspend/activate up to 50; over 10 needs step-up (§8). */
         post: operations["AdminController_bulkBusinessAction"];
         delete?: never;
         options?: never;
@@ -352,7 +397,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export businesses as CSV */
+        /** Streamed CSV of the filtered businesses (BE-PA-30). */
         get: operations["AdminController_exportBusinesses"];
         put?: never;
         post?: never;
@@ -369,15 +414,12 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get detailed business information */
         get: operations["AdminController_getBusinessDetails"];
         put?: never;
         post?: never;
-        /** Delete business (soft delete) */
         delete: operations["AdminController_deleteBusiness"];
         options?: never;
         head?: never;
-        /** Update business details (name, description, address, contact, settings) */
         patch: operations["AdminController_updateBusinessDetails"];
         trace?: never;
     };
@@ -404,9 +446,27 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Orders tab (masked customer, D19). One read audit per page view. */
         get: operations["AdminController_getBusinessOrders"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/businesses/{id}/orders/{orderId}/reveal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reveal one order's customer details: reason required, audited (D19). */
+        post: operations["AdminController_revealOrderCustomer"];
         delete?: never;
         options?: never;
         head?: never;
@@ -420,6 +480,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Payments tab (no gateway response, no customer details, D19). */
         get: operations["AdminController_getBusinessPayments"];
         put?: never;
         post?: never;
@@ -442,7 +503,6 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update business status (activate/suspend) */
         patch: operations["AdminController_updateBusinessStatus"];
         trace?: never;
     };
@@ -487,13 +547,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Stop impersonating and restore admin session.
-         *     Uses AllowAnonymous because during impersonation the current session
-         *     belongs to the target user (not super_admin). Auth is validated
-         *     via the admin_session_token cookie instead.
-         */
-        post: operations["AdminController_stopImpersonation"];
+        post: operations["AdminImpersonationController_stop"];
         delete?: never;
         options?: never;
         head?: never;
@@ -507,9 +561,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get live monitoring stats (orders today, payments, webhook health, hourly data) */
         get: operations["AdminController_getLiveStats"];
         put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminController_getMaintenance"];
+        /** Turning maintenance on needs step-up; off doesn't. Audited. */
+        put: operations["AdminController_setMaintenance"];
         post?: never;
         delete?: never;
         options?: never;
@@ -526,7 +596,7 @@ export interface paths {
         };
         get: operations["AdminController_getAllPlans"];
         put?: never;
-        /** Create a new subscription plan */
+        /** A new plan sets a price and product: step-up (§8). */
         post: operations["AdminController_createPlan"];
         delete?: never;
         options?: never;
@@ -541,14 +611,17 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get plan detail with subscriber count */
         get: operations["AdminController_getPlanDetail"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
         head?: never;
-        /** Update an existing subscription plan */
+        /**
+         * Edit a plan. With live or scheduled subscribers, price, currency,
+         *     product and limits are frozen (`PLAN_FROZEN`): create a version. A
+         *     price or product change on an unused plan needs step-up.
+         */
         patch: operations["AdminController_updatePlan"];
         trace?: never;
     };
@@ -565,8 +638,24 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Toggle archive status for a plan */
         patch: operations["AdminController_archivePlan"];
+        trace?: never;
+    };
+    "/api/v1/admin/plans/{id}/versions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new version of a plan with subscribers (D22); step-up. */
+        post: operations["AdminController_createPlanVersion"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/revenue-breakdown": {
@@ -576,7 +665,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get revenue breakdown by payment method, refund rate, and plan */
         get: operations["AdminController_getRevenueBreakdown"];
         put?: never;
         post?: never;
@@ -599,6 +687,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Retired (BE-38): maintenance is the only platform setting and has its
+         *     own validated, step-up route.
+         */
         patch: operations["AdminController_updatePlatformSettings"];
         trace?: never;
     };
@@ -609,10 +701,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get platform-wide statistics */
         get: operations["AdminController_getPlatformStats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/step-up": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AdminController_stepUpStatus"];
+        put?: never;
+        /** Re-enter a 2FA (or backup) code; opens a 15-minute step-up window. */
+        post: operations["AdminController_verifyStepUp"];
         delete?: never;
         options?: never;
         head?: never;
@@ -626,7 +734,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** pa06: subscriptions by business, read-only (live rows unless `status`). */
         get: operations["AdminController_getAllSubscriptions"];
         put?: never;
         post?: never;
@@ -659,7 +766,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export subscriptions as CSV (payer masked, MRR in rupees). */
+        /** Streamed CSV (payer masked, MRR in rupees) (BE-PA-30). */
         get: operations["AdminController_exportSubscriptions"];
         put?: never;
         post?: never;
@@ -676,10 +783,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * pa07: one subscription with billing details (GSTIN masked) and its
-         *     timeline. Admin billing actions are phase B (BE-PA-10).
-         */
         get: operations["AdminController_getSubscriptionDetail"];
         put?: never;
         post?: never;
@@ -698,14 +801,18 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        /**
+         * Admin billing actions (pa07, §4 step 15, BE-PA-10): through the owner's
+         *     billing service and Dodo, a reason on each, audited. Never a raw
+         *     status or period write.
+         */
+        post: operations["AdminController_cancelSubscription"];
         delete?: never;
         options?: never;
         head?: never;
         /**
-         * Retired until phase B (BE-PA-10, BE-PA-02): these edited only our
-         *     database while Dodo kept billing. They come back routed through the
-         *     billing service, with a reason and step-up.
+         * The phase-A shapes (PATCH, no reason) stay retired: use the POST routes
+         *     above. Bulk subscription actions are removed for good (BE-PA-02).
          */
         patch: operations["AdminController_retiredCancel"];
         trace?: never;
@@ -719,11 +826,27 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        post: operations["AdminController_changeSubscriptionPlan"];
         delete?: never;
         options?: never;
         head?: never;
         patch: operations["AdminController_retiredChangePlan"];
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{id}/comp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AdminController_compSubscription"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/subscriptions/{id}/extend-trial": {
@@ -735,7 +858,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
+        post: operations["AdminController_extendTrial"];
         delete?: never;
         options?: never;
         head?: never;
@@ -749,7 +872,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List all users with pagination and filters */
         get: operations["AdminController_listAllUsers"];
         put?: never;
         post?: never;
@@ -768,6 +890,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Ban/unban up to 50; over 10 needs step-up (§8). */
         post: operations["AdminController_bulkUserAction"];
         delete?: never;
         options?: never;
@@ -782,7 +905,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export users as CSV */
+        /** Streamed CSV of the filtered users (BE-PA-30). */
         get: operations["AdminController_exportUsers"];
         put?: never;
         post?: never;
@@ -799,10 +922,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get detailed user information */
         get: operations["AdminController_getUserDetails"];
         put?: never;
         post?: never;
+        /** Refused while they own businesses or pay for a plan; anonymises. */
         delete: operations["AdminController_deleteUser"];
         options?: never;
         head?: never;
@@ -870,7 +993,6 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update user profile (name, email) */
         patch: operations["AdminController_updateUserProfile"];
         trace?: never;
     };
@@ -907,7 +1029,10 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Update user's global role */
+        /**
+         * Platform role: `user` or `super_admin` (BE-PA-03, BE-37). Never self,
+         *     never the last super admin; granting super_admin needs step-up (§8).
+         */
         patch: operations["AdminController_updateUserRole"];
         trace?: never;
     };
@@ -920,7 +1045,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Email the user a password-reset code (email-OTP flow). Audited. */
         post: operations["AdminController_sendResetCode"];
         delete?: never;
         options?: never;
@@ -969,7 +1093,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Lift a platform ban. Never changes membership status. Audited. */
         post: operations["AdminController_unbanUser"];
         delete?: never;
         options?: never;
@@ -1000,7 +1123,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** List webhook events with pagination and filters */
         get: operations["AdminController_getWebhookEvents"];
         put?: never;
         post?: never;
@@ -1017,7 +1139,6 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get detailed webhook event information including payload */
         get: operations["AdminController_getWebhookEventDetail"];
         put?: never;
         post?: never;
@@ -1036,7 +1157,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Retry a failed webhook event */
+        /** Re-runs the handler from the stored payload (BE-PA-14); audited. */
         post: operations["AdminController_retryWebhookEvent"];
         delete?: never;
         options?: never;
@@ -7714,6 +7835,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/maintenance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["MaintenanceController_status"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/mcp": {
         parameters: {
             query?: never;
@@ -8849,6 +8986,43 @@ export interface components {
             points: number;
             reason: string;
         };
+        AdminBillingActionResultDto: {
+            /** Format: date-time */
+            compUntil?: string | null;
+            /** Format: date-time */
+            effectiveAt?: string | null;
+            /** @description What happened: `changed`, `scheduled`, `canceled`, `cancel_scheduled`, `trial_extended`, `comped`. */
+            result: string;
+            /** @description The live row after the action (a comp opens a new one). */
+            subscriptionId?: string | null;
+            /** Format: date-time */
+            trialEndsAt?: string | null;
+        };
+        AdminCancelSubscriptionDto: {
+            /**
+             * @description `period_end` (default) or `immediate` (Free from now).
+             * @enum {string}
+             */
+            mode?: "period_end" | "immediate";
+        };
+        AdminChangePlanDto: {
+            planSlug: string;
+        };
+        AdminCompDto: {
+            planSlug: string;
+            /**
+             * Format: date-time
+             * @description End of the complimentary period (future, at most a year away).
+             */
+            until: string;
+        };
+        AdminExtendTrialDto: {
+            days: number;
+        };
+        AdminImpersonationTargetDto: {
+            id: string;
+            name: string | null;
+        };
         AdminSubscriptionBillingDetailsDto: {
             /** @description First two and last characters only. */
             gstinMasked: string | null;
@@ -8963,6 +9137,11 @@ export interface components {
             };
             description?: string;
             name?: string;
+        };
+        AdminUpdateRoleDto: {
+            reason?: string;
+            /** @enum {string} */
+            role: "user" | "super_admin";
         };
         AdminUpdateUserProfileDto: {
             /** Format: email */
@@ -9204,6 +9383,7 @@ export interface components {
             rule: components["schemas"]["AutoReorderRuleDto"];
         };
         BanUserDto: {
+            /** @description Seconds, 1 hour to 365 days; omitted = permanent. */
             expiresIn?: number;
             reason?: string;
         };
@@ -10695,18 +10875,31 @@ export interface components {
             description?: string;
             displayName: string;
             dodoProductId?: string;
-            features: {
+            /** @description Display-only (D7: the registry decides access). Defaults to {}. */
+            features?: {
                 [key: string]: boolean;
             };
             isPublic?: boolean;
-            maxLocations: number;
+            /** @description Deprecated (D6): read by nothing. Defaults to -1. */
+            maxLocations?: number;
             maxOrdersPerMonth: number;
+            /** @description Per business; -1 = unlimited, 0 = not included. */
             maxTeamMembers: number;
             name: string;
             priceMonthly: number;
             priceYearly?: number;
             slug: string;
             sortOrder?: number;
+        };
+        CreatePlanVersionDto: {
+            displayName?: string;
+            /** @description The new Dodo product (each version is its own product). */
+            dodoProductId: string;
+            maxOrdersPerMonth?: number;
+            /** @description -1 = unlimited, 0 = not included. */
+            maxTeamMembers?: number;
+            /** @description Monthly price in rupees (ex-GST); defaults to the current version's. */
+            priceMonthly?: number;
         };
         CreatePromotionDto: {
             active?: boolean;
@@ -11979,8 +12172,15 @@ export interface components {
             /** @description The platform admin doing the impersonating. */
             adminId: string;
             adminName?: string | null;
+            /** @description Past `expiresAt`: only stop and status still answer. */
+            expired: boolean;
             /** Format: date-time */
             expiresAt: string;
+            /**
+             * @description `read` (default) or `write` (step-up) (D16).
+             * @enum {string}
+             */
+            mode: "read" | "write";
             targetName?: string | null;
             /** @description The impersonated user (the session's user). */
             targetUserId: string;
@@ -12523,6 +12723,16 @@ export interface components {
             redeemed: number;
             /** @description Business-timezone date the week starts (Monday). */
             weekStart: string;
+        };
+        MaintenanceStatusDto: {
+            /** @description Shown to users; at most 200 characters. */
+            message: string | null;
+            on: boolean;
+            /**
+             * Format: date-time
+             * @description Expected end (informational: maintenance stays on until turned off).
+             */
+            until: string | null;
         };
         ManagerApprovalDiscountDto: {
             /** @enum {string} */
@@ -13704,6 +13914,32 @@ export interface components {
             kitchenDisplay: boolean;
             whiteLabel: boolean;
         };
+        PlatformAuditListDto: {
+            data: components["schemas"]["PlatformAuditRowDto"][];
+            nextCursor: string | null;
+        };
+        PlatformAuditRowDto: {
+            action: string;
+            /** @description Name, or masked email; null for system rows. */
+            actorLabel: string | null;
+            actorUserId: string | null;
+            after: {
+                [key: string]: unknown;
+            } | null;
+            before: {
+                [key: string]: unknown;
+            } | null;
+            businessName: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            impersonationSessionId: string | null;
+            ip: string | null;
+            reason: string | null;
+            restaurantId: string | null;
+            targetId: string | null;
+            targetType: string;
+        };
         PosLayoutResponseDto: {
             /** @description `null` until a layout is saved: the POS shows categories in order. */
             posLayout: components["schemas"]["CatalogPosLayout"] | null;
@@ -14461,6 +14697,14 @@ export interface components {
         RestockableResponseDto: {
             lines: components["schemas"]["RestockableLineDto"][];
         };
+        RevealDto: Record<string, never>;
+        RevealedOrderCustomerDto: {
+            deliveryAddress: string | null;
+            email: string | null;
+            name: string | null;
+            orderId: string;
+            phone: string | null;
+        };
         RevenuePointDto: {
             /** @description Pre-formatted axis label (`Mon`, `Jan`, `9a`, `13`), not a date. */
             date: string;
@@ -14896,11 +15140,44 @@ export interface components {
             /** @description Null: orders taken without a staff member ("No staff"). */
             staffId: string | null;
         };
+        StartImpersonationDto: {
+            /** @description 5 to 60 minutes; default 30. */
+            durationMinutes?: number;
+            /**
+             * @description `read` (default) or `write` (needs step-up).
+             * @enum {string}
+             */
+            mode?: "read" | "write";
+        };
+        StartImpersonationResponseDto: {
+            /** Format: date-time */
+            expiresAt: string;
+            impersonationId: string;
+            /** @enum {string} */
+            mode: "read" | "write";
+            success: boolean;
+            targetUser: components["schemas"]["AdminImpersonationTargetDto"];
+        };
         StartTableSessionDto: {
             /** @description Guests at the table (1–50). */
             customerCount?: number;
             orderId?: string;
             orderNumber?: string;
+        };
+        StepUpDto: {
+            /** @description A 6-digit authenticator code or a backup code. */
+            code: string;
+        };
+        StepUpStatusDto: {
+            /** Format: date-time */
+            expiresAt: string | null;
+            twoFactorEnabled: boolean;
+            /** @description Whether /admin requires 2FA here (always in production). */
+            twoFactorRequired: boolean;
+            /** @description Stepped up within the last 15 minutes. */
+            verified: boolean;
+            /** Format: date-time */
+            verifiedAt: string | null;
         };
         StockCountDetailDto: {
             blind: boolean;
@@ -15092,6 +15369,11 @@ export interface components {
             /** @enum {string} */
             type: "add" | "waste" | "adjust" | "remove" | "transfer";
         };
+        StopImpersonationResponseDto: {
+            /** @description False when the admin's own session couldn't be restored: sign in again. */
+            restored: boolean;
+            success: boolean;
+        };
         SubmitReviewDto: {
             comment?: string;
             menuItemId: string;
@@ -15156,6 +15438,27 @@ export interface components {
         };
         SupplierResponseDto: {
             supplier: components["schemas"]["SupplierDto"];
+        };
+        SupportAccessResponseDto: {
+            sessions: components["schemas"]["SupportAccessSessionDto"][];
+        };
+        SupportAccessSessionDto: {
+            active: boolean;
+            /** Format: date-time */
+            endedAt: string | null;
+            /** Format: date-time */
+            expiresAt: string;
+            id: string;
+            /**
+             * @description `read` or `write`.
+             * @enum {string}
+             */
+            mode: "read" | "write";
+            reason: string | null;
+            /** Format: date-time */
+            startedAt: string;
+            /** @description First name of the support agent only. */
+            supportAgent: string | null;
         };
         SuspendMemberDto: {
             /** @description Why, for the audit trail (BE-TEAM-16: at most 500 characters). */
@@ -15485,6 +15788,10 @@ export interface components {
         };
         TransferOrderDto: {
             targetTableId: string;
+        };
+        TransferOwnershipDto: {
+            /** Format: uuid */
+            newOwnerId: string;
         };
         TrendPointDto: {
             bills: number;
@@ -15895,6 +16202,12 @@ export interface components {
             /** @description Currency value of one point (0–100, ≤ 4 dp). */
             redemptionRate?: number;
         };
+        UpdateMaintenanceDto: {
+            message?: string | null;
+            on: boolean;
+            /** Format: date-time */
+            until?: string | null;
+        };
         UpdateMemberPermissionsDto: {
             permissions?: string[];
             resetToRoleDefaults?: boolean;
@@ -16031,12 +16344,15 @@ export interface components {
             description?: string;
             displayName?: string;
             dodoProductId?: string;
+            /** @description Display-only (D7: the registry decides access). Defaults to {}. */
             features?: {
                 [key: string]: boolean;
             };
             isPublic?: boolean;
+            /** @description Deprecated (D6): read by nothing. Defaults to -1. */
             maxLocations?: number;
             maxOrdersPerMonth?: number;
+            /** @description Per business; -1 = unlimited, 0 = not included. */
             maxTeamMembers?: number;
             name?: string;
             priceMonthly?: number;
@@ -16220,7 +16536,7 @@ export interface components {
         UpdateTableStatusDto: {
             notes?: string;
             /** @enum {string} */
-            status: "available" | "occupied" | "reserved" | "maintenance" | "out_of_service";
+            status: "maintenance" | "available" | "occupied" | "reserved" | "out_of_service";
         };
         UpdateTaxSettingsDto: {
             defaultTaxRate?: number;
@@ -16263,10 +16579,6 @@ export interface components {
             expectedVersion?: number;
             merchantName?: string;
             vpa?: string;
-        };
-        UpdateUserRoleDto: {
-            /** @enum {string} */
-            role: "user" | "super_admin";
         };
         UpiReadinessDto: {
             enabled: boolean;
@@ -16627,6 +16939,25 @@ export interface operations {
             };
         };
     };
+    AccountController_getSupportAccess: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SupportAccessResponseDto"];
+                };
+            };
+        };
+    };
     AdminController_getActivityFeed: {
         parameters: {
             query: {
@@ -16916,8 +17247,63 @@ export interface operations {
                 userId: string;
                 resource: string;
                 action: string;
+                businessId: string;
                 startDate: string;
                 endDate: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminController_listPlatformAudit: {
+        parameters: {
+            query: {
+                actor?: string;
+                action?: string;
+                targetType?: string;
+                target?: string;
+                businessId?: string;
+                from?: string;
+                to?: string;
+                cursor?: string;
+                limit: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformAuditListDto"];
+                };
+            };
+        };
+    };
+    AdminController_exportPlatformAudit: {
+        parameters: {
+            query: {
+                actor: string;
+                action: string;
+                targetType: string;
+                target: string;
+                businessId: string;
+                from: string;
+                to: string;
             };
             header?: never;
             path?: never;
@@ -16941,6 +17327,8 @@ export interface operations {
                 status: string;
                 type: string;
                 search: string;
+                plan?: string;
+                billingStatus?: string;
                 sortBy: string;
                 sortOrder: string;
             };
@@ -16985,6 +17373,8 @@ export interface operations {
                 status: string;
                 type: string;
                 search: string;
+                plan: string;
+                billingStatus: string;
             };
             header?: never;
             path?: never;
@@ -17105,6 +17495,32 @@ export interface operations {
             };
         };
     };
+    AdminController_revealOrderCustomer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RevealDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RevealedOrderCustomerDto"];
+                };
+            };
+        };
+    };
     AdminController_getBusinessPayments: {
         parameters: {
             query: {
@@ -17159,7 +17575,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TransferOwnershipDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -17188,7 +17608,7 @@ export interface operations {
             };
         };
     };
-    AdminController_stopImpersonation: {
+    AdminImpersonationController_stop: {
         parameters: {
             query?: never;
             header?: never;
@@ -17201,7 +17621,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StopImpersonationResponseDto"];
+                };
             };
         };
     };
@@ -17220,6 +17642,48 @@ export interface operations {
                 };
                 content: {
                     "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
+    AdminController_getMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceStatusDto"];
+                };
+            };
+        };
+    };
+    AdminController_setMaintenance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateMaintenanceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceStatusDto"];
                 };
             };
         };
@@ -17323,6 +17787,29 @@ export interface operations {
             };
         };
     };
+    AdminController_createPlanVersion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePlanVersionDto"];
+            };
+        };
+        responses: {
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AdminController_getRevenueBreakdown: {
         parameters: {
             query: {
@@ -17371,13 +17858,11 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };
@@ -17398,6 +17883,48 @@ export interface operations {
             };
         };
     };
+    AdminController_stepUpStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepUpStatusDto"];
+                };
+            };
+        };
+    };
+    AdminController_verifyStepUp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StepUpDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StepUpStatusDto"];
+                };
+            };
+        };
+    };
     AdminController_getAllSubscriptions: {
         parameters: {
             query: {
@@ -17407,6 +17934,7 @@ export interface operations {
                 planId?: string;
                 source?: string;
                 search?: string;
+                businessId?: string;
             };
             header?: never;
             path?: never;
@@ -17484,6 +18012,31 @@ export interface operations {
             };
         };
     };
+    AdminController_cancelSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCancelSubscriptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBillingActionResultDto"];
+                };
+            };
+        };
+    };
     AdminController_retiredCancel: {
         parameters: {
             query?: never;
@@ -17501,6 +18054,31 @@ export interface operations {
             };
         };
     };
+    AdminController_changeSubscriptionPlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminChangePlanDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBillingActionResultDto"];
+                };
+            };
+        };
+    };
     AdminController_retiredChangePlan: {
         parameters: {
             query?: never;
@@ -17515,6 +18093,56 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AdminController_compSubscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminCompDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBillingActionResultDto"];
+                };
+            };
+        };
+    };
+    AdminController_extendTrial: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminExtendTrialDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminBillingActionResultDto"];
+                };
             };
         };
     };
@@ -17541,6 +18169,7 @@ export interface operations {
                 page: number;
                 limit: number;
                 banned: string;
+                twoFactor?: string;
                 search: string;
                 role: string;
                 sortBy: string;
@@ -17585,6 +18214,7 @@ export interface operations {
         parameters: {
             query: {
                 banned: string;
+                twoFactor: string;
                 search: string;
                 role: string;
             };
@@ -17693,13 +18323,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StartImpersonationDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["StartImpersonationResponseDto"];
+                };
             };
         };
     };
@@ -17754,7 +18390,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["UpdateUserRoleDto"];
+                "application/json": components["schemas"]["AdminUpdateRoleDto"];
             };
         };
         responses: {
@@ -17891,6 +18527,7 @@ export interface operations {
                 provider: string;
                 status: string;
                 eventType: string;
+                businessId?: string;
                 startDate: string;
                 endDate: string;
             };
@@ -17904,7 +18541,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -28065,7 +28704,7 @@ export interface operations {
     TeamController_listInvitations: {
         parameters: {
             query?: {
-                status?: "expired" | "pending" | "cancelled" | "accepted" | "all";
+                status?: "expired" | "pending" | "cancelled" | "all" | "accepted";
             };
             header?: never;
             path: {
@@ -29497,6 +30136,25 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["InvitationAcceptResponseDto"];
+                };
+            };
+        };
+    };
+    MaintenanceController_status: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MaintenanceStatusDto"];
                 };
             };
         };

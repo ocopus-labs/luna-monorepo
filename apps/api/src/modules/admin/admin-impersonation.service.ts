@@ -10,7 +10,10 @@ import type { CookieOptions } from 'express';
 import { randomBytes, randomUUID } from 'crypto';
 import type { AuthConfig } from 'src/lib/auth/auth.config';
 import { assertStepUp } from 'src/lib/auth/step-up';
-import { signSessionToken, verifySessionCookie } from 'src/lib/auth/session-cookie';
+import {
+  signSessionToken,
+  verifySessionCookie,
+} from 'src/lib/auth/session-cookie';
 import { writePlatformAudit, PLATFORM_TIME_ZONE } from 'src/lib/billing';
 import { invalidateUserAccess } from 'src/lib/common';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
@@ -95,9 +98,7 @@ export class AdminImpersonationService {
     const ctx = await instance.$context;
     const attrs = ctx.authCookies.sessionToken.attributes;
     const sameSite = (attrs.sameSite ?? 'lax').toLowerCase() as
-      | 'lax'
-      | 'strict'
-      | 'none';
+      'lax' | 'strict' | 'none';
     return {
       name: ctx.authCookies.sessionToken.name,
       secret: ctx.secret,
@@ -136,7 +137,12 @@ export class AdminImpersonationService {
       IMPERSONATION_MAX_MINUTES,
     );
     if (mode === 'write') {
-      await assertStepUp(this.prisma, ctx.sessionId, 'impersonation.write', now);
+      await assertStepUp(
+        this.prisma,
+        ctx.sessionId,
+        'impersonation.write',
+        now,
+      );
     }
 
     const target = await this.prisma.user.findUnique({
@@ -269,28 +275,29 @@ export class AdminImpersonationService {
       `support_access:${impersonationId}`,
       target.id,
       null,
-      async () => ({
-        email: target.email,
-        data: {
-          subject: 'Our support team opened your account',
-          preheader: `Support access on ${fmt.format(at)}`,
-          heading: 'Our support team opened your account',
-          paragraphs: [
-            `On ${fmt.format(at)} (IST) a member of our support team signed in to your account to help.`,
-            `Reason given: ${reason}`,
-            mode === 'write'
-              ? 'They could make changes, but not to billing, payment settings, refunds, API keys or your sign-in settings.'
-              : 'It was read-only: nothing could be changed.',
-            'You can see every support session on your Security page. If you did not expect this, reply to this email.',
-          ],
-          actions: [
-            {
-              label: 'Open Security',
-              url: `${primaryFrontendUrl()}/dashboard/security`,
-            },
-          ],
-        },
-      }),
+      () =>
+        Promise.resolve({
+          email: target.email,
+          data: {
+            subject: 'Our support team opened your account',
+            preheader: `Support access on ${fmt.format(at)}`,
+            heading: 'Our support team opened your account',
+            paragraphs: [
+              `On ${fmt.format(at)} (IST) a member of our support team signed in to your account to help.`,
+              `Reason given: ${reason}`,
+              mode === 'write'
+                ? 'They could make changes, but not to billing, payment settings, refunds, API keys or your sign-in settings.'
+                : 'It was read-only: nothing could be changed.',
+              'You can see every support session on your Security page. If you did not expect this, reply to this email.',
+            ],
+            actions: [
+              {
+                label: 'Open Security',
+                url: `${primaryFrontendUrl()}/dashboard/security`,
+              },
+            ],
+          },
+        }),
       at,
     );
   }

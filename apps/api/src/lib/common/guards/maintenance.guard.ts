@@ -51,8 +51,7 @@ export function maintenanceError(state: MaintenanceState) {
   return {
     code: 'MAINTENANCE' as const,
     message:
-      state.message ||
-      'Ocopus is down for maintenance. We’ll be back shortly.',
+      state.message || 'Ocopus is down for maintenance. We’ll be back shortly.',
     details: {
       maintenance: true,
       until: state.until ? state.until.toISOString() : null,
@@ -106,8 +105,12 @@ export class MaintenanceGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     if (context.getType() !== 'http') return true;
-    const request = context.switchToHttp().getRequest();
-    const path: string = request.originalUrl || request.url || '';
+    const request = context.switchToHttp().getRequest<{
+      originalUrl?: string;
+      url?: string;
+      headers?: IncomingHttpHeaders;
+    }>();
+    const path = request.originalUrl || request.url || '';
 
     if (isMaintenanceExempt(path)) return true;
 

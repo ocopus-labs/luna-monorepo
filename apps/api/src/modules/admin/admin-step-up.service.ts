@@ -76,7 +76,8 @@ export class AdminStepUpService {
     headers: IncomingHttpHeaders,
     now = new Date(),
   ): Promise<StepUpState> {
-    if (!ctx.sessionId) {
+    const sessionId = ctx.sessionId;
+    if (!sessionId) {
       throw new ForbiddenException({
         code: 'STEP_UP_REQUIRED',
         message: 'Sign in again to continue.',
@@ -117,9 +118,9 @@ export class AdminStepUpService {
     }
     await this.prisma.$transaction(async (tx) => {
       await tx.platformStepUp.upsert({
-        where: { sessionId: ctx.sessionId! },
+        where: { sessionId },
         create: {
-          sessionId: ctx.sessionId!,
+          sessionId,
           userId: ctx.adminId,
           verifiedAt: now,
           method,

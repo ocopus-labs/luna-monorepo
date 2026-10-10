@@ -679,6 +679,110 @@
         ],
         "type": "object"
       },
+      "AdminBillingActionResultDto": {
+        "properties": {
+          "compUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "effectiveAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "result": {
+            "description": "What happened: `changed`, `scheduled`, `canceled`, `cancel_scheduled`, `trial_extended`, `comped`.",
+            "type": "string"
+          },
+          "subscriptionId": {
+            "description": "The live row after the action (a comp opens a new one).",
+            "nullable": true,
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "result"
+        ],
+        "type": "object"
+      },
+      "AdminCancelSubscriptionDto": {
+        "properties": {
+          "mode": {
+            "description": "`period_end` (default) or `immediate` (Free from now).",
+            "enum": [
+              "period_end",
+              "immediate"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "AdminChangePlanDto": {
+        "properties": {
+          "planSlug": {
+            "maxLength": 80,
+            "type": "string"
+          }
+        },
+        "required": [
+          "planSlug"
+        ],
+        "type": "object"
+      },
+      "AdminCompDto": {
+        "properties": {
+          "planSlug": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "until": {
+            "description": "End of the complimentary period (future, at most a year away).",
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "planSlug",
+          "until"
+        ],
+        "type": "object"
+      },
+      "AdminExtendTrialDto": {
+        "properties": {
+          "days": {
+            "maximum": 16,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "days"
+        ],
+        "type": "object"
+      },
+      "AdminImpersonationTargetDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
       "AdminSubscriptionBillingDetailsDto": {
         "properties": {
           "gstinMasked": {
@@ -1066,6 +1170,25 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AdminUpdateRoleDto": {
+        "properties": {
+          "reason": {
+            "maxLength": 500,
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "user",
+              "super_admin"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "role"
+        ],
         "type": "object"
       },
       "AdminUpdateUserProfileDto": {
@@ -1885,10 +2008,12 @@
       "BanUserDto": {
         "properties": {
           "expiresIn": {
-            "minimum": 0,
+            "description": "Seconds, 1 hour to 365 days; omitted = permanent.",
+            "minimum": 3600,
             "type": "number"
           },
           "reason": {
+            "maxLength": 500,
             "type": "string"
           }
         },
@@ -6770,18 +6895,23 @@
             "additionalProperties": {
               "type": "boolean"
             },
+            "description": "Display-only (D7: the registry decides access). Defaults to {}.",
             "type": "object"
           },
           "isPublic": {
             "type": "boolean"
           },
           "maxLocations": {
+            "description": "Deprecated (D6): read by nothing. Defaults to -1.",
             "type": "number"
           },
           "maxOrdersPerMonth": {
+            "minimum": -1,
             "type": "number"
           },
           "maxTeamMembers": {
+            "description": "Per business; -1 = unlimited, 0 = not included.",
+            "minimum": -1,
             "type": "number"
           },
           "name": {
@@ -6812,10 +6942,41 @@
           "slug",
           "displayName",
           "priceMonthly",
-          "maxLocations",
           "maxTeamMembers",
-          "maxOrdersPerMonth",
-          "features"
+          "maxOrdersPerMonth"
+        ],
+        "type": "object"
+      },
+      "CreatePlanVersionDto": {
+        "properties": {
+          "displayName": {
+            "maxLength": 100,
+            "type": "string"
+          },
+          "dodoProductId": {
+            "description": "The new Dodo product (each version is its own product).",
+            "maxLength": 200,
+            "pattern": "^\\S+$",
+            "type": "string"
+          },
+          "maxOrdersPerMonth": {
+            "minimum": -1,
+            "type": "number"
+          },
+          "maxTeamMembers": {
+            "description": "-1 = unlimited, 0 = not included.",
+            "minimum": -1,
+            "type": "number"
+          },
+          "priceMonthly": {
+            "description": "Monthly price in rupees (ex-GST); defaults to the current version's.",
+            "maximum": 999999.99,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "dodoProductId"
         ],
         "type": "object"
       },
@@ -11439,8 +11600,20 @@
             "nullable": true,
             "type": "string"
           },
+          "expired": {
+            "description": "Past `expiresAt`: only stop and status still answer.",
+            "type": "boolean"
+          },
           "expiresAt": {
             "format": "date-time",
+            "type": "string"
+          },
+          "mode": {
+            "description": "`read` (default) or `write` (step-up) (D16).",
+            "enum": [
+              "read",
+              "write"
+            ],
             "type": "string"
           },
           "targetName": {
@@ -11456,7 +11629,9 @@
           "active",
           "adminId",
           "targetUserId",
-          "expiresAt"
+          "mode",
+          "expiresAt",
+          "expired"
         ],
         "type": "object"
       },
@@ -13368,6 +13543,30 @@
           "weekStart",
           "earned",
           "redeemed"
+        ],
+        "type": "object"
+      },
+      "MaintenanceStatusDto": {
+        "properties": {
+          "message": {
+            "description": "Shown to users; at most 200 characters.",
+            "nullable": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "until": {
+            "description": "Expected end (informational: maintenance stays on until turned off).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "on",
+          "message",
+          "until"
         ],
         "type": "object"
       },
@@ -17341,6 +17540,102 @@
         ],
         "type": "object"
       },
+      "PlatformAuditListDto": {
+        "properties": {
+          "data": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformAuditRowDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "data",
+          "nextCursor"
+        ],
+        "type": "object"
+      },
+      "PlatformAuditRowDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actorLabel": {
+            "description": "Name, or masked email; null for system rows.",
+            "nullable": true,
+            "type": "string"
+          },
+          "actorUserId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "after": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "before": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "businessName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "impersonationSessionId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ip": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "restaurantId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "targetId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "actorUserId",
+          "actorLabel",
+          "action",
+          "targetType",
+          "targetId",
+          "restaurantId",
+          "businessName",
+          "reason",
+          "before",
+          "after",
+          "impersonationSessionId",
+          "ip"
+        ],
+        "type": "object"
+      },
       "PosLayoutResponseDto": {
         "properties": {
           "posLayout": {
@@ -19936,6 +20231,41 @@
         ],
         "type": "object"
       },
+      "RevealDto": {
+        "properties": {},
+        "type": "object"
+      },
+      "RevealedOrderCustomerDto": {
+        "properties": {
+          "deliveryAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "orderId",
+          "name",
+          "phone",
+          "email",
+          "deliveryAddress"
+        ],
+        "type": "object"
+      },
       "RevenuePointDto": {
         "properties": {
           "date": {
@@ -21389,6 +21719,57 @@
         ],
         "type": "object"
       },
+      "StartImpersonationDto": {
+        "properties": {
+          "durationMinutes": {
+            "description": "5 to 60 minutes; default 30.",
+            "maximum": 60,
+            "minimum": 5,
+            "type": "number"
+          },
+          "mode": {
+            "description": "`read` (default) or `write` (needs step-up).",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "StartImpersonationResponseDto": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "impersonationId": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "read",
+              "write"
+            ],
+            "type": "string"
+          },
+          "success": {
+            "type": "boolean"
+          },
+          "targetUser": {
+            "$ref": "#/components/schemas/AdminImpersonationTargetDto"
+          }
+        },
+        "required": [
+          "success",
+          "impersonationId",
+          "mode",
+          "expiresAt",
+          "targetUser"
+        ],
+        "type": "object"
+      },
       "StartTableSessionDto": {
         "properties": {
           "customerCount": {
@@ -21404,6 +21785,53 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "StepUpDto": {
+        "properties": {
+          "code": {
+            "description": "A 6-digit authenticator code or a backup code.",
+            "maxLength": 32,
+            "minLength": 6,
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
+      "StepUpStatusDto": {
+        "properties": {
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "twoFactorEnabled": {
+            "type": "boolean"
+          },
+          "twoFactorRequired": {
+            "description": "Whether /admin requires 2FA here (always in production).",
+            "type": "boolean"
+          },
+          "verified": {
+            "description": "Stepped up within the last 15 minutes.",
+            "type": "boolean"
+          },
+          "verifiedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "verified",
+          "verifiedAt",
+          "expiresAt",
+          "twoFactorEnabled",
+          "twoFactorRequired"
+        ],
         "type": "object"
       },
       "StockCountDetailDto": {
@@ -22148,6 +22576,22 @@
         ],
         "type": "object"
       },
+      "StopImpersonationResponseDto": {
+        "properties": {
+          "restored": {
+            "description": "False when the admin's own session couldn't be restored: sign in again.",
+            "type": "boolean"
+          },
+          "success": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "success",
+          "restored"
+        ],
+        "type": "object"
+      },
       "SubmitReviewDto": {
         "properties": {
           "comment": {
@@ -22379,6 +22823,71 @@
         },
         "required": [
           "supplier"
+        ],
+        "type": "object"
+      },
+      "SupportAccessResponseDto": {
+        "properties": {
+          "sessions": {
+            "items": {
+              "$ref": "#/components/schemas/SupportAccessSessionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "sessions"
+        ],
+        "type": "object"
+      },
+      "SupportAccessSessionDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "endedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "description": "`read` or `write`.",
+            "enum": [
+              "read",
+              "write"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "nullable": true,
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "supportAgent": {
+            "description": "First name of the support agent only.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "supportAgent",
+          "startedAt",
+          "expiresAt",
+          "endedAt",
+          "mode",
+          "reason",
+          "active"
         ],
         "type": "object"
       },
@@ -23614,6 +24123,18 @@
         },
         "required": [
           "targetTableId"
+        ],
+        "type": "object"
+      },
+      "TransferOwnershipDto": {
+        "properties": {
+          "newOwnerId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "newOwnerId"
         ],
         "type": "object"
       },
@@ -24870,6 +25391,27 @@
         },
         "type": "object"
       },
+      "UpdateMaintenanceDto": {
+        "properties": {
+          "message": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "on": {
+            "type": "boolean"
+          },
+          "until": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "on"
+        ],
+        "type": "object"
+      },
       "UpdateMemberPermissionsDto": {
         "properties": {
           "permissions": {
@@ -25276,18 +25818,23 @@
             "additionalProperties": {
               "type": "boolean"
             },
+            "description": "Display-only (D7: the registry decides access). Defaults to {}.",
             "type": "object"
           },
           "isPublic": {
             "type": "boolean"
           },
           "maxLocations": {
+            "description": "Deprecated (D6): read by nothing. Defaults to -1.",
             "type": "number"
           },
           "maxOrdersPerMonth": {
+            "minimum": -1,
             "type": "number"
           },
           "maxTeamMembers": {
+            "description": "Per business; -1 = unlimited, 0 = not included.",
+            "minimum": -1,
             "type": "number"
           },
           "name": {
@@ -25802,10 +26349,10 @@
           },
           "status": {
             "enum": [
+              "maintenance",
               "available",
               "occupied",
               "reserved",
-              "maintenance",
               "out_of_service"
             ],
             "type": "string"
@@ -25927,21 +26474,6 @@
             "type": "string"
           }
         },
-        "type": "object"
-      },
-      "UpdateUserRoleDto": {
-        "properties": {
-          "role": {
-            "enum": [
-              "user",
-              "super_admin"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "role"
-        ],
         "type": "object"
       },
       "UpiReadinessDto": {
@@ -26847,7 +27379,6 @@
             "description": ""
           }
         },
-        "summary": "Whether the current session is an admin impersonation (BE-08). Every\nprotected shell renders its banner from this, never from a cookie. Not\nbusiness-scoped and keyed to the caller's own session id.",
         "tags": [
           "Account"
         ]
@@ -26870,6 +27401,28 @@
           }
         },
         "summary": "The home's multi-outlet strip (an08): each outlet today on its own\nclock and currency; money only where the caller's role there allows.",
+        "tags": [
+          "Account"
+        ]
+      }
+    },
+    "/api/v1/account/support-access": {
+      "get": {
+        "operationId": "AccountController_getSupportAccess",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SupportAccessResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether the current session is an admin impersonation (BE-08). Every\nprotected shell renders its banner from this, never from a cookie. Not\nbusiness-scoped and keyed to the caller's own session id.",
         "tags": [
           "Account"
         ]
@@ -26901,7 +27454,6 @@
             "description": ""
           }
         },
-        "summary": "Get recent activity feed for admin dashboard",
         "tags": [
           "Admin"
         ]
@@ -27065,7 +27617,6 @@
             "description": ""
           }
         },
-        "summary": "Get platform analytics",
         "tags": [
           "Admin"
         ]
@@ -27272,7 +27823,6 @@
             "description": ""
           }
         },
-        "summary": "Get audit logs",
         "tags": [
           "Admin"
         ]
@@ -27308,6 +27858,14 @@
           },
           {
             "in": "query",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "startDate",
             "required": true,
             "schema": {
@@ -27328,7 +27886,173 @@
             "description": ""
           }
         },
-        "summary": "Export audit logs as CSV",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit/platform": {
+      "get": {
+        "operationId": "AdminController_listPlatformAudit",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "targetType",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": true,
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformAuditListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Platform audit, newest first, cursor-paged (pa15).",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/audit/platform/export": {
+      "get": {
+        "operationId": "AdminController_exportPlatformAudit",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "actor",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "targetType",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Streamed CSV of the filtered platform audit (filters before export).",
         "tags": [
           "Admin"
         ]
@@ -27380,6 +28104,22 @@
           },
           {
             "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billingStatus",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "sortBy",
             "required": true,
             "schema": {
@@ -27400,7 +28140,6 @@
             "description": ""
           }
         },
-        "summary": "List all businesses with pagination and filters",
         "tags": [
           "Admin"
         ]
@@ -27425,7 +28164,7 @@
             "description": ""
           }
         },
-        "summary": "Bulk action on businesses (suspend/activate)",
+        "summary": "Suspend/activate up to 50; over 10 needs step-up (§8).",
         "tags": [
           "Admin"
         ]
@@ -27458,6 +28197,22 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "plan",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "billingStatus",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -27465,7 +28220,7 @@
             "description": ""
           }
         },
-        "summary": "Export businesses as CSV",
+        "summary": "Streamed CSV of the filtered businesses (BE-PA-30).",
         "tags": [
           "Admin"
         ]
@@ -27489,7 +28244,6 @@
             "description": ""
           }
         },
-        "summary": "Delete business (soft delete)",
         "tags": [
           "Admin"
         ]
@@ -27511,7 +28265,6 @@
             "description": ""
           }
         },
-        "summary": "Get detailed business information",
         "tags": [
           "Admin"
         ]
@@ -27543,7 +28296,6 @@
             "description": ""
           }
         },
-        "summary": "Update business details (name, description, address, contact, settings)",
         "tags": [
           "Admin"
         ]
@@ -27622,6 +28374,56 @@
             "description": ""
           }
         },
+        "summary": "Orders tab (masked customer, D19). One read audit per page view.",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/businesses/{id}/orders/{orderId}/reveal": {
+      "post": {
+        "operationId": "AdminController_revealOrderCustomer",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevealDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevealedOrderCustomerDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Reveal one order's customer details: reason required, audited (D19).",
         "tags": [
           "Admin"
         ]
@@ -27661,6 +28463,7 @@
             "description": ""
           }
         },
+        "summary": "Payments tab (no gateway response, no customer details, D19).",
         "tags": [
           "Admin"
         ]
@@ -27694,7 +28497,6 @@
             "description": ""
           }
         },
-        "summary": "Update business status (activate/suspend)",
         "tags": [
           "Admin"
         ]
@@ -27713,6 +28515,16 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferOwnershipDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {
@@ -27746,16 +28558,22 @@
     },
     "/api/v1/admin/impersonate/stop": {
       "post": {
-        "operationId": "AdminController_stopImpersonation",
+        "operationId": "AdminImpersonationController_stop",
         "parameters": [],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StopImpersonationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Stop impersonating and restore admin session.\nUses AllowAnonymous because during impersonation the current session\nbelongs to the target user (not super_admin). Auth is validated\nvia the admin_session_token cookie instead.",
         "tags": [
-          "Admin"
+          "AdminImpersonation"
         ]
       }
     },
@@ -27775,7 +28593,57 @@
             "description": ""
           }
         },
-        "summary": "Get live monitoring stats (orders today, payments, webhook health, hourly data)",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/maintenance": {
+      "get": {
+        "operationId": "AdminController_getMaintenance",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "put": {
+        "operationId": "AdminController_setMaintenance",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Turning maintenance on needs step-up; off doesn't. Audited.",
         "tags": [
           "Admin"
         ]
@@ -27812,7 +28680,7 @@
             "description": ""
           }
         },
-        "summary": "Create a new subscription plan",
+        "summary": "A new plan sets a price and product: step-up (§8).",
         "tags": [
           "Admin"
         ]
@@ -27836,7 +28704,6 @@
             "description": ""
           }
         },
-        "summary": "Get plan detail with subscriber count",
         "tags": [
           "Admin"
         ]
@@ -27868,7 +28735,7 @@
             "description": ""
           }
         },
-        "summary": "Update an existing subscription plan",
+        "summary": "Edit a plan. With live or scheduled subscribers, price, currency,\nproduct and limits are frozen (`PLAN_FROZEN`): create a version. A\nprice or product change on an unused plan needs step-up.",
         "tags": [
           "Admin"
         ]
@@ -27892,7 +28759,40 @@
             "description": ""
           }
         },
-        "summary": "Toggle archive status for a plan",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/plans/{id}/versions": {
+      "post": {
+        "operationId": "AdminController_createPlanVersion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePlanVersionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "A new version of a plan with subscribers (D22); step-up.",
         "tags": [
           "Admin"
         ]
@@ -27924,7 +28824,6 @@
             "description": ""
           }
         },
-        "summary": "Get revenue breakdown by payment method, refund rate, and plan",
         "tags": [
           "Admin"
         ]
@@ -27954,17 +28853,11 @@
         "operationId": "AdminController_updatePlatformSettings",
         "parameters": [],
         "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
+          "410": {
             "description": ""
           }
         },
+        "summary": "Retired (BE-38): maintenance is the only platform setting and has its\nown validated, step-up route.",
         "tags": [
           "Admin"
         ]
@@ -27979,7 +28872,57 @@
             "description": ""
           }
         },
-        "summary": "Get platform-wide statistics",
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/step-up": {
+      "get": {
+        "operationId": "AdminController_stepUpStatus",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_verifyStepUp",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StepUpDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StepUpStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Re-enter a 2FA (or backup) code; opens a 15-minute step-up window.",
         "tags": [
           "Admin"
         ]
@@ -28036,6 +28979,14 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -28050,7 +29001,6 @@
             "description": ""
           }
         },
-        "summary": "pa06: subscriptions by business, read-only (live rows unless `status`).",
         "tags": [
           "Admin"
         ]
@@ -28112,7 +29062,7 @@
             "description": ""
           }
         },
-        "summary": "Export subscriptions as CSV (payer masked, MRR in rupees).",
+        "summary": "Streamed CSV (payer masked, MRR in rupees) (BE-PA-30).",
         "tags": [
           "Admin"
         ]
@@ -28143,7 +29093,6 @@
             "description": ""
           }
         },
-        "summary": "pa07: one subscription with billing details (GSTIN masked) and its\ntimeline. Admin billing actions are phase B (BE-PA-10).",
         "tags": [
           "Admin"
         ]
@@ -28158,7 +29107,46 @@
             "description": ""
           }
         },
-        "summary": "Retired until phase B (BE-PA-10, BE-PA-02): these edited only our\ndatabase while Dodo kept billing. They come back routed through the\nbilling service, with a reason and step-up.",
+        "summary": "The phase-A shapes (PATCH, no reason) stay retired: use the POST routes\nabove. Bulk subscription actions are removed for good (BE-PA-02).",
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_cancelSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCancelSubscriptionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBillingActionResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Admin billing actions (pa07, §4 step 15, BE-PA-10): through the owner's\nbilling service and Dodo, a reason on each, audited. Never a raw\nstatus or period write.",
         "tags": [
           "Admin"
         ]
@@ -28176,6 +29164,84 @@
         "tags": [
           "Admin"
         ]
+      },
+      "post": {
+        "operationId": "AdminController_changeSubscriptionPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminChangePlanDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBillingActionResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      }
+    },
+    "/api/v1/admin/subscriptions/{id}/comp": {
+      "post": {
+        "operationId": "AdminController_compSubscription",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminCompDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBillingActionResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
       }
     },
     "/api/v1/admin/subscriptions/{id}/extend-trial": {
@@ -28184,6 +29250,44 @@
         "parameters": [],
         "responses": {
           "410": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Admin"
+        ]
+      },
+      "post": {
+        "operationId": "AdminController_extendTrial",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminExtendTrialDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminBillingActionResultDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28216,6 +29320,14 @@
             "in": "query",
             "name": "banned",
             "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "twoFactor",
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -28258,7 +29370,6 @@
             "description": ""
           }
         },
-        "summary": "List all users with pagination and filters",
         "tags": [
           "Admin"
         ]
@@ -28283,6 +29394,7 @@
             "description": ""
           }
         },
+        "summary": "Ban/unban up to 50; over 10 needs step-up (§8).",
         "tags": [
           "Admin"
         ]
@@ -28295,6 +29407,14 @@
           {
             "in": "query",
             "name": "banned",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "twoFactor",
             "required": true,
             "schema": {
               "type": "string"
@@ -28322,7 +29442,7 @@
             "description": ""
           }
         },
-        "summary": "Export users as CSV",
+        "summary": "Streamed CSV of the filtered users (BE-PA-30).",
         "tags": [
           "Admin"
         ]
@@ -28346,6 +29466,7 @@
             "description": ""
           }
         },
+        "summary": "Refused while they own businesses or pay for a plan; anonymises.",
         "tags": [
           "Admin"
         ]
@@ -28367,7 +29488,6 @@
             "description": ""
           }
         },
-        "summary": "Get detailed user information",
         "tags": [
           "Admin"
         ]
@@ -28449,8 +29569,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartImpersonationDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StartImpersonationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28487,7 +29624,6 @@
             "description": ""
           }
         },
-        "summary": "Update user profile (name, email)",
         "tags": [
           "Admin"
         ]
@@ -28525,7 +29661,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateUserRoleDto"
+                "$ref": "#/components/schemas/AdminUpdateRoleDto"
               }
             }
           },
@@ -28536,7 +29672,7 @@
             "description": ""
           }
         },
-        "summary": "Update user's global role",
+        "summary": "Platform role: `user` or `super_admin` (BE-PA-03, BE-37). Never self,\nnever the last super admin; granting super_admin needs step-up (§8).",
         "tags": [
           "Admin"
         ]
@@ -28560,7 +29696,6 @@
             "description": ""
           }
         },
-        "summary": "Email the user a password-reset code (email-OTP flow). Audited.",
         "tags": [
           "Admin"
         ]
@@ -28669,7 +29804,6 @@
             "description": ""
           }
         },
-        "summary": "Lift a platform ban. Never changes membership status. Audited.",
         "tags": [
           "Admin"
         ]
@@ -28744,6 +29878,14 @@
           },
           {
             "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "startDate",
             "required": true,
             "schema": {
@@ -28761,10 +29903,16 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "List webhook events with pagination and filters",
         "tags": [
           "Admin"
         ]
@@ -28788,7 +29936,6 @@
             "description": ""
           }
         },
-        "summary": "Get detailed webhook event information including payload",
         "tags": [
           "Admin"
         ]
@@ -28812,7 +29959,7 @@
             "description": ""
           }
         },
-        "summary": "Retry a failed webhook event",
+        "summary": "Re-runs the handler from the stored payload (BE-PA-14); audited.",
         "tags": [
           "Admin"
         ]
@@ -46597,8 +47744,8 @@
                 "expired",
                 "pending",
                 "cancelled",
-                "accepted",
-                "all"
+                "all",
+                "accepted"
               ],
               "type": "string"
             }
@@ -48693,6 +49840,27 @@
         },
         "tags": [
           "Invitation"
+        ]
+      }
+    },
+    "/api/v1/maintenance": {
+      "get": {
+        "operationId": "MaintenanceController_status",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MaintenanceStatusDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Maintenance"
         ]
       }
     },

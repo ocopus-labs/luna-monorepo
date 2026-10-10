@@ -54,7 +54,10 @@ const ALWAYS_BLOCKED: Rule[] = [
   { pattern: new RegExp(`${B}/api-keys(/|$)`), methods: 'all' },
   // The account itself: deletion, cancel-deletion, data export.
   { pattern: /^\/api\/v1\/users\/me\/?$/, methods: 'writes' },
-  { pattern: /^\/api\/v1\/users\/me\/(cancel-deletion|export)(\/|$)/, methods: 'writes' },
+  {
+    pattern: /^\/api\/v1\/users\/me\/(cancel-deletion|export)(\/|$)/,
+    methods: 'writes',
+  },
   // Better Auth: password, 2FA, sessions, email, sign-in methods.
   { pattern: /^\/api\/auth(\/|$)/, methods: 'writes' },
   // The admin console is never reached through a support session.
@@ -82,7 +85,8 @@ export function impersonationDecision(
   const isRead = READS.has(method.toUpperCase());
   for (const rule of ALWAYS_BLOCKED) {
     if (rule.methods === 'writes' && isRead) continue;
-    if (rule.methods === 'delete' && method.toUpperCase() !== 'DELETE') continue;
+    if (rule.methods === 'delete' && method.toUpperCase() !== 'DELETE')
+      continue;
     if (rule.pattern.test(path)) {
       return {
         allow: false,

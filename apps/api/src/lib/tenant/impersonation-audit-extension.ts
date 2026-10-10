@@ -13,7 +13,9 @@ export function withImpersonator<T>(data: T): T {
   if (!impersonatorId || !data || typeof data !== 'object') return data;
   const row = data as Record<string, unknown>;
   const details =
-    row.details && typeof row.details === 'object' && !Array.isArray(row.details)
+    row.details &&
+    typeof row.details === 'object' &&
+    !Array.isArray(row.details)
       ? (row.details as Record<string, unknown>)
       : row.details === undefined || row.details === null
         ? {}

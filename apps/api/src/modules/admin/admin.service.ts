@@ -740,7 +740,9 @@ export class AdminService {
   }
 
   /** pa02 filters: status (incl. deleted), type, search, plan, billing status. */
-  private businessWhere(filters: BusinessListFilters): Prisma.RestaurantWhereInput {
+  private businessWhere(
+    filters: BusinessListFilters,
+  ): Prisma.RestaurantWhereInput {
     const where: Prisma.RestaurantWhereInput = {};
     if (filters.status) where.status = filters.status;
     if (filters.type) where.type = filters.type;
@@ -796,7 +798,9 @@ export class AdminService {
         },
         // This business's own subscription rows (per-business billing).
         subscriptions: {
-          include: { plan: { select: { id: true, slug: true, displayName: true } } },
+          include: {
+            plan: { select: { id: true, slug: true, displayName: true } },
+          },
           orderBy: { createdAt: 'desc' as const },
           take: 5,
         },
@@ -1111,7 +1115,8 @@ export class AdminService {
       ];
     }
     if (filters.role) {
-      where.role = filters.role === 'user' ? { not: 'super_admin' } : filters.role;
+      where.role =
+        filters.role === 'user' ? { not: 'super_admin' } : filters.role;
     }
     return where;
   }
@@ -1139,7 +1144,13 @@ export class AdminService {
             role: true,
             status: true,
             restaurant: {
-              select: { id: true, name: true, slug: true, type: true, status: true },
+              select: {
+                id: true,
+                name: true,
+                slug: true,
+                type: true,
+                status: true,
+              },
             },
           },
           take: 100,
@@ -1897,7 +1908,9 @@ export class AdminService {
     return {
       data: rows.map((r) => ({
         ...r,
-        businessName: r.restaurantId ? (names.get(r.restaurantId) ?? null) : null,
+        businessName: r.restaurantId
+          ? (names.get(r.restaurantId) ?? null)
+          : null,
       })),
       total,
       page,
@@ -2248,12 +2261,17 @@ export class AdminService {
       }),
       this.prisma.subscription.groupBy({
         by: ['pendingPlanId'],
-        where: { status: { in: [...LIVE_STATUSES] }, pendingPlanId: { not: null } },
+        where: {
+          status: { in: [...LIVE_STATUSES] },
+          pendingPlanId: { not: null },
+        },
         _count: { _all: true },
       }),
     ]);
     const liveOf = new Map(live.map((r) => [r.planId, r._count._all]));
-    const schedOf = new Map(scheduled.map((r) => [r.pendingPlanId, r._count._all]));
+    const schedOf = new Map(
+      scheduled.map((r) => [r.pendingPlanId, r._count._all]),
+    );
     return plans.map((p) => {
       const liveSubscribers = liveOf.get(p.id) ?? 0;
       const scheduledSubscribers = schedOf.get(p.id) ?? 0;
@@ -2432,10 +2450,7 @@ export class AdminService {
         details: { fields: frozen, subscribers },
       });
     }
-    if (
-      dto.dodoProductId &&
-      dto.dodoProductId !== existing.dodoProductId
-    ) {
+    if (dto.dodoProductId && dto.dodoProductId !== existing.dodoProductId) {
       await this.validateDodoProduct(dto.dodoProductId, id);
     }
 
@@ -3606,7 +3621,9 @@ export class AdminService {
         id: r.id,
         createdAt: r.createdAt,
         actorUserId: r.actorUserId,
-        actorLabel: r.actorUserId ? (labels.actors.get(r.actorUserId) ?? null) : null,
+        actorLabel: r.actorUserId
+          ? (labels.actors.get(r.actorUserId) ?? null)
+          : null,
         action: r.action,
         targetType: r.targetType,
         targetId: r.targetId,
@@ -3671,7 +3688,9 @@ export class AdminService {
     return {
       rows: rows.map((r) => [
         r.createdAt.toISOString(),
-        r.actorUserId ? (labels.actors.get(r.actorUserId) ?? r.actorUserId) : 'System',
+        r.actorUserId
+          ? (labels.actors.get(r.actorUserId) ?? r.actorUserId)
+          : 'System',
         r.action,
         r.targetType,
         r.targetId ?? '',
@@ -3686,7 +3705,11 @@ export class AdminService {
   }
 
   /** A platform audit row for an export (who exported what, not the rows). */
-  auditExport(ctx: AdminContext, what: string, filters: Record<string, unknown>) {
+  auditExport(
+    ctx: AdminContext,
+    what: string,
+    filters: Record<string, unknown>,
+  ) {
     const after: AuditRecord = {};
     for (const [k, v] of Object.entries(filters)) {
       if (v === undefined || v === null || v === '') continue;
@@ -3744,13 +3767,15 @@ export class AdminService {
     } catch {
       throw new BadGatewayException({
         code: 'BILLING_PROVIDER_ERROR',
-        message: "Dodo couldn't be reached to check the product. Nothing was saved.",
+        message:
+          "Dodo couldn't be reached to check the product. Nothing was saved.",
       });
     }
     if (!info) {
       throw new BadRequestException({
         code: 'PLAN_PRODUCT_INVALID',
-        message: "Dodo has no product with that id. Check it in Dodo's dashboard.",
+        message:
+          "Dodo has no product with that id. Check it in Dodo's dashboard.",
         details: { field: 'dodoProductId' },
       });
     }
@@ -3862,7 +3887,9 @@ export class AdminService {
   /** Live plan and billing status per business, for list rows. */
   private async livePlansFor(
     businessIds: string[],
-  ): Promise<Map<string, { plan: string; slug: string; status: string; source: string }>> {
+  ): Promise<
+    Map<string, { plan: string; slug: string; status: string; source: string }>
+  > {
     if (businessIds.length === 0) return new Map();
     const rows = await this.prisma.subscription.findMany({
       where: {

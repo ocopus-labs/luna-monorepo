@@ -36,8 +36,10 @@ export class AdminTwoFactorGuard implements CanActivate {
     ) {
       return true;
     }
-    const req = context.switchToHttp().getRequest();
-    const userId: string | undefined = req.session?.user?.id;
+    const req = context
+      .switchToHttp()
+      .getRequest<{ session?: { user?: { id?: string } } }>();
+    const userId = req.session?.user?.id;
     if (!userId) return true; // AuthGuard/@Roles already refused it.
     const user = await this.prisma.user.findUnique({
       where: { id: userId },

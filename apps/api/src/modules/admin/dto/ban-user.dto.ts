@@ -1,4 +1,11 @@
-import { IsString, IsOptional, IsInt, Min, Max, MaxLength } from 'class-validator';
+import {
+  IsString,
+  IsOptional,
+  IsInt,
+  Min,
+  Max,
+  MaxLength,
+} from 'class-validator';
 
 /** At most a year (BE-PA-38); omit `expiresIn` for a permanent ban. */
 export const MAX_BAN_SECONDS = 365 * 24 * 60 * 60;

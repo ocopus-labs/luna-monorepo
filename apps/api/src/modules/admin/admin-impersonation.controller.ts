@@ -46,9 +46,10 @@ export class AdminImpersonationController {
     }
     const cookie = await this.impersonation.cookieConfig();
     const ua = req.headers['user-agent'];
+    const cookies = req.cookies as Record<string, string> | undefined;
     const { adminToken } = await this.impersonation.stop(
       session.session.id,
-      req.cookies?.[ADMIN_SESSION_COOKIE],
+      cookies?.[ADMIN_SESSION_COOKIE],
       { ipAddress: req.ip, userAgent: Array.isArray(ua) ? ua[0] : ua },
     );
     res.clearCookie(ADMIN_SESSION_COOKIE, cookie.options);

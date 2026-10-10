@@ -13,7 +13,10 @@ export const STEP_UP_WINDOW_MS = 15 * 60 * 1000;
 export const BULK_STEP_UP_THRESHOLD = 10;
 
 export type StepUpPrisma = {
-  platformStepUp: Pick<Prisma.TransactionClient['platformStepUp'], 'findUnique'>;
+  platformStepUp: Pick<
+    Prisma.TransactionClient['platformStepUp'],
+    'findUnique'
+  >;
 };
 
 export interface StepUpState {

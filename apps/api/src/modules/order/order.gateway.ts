@@ -125,7 +125,9 @@ const wsError = (code: string, message: string): WsErrorAck => ({
   },
   namespace: '/orders',
 })
-export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit {
+export class OrderGateway
+  implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
+{
   @WebSocketServer()
   server: Server;
 
