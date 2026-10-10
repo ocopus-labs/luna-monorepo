@@ -7,6 +7,7 @@ import {
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '@prisma/client';
 import {
+  createImpersonationAuditExtension,
   createTenantExtension,
   tenantEnforcementEnabled,
 } from 'src/lib/tenant';
@@ -79,10 +80,11 @@ export class PrismaService
     //
     // The session-cache extension drops cached staff sessions whenever a
     // session or user row is written (sign-out, revoke, ban, role change);
-    // see src/lib/auth/session-cache.ts.
-    return this.$extends(createTenantExtension({ enforce })).$extends(
-      createSessionCacheInvalidationExtension(),
-    ) as unknown as this;
+    // see src/lib/auth/session-cache.ts. Support-session writes stamp the
+    // acting admin on tenant audit rows (platform-admin brief §9).
+    return this.$extends(createTenantExtension({ enforce }))
+      .$extends(createSessionCacheInvalidationExtension())
+      .$extends(createImpersonationAuditExtension()) as unknown as this;
   }
 
   async onModuleInit() {

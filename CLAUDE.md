@@ -78,7 +78,7 @@ Never run `prisma migrate dev` / `migrate reset` — see Migrations below.
 | Lint | `pnpm --filter web lint` (convention guards first, then ESLint) |
 | Unit tests | `pnpm --filter web test` |
 
-Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`.
+Env vars are validated at boot (`src/lib/env-schema.ts`, documented in `apps/web/.env.example`): `PUBLIC_API_BASE` (browser API origin; empty = same origin via the proxy), `API_ORIGIN` (SSR API origin; required in production when `PUBLIC_API_BASE` is empty), `PUBLIC_APP_NAME`, `PUBLIC_SUPPORT_EMAIL`, `PUBLIC_MARKETING_URL` (marketing origin; `/terms` and `/privacy` 308 there).
 
 ### UI and client-core (`packages/ui`, `packages/client-core`)
 
@@ -102,7 +102,7 @@ Both packages are source-only (no build step): Vite/SvelteKit compile them, and 
 Key architectural decisions:
 - **Body parser disabled globally** in `main.ts` — Better Auth needs raw request access. Raw body capture is set up separately for the payment webhooks (signature verification). JSON/URL-encoded parsing is applied to `/api/**` with a 5MB limit.
 - **Global API prefix**: `api/v1`, excluding the `webhook/*`, `health*`, `api/auth/*` and `api/customer-auth/*` routes — so a `@Controller('account')` serves `/api/v1/account/…`
-- **CORS**: origins from the comma-separated `FRONTEND_URL` env var (defaults to `http://localhost:5173`)
+- **CORS**: origins from the comma-separated `FRONTEND_URL` env var (defaults to `http://localhost:5173`); the comma-separated `MARKETING_URL` origins may only `GET` the public `/api/v1/subscription/plans`, without credentials (`corsOptionsFor`, `src/lib/common/utils/cors-options.util.ts`). Don't put the marketing site in `FRONTEND_URL`: that also makes it a Better Auth trusted origin
 - **Auth handlers**: Better Auth mounted directly on Express at `/api/auth` (staff) and `/api/customer-auth` (end customers), outside the NestJS pipeline
 - **Multi-tenancy**: All business data scoped by `restaurantId`. Three global guards enforce isolation:
   1. `AuthGuard` — valid session required

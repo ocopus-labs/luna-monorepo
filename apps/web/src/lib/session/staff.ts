@@ -15,6 +15,7 @@ import {
   recordConsent,
   removeStored,
   returnToFromUrl,
+  stopImpersonation,
   type PolicyClient,
   type StaffAuth,
 } from '@ocopus/client-core';
@@ -39,6 +40,13 @@ export function browserStaffClient(): PolicyClient {
       window.location.assign(
         loginUrl(returnToFromUrl(new URL(window.location.href)), 'session-expired'),
       );
+    },
+    // A 503 MAINTENANCE (FND-FR-26, D17): super admins never get one; inside
+    // the console it would only be a stale state, so stay there.
+    onMaintenance: () => {
+      const here = new URL(window.location.href);
+      if (here.pathname.startsWith('/admin') || here.pathname === '/maintenance') return;
+      window.location.assign(`/maintenance?returnTo=${encodeURIComponent(returnToFromUrl(here))}`);
     },
   });
   return client;
@@ -89,6 +97,28 @@ export async function afterSignIn(user: { id: string }): Promise<void> {
  * survives. The offline queue, sockets, IndexedDB and service-worker steps
  * join here as those layers land.
  */
+/**
+ * Leave a support session (pa19, ADM-FR-03): the server ends it and restores
+ * the admin's own session; the browser then forgets everything the target's
+ * session loaded (queries, sockets, stored state) and reloads hard.
+ */
+export async function leaveSupportSession(
+  queryClient: QueryClient,
+  landing: string,
+): Promise<void> {
+  let restored = false;
+  try {
+    restored = (await stopImpersonation(browserStaffClient())).restored;
+  } finally {
+    await clearAllQueries(queryClient);
+    disposeOrdersSockets();
+    disposeWaitlistSockets();
+    clearUserStorage(browserStorage());
+    toast.clear();
+    window.location.assign(restored ? landing : '/login');
+  }
+}
+
 export async function signOutEverywhere(queryClient: QueryClient): Promise<void> {
   try {
     await browserStaffAuth().signOut();

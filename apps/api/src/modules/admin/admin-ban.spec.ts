@@ -84,6 +84,8 @@ const makeService = (
     {} as never,
     subscriptions as never,
     {} as never,
+    {} as never,
+    {} as never,
   );
   return { service, prisma, store, subscriptions };
 };
@@ -200,10 +202,16 @@ describe('ownership transfer resets permission lists (M2)', () => {
           .mockResolvedValue({ id: 'b-1', ownerId: 'u-old', slug: 'acme' }),
         findMany: jest.fn().mockResolvedValue([]),
       },
+      subscription: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn((fn: (t: typeof tx) => Promise<unknown>) => fn(tx)),
     });
 
-    await service.adminTransferOwnership('b-1', 'u-new', CTX);
+    await service.adminTransferOwnership(
+      'b-1',
+      'u-new',
+      CTX,
+      'Owner sold the cafe',
+    );
 
     const [[upsert]] = tx.businessUser.upsert.mock.calls as [
       [{ update: { permissions: string[] } }],
@@ -230,11 +238,18 @@ describe('ownership transfer resets permission lists (M2)', () => {
     const { service, prisma } = makeService({ id: 'u-new', banned: true });
     Object.assign(prisma, {
       restaurant: {
-        findUnique: jest.fn().mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue({ id: 'b-1', ownerId: 'u-old' }),
       },
     });
     await expect(
-      service.adminTransferOwnership('b-1', 'u-new', CTX),
+      service.adminTransferOwnership(
+        'b-1',
+        'u-new',
+        CTX,
+        'Owner sold the cafe',
+      ),
     ).rejects.toMatchObject({ response: { code: 'NEW_OWNER_INVALID' } });
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });

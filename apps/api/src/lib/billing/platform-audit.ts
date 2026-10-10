@@ -20,7 +20,8 @@ export interface PlatformAuditEntry {
     | 'webhook_event'
     | 'platform_settings'
     | 'session'
-    | 'impersonation';
+    | 'impersonation'
+    | 'order';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

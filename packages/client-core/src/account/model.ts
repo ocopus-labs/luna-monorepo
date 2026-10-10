@@ -427,10 +427,27 @@ export function parseBusinessUsage(raw: unknown): BusinessUsageView {
  * `GET /subscription/plans` with its GST flags: show "+ 18% GST" only when
  * `pricesTaxExclusive` (platform-admin brief §3.7).
  */
+/** The trial new owners get on their first business (MKT-BE-2). */
+export interface PlanTrial {
+  readonly days: number;
+  /** One of the catalogue's plan slugs. */
+  readonly planSlug: string;
+}
+
 export interface PlanCatalog {
   readonly plans: readonly Plan[];
   readonly pricesTaxExclusive: boolean;
   readonly gstRatePercent: number;
+  /** null when trials are off, or the API didn't send a usable trial line. */
+  readonly trial: PlanTrial | null;
+}
+
+function parsePlanTrial(raw: unknown): PlanTrial | null {
+  if (!isRecord(raw)) return null;
+  const { days, planSlug } = raw;
+  if (typeof days !== 'number' || !Number.isInteger(days) || days < 1) return null;
+  if (typeof planSlug !== 'string' || planSlug === '') return null;
+  return { days, planSlug };
 }
 
 export function parsePlanCatalog(raw: unknown): PlanCatalog {
@@ -442,5 +459,6 @@ export function parsePlanCatalog(raw: unknown): PlanCatalog {
       typeof r.gstRatePercent === 'number' && Number.isFinite(r.gstRatePercent)
         ? r.gstRatePercent
         : 18,
+    trial: parsePlanTrial(r.trial),
   };
 }

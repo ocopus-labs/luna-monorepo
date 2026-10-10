@@ -50,17 +50,24 @@ export class CreatePlanDto {
   @IsCurrencyCode()
   currency?: string = 'INR';
 
+  /** Deprecated (D6): read by nothing. Defaults to -1. */
+  @IsOptional()
   @IsInt()
-  maxLocations: number;
+  maxLocations?: number;
 
+  /** Per business; -1 = unlimited, 0 = not included. */
   @IsInt()
+  @Min(-1)
   maxTeamMembers: number;
 
   @IsInt()
+  @Min(-1)
   maxOrdersPerMonth: number;
 
+  /** Display-only (D7: the registry decides access). Defaults to {}. */
+  @IsOptional()
   @IsObject()
-  features: Record<string, boolean>;
+  features?: Record<string, boolean>;
 
   @IsOptional()
   @IsString()

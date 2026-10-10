@@ -114,11 +114,349 @@ export const zAdjustPointsDto = z.object({
     reason: z.string().max(200)
 });
 
+export const zAdminAttentionItemDto = z.object({
+    at: z.iso.datetime().nullable(),
+    businessId: z.string().nullable(),
+    businessName: z.string().nullable(),
+    id: z.string(),
+    kind: z.string(),
+    label: z.string(),
+    targetId: z.string()
+});
+
+export const zAdminBillingActionResultDto = z.object({
+    compUntil: z.iso.datetime().nullish(),
+    effectiveAt: z.iso.datetime().nullish(),
+    result: z.string(),
+    subscriptionId: z.string().nullish(),
+    trialEndsAt: z.iso.datetime().nullish()
+});
+
+export const zAdminBillingSummaryDto = z.object({
+    plan: z.string(),
+    slug: z.string(),
+    source: z.string(),
+    status: z.string()
+});
+
+export const zAdminBusinessCountsDto = z.object({
+    businessUsers: z.number(),
+    orders: z.number(),
+    tables: z.number()
+});
+
+export const zAdminBusinessDetailCountsDto = z.object({
+    businessUsers: z.number(),
+    expenses: z.number(),
+    inventoryItems: z.number(),
+    menuItems: z.number(),
+    orders: z.number(),
+    payments: z.number(),
+    tables: z.number()
+});
+
+export const zAdminCancelSubscriptionDto = z.object({
+    mode: z.enum(['period_end', 'immediate']).optional(),
+    reason: z.string().min(3).max(500)
+});
+
+export const zAdminChangePlanDto = z.object({
+    planSlug: z.string().max(80),
+    reason: z.string().min(3).max(500)
+});
+
+export const zAdminCompDto = z.object({
+    planSlug: z.string().max(80),
+    reason: z.string().min(3).max(500),
+    until: z.iso.datetime()
+});
+
+export const zAdminExtendTrialDto = z.object({
+    days: z.number().gte(1).lte(16),
+    reason: z.string().min(3).max(500)
+});
+
+export const zAdminImpersonationTargetDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zAdminMaskedCustomerDto = z.object({
+    hasDeliveryAddress: z.boolean(),
+    hasEmail: z.boolean(),
+    initial: z.string().nullable(),
+    phoneMasked: z.string().nullable()
+});
+
+export const zAdminMoneyByCurrencyDto = z.object({
+    amount: z.string(),
+    currency: z.string()
+});
+
+export const zAdminOrderPaymentRefDto = z.object({
+    amount: z.string(),
+    id: z.string(),
+    method: z.string(),
+    status: z.string()
+});
+
+export const zAdminBusinessOrderDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    customer: zAdminMaskedCustomerDto,
+    id: z.string(),
+    orderChannel: z.string().nullable(),
+    orderNumber: z.string(),
+    orderType: z.string().nullable(),
+    paymentStatus: z.string(),
+    payments: z.array(zAdminOrderPaymentRefDto),
+    status: z.string(),
+    total: z.string().nullable()
+});
+
+export const zAdminBusinessOrderListDto = z.object({
+    data: z.array(zAdminBusinessOrderDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminOverviewFiguresDto = z.object({
+    activeBusinesses: z.number(),
+    activeTrials: z.number(),
+    atRiskMrrPaise: z.number(),
+    mrrPaise: z.number(),
+    onHold: z.number(),
+    pastDue: z.number(),
+    payingBusinesses: z.number(),
+    webhooksNeedingAttention: z.number()
+});
+
+export const zAdminOwnedBusinessDto = z.object({
+    billing: zAdminBillingSummaryDto,
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    status: z.string(),
+    type: z.string()
+});
+
+export const zAdminPaymentOrderRefDto = z.object({
+    orderNumber: z.string(),
+    status: z.string()
+});
+
+export const zAdminBusinessPaymentDto = z.object({
+    amount: z.string(),
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    gatewayType: z.string().nullable(),
+    id: z.string(),
+    method: z.string(),
+    order: zAdminPaymentOrderRefDto.nullable(),
+    orderNumber: z.string(),
+    paymentNumber: z.string(),
+    processedAt: z.iso.datetime().nullable(),
+    status: z.string()
+});
+
+export const zAdminBusinessPaymentListDto = z.object({
+    data: z.array(zAdminBusinessPaymentDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminPersonRefDto = z.object({
+    email: z.string(),
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zAdminBusinessMemberDto = z.object({
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    role: z.string(),
+    status: z.string(),
+    user: zAdminPersonRefDto.nullable()
+});
+
+export const zAdminBusinessRowDto = z.object({
+    _count: zAdminBusinessCountsDto,
+    billing: zAdminBillingSummaryDto,
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    name: z.string(),
+    owner: zAdminPersonRefDto.nullable(),
+    slug: z.string(),
+    status: z.string(),
+    type: z.string()
+});
+
+export const zAdminBusinessListDto = z.object({
+    data: z.array(zAdminBusinessRowDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminPlanDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullable(),
+    displayName: z.string(),
+    dodoProductId: z.string().nullable(),
+    frozen: z.boolean(),
+    id: z.string(),
+    isPublic: z.boolean(),
+    liveSubscribers: z.number(),
+    maxOrdersPerMonth: z.number(),
+    maxTeamMembers: z.number(),
+    name: z.string(),
+    priceMonthly: z.string(),
+    priceYearly: z.string().nullable(),
+    scheduledSubscribers: z.number(),
+    slug: z.string(),
+    sortOrder: z.number(),
+    status: z.string(),
+    supersedesPlanId: z.string().nullable(),
+    updatedAt: z.iso.datetime(),
+    version: z.number()
+});
+
+export const zAdminPlanListDto = z.object({
+    plans: z.array(zAdminPlanDto)
+});
+
+export const zAdminPlanVersionRefDto = z.object({
+    displayName: z.string(),
+    id: z.string(),
+    slug: z.string(),
+    version: z.number()
+});
+
+export const zAdminPlanDetailDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    description: z.string().nullable(),
+    displayName: z.string(),
+    dodoProductId: z.string().nullable(),
+    frozen: z.boolean(),
+    frozenFields: z.array(z.string()),
+    id: z.string(),
+    isPublic: z.boolean(),
+    liveSubscribers: z.number(),
+    maxOrdersPerMonth: z.number(),
+    maxTeamMembers: z.number(),
+    name: z.string(),
+    priceMonthly: z.string(),
+    priceYearly: z.string().nullable(),
+    scheduledSubscribers: z.number(),
+    slug: z.string(),
+    sortOrder: z.number(),
+    status: z.string(),
+    supersededBy: zAdminPlanVersionRefDto.nullable(),
+    supersedes: zAdminPlanVersionRefDto.nullable(),
+    supersedesPlanId: z.string().nullable(),
+    totalSubscribers: z.number(),
+    trialingSubscribers: z.number(),
+    updatedAt: z.iso.datetime(),
+    version: z.number()
+});
+
+export const zAdminPlanDetailResponseDto = z.object({
+    plan: zAdminPlanDetailDto
+});
+
+export const zAdminPlanMutationResponseDto = z.object({
+    message: z.string(),
+    plan: zAdminPlanDetailDto
+});
+
+export const zAdminRecentBusinessDto = z.object({
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    name: z.string(),
+    status: z.string(),
+    type: z.string()
+});
+
+export const zAdminRecentOrderDto = z.object({
+    createdAt: z.iso.datetime(),
+    currency: z.string(),
+    id: z.string(),
+    orderNumber: z.string(),
+    paymentStatus: z.string(),
+    status: z.string()
+});
+
+export const zAdminRecentUserDto = z.object({
+    createdAt: z.iso.datetime(),
+    email: z.string(),
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zAdminOverviewDto = z.object({
+    asOf: z.iso.datetime(),
+    attention: z.array(zAdminAttentionItemDto),
+    figures: zAdminOverviewFiguresDto,
+    recentBusinesses: z.array(zAdminRecentBusinessDto),
+    recentUsers: z.array(zAdminRecentUserDto)
+});
+
 export const zAdminSubscriptionBillingDetailsDto = z.object({
     gstinMasked: z.string().nullable(),
     legalName: z.string().nullable(),
     pincode: z.string().nullable(),
     stateCode: z.string().nullable()
+});
+
+export const zAdminSubscriptionPlanMiniDto = z.object({
+    displayName: z.string(),
+    id: z.string(),
+    slug: z.string()
+});
+
+export const zAdminBusinessSubscriptionRefDto = z.object({
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    endedAt: z.iso.datetime().nullable(),
+    hasDodoSubscription: z.boolean(),
+    id: z.string(),
+    plan: zAdminSubscriptionPlanMiniDto,
+    source: z.string(),
+    status: z.string(),
+    trialEnd: z.iso.datetime().nullable()
+});
+
+export const zAdminBusinessDetailDto = z.object({
+    _count: zAdminBusinessDetailCountsDto,
+    businessUsers: z.array(zAdminBusinessMemberDto),
+    completedPayments: z.array(zAdminMoneyByCurrencyDto),
+    createdAt: z.iso.datetime(),
+    description: z.string().nullable(),
+    featureGraceExpiresAt: z.iso.datetime().nullable(),
+    id: z.string(),
+    liveSubscriptionId: z.string().nullable(),
+    name: z.string(),
+    owner: zAdminPersonRefDto.nullable(),
+    recentOrders: z.array(zAdminRecentOrderDto),
+    slug: z.string(),
+    status: z.string(),
+    subscriptions: z.array(zAdminBusinessSubscriptionRefDto),
+    type: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminBusinessDetailResponseDto = z.object({
+    business: zAdminBusinessDetailDto
 });
 
 export const zAdminSubscriptionPlanRefDto = z.object({
@@ -148,6 +486,11 @@ export const zAdminSubscriptionDetailDto = z.object({
     source: z.string(),
     status: z.string(),
     trialEnd: z.iso.datetime().nullable()
+});
+
+export const zAdminSubscriptionPlanSlugDto = z.object({
+    displayName: z.string(),
+    slug: z.string()
 });
 
 export const zAdminSubscriptionRowDto = z.object({
@@ -207,6 +550,25 @@ export const zAdminSubscriptionDetailResponseDto = z.object({
     timeline: z.array(zAdminSubscriptionTimelineItemDto)
 });
 
+export const zAdminTenantAuditRowDto = z.object({
+    action: z.string(),
+    createdAt: z.iso.datetime(),
+    details: z.record(z.string(), z.unknown()).nullable(),
+    id: z.string(),
+    ipAddress: z.string().nullable(),
+    resource: z.string(),
+    resourceId: z.string().nullable(),
+    user: zAdminPersonRefDto.nullable()
+});
+
+export const zAdminTenantAuditListDto = z.object({
+    data: z.array(zAdminTenantAuditRowDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
 export const zAdminUpdateBusinessDto = z.object({
     address: z.record(z.string(), z.unknown()).optional(),
     contact: z.record(z.string(), z.unknown()).optional(),
@@ -214,9 +576,171 @@ export const zAdminUpdateBusinessDto = z.object({
     name: z.string().min(2).max(100).optional()
 });
 
+export const zAdminUpdateRoleDto = z.object({
+    reason: z.string().min(3).max(500),
+    role: z.enum(['user', 'super_admin'])
+});
+
 export const zAdminUpdateUserProfileDto = z.object({
     email: z.email().max(254).optional(),
     name: z.string().max(100).optional()
+});
+
+export const zAdminUserBusinessRefDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    status: z.string(),
+    type: z.string()
+});
+
+export const zAdminUserCountsDto = z.object({
+    businessUsers: z.number(),
+    orders: z.number(),
+    ownedRestaurants: z.number()
+});
+
+export const zAdminUserDetailCountsDto = z.object({
+    businessUsers: z.number(),
+    orders: z.number(),
+    ownedRestaurants: z.number(),
+    sessions: z.number()
+});
+
+export const zAdminUserMembershipDto = z.object({
+    restaurant: zAdminUserBusinessRefDto,
+    role: z.string(),
+    status: z.string()
+});
+
+export const zAdminUserDetailDto = z.object({
+    _count: zAdminUserDetailCountsDto,
+    authMethods: z.array(z.string()),
+    banExpires: z.iso.datetime().nullable(),
+    banReason: z.string().nullable(),
+    banned: z.boolean().nullable(),
+    businessUsers: z.array(zAdminUserMembershipDto),
+    createdAt: z.iso.datetime(),
+    deletionRequestedAt: z.iso.datetime().nullable(),
+    email: z.string(),
+    emailVerified: z.boolean(),
+    id: z.string(),
+    image: z.string().nullable(),
+    lastLogin: z.iso.datetime().nullable(),
+    name: z.string().nullable(),
+    ownedRestaurants: z.array(zAdminOwnedBusinessDto),
+    paidSubscriptions: z.number(),
+    role: z.string().nullable(),
+    twoFactorEnabled: z.boolean().nullable(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminUserDetailResponseDto = z.object({
+    user: zAdminUserDetailDto
+});
+
+export const zAdminUserRowDto = z.object({
+    _count: zAdminUserCountsDto,
+    banned: z.boolean().nullable(),
+    createdAt: z.iso.datetime(),
+    email: z.string(),
+    emailVerified: z.boolean(),
+    id: z.string(),
+    image: z.string().nullable(),
+    name: z.string().nullable(),
+    role: z.string().nullable(),
+    twoFactorEnabled: z.boolean().nullable(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminUserListDto = z.object({
+    data: z.array(zAdminUserRowDto),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminUserSessionDto = z.object({
+    createdAt: z.iso.datetime(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    impersonatedBy: z.string().nullable(),
+    ipAddress: z.string().nullable(),
+    userAgent: z.string().nullable()
+});
+
+export const zAdminWebhookRetryResultDto = z.object({
+    attempts: z.number(),
+    errorMessage: z.string().nullable(),
+    eventType: z.string(),
+    id: z.string(),
+    processedAt: z.iso.datetime().nullable(),
+    status: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminWebhookRetryResponseDto = z.object({
+    event: zAdminWebhookRetryResultDto.nullable(),
+    message: z.string()
+});
+
+export const zAdminWebhookRowDto = z.object({
+    attempts: z.number(),
+    businessName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    dodoSubscriptionId: z.string().nullable(),
+    errorMessage: z.string().nullable(),
+    eventId: z.string(),
+    eventType: z.string(),
+    id: z.string(),
+    nextAttemptAt: z.iso.datetime().nullable(),
+    processedAt: z.iso.datetime().nullable(),
+    provider: z.string(),
+    restaurantId: z.string().nullable(),
+    status: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminWebhookListDto = z.object({
+    data: z.array(zAdminWebhookRowDto),
+    limit: z.number(),
+    needsAttention: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
+});
+
+export const zAdminWebhookSubscriptionRefDto = z.object({
+    id: z.string(),
+    plan: zAdminSubscriptionPlanSlugDto,
+    restaurantId: z.string(),
+    source: z.string(),
+    status: z.string()
+});
+
+export const zAdminWebhookDetailDto = z.object({
+    attempts: z.number(),
+    businessName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    dodoSubscriptionId: z.string().nullable(),
+    errorMessage: z.string().nullable(),
+    eventId: z.string(),
+    eventTimestamp: z.iso.datetime().nullable(),
+    eventType: z.string(),
+    id: z.string(),
+    nextAttemptAt: z.iso.datetime().nullable(),
+    payload: z.record(z.string(), z.unknown()),
+    processedAt: z.iso.datetime().nullable(),
+    provider: z.string(),
+    restaurantId: z.string().nullable(),
+    status: z.string(),
+    subscription: zAdminWebhookSubscriptionRefDto.nullable(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zAdminWebhookDetailResponseDto = z.object({
+    event: zAdminWebhookDetailDto
 });
 
 export const zAnalyticsChangeDto = z.object({
@@ -317,8 +841,8 @@ export const zAttachItemModifierGroupDto = z.object({
 });
 
 export const zBanUserDto = z.object({
-    expiresIn: z.number().gte(0).optional(),
-    reason: z.string().optional()
+    expiresIn: z.number().gte(3600).optional(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zBillingActionResultDto = z.object({
@@ -507,7 +1031,7 @@ export const zBulkUpdatePricesDto = z.object({
 
 export const zBulkUserActionDto = z.object({
     action: z.enum(['ban', 'unban']),
-    ids: z.array(z.uuid()).max(50),
+    ids: z.array(z.string().max(64)).max(50),
     reason: z.string().max(500).optional()
 });
 
@@ -1561,16 +2085,25 @@ export const zCreatePlanDto = z.object({
     description: z.string().max(500).optional(),
     displayName: z.string().max(100),
     dodoProductId: z.string().max(200).optional(),
-    features: z.record(z.string(), z.boolean()),
+    features: z.record(z.string(), z.boolean()).optional(),
     isPublic: z.boolean().optional(),
-    maxLocations: z.number(),
-    maxOrdersPerMonth: z.number(),
-    maxTeamMembers: z.number(),
+    maxLocations: z.number().optional(),
+    maxOrdersPerMonth: z.number().gte(-1),
+    maxTeamMembers: z.number().gte(-1),
     name: z.string().max(50),
     priceMonthly: z.number().gte(0).lte(999999.99),
     priceYearly: z.number().gte(0).lte(999999.99).optional(),
     slug: z.string().max(50).regex(/^[a-z0-9-]+$/),
     sortOrder: z.number().optional()
+});
+
+export const zCreatePlanVersionDto = z.object({
+    displayName: z.string().max(100).optional(),
+    dodoProductId: z.string().max(200).regex(/^\S+$/),
+    maxOrdersPerMonth: z.number().gte(-1).optional(),
+    maxTeamMembers: z.number().gte(-1).optional(),
+    priceMonthly: z.number().gte(0).lte(999999.99).optional(),
+    reason: z.string().min(3).max(500)
 });
 
 export const zCreatePurchaseOrderItemDto = z.object({
@@ -2772,7 +3305,9 @@ export const zImpersonationStateDto = z.object({
     active: z.boolean(),
     adminId: z.string(),
     adminName: z.string().nullish(),
+    expired: z.boolean(),
     expiresAt: z.iso.datetime(),
+    mode: z.enum(['read', 'write']),
     targetName: z.string().nullish(),
     targetUserId: z.string()
 });
@@ -3215,6 +3750,12 @@ export const zLoyaltyOverviewResponseDto = z.object({
     timezone: z.string(),
     topMembers: z.array(zLoyaltyLeaderboardRowDto).optional(),
     weekly: z.array(zLoyaltyWeekDto)
+});
+
+export const zMaintenanceStatusDto = z.object({
+    message: z.string().nullable(),
+    on: z.boolean(),
+    until: z.iso.datetime().nullable()
 });
 
 export const zManagerApprovalDiscountDto = z.object({
@@ -4492,6 +5033,28 @@ export const zPlanFeaturesDto = z.object({
     whiteLabel: z.boolean()
 });
 
+export const zPlatformAuditRowDto = z.object({
+    action: z.string(),
+    actorLabel: z.string().nullable(),
+    actorUserId: z.string().nullable(),
+    after: z.record(z.string(), z.unknown()).nullable(),
+    before: z.record(z.string(), z.unknown()).nullable(),
+    businessName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    impersonationSessionId: z.string().nullable(),
+    ip: z.string().nullable(),
+    reason: z.string().nullable(),
+    restaurantId: z.string().nullable(),
+    targetId: z.string().nullable(),
+    targetType: z.string()
+});
+
+export const zPlatformAuditListDto = z.object({
+    data: z.array(zPlatformAuditRowDto),
+    nextCursor: z.string().nullable()
+});
+
 export const zPosLayoutResponseDto = z.object({
     posLayout: zCatalogPosLayout.nullable()
 });
@@ -5288,6 +5851,18 @@ export const zRestockableResponseDto = z.object({
     lines: z.array(zRestockableLineDto)
 });
 
+export const zRevealDto = z.object({
+    reason: z.string().min(3).max(500)
+});
+
+export const zRevealedOrderCustomerDto = z.object({
+    deliveryAddress: z.string().nullable(),
+    email: z.string().nullable(),
+    name: z.string().nullable(),
+    orderId: z.string(),
+    phone: z.string().nullable()
+});
+
 export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
@@ -5812,10 +6387,36 @@ export const zStaffSalesResponseDto = z.object({
     staff: z.array(zStaffSalesRowDto)
 });
 
+export const zStartImpersonationDto = z.object({
+    durationMinutes: z.number().gte(5).lte(60).optional(),
+    mode: z.enum(['read', 'write']).optional(),
+    reason: z.string().min(3).max(500)
+});
+
+export const zStartImpersonationResponseDto = z.object({
+    expiresAt: z.iso.datetime(),
+    impersonationId: z.string(),
+    mode: z.enum(['read', 'write']),
+    success: z.boolean(),
+    targetUser: zAdminImpersonationTargetDto
+});
+
 export const zStartTableSessionDto = z.object({
     customerCount: z.number().gte(1).lte(50).optional(),
     orderId: z.string().optional(),
     orderNumber: z.string().optional()
+});
+
+export const zStepUpDto = z.object({
+    code: z.string().min(6).max(32)
+});
+
+export const zStepUpStatusDto = z.object({
+    expiresAt: z.iso.datetime().nullable(),
+    twoFactorEnabled: z.boolean(),
+    twoFactorRequired: z.boolean(),
+    verified: z.boolean(),
+    verifiedAt: z.iso.datetime().nullable()
 });
 
 export const zStockCountLineDto = z.object({
@@ -6072,6 +6673,11 @@ export const zStockTransactionDto = z.object({
     ])
 });
 
+export const zStopImpersonationResponseDto = z.object({
+    restored: z.boolean(),
+    success: z.boolean()
+});
+
 export const zSubmitReviewDto = z.object({
     comment: z.string().max(1000).optional(),
     menuItemId: z.string().max(200),
@@ -6096,10 +6702,16 @@ export const zSubscriptionPlanDto = z.object({
     sortOrder: z.number()
 });
 
+export const zSubscriptionPlansTrialDto = z.object({
+    days: z.number(),
+    planSlug: z.string()
+});
+
 export const zSubscriptionPlansResponseDto = z.object({
     gstRatePercent: z.number(),
     plans: z.array(zSubscriptionPlanDto),
-    pricesTaxExclusive: z.boolean()
+    pricesTaxExclusive: z.boolean(),
+    trial: zSubscriptionPlansTrialDto.nullable()
 });
 
 export const zSupplierDto = z.object({
@@ -6126,6 +6738,21 @@ export const zSupplierListResponseDto = z.object({
 
 export const zSupplierResponseDto = z.object({
     supplier: zSupplierDto
+});
+
+export const zSupportAccessSessionDto = z.object({
+    active: z.boolean(),
+    endedAt: z.iso.datetime().nullable(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    mode: z.enum(['read', 'write']),
+    reason: z.string().nullable(),
+    startedAt: z.iso.datetime(),
+    supportAgent: z.string().nullable()
+});
+
+export const zSupportAccessResponseDto = z.object({
+    sessions: z.array(zSupportAccessSessionDto)
 });
 
 export const zSuspendMemberDto = z.object({
@@ -6533,6 +7160,11 @@ export const zTransferOrderDto = z.object({
     targetTableId: z.string()
 });
 
+export const zTransferOwnershipDto = z.object({
+    newOwnerId: z.string().min(1).max(64),
+    reason: z.string().min(3).max(500)
+});
+
 export const zTrendValuesDto = z.object({
     bills: z.number(),
     from: z.string(),
@@ -6670,6 +7302,7 @@ export const zUpdateBusinessSettingsDto = z.object({
 });
 
 export const zUpdateBusinessStatusDto = z.object({
+    reason: z.string().max(500).optional(),
     status: z.string()
 });
 
@@ -6956,6 +7589,12 @@ export const zUpdateLoyaltySettingsDto = z.object({
     redemptionRate: z.number().gte(0).lte(100).optional()
 });
 
+export const zUpdateMaintenanceDto = z.object({
+    message: z.string().max(200).nullish(),
+    on: z.boolean(),
+    until: z.iso.datetime().nullish()
+});
+
 export const zUpdateMemberPermissionsDto = z.object({
     permissions: z.array(z.string()).min(1).max(100).optional(),
     resetToRoleDefaults: z.boolean().optional()
@@ -7066,8 +7705,8 @@ export const zUpdatePlanDto = z.object({
     features: z.record(z.string(), z.boolean()).optional(),
     isPublic: z.boolean().optional(),
     maxLocations: z.number().optional(),
-    maxOrdersPerMonth: z.number().optional(),
-    maxTeamMembers: z.number().optional(),
+    maxOrdersPerMonth: z.number().gte(-1).optional(),
+    maxTeamMembers: z.number().gte(-1).optional(),
     name: z.string().max(50).optional(),
     priceMonthly: z.number().gte(0).lte(999999.99).optional(),
     priceYearly: z.number().gte(0).lte(999999.99).optional(),
@@ -7228,10 +7867,10 @@ export const zUpdateTableDto = z.object({
 export const zUpdateTableStatusDto = z.object({
     notes: z.string().max(500).optional(),
     status: z.enum([
+        'maintenance',
         'available',
         'occupied',
         'reserved',
-        'maintenance',
         'out_of_service'
     ])
 });
@@ -7255,10 +7894,6 @@ export const zUpdateUpiSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
     merchantName: z.string().max(50).optional(),
     vpa: z.string().regex(/^[\w.-]+@[\w]+$/).optional()
-});
-
-export const zUpdateUserRoleDto = z.object({
-    role: z.enum(['user', 'super_admin'])
 });
 
 export const zUpiReadinessDto = z.object({
@@ -7599,6 +8234,8 @@ export const zAccountControllerGetImpersonationResponse = zImpersonationStatusRe
 
 export const zAccountControllerGetOutletsTodayResponse = zOutletsTodayResponseDto;
 
+export const zAccountControllerGetSupportAccessResponse = zSupportAccessResponseDto;
+
 export const zAdminControllerGetActivityFeedQuery = z.object({
     limit: z.number(),
     since: z.string()
@@ -7660,26 +8297,57 @@ export const zAdminControllerExportAuditLogsQuery = z.object({
     userId: z.string(),
     resource: z.string(),
     action: z.string(),
+    businessId: z.string(),
     startDate: z.string(),
     endDate: z.string()
+});
+
+export const zAdminControllerListPlatformAuditQuery = z.object({
+    actor: z.string().optional(),
+    action: z.string().optional(),
+    targetType: z.string().optional(),
+    target: z.string().optional(),
+    businessId: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    cursor: z.string().optional(),
+    limit: z.number()
+});
+
+export const zAdminControllerListPlatformAuditResponse = zPlatformAuditListDto;
+
+export const zAdminControllerExportPlatformAuditQuery = z.object({
+    actor: z.string(),
+    action: z.string(),
+    targetType: z.string(),
+    target: z.string(),
+    businessId: z.string(),
+    from: z.string(),
+    to: z.string()
 });
 
 export const zAdminControllerListAllBusinessesQuery = z.object({
     page: z.number(),
     limit: z.number(),
-    status: z.string(),
-    type: z.string(),
-    search: z.string(),
-    sortBy: z.string(),
-    sortOrder: z.string()
+    status: z.string().optional(),
+    type: z.string().optional(),
+    search: z.string().optional(),
+    plan: z.string().optional(),
+    billingStatus: z.string().optional(),
+    sortBy: z.string().optional(),
+    sortOrder: z.string().optional()
 });
+
+export const zAdminControllerListAllBusinessesResponse = zAdminBusinessListDto;
 
 export const zAdminControllerBulkBusinessActionBody = zBulkBusinessActionDto;
 
 export const zAdminControllerExportBusinessesQuery = z.object({
     status: z.string(),
     type: z.string(),
-    search: z.string()
+    search: z.string(),
+    plan: z.string(),
+    billingStatus: z.string()
 });
 
 export const zAdminControllerDeleteBusinessPath = z.object({
@@ -7689,6 +8357,8 @@ export const zAdminControllerDeleteBusinessPath = z.object({
 export const zAdminControllerGetBusinessDetailsPath = z.object({
     id: z.string()
 });
+
+export const zAdminControllerGetBusinessDetailsResponse = zAdminBusinessDetailResponseDto;
 
 export const zAdminControllerUpdateBusinessDetailsBody = zAdminUpdateBusinessDto;
 
@@ -7705,14 +8375,28 @@ export const zAdminControllerGetBusinessAuditLogsQuery = z.object({
     limit: z.number()
 });
 
+export const zAdminControllerGetBusinessAuditLogsResponse = zAdminTenantAuditListDto;
+
 export const zAdminControllerGetBusinessOrdersPath = z.object({
     id: z.string()
 });
 
 export const zAdminControllerGetBusinessOrdersQuery = z.object({
     page: z.number(),
-    limit: z.number()
+    limit: z.number(),
+    status: z.unknown().optional()
 });
+
+export const zAdminControllerGetBusinessOrdersResponse = zAdminBusinessOrderListDto;
+
+export const zAdminControllerRevealOrderCustomerBody = zRevealDto;
+
+export const zAdminControllerRevealOrderCustomerPath = z.object({
+    id: z.string(),
+    orderId: z.string()
+});
+
+export const zAdminControllerRevealOrderCustomerResponse = zRevealedOrderCustomerDto;
 
 export const zAdminControllerGetBusinessPaymentsPath = z.object({
     id: z.string()
@@ -7723,11 +8407,15 @@ export const zAdminControllerGetBusinessPaymentsQuery = z.object({
     limit: z.number()
 });
 
+export const zAdminControllerGetBusinessPaymentsResponse = zAdminBusinessPaymentListDto;
+
 export const zAdminControllerUpdateBusinessStatusBody = zUpdateBusinessStatusDto;
 
 export const zAdminControllerUpdateBusinessStatusPath = z.object({
     id: z.string()
 });
+
+export const zAdminControllerTransferBusinessOwnershipBody = zTransferOwnershipDto;
 
 export const zAdminControllerTransferBusinessOwnershipPath = z.object({
     id: z.string()
@@ -7735,7 +8423,19 @@ export const zAdminControllerTransferBusinessOwnershipPath = z.object({
 
 export const zAdminControllerTransferBusinessOwnershipResponse = z.record(z.string(), z.unknown());
 
+export const zAdminImpersonationControllerStopResponse = zStopImpersonationResponseDto;
+
 export const zAdminControllerGetLiveStatsResponse = z.record(z.string(), z.unknown());
+
+export const zAdminControllerGetMaintenanceResponse = zMaintenanceStatusDto;
+
+export const zAdminControllerSetMaintenanceBody = zUpdateMaintenanceDto;
+
+export const zAdminControllerSetMaintenanceResponse = zMaintenanceStatusDto;
+
+export const zAdminControllerGetOverviewResponse = zAdminOverviewDto;
+
+export const zAdminControllerGetAllPlansResponse = zAdminPlanListDto;
 
 export const zAdminControllerCreatePlanBody = zCreatePlanDto;
 
@@ -7743,15 +8443,27 @@ export const zAdminControllerGetPlanDetailPath = z.object({
     id: z.string()
 });
 
+export const zAdminControllerGetPlanDetailResponse = zAdminPlanDetailResponseDto;
+
 export const zAdminControllerUpdatePlanBody = zUpdatePlanDto;
 
 export const zAdminControllerUpdatePlanPath = z.object({
     id: z.string()
 });
 
+export const zAdminControllerUpdatePlanResponse = zAdminPlanMutationResponseDto;
+
 export const zAdminControllerArchivePlanPath = z.object({
     id: z.string()
 });
+
+export const zAdminControllerCreatePlanVersionBody = zCreatePlanVersionDto;
+
+export const zAdminControllerCreatePlanVersionPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerCreatePlanVersionResponse = zAdminPlanMutationResponseDto;
 
 export const zAdminControllerGetRevenueBreakdownQuery = z.object({
     startDate: z.string(),
@@ -7760,7 +8472,11 @@ export const zAdminControllerGetRevenueBreakdownQuery = z.object({
 
 export const zAdminControllerGetPlatformSettingsResponse = z.record(z.string(), z.unknown());
 
-export const zAdminControllerUpdatePlatformSettingsResponse = z.record(z.string(), z.unknown());
+export const zAdminControllerStepUpStatusResponse = zStepUpStatusDto;
+
+export const zAdminControllerVerifyStepUpBody = zStepUpDto;
+
+export const zAdminControllerVerifyStepUpResponse = zStepUpStatusDto;
 
 export const zAdminControllerGetAllSubscriptionsQuery = z.object({
     page: z.number(),
@@ -7768,7 +8484,8 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
     status: z.string().optional(),
     planId: z.string().optional(),
     source: z.string().optional(),
-    search: z.string().optional()
+    search: z.string().optional(),
+    businessId: z.string().optional()
 });
 
 export const zAdminControllerGetAllSubscriptionsResponse = zAdminSubscriptionListResponseDto;
@@ -7786,20 +8503,56 @@ export const zAdminControllerGetSubscriptionDetailPath = z.object({
 
 export const zAdminControllerGetSubscriptionDetailResponse = zAdminSubscriptionDetailResponseDto;
 
+export const zAdminControllerCancelSubscriptionBody = zAdminCancelSubscriptionDto;
+
+export const zAdminControllerCancelSubscriptionPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerCancelSubscriptionResponse = zAdminBillingActionResultDto;
+
+export const zAdminControllerChangeSubscriptionPlanBody = zAdminChangePlanDto;
+
+export const zAdminControllerChangeSubscriptionPlanPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerChangeSubscriptionPlanResponse = zAdminBillingActionResultDto;
+
+export const zAdminControllerCompSubscriptionBody = zAdminCompDto;
+
+export const zAdminControllerCompSubscriptionPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerCompSubscriptionResponse = zAdminBillingActionResultDto;
+
+export const zAdminControllerExtendTrialBody = zAdminExtendTrialDto;
+
+export const zAdminControllerExtendTrialPath = z.object({
+    id: z.string()
+});
+
+export const zAdminControllerExtendTrialResponse = zAdminBillingActionResultDto;
+
 export const zAdminControllerListAllUsersQuery = z.object({
     page: z.number(),
     limit: z.number(),
-    banned: z.string(),
-    search: z.string(),
-    role: z.string(),
-    sortBy: z.string(),
-    sortOrder: z.string()
+    banned: z.string().optional(),
+    twoFactor: z.string().optional(),
+    search: z.string().optional(),
+    role: z.string().optional(),
+    sortBy: z.string().optional(),
+    sortOrder: z.string().optional()
 });
+
+export const zAdminControllerListAllUsersResponse = zAdminUserListDto;
 
 export const zAdminControllerBulkUserActionBody = zBulkUserActionDto;
 
 export const zAdminControllerExportUsersQuery = z.object({
     banned: z.string(),
+    twoFactor: z.string(),
     search: z.string(),
     role: z.string()
 });
@@ -7814,6 +8567,8 @@ export const zAdminControllerGetUserDetailsPath = z.object({
     id: z.string()
 });
 
+export const zAdminControllerGetUserDetailsResponse = zAdminUserDetailResponseDto;
+
 export const zAdminControllerBanUserBody = zBanUserDto;
 
 export const zAdminControllerBanUserPath = z.object({
@@ -7826,9 +8581,13 @@ export const zAdminControllerDisable2FaPath = z.object({
 
 export const zAdminControllerDisable2FaResponse = z.record(z.string(), z.unknown());
 
+export const zAdminControllerStartImpersonationBody = zStartImpersonationDto;
+
 export const zAdminControllerStartImpersonationPath = z.object({
     id: z.string()
 });
+
+export const zAdminControllerStartImpersonationResponse = zStartImpersonationResponseDto;
 
 export const zAdminControllerUpdateUserProfileBody = zAdminUpdateUserProfileDto;
 
@@ -7836,7 +8595,7 @@ export const zAdminControllerUpdateUserProfilePath = z.object({
     id: z.string()
 });
 
-export const zAdminControllerUpdateUserRoleBody = zUpdateUserRoleDto;
+export const zAdminControllerUpdateUserRoleBody = zAdminUpdateRoleDto;
 
 export const zAdminControllerUpdateUserRolePath = z.object({
     id: z.string()
@@ -7854,7 +8613,7 @@ export const zAdminControllerGetUserSessionsPath = z.object({
     id: z.string()
 });
 
-export const zAdminControllerGetUserSessionsResponse = z.array(z.record(z.string(), z.unknown()));
+export const zAdminControllerGetUserSessionsResponse = z.array(zAdminUserSessionDto);
 
 export const zAdminControllerRevokeUserSessionPath = z.object({
     id: z.string(),
@@ -7874,20 +8633,27 @@ export const zAdminControllerForceVerifyEmailPath = z.object({
 export const zAdminControllerGetWebhookEventsQuery = z.object({
     page: z.number(),
     limit: z.number(),
-    provider: z.string(),
-    status: z.string(),
-    eventType: z.string(),
-    startDate: z.string(),
-    endDate: z.string()
+    provider: z.string().optional(),
+    status: z.string().optional(),
+    eventType: z.string().optional(),
+    businessId: z.string().optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional()
 });
+
+export const zAdminControllerGetWebhookEventsResponse = zAdminWebhookListDto;
 
 export const zAdminControllerGetWebhookEventDetailPath = z.object({
     id: z.string()
 });
 
+export const zAdminControllerGetWebhookEventDetailResponse = zAdminWebhookDetailResponseDto;
+
 export const zAdminControllerRetryWebhookEventPath = z.object({
     id: z.string()
 });
+
+export const zAdminControllerRetryWebhookEventResponse = zAdminWebhookRetryResponseDto;
 
 export const zUserAnnouncementControllerDismissPath = z.object({
     id: z.string()
@@ -11419,8 +12185,8 @@ export const zTeamControllerListInvitationsQuery = z.object({
         'expired',
         'pending',
         'cancelled',
-        'accepted',
-        'all'
+        'all',
+        'accepted'
     ]).optional()
 });
 
@@ -11788,6 +12554,8 @@ export const zInvitationControllerAcceptPath = z.object({
 });
 
 export const zInvitationControllerAcceptResponse = zInvitationAcceptResponseDto;
+
+export const zMaintenanceControllerStatusResponse = zMaintenanceStatusDto;
 
 export const zOnboardingSummaryControllerListIncompleteResponse = zIncompleteOnboardingListDto;
 

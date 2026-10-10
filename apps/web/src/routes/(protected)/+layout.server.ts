@@ -1,6 +1,8 @@
 import { error, redirect } from '@sveltejs/kit';
 import {
   fetchEffectiveConsent,
+  fetchImpersonationState,
+  fetchMaintenance,
   fetchProfile,
   loginUrl,
   returnToFromUrl,
@@ -36,10 +38,19 @@ export const load: LayoutServerLoad = async (event) => {
   // Neither read blocks the shell: a failed consent read doesn't lock anyone
   // out (the next load asks again), and a failed profile read only hides the
   // pending-deletion banner until then.
-  const [effective, profile] = await Promise.all([
+  // Maintenance (D17): a super admin's own session passes; everyone else,
+  // including a support session, goes to /maintenance. Support sessions get
+  // their banner state from the server's session row (pa19).
+  const ownAdmin = session.user.role === 'super_admin' && !impersonatedBy;
+  const [effective, profile, impersonation, maintenance] = await Promise.all([
     checkConsent ? fetchEffectiveConsent(api.staff).catch(() => null) : null,
     fetchProfile(api.staff).catch(() => null),
+    impersonatedBy ? fetchImpersonationState(api.staff).catch(() => null) : null,
+    ownAdmin ? null : fetchMaintenance(api.staff).catch(() => null),
   ]);
+  if (maintenance?.on) {
+    redirect(303, `/maintenance?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
+  }
   if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
     redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
   }
@@ -55,6 +66,17 @@ export const load: LayoutServerLoad = async (event) => {
       emailVerified: user.emailVerified,
     },
     impersonatedBy,
+    /** The support-session banner (pa19); null unless an admin acts as this user. */
+    impersonation: impersonation
+      ? {
+          adminName: impersonation.adminName ?? null,
+          targetName: impersonation.targetName ?? null,
+          targetUserId: impersonation.targetUserId,
+          mode: impersonation.mode,
+          expiresAt: impersonation.expiresAt,
+          expired: impersonation.expired,
+        }
+      : null,
     /** A pending account deletion (BE-12); null when none or not yet exposed. */
     deletion:
       profile?.deletionRequestedAt && profile.deletionScheduledFor

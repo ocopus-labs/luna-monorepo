@@ -1,6 +1,5 @@
 import {
   IsArray,
-  IsUUID,
   IsEnum,
   IsOptional,
   IsString,
@@ -14,8 +13,10 @@ export enum BulkUserAction {
 }
 
 export class BulkUserActionDto {
+  /** User ids (Better Auth ids are not UUIDs). */
   @IsArray()
-  @IsUUID('4', { each: true })
+  @IsString({ each: true })
+  @MaxLength(64, { each: true })
   @ArrayMaxSize(50)
   ids: string[];
 

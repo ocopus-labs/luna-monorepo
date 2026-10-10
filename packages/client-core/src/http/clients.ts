@@ -33,9 +33,10 @@ async function isMaintenance(response: Response): Promise<boolean> {
   if (response.status !== 503) return false;
   try {
     const body: unknown = await response.clone().json();
-    return (
-      !!body && typeof body === 'object' && (body as { maintenance?: unknown }).maintenance === true
-    );
+    if (!body || typeof body !== 'object') return false;
+    const b = body as { maintenance?: unknown; code?: unknown; details?: { maintenance?: unknown } };
+    // Phase B sends `{ code: 'MAINTENANCE', details: { maintenance: true, until } }`.
+    return b.maintenance === true || b.code === 'MAINTENANCE' || b.details?.maintenance === true;
   } catch {
     return false;
   }

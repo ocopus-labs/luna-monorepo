@@ -35,6 +35,7 @@
   import PlanSummary from '$lib/billing/PlanSummary.svelte';
   import UsageMeters from '$lib/billing/UsageMeters.svelte';
   import { METRIC_COPY, billingDate } from '$lib/billing/copy';
+  import { suggestedPlanSlug } from '$lib/onboarding/plan-intent';
   import { publicEnv } from '$lib/env';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
 
@@ -84,6 +85,8 @@
   const plans = $derived(catalog.data?.plans ?? []);
   const freePlan = $derived(plans.find((p) => isFreePlan(p)) ?? null);
   const endDate = $derived(b?.currentPeriodEnd ? billingDate(b.currentPeriodEnd) : null);
+  // From the launch step when a plan was picked before sign-up (MKT-BE-1).
+  const suggestedSlug = $derived(suggestedPlanSlug(page.url.searchParams.get('plan')));
 
   // A checkout still being confirmed (BIL-FR-07): cleared once this business
   // shows the target or after 24 h.
@@ -408,6 +411,7 @@
           {busySlug}
           supportEmail={env.PUBLIC_SUPPORT_EMAIL}
           onChoose={choose}
+          {suggestedSlug}
         />
       {/if}
     </section>

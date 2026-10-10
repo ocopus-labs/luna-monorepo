@@ -187,6 +187,25 @@ describe('env schema (FND-FR-101)', () => {
     ).toThrow();
   });
 
+  it('resolves the marketing origin for the legal redirects (MKT-WEB-1)', () => {
+    expect(validateEnv({}, { production: false, dev: true }).marketingUrl).toBe(
+      'http://localhost:4321',
+    );
+    const prod = { API_ORIGIN: 'http://api:3000' };
+    expect(validateEnv(prod, { production: true, dev: false }).marketingUrl).toBe(
+      'https://example.in',
+    );
+    expect(
+      validateEnv(
+        { ...prod, PUBLIC_MARKETING_URL: 'https://site.test/' },
+        { production: true, dev: false },
+      ).marketingUrl,
+    ).toBe('https://site.test');
+    expect(() =>
+      validateEnv({ PUBLIC_MARKETING_URL: 'example.in/terms' }, { production: false, dev: true }),
+    ).toThrow();
+  });
+
   it('requires an SSR origin in production and rejects mock flags', () => {
     expect(() => validateEnv({}, { production: true, dev: false })).toThrow(/API_ORIGIN/);
     expect(() =>

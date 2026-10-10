@@ -1,8 +1,5 @@
 import { Prisma } from '@prisma/client';
-import {
-  limitOrNull,
-  toPlanDto,
-} from './subscription.mapper';
+import { limitOrNull, toPlanDto, toPlansTrialDto } from './subscription.mapper';
 
 /**
  * Billing responses (PRD 18 BIL-FR-*): limits go out as `null` = unlimited,
@@ -88,5 +85,24 @@ describe('toPlanDto', () => {
     expect(dto.priceMonthly).toBe('2499.00');
     expect(dto.priceYearly).toBeNull();
     expect(dto.purchasable).toBe(false);
+  });
+});
+
+describe('toPlansTrialDto (MKT-BE-2)', () => {
+  const plans = [{ slug: 'free' }, { slug: 'pro' }];
+
+  it('reports the trial length and plan when the trial plan is listed', () => {
+    expect(
+      toPlansTrialDto({ trialDays: 14, trialPlanSlug: 'pro' }, plans),
+    ).toEqual({ days: 14, planSlug: 'pro' });
+  });
+
+  it('is null when the trial plan is not a public, active plan', () => {
+    expect(
+      toPlansTrialDto({ trialDays: 14, trialPlanSlug: 'enterprise' }, plans),
+    ).toBeNull();
+    expect(
+      toPlansTrialDto({ trialDays: 14, trialPlanSlug: 'pro' }, []),
+    ).toBeNull();
   });
 });

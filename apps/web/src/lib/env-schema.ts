@@ -27,6 +27,12 @@ export const publicEnvSchema = z.object({
    */
   PUBLIC_BACKEND_URL: optionalUrl.default(''),
   /**
+   * The marketing site's origin (`apps/marketing`). `/terms` and `/privacy`
+   * on this app 308 there (MKT-WEB-1). Empty: `http://localhost:4321` (the
+   * marketing dev server) in development, `DEFAULT_MARKETING_URL` otherwise.
+   */
+  PUBLIC_MARKETING_URL: optionalUrl.default(''),
+  /**
    * Map tiles for the delivery pin (PRD 06 ONL-FR-65), a Leaflet URL template.
    * Defaults to OpenStreetMap's public tiles: fine for dev, not for heavy
    * commercial traffic; point it at a paid host (MapTiler, Stadia, Protomaps)
@@ -83,11 +89,25 @@ export function resolveServerApiOrigin(
   throw new Error('Set API_ORIGIN (or PUBLIC_API_BASE) so the server can reach the API.');
 }
 
+/**
+ * Used when PUBLIC_MARKETING_URL is empty outside dev: the placeholder
+ * brand's site, `BRANDS.placeholder.siteUrl` in `packages/brand`. Hardcoded
+ * until that package is on dev; import it from there then.
+ */
+export const DEFAULT_MARKETING_URL = 'https://example.in';
+export const DEV_MARKETING_URL = 'http://localhost:4321';
+
+/** The marketing origin the legal pages redirect to (MKT-WEB-1). */
+export function resolveMarketingUrl(publicEnv: PublicEnv, dev: boolean): string {
+  if (publicEnv.PUBLIC_MARKETING_URL) return publicEnv.PUBLIC_MARKETING_URL;
+  return dev ? DEV_MARKETING_URL : DEFAULT_MARKETING_URL;
+}
+
 /** Validate everything at boot; throws with every problem listed. */
 export function validateEnv(
   raw: Record<string, string | undefined>,
   options: { production: boolean; dev: boolean },
-): { publicEnv: PublicEnv; serverEnv: ServerEnv; apiOrigin: string } {
+): { publicEnv: PublicEnv; serverEnv: ServerEnv; apiOrigin: string; marketingUrl: string } {
   if (options.production) {
     const mocks = FORBIDDEN_IN_PRODUCTION.filter(
       (key) => raw[key] !== undefined && raw[key] !== '',
@@ -101,5 +121,6 @@ export function validateEnv(
     publicEnv,
     serverEnv,
     apiOrigin: resolveServerApiOrigin(publicEnv, serverEnv, options.dev),
+    marketingUrl: resolveMarketingUrl(publicEnv, options.dev),
   };
 }
