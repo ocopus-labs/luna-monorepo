@@ -22,12 +22,22 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
   {
     tool: 'delete-customer',
     scope: 'customers',
-    permission: 'operations:update',
+    permission: 'customers:export',
+  },
+  {
+    tool: 'delete-customer-segment',
+    scope: 'campaigns',
+    permission: 'campaigns:manage',
   },
   {
     tool: 'send-campaign',
-    scope: 'customers',
-    permission: 'operations:update',
+    scope: 'campaigns',
+    permission: 'campaigns:manage',
+  },
+  {
+    tool: 'delete-campaign',
+    scope: 'campaigns',
+    permission: 'campaigns:manage',
   },
   {
     tool: 'cancel-reservation',
@@ -44,7 +54,7 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
     scope: 'waitlist',
     permission: 'scheduling:update',
   },
-  { tool: 'delete-coupon', scope: 'coupons', permission: 'catalog:delete' },
+  { tool: 'delete-coupon', scope: 'coupons', permission: 'coupons:manage' },
   {
     tool: 'close-cash-drawer',
     scope: 'cash-drawer',
@@ -53,12 +63,17 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
   {
     tool: 'adjust-loyalty-points',
     scope: 'loyalty',
-    permission: 'billing:refund',
+    permission: 'loyalty:manage',
   },
   {
     tool: 'redeem-loyalty-points',
     scope: 'loyalty',
-    permission: 'billing:process_payment',
+    permission: 'loyalty:redeem',
+  },
+  {
+    tool: 'configure-loyalty-tiers',
+    scope: 'loyalty',
+    permission: 'loyalty:manage',
   },
   {
     tool: 'update-upi-settings',
@@ -70,7 +85,7 @@ export const DESTRUCTIVE_TOOL_CASES: DestructiveToolCase[] = [
     scope: 'receipts',
     permission: 'billing:create_invoice',
   },
-  { tool: 'send-sms', scope: 'notifications', permission: 'business:update' },
+  // `send-sms` was here; the tool is removed at launch (BE-CUS-16).
   { tool: 'delete-review', scope: 'reviews', permission: 'catalog:update' },
   {
     tool: 'cancel-purchase-order',
@@ -207,7 +222,7 @@ export function isReadOnlyToolName(toolName: string): boolean {
  * Whether a tool call must pause for human approval.
  *
  * Order matters. The canonical destructive list wins outright, so the assistant
- * and the MCP server's `destructive` scope can never disagree about those 17.
+ * and the MCP server's `destructive` scope can never disagree about them.
  * Otherwise: reads pass, the allowlist passes, and everything else — including
  * any tool added tomorrow under a name nobody here anticipated — pauses.
  */

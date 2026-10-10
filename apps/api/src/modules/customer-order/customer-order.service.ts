@@ -47,10 +47,9 @@ import {
   generatePaymentNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  normalizePhone,
   requestFingerprint,
 } from 'src/lib/common';
-import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
+import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import {
   closedSelfReportIdempotencyKey,
   gatewayPaymentInFlight,
@@ -654,37 +653,14 @@ export class CustomerOrderService {
       menuItemMap,
     );
 
-    // Find or create the per-restaurant Customer by phone. Same encrypted-PII
-    // contract as every other writer (CUS-09): phone is AES-256-GCM encrypted
-    // with a random IV, so equality lookups go through the blind index, and
-    // new rows are written with buildEncryptedCustomerPii (ciphertext +
-    // phoneIndex). Both branches key off the canonical phone.
-    const canonicalPhone =
-      normalizePhone(dto.customerPhone) ?? dto.customerPhone;
-    const phoneIdx = customerPhoneIndex(canonicalPhone);
-    let customer = phoneIdx
-      ? await this.prisma.customer.findFirst({
-          where: { restaurantId: restaurant.id, phoneIndex: phoneIdx },
-        })
-      : await this.prisma.customer.findUnique({
-          where: {
-            restaurantId_phone: {
-              restaurantId: restaurant.id,
-              phone: canonicalPhone,
-            },
-          },
-        });
-
-    if (!customer) {
-      customer = await this.prisma.customer.create({
-        data: {
-          restaurantId: restaurant.id,
-          name: dto.customerName,
-          createdBy: 'customer_self_order',
-          ...buildEncryptedCustomerPii({ phone: dto.customerPhone }),
-        } as Prisma.CustomerUncheckedCreateInput,
-      });
-    }
+    // Find or create the per-restaurant Customer by phone: E.164, the blind
+    // index, and a P2002 re-read on a concurrent create (BE-CUS-12, -17).
+    const customer = await findOrCreateCustomerByPhone(this.prisma, {
+      restaurantId: restaurant.id,
+      phone: dto.customerPhone,
+      name: dto.customerName,
+      createdBy: 'customer_self_order',
+    });
 
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();

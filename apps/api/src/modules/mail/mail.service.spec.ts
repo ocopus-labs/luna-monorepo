@@ -3,7 +3,7 @@ jest.mock('resend', () => ({
   Resend: jest.fn().mockImplementation(() => ({ emails: { send: sendMock } })),
 }));
 
-import { MailService } from './mail.service';
+import { MailQuotaPausedError, MailService } from './mail.service';
 import type { MailConfigService } from './mail-config.service';
 
 function build(
@@ -85,6 +85,42 @@ describe('MailService delivery controls', () => {
     await expect(service.send(mail)).rejects.toThrow();
     await expect(service.send(mail)).rejects.toThrow(
       '2026-11-01T00:00:00.000Z',
+    );
+  });
+
+  it('throws a typed MailQuotaPausedError so queued senders defer, not fail', async () => {
+    jest.useFakeTimers().setSystemTime(new Date('2026-10-09T15:00:00Z'));
+    sendMock.mockResolvedValue({
+      data: null,
+      error: {
+        name: 'daily_quota_exceeded',
+        message: 'quota',
+        statusCode: 429,
+      },
+    });
+    const service = build();
+    const first = await service.send(mail).catch((e: unknown) => e);
+    expect(first).toBeInstanceOf(MailQuotaPausedError);
+    expect((first as MailQuotaPausedError).until.toISOString()).toBe(
+      '2026-10-10T00:00:00.000Z',
+    );
+    const second = await service.send(mail).catch((e: unknown) => e);
+    expect(second).toBeInstanceOf(MailQuotaPausedError);
+    expect(sendMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('passes the idempotency key and from name to Resend', async () => {
+    sendMock.mockResolvedValue({ data: { id: 'em_9' }, error: null });
+    await build().send({
+      ...mail,
+      idempotencyKey: 'rcpt-1',
+      fromName: 'Cafe "Uno"',
+    });
+    expect(sendMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        from: expect.stringMatching(/^"Cafe Uno" <.+>$/),
+      }),
+      { idempotencyKey: 'rcpt-1' },
     );
   });
 

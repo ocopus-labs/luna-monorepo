@@ -46,7 +46,8 @@ export function writeOpenCart(
     !cart.attempt &&
     !cart.customerId &&
     !cart.tableId &&
-    !cart.discount
+    !cart.discount &&
+    !cart.couponCode
   ) {
     removeStored(areas, def, userId);
   } else {

@@ -10,7 +10,23 @@ describe('redactToolInput', () => {
     // data; the values are, and the Customer table encrypts exactly these.
     expect(
       redactToolInput({ name: 'Asha', phone: '+919876543210', tags: ['vip'] }),
-    ).toEqual({ name: 'Asha', phone: '[redacted]', tags: ['vip'] });
+    ).toEqual({ name: '[redacted]', phone: '[redacted]', tags: ['vip'] });
+  });
+
+  it('treats name keys as personal data (BE-CUS-51)', () => {
+    expect(
+      redactToolInput({
+        customerName: 'Asha Rao',
+        FullName: 'Asha Rao',
+        customer: { name: 'Asha' },
+        quantity: 2,
+      }),
+    ).toEqual({
+      customerName: '[redacted]',
+      FullName: '[redacted]',
+      customer: { name: '[redacted]' },
+      quantity: 2,
+    });
   });
 
   it('matches case-insensitively and reaches nested objects and arrays', () => {

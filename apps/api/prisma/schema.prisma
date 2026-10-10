@@ -53,6 +53,7 @@ model Restaurant {
   gatewayAttempts       PendingGatewayAttempt[]
   qrBlocks              QrBlock[]
   customers             Customer[]
+  customerMerges        CustomerMerge[]
   expenseCategories     ExpenseCategory[]
   expenses              Expense[]
   inventoryItems        InventoryItem[]
@@ -102,6 +103,7 @@ model Restaurant {
   accountingExports     AccountingExport[]
   customerSegments      CustomerSegment[]
   campaigns             Campaign[]
+  marketingSendCounters MarketingSendCounter[]
   savedReports          SavedReport[]
   salesForecasts        SalesForecast[]
   agentSessions         AgentSession[]
@@ -670,28 +672,126 @@ model Customer {
   notes            String?  @db.Text
   tags             String[] @default([])
   stripeCustomerId String?  @map("stripe_customer_id")
-  status           String   @default("active") // active | inactive
+  /// active | inactive | erased | merged (CHECK in 20261017100000_customers_core)
+  status           String   @default("active")
   createdBy        String   @map("created_by")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   endCustomerId String? @map("end_customer_id")
 
-  restaurant         Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  endCustomer        EndCustomer?        @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
+  /// Plaintext last four digits of the phone, for masked display and the
+  /// duplicate hint without decrypting every row. Not identifying alone.
+  phoneLast4       String?   @map("phone_last4")
+  /// Set by the phone-index backfill when a legacy phone won't parse as E.164.
+  phoneNeedsReview Boolean   @default(false) @map("phone_needs_review")
+  /// Set on the duplicate when it is merged; reads redirect to the survivor.
+  mergedIntoId     String?   @map("merged_into_id")
+  /// Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.
+  erasedAt         DateTime? @map("erased_at")
+  erasedBy         String?   @map("erased_by")
+
+  restaurant         Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  endCustomer        EndCustomer?           @relation(fields: [endCustomerId], references: [id], onDelete: SetNull)
   orders             Order[]
   loyaltyAccount     LoyaltyAccount?
+  couponRedemptions  CouponRedemption[]
   campaignRecipients CampaignRecipient[]
-  referralsMade      LoyaltyReferral[]   @relation("Referrer")
-  referralsReceived  LoyaltyReferral[]   @relation("Referred")
+  referralsMade      LoyaltyReferral[]      @relation("Referrer")
+  referralsReceived  LoyaltyReferral[]      @relation("Referred")
   appointments       Appointment[]
+  mergedInto         Customer?              @relation("CustomerMerge", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedFrom         Customer[]             @relation("CustomerMerge")
+  consents           CustomerConsent[]
+  consentEvents      CustomerConsentEvent[]
 
-  @@unique([restaurantId, phone])
+  // No unique over `phone`: it is AES-GCM ciphertext with a random IV, so a
+  // unique there never matches two encryptions of one number. Dedup is
+  // `phone_index` only (BE-CUS-14).
+  @@unique([restaurantId, id])
   @@unique([restaurantId, phoneIndex])
+  @@index([restaurantId, status])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([restaurantId, emailIndex])
   @@index([endCustomerId])
   @@map("customers")
+}
+
+/// Current marketing-consent state, one row per customer x channel x purpose
+/// (customers-brief §6.2). No row means no consent. Only `email` is accepted
+/// by the API at launch; the column stays generic.
+model CustomerConsent {
+  id            String   @id @default(uuid())
+  restaurantId  String   @map("restaurant_id")
+  customerId    String   @map("customer_id")
+  /// email | sms | whatsapp
+  channel       String
+  /// marketing
+  purpose       String   @default("marketing")
+  /// granted | withdrawn | unsubscribed
+  state         String
+  /// staff_in_person | staff_phone | staff_written | online_checkout | qr |
+  /// unsubscribe_link | import | merge | erasure
+  source        String
+  noticeVersion String   @map("notice_version")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  updatedBy     String?  @map("updated_by")
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [restaurantId, customerId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@unique([restaurantId, customerId, channel, purpose])
+  @@index([restaurantId, channel, purpose, state])
+  @@map("customer_consents")
+}
+
+/// Append-only proof of every consent change (DPDP §6(10), customers-brief
+/// §6.3). Never updated or deleted; erase keeps them (the customer row is
+/// anonymised, so they no longer identify anyone).
+model CustomerConsentEvent {
+  id              String   @id @default(uuid())
+  restaurantId    String   @map("restaurant_id")
+  customerId      String   @map("customer_id")
+  channel         String
+  purpose         String
+  fromState       String?  @map("from_state")
+  toState         String   @map("to_state")
+  source          String
+  noticeVersion   String   @map("notice_version")
+  /// SHA-256 of the exact notice text shown.
+  noticeTextHash  String?  @map("notice_text_hash")
+  actorUserId     String?  @map("actor_user_id")
+  actorRole       String?  @map("actor_role")
+  campaignId      String?  @map("campaign_id")
+  /// HMAC of the client IP for public sources; never the raw IP.
+  ipHash          String?  @map("ip_hash")
+  userAgentFamily String?  @map("user_agent_family")
+  createdAt       DateTime @default(now()) @map("created_at")
+
+  customer Customer @relation(fields: [restaurantId, customerId], references: [restaurantId, id], onDelete: Cascade)
+
+  @@index([restaurantId, customerId, createdAt(sort: Desc)])
+  @@map("customer_consent_events")
+}
+
+/// Audit of a customer merge (customers-brief §6.4). Counts and field names
+/// only, never values.
+model CustomerMerge {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  survivorId     String   @map("survivor_id")
+  mergedId       String   @map("merged_id")
+  moved          Json
+  fieldChoices   Json     @map("field_choices")
+  performedBy    String   @map("performed_by")
+  idempotencyKey String   @map("idempotency_key")
+  createdAt      DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, idempotencyKey])
+  @@index([restaurantId, survivorId])
+  @@map("customer_merges")
 }
 
 model EndCustomer {
@@ -758,9 +858,9 @@ model Coupon {
   code                 String
   description          String?
   discountType         String    @map("discount_type") // flat | percent | free_delivery
-  discountValue        Float     @default(0) @map("discount_value") // amount (flat) or percent (percent)
-  maxDiscount          Float?    @map("max_discount") // cap for percent discounts
-  minOrderValue        Float     @default(0) @map("min_order_value")
+  discountValue        Decimal   @default(0) @map("discount_value") @db.Decimal(12, 2) // amount (flat) or percent (percent)
+  maxDiscount          Decimal?  @map("max_discount") @db.Decimal(12, 2) // cap for percent discounts
+  minOrderValue        Decimal   @default(0) @map("min_order_value") @db.Decimal(12, 2)
   firstOrderOnly       Boolean   @default(false) @map("first_order_only")
   totalRedemptionLimit Int?      @map("total_redemption_limit")
   perCustomerLimit     Int?      @map("per_customer_limit")
@@ -768,6 +868,13 @@ model Coupon {
   validFrom            DateTime? @map("valid_from")
   validUntil           DateTime? @map("valid_until")
   active               Boolean   @default(true)
+  /// Customers phase B (BE-CUS-31): a coupon with uses is archived, never
+  /// deleted, so its history and limits survive.
+  archivedAt           DateTime? @map("archived_at")
+  /// Where the code is accepted: `pos`, `qr`, `online` (default all three).
+  channels             String[]  @default(["pos", "qr", "online"])
+  /// D10: per-customer and first-order coupons need a known customer.
+  requiresCustomer     Boolean   @default(false) @map("requires_customer")
   createdAt            DateTime  @default(now()) @map("created_at")
   updatedAt            DateTime  @updatedAt @map("updated_at")
 
@@ -780,23 +887,35 @@ model Coupon {
 }
 
 model CouponRedemption {
-  id             String   @id @default(uuid())
-  couponId       String   @map("coupon_id")
-  restaurantId   String   @map("restaurant_id")
-  endCustomerId  String?  @map("end_customer_id")
-  /// One coupon per order: the unique key is the anti-stacking/reuse guard.
-  orderId        String?  @unique @map("order_id")
+  id             String    @id @default(uuid())
+  couponId       String    @map("coupon_id")
+  restaurantId   String    @map("restaurant_id")
+  endCustomerId  String?   @map("end_customer_id")
+  /// The per-business customer the order was for (POS per-customer limits).
+  customerId     String?   @map("customer_id")
+  /// One LIVE coupon per order: a partial unique index on `order_id WHERE
+  /// released_at IS NULL` (SQL only) is the anti-stacking guard, so a released
+  /// coupon can be replaced on the same order.
+  orderId        String?   @map("order_id")
   /// Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
   /// guest's per-customer limit is enforced without storing a plaintext phone.
-  customerKey    String?  @map("customer_key")
-  discountAmount Float    @map("discount_amount")
-  createdAt      DateTime @default(now()) @map("created_at")
+  customerKey    String?   @map("customer_key")
+  discountAmount Decimal   @map("discount_amount") @db.Decimal(12, 2)
+  /// Set when the use was given back (order cancelled, refunded in full, or
+  /// the coupon removed from the order). The row is kept as history.
+  releasedAt     DateTime? @map("released_at")
+  /// `order_cancelled` | `order_refunded` | `removed`
+  releaseReason  String?   @map("release_reason")
+  createdAt      DateTime  @default(now()) @map("created_at")
 
-  coupon Coupon @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  coupon   Coupon    @relation(fields: [couponId], references: [id], onDelete: Restrict)
+  customer Customer? @relation(fields: [customerId], references: [id], onDelete: SetNull)
 
   @@index([couponId])
   @@index([couponId, customerKey])
+  @@index([orderId])
   @@index([restaurantId, endCustomerId])
+  @@index([restaurantId, customerId])
   @@map("coupon_redemptions")
 }
 
@@ -962,6 +1081,7 @@ model Order {
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
   @@index([customerId])
+  @@index([restaurantId, customerId, status])
   @@index([tableId])
   @@index([staffId])
   @@index([status])
@@ -1830,9 +1950,12 @@ model LoyaltyAccount {
   restaurantId   String    @map("restaurant_id")
   points         Int       @default(0)
   lifetimePoints Int       @default(0) @map("lifetime_points")
-  tier           String    @default("bronze") // bronze, silver, gold, platinum
+  /// Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.
+  tier           String    @default("bronze")
   tierId         String?   @map("tier_id")
   pointsExpireAt DateTime? @map("points_expire_at")
+  /// Business-timezone date of the last redemption (once-a-day cap).
+  lastRedeemedOn DateTime? @map("last_redeemed_on") @db.Date
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
@@ -1848,7 +1971,13 @@ model LoyaltyAccount {
 model LoyaltyTransaction {
   id               String    @id @default(uuid())
   loyaltyAccountId String    @map("loyalty_account_id")
-  type             String // earn | redeem | adjust | expire | reverse
+  /// Backfilled from the account (customers-brief §6.5).
+  restaurantId     String    @map("restaurant_id")
+  /// earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
+  /// merge_out | erase
+  type             String
+  /// order | manual | referral | promotion | merge | erase | expiry
+  sourceType       String?   @map("source_type")
   points           Int // positive for earn, negative for redeem
   balance          Int // balance after transaction
   orderId          String?   @map("order_id")
@@ -1869,6 +1998,7 @@ model LoyaltyTransaction {
   @@index([loyaltyAccountId, createdAt(sort: Desc)])
   @@index([orderId])
   @@index([expired, expiresAt])
+  @@index([restaurantId, createdAt(sort: Desc)])
   @@map("loyalty_transactions")
 }
 
@@ -1879,7 +2009,7 @@ model LoyaltyTier {
   restaurantId String   @map("restaurant_id")
   name         String // Bronze, Silver, Gold, Platinum
   minPoints    Int      @map("min_points")
-  multiplier   Decimal  @default(1) @db.Decimal(3, 2) // points multiplier
+  multiplier   Decimal  @default(1) @db.Decimal(4, 2) // points multiplier, 0.01–10
   perks        Json? // ["free_delivery", "priority_seating"]
   color        String?
   sortOrder    Int      @default(0) @map("sort_order")
@@ -1921,7 +2051,7 @@ model LoyaltyPromotion {
   type         String // bonus_points, multiplier, free_item
   conditions   Json? // {"minOrderAmount": 500}
   bonusPoints  Int?     @map("bonus_points")
-  multiplier   Decimal? @db.Decimal(3, 2)
+  multiplier   Decimal? @db.Decimal(4, 2)
   startDate    DateTime @map("start_date")
   endDate      DateTime @map("end_date")
   active       Boolean  @default(true)
@@ -2951,14 +3081,18 @@ model AccountingExport {
 // ==================== CUSTOMER SEGMENTATION & CAMPAIGNS ====================
 
 model CustomerSegment {
-  id            String   @id @default(uuid())
-  restaurantId  String   @map("restaurant_id")
-  name          String
-  rules         Json // {"minOrders": 5, "lastVisitDays": 30, "minSpend": 1000, "tags": ["vip"]}
-  autoRefresh   Boolean  @default(false) @map("auto_refresh")
-  customerCount Int      @default(0) @map("customer_count")
-  createdAt     DateTime @default(now()) @map("created_at")
-  updatedAt     DateTime @updatedAt @map("updated_at")
+  id                  String    @id @default(uuid())
+  restaurantId        String    @map("restaurant_id")
+  name                String
+  /// Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}
+  rules               Json
+  autoRefresh         Boolean   @default(false) @map("auto_refresh")
+  customerCount       Int       @default(0) @map("customer_count")
+  /// Members with email consent granted and an email address, at the last refresh.
+  emailReachableCount Int       @default(0) @map("email_reachable_count")
+  refreshedAt         DateTime? @map("refreshed_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
   campaigns  Campaign[]
@@ -2967,42 +3101,94 @@ model CustomerSegment {
   @@map("customer_segments")
 }
 
+/// A marketing campaign (customers-brief §6.7). Email only at launch.
 model Campaign {
-  id           String    @id @default(uuid())
-  restaurantId String    @map("restaurant_id")
-  segmentId    String?   @map("segment_id")
-  name         String
-  channel      String // email, sms, both
-  subject      String?
-  body         String
-  status       String    @default("draft") // draft, scheduled, sending, sent, failed
-  scheduledAt  DateTime? @map("scheduled_at")
-  sentAt       DateTime? @map("sent_at")
-  stats        Json? // {"sent": 0, "delivered": 0, "opened": 0, "failed": 0}
-  createdBy    String    @map("created_by")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  segmentId        String?   @map("segment_id")
+  /// all | segment. A `segment` campaign whose segment was deleted can't send.
+  audience         String    @default("all")
+  name             String
+  /// email | sms | whatsapp (CHECK); only email is accepted at launch
+  channel          String    @default("email")
+  subject          String?
+  body             String
+  /// draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled (CHECK)
+  status           String    @default("draft")
+  scheduledAt      DateTime? @map("scheduled_at")
+  sentAt           DateTime? @map("sent_at")
+  /// Legacy counters; figures are computed from recipient rows.
+  stats            Json?
+  /// The send request's attempt key; replay with the same key returns the first result.
+  idempotencyKey   String?   @map("idempotency_key")
+  /// SHA-256 of the send body (sendAt), to refuse a key reused with a different body.
+  sendRequestHash  String?   @map("send_request_hash")
+  sendStartedAt    DateTime? @map("send_started_at")
+  sendFinishedAt   DateTime? @map("send_finished_at")
+  /// FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED
+  pausedReason     String?   @map("paused_reason")
+  /// When an automatic pause lifts (null for a manual/feature pause).
+  resumeAt         DateTime? @map("resume_at")
+  /// Counts by exclusion reason when the audience was built; no ids.
+  audienceSnapshot Json?     @map("audience_snapshot")
+  fromName         String?   @map("from_name")
+  replyTo          String?   @map("reply_to")
+  footerVersion    String?   @map("footer_version")
+  createdBy        String    @map("created_by")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
 
   restaurant Restaurant          @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
-  segment    CustomerSegment?    @relation(fields: [segmentId], references: [id])
+  segment    CustomerSegment?    @relation(fields: [segmentId], references: [id], onDelete: SetNull)
   recipients CampaignRecipient[]
 
   @@index([restaurantId, status])
+  @@index([status, scheduledAt])
   @@map("campaigns")
 }
 
+/// One row per (campaign, customer, channel): the unique is what makes a send
+/// and every retry deliver at most once (BE-CUS-07). No contact details here.
 model CampaignRecipient {
-  id         String    @id @default(uuid())
-  campaignId String    @map("campaign_id")
-  customerId String    @map("customer_id")
-  status     String    @default("pending") // pending, sent, delivered, failed, opened
-  sentAt     DateTime? @map("sent_at")
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  campaignId        String    @map("campaign_id")
+  customerId        String    @map("customer_id")
+  channel           String    @default("email")
+  /// pending | sending | sent | failed | deferred | excluded | cancelled
+  status            String    @default("pending")
+  sentAt            DateTime? @map("sent_at")
+  claimedAt         DateTime? @map("claimed_at")
+  attempts          Int       @default(0)
+  providerMessageId String?   @map("provider_message_id")
+  errorCode         String?   @map("error_code")
+  /// Set when excluded at send time: no_email | unsubscribed | no_consent | frequency_cap | inactive
+  excludedReason    String?   @map("excluded_reason")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @default(now()) @updatedAt @map("updated_at")
 
   campaign Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
-  customer Customer @relation(fields: [customerId], references: [id])
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
 
+  @@unique([campaignId, customerId, channel])
   @@index([campaignId, status])
+  @@index([restaurantId, customerId, sentAt])
   @@map("campaign_recipients")
+}
+
+/// Emails sent per business per business-timezone day, for the daily cap
+/// (D14). Incremented in the transaction that claims a recipient.
+model MarketingSendCounter {
+  restaurantId String   @map("restaurant_id")
+  day          DateTime @db.Date
+  channel      String
+  sent         Int      @default(0)
+  updatedAt    DateTime @default(now()) @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, day, channel])
+  @@map("marketing_send_counters")
 }
 
 model SavedReport {

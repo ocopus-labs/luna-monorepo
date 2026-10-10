@@ -82,6 +82,8 @@ import {
   RefundRestockService,
   type RestockRequest,
 } from 'src/modules/inventory';
+import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
+import { releaseCouponsForOrderTx } from 'src/modules/coupon/coupon-release';
 import type { CatalogStockStateChange } from 'src/lib/events/inventory.events';
 import { CronLock } from 'src/lib/locks';
 import { RazorpayService } from './razorpay/razorpay.service';
@@ -179,7 +181,59 @@ export class PaymentService {
     @Optional() private readonly stripeGateway?: StripeGateway,
     @Optional() private readonly eventEmitter?: EventEmitter2,
     @Optional() private readonly restock?: RefundRestockService,
+    @Optional() private readonly loyalty?: LoyaltyService,
   ) {}
+
+  /**
+   * Loyalty and coupons on a settled refund, inside the refund's transaction
+   * (BE-CUS-21): the earn is reversed and redeemed points given back pro
+   * rata (refunded ÷ tax-inclusive total), and a bill refunded in full gives
+   * its coupon use back. Both are idempotent per refunded amount, and run
+   * whether or not the features are on now (D17). The 10-minute cron stays
+   * the backstop for gateway refunds that settle later.
+   */
+  private async settleRefundPromotionsTx(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    order: { id: string; pricing: unknown; discountsApplied?: unknown },
+    orderPaymentStatus: string | undefined,
+    opts: { lenient?: boolean } = {},
+  ): Promise<void> {
+    if (this.loyalty && opts.lenient) {
+      // The gateway already returned the money: a loyalty failure must not
+      // roll back recording it. Savepoint; the refund cron settles it later.
+      await tx.$executeRawUnsafe('SAVEPOINT refund_loyalty');
+      try {
+        await this.loyalty.settleRefundsTx(tx, businessId, order.id);
+        await tx.$executeRawUnsafe('RELEASE SAVEPOINT refund_loyalty');
+      } catch (err) {
+        await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT refund_loyalty');
+        this.logger.error(
+          `Loyalty refund settlement deferred for order ${order.id}: ${(err as Error).name}`,
+        );
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: null,
+            action: 'loyalty.refund_settle_pending',
+            resource: 'order',
+            resourceId: order.id,
+            details: { reason: 'settle_failed' } as object,
+          },
+        });
+      }
+    } else if (this.loyalty) {
+      await this.loyalty.settleRefundsTx(tx, businessId, order.id);
+    }
+    if (orderPaymentStatus === 'refunded' && orderHasCoupon(order)) {
+      await releaseCouponsForOrderTx(
+        tx,
+        businessId,
+        order.id,
+        'order_refunded',
+      );
+    }
+  }
 
   /**
    * Return to stock (BE-INV-19), inside the refund's transaction. Without
@@ -1172,6 +1226,13 @@ export class PaymentService {
           requests: dto.restock ?? [],
           performedById: staffId,
         });
+        // Points and coupon, same transaction (BE-CUS-21).
+        await this.settleRefundPromotionsTx(
+          tx,
+          businessId,
+          payment.order,
+          applied.state.paymentStatus,
+        );
 
         // Money handed back in cash leaves the drawer — keyed on how it was
         // refunded, not how it was paid (ORD-21) — in the same transaction.
@@ -1756,6 +1817,14 @@ export class PaymentService {
         // The money has gone back: stock never vetoes recording it.
         lenient: true,
       });
+      // Points and coupon, same transaction (BE-CUS-21).
+      await this.settleRefundPromotionsTx(
+        tx,
+        businessId,
+        locked.order,
+        applied.state.paymentStatus,
+        { lenient: true },
+      );
       return { ...applied, alreadyFinalised: false, stockStates };
     });
     if ('stockStates' in outcome && outcome.stockStates?.length) {
@@ -2792,4 +2861,14 @@ export class PaymentService {
       currency: payment.currency,
     };
   }
+}
+
+/** The order carries a coupon (POS terms, or an online coupon line). */
+function orderHasCoupon(order: {
+  pricing: unknown;
+  discountsApplied?: unknown;
+}): boolean {
+  if ((order.pricing as { coupon?: unknown } | null)?.coupon) return true;
+  const lines = (order.discountsApplied ?? []) as Array<{ couponId?: unknown }>;
+  return Array.isArray(lines) && lines.some((d) => Boolean(d?.couponId));
 }

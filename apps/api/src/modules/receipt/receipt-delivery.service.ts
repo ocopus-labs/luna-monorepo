@@ -11,6 +11,7 @@ import {
   InvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
 import { WhatsappProvider } from './whatsapp/whatsapp.provider';
+import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
 
 @Injectable()
 export class ReceiptDeliveryService {
@@ -205,7 +206,7 @@ export class ReceiptDeliveryService {
     });
 
     this.logger.log(
-      `Receipt email sent to ${to} for invoice ${data.invoiceNumber}`,
+      `Receipt email sent to ${maskEmail(to)} for invoice ${data.invoiceNumber}`,
     );
   }
 
@@ -229,7 +230,7 @@ export class ReceiptDeliveryService {
     }
 
     this.logger.log(
-      `Receipt WhatsApp sent to ${to} for invoice ${data.invoiceNumber}`,
+      `Receipt WhatsApp sent to ${maskPhone(to)} for invoice ${data.invoiceNumber}`,
     );
   }
 

@@ -1,0 +1,366 @@
+import {
+  ConflictException,
+  GoneException,
+  Injectable,
+  NotFoundException,
+  UnprocessableEntityException,
+} from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  decryptCustomerPii,
+  eraseCustomerPii,
+  redactCustomerCopies,
+} from 'src/lib/crypto';
+import { roundMoney } from 'src/lib/payments/order-payment.util';
+import { CustomerConsentService } from './customer-consent.service';
+import type { CustomerViewer } from './customer-view';
+
+type Tx = Prisma.TransactionClient;
+
+/** Folds case and whitespace for the typed-name erase confirmation. */
+export function sameName(a: string, b: string): boolean {
+  const f = (v: string) => v.trim().replace(/\s+/g, ' ').toLowerCase();
+  return f(a) === f(b);
+}
+
+/** Ledger key for the erase row (one per customer). */
+export const eraseKey = (customerId: string) => `erase:${customerId}`;
+
+/**
+ * Per-business data-subject requests (customers-brief §5.2, BE-CUS-15):
+ * export everything held about one customer, or crypto-erase them in place.
+ * Both are manager-only and audited without PII.
+ */
+@Injectable()
+export class CustomerDsrService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly consents: CustomerConsentService,
+  ) {}
+
+  private async load(businessId: string, customerId: string) {
+    const c = await this.prisma.customer.findFirst({
+      where: { id: customerId, restaurantId: businessId },
+    });
+    if (!c) {
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
+    if (c.status === 'merged') {
+      throw new GoneException({
+        code: 'CUSTOMER_MERGED',
+        message: 'This customer was merged into another.',
+        details: { mergedInto: c.mergedIntoId },
+      });
+    }
+    if (c.status === 'erased') {
+      throw new ConflictException({
+        code: 'CUSTOMER_ERASED',
+        message: 'This customer was already erased.',
+      });
+    }
+    return c;
+  }
+
+  /**
+   * The JSON the customer is entitled to: the decrypted profile, consent
+   * state and history, the loyalty account and ledger, and references to
+   * their orders and appointments.
+   */
+  async exportData(
+    businessId: string,
+    customerId: string,
+    viewer: CustomerViewer,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const row = await this.load(businessId, customerId);
+    const c = decryptCustomerPii(row);
+    const [business, consent, account, orders, appointments, coupons, sends] =
+      await Promise.all([
+        this.prisma.restaurant.findUnique({
+          where: { id: businessId },
+          select: { name: true },
+        }),
+        this.consents.list(businessId, customerId),
+        this.prisma.loyaltyAccount.findFirst({
+          where: { restaurantId: businessId, customerId },
+          include: {
+            loyaltyTier: { select: { name: true } },
+            transactions: {
+              orderBy: { createdAt: 'asc' },
+              select: {
+                type: true,
+                points: true,
+                balance: true,
+                orderId: true,
+                description: true,
+                expiresAt: true,
+                createdAt: true,
+              },
+            },
+          },
+        }),
+        this.prisma.order.findMany({
+          where: { restaurantId: businessId, customerId, deletedAt: null },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            id: true,
+            orderNumber: true,
+            orderType: true,
+            status: true,
+            paymentStatus: true,
+            pricing: true,
+            createdAt: true,
+          },
+        }),
+        this.prisma.appointment.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, status: true, createdAt: true },
+        }),
+        // Coupon uses linked to the customer (never the keyed phone hash).
+        this.prisma.couponRedemption.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            orderId: true,
+            discountAmount: true,
+            releasedAt: true,
+            releaseReason: true,
+            createdAt: true,
+            coupon: { select: { code: true } },
+          },
+        }),
+        // Marketing send history (phase C): which campaigns, what happened.
+        this.prisma.campaignRecipient.findMany({
+          where: { restaurantId: businessId, customerId },
+          orderBy: { createdAt: 'asc' },
+          select: {
+            status: true,
+            sentAt: true,
+            excludedReason: true,
+            createdAt: true,
+            campaign: { select: { name: true } },
+          },
+        }),
+      ]);
+
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId: businessId,
+        userId: viewer.userId,
+        action: 'customer.data_export',
+        resource: 'customer',
+        resourceId: customerId,
+        details: { orders: orders.length } as object,
+        ipAddress: context?.ipAddress,
+        userAgent: context?.userAgent,
+      },
+    });
+
+    return {
+      exportedAt: new Date().toISOString(),
+      business: business?.name ?? null,
+      profile: {
+        id: c.id,
+        name: c.name,
+        phone: c.phone,
+        email: c.email ?? null,
+        address: c.address ?? null,
+        taxId: c.taxId ?? null,
+        tags: c.tags,
+        notes: c.notes ?? null,
+        status: c.status,
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      },
+      consent,
+      loyalty: account
+        ? {
+            points: account.points,
+            lifetimePoints: account.lifetimePoints,
+            tier: account.loyaltyTier?.name ?? null,
+            ledger: account.transactions,
+          }
+        : null,
+      orders: orders.map((o) => ({
+        id: o.id,
+        orderNumber: o.orderNumber,
+        orderType: o.orderType,
+        status: o.status,
+        paymentStatus: o.paymentStatus,
+        total: roundMoney(
+          Number((o.pricing as { total?: unknown } | null)?.total ?? 0),
+        ),
+        createdAt: o.createdAt,
+      })),
+      appointments,
+      couponRedemptions: coupons.map((r) => ({
+        code: r.coupon.code,
+        orderId: r.orderId,
+        discountAmount: roundMoney(Number(r.discountAmount)),
+        releasedAt: r.releasedAt,
+        releaseReason: r.releaseReason,
+        createdAt: r.createdAt,
+      })),
+      marketingEmails: sends.map((r) => ({
+        campaign: r.campaign.name,
+        status: r.status,
+        sentAt: r.sentAt,
+        excludedReason: r.excludedReason,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
+
+  /**
+   * Crypto-erase in place (D11): PII nulled or redacted on the customer row
+   * and on the copies orders, payments, deliveries and receipts made of it;
+   * consent withdrawn (events kept as proof); loyalty balance zeroed with an
+   * `erase` row. Orders keep `customer_id`, totals and GST fields.
+   */
+  async erase(
+    businessId: string,
+    customerId: string,
+    confirmName: string,
+    viewer: CustomerViewer,
+    context?: { ipAddress?: string; userAgent?: string },
+  ) {
+    const row = await this.load(businessId, customerId);
+    if (!sameName(row.name, confirmName)) {
+      throw new UnprocessableEntityException({
+        code: 'ERASE_CONFIRMATION_MISMATCH',
+        message: "Type the customer's name exactly to confirm.",
+      });
+    }
+
+    const result = await this.prisma.$transaction(
+      async (tx) => {
+        await tx.$queryRaw`SELECT "id" FROM "customers" WHERE "id" = ${customerId} AND "restaurant_id" = ${businessId} FOR UPDATE`;
+        const withdrawn = await this.consents.withdrawAllForErase(
+          tx,
+          businessId,
+          customerId,
+          viewer,
+        );
+        const pointsZeroed = await this.zeroLoyalty(
+          tx,
+          businessId,
+          customerId,
+          viewer,
+        );
+        const copies = await this.redactCopies(tx, businessId, [customerId]);
+        // The keyed phone hash on coupon uses would still link the person,
+        // and a manager's free-text adjust reason may name them.
+        await tx.couponRedemption.updateMany({
+          where: { restaurantId: businessId, customerId },
+          data: { customerKey: null },
+        });
+        // The provider message id points at the mail provider's logs (which
+        // hold the address); drop the link. Rows keep ids and outcomes only.
+        await tx.campaignRecipient.updateMany({
+          where: { restaurantId: businessId, customerId },
+          data: { providerMessageId: null },
+        });
+        await tx.loyaltyTransaction.updateMany({
+          where: {
+            restaurantId: businessId,
+            type: 'adjust',
+            account: { customerId },
+          },
+          data: { description: 'Adjusted' },
+        });
+        await eraseCustomerPii(
+          tx,
+          { restaurantId: businessId, customerIds: [customerId] },
+          viewer.userId,
+        );
+        // The end-customer account (customer-auth) is the person's own; the
+        // link goes so their next order doesn't re-attach this record.
+        await tx.customer.update({
+          where: { id: customerId, restaurantId: businessId },
+          data: { endCustomerId: null },
+        });
+        const summary = {
+          consentsWithdrawn: withdrawn,
+          pointsZeroed,
+          ...copies,
+        };
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId: viewer.userId,
+            action: 'customer.erase',
+            resource: 'customer',
+            resourceId: customerId,
+            details: summary as object,
+            ipAddress: context?.ipAddress,
+            userAgent: context?.userAgent,
+          },
+        });
+        return summary;
+      },
+      { timeout: 30_000 },
+    );
+    return { erased: true, customerId, ...result };
+  }
+
+  private async zeroLoyalty(
+    tx: Tx,
+    businessId: string,
+    customerId: string,
+    viewer: CustomerViewer,
+  ): Promise<number> {
+    const account = await tx.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true },
+    });
+    if (!account) return 0;
+    await tx.$queryRaw`SELECT "id" FROM "loyalty_accounts" WHERE "id" = ${account.id} FOR UPDATE`;
+    const now = await tx.loyaltyAccount.findUniqueOrThrow({
+      where: { id: account.id },
+    });
+    if (now.points > 0) {
+      await tx.loyaltyTransaction.create({
+        data: {
+          loyaltyAccountId: now.id,
+          restaurantId: businessId,
+          sourceType: 'erase',
+          type: 'erase',
+          points: -now.points,
+          balance: 0,
+          idempotencyKey: eraseKey(customerId),
+          description: 'Customer erased',
+          createdBy: viewer.userId,
+        },
+      });
+      await tx.loyaltyAccount.update({
+        where: { id: now.id },
+        data: { points: 0 },
+      });
+    }
+    return now.points;
+  }
+
+  /**
+   * Redact the copies other tables made of these customers' contact details
+   * (BE-CUS-15, -18): order `customer_info` / `delivery_address`, payment
+   * `customer_info`, delivery contact fields and receipt-delivery recipients.
+   * Shared with the owner and end-customer erasure paths.
+   */
+  async redactCopies(
+    tx: Tx,
+    businessId: string,
+    customerIds: string[],
+  ): Promise<{
+    orders: number;
+    payments: number;
+    deliveries: number;
+    receipts: number;
+  }> {
+    return redactCustomerCopies(tx, { restaurantId: businessId, customerIds });
+  }
+}

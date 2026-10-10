@@ -1,5 +1,5 @@
 import pg from 'pg';
-import { API_URL, BASE_URL, createVerifiedUser } from './support';
+import { API_URL, BASE_URL, createVerifiedUser, grantFeatures } from './support';
 import { apiSession, consent, setFeature, type Owner } from './catalog-fixtures';
 import { seedPosMenu, seedTables, type PosMenuSeed } from './pos-fixtures';
 
@@ -62,9 +62,26 @@ export async function restaurantOwner(tag: string, businessName: string): Promis
 export async function upgradeToPro(host: Owner): Promise<boolean> {
   const email = process.env.E2E_SUPER_ADMIN_EMAIL;
   const password = process.env.E2E_SUPER_ADMIN_PASSWORD;
-  if (!email || !password) return false;
   const me = await host.call<{ subscription: { id: string; plan?: { slug?: string } } }>('GET', '/api/v1/subscription/me');
   if (me.subscription.plan?.slug === 'pro') return true;
+  if (!email || !password) {
+    // No super-admin login here: set the plan in the dev database instead
+    // (as team-fixtures' proPlan does), so plan limits don't skew the run.
+    const client = new pg.Client({
+      connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+    });
+    await client.connect();
+    try {
+      await client.query(
+        `update subscriptions set plan_id = (select id from subscription_plans where slug = 'pro'), status = 'active',
+           current_period_end = now() + interval '30 days' where id = $1`,
+        [me.subscription.id],
+      );
+    } finally {
+      await client.end();
+    }
+    return true;
+  }
   const plans = await host.call<{ plans: { id: string; slug: string }[] }>('GET', '/api/v1/subscription/plans');
   const pro = plans.plans.find((p) => p.slug === 'pro');
   if (!pro) return false;
@@ -142,6 +159,8 @@ export class QrLimitError extends Error {
 
 /** Let customers order from a QR at the table (the approval queue's main source). */
 export async function enableQrOrdering(host: Owner): Promise<void> {
+  // Self-order needs the `qr-ordering` feature as well as the toggle (CUS-34).
+  await setFeature(host, 'qr-ordering', true).catch(() => grantFeatures(host.business.id, ['qr-ordering']));
   await host.call('PUT', `${base(host)}/ordering/settings`, { selfOrderEnabled: true, requirePrepayment: false });
 }
 

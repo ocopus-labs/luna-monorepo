@@ -16,8 +16,10 @@ import {
   hkdfSync,
   randomBytes,
 } from 'crypto';
+import { Logger } from '@nestjs/common';
 
 const ALGORITHM = 'aes-256-gcm';
+const logger = new Logger('FieldEncryption');
 
 function getEncryptionKey(): Buffer {
   const hex = process.env.FIELD_ENCRYPTION_KEY;
@@ -75,13 +77,52 @@ export function encryptField(plaintext: string): string {
   return `${iv.toString('base64')}:${tag.toString('base64')}:${encrypted.toString('base64')}`;
 }
 
+const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+
+/**
+ * True when `value` has the shape encryptField produces: three base64 parts
+ * joined by `:`, an IV and an auth tag of 16 bytes each. Plaintext that
+ * merely contains a colon (a legacy row, an address) is not an envelope.
+ */
+export function isCiphertextEnvelope(value: string): boolean {
+  if (typeof value !== 'string') return false;
+  const parts = value.split(':');
+  if (parts.length !== 3) return false;
+  const [ivB64, tagB64, dataB64] = parts;
+  if (!ivB64 || !tagB64) return false;
+  if (!B64.test(ivB64) || !B64.test(tagB64) || !B64.test(dataB64)) {
+    return false;
+  }
+  return (
+    Buffer.from(ivB64, 'base64').length === 16 &&
+    Buffer.from(tagB64, 'base64').length === 16
+  );
+}
+
+let decryptFailures = 0;
+
+/** Failed decrypts since boot (BE-CUS-49). For health/metrics and tests. */
+export function getPiiDecryptFailureCount(): number {
+  return decryptFailures;
+}
+
+/** Test-only reset of the failure counter. */
+export function resetPiiDecryptFailureCount(): void {
+  decryptFailures = 0;
+}
+
 /**
  * Decrypt an encrypted field. Returns the original plaintext.
- * If the value doesn't look encrypted (no colons), returns as-is (migration compat).
+ *
+ * A value that isn't a ciphertext envelope is returned as-is (plaintext rows
+ * from before encryption). An envelope that fails to decrypt (wrong key,
+ * tampered tag) is counted and logged as `PII_DECRYPT_FAILED` with no value
+ * at all, then returns `''` in production — never the ciphertext — and the
+ * original value elsewhere for dev compatibility (BE-CUS-49).
  */
 export function decryptField(value: string): string {
   if (!isEncryptionEnabled()) return value;
-  if (!value.includes(':')) return value; // plaintext — not yet encrypted
+  if (!isCiphertextEnvelope(value)) return value; // plaintext — not yet encrypted
 
   try {
     const [ivB64, tagB64, dataB64] = value.split(':');
@@ -93,8 +134,11 @@ export function decryptField(value: string): string {
     decipher.setAuthTag(tag);
     return decipher.update(data, undefined, 'utf8') + decipher.final('utf8');
   } catch {
-    // If decryption fails, return original (may be plaintext from before encryption)
-    return value;
+    decryptFailures += 1;
+    logger.warn(
+      `PII_DECRYPT_FAILED: a field failed to decrypt (${decryptFailures} since boot)`,
+    );
+    return process.env.NODE_ENV === 'production' ? '' : value;
   }
 }
 

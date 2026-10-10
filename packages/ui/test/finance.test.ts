@@ -62,6 +62,17 @@ describe('finance components (finance-brief §6)', () => {
     expect(within(table).getByText('−₹600.00')).toBeInTheDocument();
   });
 
+  it('LedgerTable with columns shows headings and a running balance, no total', () => {
+    render(FinanceHarness);
+    const table = screen.getByRole('table', { name: 'Points history' });
+    expect(within(table).getByRole('columnheader', { name: 'Balance' })).toBeInTheDocument();
+    expect(within(table).queryByRole('columnheader', { name: 'Count' })).not.toBeInTheDocument();
+    const row = within(table).getByRole('row', { name: /Redeemed · Order 1050/ });
+    expect(within(row).getByText('−200 pts')).toBeInTheDocument();
+    expect(within(row).getByText('1,050 pts')).toBeInTheDocument();
+    expect(table.querySelector('tfoot')).toBeNull();
+  });
+
   it('PeriodStepper reports steps and presets; next is disabled at today', async () => {
     const onPrev = vi.fn();
     const onPreset = vi.fn();

@@ -7,6 +7,8 @@ import {
   BadRequestException,
   ConflictException,
   ServiceUnavailableException,
+  UnprocessableEntityException,
+  ForbiddenException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
@@ -75,11 +77,10 @@ import {
   generateOrderNumber,
   idempotencyKeyReused,
   isUniqueViolation,
-  normalizePhone,
   phoneKey,
   requestFingerprint,
 } from 'src/lib/common';
-import { buildEncryptedCustomerPii, customerPhoneIndex } from 'src/lib/crypto';
+import { findOrCreateCustomerByPhone } from 'src/lib/crypto';
 import type { OrderingSettings, OnlineOrderingConfig } from './interfaces';
 import {
   DEFAULT_ORDERING_SETTINGS,
@@ -172,6 +173,9 @@ export class OnlineOrderService {
       ...(deliveryFee > 0 && { deliveryFee }),
       tax: taxContext,
     });
+    // The coupon's terms ride on the order, so a staff edit re-prices the
+    // coupon instead of keeping a stale amount (BE-CUS-28).
+    if (couponResult) pricing.coupon = couponResult.terms;
     return { pricing, deliveryFeeWaived };
   }
 
@@ -810,37 +814,13 @@ export class OnlineOrderService {
       // Match the encrypted-PII lookup/write contract used everywhere else, so
       // anonymous online orders don't create plaintext, unindexed duplicates.
       // Both branches key off the canonical form, which is what gets written.
-      const canonicalPhone =
-        normalizePhone(dto.customerPhone) ?? dto.customerPhone;
-      const idx = customerPhoneIndex(canonicalPhone);
-      const found = idx
-        ? await this.prisma.customer.findFirst({
-            where: { restaurantId: restaurant.id, phoneIndex: idx },
-          })
-        : await this.prisma.customer.findUnique({
-            where: {
-              restaurantId_phone: {
-                restaurantId: restaurant.id,
-                phone: canonicalPhone,
-              },
-            },
-          });
-
-      if (found) {
-        customer = found;
-      } else {
-        customer = await this.prisma.customer.create({
-          data: {
-            restaurantId: restaurant.id,
-            name: dto.customerName,
-            createdBy: 'online_order',
-            ...buildEncryptedCustomerPii({
-              phone: dto.customerPhone,
-              email: dto.customerEmail || null,
-            }),
-          } as Prisma.CustomerUncheckedCreateInput,
-        });
-      }
+      customer = await findOrCreateCustomerByPhone(this.prisma, {
+        restaurantId: restaurant.id,
+        phone: dto.customerPhone,
+        name: dto.customerName,
+        createdBy: 'online_order',
+        email: dto.customerEmail || null,
+      });
     }
 
     // Validate + apply a coupon (server-authoritative). Discount is computed
@@ -981,6 +961,8 @@ export class OnlineOrderService {
           await this.couponService.recordRedemption(tx, {
             couponId: couponResult.coupon.id,
             restaurantId: restaurant.id,
+            customerId: customer.id,
+            channel: 'online',
             endCustomerId: (endCustomer?.id as string | undefined) ?? null,
             orderId: created.id,
             discountAmount: couponResult.discountAmount,
@@ -1246,7 +1228,15 @@ export class OnlineOrderService {
               couponResult.coupon.perCustomerLimit != null),
         };
       } catch (error) {
-        if (!(error instanceof BadRequestException)) throw error;
+        // A refused code (or coupons switched off, FEATURE_DISABLED) is a
+        // quote line, not a failed quote.
+        if (
+          !(error instanceof BadRequestException) &&
+          !(error instanceof UnprocessableEntityException) &&
+          !(error instanceof ForbiddenException)
+        ) {
+          throw error;
+        }
         coupon = {
           code: dto.couponCode.trim().toUpperCase(),
           applied: false,

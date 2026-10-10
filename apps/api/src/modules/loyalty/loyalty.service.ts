@@ -1,25 +1,72 @@
 import {
+  BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
-  BadRequestException,
+  UnprocessableEntityException,
 } from '@nestjs/common';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
-import { settingsVersionOf } from '@ocopus/domain';
+import {
+  LOYALTY_PROMOTION_TYPES,
+  settingsVersionOf,
+  type LoyaltyPromotionStatus,
+} from '@ocopus/domain';
 import { Cron, CronExpression } from '@nestjs/schedule';
-import { Prisma, type LoyaltyAccount } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { CronLock } from 'src/lib/locks';
-import { addDaysInTz } from 'src/lib/common';
+import {
+  addDaysInTz,
+  dayRangeInTz,
+  formatDateOnlyInTz,
+  zonedWallClockToUtc,
+} from 'src/lib/common';
+import {
+  bestPromotion,
+  checkRedemption,
+  computeEarnPoints,
+  earnBase,
+  money2,
+  redemptionCap,
+  redemptionValue,
+  refundFraction,
+  releasedPointsFor,
+  tierFor,
+  tiersAreOrdered,
+} from 'src/lib/loyalty';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import type { LoyaltySettings } from './interfaces';
-import { DEFAULT_LOYALTY_SETTINGS } from './interfaces';
-import type { TierDto } from './dto';
-import type { CreatePromotionDto } from './dto';
+import type { LoyaltySettings, OrderLoyaltyRedemption } from './interfaces';
+import {
+  DEFAULT_LOYALTY_SETTINGS,
+  DEFAULT_LOYALTY_TIERS,
+  DEFAULT_REDEMPTION_SETTINGS,
+} from './interfaces';
+import type {
+  CreatePromotionDto,
+  TierDto,
+  UpdateLoyaltySettingsDto,
+  UpdatePromotionDto,
+} from './dto';
 import { randomBytes } from 'crypto';
+
+type Db = Prisma.TransactionClient | PrismaService;
+type Tx = Prisma.TransactionClient;
+
+export interface LoyaltyProgram {
+  settings: LoyaltySettings & { version: number };
+  timezone: string;
+  /** The `loyalty` business feature is on (Settings → Features). */
+  featureOn: boolean;
+  /** Feature on AND the programme switch on: earn, expiry and redemption run. */
+  active: boolean;
+}
+
+/** Upper bound for scanning one account's credits (expiry, summary). */
+const FIFO_SCAN_LIMIT = 5000;
 
 @Injectable()
 export class LoyaltyService {
@@ -27,75 +74,87 @@ export class LoyaltyService {
 
   constructor(private readonly prisma: PrismaService) {}
 
+  // ==================== PROGRAMME ====================
+
   async getSettings(
     businessId: string,
   ): Promise<LoyaltySettings & { version: number }> {
     return (await this.getProgram(businessId)).settings;
   }
 
-  /** Loyalty settings plus the business timezone (for expiry dates). */
-  private async getProgram(
-    businessId: string,
-  ): Promise<{
-    settings: LoyaltySettings & { version: number };
-    timezone: string;
-  }> {
-    const restaurant = await this.prisma.restaurant.findUnique({
+  /** Settings, timezone and whether the programme is live (D17). */
+  async getProgram(businessId: string, db: Db = this.prisma) {
+    const restaurant = await db.restaurant.findUnique({
       where: { id: businessId },
-      select: { settings: true, timezone: true },
+      select: { settings: true, timezone: true, enabledFeatures: true },
     });
-
-    if (!restaurant) {
-      throw new NotFoundException('Business not found');
-    }
-
-    const settings = restaurant.settings as Record<string, unknown>;
+    if (!restaurant) throw new NotFoundException('Business not found');
+    const settings = readLoyaltySettings(restaurant.settings);
+    const featureOn = (restaurant.enabledFeatures ?? []).includes('loyalty');
     return {
-      settings: {
-        ...DEFAULT_LOYALTY_SETTINGS,
-        ...(settings?.loyalty as Partial<LoyaltySettings>),
-        version: settingsVersionOf(settings, 'loyalty'),
-      },
+      settings,
       timezone: restaurant.timezone || 'UTC',
-    };
+      featureOn,
+      active: featureOn && settings.enabled,
+    } satisfies LoyaltyProgram;
   }
 
   async updateSettings(
     businessId: string,
-    input: Partial<LoyaltySettings> & { expectedVersion?: number },
+    input: UpdateLoyaltySettingsDto,
     userId: string,
   ): Promise<LoyaltySettings & { version: number }> {
-    const { expectedVersion, ...updates } = input;
+    const { expectedVersion } = input;
+    // Only the known fields are stored: old `tiers` / `tierMultipliers` (or
+    // anything else a client sends) never reach settings (D7).
+    const updates: Partial<LoyaltySettings> = {};
+    for (const key of [
+      'enabled',
+      'pointsPerUnit',
+      'redemptionRate',
+      'minimumRedemption',
+      'pointsExpiryDays',
+    ] as const) {
+      if (input[key] !== undefined) {
+        (updates as Record<string, unknown>)[key] = input[key];
+      }
+    }
     // Read-modify-write under the business row lock, so a parallel save of
     // another settings section can't be lost (see business-settings.util).
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
       assertSettingsVersion(existingSettings, 'loyalty', expectedVersion);
-      const currentLoyalty = {
-        ...DEFAULT_LOYALTY_SETTINGS,
-        ...(existingSettings?.loyalty as Partial<LoyaltySettings>),
-      };
+      const current = readLoyaltySettings(existingSettings);
 
-      const newLoyalty: LoyaltySettings = {
-        ...currentLoyalty,
-        ...updates,
-        tiers: { ...currentLoyalty.tiers, ...updates.tiers },
-        tierMultipliers: {
-          ...currentLoyalty.tierMultipliers,
-          ...updates.tierMultipliers,
+      const next: LoyaltySettings = {
+        enabled: updates.enabled ?? current.enabled,
+        pointsPerUnit: updates.pointsPerUnit ?? current.pointsPerUnit,
+        redemptionRate: updates.redemptionRate ?? current.redemptionRate,
+        minimumRedemption:
+          updates.minimumRedemption ?? current.minimumRedemption,
+        pointsExpiryDays:
+          input.pointsExpiryDays !== undefined
+            ? input.pointsExpiryDays
+            : (current.pointsExpiryDays ?? null),
+        redemption: {
+          enabled: input.redemption?.enabled ?? current.redemption.enabled,
+          maxPctOfBill:
+            input.redemption?.maxPctOfBill ?? current.redemption.maxPctOfBill,
+          oncePerDay:
+            input.redemption?.oncePerDay ?? current.redemption.oncePerDay,
         },
       };
 
-      // `version` is response-only; never store it inside the section.
-      delete (newLoyalty as Partial<{ version: number }>).version;
       const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, loyalty: newLoyalty },
+        { ...existingSettings, loyalty: next },
         ['loyalty'],
       );
       await tx.restaurant.update({
         where: { id: businessId },
         data: { settings: nextSettings as object },
       });
+      // A programme always has tiers (Silver 0 / Gold 2,000 / Platinum 5,000).
+      if (next.enabled) await this.ensureTiers(tx, businessId);
 
       await tx.auditLog.create({
         data: {
@@ -103,476 +162,741 @@ export class LoyaltyService {
           userId,
           action: 'loyalty.settings_updated',
           resource: 'loyalty',
-          details: { changes: updates } as object,
+          details: {
+            changes: { ...updates, redemption: input.redemption },
+          } as object,
         },
       });
-      return {
-        ...newLoyalty,
-        version: settingsVersionOf(nextSettings, 'loyalty'),
-      };
+      return { ...next, version: settingsVersionOf(nextSettings, 'loyalty') };
     });
   }
 
-  async getAccount(businessId: string, customerId: string) {
-    // Verify customer belongs to this business
-    const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
+  /** Seed the default tiers when a business has none. Idempotent. */
+  async ensureTiers(db: Db, businessId: string): Promise<void> {
+    const count = await db.loyaltyTier.count({
+      where: { restaurantId: businessId },
     });
+    if (count > 0) return;
+    await db.loyaltyTier.createMany({
+      data: DEFAULT_LOYALTY_TIERS.map((t) => ({
+        ...t,
+        restaurantId: businessId,
+      })),
+      skipDuplicates: true,
+    });
+  }
 
+  // ==================== ACCOUNT READS (no writes, BE-CUS-38) ====================
+
+  private async assertCustomer(db: Db, businessId: string, customerId: string) {
+    const customer = await db.customer.findFirst({
+      where: { id: customerId, restaurantId: businessId },
+      select: { id: true },
+    });
     if (!customer) {
-      throw new NotFoundException('Customer not found');
+      throw new NotFoundException({
+        code: 'CUSTOMER_NOT_FOUND',
+        message: 'Customer not found',
+      });
+    }
+  }
+
+  /**
+   * The profile's loyalty summary: balance, tier, the next tier, and the
+   * soonest-expiring points. Never creates an account (a GET doesn't write).
+   */
+  async getSummary(businessId: string, customerId: string) {
+    await this.assertCustomer(this.prisma, businessId, customerId);
+    const program = await this.getProgram(businessId);
+    const [account, tiers] = await Promise.all([
+      this.prisma.loyaltyAccount.findFirst({
+        where: { restaurantId: businessId, customerId },
+      }),
+      this.prisma.loyaltyTier.findMany({
+        where: { restaurantId: businessId },
+        orderBy: { minPoints: 'asc' },
+      }),
+    ]);
+    const balance = account?.points ?? 0;
+    const lifetime = account?.lifetimePoints ?? 0;
+    const current = tierFor(tiers, lifetime, account?.tierId ?? null);
+    const next =
+      tiers.find(
+        (t) =>
+          t.minPoints > lifetime && t.minPoints > (current?.minPoints ?? -1),
+      ) ?? null;
+
+    let expiring: { points: number; on: string } | null = null;
+    if (account && balance > 0) {
+      const remainders = await this.unspentCredits(
+        this.prisma,
+        account.id,
+        balance,
+      );
+      const due = remainders
+        .filter((r) => r.expiresAt && r.remaining > 0)
+        .sort((a, b) => a.expiresAt!.getTime() - b.expiresAt!.getTime());
+      if (due.length > 0) {
+        const on = formatDateOnlyInTz(due[0].expiresAt!, program.timezone);
+        const points = due
+          .filter(
+            (r) => formatDateOnlyInTz(r.expiresAt!, program.timezone) === on,
+          )
+          .reduce((s, r) => s + r.remaining, 0);
+        expiring = { points, on };
+      }
     }
 
-    // Get or auto-create loyalty account (upsert avoids race condition
-    // when concurrent requests try to create for the same customer)
-    return this.prisma.loyaltyAccount.upsert({
-      where: { customerId },
-      update: {},
-      create: {
-        customerId,
-        restaurantId: businessId,
-      },
-    });
+    return {
+      customerId,
+      hasAccount: account !== null,
+      balance,
+      lifetimePoints: lifetime,
+      value: redemptionValue(balance, program.settings.redemptionRate),
+      tier: current
+        ? {
+            id: current.id,
+            name: current.name,
+            multiplier: Number(current.multiplier),
+          }
+        : null,
+      nextTier: next
+        ? {
+            id: next.id,
+            name: next.name,
+            minPoints: next.minPoints,
+            pointsToGo: Math.max(0, next.minPoints - lifetime),
+          }
+        : null,
+      expiring,
+      lastRedeemedOn: account?.lastRedeemedOn
+        ? account.lastRedeemedOn.toISOString().slice(0, 10)
+        : null,
+    };
   }
 
-  async getAccountWithTransactions(
+  /** The ledger, newest first, with the order number and the actor's name. */
+  async getLedger(
     businessId: string,
     customerId: string,
     opts?: { limit?: number; offset?: number },
   ) {
-    const account = await this.getAccount(businessId, customerId);
-
-    const [transactions, total] = await Promise.all([
+    await this.assertCustomer(this.prisma, businessId, customerId);
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true },
+    });
+    if (!account) return { transactions: [], total: 0 };
+    const where = { loyaltyAccountId: account.id, restaurantId: businessId };
+    const [rows, total] = await Promise.all([
       this.prisma.loyaltyTransaction.findMany({
-        where: { loyaltyAccountId: account.id },
-        orderBy: { createdAt: 'desc' },
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         take: opts?.limit || 20,
         skip: opts?.offset || 0,
       }),
-      this.prisma.loyaltyTransaction.count({
-        where: { loyaltyAccountId: account.id },
-      }),
+      this.prisma.loyaltyTransaction.count({ where }),
     ]);
+    const orderIds = [
+      ...new Set(rows.map((r) => r.orderId).filter(Boolean)),
+    ] as string[];
+    const userIds = [
+      ...new Set(rows.map((r) => r.createdBy).filter(Boolean)),
+    ] as string[];
+    const orders: Array<{ id: string; orderNumber: string }> = orderIds.length
+      ? await this.prisma.order.findMany({
+          where: { id: { in: orderIds }, restaurantId: businessId },
+          select: { id: true, orderNumber: true },
+        })
+      : [];
+    const users: Array<{ id: string; name: string | null }> = userIds.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: userIds } },
+          select: { id: true, name: true },
+        })
+      : [];
+    const orderById = new Map(orders.map((o) => [o.id, o]));
+    const nameById = new Map(users.map((u) => [u.id, u.name]));
+    return {
+      total,
+      transactions: rows.map((r) => ({
+        id: r.id,
+        type: r.type,
+        sourceType: r.sourceType,
+        points: r.points,
+        balance: r.balance,
+        description: r.description,
+        orderId: r.orderId,
+        orderNumber: r.orderId
+          ? (orderById.get(r.orderId)?.orderNumber ?? null)
+          : null,
+        actorName: r.createdBy ? (nameById.get(r.createdBy) ?? null) : null,
+        expiresAt: r.expiresAt,
+        createdAt: r.createdAt,
+      })),
+    };
+  }
 
-    return { account, transactions, total };
+  /** Tier progress without creating an account. */
+  async getAccountTierProgress(businessId: string, customerId: string) {
+    const s = await this.getSummary(businessId, customerId);
+    return {
+      balance: s.balance,
+      lifetimePoints: s.lifetimePoints,
+      currentTier: s.tier,
+      nextTier: s.nextTier,
+      pointsToNextTier: s.nextTier?.pointsToGo ?? 0,
+    };
+  }
+
+  // ==================== REDEMPTION ON A BILL (BE-CUS-01/02) ====================
+
+  /**
+   * What the till may offer for a customer on a bill: the balance and the
+   * most points (and their value) the cap allows. Advisory: the order path
+   * re-checks under the account lock.
+   */
+  async quoteRedemption(
+    businessId: string,
+    customerId: string,
+    discountedSubtotal: number,
+  ) {
+    const program = await this.getProgram(businessId);
+    if (!program.featureOn) return null;
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true, points: true },
+    });
+    const s = program.settings;
+    const redeemedToday =
+      account && s.redemption.oncePerDay
+        ? await this.redeemedToday(this.prisma, account.id, program.timezone)
+        : false;
+    const cap = redemptionCap({
+      balance: account?.points ?? 0,
+      discountedSubtotal,
+      rate: s.redemptionRate,
+      maxPctOfBill: s.redemption.maxPctOfBill,
+    });
+    return {
+      enabled: program.active && s.redemption.enabled,
+      balance: account?.points ?? 0,
+      rate: s.redemptionRate,
+      minimumRedemption: s.minimumRedemption,
+      maxPctOfBill: s.redemption.maxPctOfBill,
+      oncePerDay: s.redemption.oncePerDay,
+      redeemedToday,
+      maxPoints:
+        !redeemedToday && cap.maxPoints >= s.minimumRedemption
+          ? cap.maxPoints
+          : 0,
+      maxValue:
+        !redeemedToday && cap.maxPoints >= s.minimumRedemption
+          ? cap.maxValue
+          : 0,
+    };
   }
 
   /**
-   * Award points for a completed order — exactly once per order.
+   * A redemption on another order today (business timezone), for the
+   * once-a-day rule. Advisory outside the lock; the order path re-checks.
+   */
+  async redeemedToday(
+    db: Db,
+    accountId: string,
+    timezone: string,
+    exceptOrderId?: string,
+  ): Promise<boolean> {
+    const day = dayRangeInTz(new Date(), timezone);
+    const n = await db.loyaltyTransaction.count({
+      where: {
+        loyaltyAccountId: accountId,
+        type: 'redeem',
+        createdAt: { gte: day.start, lt: day.end },
+        ...(exceptOrderId && { orderId: { not: exceptOrderId } }),
+      },
+    });
+    return n > 0;
+  }
+
+  /** Refuse once-a-day before the transaction (quote, order create). */
+  async assertNotRedeemedToday(businessId: string, customerId: string) {
+    const program = await this.getProgram(businessId);
+    if (!program.settings.redemption.oncePerDay) return;
+    const account = await this.prisma.loyaltyAccount.findFirst({
+      where: { restaurantId: businessId, customerId },
+      select: { id: true },
+    });
+    if (
+      account &&
+      (await this.redeemedToday(this.prisma, account.id, program.timezone))
+    ) {
+      throw new ConflictException({
+        code: 'LOYALTY_ONCE_PER_DAY',
+        message:
+          'Points can be redeemed once a day. The customer already did today.',
+      });
+    }
+  }
+
+  /**
+   * Refuse a redemption the programme doesn't allow (no writes). Used by the
+   * quote, and by the order path before it opens a transaction.
+   */
+  assertRedemptionAllowed(
+    program: LoyaltyProgram,
+    points: number,
+    balance: number,
+    discountedSubtotal: number,
+  ) {
+    const s = program.settings;
+    if (!program.active || !s.redemption.enabled) {
+      throw new UnprocessableEntityException({
+        code: 'LOYALTY_DISABLED',
+        message: 'Paying with points is switched off for this business.',
+      });
+    }
+    const refusal = checkRedemption(points, {
+      balance,
+      discountedSubtotal,
+      rate: s.redemptionRate,
+      maxPctOfBill: s.redemption.maxPctOfBill,
+      minimumRedemption: s.minimumRedemption,
+    });
+    if (!refusal) return;
+    switch (refusal.code) {
+      // The figures ride in `details` (the exception filter passes only
+      // `code`, `message` and `details` to the client).
+      case 'LOYALTY_BELOW_MINIMUM_REDEMPTION':
+        throw new UnprocessableEntityException({
+          ...refusal,
+          details: { minimum: refusal.minimum },
+          message: `At least ${refusal.minimum} points can be redeemed at a time.`,
+        });
+      case 'LOYALTY_INSUFFICIENT_POINTS':
+        throw new ConflictException({
+          ...refusal,
+          details: { available: refusal.available },
+          message: `The customer has ${refusal.available} points.`,
+        });
+      case 'LOYALTY_REDEMPTION_CAP':
+        throw new UnprocessableEntityException({
+          ...refusal,
+          details: {
+            maxPoints: refusal.maxPoints,
+            maxValue: refusal.maxValue,
+            maxPctOfBill: refusal.maxPctOfBill,
+          },
+          message: `Up to ${refusal.maxPoints} points (${refusal.maxValue.toFixed(2)}, ${refusal.maxPctOfBill}% of the bill).`,
+        });
+    }
+  }
+
+  /**
+   * Spend points on an order, inside the order's transaction (BE-CUS-01).
    *
-   * Several paths call this for the same completion (the `order.completed`
-   * job, the inline call in `OrderService.updateStatus`, MCP). The guard is the
-   * unique `idempotencyKey = earn:<orderId>` on the ledger row: the row and the
-   * balance increment commit in one transaction, so a racing second caller
-   * hits P2002, its transaction (increment included) rolls back, and it
-   * returns `null`. The `findUnique` up front is only a cheap fast path.
+   * The account row is locked, the cap and minimum are re-checked against
+   * the locked balance, and the decrement is conditional (`points >= n`), so
+   * two terminals redeeming the last points can't both win. The ledger row
+   * carries the order id and the unique key `redeem:<orderId>` (`:<seq>` for
+   * a replacement), so a replay can't burn twice.
+   */
+  async redeemForOrderTx(
+    tx: Tx,
+    p: {
+      businessId: string;
+      orderId: string;
+      orderNumber?: string | null;
+      customerId: string;
+      points: number;
+      discountedSubtotal: number;
+      seq: number;
+      userId?: string | null;
+    },
+  ): Promise<OrderLoyaltyRedemption> {
+    const program = await this.getProgram(p.businessId, tx);
+    const s = program.settings;
+    const account = await tx.loyaltyAccount.findFirst({
+      where: { restaurantId: p.businessId, customerId: p.customerId },
+      select: { id: true },
+    });
+    if (!account) {
+      this.assertRedemptionAllowed(program, p.points, 0, p.discountedSubtotal);
+      throw new ConflictException({
+        code: 'LOYALTY_INSUFFICIENT_POINTS',
+        available: 0,
+        details: { available: 0 },
+        message: 'The customer has no points yet.',
+      });
+    }
+    await lockLoyaltyAccount(tx, account.id);
+    const locked = await tx.loyaltyAccount.findUniqueOrThrow({
+      where: { id: account.id },
+    });
+    this.assertRedemptionAllowed(
+      program,
+      p.points,
+      locked.points,
+      p.discountedSubtotal,
+    );
+
+    const now = new Date();
+    if (s.redemption.oncePerDay) {
+      const day = dayRangeInTz(now, program.timezone);
+      const other = await tx.loyaltyTransaction.count({
+        where: {
+          loyaltyAccountId: locked.id,
+          type: 'redeem',
+          createdAt: { gte: day.start, lt: day.end },
+          orderId: { not: p.orderId },
+        },
+      });
+      if (other > 0) {
+        throw new ConflictException({
+          code: 'LOYALTY_ONCE_PER_DAY',
+          message:
+            'Points can be redeemed once a day. The customer already did today.',
+        });
+      }
+    }
+
+    const claimed = await tx.loyaltyAccount.updateMany({
+      where: {
+        id: locked.id,
+        restaurantId: p.businessId,
+        points: { gte: p.points },
+      },
+      data: {
+        points: { decrement: p.points },
+        lastRedeemedOn: new Date(
+          `${formatDateOnlyInTz(now, program.timezone)}T00:00:00.000Z`,
+        ),
+      },
+    });
+    if (claimed.count === 0) {
+      throw new ConflictException({
+        code: 'LOYALTY_INSUFFICIENT_POINTS',
+        available: locked.points,
+        details: { available: locked.points },
+        message: `The customer has ${locked.points} points.`,
+      });
+    }
+    const value = redemptionValue(p.points, s.redemptionRate);
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: locked.id,
+        restaurantId: p.businessId,
+        type: 'redeem',
+        sourceType: 'order',
+        points: -p.points,
+        balance: locked.points - p.points,
+        orderId: p.orderId,
+        idempotencyKey: loyaltyKeys.redeem(p.orderId, p.seq),
+        createdBy: p.userId ?? null,
+        description: `Redeemed ${p.points} points (${value.toFixed(2)}) on order${p.orderNumber ? ` ${p.orderNumber}` : ''}`,
+      },
+    });
+    return {
+      customerId: p.customerId,
+      points: p.points,
+      value,
+      rate: s.redemptionRate,
+      maxPctOfBill: s.redemption.maxPctOfBill,
+      seq: p.seq,
+    };
+  }
+
+  /**
+   * Give redeemed points back, inside the caller's transaction: all of them
+   * (`fraction` 1: removed, replaced, order cancelled) or a refunded share
+   * (floored). Lifetime points don't move (they never went down). Keyed
+   * `redeem_release:<orderId>:<seq>[:<state>]`; only the delta over what
+   * earlier releases of this redemption gave back is written, so a replay or
+   * a second partial refund can't over-release. Runs whether or not loyalty
+   * is on now (D17: reversals always post).
+   */
+  async releaseRedemptionTx(
+    tx: Tx,
+    p: {
+      businessId: string;
+      orderId: string;
+      redemption: Pick<OrderLoyaltyRedemption, 'points' | 'seq'>;
+      fraction?: number;
+      stateKey?: string;
+      reason: string;
+      userId?: string | null;
+    },
+  ): Promise<number> {
+    const redeemRow = await tx.loyaltyTransaction.findUnique({
+      where: {
+        idempotencyKey: loyaltyKeys.redeem(p.orderId, p.redemption.seq),
+      },
+      select: { loyaltyAccountId: true, restaurantId: true, points: true },
+    });
+    if (!redeemRow || redeemRow.restaurantId !== p.businessId) return 0;
+    const redeemed = -redeemRow.points;
+    if (redeemed <= 0) return 0;
+
+    await lockLoyaltyAccount(tx, redeemRow.loyaltyAccountId);
+    const prefix = loyaltyKeys.redeemRelease(p.orderId, p.redemption.seq);
+    const key = p.stateKey ? `${prefix}:${p.stateKey}` : prefix;
+    const done = await tx.loyaltyTransaction.findUnique({
+      where: { idempotencyKey: key },
+      select: { id: true },
+    });
+    if (done) return 0;
+    const prior = await tx.loyaltyTransaction.findMany({
+      where: {
+        loyaltyAccountId: redeemRow.loyaltyAccountId,
+        type: 'redeem_release',
+        // This redemption's releases only (`…:1` must not match `…:10`).
+        OR: [
+          { idempotencyKey: prefix },
+          { idempotencyKey: { startsWith: `${prefix}:` } },
+        ],
+      },
+      select: { points: true },
+    });
+    const releasedSoFar = prior.reduce((s, r) => s + r.points, 0);
+    const fraction = p.fraction ?? 1;
+    const target =
+      fraction >= 1 ? redeemed : releasedPointsFor(redeemed, fraction);
+    const owed = target - releasedSoFar;
+    if (owed <= 0) return 0;
+
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: redeemRow.loyaltyAccountId },
+      data: { points: { increment: owed } },
+    });
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: redeemRow.loyaltyAccountId,
+        restaurantId: p.businessId,
+        type: 'redeem_release',
+        sourceType: 'order',
+        points: owed,
+        balance: updated.points,
+        orderId: p.orderId,
+        idempotencyKey: key,
+        createdBy: p.userId ?? null,
+        description: `${owed} redeemed points given back: ${p.reason}`,
+      },
+    });
+    return owed;
+  }
+
+  // ==================== EARN (BE-CUS-03/05/19/32) ====================
+
+  /**
+   * Earn on a completed order, inside the completing transaction.
+   *
+   * The order is the source of truth: it must be `completed` and have a
+   * customer, and only that customer earns (BE-CUS-03). Nothing happens when
+   * the programme is off (D17: no backfill later either). Base = subtotal −
+   * discount − points redeemed (D6); × the tier multiplier (one tier model,
+   * BE-CUS-05); plus the single best active promotion (D13, BE-CUS-32). The
+   * tier is recomputed here, from lifetime points, up only. Keyed
+   * `earn:<orderId>` (and `promo:<orderId>:<promotionId>`), so it happens
+   * once however many paths call it.
+   */
+  async earnForOrderTx(
+    tx: Tx,
+    businessId: string,
+    order: {
+      id: string;
+      customerId: string | null;
+      status: string;
+      pricing: unknown;
+      orderNumber?: string | null;
+    },
+  ) {
+    if (!order.customerId) return null;
+    if (order.status !== 'completed') {
+      throw new UnprocessableEntityException({
+        code: 'LOYALTY_ORDER_NOT_ELIGIBLE',
+        message: 'Points are earned only on a completed order.',
+      });
+    }
+    const program = await this.getProgram(businessId, tx);
+    if (!program.active) return null;
+
+    const key = loyaltyKeys.earn(order.id);
+    const existing = await tx.loyaltyTransaction.findUnique({
+      where: { idempotencyKey: key },
+      select: { id: true },
+    });
+    if (existing) return null;
+
+    const customer = await tx.customer.findFirst({
+      where: { id: order.customerId, restaurantId: businessId },
+      select: { id: true, status: true },
+    });
+    // An erased or merged customer earns nothing more.
+    if (
+      !customer ||
+      customer.status === 'erased' ||
+      customer.status === 'merged'
+    ) {
+      return null;
+    }
+
+    const settings = program.settings;
+    await this.ensureTiers(tx, businessId);
+    const tiers = await tx.loyaltyTier.findMany({
+      where: { restaurantId: businessId },
+    });
+
+    const account = await tx.loyaltyAccount.upsert({
+      where: { customerId: order.customerId },
+      update: {},
+      create: { customerId: order.customerId, restaurantId: businessId },
+    });
+    if (account.restaurantId !== businessId) return null;
+    await lockLoyaltyAccount(tx, account.id);
+    const locked = await tx.loyaltyAccount.findUniqueOrThrow({
+      where: { id: account.id },
+    });
+
+    const pricing = (order.pricing ?? {}) as Parameters<typeof earnBase>[0];
+    const base = earnBase(pricing);
+    const tier = tierFor(tiers, locked.lifetimePoints, locked.tierId);
+    const basePoints = computeEarnPoints(
+      base,
+      settings.pointsPerUnit,
+      tier ? tier.multiplier : 1,
+    );
+    const now = new Date();
+    const promotions = await tx.loyaltyPromotion.findMany({
+      where: {
+        restaurantId: businessId,
+        active: true,
+        type: { in: [...LOYALTY_PROMOTION_TYPES] },
+        startDate: { lte: now },
+        endDate: { gte: now },
+      },
+    });
+    const promo = bestPromotion(promotions, basePoints, base);
+    const total = basePoints + (promo?.extra ?? 0);
+    if (total <= 0) return null;
+
+    const expiresAt =
+      settings.pointsExpiryDays && settings.pointsExpiryDays > 0
+        ? addDaysInTz(now, settings.pointsExpiryDays, program.timezone)
+        : null;
+    const lifetime = locked.lifetimePoints + total;
+    const nextTier = tierFor(tiers, lifetime, locked.tierId);
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: locked.id },
+      data: {
+        points: { increment: total },
+        lifetimePoints: { increment: total },
+        ...(nextTier &&
+          nextTier.id !== locked.tierId && { tierId: nextTier.id }),
+      },
+    });
+
+    const label = order.orderNumber ? ` ${order.orderNumber}` : '';
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: locked.id,
+        restaurantId: businessId,
+        type: 'earn',
+        sourceType: 'order',
+        points: basePoints,
+        balance: locked.points + basePoints,
+        orderId: order.id,
+        idempotencyKey: key,
+        expiresAt,
+        description: `Earned ${basePoints} points on order${label}`,
+      },
+    });
+    if (promo) {
+      await tx.loyaltyTransaction.create({
+        data: {
+          loyaltyAccountId: locked.id,
+          restaurantId: businessId,
+          type: 'earn',
+          sourceType: 'promotion',
+          points: promo.extra,
+          balance: updated.points,
+          orderId: order.id,
+          idempotencyKey: loyaltyKeys.promo(order.id, promo.id),
+          expiresAt,
+          description: `${promo.extra} bonus points: ${promo.name}`,
+        },
+      });
+    }
+
+    // A pay-first order can be (partly) refunded BEFORE it completes: settle
+    // those refunds against the earn now that it exists.
+    await this.settleRefundsTx(tx, businessId, order.id);
+    return updated;
+  }
+
+  /**
+   * Earn inside the completing transaction without ever blocking the
+   * completion (BE-CUS-19): the earn runs in a savepoint; on failure it is
+   * rolled back to the savepoint, an audit row marks the order
+   * `loyalty.earn_pending`, and the nightly sweep awards it.
+   */
+  async earnOnCompletionTx(
+    tx: Tx,
+    businessId: string,
+    order: Parameters<LoyaltyService['earnForOrderTx']>[2],
+  ): Promise<void> {
+    if (!order.customerId) return;
+    await tx.$executeRawUnsafe('SAVEPOINT loyalty_earn');
+    try {
+      await this.earnForOrderTx(tx, businessId, order);
+      await tx.$executeRawUnsafe('RELEASE SAVEPOINT loyalty_earn');
+    } catch (err) {
+      await tx.$executeRawUnsafe('ROLLBACK TO SAVEPOINT loyalty_earn');
+      // Ids and the error class only: a driver message can echo values.
+      this.logger.error(
+        `Loyalty earn deferred for order ${order.id}: ${(err as Error).name}`,
+      );
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId: null,
+          action: 'loyalty.earn_pending',
+          resource: 'order',
+          resourceId: order.id,
+          details: { reason: 'earn_failed' } as object,
+        },
+      });
+    }
+  }
+
+  /**
+   * Out-of-transaction award (the `order.completed` job backstop, the sweep).
+   * Same rules and key as the in-transaction earn; a no-op once it happened.
    */
   async awardPointsForOrder(
     businessId: string,
     customerId: string,
     orderId: string,
   ) {
-    const program = await this.getProgram(businessId);
-    const settings = program.settings;
-
-    if (!settings.enabled) {
-      return null;
-    }
-
-    const idempotencyKey = loyaltyKeys.earn(orderId);
-    const existing = await this.prisma.loyaltyTransaction.findUnique({
-      where: { idempotencyKey },
-      select: { id: true },
-    });
-    if (existing) {
-      this.logger.debug(`Loyalty points already awarded for order ${orderId}`);
-      return null;
-    }
-
-    const order = await this.prisma.order.findFirst({
-      where: { id: orderId, restaurantId: businessId },
-      select: { pricing: true, customerId: true, status: true },
-    });
-
-    if (!order) {
-      throw new NotFoundException('Order not found');
-    }
-
-    // The order is the source of truth for who earns: never credit a caller-
-    // supplied customer that the order doesn't belong to.
-    if (order.customerId && order.customerId !== customerId) {
-      this.logger.warn(
-        `Refusing to award order ${orderId} to customer ${customerId}: order belongs to another customer`,
-      );
-      return null;
-    }
-    if (order.status === 'cancelled' || order.status === 'refunded') {
-      return null;
-    }
-
-    const account = await this.getAccount(businessId, customerId);
-
-    // Earn on what the customer actually paid for the goods: the subtotal net
-    // of order discounts (coupons included), never the pre-discount figure.
-    const pricing = (order.pricing ?? {}) as {
-      subtotal?: number;
-      discountAmount?: number;
-    };
-    const earnBase = Math.max(
-      0,
-      Number(pricing.subtotal ?? 0) - Number(pricing.discountAmount ?? 0),
-    );
-    const tierMultiplier =
-      settings.tierMultipliers[
-        account.tier as keyof typeof settings.tierMultipliers
-      ] || 1;
-    const rawPoints = computeEarnPoints(
-      earnBase,
-      settings.pointsPerUnit,
-      tierMultiplier,
-    );
-
-    if (rawPoints <= 0) {
-      return null;
-    }
-
-    const now = new Date();
-    const expiresAt =
-      settings.pointsExpiryDays && settings.pointsExpiryDays > 0
-        ? addDaysInTz(now, settings.pointsExpiryDays, program.timezone)
-        : null;
-
-    let outcome: { result: LoyaltyAccount; previousTier: string };
-    try {
-      outcome = await this.prisma.$transaction(async (tx) => {
-        const incremented = await tx.loyaltyAccount.update({
-          where: { id: account.id },
-          data: {
-            points: { increment: rawPoints },
-            lifetimePoints: { increment: rawPoints },
-          },
-        });
-
-        const newTier = this.calculateTier(
-          incremented.lifetimePoints,
-          settings,
-          incremented.tier,
-        );
-        const updated =
-          newTier !== incremented.tier
-            ? await tx.loyaltyAccount.update({
-                where: { id: account.id },
-                data: { tier: newTier },
-              })
-            : incremented;
-
-        await tx.loyaltyTransaction.create({
-          data: {
-            loyaltyAccountId: account.id,
-            type: 'earn',
-            points: rawPoints,
-            balance: updated.points,
-            orderId,
-            idempotencyKey,
-            expiresAt,
-            description: `Earned ${rawPoints} points for order`,
-          },
-        });
-
-        return { result: updated, previousTier: incremented.tier };
-      });
-    } catch (err) {
-      if (isUniqueViolation(err)) {
-        this.logger.debug(
-          `Concurrent award for order ${orderId} lost the race; skipped`,
-        );
-        return null;
-      }
-      throw err;
-    }
-
-    if (outcome.result.tier !== outcome.previousTier) {
-      this.logger.log(
-        `Customer ${customerId} upgraded from ${outcome.previousTier} to ${outcome.result.tier}`,
-      );
-    }
-
-    // A pay-first order can be (partly) refunded BEFORE it completes. The
-    // refund cron saw that refund while there was no earn to reverse and has
-    // moved past it, so reconcile refunds right here, now that the earn
-    // exists. Idempotent; on failure the nightly sweep is the backstop.
-    try {
-      const reversed = await this.reversePointsForRefunds(businessId, orderId);
-      if (reversed) return reversed;
-    } catch (err) {
-      this.logger.error(
-        `Post-award refund reconciliation failed for order ${orderId}: ${(err as Error).message}`,
-      );
-    }
-
-    return outcome.result;
-  }
-
-  /**
-   * Spend points. The balance check and the decrement are one conditional
-   * `UPDATE … WHERE points >= n`, so two concurrent redemptions of the full
-   * balance cannot both pass: the loser matches 0 rows and is refused.
-   */
-  async redeemPoints(businessId: string, customerId: string, points: number) {
-    const settings = await this.getSettings(businessId);
-
-    if (!settings.enabled) {
-      throw new BadRequestException('Loyalty program is not enabled');
-    }
-
-    if (!Number.isInteger(points) || points <= 0) {
-      throw new BadRequestException('Points must be a positive whole number');
-    }
-
-    if (points < settings.minimumRedemption) {
-      throw new BadRequestException(
-        `Minimum redemption is ${settings.minimumRedemption} points`,
-      );
-    }
-
-    const account = await this.getAccount(businessId, customerId);
-    const discountAmount =
-      Math.round(points * settings.redemptionRate * 100) / 100;
-
-    const newBalance = await this.prisma.$transaction(async (tx) => {
-      const claimed = await tx.loyaltyAccount.updateMany({
-        where: {
-          id: account.id,
-          restaurantId: businessId,
-          points: { gte: points },
-        },
-        data: { points: { decrement: points } },
-      });
-
-      if (claimed.count === 0) {
-        const current = await tx.loyaltyAccount.findUnique({
-          where: { id: account.id },
-          select: { points: true },
-        });
-        throw new BadRequestException(
-          `Insufficient points. Available: ${current?.points ?? 0}`,
-        );
-      }
-
-      const after = await tx.loyaltyAccount.findUniqueOrThrow({
-        where: { id: account.id },
-        select: { points: true },
-      });
-
-      await tx.loyaltyTransaction.create({
-        data: {
-          loyaltyAccountId: account.id,
-          type: 'redeem',
-          points: -points,
-          balance: after.points,
-          description: `Redeemed ${points} points for ${discountAmount} discount`,
-        },
-      });
-
-      return after.points;
-    });
-
-    return { discountAmount, newBalance };
-  }
-
-  async adjustPoints(
-    businessId: string,
-    customerId: string,
-    points: number,
-    reason: string,
-    userId: string,
-  ) {
-    if (!Number.isInteger(points) || points === 0) {
-      throw new BadRequestException('Adjustment must be a non-zero integer');
-    }
-
-    const account = await this.getAccount(businessId, customerId);
-    const settings = await this.getSettings(businessId);
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      // Relative, conditional writes: a concurrent earn/redeem can't be lost,
-      // and a negative adjustment can't take the balance below zero.
-      const applied = await tx.loyaltyAccount.updateMany({
-        where:
-          points < 0
-            ? { id: account.id, points: { gte: -points } }
-            : { id: account.id },
-        data:
-          points < 0
-            ? { points: { decrement: -points } }
-            : {
-                points: { increment: points },
-                lifetimePoints: { increment: points },
-              },
-      });
-
-      if (applied.count === 0) {
-        throw new BadRequestException(
-          'Adjustment would result in negative balance',
-        );
-      }
-
-      let updatedAccount = await tx.loyaltyAccount.findUniqueOrThrow({
-        where: { id: account.id },
-      });
-      const newTier = this.calculateTier(
-        updatedAccount.lifetimePoints,
-        settings,
-        updatedAccount.tier,
-      );
-      if (newTier !== updatedAccount.tier) {
-        updatedAccount = await tx.loyaltyAccount.update({
-          where: { id: account.id },
-          data: { tier: newTier },
-        });
-      }
-
-      await tx.loyaltyTransaction.create({
-        data: {
-          loyaltyAccountId: account.id,
-          type: 'adjust',
-          points,
-          balance: updatedAccount.points,
-          description: reason,
-          createdBy: userId,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'loyalty.points_adjusted',
-          resource: 'loyalty',
-          resourceId: account.id,
-          details: { customerId, points, reason } as object,
-        },
-      });
-
-      return updatedAccount;
-    });
-
-    return result;
-  }
-
-  // ==================== REVERSALS (cancel / refund) ====================
-
-  /**
-   * Claw back points earned on an order that was later cancelled or refunded.
-   *
-   * `fraction` is the share of the earn to have reversed *in total* (1 for a
-   * cancel/full refund, refunded/total for a partial refund); only the delta
-   * over what is already reversed is written. `stateKey` names the order
-   * state being reconciled (`full`, `refund:<cents>`), so replaying the same
-   * event is a no-op via the unique idempotency key, and the account row lock
-   * serializes reversals of different states.
-   *
-   * The balance never goes below zero: if the customer already spent the
-   * points, only what is left is taken and the shortfall is noted.
-   */
-  async reversePointsForOrder(
-    businessId: string,
-    orderId: string,
-    reason: 'cancelled' | 'refunded',
-    fraction = 1,
-    stateKey = 'full',
-  ) {
-    const earn = await this.prisma.loyaltyTransaction.findFirst({
-      where: {
-        orderId,
-        type: 'earn',
-        account: { restaurantId: businessId },
-      },
-      orderBy: { createdAt: 'asc' },
-    });
-    if (!earn || earn.points <= 0) return null;
-
-    const idempotencyKey = loyaltyKeys.reverse(orderId, stateKey);
-    const share = Math.min(1, Math.max(0, fraction));
-    const target = Math.min(earn.points, Math.round(earn.points * share));
-
     try {
       return await this.prisma.$transaction(async (tx) => {
-        await lockLoyaltyAccount(tx, earn.loyaltyAccountId);
-
-        const done = await tx.loyaltyTransaction.findUnique({
-          where: { idempotencyKey },
-          select: { id: true },
-        });
-        if (done) return null;
-
-        // "Already reversed" is what earlier reversals CLAIMED, not what they
-        // managed to take: a shortfall (points already spent) must not be
-        // claimed again by the next partial refund, or lifetime points would
-        // be docked twice.
-        const prior = await tx.loyaltyTransaction.findMany({
-          where: {
-            loyaltyAccountId: earn.loyaltyAccountId,
-            orderId,
-            type: 'reverse',
-          },
-          select: { points: true, claimedPoints: true },
-        });
-        const claimedSoFar = prior.reduce(
-          (sum, r) => sum + (r.claimedPoints ?? -r.points),
-          0,
-        );
-        const takenSoFar = prior.reduce((sum, r) => sum - r.points, 0);
-        const owed = target - claimedSoFar;
-        if (owed <= 0) return null;
-
-        // Only this earn's own unexpired, untaken remainder can be taken back.
-        // Points of it that already expired are gone; taking them again would
-        // eat into newer credits the customer legitimately holds.
-        const expiredRow = await tx.loyaltyTransaction.findUnique({
-          where: { idempotencyKey: loyaltyKeys.expire(earn.id) },
-          select: { points: true },
-        });
-        const expiredFromEarn = expiredRow ? -expiredRow.points : 0;
-        const remainingOfEarn = Math.max(
-          0,
-          earn.points - expiredFromEarn - takenSoFar,
-        );
-
-        const acct = await tx.loyaltyAccount.findUniqueOrThrow({
-          where: { id: earn.loyaltyAccountId },
-        });
-        const taken = Math.max(0, Math.min(owed, acct.points, remainingOfEarn));
-
-        const updated = await tx.loyaltyAccount.update({
-          where: { id: acct.id },
-          data: {
-            points: { decrement: taken },
-            lifetimePoints: {
-              decrement: Math.min(owed, acct.lifetimePoints),
-            },
+        const order = await tx.order.findFirst({
+          where: { id: orderId, restaurantId: businessId },
+          select: {
+            id: true,
+            customerId: true,
+            status: true,
+            pricing: true,
+            orderNumber: true,
           },
         });
-
-        const shortfall = owed - taken;
-        await tx.loyaltyTransaction.create({
-          data: {
-            loyaltyAccountId: acct.id,
-            type: 'reverse',
-            points: taken === 0 ? 0 : -taken,
-            claimedPoints: owed,
-            balance: updated.points,
-            orderId,
-            idempotencyKey,
-            description:
-              `Reversed ${taken} points: order ${reason}` +
-              (shortfall > 0
-                ? ` (${shortfall} not taken: already spent or expired)`
-                : ''),
-          },
-        });
-
-        return updated;
+        if (!order) throw new NotFoundException('Order not found');
+        if (order.customerId !== customerId) {
+          throw new UnprocessableEntityException({
+            code: 'LOYALTY_ORDER_NOT_ELIGIBLE',
+            message: "Points go to the order's own customer only.",
+          });
+        }
+        return this.earnForOrderTx(tx, businessId, order);
       });
     } catch (err) {
       if (isUniqueViolation(err)) return null;
@@ -581,237 +905,621 @@ export class LoyaltyService {
   }
 
   /**
-   * Reverse points in proportion to how much of the order has been refunded.
-   * Idempotent per cumulative refunded amount.
+   * Nightly sweep (BE-CUS-19): completed orders of the last 30 days with a
+   * customer, on a live programme, and no earn row yet → award once.
    */
-  async reversePointsForRefunds(businessId: string, orderId: string) {
-    const order = await this.prisma.order.findFirst({
+  @Cron('50 3 * * *')
+  @CronLock('loyalty:earn-sweep', { ttlMs: 60 * 60 * 1000 })
+  async sweepMissedEarns() {
+    const n = await this.runEarnSweep(new Date());
+    if (n > 0) this.logger.log(`Earn sweep awarded points on ${n} orders.`);
+  }
+
+  async runEarnSweep(
+    now: Date,
+    lookbackDays = 30,
+    batch = 500,
+  ): Promise<number> {
+    const since = new Date(now.getTime() - lookbackDays * 86400000);
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; restaurant_id: string; customer_id: string }>
+    >`
+      SELECT o."id", o."restaurant_id", o."customer_id"
+      FROM "orders" o
+      JOIN "restaurants" r ON r."id" = o."restaurant_id"
+      WHERE o."status" = 'completed'
+        AND o."customer_id" IS NOT NULL
+        AND o."deleted_at" IS NULL
+        AND o."actual_completion_time" >= ${since}
+        AND 'loyalty' = ANY (COALESCE(r."enabled_features", ARRAY[]::TEXT[]))
+        AND COALESCE((r."settings" -> 'loyalty' ->> 'enabled')::BOOLEAN, false)
+        AND NOT EXISTS (
+          SELECT 1 FROM "loyalty_transactions" t
+          WHERE t."idempotency_key" = 'earn:' || o."id"
+        )
+      ORDER BY o."actual_completion_time" ASC
+      LIMIT ${batch}`;
+    let awarded = 0;
+    for (const r of rows) {
+      try {
+        if (
+          await this.awardPointsForOrder(r.restaurant_id, r.customer_id, r.id)
+        ) {
+          awarded++;
+        }
+      } catch (err) {
+        this.logger.error(
+          `Earn sweep failed for order ${r.id}: ${(err as Error).name}`,
+        );
+      }
+    }
+    return awarded;
+  }
+
+  // ==================== REVERSALS (cancel / refund, BE-CUS-20/21) ====================
+
+  /**
+   * Claw back points earned on an order, inside the caller's transaction.
+   *
+   * `fraction` is the share of the earn to have reversed *in total* (1 for a
+   * cancel/full refund, the refunded share otherwise); only the delta over
+   * what earlier reversals claimed is written. `stateKey` names the order
+   * state (`full`, `refund:<cents>`), so a replay is a no-op. The balance
+   * never goes below zero: points already spent are a recorded shortfall.
+   * Base and promotion earn rows of the order are reversed together.
+   */
+  async reverseEarnTx(
+    tx: Tx,
+    businessId: string,
+    orderId: string,
+    reason: 'cancelled' | 'refunded',
+    fraction = 1,
+    stateKey = 'full',
+  ) {
+    const earns = await tx.loyaltyTransaction.findMany({
+      where: { orderId, type: 'earn', restaurantId: businessId },
+      orderBy: { createdAt: 'asc' },
+    });
+    const earned = earns.reduce((s, e) => s + Math.max(0, e.points), 0);
+    if (earns.length === 0 || earned <= 0) return null;
+    const accountId = earns[0].loyaltyAccountId;
+
+    await lockLoyaltyAccount(tx, accountId);
+    const idempotencyKey = loyaltyKeys.reverse(orderId, stateKey);
+    const done = await tx.loyaltyTransaction.findUnique({
+      where: { idempotencyKey },
+      select: { id: true },
+    });
+    if (done) return null;
+
+    const share = Math.min(1, Math.max(0, fraction));
+    // Floored, like the release of redeemed points: pro rata in the
+    // customer's favour (a 99-point earn half refunded takes back 49).
+    const target = Math.min(earned, Math.floor(earned * share + 1e-9));
+    // "Already reversed" is what earlier reversals CLAIMED, not what they
+    // managed to take, so a shortfall isn't claimed (and lifetime docked)
+    // twice.
+    const prior = await tx.loyaltyTransaction.findMany({
+      where: { loyaltyAccountId: accountId, orderId, type: 'reverse' },
+      select: { points: true, claimedPoints: true },
+    });
+    const claimedSoFar = prior.reduce(
+      (sum, r) => sum + (r.claimedPoints ?? -r.points),
+      0,
+    );
+    const takenSoFar = prior.reduce((sum, r) => sum - r.points, 0);
+    const owed = target - claimedSoFar;
+    if (owed <= 0) return null;
+
+    // Only these earns' own unexpired, untaken remainder can be taken back.
+    const expiredRows = await tx.loyaltyTransaction.findMany({
+      where: {
+        idempotencyKey: { in: earns.map((e) => loyaltyKeys.expire(e.id)) },
+      },
+      select: { points: true },
+    });
+    const expiredFromEarn = expiredRows.reduce((s, r) => s - r.points, 0);
+    const remainingOfEarn = Math.max(0, earned - expiredFromEarn - takenSoFar);
+
+    const acct = await tx.loyaltyAccount.findUniqueOrThrow({
+      where: { id: accountId },
+    });
+    const taken = Math.max(0, Math.min(owed, acct.points, remainingOfEarn));
+    const updated = await tx.loyaltyAccount.update({
+      where: { id: acct.id },
+      data: {
+        points: { decrement: taken },
+        lifetimePoints: { decrement: Math.min(owed, acct.lifetimePoints) },
+      },
+    });
+    const shortfall = owed - taken;
+    await tx.loyaltyTransaction.create({
+      data: {
+        loyaltyAccountId: acct.id,
+        restaurantId: businessId,
+        type: 'reverse',
+        sourceType: 'order',
+        points: taken === 0 ? 0 : -taken,
+        claimedPoints: owed,
+        balance: updated.points,
+        orderId,
+        idempotencyKey,
+        description:
+          `Reversed ${taken} points: order ${reason}` +
+          (shortfall > 0
+            ? ` (${shortfall} not taken: already spent or expired)`
+            : ''),
+      },
+    });
+    return updated;
+  }
+
+  /**
+   * Settle an order's refunds into loyalty, inside the refund-settled (or
+   * earning) transaction (BE-CUS-21): the earn is reversed and the redeemed
+   * points given back, both in proportion f = refunded ÷ tax-inclusive total
+   * (max 1). "Refunded" counts what reversed invoiced value (the credit note
+   * amount), not the return of an overpayment. Idempotent per cumulative
+   * refunded amount.
+   */
+  async settleRefundsTx(tx: Tx, businessId: string, orderId: string) {
+    const order = await tx.order.findFirst({
       where: { id: orderId, restaurantId: businessId },
       select: { pricing: true },
     });
-    if (!order) return null;
-
-    const total = Number((order.pricing as { total?: number })?.total ?? 0);
-    // Only money actually returned counts: a gateway refund is `pending`
-    // until the gateway confirms it and may end `failed`.
-    const agg = await this.prisma.refund.aggregate({
+    if (!order) return { reversed: null, released: 0 };
+    const pricing = (order.pricing ?? {}) as {
+      total?: unknown;
+      loyaltyRedemption?: OrderLoyaltyRedemption | null;
+    };
+    const total = Number(pricing.total ?? 0);
+    const refunds = await tx.refund.findMany({
       where: {
         restaurantId: businessId,
         status: 'completed',
         payment: { orderId },
       },
-      _sum: { amount: true },
+      select: { amount: true, creditNoteAmount: true },
     });
-    const refunded = Number(agg._sum.amount ?? 0);
-    if (refunded <= 0 || total <= 0) return null;
-
-    // Decision (review item 7): the reversed share is refunded / pricing.total
-    // — the tax-inclusive amount the customer paid — capped at 1. Points were
-    // earned on the net subtotal, so a refund of tax/service charge reverses
-    // slightly more than strictly proportional; that is accepted as simpler
-    // and never over-reverses past the full earn.
-    const cents = Math.round(refunded * 100);
-    return this.reversePointsForOrder(
+    const refunded = money2(
+      refunds.reduce(
+        (s, r) =>
+          s +
+          Number(r.creditNoteAmount != null ? r.creditNoteAmount : r.amount),
+        0,
+      ),
+    );
+    if (refunded <= 0) return { reversed: null, released: 0 };
+    // The share refunded of what the customer was charged. A bill points paid
+    // in full (total 0) has nothing to refund.
+    const fraction = refundFraction(refunded, total);
+    if (fraction <= 0) return { reversed: null, released: 0 };
+    const stateKey = `refund:${Math.round(refunded * 100)}`;
+    const reversed = await this.reverseEarnTx(
+      tx,
       businessId,
       orderId,
       'refunded',
-      refunded / total,
-      `refund:${cents}`,
+      fraction,
+      stateKey,
     );
+    const lr = pricing.loyaltyRedemption;
+    const released = lr
+      ? await this.releaseRedemptionTx(tx, {
+          businessId,
+          orderId,
+          redemption: lr,
+          fraction,
+          stateKey,
+          reason: 'bill refunded',
+        })
+      : 0;
+    return { reversed, released };
   }
 
+  /** Cron/backstop wrapper: a full reversal in its own transaction. */
+  async reversePointsForOrder(
+    businessId: string,
+    orderId: string,
+    reason: 'cancelled' | 'refunded',
+    fraction = 1,
+    stateKey = 'full',
+  ) {
+    try {
+      return await this.prisma.$transaction((tx) =>
+        this.reverseEarnTx(tx, businessId, orderId, reason, fraction, stateKey),
+      );
+    } catch (err) {
+      if (isUniqueViolation(err)) return null;
+      throw err;
+    }
+  }
+
+  /** Cron/backstop wrapper for gateway refunds that settle asynchronously. */
+  async reversePointsForRefunds(businessId: string, orderId: string) {
+    try {
+      const res = await this.prisma.$transaction((tx) =>
+        this.settleRefundsTx(tx, businessId, orderId),
+      );
+      return res.reversed;
+    } catch (err) {
+      if (isUniqueViolation(err)) return null;
+      throw err;
+    }
+  }
+
+  // ==================== ADJUST (BE-CUS-47) ====================
+
+  async adjustPoints(
+    businessId: string,
+    customerId: string,
+    points: number,
+    reason: string,
+    userId: string,
+    idempotencyKey?: string,
+  ) {
+    if (!Number.isInteger(points) || points === 0) {
+      throw new BadRequestException('Adjustment must be a non-zero integer');
+    }
+    if (Math.abs(points) > 1_000_000) {
+      throw new BadRequestException('Adjust by at most 1,000,000 points');
+    }
+    await this.assertCustomer(this.prisma, businessId, customerId);
+    const key = idempotencyKey
+      ? loyaltyKeys.adjust(businessId, idempotencyKey)
+      : null;
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (key) {
+          const replay = await tx.loyaltyTransaction.findUnique({
+            where: { idempotencyKey: key },
+            select: { account: true },
+          });
+          if (replay)
+            return LoyaltyService.sameAdjustTarget(
+              replay.account,
+              businessId,
+              customerId,
+            );
+        }
+        const account = await tx.loyaltyAccount.upsert({
+          where: { customerId },
+          update: {},
+          create: { customerId, restaurantId: businessId },
+        });
+        if (account.restaurantId !== businessId) {
+          throw new NotFoundException('Customer not found');
+        }
+        await lockLoyaltyAccount(tx, account.id);
+        // Relative, conditional write: a negative adjustment can't take the
+        // balance below zero. Lifetime (and so the tier) never moves (D7).
+        const applied = await tx.loyaltyAccount.updateMany({
+          where:
+            points < 0
+              ? { id: account.id, points: { gte: -points } }
+              : { id: account.id },
+          data:
+            points < 0
+              ? { points: { decrement: -points } }
+              : { points: { increment: points } },
+        });
+        if (applied.count === 0) {
+          throw new ConflictException({
+            code: 'LOYALTY_ADJUST_NEGATIVE',
+            message: 'That would take the balance below zero.',
+          });
+        }
+        const updated = await tx.loyaltyAccount.findUniqueOrThrow({
+          where: { id: account.id },
+        });
+        await tx.loyaltyTransaction.create({
+          data: {
+            loyaltyAccountId: account.id,
+            restaurantId: businessId,
+            type: 'adjust',
+            sourceType: 'manual',
+            points,
+            balance: updated.points,
+            description: reason.trim().slice(0, 200),
+            createdBy: userId,
+            idempotencyKey: key,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'loyalty.points_adjusted',
+            resource: 'loyalty',
+            resourceId: account.id,
+            // Ids and numbers only; the reason is free text and stays in the
+            // ledger row, not the audit log.
+            details: { customerId, points } as object,
+          },
+        });
+        return updated;
+      });
+    } catch (err) {
+      if (key && isUniqueViolation(err)) {
+        const replay = await this.prisma.loyaltyTransaction.findUnique({
+          where: { idempotencyKey: key },
+          select: { account: true },
+        });
+        if (replay)
+          return LoyaltyService.sameAdjustTarget(
+            replay.account,
+            businessId,
+            customerId,
+          );
+      }
+      throw err;
+    }
+  }
+
+  /** An adjust replay must be for the same customer the key was first used on. */
+  private static sameAdjustTarget<
+    T extends { restaurantId: string; customerId: string },
+  >(account: T, businessId: string, customerId: string): T {
+    if (
+      account.restaurantId !== businessId ||
+      account.customerId !== customerId
+    ) {
+      throw new ConflictException({
+        code: 'IDEMPOTENCY_KEY_REUSED',
+        message: 'This attempt key was already used for another adjustment.',
+      });
+    }
+    return account;
+  }
+
+  // ==================== OVERVIEW (/loyalty) ====================
+
+  /**
+   * Top members by lifetime points: name, tier and points only (BE-CUS-11).
+   * The phone column is AES-GCM ciphertext and the leaderboard is no place for
+   * a contact detail anyway, so it is never selected (REST and MCP alike).
+   */
   async getLeaderboard(businessId: string, limit: number = 10) {
     const accounts = await this.prisma.loyaltyAccount.findMany({
-      where: { restaurantId: businessId },
-      orderBy: { lifetimePoints: 'desc' },
+      where: {
+        restaurantId: businessId,
+        customer: { status: { notIn: ['erased', 'merged'] } },
+      },
+      orderBy: [{ lifetimePoints: 'desc' }, { id: 'asc' }],
       take: limit,
       include: {
-        customer: {
-          select: { id: true, name: true, phone: true },
-        },
+        customer: { select: { id: true, name: true } },
+        loyaltyTier: { select: { name: true } },
       },
     });
-
     return accounts.map((a) => ({
       customerId: a.customer.id,
       customerName: a.customer.name,
-      customerPhone: a.customer.phone,
       points: a.points,
       lifetimePoints: a.lifetimePoints,
-      tier: a.tier,
+      tier: a.loyaltyTier?.name ?? null,
     }));
   }
 
-  // ==================== TIER MANAGEMENT ====================
-
-  async configureTiers(businessId: string, tiers: TierDto[]) {
-    const existingTiers = await this.prisma.loyaltyTier.findMany({
+  /**
+   * The /loyalty figures, all server-side (no sums in the web): points
+   * outstanding and their liability at today's rate, earned / redeemed in
+   * the period, the redemption rate, points expiring in 30 days, weekly
+   * earned vs redeemed, members by tier, and (when asked) top members.
+   */
+  async getOverview(
+    businessId: string,
+    range: { from: Date; to: Date },
+    opts: { includeTopMembers: boolean },
+  ) {
+    const program = await this.getProgram(businessId);
+    const tz = program.timezone;
+    const [outstanding] = await this.prisma.$queryRaw<
+      Array<{ points: bigint | null; members: bigint }>
+    >`
+      SELECT COALESCE(SUM(a."points"), 0)::BIGINT AS points, COUNT(*)::BIGINT AS members
+      FROM "loyalty_accounts" a
+      JOIN "customers" c ON c."id" = a."customer_id"
+      WHERE a."restaurant_id" = ${businessId}
+        AND c."status" NOT IN ('erased', 'merged')`;
+    const [period] = await this.prisma.$queryRaw<
+      Array<{
+        earned: bigint | null;
+        redeemed: bigint | null;
+        released: bigint | null;
+      }>
+    >`
+      SELECT
+        COALESCE(SUM(CASE WHEN t."type" = 'earn' THEN t."points" ELSE 0 END), 0)::BIGINT AS earned,
+        COALESCE(SUM(CASE WHEN t."type" = 'redeem' THEN -t."points" ELSE 0 END), 0)::BIGINT AS redeemed,
+        COALESCE(SUM(CASE WHEN t."type" = 'redeem_release' THEN t."points" ELSE 0 END), 0)::BIGINT AS released
+      FROM "loyalty_transactions" t
+      WHERE t."restaurant_id" = ${businessId}
+        AND t."created_at" >= ${range.from} AND t."created_at" < ${range.to}`;
+    const in30 = new Date(Date.now() + 30 * 86400000);
+    const [expiring] = await this.prisma.$queryRaw<
+      Array<{ points: bigint | null }>
+    >`
+      SELECT COALESCE(SUM(LEAST(a."points", e.due)), 0)::BIGINT AS points
+      FROM "loyalty_accounts" a
+      JOIN (
+        SELECT t."loyalty_account_id", SUM(t."points") AS due
+        FROM "loyalty_transactions" t
+        WHERE t."restaurant_id" = ${businessId}
+          AND t."expired" = false AND t."points" > 0
+          AND t."expires_at" IS NOT NULL AND t."expires_at" <= ${in30}
+        GROUP BY t."loyalty_account_id"
+      ) e ON e."loyalty_account_id" = a."id"
+      WHERE a."restaurant_id" = ${businessId}`;
+    const weekly = await this.prisma.$queryRaw<
+      Array<{ week: Date; earned: bigint; redeemed: bigint }>
+    >`
+      SELECT date_trunc('week', t."created_at" AT TIME ZONE ${tz}) AS week,
+        COALESCE(SUM(CASE WHEN t."type" = 'earn' THEN t."points" ELSE 0 END), 0)::BIGINT AS earned,
+        COALESCE(SUM(CASE WHEN t."type" = 'redeem' THEN -t."points"
+                          WHEN t."type" = 'redeem_release' THEN -t."points" ELSE 0 END), 0)::BIGINT AS redeemed
+      FROM "loyalty_transactions" t
+      WHERE t."restaurant_id" = ${businessId}
+        AND t."created_at" >= ${range.from} AND t."created_at" < ${range.to}
+      GROUP BY 1 ORDER BY 1`;
+    const tiers = await this.prisma.loyaltyTier.findMany({
       where: { restaurantId: businessId },
+      orderBy: { minPoints: 'asc' },
+      include: { _count: { select: { loyaltyAccounts: true } } },
     });
 
-    const existingIds = new Set(existingTiers.map((t) => t.id));
-    const incomingIds = new Set(tiers.filter((t) => t.id).map((t) => t.id));
+    const earned = Number(period?.earned ?? 0);
+    const redeemed = Math.max(
+      0,
+      Number(period?.redeemed ?? 0) - Number(period?.released ?? 0),
+    );
+    const points = Number(outstanding?.points ?? 0);
+    return {
+      timezone: tz,
+      programme: {
+        enabled: program.settings.enabled,
+        featureOn: program.featureOn,
+        redemptionRate: program.settings.redemptionRate,
+      },
+      figures: {
+        pointsOutstanding: points,
+        liability: redemptionValue(points, program.settings.redemptionRate),
+        members: Number(outstanding?.members ?? 0),
+        earned,
+        redeemed,
+        redemptionRatePct:
+          earned > 0 ? Math.round((redeemed / earned) * 1000) / 10 : null,
+        expiringIn30Days: Number(expiring?.points ?? 0),
+      },
+      weekly: weekly.map((w) => ({
+        // `date_trunc` on the business-local wall clock: the date part is
+        // the local week start.
+        weekStart: w.week.toISOString().slice(0, 10),
+        earned: Number(w.earned),
+        redeemed: Math.max(0, Number(w.redeemed)),
+      })),
+      byTier: tiers.map((t) => ({
+        tierId: t.id,
+        name: t.name,
+        members: t._count.loyaltyAccounts,
+      })),
+      ...(opts.includeTopMembers && {
+        topMembers: await this.getLeaderboard(businessId, 10),
+      }),
+    };
+  }
 
-    // Delete tiers that are no longer in the list
-    const toDelete = [...existingIds].filter((id) => !incomingIds.has(id));
+  // ==================== TIERS (one model, BE-CUS-05) ====================
 
+  /**
+   * Replace the tier table. Thresholds must start at 0 and strictly
+   * increase, names are unique, multipliers 0.01–10 (LOYALTY_TIER_ORDER).
+   * Accounts never move down: a removed tier's members go to the highest
+   * remaining tier their lifetime points qualify for.
+   */
+  async configureTiers(businessId: string, tiers: TierDto[]) {
+    if (!tiersAreOrdered(tiers)) {
+      throw new UnprocessableEntityException({
+        code: 'LOYALTY_TIER_ORDER',
+        message:
+          'The first tier starts at 0 points, each next tier needs more, and names must be unique.',
+      });
+    }
     await this.prisma.$transaction(async (tx) => {
-      // Remove tier references from accounts before deleting tiers
+      const existing = await tx.loyaltyTier.findMany({
+        where: { restaurantId: businessId },
+        select: { id: true },
+      });
+      const existingIds = new Set(existing.map((t) => t.id));
+      const keep = new Set(
+        tiers.filter((t) => t.id && existingIds.has(t.id)).map((t) => t.id!),
+      );
+      const toDelete = [...existingIds].filter((id) => !keep.has(id));
       if (toDelete.length > 0) {
         await tx.loyaltyAccount.updateMany({
-          where: { tierId: { in: toDelete } },
+          where: { restaurantId: businessId, tierId: { in: toDelete } },
           data: { tierId: null },
         });
-
         await tx.loyaltyTier.deleteMany({
           where: { id: { in: toDelete }, restaurantId: businessId },
         });
       }
-
-      for (let i = 0; i < tiers.length; i++) {
-        const tier = tiers[i];
+      // Park kept names first, so renames that swap two names can't hit the
+      // unique (restaurant, lower(name)) index mid-way.
+      for (const id of keep) {
+        await tx.loyaltyTier.updateMany({
+          where: { id, restaurantId: businessId },
+          data: { name: `__tier_${id}` },
+        });
+      }
+      const sorted = [...tiers].sort((a, b) => a.minPoints - b.minPoints);
+      for (let i = 0; i < sorted.length; i++) {
+        const t = sorted[i];
         const data = {
-          name: tier.name,
-          minPoints: tier.minPoints,
-          multiplier: tier.multiplier,
-          perks: tier.perks ?? null,
-          color: tier.color ?? null,
-          sortOrder: tier.sortOrder ?? i,
+          name: t.name.trim(),
+          minPoints: t.minPoints,
+          multiplier: new Prisma.Decimal(t.multiplier).toDecimalPlaces(2),
+          perks: t.perks ?? Prisma.DbNull,
+          color: t.color ?? null,
+          sortOrder: i,
         };
-
-        if (tier.id && existingIds.has(tier.id)) {
-          await tx.loyaltyTier.update({
-            where: { id: tier.id },
+        if (t.id && keep.has(t.id)) {
+          await tx.loyaltyTier.updateMany({
+            where: { id: t.id, restaurantId: businessId },
             data,
           });
         } else {
           await tx.loyaltyTier.create({
-            data: {
-              ...data,
-              restaurantId: businessId,
-            },
+            data: { ...data, restaurantId: businessId },
           });
         }
       }
+      // Accounts without a tier (new, or their tier was removed): the highest
+      // they qualify for. Accounts with a tier keep it (never down) or move up.
+      await tx.$executeRaw`
+        UPDATE "loyalty_accounts" a
+        SET "tier_id" = pick."id"
+        FROM (
+          SELECT DISTINCT ON (a2."id") a2."id" AS account_id, t."id", t."min_points"
+          FROM "loyalty_accounts" a2
+          JOIN "loyalty_tiers" t ON t."restaurant_id" = a2."restaurant_id"
+          WHERE a2."restaurant_id" = ${businessId} AND t."min_points" <= a2."lifetime_points"
+          ORDER BY a2."id", t."min_points" DESC
+        ) pick
+        WHERE pick.account_id = a."id"
+          AND a."restaurant_id" = ${businessId}
+          AND (
+            a."tier_id" IS NULL
+            OR (SELECT cur."min_points" FROM "loyalty_tiers" cur WHERE cur."id" = a."tier_id") < pick."min_points"
+          )`;
     });
-
-    return this.prisma.loyaltyTier.findMany({
-      where: { restaurantId: businessId },
-      orderBy: { sortOrder: 'asc' },
-    });
+    return this.getTiers(businessId);
   }
 
+  /** Tiers with their member counts (server counts). */
   async getTiers(businessId: string) {
-    return this.prisma.loyaltyTier.findMany({
-      where: { restaurantId: businessId },
-      orderBy: { sortOrder: 'asc' },
-    });
-  }
-
-  /**
-   * Move an account to the highest configured tier its lifetime points qualify
-   * for. Upgrade-only and state-based (the target is derived from
-   * `lifetimePoints`, never incremented), so re-running it — the monthly cron
-   * firing twice, or a retry — changes nothing the second time.
-   */
-  async evaluateTier(
-    accountId: string,
-    tiersForBusiness?: Array<{ id: string; name: string; minPoints: number }>,
-  ) {
-    const account = await this.prisma.loyaltyAccount.findUnique({
-      where: { id: accountId },
-    });
-
-    if (!account) {
-      throw new NotFoundException('Loyalty account not found');
-    }
-
-    const tiers = [
-      ...(tiersForBusiness ??
-        (await this.prisma.loyaltyTier.findMany({
-          where: { restaurantId: account.restaurantId },
-          orderBy: { minPoints: 'desc' },
-        }))),
-    ].sort((a, b) => b.minPoints - a.minPoints);
-
-    if (tiers.length === 0) {
-      return account;
-    }
-
-    // Find the highest tier the customer qualifies for
-    const qualifiedTier = tiers.find(
-      (t) => account.lifetimePoints >= t.minPoints,
-    );
-
-    // Only upgrade, never downgrade. That includes the case where nothing
-    // qualifies any more (e.g. lifetime points reduced by a refund reversal):
-    // a current tier is kept rather than dropped to none.
-    const currentTier = account.tierId
-      ? tiers.find((t) => t.id === account.tierId)
-      : undefined;
-    if (
-      currentTier &&
-      (!qualifiedTier || currentTier.minPoints >= qualifiedTier.minPoints)
-    ) {
-      return account;
-    }
-    if (!qualifiedTier || qualifiedTier.id === account.tierId) {
-      return account;
-    }
-
-    // Conditional on the tier we read, so a concurrent evaluation (or a
-    // settings change) can't be overwritten with a stale decision.
-    const moved = await this.prisma.loyaltyAccount.updateMany({
-      where: { id: accountId, tierId: account.tierId },
-      data: {
-        tierId: qualifiedTier.id,
-        tier: qualifiedTier.name.toLowerCase(),
-      },
-    });
-    if (moved.count === 0) return account;
-
-    return {
-      ...account,
-      tierId: qualifiedTier.id,
-      tier: qualifiedTier.name.toLowerCase(),
-    };
-  }
-
-  async getAccountTierProgress(businessId: string, customerId: string) {
-    const account = await this.getAccount(businessId, customerId);
-
     const tiers = await this.prisma.loyaltyTier.findMany({
       where: { restaurantId: businessId },
-      orderBy: { sortOrder: 'asc' },
+      orderBy: { minPoints: 'asc' },
+      include: { _count: { select: { loyaltyAccounts: true } } },
     });
-
-    const currentTier = tiers.find((t) => t.id === account.tierId) ?? null;
-    const nextTier =
-      tiers.find((t) => t.minPoints > account.lifetimePoints) ?? null;
-
-    return {
-      account,
-      currentTier,
-      nextTier,
-      pointsToNextTier: nextTier
-        ? nextTier.minPoints - account.lifetimePoints
-        : 0,
-    };
+    return tiers.map((t) => ({
+      id: t.id,
+      name: t.name,
+      minPoints: t.minPoints,
+      multiplier: Number(t.multiplier),
+      perks: (t.perks as string[] | null) ?? [],
+      color: t.color,
+      sortOrder: t.sortOrder,
+      members: t._count.loyaltyAccounts,
+    }));
   }
 
-  // ==================== REFERRAL MANAGEMENT ====================
+  // ==================== REFERRALS ====================
 
   async generateReferralCode(businessId: string, customerId: string) {
-    // Verify customer belongs to this business
-    const customer = await this.prisma.customer.findFirst({
-      where: { id: customerId, restaurantId: businessId },
-    });
-
-    if (!customer) {
-      throw new NotFoundException('Customer not found');
-    }
-
-    // Check if customer already has a pending referral code
+    await this.assertCustomer(this.prisma, businessId, customerId);
     const existing = await this.prisma.loyaltyReferral.findFirst({
       where: {
         restaurantId: businessId,
@@ -819,13 +1527,8 @@ export class LoyaltyService {
         status: 'pending',
       },
     });
-
-    if (existing) {
-      return existing;
-    }
-
+    if (existing) return existing;
     const code = randomBytes(4).toString('hex').toUpperCase();
-
     return this.prisma.loyaltyReferral.create({
       data: {
         restaurantId: businessId,
@@ -835,45 +1538,46 @@ export class LoyaltyService {
     });
   }
 
+  /** The customer's pending referral code, if any (no writes). */
+  async getReferralCode(businessId: string, customerId: string) {
+    await this.assertCustomer(this.prisma, businessId, customerId);
+    return this.prisma.loyaltyReferral.findFirst({
+      where: {
+        restaurantId: businessId,
+        referrerId: customerId,
+        status: 'pending',
+      },
+      select: { id: true, referralCode: true, createdAt: true },
+    });
+  }
+
   /**
-   * Complete a referral and credit both sides — once.
-   *
-   * The `pending → completed` flip is a conditional `updateMany`, so of two
-   * concurrent completions only one matches the row and awards; the other is
-   * refused. A customer can be referred at most once per business (unique
-   * `(restaurantId, referredCustomerId)`), so cycling codes doesn't farm
-   * welcome bonuses either.
+   * Complete a referral and credit both sides — once. The `pending →
+   * completed` flip is conditional, and a customer can be referred at most
+   * once per business (unique `(restaurantId, referredCustomerId)`).
    */
   async processReferral(
     businessId: string,
     referralCode: string,
     newCustomerId: string,
   ) {
+    const program = await this.getProgram(businessId);
+    if (!program.active) {
+      throw new UnprocessableEntityException({
+        code: 'LOYALTY_DISABLED',
+        message: 'The loyalty programme is switched off.',
+      });
+    }
     const referral = await this.prisma.loyaltyReferral.findFirst({
-      where: {
-        referralCode,
-        restaurantId: businessId,
-        status: 'pending',
-      },
+      where: { referralCode, restaurantId: businessId, status: 'pending' },
     });
-
     if (!referral) {
       throw new NotFoundException('Referral code not found or already used');
     }
-
     if (referral.referrerId === newCustomerId) {
       throw new BadRequestException('Cannot refer yourself');
     }
-
-    // Verify the new customer belongs to this business
-    const newCustomer = await this.prisma.customer.findFirst({
-      where: { id: newCustomerId, restaurantId: businessId },
-    });
-
-    if (!newCustomer) {
-      throw new NotFoundException('New customer not found');
-    }
-
+    await this.assertCustomer(this.prisma, businessId, newCustomerId);
     const alreadyReferred = await this.prisma.loyaltyReferral.findFirst({
       where: { restaurantId: businessId, referredCustomerId: newCustomerId },
       select: { id: true },
@@ -882,8 +1586,7 @@ export class LoyaltyService {
       throw new BadRequestException('This customer has already been referred');
     }
 
-    const settings = await this.getSettings(businessId);
-    // Award referral bonus: default 100 points or based on settings
+    const settings = program.settings;
     const referralBonus = Math.round(settings.pointsPerUnit * 100);
     const newCustomerBonus = Math.round(referralBonus / 2);
 
@@ -905,59 +1608,49 @@ export class LoyaltyService {
         if (claimed.count === 0) {
           throw new BadRequestException('Referral code already used');
         }
-
-        // Award points to referrer
-        const referrerAccount = await tx.loyaltyAccount.upsert({
-          where: { customerId: referral.referrerId },
-          update: {
-            points: { increment: referralBonus },
-            lifetimePoints: { increment: referralBonus },
-          },
-          create: {
+        for (const side of [
+          {
             customerId: referral.referrerId,
-            restaurantId: businessId,
             points: referralBonus,
-            lifetimePoints: referralBonus,
+            who: 'referrer' as const,
+            text: 'Referral bonus for inviting a new customer',
           },
-        });
-
-        await tx.loyaltyTransaction.create({
-          data: {
-            loyaltyAccountId: referrerAccount.id,
-            type: 'earn',
-            points: referralBonus,
-            balance: referrerAccount.points,
-            idempotencyKey: loyaltyKeys.referral(referral.id, 'referrer'),
-            description: `Referral bonus for inviting a new customer`,
-          },
-        });
-
-        // Award points to new customer too (half the bonus)
-        const newCustomerAccount = await tx.loyaltyAccount.upsert({
-          where: { customerId: newCustomerId },
-          update: {
-            points: { increment: newCustomerBonus },
-            lifetimePoints: { increment: newCustomerBonus },
-          },
-          create: {
+          {
             customerId: newCustomerId,
-            restaurantId: businessId,
             points: newCustomerBonus,
-            lifetimePoints: newCustomerBonus,
+            who: 'referred' as const,
+            text: 'Welcome bonus from referral',
           },
-        });
-
-        await tx.loyaltyTransaction.create({
-          data: {
-            loyaltyAccountId: newCustomerAccount.id,
-            type: 'earn',
-            points: newCustomerBonus,
-            balance: newCustomerAccount.points,
-            idempotencyKey: loyaltyKeys.referral(referral.id, 'referred'),
-            description: `Welcome bonus from referral`,
-          },
-        });
-
+        ]) {
+          const acct = await tx.loyaltyAccount.upsert({
+            where: { customerId: side.customerId },
+            update: {
+              points: { increment: side.points },
+              lifetimePoints: { increment: side.points },
+            },
+            create: {
+              customerId: side.customerId,
+              restaurantId: businessId,
+              points: side.points,
+              lifetimePoints: side.points,
+            },
+          });
+          if (acct.restaurantId !== businessId) {
+            throw new NotFoundException('Customer not found');
+          }
+          await tx.loyaltyTransaction.create({
+            data: {
+              loyaltyAccountId: acct.id,
+              restaurantId: businessId,
+              type: 'earn',
+              sourceType: 'referral',
+              points: side.points,
+              balance: acct.points,
+              idempotencyKey: loyaltyKeys.referral(referral.id, side.who),
+              description: side.text,
+            },
+          });
+        }
         return tx.loyaltyReferral.findUniqueOrThrow({
           where: { id: referral.id },
         });
@@ -972,50 +1665,179 @@ export class LoyaltyService {
     }
   }
 
-  // ==================== PROMOTION MANAGEMENT ====================
+  // ==================== PROMOTIONS (D13) ====================
+
+  private assertPromotionShape(p: {
+    type?: string;
+    bonusPoints?: number | null;
+    multiplier?: number | null;
+  }) {
+    if (p.type === 'bonus_points' && !(Number(p.bonusPoints) > 0)) {
+      throw new BadRequestException(
+        'A bonus-points promotion needs bonusPoints',
+      );
+    }
+    if (p.type === 'multiplier' && !(Number(p.multiplier) > 1)) {
+      throw new BadRequestException(
+        'A multiplier promotion needs a multiplier above 1',
+      );
+    }
+  }
+
+  private static promoInstant(
+    value: string,
+    edge: 'start' | 'end',
+    tz: string,
+  ): Date {
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!m) return new Date(value);
+    const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+    if (edge === 'start') return zonedWallClockToUtc(y, mo, d, tz);
+    return new Date(zonedWallClockToUtc(y, mo, d + 1, tz).getTime() - 1);
+  }
 
   async createPromotion(businessId: string, dto: CreatePromotionDto) {
-    if (new Date(dto.endDate) <= new Date(dto.startDate)) {
+    this.assertPromotionShape(dto);
+    const { timezone } = await this.getProgram(businessId);
+    const startDate = LoyaltyService.promoInstant(
+      dto.startDate,
+      'start',
+      timezone,
+    );
+    const endDate = LoyaltyService.promoInstant(dto.endDate, 'end', timezone);
+    if (endDate <= startDate) {
       throw new BadRequestException('End date must be after start date');
     }
-
-    return this.prisma.loyaltyPromotion.create({
+    const created = await this.prisma.loyaltyPromotion.create({
       data: {
         restaurantId: businessId,
-        name: dto.name,
+        name: dto.name.trim(),
         type: dto.type,
-        conditions: (dto.conditions as object) ?? null,
-        bonusPoints: dto.bonusPoints ?? null,
-        multiplier: dto.multiplier ?? null,
-        startDate: new Date(dto.startDate),
-        endDate: new Date(dto.endDate),
+        conditions: dto.conditions?.minOrderAmount
+          ? ({ minOrderAmount: dto.conditions.minOrderAmount } as object)
+          : Prisma.DbNull,
+        bonusPoints:
+          dto.type === 'bonus_points' ? (dto.bonusPoints ?? null) : null,
+        multiplier:
+          dto.type === 'multiplier' && dto.multiplier != null
+            ? new Prisma.Decimal(dto.multiplier).toDecimalPlaces(2)
+            : null,
+        startDate,
+        endDate,
         active: dto.active ?? true,
       },
     });
+    return (await this.getAllPromotions(businessId)).find(
+      (p) => p.id === created.id,
+    )!;
   }
 
-  async getPromotions(businessId: string) {
-    const now = new Date();
+  async updatePromotion(
+    businessId: string,
+    id: string,
+    dto: UpdatePromotionDto,
+  ) {
+    const existing = await this.prisma.loyaltyPromotion.findFirst({
+      where: { id, restaurantId: businessId },
+    });
+    if (!existing) throw new NotFoundException('Promotion not found');
+    const type = dto.type ?? existing.type;
+    this.assertPromotionShape({
+      type,
+      bonusPoints: dto.bonusPoints ?? existing.bonusPoints,
+      multiplier:
+        dto.multiplier ??
+        (existing.multiplier ? Number(existing.multiplier) : null),
+    });
+    const { timezone } = await this.getProgram(businessId);
+    const startDate = dto.startDate
+      ? LoyaltyService.promoInstant(dto.startDate, 'start', timezone)
+      : existing.startDate;
+    const endDate = dto.endDate
+      ? LoyaltyService.promoInstant(dto.endDate, 'end', timezone)
+      : existing.endDate;
+    if (endDate <= startDate) {
+      throw new BadRequestException('End date must be after start date');
+    }
+    await this.prisma.loyaltyPromotion.updateMany({
+      where: { id, restaurantId: businessId },
+      data: {
+        ...(dto.name !== undefined && { name: dto.name.trim() }),
+        ...(dto.type !== undefined && { type: dto.type }),
+        ...(dto.conditions !== undefined && {
+          conditions: dto.conditions?.minOrderAmount
+            ? ({ minOrderAmount: dto.conditions.minOrderAmount } as object)
+            : Prisma.DbNull,
+        }),
+        ...(dto.bonusPoints !== undefined && { bonusPoints: dto.bonusPoints }),
+        ...(dto.multiplier !== undefined && {
+          multiplier: new Prisma.Decimal(dto.multiplier).toDecimalPlaces(2),
+        }),
+        startDate,
+        endDate,
+        ...(dto.active !== undefined && { active: dto.active }),
+      },
+    });
+    return (await this.getAllPromotions(businessId)).find((p) => p.id === id)!;
+  }
 
-    return this.prisma.loyaltyPromotion.findMany({
+  /** Active right now (the earn path's view). */
+  async getPromotions(businessId: string) {
+    return (await this.getAllPromotions(businessId)).filter(
+      (p) => p.status === 'active',
+    );
+  }
+
+  /** Every promotion with its server-computed status and points awarded. */
+  async getAllPromotions(businessId: string) {
+    const now = new Date();
+    const rows = await this.prisma.loyaltyPromotion.findMany({
       where: {
         restaurantId: businessId,
-        active: true,
-        startDate: { lte: now },
-        endDate: { gte: now },
+        type: { in: [...LOYALTY_PROMOTION_TYPES] },
       },
-      orderBy: { startDate: 'desc' },
+      orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+    });
+    const awarded = await this.prisma.$queryRaw<
+      Array<{ promotion_id: string; points: bigint }>
+    >`
+      SELECT substring(t."idempotency_key" from '[^:]+$') AS promotion_id,
+             COALESCE(SUM(t."points"), 0)::BIGINT AS points
+      FROM "loyalty_transactions" t
+      WHERE t."restaurant_id" = ${businessId} AND t."source_type" = 'promotion'
+      GROUP BY 1`;
+    const byId = new Map(
+      awarded.map((a) => [a.promotion_id, Number(a.points)]),
+    );
+    return rows.map((p) => {
+      const status: LoyaltyPromotionStatus = !p.active
+        ? 'inactive'
+        : now < p.startDate
+          ? 'scheduled'
+          : now > p.endDate
+            ? 'ended'
+            : 'active';
+      return {
+        id: p.id,
+        name: p.name,
+        type: p.type,
+        bonusPoints: p.bonusPoints,
+        multiplier: p.multiplier != null ? Number(p.multiplier) : null,
+        minOrderAmount:
+          Number(
+            (p.conditions as { minOrderAmount?: unknown } | null)
+              ?.minOrderAmount,
+          ) || null,
+        startDate: p.startDate,
+        endDate: p.endDate,
+        active: p.active,
+        status,
+        pointsAwarded: byId.get(p.id) ?? 0,
+      };
     });
   }
 
-  async getAllPromotions(businessId: string) {
-    return this.prisma.loyaltyPromotion.findMany({
-      where: { restaurantId: businessId },
-      orderBy: { createdAt: 'desc' },
-    });
-  }
-
-  // ==================== CRON JOBS ====================
+  // ==================== EXPIRY CRON ====================
 
   @Cron(CronExpression.EVERY_DAY_AT_2AM)
   @CronLock('loyalty:expire-points', { ttlMs: 15 * 60 * 1000 })
@@ -1026,27 +1848,23 @@ export class LoyaltyService {
   }
 
   /**
-   * Expire every due credit, account by account. Exposed (without the cron
-   * lock) so the DB-level idempotency can be exercised directly: the lock
-   * keeps one instance running, the per-account row lock + `expired:false`
-   * predicate keep a second concurrent run from deducting anything.
-   *
-   * A no-op when no earn row carries an `expiresAt` (expiry disabled).
+   * Expire every due credit, account by account. The per-account row lock +
+   * `expired:false` predicate keep a second concurrent run from deducting
+   * anything. A programme that is off (feature or switch) freezes balances.
    */
   async runPointsExpiry(now: Date, batchSize = 200): Promise<number> {
     let expired = 0;
-    // Accounts not to revisit this run: failures, and programs that are off.
     const skip: string[] = [];
-    const enabledByBusiness = new Map<string, boolean>();
-    const programEnabled = async (restaurantId: string) => {
-      let enabled = enabledByBusiness.get(restaurantId);
-      if (enabled === undefined) {
-        enabled = await this.getSettings(restaurantId)
-          .then((st) => st.enabled)
+    const activeByBusiness = new Map<string, boolean>();
+    const programActive = async (restaurantId: string) => {
+      let on = activeByBusiness.get(restaurantId);
+      if (on === undefined) {
+        on = await this.getProgram(restaurantId)
+          .then((p) => p.active)
           .catch(() => false);
-        enabledByBusiness.set(restaurantId, enabled);
+        activeByBusiness.set(restaurantId, on);
       }
-      return enabled;
+      return on;
     };
 
     for (;;) {
@@ -1055,23 +1873,15 @@ export class LoyaltyService {
           expired: false,
           expiresAt: { lte: now },
           points: { gt: 0 },
-          ...(skip.length > 0 && {
-            loyaltyAccountId: { notIn: skip },
-          }),
+          ...(skip.length > 0 && { loyaltyAccountId: { notIn: skip } }),
         },
-        select: {
-          loyaltyAccountId: true,
-          account: { select: { restaurantId: true } },
-        },
+        select: { loyaltyAccountId: true, restaurantId: true },
         distinct: ['loyaltyAccountId'],
         take: batchSize,
       });
       if (due.length === 0) break;
-
-      for (const { loyaltyAccountId, account } of due) {
-        // A disabled program freezes balances: nothing expires until it is
-        // turned back on (the rows stay due and are picked up then).
-        if (!(await programEnabled(account.restaurantId))) {
+      for (const { loyaltyAccountId, restaurantId } of due) {
+        if (!(await programActive(restaurantId))) {
           skip.push(loyaltyAccountId);
           continue;
         }
@@ -1085,135 +1895,134 @@ export class LoyaltyService {
         }
       }
     }
-
     return expired;
   }
 
   /**
-   * FIFO expiry for one account, under a row lock on the account.
-   *
-   * Spending consumes the oldest credits first, so the current balance is made
-   * of the *newest* credits. The part of the balance still attributable to a
-   * due credit R is therefore `balance − (live credits newer than R)`, capped
-   * at R's own (net-of-reversal) points. Only that unspent remainder expires,
-   * so the balance can never go negative and points already redeemed are
-   * never "expired" a second time. Each credit is marked `expired` with a
-   * `WHERE expired = false` predicate and its expire row carries the unique
-   * key `expire:<creditId>`, so a re-run (or a racing instance) is a no-op.
+   * Each live credit's unspent remainder (FIFO: spending consumes the oldest
+   * credits first, so the balance is made of the newest). Reversals are
+   * charged to their order's credits, oldest first.
+   */
+  private async unspentCredits(db: Db, accountId: string, balance: number) {
+    const credits = await db.loyaltyTransaction.findMany({
+      where: { loyaltyAccountId: accountId, points: { gt: 0 }, expired: false },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+      take: FIFO_SCAN_LIMIT,
+    });
+    const reversals = await db.loyaltyTransaction.findMany({
+      where: {
+        loyaltyAccountId: accountId,
+        type: 'reverse',
+        orderId: { not: null },
+      },
+      select: { orderId: true, points: true },
+    });
+    const reversed = new Map<string, number>();
+    for (const r of reversals) {
+      if (r.orderId)
+        reversed.set(r.orderId, (reversed.get(r.orderId) ?? 0) - r.points);
+    }
+    const live = credits.map((c) => {
+      if (c.type !== 'earn' || !c.orderId) return c.points;
+      const left = reversed.get(c.orderId) ?? 0;
+      const take = Math.min(c.points, left);
+      reversed.set(c.orderId, left - take);
+      return c.points - take;
+    });
+    let remaining = balance;
+    const out: Array<{
+      credit: (typeof credits)[number];
+      live: number;
+      remaining: number;
+      expiresAt: Date | null;
+    }> = [];
+    for (let i = credits.length - 1; i >= 0; i--) {
+      const r = Math.max(0, Math.min(live[i], remaining));
+      remaining -= r;
+      out.unshift({
+        credit: credits[i],
+        live: live[i],
+        remaining: r,
+        expiresAt: credits[i].expiresAt,
+      });
+    }
+    return out;
+  }
+
+  /**
+   * FIFO expiry for one account, under a row lock on the account: only the
+   * unspent remainder of a due credit expires, so the balance never goes
+   * negative. Each credit is marked `expired` with a `WHERE expired = false`
+   * predicate and its expire row carries `expire:<creditId>`, so a re-run is
+   * a no-op.
    */
   async expireAccountPoints(accountId: string, now: Date): Promise<number> {
     return this.prisma.$transaction(async (tx) => {
       await lockLoyaltyAccount(tx, accountId);
-
       const account = await tx.loyaltyAccount.findUnique({
         where: { id: accountId },
       });
       if (!account) return 0;
-
-      const credits = await tx.loyaltyTransaction.findMany({
-        where: {
-          loyaltyAccountId: accountId,
-          points: { gt: 0 },
-          expired: false,
-        },
-        orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-      });
-      const reversals = await tx.loyaltyTransaction.findMany({
-        where: {
-          loyaltyAccountId: accountId,
-          type: 'reverse',
-          orderId: { not: null },
-        },
-        select: { orderId: true, points: true },
-      });
-      const reversedByOrder = new Map<string, number>();
-      for (const r of reversals) {
-        if (!r.orderId) continue;
-        const key = r.orderId;
-        reversedByOrder.set(key, (reversedByOrder.get(key) ?? 0) - r.points);
-      }
-      const live = credits.map((c) =>
-        Math.max(
-          0,
-          c.points -
-            (c.type === 'earn' && c.orderId
-              ? (reversedByOrder.get(c.orderId) ?? 0)
-              : 0),
-        ),
-      );
+      const credits = await this.unspentCredits(tx, accountId, account.points);
 
       let balance = account.points;
       let deducted = 0;
       let expiredRows = 0;
-
-      for (let i = 0; i < credits.length; i++) {
-        const credit = credits[i];
-        if (!credit.expiresAt || credit.expiresAt > now) continue;
-
-        const newer = live.slice(i + 1).reduce((sum, p) => sum + p, 0);
-        const amount = Math.max(0, Math.min(live[i], balance - newer));
-
+      for (const c of credits) {
+        if (!c.expiresAt || c.expiresAt > now) continue;
         const marked = await tx.loyaltyTransaction.updateMany({
-          where: { id: credit.id, expired: false },
+          where: { id: c.credit.id, expired: false },
           data: { expired: true },
         });
         if (marked.count === 0) continue;
         expiredRows++;
-
+        const amount = Math.min(c.remaining, balance);
         if (amount > 0) {
           balance -= amount;
           deducted += amount;
           await tx.loyaltyTransaction.create({
             data: {
               loyaltyAccountId: accountId,
+              restaurantId: account.restaurantId,
               type: 'expire',
+              sourceType: 'expiry',
               points: -amount,
               balance,
-              idempotencyKey: loyaltyKeys.expire(credit.id),
+              idempotencyKey: loyaltyKeys.expire(c.credit.id),
               description: `${amount} points expired`,
             },
           });
         }
       }
-
       if (deducted > 0) {
         const applied = await tx.loyaltyAccount.updateMany({
           where: { id: accountId, points: { gte: deducted } },
           data: { points: { decrement: deducted } },
         });
-        // Unreachable under the row lock; refuse rather than go negative.
         if (applied.count === 0) {
           throw new Error(`Expiry would make account ${accountId} negative`);
         }
       }
-
       return expiredRows;
     });
   }
 
+  // ==================== REFUND BACKSTOP CRONS ====================
+
   /**
-   * Reconcile refunds into point reversals. `PaymentService.processRefund`
-   * emits no event, so refunds are picked up from the `refunds` table: every
-   * order refunded within the lookback window is re-reconciled, which is a
-   * no-op once its reversal for the current refunded total exists.
+   * Refunds settle into loyalty inside the refund transaction (BE-CUS-21).
+   * These passes stay as the backstop for gateway refunds that complete
+   * asynchronously (the `refunds` row flips later): every order refunded in
+   * the window is re-settled, a no-op once its keys exist.
    */
   @Cron(CronExpression.EVERY_10_MINUTES)
   @CronLock('loyalty:refund-reversals', { ttlMs: 10 * 60 * 1000 })
   async reconcileRefundReversals() {
     const reversed = await this.runRefundReversals(new Date());
-    if (reversed > 0) {
+    if (reversed > 0)
       this.logger.log(`Reversed points on ${reversed} refunded orders.`);
-    }
   }
 
-  /**
-   * Nightly backstop: re-reconcile the whole lookback window regardless of
-   * the incremental cursor (catches anything the 10-minute pass missed, e.g.
-   * an order that failed repeatedly or was refunded on another instance's
-   * watch before a restart). Idempotent. 03:35: between the 03:30/03:45
-   * retention jobs, and off the 10-minute incremental tick (:x0) so the two
-   * passes don't reconcile the same orders at the same moment.
-   */
   @Cron('35 3 * * *')
   @CronLock('loyalty:refund-reversals-sweep', { ttlMs: 60 * 60 * 1000 })
   async sweepRefundReversals() {
@@ -1225,14 +2034,6 @@ export class LoyaltyService {
     );
   }
 
-  /**
-   * Refunds already reconciled up to this instant (per instance). The first
-   * run after a start-up sweeps the lookback window once, in pages; later
-   * runs read only refunds written since the previous run (`updatedAt`
-   * moves on every write, so a pending -> completed flip is picked up). The
-   * overlap re-reads a few minutes for writes that committed late; replays
-   * are no-ops thanks to the reversal idempotency keys.
-   */
   private refundCursor: Date | null = null;
 
   async runRefundReversals(
@@ -1242,12 +2043,7 @@ export class LoyaltyService {
     opts: { fullWindow?: boolean } = {},
   ): Promise<number> {
     const OVERLAP_MS = 5 * 60 * 1000;
-    const windowStart = new Date(
-      now.getTime() - lookbackDays * 24 * 60 * 60 * 1000,
-    );
-    // Never read further back than the lookback window: an order that keeps
-    // failing holds the cursor still, and without this cap the window would
-    // grow without limit. Past the window, the failure is only logged.
+    const windowStart = new Date(now.getTime() - lookbackDays * 86400000);
     const since =
       this.refundCursor && !opts.fullWindow
         ? new Date(
@@ -1257,11 +2053,9 @@ export class LoyaltyService {
             ),
           )
         : windowStart;
-
     let reversed = 0;
     let failures = 0;
     let after: { updatedAt: Date; id: string } | null = null;
-
     for (;;) {
       const page: Array<{
         id: string;
@@ -1291,122 +2085,69 @@ export class LoyaltyService {
       if (page.length === 0) break;
       const last = page[page.length - 1];
       after = { updatedAt: last.updatedAt, id: last.id };
-
-      const res = await this.reverseRefundPage(page);
-      reversed += res.reversed;
-      failures += res.failed;
-      if (page.length < pageSize) break;
-    }
-
-    // A failed order keeps the cursor where it was, so the next run retries.
-    // The full-window sweep never moves the incremental cursor.
-    if (failures === 0 && !opts.fullWindow) this.refundCursor = now;
-    return reversed;
-  }
-
-  private async reverseRefundPage(
-    page: Array<{ restaurantId: string; payment: { orderId: string } }>,
-  ): Promise<{ reversed: number; failed: number }> {
-    const orders = new Map<string, string>(); // orderId -> restaurantId
-    for (const r of page) orders.set(r.payment.orderId, r.restaurantId);
-
-    // Only orders that actually earned points need a reversal.
-    const earned = await this.prisma.loyaltyTransaction.findMany({
-      where: { type: 'earn', orderId: { in: [...orders.keys()] } },
-      select: { orderId: true },
-      distinct: ['orderId'],
-    });
-
-    let reversed = 0;
-    let failed = 0;
-    for (const { orderId } of earned) {
-      const restaurantId = orderId ? orders.get(orderId) : undefined;
-      if (!orderId || !restaurantId) continue;
-      try {
-        const res = await this.reversePointsForRefunds(restaurantId, orderId);
-        if (res) reversed++;
-      } catch (err) {
-        failed++;
-        this.logger.error(
-          `Failed to reverse points for refunded order ${orderId}: ${(err as Error).message}`,
-        );
-      }
-    }
-    return { reversed, failed };
-  }
-
-  @Cron('0 0 1 * *') // First day of every month at midnight
-  @CronLock('loyalty:evaluate-tiers', { ttlMs: 15 * 60 * 1000 })
-  async evaluateAllTiers() {
-    this.logger.log('Running monthly tier evaluation...');
-
-    // Get all businesses that have tiers configured
-    const businesses = await this.prisma.loyaltyTier.findMany({
-      select: { restaurantId: true },
-      distinct: ['restaurantId'],
-    });
-
-    let evaluated = 0;
-    let moved = 0;
-
-    for (const { restaurantId } of businesses) {
-      const tiers = await this.prisma.loyaltyTier.findMany({
-        where: { restaurantId },
-        orderBy: { minPoints: 'desc' },
-      });
-      const accounts = await this.prisma.loyaltyAccount.findMany({
-        where: { restaurantId },
-        select: { id: true, tierId: true },
-      });
-
-      for (const account of accounts) {
+      const orders = new Map<string, string>();
+      for (const r of page) orders.set(r.payment.orderId, r.restaurantId);
+      for (const [orderId, restaurantId] of orders) {
         try {
-          const after = await this.evaluateTier(account.id, tiers);
-          evaluated++;
-          if (after.tierId !== account.tierId) moved++;
+          const res = await this.prisma.$transaction((tx) =>
+            this.settleRefundsTx(tx, restaurantId, orderId),
+          );
+          if (res.reversed || res.released > 0) reversed++;
         } catch (err) {
+          if (isUniqueViolation(err)) continue;
+          failures++;
           this.logger.error(
-            `Failed to evaluate tier for account ${account.id}: ${(err as Error).message}`,
+            `Failed to settle loyalty for refunded order ${orderId}: ${(err as Error).message}`,
           );
         }
       }
+      if (page.length < pageSize) break;
     }
-
-    this.logger.log(
-      `Evaluated tiers for ${evaluated} accounts (${moved} upgraded).`,
-    );
+    if (failures === 0 && !opts.fullWindow) this.refundCursor = now;
+    return reversed;
   }
+}
 
-  // ==================== PRIVATE HELPERS ====================
-
-  private calculateTier(
-    lifetimePoints: number,
-    settings: LoyaltySettings,
-    currentTier: string,
-  ): string {
-    const tiers = ['bronze', 'silver', 'gold', 'platinum'] as const;
-    const currentIndex = tiers.indexOf(currentTier as (typeof tiers)[number]);
-
-    let newTier = 'bronze';
-    if (lifetimePoints >= settings.tiers.platinum) {
-      newTier = 'platinum';
-    } else if (lifetimePoints >= settings.tiers.gold) {
-      newTier = 'gold';
-    } else if (lifetimePoints >= settings.tiers.silver) {
-      newTier = 'silver';
-    }
-
-    // Never downgrade tier
-    const newIndex = tiers.indexOf(newTier as (typeof tiers)[number]);
-    return newIndex > currentIndex ? newTier : currentTier;
-  }
+/** Read `settings.loyalty` over the defaults (old tier fields ignored). */
+export function readLoyaltySettings(
+  settings: unknown,
+): LoyaltySettings & { version: number } {
+  const raw = ((settings as Record<string, unknown> | null)?.loyalty ??
+    {}) as Partial<LoyaltySettings> & {
+    redemption?: Partial<LoyaltySettings['redemption']>;
+  };
+  return {
+    enabled: raw.enabled ?? DEFAULT_LOYALTY_SETTINGS.enabled,
+    pointsPerUnit: raw.pointsPerUnit ?? DEFAULT_LOYALTY_SETTINGS.pointsPerUnit,
+    redemptionRate:
+      raw.redemptionRate ?? DEFAULT_LOYALTY_SETTINGS.redemptionRate,
+    minimumRedemption:
+      raw.minimumRedemption ?? DEFAULT_LOYALTY_SETTINGS.minimumRedemption,
+    pointsExpiryDays: raw.pointsExpiryDays ?? null,
+    redemption: {
+      enabled: raw.redemption?.enabled ?? DEFAULT_REDEMPTION_SETTINGS.enabled,
+      maxPctOfBill:
+        raw.redemption?.maxPctOfBill ??
+        DEFAULT_REDEMPTION_SETTINGS.maxPctOfBill,
+      oncePerDay:
+        raw.redemption?.oncePerDay ?? DEFAULT_REDEMPTION_SETTINGS.oncePerDay,
+    },
+    version: settingsVersionOf(settings as Record<string, unknown>, 'loyalty'),
+  };
 }
 
 /** Idempotency keys for once-only ledger side-effects (unique column). */
 export const loyaltyKeys = {
   earn: (orderId: string) => `earn:${orderId}`,
+  promo: (orderId: string, promotionId: string) =>
+    `promo:${orderId}:${promotionId}`,
+  redeem: (orderId: string, seq: number) =>
+    seq <= 1 ? `redeem:${orderId}` : `redeem:${orderId}:${seq}`,
+  redeemRelease: (orderId: string, seq: number) =>
+    `redeem_release:${orderId}:${Math.max(1, seq)}`,
   reverse: (orderId: string, state: string) => `reverse:${orderId}:${state}`,
   expire: (creditTxId: string) => `expire:${creditTxId}`,
+  adjust: (businessId: string, key: string) => `adjust:${businessId}:${key}`,
   referral: (referralId: string, side: 'referrer' | 'referred') =>
     `referral:${referralId}:${side}`,
 };
@@ -1418,27 +2159,8 @@ function isUniqueViolation(err: unknown): boolean {
 }
 
 /** Row-lock a loyalty account for the rest of the transaction. */
-async function lockLoyaltyAccount(
-  tx: Prisma.TransactionClient,
-  accountId: string,
-): Promise<void> {
+async function lockLoyaltyAccount(tx: Tx, accountId: string): Promise<void> {
   await tx.$queryRaw`SELECT "id" FROM "loyalty_accounts" WHERE "id" = ${accountId} FOR UPDATE`;
 }
 
-/**
- * Points for an amount, without binary-float under-award: `19.99 * 100` is
- * `1998.9999…` in floating point, which a bare `Math.floor` turns into 1998.
- * The amount is first snapped to integer minor units (cents), the product is
- * taken from there, and the final floor carries a small epsilon so a value
- * that is mathematically whole is not knocked down by float noise.
- */
-export function computeEarnPoints(
-  amount: number,
-  pointsPerUnit: number,
-  tierMultiplier: number,
-): number {
-  const minor = Math.round(amount * 100);
-  if (minor <= 0) return 0;
-  const exact = (minor * pointsPerUnit * tierMultiplier) / 100;
-  return Math.max(0, Math.floor(exact + 1e-7));
-}
+export { computeEarnPoints };

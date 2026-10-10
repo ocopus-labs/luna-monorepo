@@ -10,7 +10,17 @@
     cartHash,
     createBody,
     createOrder,
+    couponKeys,
     defaultChoices,
+    fetchApplicableCoupons,
+    fetchLoyaltySummary,
+    invalidateLoyalty,
+    isCouponErrorCode,
+    isLoyaltyErrorCode,
+    loyaltyKeys,
+    minorFromApi,
+    promotionErrorMessage,
+    setContext,
     fetchFavorites,
     fetchOpenOrders,
     fetchPosCustomer,
@@ -53,6 +63,9 @@
     type PosKot,
     type PosOrder,
     type PosTable,
+    type PosQuoteLoyalty,
+    type ApplicableCoupon,
+    type CartContextPatch,
     type TileDensitySetting,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
@@ -82,6 +95,7 @@
   import UserMenu from '$lib/shell/UserMenu.svelte';
   import type { PosPage } from './access';
   import ApprovalDialog from './ApprovalDialog.svelte';
+  import CouponSheet from './CouponSheet.svelte';
   import CustomerSheet from './CustomerSheet.svelte';
   import DiscountDialog from './DiscountDialog.svelte';
   import KotTicket from './KotTicket.svelte';
@@ -91,6 +105,8 @@
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { printElement } from './print';
+  import { shortName, type TicketPromotions } from './promotions';
+  import RedeemPointsSheet from './RedeemPointsSheet.svelte';
   import { Register, discountKey } from './register.svelte';
   import { usePosStock } from './stock.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
@@ -335,8 +351,19 @@
       return { status: 'blocked', message: 'Fix the lines marked above to see the total.' };
     }
     if (quoteError) {
-      const p = toPresentedError(quoteError);
-      return { status: 'error', message: p.message, code: quoteCode, retryAfter: null };
+      const message =
+        isCouponErrorCode(quoteCode) || isLoyaltyErrorCode(quoteCode)
+          ? promotionErrorMessage(quoteError, {
+              currency,
+              loyalty: offer,
+              // The coupon's minimum, from the last bill it was priced on.
+              minOrderMinor:
+                lastPricing?.coupon && lastPricing.coupon.code === register.cart.couponCode
+                  ? lastPricing.coupon.minOrderMinor
+                  : null,
+            })
+          : toPresentedError(quoteError).message;
+      return { status: 'error', message, code: quoteCode, retryAfter: null };
     }
     if (current && quoteQuery.isSuccess && !quoteQuery.isFetching) {
       return { status: 'ready', pricing: quoteQuery.data.pricing };
@@ -346,6 +373,96 @@
   const serverLines = $derived(
     quote.status === 'ready' && quoteQuery.data ? quoteQuery.data.lines : null,
   );
+
+  // ── Coupon and points (customers-brief §5.3; POS only for points, D5) ──
+  let couponOpen = $state(false);
+  let redeemOpen = $state(false);
+  const loyaltySummaryQuery = createQuery(() => ({
+    queryKey: loyaltyKeys.summary(businessId, register.cart.customerId ?? ''),
+    queryFn: () => fetchLoyaltySummary(client, businessId, register.cart.customerId!),
+    enabled: access.loyalty && !!register.cart.customerId && !register.cart.appendTo,
+    staleTime: 30_000,
+  }));
+  const couponsQuery = createQuery(() => ({
+    queryKey: couponKeys.applicable(businessId),
+    queryFn: () => fetchApplicableCoupons(client, businessId),
+    enabled: access.coupons && couponOpen,
+    staleTime: 60_000,
+  }));
+  /**
+   * The quote's points offer for the attached customer. Kept from the last
+   * quote that had one, so a refused redemption can still say the cap.
+   */
+  let lastOffer = $state.raw<{ customerId: string; offer: PosQuoteLoyalty } | null>(null);
+  $effect(() => {
+    const data = quoteQuery.data;
+    const customerId = settledBody?.customerId;
+    if (data?.loyalty && customerId) lastOffer = { customerId, offer: data.loyalty };
+  });
+  const offer = $derived(
+    access.loyalty && lastOffer && lastOffer.customerId === register.cart.customerId
+      ? lastOffer.offer
+      : null,
+  );
+  const promotions = $derived.by((): TicketPromotions | null => {
+    const pointsOn = access.loyalty && !!customer && !!register.cart.customerId;
+    if (!access.coupons && !pointsOn) return null;
+    const summary = loyaltySummaryQuery.data;
+    return {
+      couponsOn: access.coupons,
+      points: pointsOn
+        ? {
+            shortName: shortName(customer!.name),
+            balance: offer?.balance ?? summary?.balance ?? null,
+            tierName: summary?.tier?.name ?? null,
+            offer,
+          }
+        : null,
+    };
+  });
+
+  /**
+   * Price the cart with a coupon or points before putting them on it: the
+   * server's refusal is shown in the sheet, and the bill only ever carries
+   * what the server took. `null` = taken.
+   */
+  async function tryPromotion(
+    patch: CartContextPatch,
+    ctx: { minOrderMinor?: bigint | null } = {},
+  ): Promise<string | null> {
+    if (!menu) return 'The menu is still loading.';
+    let body;
+    try {
+      body = quoteBody(setContext(register.cart, patch), menu, approvalToken);
+    } catch (e) {
+      if (e instanceof CartNotSendableError) return 'Fix the lines marked on the bill first.';
+      throw e;
+    }
+    try {
+      const priced = await quoteOrder(client, businessId, body);
+      if (priced.loyalty && body.customerId) {
+        lastOffer = { customerId: body.customerId, offer: priced.loyalty };
+      }
+      return null;
+    } catch (error) {
+      return promotionErrorMessage(error, { currency, loyalty: offer, ...ctx });
+    }
+  }
+
+  async function applyCoupon(code: string, coupon: ApplicableCoupon | null) {
+    const refusal = await tryPromotion(
+      { couponCode: code },
+      { minOrderMinor: coupon ? minorFromApi(coupon.minOrderValue, currency) : null },
+    );
+    if (!refusal) register.setCoupon(code);
+    return refusal;
+  }
+
+  async function redeemPoints(points: number) {
+    const refusal = await tryPromotion({ pointsToRedeem: points });
+    if (!refusal) register.setPoints(points);
+    return refusal;
+  }
 
   /**
    * A cart line the server refused (`ORDER_ITEM_INVALID`, POS-FR-19): a price
@@ -504,6 +621,12 @@
       });
       register.approval = null;
       refreshRoom();
+      if (cart.pointsToRedeem && cart.customerId) {
+        void invalidateLoyalty(queryClient, businessId, cart.customerId);
+      }
+      if (cart.couponCode) {
+        void queryClient.invalidateQueries({ queryKey: couponKeys.all(businessId) });
+      }
       return order;
     } catch (failure) {
       if (outcomeUnknown(failure)) {
@@ -855,7 +978,14 @@
   }
 
   const dialogOpen = $derived(
-    customerOpen || discountOpen || approvalOpen || helpOpen || navOpen || confirmClear,
+    customerOpen ||
+      discountOpen ||
+      couponOpen ||
+      redeemOpen ||
+      approvalOpen ||
+      helpOpen ||
+      navOpen ||
+      confirmClear,
   );
   // Phones: a dialog opened from the order sheet would sit under it; step the
   // sheet aside while the dialog is open and bring it back after.
@@ -1227,6 +1357,11 @@
       onRemove={remove}
       onEdit={edit}
       onDiscount={() => (discountOpen = true)}
+      {promotions}
+      onCoupon={() => (couponOpen = true)}
+      onRemoveCoupon={() => register.setCoupon(null)}
+      onRedeem={() => (redeemOpen = true)}
+      onRemovePoints={() => register.setPoints(null)}
       onRetryQuote={() => quoteQuery.refetch()}
       onClear={() => (confirmClear = true)}
       onPriority={(p) => register.setPriority(p)}
@@ -1701,9 +1836,36 @@
   {currency}
   staffCap={access.staffDiscountCap}
   canAskManager={access.managerApproval}
+  lockedByCoupon={register.cart.couponCode ?? null}
   onApply={(d) => register.setDiscount(d)}
   onOpenChange={(o) => (discountOpen = o)}
 />
+{#if access.coupons}
+  <CouponSheet
+    open={couponOpen}
+    {currency}
+    current={register.cart.couponCode ?? null}
+    lockedByDiscount={!!register.cart.discount}
+    coupons={couponsQuery.data ?? null}
+    couponsLoading={couponsQuery.isFetching}
+    couponsFailed={couponsQuery.isError}
+    onApply={applyCoupon}
+    onRemove={() => register.setCoupon(null)}
+    onOpenChange={(o) => (couponOpen = o)}
+  />
+{/if}
+{#if access.loyalty && customer}
+  <RedeemPointsSheet
+    open={redeemOpen}
+    {currency}
+    {offer}
+    current={register.cart.pointsToRedeem ?? null}
+    customerName={shortName(customer.name)}
+    onConfirm={redeemPoints}
+    onRemove={() => register.setPoints(null)}
+    onOpenChange={(o) => (redeemOpen = o)}
+  />
+{/if}
 {#if access.managerApproval}
   <ApprovalDialog
     open={approvalOpen}

@@ -8,6 +8,13 @@ jest.mock('src/modules/inventory', () => ({
 jest.mock('src/modules/inventory/inventory.module', () => ({
   InventoryModule: class InventoryModule {},
 }));
+// Loyalty settles refunds inside the refund transaction (BE-CUS-21).
+jest.mock('src/modules/loyalty/loyalty.module', () => ({
+  LoyaltyModule: class LoyaltyModule {},
+}));
+jest.mock('src/modules/loyalty/loyalty.service', () => ({
+  LoyaltyService: class LoyaltyService {},
+}));
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => undefined,
   Session: () => () => undefined,

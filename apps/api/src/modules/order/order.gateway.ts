@@ -50,6 +50,45 @@ const displayFields = (order: unknown): [unknown, unknown] => {
   return [o.id, o.status];
 };
 
+/** Order fields that copy customer PII; never sent over a socket (BE-CUS-18). */
+const ORDER_PII_FIELDS = [
+  'customerInfo',
+  'deliveryAddress',
+  // Not Order columns, but flattened shapes some callers emit.
+  'customerPhone',
+  'customerEmail',
+] as const;
+
+/** The only fields of an included `customer` relation a socket may carry. */
+const SOCKET_CUSTOMER_FIELDS = ['id', 'name'] as const;
+
+/**
+ * An order as the `business:<id>` room may see it (customers-brief BE-CUS-18).
+ * Every member of the business joins that room, whatever their role, so the
+ * payload carries no customer phone, email or address: `customerInfo` and
+ * `deliveryAddress` are dropped, and an included `customer` keeps only its id
+ * and name. Screens that need the contact details fetch the order over HTTP,
+ * where the role checks run. Non-objects pass through unchanged.
+ */
+export function toSocketOrder<T>(order: T): T {
+  if (!order || typeof order !== 'object' || Array.isArray(order)) return order;
+  const copy: Record<string, unknown> = {
+    ...(order as Record<string, unknown>),
+  };
+  for (const field of ORDER_PII_FIELDS) delete copy[field];
+  const customer = copy.customer;
+  if (customer && typeof customer === 'object') {
+    const source = customer as Record<string, unknown>;
+    copy.customer = Object.fromEntries(
+      SOCKET_CUSTOMER_FIELDS.filter((f) => f in source).map((f) => [
+        f,
+        source[f],
+      ]),
+    );
+  }
+  return copy as T;
+}
+
 const wsError = (code: string, message: string): WsErrorAck => ({
   event: 'error',
   data: { code, message },
@@ -60,9 +99,10 @@ const wsError = (code: string, message: string): WsErrorAck => ({
  *
  * Two kinds of room live here, and they carry very different payloads:
  *
- * - `business:<id>` — full order objects (customer phone, address, tracking
- *   token). Joining requires a staff session AND active membership of that
- *   business (BusinessUser, or the franchise fallback) — the same rule
+ * - `business:<id>` — order objects stripped of customer contact details by
+ *   `toSocketOrder` (BE-CUS-18; screens fetch those over HTTP). Joining
+ *   requires a staff session AND active membership of that business
+ *   (BusinessUser, or the franchise fallback) — the same rule
  *   `BusinessAccessGuard` applies over HTTP, which never runs for sockets.
  *
  * - `display:<id>` — for the anonymous customer-facing order board at
@@ -215,22 +255,28 @@ export class OrderGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   // Methods to emit events to clients
   emitOrderCreated(businessId: string, order: any) {
-    this.server.to(`business:${businessId}`).emit('order:created', order);
+    this.server
+      .to(`business:${businessId}`)
+      .emit('order:created', toSocketOrder(order));
     this.emitDisplayChanged(businessId, ...displayFields(order));
     this.logger.log(`Emitted order:created for business ${businessId}`);
   }
 
   emitOrderUpdated(businessId: string, order: any) {
-    this.server.to(`business:${businessId}`).emit('order:updated', order);
+    this.server
+      .to(`business:${businessId}`)
+      .emit('order:updated', toSocketOrder(order));
     this.emitDisplayChanged(businessId, ...displayFields(order));
     this.logger.log(`Emitted order:updated for business ${businessId}`);
   }
 
   emitItemStatusChanged(
     businessId: string,
-    data: { orderId: string; itemId: string; status: string; order: any },
+    data: { orderId: string; itemId: string; status: string; order: unknown },
   ) {
-    this.server.to(`business:${businessId}`).emit('item:status', data);
+    this.server
+      .to(`business:${businessId}`)
+      .emit('item:status', { ...data, order: toSocketOrder(data.order) });
     this.logger.log(
       `Emitted item:status for order ${data.orderId}, item ${data.itemId}`,
     );

@@ -49,6 +49,8 @@ export interface McpContextInput {
   userName: string;
   scopes: string[];
   permissions: string[];
+  /** The caller's business role, if known; see McpContext.role. */
+  role?: string;
   /** Scopes limited to read tools (feature grace period); see McpContext. */
   readOnlyScopes?: readonly string[];
   /**
@@ -232,6 +234,7 @@ export class McpContextFactory {
       apiKeyName: input.apiKeyName,
       scopes,
       permissions,
+      ...(input.role ? { role: input.role } : {}),
       readOnlyScopes: input.readOnlyScopes ?? [],
 
       hasScope: (scope: string): boolean => scopes.includes(scope),

@@ -9,6 +9,8 @@ export {
   PERMISSIONS,
   ROLE_PERMISSIONS,
   OWNER_ROLES,
+  CUSTOMER_PII_ROLES,
+  CUSTOMER_MANAGER_ROLES,
   ROLE_RANK,
   hasPermission,
   getRolePermissions,

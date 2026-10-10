@@ -34,6 +34,7 @@ Table restaurants {
   gatewayAttempts pending_gateway_attempts [not null]
   qrBlocks qr_blocks [not null]
   customers customers [not null]
+  customerMerges customer_merges [not null]
   expenseCategories expense_categories [not null]
   expenses expenses [not null]
   inventoryItems inventory_items [not null]
@@ -83,6 +84,7 @@ Table restaurants {
   accountingExports accounting_exports [not null]
   customerSegments customer_segments [not null]
   campaigns campaigns [not null]
+  marketingSendCounters marketing_send_counters [not null]
   savedReports saved_reports [not null]
   salesForecasts sales_forecasts [not null]
   agentSessions agent_sessions [not null]
@@ -550,24 +552,103 @@ Table customers {
   notes String
   tags String[] [not null]
   stripeCustomerId String
-  status String [not null, default: 'active']
+  status String [not null, default: 'active', note: 'active | inactive | erased | merged (CHECK in 20261017100000_customers_core)']
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   endCustomerId String
+  phoneLast4 String [note: 'Plaintext last four digits of the phone, for masked display and the
+duplicate hint without decrypting every row. Not identifying alone.']
+  phoneNeedsReview Boolean [not null, default: false, note: 'Set by the phone-index backfill when a legacy phone won\'t parse as E.164.']
+  mergedIntoId String [note: 'Set on the duplicate when it is merged; reads redirect to the survivor.']
+  erasedAt DateTime [note: 'Crypto-erase in place (customers-brief BE-CUS-15): PII nulled/redacted.']
+  erasedBy String
   restaurant restaurants [not null]
   endCustomer end_customers
   orders orders [not null]
   loyaltyAccount loyalty_accounts
+  couponRedemptions coupon_redemptions [not null]
   campaignRecipients campaign_recipients [not null]
   referralsMade loyalty_referrals [not null]
   referralsReceived loyalty_referrals [not null]
   appointments appointments [not null]
+  mergedInto customers
+  mergedFrom customers [not null]
+  consents customer_consents [not null]
+  consentEvents customer_consent_events [not null]
 
   indexes {
-    (restaurantId, phone) [unique]
+    (restaurantId, id) [unique]
     (restaurantId, phoneIndex) [unique]
   }
+}
+
+Table customer_consents {
+  id String [pk]
+  restaurantId String [not null]
+  customerId String [not null]
+  channel String [not null, note: 'email | sms | whatsapp']
+  purpose String [not null, default: 'marketing', note: 'marketing']
+  state String [not null, note: 'granted | withdrawn | unsubscribed']
+  source String [not null, note: 'staff_in_person | staff_phone | staff_written | online_checkout | qr |
+unsubscribe_link | import | merge | erasure']
+  noticeVersion String [not null]
+  updatedAt DateTime [not null]
+  updatedBy String
+  createdAt DateTime [default: `now()`, not null]
+  customer customers [not null]
+
+  indexes {
+    (restaurantId, customerId, channel, purpose) [unique]
+  }
+
+  Note: 'Current marketing-consent state, one row per customer x channel x purpose
+(customers-brief §6.2). No row means no consent. Only `email` is accepted
+by the API at launch; the column stays generic.'
+}
+
+Table customer_consent_events {
+  id String [pk]
+  restaurantId String [not null]
+  customerId String [not null]
+  channel String [not null]
+  purpose String [not null]
+  fromState String
+  toState String [not null]
+  source String [not null]
+  noticeVersion String [not null]
+  noticeTextHash String [note: 'SHA-256 of the exact notice text shown.']
+  actorUserId String
+  actorRole String
+  campaignId String
+  ipHash String [note: 'HMAC of the client IP for public sources; never the raw IP.']
+  userAgentFamily String
+  createdAt DateTime [default: `now()`, not null]
+  customer customers [not null]
+
+  Note: 'Append-only proof of every consent change (DPDP §6(10), customers-brief
+§6.3). Never updated or deleted; erase keeps them (the customer row is
+anonymised, so they no longer identify anyone).'
+}
+
+Table customer_merges {
+  id String [pk]
+  restaurantId String [not null]
+  survivorId String [not null]
+  mergedId String [not null]
+  moved Json [not null]
+  fieldChoices Json [not null]
+  performedBy String [not null]
+  idempotencyKey String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, idempotencyKey) [unique]
+  }
+
+  Note: 'Audit of a customer merge (customers-brief §6.4). Counts and field names
+only, never values.'
 }
 
 Table end_customers {
@@ -622,9 +703,9 @@ Table coupons {
   code String [not null]
   description String
   discountType String [not null]
-  discountValue Float [not null, default: 0]
-  maxDiscount Float
-  minOrderValue Float [not null, default: 0]
+  discountValue Decimal [not null, default: 0]
+  maxDiscount Decimal
+  minOrderValue Decimal [not null, default: 0]
   firstOrderOnly Boolean [not null, default: false]
   totalRedemptionLimit Int
   perCustomerLimit Int
@@ -632,6 +713,10 @@ Table coupons {
   validFrom DateTime
   validUntil DateTime
   active Boolean [not null, default: true]
+  archivedAt DateTime [note: 'Customers phase B (BE-CUS-31): a coupon with uses is archived, never
+deleted, so its history and limits survive.']
+  channels String[] [not null, note: 'Where the code is accepted: `pos`, `qr`, `online` (default all three).']
+  requiresCustomer Boolean [not null, default: false, note: 'D10: per-customer and first-order coupons need a known customer.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -652,12 +737,19 @@ Table coupon_redemptions {
   couponId String [not null]
   restaurantId String [not null]
   endCustomerId String
-  orderId String [unique, note: 'One coupon per order: the unique key is the anti-stacking/reuse guard.']
+  customerId String [note: 'The per-business customer the order was for (POS per-customer limits).']
+  orderId String [note: 'One LIVE coupon per order: a partial unique index on `order_id WHERE
+released_at IS NULL` (SQL only) is the anti-stacking guard, so a released
+coupon can be replaced on the same order.']
   customerKey String [note: 'Keyed hash of the normalized phone (`phoneKey`) of whoever redeemed, so a
 guest\'s per-customer limit is enforced without storing a plaintext phone.']
-  discountAmount Float [not null]
+  discountAmount Decimal [not null]
+  releasedAt DateTime [note: 'Set when the use was given back (order cancelled, refunded in full, or
+the coupon removed from the order). The row is kept as history.']
+  releaseReason String [note: '`order_cancelled` | `order_refunded` | `removed`']
   createdAt DateTime [default: `now()`, not null]
   coupon coupons [not null]
+  customer customers
 }
 
 Table menu_item_reviews {
@@ -1478,9 +1570,10 @@ Table loyalty_accounts {
   restaurantId String [not null]
   points Int [not null, default: 0]
   lifetimePoints Int [not null, default: 0]
-  tier String [not null, default: 'bronze']
+  tier String [not null, default: 'bronze', note: 'Deprecated (D7, BE-CUS-05): `tier_id` is the only tier. No longer written.']
   tierId String
   pointsExpireAt DateTime
+  lastRedeemedOn DateTime [note: 'Business-timezone date of the last redemption (once-a-day cap).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers [not null]
@@ -1492,7 +1585,10 @@ Table loyalty_accounts {
 Table loyalty_transactions {
   id String [pk]
   loyaltyAccountId String [not null]
-  type String [not null]
+  restaurantId String [not null, note: 'Backfilled from the account (customers-brief §6.5).']
+  type String [not null, note: 'earn | redeem | redeem_release | reverse | expire | adjust | merge_in |
+merge_out | erase']
+  sourceType String [note: 'order | manual | referral | promotion | merge | erase | expiry']
   points Int [not null]
   balance Int [not null]
   orderId String
@@ -2273,9 +2369,11 @@ Table customer_segments {
   id String [pk]
   restaurantId String [not null]
   name String [not null]
-  rules Json [not null]
+  rules Json [not null, note: 'Typed, AND-only rules (BE-CUS-40): {minOrders, minSpend, lastVisitDays, tags, status, tierId}']
   autoRefresh Boolean [not null, default: false]
   customerCount Int [not null, default: 0]
+  emailReachableCount Int [not null, default: 0, note: 'Members with email consent granted and an email address, at the last refresh.']
+  refreshedAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
@@ -2286,30 +2384,75 @@ Table campaigns {
   id String [pk]
   restaurantId String [not null]
   segmentId String
+  audience String [not null, default: 'all', note: 'all | segment. A `segment` campaign whose segment was deleted can\'t send.']
   name String [not null]
-  channel String [not null]
+  channel String [not null, default: 'email', note: 'email | sms | whatsapp (CHECK); only email is accepted at launch']
   subject String
   body String [not null]
-  status String [not null, default: 'draft']
+  status String [not null, default: 'draft', note: 'draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled (CHECK)']
   scheduledAt DateTime
   sentAt DateTime
-  stats Json
+  stats Json [note: 'Legacy counters; figures are computed from recipient rows.']
+  idempotencyKey String [note: 'The send request\'s attempt key; replay with the same key returns the first result.']
+  sendRequestHash String [note: 'SHA-256 of the send body (sendAt), to refuse a key reused with a different body.']
+  sendStartedAt DateTime
+  sendFinishedAt DateTime
+  pausedReason String [note: 'FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED']
+  resumeAt DateTime [note: 'When an automatic pause lifts (null for a manual/feature pause).']
+  audienceSnapshot Json [note: 'Counts by exclusion reason when the audience was built; no ids.']
+  fromName String
+  replyTo String
+  footerVersion String
   createdBy String [not null]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
   segment customer_segments
   recipients campaign_recipients [not null]
+
+  Note: 'A marketing campaign (customers-brief §6.7). Email only at launch.'
 }
 
 Table campaign_recipients {
   id String [pk]
+  restaurantId String [not null]
   campaignId String [not null]
   customerId String [not null]
-  status String [not null, default: 'pending']
+  channel String [not null, default: 'email']
+  status String [not null, default: 'pending', note: 'pending | sending | sent | failed | deferred | excluded | cancelled']
   sentAt DateTime
+  claimedAt DateTime
+  attempts Int [not null, default: 0]
+  providerMessageId String
+  errorCode String
+  excludedReason String [note: 'Set when excluded at send time: no_email | unsubscribed | no_consent | frequency_cap | inactive']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [default: `now()`, not null]
   campaign campaigns [not null]
   customer customers [not null]
+
+  indexes {
+    (campaignId, customerId, channel) [unique]
+  }
+
+  Note: 'One row per (campaign, customer, channel): the unique is what makes a send
+and every retry deliver at most once (BE-CUS-07). No contact details here.'
+}
+
+Table marketing_send_counters {
+  restaurantId String [not null]
+  day DateTime [not null]
+  channel String [not null]
+  sent Int [not null, default: 0]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, day, channel) [pk]
+  }
+
+  Note: 'Emails sent per business per business-timezone day, for the daily cap
+(D14). Incremented in the transaction that claims a recipient.'
 }
 
 Table saved_reports {
@@ -2464,11 +2607,21 @@ Ref: customers.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: customers.endCustomerId > end_customers.id [delete: Set Null]
 
+Ref: customers.mergedIntoId - customers.id [delete: Set Null]
+
+Ref: customer_consents.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+
+Ref: customer_consent_events.(restaurantId, customerId) > customers.(restaurantId, id) [delete: Cascade]
+
+Ref: customer_merges.restaurantId > restaurants.id [delete: Cascade]
+
 Ref: end_customer_addresses.endCustomerId > end_customers.id [delete: Cascade]
 
 Ref: coupons.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: coupon_redemptions.couponId > coupons.id [delete: Cascade]
+Ref: coupon_redemptions.couponId > coupons.id [delete: Restrict]
+
+Ref: coupon_redemptions.customerId > customers.id [delete: Set Null]
 
 Ref: menu_item_reviews.restaurantId > restaurants.id [delete: Cascade]
 
@@ -2714,11 +2867,13 @@ Ref: customer_segments.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: campaigns.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: campaigns.segmentId > customer_segments.id
+Ref: campaigns.segmentId > customer_segments.id [delete: Set Null]
 
 Ref: campaign_recipients.campaignId > campaigns.id [delete: Cascade]
 
-Ref: campaign_recipients.customerId > customers.id
+Ref: campaign_recipients.customerId > customers.id [delete: Cascade]
+
+Ref: marketing_send_counters.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: saved_reports.restaurantId > restaurants.id [delete: Cascade]
 

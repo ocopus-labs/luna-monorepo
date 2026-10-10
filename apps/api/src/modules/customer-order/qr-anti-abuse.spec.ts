@@ -34,6 +34,10 @@ jest.mock('src/modules/order/order.service', () => ({
 jest.mock('src/lib/crypto', () => ({
   buildEncryptedCustomerPii: () => ({ phone: 'enc' }),
   customerPhoneIndex: () => 'idx',
+  // The real find-or-create (E.164 + index lookup, P2002 re-read): it only
+  // touches `db.customer`, which these fakes provide.
+  findOrCreateCustomerByPhone: jest.requireActual('src/lib/crypto/customer-pii')
+    .findOrCreateCustomerByPhone,
 }));
 jest.mock('src/lib/common', () => ({
   ...jest.requireActual('src/lib/common/utils/idempotency.util'),

@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { InjectQueue } from '@nestjs/bullmq';
 import { Queue } from 'bullmq';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { maskPhone } from 'src/lib/common/utils/pii-mask';
 
 @Injectable()
 export class NotificationService {
@@ -26,7 +27,10 @@ export class NotificationService {
         recipientId,
         type: 'sms',
         channel: 'twilio',
-        recipient: to,
+        // Masked: the SMS job sends to `to` from its payload, never from this
+        // row, and notifications/history only needs a recognisable suffix
+        // (BE-CUS-29).
+        recipient: maskPhone(to),
         body,
         status: 'pending',
       },
@@ -40,7 +44,7 @@ export class NotificationService {
       notificationLogId: log.id,
     });
 
-    this.logger.log(`SMS queued: ${log.id} → ${to}`);
+    this.logger.log(`SMS queued: ${log.id} → ${maskPhone(to)}`);
     return log;
   }
 

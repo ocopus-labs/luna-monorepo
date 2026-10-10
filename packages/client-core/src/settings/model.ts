@@ -246,12 +246,25 @@ export interface LoyaltyProgramme {
   readonly minimumRedemption: number;
   /** null = never. */
   readonly pointsExpiryDays: number | null;
+  /** Paying with points at the till (customers-brief §2.4). */
+  readonly redemption: LoyaltyRedemption;
   readonly version: number;
+}
+
+export interface LoyaltyRedemption {
+  /** "Let customers pay with points". */
+  readonly enabled: boolean;
+  /** Most of the bill (after discount) points may pay, 1–100 %. */
+  readonly maxPctOfBill: number;
+  /** One redemption per customer per business-timezone day. */
+  readonly oncePerDay: boolean;
 }
 
 export function parseLoyaltyProgramme(raw: unknown): LoyaltyProgramme {
   const s = settingsOf(raw);
   const expiry = s.pointsExpiryDays;
+  const r = isRecord(s.redemption) ? s.redemption : {};
+  const pct = num(r.maxPctOfBill, 50);
   return {
     enabled: bool(s.enabled),
     pointsPerUnit: num(s.pointsPerUnit, 1),
@@ -259,6 +272,12 @@ export function parseLoyaltyProgramme(raw: unknown): LoyaltyProgramme {
     minimumRedemption: num(s.minimumRedemption, 100),
     pointsExpiryDays:
       typeof expiry === 'number' && Number.isInteger(expiry) && expiry > 0 ? expiry : null,
+    redemption: {
+      // Defaults match the server's (on, 50 %, any number a day).
+      enabled: bool(r.enabled, true),
+      maxPctOfBill: pct >= 1 && pct <= 100 ? pct : 50,
+      oncePerDay: bool(r.oncePerDay),
+    },
     version: version(s.version),
   };
 }

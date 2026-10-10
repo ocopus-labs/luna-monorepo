@@ -69,6 +69,11 @@ export interface ToolOutputSummary {
  * to some trouble to protect.
  */
 const PII_KEYS = new Set([
+  // A person's name (BE-CUS-51). `name` also covers non-person names (an
+  // item, a category); over-redacting those costs an audit detail, not data.
+  'name',
+  'customername',
+  'fullname',
   'phone',
   'phonenumber',
   'customerphone',

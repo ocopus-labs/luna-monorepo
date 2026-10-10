@@ -168,7 +168,9 @@ const TEMPLATES: Record<string, Template> = {
   },
 
   'redeem-loyalty-points': (i) =>
-    `Redeem ${num(i.points)} loyalty points for customer${named(i, 'customerId')}`,
+    Number(i.points) === 0
+      ? `Remove the points from order${named(i, 'orderId')}`
+      : `Pay ${num(i.points)} loyalty points on order${named(i, 'orderId')}`,
 
   'update-upi-settings': () =>
     'Change the UPI details this business collects payments through',

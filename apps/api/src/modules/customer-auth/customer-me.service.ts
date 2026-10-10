@@ -55,7 +55,9 @@ export class CustomerMeService {
         id: true,
         restaurantId: true,
         restaurant: { select: { name: true, slug: true } },
-        loyaltyAccount: { select: { points: true, tier: true } },
+        loyaltyAccount: {
+          select: { points: true, loyaltyTier: { select: { name: true } } },
+        },
       },
     });
     return customers
@@ -66,7 +68,7 @@ export class CustomerMeService {
         restaurantName: c.restaurant.name,
         restaurantSlug: c.restaurant.slug,
         points: c.loyaltyAccount.points,
-        tier: c.loyaltyAccount.tier,
+        tier: c.loyaltyAccount.loyaltyTier?.name ?? null,
       }));
   }
 

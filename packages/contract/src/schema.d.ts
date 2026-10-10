@@ -1775,6 +1775,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/campaigns/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Who would get it, and who wouldn't and why (§5.7 step 1). */
+        post: operations["CampaignController_audience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/render": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The email exactly as sent, with the fixed footer (§5.7 step 2). */
+        post: operations["CampaignController_render"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CampaignController_settings"];
+        put: operations["CampaignController_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/campaigns/{id}": {
         parameters: {
             query?: never;
@@ -1791,6 +1841,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/campaigns/{id}/audience": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_campaignAudience"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/campaigns/{id}/send": {
         parameters: {
             query?: never;
@@ -1800,6 +1898,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Send now or schedule, once per attempt key (BE-CUS-07). */
         post: operations["CampaignController_send"];
         delete?: never;
         options?: never;
@@ -1814,9 +1913,43 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Legacy alias of the detail. */
         get: operations["CampaignController_stats"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** To the signed-in user's own email only. */
+        post: operations["CampaignController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/campaigns/{id}/unschedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CampaignController_unschedule"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1975,7 +2108,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/coupons/applicable": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The POS code picker: live coupons accepted at the till. */
+        get: operations["CouponController_applicable"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/coupons/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CouponController_get"];
+        put?: never;
+        post?: never;
+        /** Only a coupon that was never used; otherwise 409 COUPON_IN_USE. */
+        delete: operations["CouponController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["CouponController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/coupons/{id}/archive": {
         parameters: {
             query?: never;
             header?: never;
@@ -1984,11 +2151,12 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post?: never;
-        delete: operations["CouponController_remove"];
+        /** Archive (no new redemptions, history kept) or unarchive. */
+        post: operations["CouponController_archive"];
+        delete?: never;
         options?: never;
         head?: never;
-        patch: operations["CouponController_update"];
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/customers": {
@@ -1998,9 +2166,44 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findAll"];
+        /** Filters and paging only; a search term goes in `POST …/search` (D9). */
+        get: operations["CustomerController_list"];
         put?: never;
         post: operations["CustomerController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/consent-notice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The notice shown before recording email consent, for this business. */
+        get: operations["CustomerController_consentNotice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/duplicates": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Possible duplicate pairs (names and last-4 only). */
+        get: operations["CustomerController_duplicates"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2014,11 +2217,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Narrower than the class default on purpose: bulk extraction of the whole
-         *     customer book to a file is a different risk from looking one person up at
-         *     the till, so STAFF is left out.
-         */
+        /** Bulk CSV of the customer book: managers only, audited (BE-CUS-36). */
         get: operations["CustomerController_exportCsv"];
         put?: never;
         post?: never;
@@ -2036,10 +2235,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Not grouped with `stats` despite reading like a sibling: the "top customers
-         *     by spending" section selects `c.name, c.phone` and decrypts the phone
-         *     before returning it. Aggregate framing, PII payload — so it inherits the
-         *     class default.
+         * Insights: net spend, business-timezone month, top customers by name only
+         *     (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
          */
         get: operations["CustomerController_getInsights"];
         put?: never;
@@ -2050,16 +2247,69 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
+    "/api/v1/business/{businessId}/customers/lookup": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findByPhone"];
+        get?: never;
+        put?: never;
+        /** POS: find one customer by phone (body, not URL). */
+        post: operations["CustomerController_lookup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerController_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/merge/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["CustomerController_mergePreview"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Search by name or by the full phone or email. A POST so the term never
+         *     lands in a URL, an access log or the browser history (D9).
+         */
+        post: operations["CustomerController_search"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2091,6 +2341,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /** Live count and up to 20 masked rows (BE-CUS-11). */
         post: operations["SegmentController_preview"];
         delete?: never;
         options?: never;
@@ -2138,11 +2389,8 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Four counts and nothing else — total, active, inactive, new this month.
-         *     The only endpoint here with no personal data in its response, so it keeps
-         *     the analytics role that could already reach it: ACCOUNTANT holds
-         *     `analytics:view`, and a dashboard tile showing a customer count should not
-         *     need permission to read the customers.
+         * The figure strip: counts only, no personal data, so ACCOUNTANT (who holds
+         *     `analytics:view`) can read it.
          */
         get: operations["CustomerController_getStats"];
         put?: never;
@@ -2160,14 +2408,65 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The profile. Opening it is audited (`customer.view`) and throttled. */
         get: operations["CustomerController_findById"];
         put?: never;
         post?: never;
-        /** Same reasoning as `export`: destroying a record is not till work. */
+        /** Hard delete, only with no history (otherwise 409 → erase). */
         delete: operations["CustomerController_delete"];
         options?: never;
         head?: never;
         patch: operations["CustomerController_update"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/consents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Consent state and history; PII-free, so STAFF read it too. */
+        get: operations["CustomerController_listConsents"];
+        put?: never;
+        post: operations["CustomerController_recordConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/data-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Everything held about this customer, as JSON. Never cached. */
+        get: operations["CustomerController_dataExport"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/customers/{customerId}/erase": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["CustomerController_erase"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/customers/{customerId}/orders": {
@@ -2177,7 +2476,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["CustomerController_findWithOrders"];
+        get: operations["CustomerController_listOrders"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3238,7 +3537,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["LoyaltyController_getAccount"];
+        /** Balance, tier, next tier and expiring points. Never creates an account. */
+        get: operations["LoyaltyController_getSummary"];
         put?: never;
         post?: never;
         delete?: never;
@@ -3272,7 +3572,29 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["LoyaltyController_redeemPoints"];
+        /**
+         * Removed (BE-CUS-01): points are redeemed on a bill, through the order's
+         *     `PATCH …/orders/:orderId/loyalty-redemption` (or `loyaltyRedemption` on
+         *     order create), so they come off a bill and come back on cancel/refund.
+         */
+        post: operations["LoyaltyController_redeemRemoved"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/loyalty/customers/{customerId}/referral": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The customer's referral code, if one exists (no writes). */
+        get: operations["LoyaltyController_getReferral"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -3311,6 +3633,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/loyalty/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The /loyalty figures (server-side): outstanding points and liability,
+         *     earned / redeemed in the period, the redemption rate, expiring in 30
+         *     days, weekly bars and members by tier. Top members (names) for M+ only;
+         *     ACCOUNTANT gets the figures.
+         */
+        get: operations["LoyaltyController_getOverview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/loyalty/promotions": {
         parameters: {
             query?: never;
@@ -3318,6 +3662,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** `?all=true`: every promotion with its status; otherwise active ones. */
         get: operations["LoyaltyController_getPromotions"];
         put?: never;
         post: operations["LoyaltyController_createPromotion"];
@@ -3325,6 +3670,22 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/loyalty/promotions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch: operations["LoyaltyController_updatePromotion"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/loyalty/referrals": {
@@ -3383,8 +3744,8 @@ export interface paths {
             cookie?: never;
         };
         get: operations["LoyaltyController_getTiers"];
-        put?: never;
-        post: operations["LoyaltyController_configureTiers"];
+        put: operations["LoyaltyController_configureTiers"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -4251,6 +4612,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/orders/{orderId}/coupon": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Apply a coupon to an unpaid order, or remove it (`code: null`)
+         *     (BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for
+         *     staff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.
+         */
+        patch: operations["OrderController_setOrderCoupon"];
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/orders/{orderId}/discount": {
         parameters: {
             query?: never;
@@ -4425,6 +4807,30 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["OrderController_updateItemStatus"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Pay part of an unpaid bill with points, or remove them (`points: 0`)
+         *     (customers-brief §5.3, BE-CUS-01). The server prices and caps it and
+         *     spends the points in the order transaction. Errors: LOYALTY_DISABLED,
+         *     LOYALTY_CUSTOMER_REQUIRED, LOYALTY_INSUFFICIENT_POINTS,
+         *     LOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,
+         *     LOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.
+         */
+        patch: operations["OrderController_setLoyaltyRedemption"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/orders/{orderId}/merge": {
@@ -7449,6 +7855,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/public/unsubscribe/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["UnsubscribeController_view"];
+        put?: never;
+        post: operations["UnsubscribeController_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/subscription/business/{businessId}": {
         parameters: {
             query?: never;
@@ -8072,6 +8494,8 @@ export interface components {
             street?: string;
         };
         AdjustPointsDto: {
+            /** @description Client attempt key: a retry with the same key adjusts once. */
+            idempotencyKey?: string;
             points: number;
             reason: string;
         };
@@ -8099,6 +8523,19 @@ export interface components {
              *     the batch that makes it true.
              */
             regenerateFromMessageId?: string;
+        };
+        ApplicableCouponDto: {
+            code: string;
+            description: string | null;
+            discountType: string;
+            discountValue: number;
+            id: string;
+            maxDiscount: number | null;
+            minOrderValue: number;
+            requiresCustomer: boolean;
+        };
+        ApplicableCouponsResponseDto: {
+            coupons: components["schemas"]["ApplicableCouponDto"][];
         };
         ApplyDiscountDto: {
             code?: string;
@@ -8129,6 +8566,9 @@ export interface components {
              */
             expectedUpdatedAt?: string;
             notes?: string;
+        };
+        ArchiveCouponDto: {
+            archived: boolean;
         };
         ArmGatewayAttemptDto: {
             /** @enum {string} */
@@ -8456,6 +8896,151 @@ export interface components {
             financialYearStart?: number;
             /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
             regime?: string;
+        };
+        CampaignAudienceDto: {
+            /** Format: uuid */
+            segmentId?: string;
+        };
+        CampaignAudienceResponseDto: {
+            /** @description Today's email cap for the business, in business time. */
+            dailyCap: number;
+            excluded: components["schemas"]["CampaignExclusionCountsDto"];
+            leftToday: number;
+            /** @description The campaign's segment was deleted: it can't send. */
+            segmentDeleted: boolean;
+            sentToday: number;
+            /** @description Everyone in the audience before exclusions. */
+            total: number;
+            /** @description Customers who would get it now. */
+            willReceive: number;
+        };
+        CampaignAudienceSnapshotDto: {
+            excluded: components["schemas"]["CampaignExclusionCountsDto"];
+            segmentName: string | null;
+            takenAt: string;
+            total: number;
+            willReceive: number;
+        };
+        CampaignDeletedResponseDto: {
+            message: string;
+        };
+        CampaignDetailResponseDto: {
+            campaign: components["schemas"]["CampaignViewDto"];
+            /** @description Business timezone the schedule and window are in. */
+            timezone: string;
+        };
+        CampaignExclusionCountsDto: {
+            frequencyCap: number;
+            noConsent: number;
+            noEmail: number;
+            unsubscribed: number;
+        };
+        CampaignFiguresDto: {
+            cancelled: number;
+            /** @description Waiting to retry (the mail provider paused on quota). */
+            deferred: number;
+            /** @description Eligible when the audience was built but not at send time. */
+            excludedAtSend: number;
+            excludedFrequencyCap: number;
+            excludedInactive: number;
+            excludedNoConsent: number;
+            excludedNoEmail: number;
+            excludedUnsubscribed: number;
+            failed: number;
+            failedProvider: number;
+            failedUnavailable: number;
+            failedUnknown: number;
+            /** @description Opens are not tracked at launch (CRM-FR-30). */
+            opened: number | null;
+            pending: number;
+            recipients: number;
+            sending: number;
+            sent: number;
+        };
+        CampaignFrequencyCapDto: {
+            count: number;
+            days: number;
+        };
+        CampaignFrequencyCapViewDto: {
+            count: number;
+            days: number;
+        };
+        CampaignListResponseDto: {
+            campaigns: components["schemas"]["CampaignViewDto"][];
+        };
+        CampaignSegmentRefDto: {
+            id: string;
+            name: string;
+        };
+        CampaignSendResponseDto: {
+            campaign: components["schemas"]["CampaignViewDto"];
+            /** @description True when this was a replay of the same attempt key. */
+            replayed: boolean;
+        };
+        CampaignSendWindowDto: {
+            end: string;
+            start: string;
+        };
+        CampaignSendWindowViewDto: {
+            end: string;
+            start: string;
+        };
+        CampaignSettingsResponseDto: {
+            /** @description What a send uses: the business name and address when not set. */
+            effectiveFromName: string;
+            effectivePostalAddress: string | null;
+            senderComplete: boolean;
+            settings: components["schemas"]["CampaignSettingsViewDto"];
+            timezone: string;
+        };
+        CampaignSettingsViewDto: {
+            dailyCap: number;
+            frequencyCap: components["schemas"]["CampaignFrequencyCapViewDto"];
+            fromName: string | null;
+            postalAddress: string | null;
+            replyTo: string | null;
+            sendWindow: components["schemas"]["CampaignSendWindowViewDto"];
+        };
+        CampaignTestSendResponseDto: {
+            /** @description The signed-in user's own address, masked. */
+            sentTo: string;
+        };
+        CampaignViewDto: {
+            /** @description all | segment */
+            audience: string;
+            audienceSnapshot: components["schemas"]["CampaignAudienceSnapshotDto"] | null;
+            body: string;
+            channel: string;
+            /** Format: date-time */
+            createdAt: string;
+            createdByName: string | null;
+            figures: components["schemas"]["CampaignFiguresDto"];
+            /** @description The sender name fixed when it was sent or scheduled (null on a draft). */
+            fromName: string | null;
+            id: string;
+            name: string;
+            /** @description FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED */
+            pausedReason: string | null;
+            /**
+             * Format: date-time
+             * @description When an automatic pause lifts; null for a pause that needs Resume.
+             */
+            resumeAt: string | null;
+            /** Format: date-time */
+            scheduledAt: string | null;
+            segment: components["schemas"]["CampaignSegmentRefDto"] | null;
+            segmentDeleted: boolean;
+            /** Format: date-time */
+            sendFinishedAt: string | null;
+            /** Format: date-time */
+            sendStartedAt: string | null;
+            /** Format: date-time */
+            sentAt: string | null;
+            /** @description draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled */
+            status: string;
+            subject: string | null;
+            /** Format: date-time */
+            updatedAt: string;
         };
         CancelItemDto: {
             note?: string;
@@ -8809,6 +9394,72 @@ export interface components {
             /** @enum {string} */
             reasonCode: "other" | "theft_suspected" | "not_logged_waste" | "spillage" | "over_portioning" | "recipe_wrong" | "receiving_error" | "wrong_unit";
         };
+        CouponDeletedResponseDto: {
+            deleted: boolean;
+        };
+        CouponDetailResponseDto: {
+            coupon: components["schemas"]["CouponViewDto"];
+            redemptions: components["schemas"]["CouponRedemptionRowDto"][];
+        };
+        CouponListResponseDto: {
+            counts: components["schemas"]["CouponStatusCountsDto"];
+            coupons: components["schemas"]["CouponViewDto"][];
+        };
+        CouponRedemptionRowDto: {
+            /** Format: date-time */
+            createdAt: string;
+            customerId: string | null;
+            /** @description Name only, or null for a guest or an erased customer. */
+            customerName: string | null;
+            discountAmount: number;
+            id: string;
+            orderId: string | null;
+            orderNumber: string | null;
+            /** @description order_cancelled | order_refunded | removed */
+            releaseReason: string | null;
+            /** Format: date-time */
+            releasedAt: string | null;
+        };
+        CouponStatusCountsDto: {
+            active: number;
+            all: number;
+            archived: number;
+            expired: number;
+            inactive: number;
+            scheduled: number;
+        };
+        CouponViewDto: {
+            active: boolean;
+            /** Format: date-time */
+            archivedAt: string | null;
+            /** @description pos | qr | online */
+            channels: string[];
+            code: string;
+            /** Format: date-time */
+            createdAt: string;
+            description: string | null;
+            /** @description flat | percent | free_delivery */
+            discountType: string;
+            discountValue: number;
+            firstOrderOnly: boolean;
+            id: string;
+            maxDiscount: number | null;
+            minOrderValue: number;
+            perCustomerLimit: number | null;
+            /** @description Live uses (released ones don't count). */
+            redemptionCount: number;
+            /** @description Per-customer or first-order rules need a known customer (D10). */
+            requiresCustomer: boolean;
+            /** @description active | scheduled | expired | inactive | archived (server, business timezone). */
+            status: string;
+            totalRedemptionLimit: number | null;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: date-time */
+            validFrom: string | null;
+            /** Format: date-time */
+            validUntil: string | null;
+        };
         CreateAccountingExportResponseDto: {
             export: components["schemas"]["AccountingExportDto"];
             message: string;
@@ -8914,12 +9565,17 @@ export interface components {
             timezone: string;
         };
         CreateCampaignDto: {
+            /** @description Plain text with light markdown: paragraphs, **bold**, [links](https://…). */
             body: string;
-            channel: string;
+            /** @description `email` only at launch; others are refused with CAMPAIGN_CHANNEL_UNAVAILABLE. */
+            channel?: string;
             name: string;
-            scheduledAt?: string;
+            /**
+             * Format: uuid
+             * @description Omit for all active customers.
+             */
             segmentId?: string;
-            subject?: string;
+            subject: string;
         };
         CreateCategoryDto: {
             description?: string;
@@ -8937,25 +9593,41 @@ export interface components {
         };
         CreateCouponDto: {
             active?: boolean;
+            /** @description Where the code is accepted (default all: POS, QR, online). */
+            channels?: ("pos" | "qr" | "online")[];
             code: string;
             description?: string;
             /** @enum {string} */
             discountType: "flat" | "percent" | "free_delivery";
+            /** @description Amount (flat) or percent (percent), to 2 dp. */
             discountValue?: number;
             firstOrderOnly?: boolean;
-            maxDiscount?: number;
+            /** @description Cap for a percent coupon. */
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         CreateCustomerDto: {
             address?: components["schemas"]["CustomerAddressDto"];
             /** Format: email */
             email?: string;
+            /**
+             * @description Managers only: the customer agreed to receive marketing emails, with the
+             *     notice shown (an unticked box they ticked). Recorded as an `email`
+             *     consent from `staff_in_person`. Ignored (and audited) for STAFF.
+             */
+            marketingConsent?: boolean;
             name: string;
+            /** @description Don't record health or payment details here. */
             notes?: string;
+            /**
+             * @description Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The
+             *     server normalises to E.164 and refuses anything else with 400
+             *     `CUSTOMER_PHONE_INVALID`.
+             */
             phone: string;
             tags?: string[];
             taxId?: string;
@@ -9185,6 +9857,12 @@ export interface components {
             sortOrder?: number;
         };
         CreateOrderDto: {
+            /**
+             * @description A coupon code (BE-CUS-27), validated and priced by the server and
+             *     redeemed inside the order transaction. Can't be combined with
+             *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+             */
+            couponCode?: string;
             customerId?: string;
             customerInfo?: components["schemas"]["OrderCustomerInfoDto"];
             /**
@@ -9207,6 +9885,13 @@ export interface components {
              */
             idempotencyKey?: string;
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+             *     server prices it (points × the programme rate), caps it, and spends the
+             *     points inside the order transaction. Needs `customerId` and the
+             *     `loyalty` feature.
+             */
+            loyaltyRedemption?: components["schemas"]["LoyaltyRedemptionInputDto"];
             /**
              * @description A manager's approval for a discount above the STAFF cap
              *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
@@ -9287,16 +9972,18 @@ export interface components {
         CreatePromotionDto: {
             active?: boolean;
             bonusPoints?: number;
-            conditions?: {
-                [key: string]: unknown;
-            };
-            /** Format: date-time */
+            conditions?: components["schemas"]["PromotionConditionsDto"];
+            /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant. */
             endDate: string;
             multiplier?: number;
             name: string;
-            /** Format: date-time */
+            /** @description First day (`YYYY-MM-DD`, business timezone) or an ISO instant. */
             startDate: string;
-            type: string;
+            /**
+             * @description `bonus_points` or `multiplier` (`free_item` is hidden, D13).
+             * @enum {string}
+             */
+            type: "multiplier" | "bonus_points";
         };
         CreatePurchaseOrderDto: {
             /** @description On or after `orderDate`. */
@@ -9487,9 +10174,130 @@ export interface components {
         };
         CustomerAddressDto: {
             city?: string;
+            /** @description Indian PIN code (6 digits) at launch. */
             postalCode?: string;
             state?: string;
             street?: string;
+        };
+        CustomerConsentEventDto: {
+            actorName: string | null;
+            actorRole: string | null;
+            channel: string;
+            createdAt: string;
+            fromState: string | null;
+            id: string;
+            noticeVersion: string;
+            source: string;
+            toState: string;
+        };
+        CustomerConsentListResponseDto: {
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        CustomerConsentNoticeDto: {
+            text: string;
+            version: string;
+        };
+        CustomerConsentStateDto: {
+            channel: string;
+            noticeVersion: string;
+            purpose: string;
+            source: string;
+            state: string;
+            updatedAt: string;
+            updatedByName: string | null;
+        };
+        CustomerDataExportDto: {
+            appointments: Record<string, never>[];
+            business: string | null;
+            consent: components["schemas"]["CustomerConsentListResponseDto"];
+            couponRedemptions: Record<string, never>[];
+            exportedAt: string;
+            loyalty: {
+                [key: string]: unknown;
+            } | null;
+            /** @description Campaign sends: campaign name, status, sent time, exclusion reason. */
+            marketingEmails: Record<string, never>[];
+            orders: components["schemas"]["CustomerOrderRowDto"][];
+            profile: {
+                [key: string]: unknown;
+            };
+        };
+        CustomerEmailConsentDto: {
+            source: string;
+            state: string;
+            updatedAt: string;
+        };
+        CustomerFiguresDto: {
+            avgOrder: number;
+            firstVisitAt: string | null;
+            lastVisitAt: string | null;
+            orders: number;
+            spendNet: number;
+        };
+        CustomerInsightsResponseDto: {
+            avgClv: number;
+            maxClv: number;
+            newThisMonth: number;
+            repeatCustomers: number;
+            retentionRate: number;
+            topCustomers: components["schemas"]["TopCustomerDto"][];
+            totalCustomers: number;
+        };
+        CustomerListResponseDto: {
+            /** @description True when contact details in the rows are masked (STAFF). */
+            contactMasked: boolean;
+            customers: components["schemas"]["CustomerListRowDto"][];
+            limit: number;
+            loyaltyOn: boolean;
+            offset: number;
+            /** @description How a search term was read: name | phone | email | partial_contact. */
+            searchKind: string | null;
+            total: number;
+        };
+        CustomerListRowDto: {
+            createdAt: string;
+            /** @description Full email for managers; null for STAFF. */
+            email: string | null;
+            /** @description Email marketing consent: granted | withdrawn | unsubscribed | null (none). */
+            emailConsent: string | null;
+            /** @description `a•••@gmail.com` (empty when none). */
+            emailMasked: string;
+            erasedAt: string | null;
+            hasEmail: boolean;
+            id: string;
+            lastVisitAt: string | null;
+            name: string;
+            /** @description Full E.164 phone for managers; null for STAFF and erased rows. */
+            phone: string | null;
+            /** @description `•••• 3210` (empty when erased). */
+            phoneMasked: string;
+            /** @description Loyalty balance; null when loyalty is off. */
+            points: number | null;
+            /** @description Spend on completed, paid orders net of refunds. */
+            spendNet: number;
+            /** @description active | inactive | erased */
+            status: string;
+            tags: string[];
+            tierName: string | null;
+            /** @description Completed orders. */
+            visits: number;
+        };
+        CustomerLookupDto: {
+            id: string;
+            name: string;
+            /** @description The E.164 number that was looked up. */
+            phone: string;
+            phoneMasked: string;
+            status: string;
+        };
+        CustomerLookupResponseDto: {
+            customer: components["schemas"]["CustomerLookupDto"];
+        };
+        CustomerLoyaltySummaryDto: {
+            lifetimePoints: number;
+            points: number;
+            tierName: string | null;
         };
         CustomerOrderItemDto: {
             basePrice: number;
@@ -9510,6 +10318,19 @@ export interface components {
             size?: components["schemas"]["CustomerOrderItemModifierDto"];
             specialInstructions?: string;
             spiceLevel?: components["schemas"]["CustomerOrderItemModifierDto"];
+        };
+        CustomerOrderRowDto: {
+            createdAt: string;
+            id: string;
+            orderNumber: string;
+            orderType: string;
+            paymentStatus: string;
+            status: string;
+            total: number;
+        };
+        CustomerOrdersResponseDto: {
+            orders: components["schemas"]["CustomerOrderRowDto"][];
+            total: number;
         };
         CustomerPaymentDto: {
             amount: number;
@@ -9548,8 +10369,64 @@ export interface components {
              */
             tableToken?: string;
         };
+        CustomerProfileRecordDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            erasedAt: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            phone: string | null;
+            phoneMasked: string;
+            status: string;
+            tags: string[];
+            taxId: string | null;
+            updatedAt: string;
+        };
+        CustomerProfileResponseDto: {
+            /** @description The caller may merge, erase, export and record consent. */
+            canManage: boolean;
+            customer: components["schemas"]["CustomerProfileRecordDto"];
+            emailConsent: components["schemas"]["CustomerEmailConsentDto"] | null;
+            figures: components["schemas"]["CustomerFiguresDto"];
+            loyalty: components["schemas"]["CustomerLoyaltySummaryDto"] | null;
+            loyaltyOn: boolean;
+        };
         CustomerQuoteDto: {
             items: components["schemas"]["CustomerOrderItemDto"][];
+        };
+        CustomerRecordDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            phone: string;
+            restaurantId: string;
+            status: string;
+            tags: string[];
+            taxId: string | null;
+            updatedAt: string;
+        };
+        CustomerRecordResponseDto: {
+            consentRecorded?: boolean;
+            customer: components["schemas"]["CustomerRecordDto"];
+            message?: string;
+        };
+        CustomerStatsDto: {
+            active: number;
+            emailSubscribers: number;
+            inactive: number;
+            loyaltyMembers: number | null;
+            newThisMonth: number;
+            possibleDuplicates: number;
+            returning90dPct: number;
+            total: number;
+        };
+        CustomerStatsResponseDto: {
+            stats: components["schemas"]["CustomerStatsDto"];
         };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
@@ -9693,8 +10570,37 @@ export interface components {
             id: string;
             name: string | null;
         };
+        DuplicateCustomerRefDto: {
+            createdAt: string;
+            id: string;
+            name: string;
+            phoneMasked: string;
+        };
+        DuplicatePairDto: {
+            a: components["schemas"]["DuplicateCustomerRefDto"];
+            b: components["schemas"]["DuplicateCustomerRefDto"];
+            /** @description same_email | same_name_phone_last4 */
+            reason: string;
+        };
+        DuplicatePairsResponseDto: {
+            pairs: components["schemas"]["DuplicatePairDto"][];
+        };
         EndTableSessionDto: {
             notes?: string;
+        };
+        EraseCustomerDto: {
+            /** @description The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`). */
+            confirmName: string;
+        };
+        EraseResultResponseDto: {
+            consentsWithdrawn: number;
+            customerId: string;
+            deliveries: number;
+            erased: boolean;
+            orders: number;
+            payments: number;
+            pointsZeroed: number;
+            receipts: number;
         };
         ExpectedSettingsVersionsDto: {
             appearance?: number;
@@ -10513,6 +11419,153 @@ export interface components {
             leaveRequest: components["schemas"]["LeaveRequestDto"];
             message: string;
         };
+        LoyaltyAdjustResponseDto: {
+            account: components["schemas"]["LoyaltyAdjustedAccountDto"];
+        };
+        LoyaltyAdjustedAccountDto: {
+            lifetimePoints: number;
+            points: number;
+        };
+        LoyaltyExpiringDto: {
+            /** @description Business-timezone date (YYYY-MM-DD) they expire on. */
+            on: string;
+            points: number;
+        };
+        LoyaltyFiguresDto: {
+            /** @description Earned in the period. */
+            earned: number;
+            /** @description Unspent points that expire in the next 30 days (at most the balance). */
+            expiringIn30Days: number;
+            /** @description Outstanding points at today's redemption rate. */
+            liability: number;
+            members: number;
+            pointsOutstanding: number;
+            /** @description Redeemed in the period, net of points given back. */
+            redeemed: number;
+            /** @description Redeemed ÷ earned, percent (1 dp); null when nothing was earned. */
+            redemptionRatePct: number | null;
+        };
+        LoyaltyLeaderboardResponseDto: {
+            leaderboard: components["schemas"]["LoyaltyLeaderboardRowDto"][];
+        };
+        LoyaltyLeaderboardRowDto: {
+            customerId: string;
+            /** @description Name only: never a phone or email (BE-CUS-11). */
+            customerName: string;
+            lifetimePoints: number;
+            points: number;
+            tier: string | null;
+        };
+        LoyaltyLedgerResponseDto: {
+            total: number;
+            transactions: components["schemas"]["LoyaltyLedgerRowDto"][];
+        };
+        LoyaltyLedgerRowDto: {
+            /** @description Who made a manual change, by name. */
+            actorName: string | null;
+            /** @description Balance after the row. */
+            balance: number;
+            /** Format: date-time */
+            createdAt: string;
+            description: string;
+            /** Format: date-time */
+            expiresAt: string | null;
+            id: string;
+            orderId: string | null;
+            orderNumber: string | null;
+            /** @description Signed points (a true minus for spends). */
+            points: number;
+            /** @description order | manual | referral | promotion | merge | erase | expiry */
+            sourceType: string | null;
+            /** @description earn | redeem | redeem_release | reverse | expire | adjust | merge_in | merge_out | erase */
+            type: string;
+        };
+        LoyaltyNextTierDto: {
+            id: string;
+            minPoints: number;
+            name: string;
+            /** @description Lifetime points still needed. */
+            pointsToGo: number;
+        };
+        LoyaltyOverviewResponseDto: {
+            byTier: components["schemas"]["LoyaltyTierCountDto"][];
+            figures: components["schemas"]["LoyaltyFiguresDto"];
+            programme: components["schemas"]["LoyaltyProgrammeStateDto"];
+            timezone: string;
+            /** @description M+ only (absent for ACCOUNTANT). */
+            topMembers?: components["schemas"]["LoyaltyLeaderboardRowDto"][];
+            weekly: components["schemas"]["LoyaltyWeekDto"][];
+        };
+        LoyaltyProgrammeStateDto: {
+            enabled: boolean;
+            featureOn: boolean;
+            redemptionRate: number;
+        };
+        LoyaltyPromotionDto: {
+            active: boolean;
+            bonusPoints: number | null;
+            /** Format: date-time */
+            endDate: string;
+            id: string;
+            minOrderAmount: number | null;
+            multiplier: number | null;
+            name: string;
+            /** @description Bonus points this promotion has given so far. */
+            pointsAwarded: number;
+            /** Format: date-time */
+            startDate: string;
+            /** @description scheduled | active | ended | inactive (business timezone, server). */
+            status: string;
+            /** @description bonus_points | multiplier */
+            type: string;
+        };
+        LoyaltyPromotionResponseDto: {
+            promotion: components["schemas"]["LoyaltyPromotionDto"];
+        };
+        LoyaltyPromotionsResponseDto: {
+            promotions: components["schemas"]["LoyaltyPromotionDto"][];
+        };
+        LoyaltyRedemptionInputDto: {
+            points: number;
+        };
+        LoyaltyRedemptionSettingsDto: {
+            /** @description "Let customers pay with points" at the till. */
+            enabled?: boolean;
+            /** @description Most of the bill (after discount) points may pay, in percent. */
+            maxPctOfBill?: number;
+            /** @description One redemption per customer per business-timezone day. */
+            oncePerDay?: boolean;
+        };
+        LoyaltyRedemptionSettingsViewDto: {
+            enabled: boolean;
+            maxPctOfBill: number;
+            oncePerDay: boolean;
+        };
+        LoyaltyReferralCodeDto: {
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            referralCode: string;
+        };
+        LoyaltyReferralDto: {
+            /** Format: date-time */
+            completedAt: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            id: string;
+            referralCode: string;
+            referredCustomerId: string | null;
+            referrerId: string;
+            rewardPoints: number;
+            /** @description pending | completed */
+            status: string;
+        };
+        LoyaltyReferralMutationResponseDto: {
+            referral: components["schemas"]["LoyaltyReferralDto"];
+        };
+        LoyaltyReferralResponseDto: {
+            referral: components["schemas"]["LoyaltyReferralCodeDto"] | null;
+        };
         LoyaltySettingsResponseDto: {
             settings: components["schemas"]["LoyaltySettingsViewDto"];
         };
@@ -10522,25 +11575,69 @@ export interface components {
             /** @description Days until earned points expire; null = never. */
             pointsExpiryDays?: number | null;
             pointsPerUnit: number;
+            redemption: components["schemas"]["LoyaltyRedemptionSettingsViewDto"];
             redemptionRate: number;
-            tierMultipliers: components["schemas"]["LoyaltyTierMultipliersViewDto"];
-            tiers: components["schemas"]["LoyaltyTierThresholdsViewDto"];
             /**
              * @description Save version of this section (BE-SET-02). Send it back as
              *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
              */
             version: number;
         };
-        LoyaltyTierMultipliersViewDto: {
-            bronze: number;
-            gold: number;
-            platinum: number;
-            silver: number;
+        LoyaltySummaryDto: {
+            balance: number;
+            customerId: string;
+            /** @description The soonest-expiring points, if any expire. */
+            expiring: components["schemas"]["LoyaltyExpiringDto"] | null;
+            /** @description False until the first earn or adjustment (a GET never creates one). */
+            hasAccount: boolean;
+            /** @description Business-timezone date of the last redemption. */
+            lastRedeemedOn: string | null;
+            lifetimePoints: number;
+            nextTier: components["schemas"]["LoyaltyNextTierDto"] | null;
+            tier: components["schemas"]["LoyaltyTierRefDto"] | null;
+            /** @description Balance at the current redemption rate. */
+            value: number;
         };
-        LoyaltyTierThresholdsViewDto: {
-            gold: number;
-            platinum: number;
-            silver: number;
+        LoyaltySummaryResponseDto: {
+            summary: components["schemas"]["LoyaltySummaryDto"];
+        };
+        LoyaltyTierCountDto: {
+            members: number;
+            name: string;
+            tierId: string;
+        };
+        LoyaltyTierDto: {
+            color: string | null;
+            id: string;
+            /** @description Members on this tier (server count). */
+            members: number;
+            minPoints: number;
+            multiplier: number;
+            name: string;
+            perks: string[];
+            sortOrder: number;
+        };
+        LoyaltyTierProgressResponseDto: {
+            balance: number;
+            currentTier: components["schemas"]["LoyaltyTierRefDto"] | null;
+            lifetimePoints: number;
+            nextTier: components["schemas"]["LoyaltyNextTierDto"] | null;
+            pointsToNextTier: number;
+        };
+        LoyaltyTierRefDto: {
+            id: string;
+            /** @description Earn multiplier, e.g. 1.5. */
+            multiplier: number;
+            name: string;
+        };
+        LoyaltyTiersResponseDto: {
+            tiers: components["schemas"]["LoyaltyTierDto"][];
+        };
+        LoyaltyWeekDto: {
+            earned: number;
+            redeemed: number;
+            /** @description Business-timezone date the week starts (Monday). */
+            weekStart: string;
         };
         ManagerApprovalDiscountDto: {
             /** @enum {string} */
@@ -10673,8 +11770,79 @@ export interface components {
             itemsCreated: number;
             message: string;
         };
+        MergeBlockersDto: {
+            openOrders: number;
+            referralBetween: boolean;
+        };
+        MergeCustomersDto: {
+            /** Format: uuid */
+            duplicateId: string;
+            fieldChoices?: components["schemas"]["MergeFieldChoicesDto"];
+            /** @description One key per merge attempt; a replay returns the first result. */
+            idempotencyKey: string;
+            /** Format: uuid */
+            survivorId: string;
+        };
+        MergeFieldChoicesDto: {
+            /** @enum {string} */
+            address?: "duplicate" | "survivor";
+            /** @enum {string} */
+            email?: "duplicate" | "survivor";
+            /** @enum {string} */
+            name?: "duplicate" | "survivor";
+            /** @enum {string} */
+            phone?: "duplicate" | "survivor";
+            /** @enum {string} */
+            taxId?: "duplicate" | "survivor";
+        };
+        MergeMovedDto: {
+            appointments: number;
+            consentChannels: number;
+            loyaltyPoints: number;
+            orders: number;
+            recipients: number;
+            referrals: number;
+        };
         MergeOrderDto: {
             sourceOrderId: string;
+        };
+        MergeOutcomeDto: {
+            emailConsent: string | null;
+            /** @description Which side the resulting email consent comes from. */
+            emailConsentFrom: string;
+            orders: number;
+            points: number;
+            tags: string[];
+        };
+        MergePreviewResponseDto: {
+            blockers: components["schemas"]["MergeBlockersDto"];
+            duplicate: components["schemas"]["MergeSideDto"];
+            result: components["schemas"]["MergeOutcomeDto"];
+            survivor: components["schemas"]["MergeSideDto"];
+        };
+        MergeResultResponseDto: {
+            mergeId: string;
+            mergedId: string;
+            moved: components["schemas"]["MergeMovedDto"];
+            replayed: boolean;
+            survivorId: string;
+        };
+        MergeSideDto: {
+            address: components["schemas"]["CustomerAddressDto"] | null;
+            createdAt: string;
+            email: string | null;
+            emailConsent: string | null;
+            id: string;
+            name: string;
+            notes: string | null;
+            orders: number;
+            phone: string;
+            phoneMasked: string;
+            points: number;
+            spendNet: number;
+            tags: string[];
+            taxId: string | null;
+            tierName: string | null;
         };
         MessageFeedbackDto: {
             note?: string;
@@ -10893,6 +12061,15 @@ export interface components {
              */
             performedByName: string | null;
         };
+        OrderCouponTermsDto: {
+            code: string;
+            couponId: string;
+            maxDiscount?: number | null;
+            minOrderValue: number;
+            /** @description flat | percent | free_delivery */
+            type: string;
+            value: number;
+        };
         OrderCustomerAddressDto: {
             city?: string;
             postalCode?: string;
@@ -11069,13 +12246,29 @@ export interface components {
             /** @description Matching orders across all pages. */
             total: number;
         };
+        OrderLoyaltyRedemptionDto: {
+            customerId: string;
+            maxPctOfBill: number;
+            points: number;
+            /** @description Currency per point when redeemed. */
+            rate: number;
+            seq: number;
+            /** @description Money taken off the bill. */
+            value: number;
+        };
         OrderPricingDto: {
+            /** @description The coupon on the order, when one is applied. */
+            coupon?: components["schemas"]["OrderCouponTermsDto"];
             /** @description Delivery fee from the matched delivery zone (BE-24); added after tax. */
             deliveryFee?: number;
             discountAmount: number;
             /** @enum {string} */
             discountType?: "fixed" | "percentage";
             discountValue?: number;
+            /** @description Points paid on the bill, when any. */
+            loyaltyRedemption?: components["schemas"]["OrderLoyaltyRedemptionDto"];
+            /** @description Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6). */
+            pointsDiscount?: number;
             serviceCharge?: number;
             /** @description Service charge as a percent of subtotal, from business settings. */
             serviceChargeRate?: number;
@@ -11085,6 +12278,9 @@ export interface components {
             /** @description Blended tax rate, percent. */
             taxRate: number;
             total: number;
+        };
+        OrderPromotionResponseDto: {
+            order: components["schemas"]["OrderDto"];
         };
         OrderQuoteDeliveryZoneDto: {
             estimatedMinutes?: number | null;
@@ -11108,6 +12304,21 @@ export interface components {
             /** @description (basePrice + modifierUnitPrice) × quantity. */
             totalPrice: number;
         };
+        OrderQuoteLoyaltyDto: {
+            balance: number;
+            /** @description Redemption at the till is on (feature, programme and its switch). */
+            enabled: boolean;
+            maxPctOfBill: number;
+            /** @description Most points this bill takes (0 when below the minimum or redeemed today). */
+            maxPoints: number;
+            maxValue: number;
+            minimumRedemption: number;
+            oncePerDay: boolean;
+            /** @description Currency per point. */
+            rate: number;
+            /** @description Once a day is on and the customer already redeemed today (business tz). */
+            redeemedToday: boolean;
+        };
         OrderQuoteResponseDto: {
             /** @description ISO 4217 code of the business currency. */
             currency: string;
@@ -11115,6 +12326,8 @@ export interface components {
             deliveryZone?: components["schemas"]["OrderQuoteDeliveryZoneDto"] | null;
             /** @description Each line as priced from the menu. */
             lines: components["schemas"]["OrderQuoteLineDto"][];
+            /** @description Points on offer for `customerId` (loyalty feature on). */
+            loyalty?: components["schemas"]["OrderQuoteLoyaltyDto"];
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
         };
@@ -11182,8 +12395,14 @@ export interface components {
             transactionReference?: string;
         };
         OrderReceiptPricingDto: {
+            /** @description The coupon code when the discount is a coupon. */
+            couponCode: string | null;
             deliveryFee: number;
             discountAmount: number;
+            /** @description Points redeemed, in money (its own receipt line). */
+            pointsDiscount: number;
+            /** @description Points redeemed (0 when none). */
+            pointsRedeemed: number;
             serviceCharge: number;
             subtotal: number;
             taxAmount: number;
@@ -11502,6 +12721,9 @@ export interface components {
             hour: string;
             orders: number;
         };
+        PhoneLookupDto: {
+            phone: string;
+        };
         PlanFeaturesDto: {
             /** @enum {string} */
             analytics: "basic" | "advanced";
@@ -11666,6 +12888,10 @@ export interface components {
             batches: components["schemas"]["ProductionBatchDto"][];
             total: number;
         };
+        PromotionConditionsDto: {
+            /** @description Only orders whose earn base is at least this amount. */
+            minOrderAmount?: number;
+        };
         PurchaseOrderDto: {
             cancelledAt: string | null;
             closedLineCount: number;
@@ -11688,7 +12914,7 @@ export interface components {
             /** @enum {string} */
             source: "manual" | "auto_reorder";
             /** @enum {string} */
-            status: "cancelled" | "received" | "sent" | "partially_received" | "draft";
+            status: "sent" | "cancelled" | "received" | "partially_received" | "draft";
             supplier: components["schemas"]["PurchaseOrderSupplierDto"] | null;
             /** @description Σ ordered line totals, null for STAFF. */
             totalAmount: string | null;
@@ -11778,6 +13004,12 @@ export interface components {
             message: string;
         };
         QuoteOrderDto: {
+            /**
+             * @description A coupon code (BE-CUS-27), validated and priced by the server and
+             *     redeemed inside the order transaction. Can't be combined with
+             *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
+             */
+            couponCode?: string;
             customerId?: string;
             /**
              * @description Delivery orders: the customer's map pin. With delivery zones set up it is
@@ -11786,6 +13018,13 @@ export interface components {
             deliveryLocation?: components["schemas"]["DeliveryLocationDto"];
             discount?: components["schemas"]["DiscountDto"];
             items: components["schemas"]["OrderItemDto"][];
+            /**
+             * @description Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The
+             *     server prices it (points × the programme rate), caps it, and spends the
+             *     points inside the order transaction. Needs `customerId` and the
+             *     `loyalty` feature.
+             */
+            loyaltyRedemption?: components["schemas"]["LoyaltyRedemptionInputDto"];
             /**
              * @description A manager's approval for a discount above the STAFF cap
              *     (`POST /business/:businessId/manager-approvals`). Single use, two minutes,
@@ -11887,8 +13126,35 @@ export interface components {
             /** @description Privacy-policy version the user consented against; defaults server-side. */
             version?: string;
         };
-        RedeemPointsDto: {
-            points: number;
+        RecordCustomerConsentDto: {
+            /**
+             * @description The customer agreed to the notice shown, by a clear affirmative action.
+             *     Required to grant (422 `CONSENT_ATTESTATION_REQUIRED`).
+             */
+            attestation?: boolean;
+            /**
+             * @description Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).
+             * @enum {string}
+             */
+            channel: "email" | "sms" | "whatsapp";
+            /** @description The notice version the manager showed (the server stamps its own). */
+            noticeVersion?: string;
+            /**
+             * @description How the customer told you. Required to grant.
+             * @enum {string}
+             */
+            source?: "staff_in_person" | "staff_phone" | "staff_written";
+            /** @enum {string} */
+            state: "granted" | "withdrawn";
+        };
+        RecordCustomerConsentResponseDto: {
+            changed: boolean;
+            consents: components["schemas"]["CustomerConsentStateDto"][];
+            events: components["schemas"]["CustomerConsentEventDto"][];
+        };
+        ReferralCustomerDto: {
+            /** Format: uuid */
+            customerId: string;
         };
         RefundResponseDto: {
             balanceDue?: number;
@@ -11973,6 +13239,15 @@ export interface components {
         };
         RemoveDeviceTokenDto: {
             token: string;
+        };
+        RenderCampaignDto: {
+            body: string;
+            subject: string;
+        };
+        RenderedCampaignResponseDto: {
+            html: string;
+            subject: string;
+            text: string;
         };
         ReorderCategoriesDto: {
             categoryIds: string[];
@@ -12144,6 +13419,19 @@ export interface components {
             message: string;
             shift: components["schemas"]["ScheduleShiftDto"];
         };
+        SearchCustomersDto: {
+            /**
+             * @description Email marketing consent (managers only; ignored for STAFF).
+             * @enum {string}
+             */
+            consent?: "none" | "unsubscribed" | "subscribed";
+            limit?: number;
+            offset?: number;
+            /** @enum {string} */
+            status?: "active" | "inactive" | "erased";
+            tag?: string;
+            term: string;
+        };
         SeatReservationDto: {
             /**
              * @description Table to seat at; defaults to the booking's assigned table. The table
@@ -12164,12 +13452,81 @@ export interface components {
         SeedMenuTemplateDto: {
             template: string;
         };
+        SegmentDeletedResponseDto: {
+            message: string;
+        };
+        SegmentDetailResponseDto: {
+            segment: components["schemas"]["SegmentViewDto"];
+        };
+        SegmentListResponseDto: {
+            segments: components["schemas"]["SegmentViewDto"][];
+        };
+        SegmentMutationResponseDto: {
+            message: string;
+            segment: components["schemas"]["SegmentViewDto"];
+        };
+        SegmentPreviewResponseDto: {
+            count: number;
+            customers: components["schemas"]["SegmentPreviewRowDto"][];
+            emailReachable: number;
+        };
+        SegmentPreviewRowDto: {
+            emailConsent: string | null;
+            /** @description `a•••@gmail.com`, or '' when there is no usable email. */
+            emailMasked: string;
+            id: string;
+            name: string;
+            /** @description `•••• 3210`. */
+            phoneMasked: string;
+        };
         SegmentRulesDto: {
+            /** @description Last completed order within this many business-time days. */
+            lastVisitDays?: number;
+            /** @description At least this many completed orders. */
+            minOrders?: number;
+            /** @description At least this much spend, net of refunds, in the business currency. */
+            minSpend?: number;
+            /**
+             * @description Defaults to active. Erased and merged customers are never members.
+             * @enum {string}
+             */
+            status?: "active" | "inactive";
+            /** @description Carries any of these tags. */
+            tags?: string[];
+            /**
+             * Format: uuid
+             * @description In this loyalty tier (only when loyalty is on).
+             */
+            tierId?: string;
+        };
+        SegmentRulesViewDto: {
             lastVisitDays?: number;
             minOrders?: number;
             minSpend?: number;
             status?: string;
             tags?: string[];
+            tierId?: string;
+        };
+        SegmentViewDto: {
+            autoRefresh: boolean;
+            /** Format: date-time */
+            createdAt: string;
+            customerCount: number;
+            /** @description Draft campaigns using it (shown before delete). */
+            draftCampaigns: number;
+            emailReachableCount: number;
+            id: string;
+            name: string;
+            /** Format: date-time */
+            refreshedAt: string;
+            rules: components["schemas"]["SegmentRulesViewDto"];
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        SendCampaignDto: {
+            idempotencyKey: string;
+            /** @description Business-time wall clock `YYYY-MM-DDTHH:mm`, inside the send window. Omit to send now. */
+            sendAt?: string;
         };
         SendPurchaseOrderDto: {
             supplierId?: string;
@@ -12190,11 +13547,20 @@ export interface components {
             /** @enum {string} */
             status: "ready" | "pending" | "preparing" | "served";
         };
+        SetLoyaltyRedemptionDto: {
+            /** @description The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED. */
+            expectedUpdatedAt?: string;
+            points: number;
+        };
         SetManagerPinDto: {
             /** @description Required when changing an existing PIN. */
             currentPin?: string;
             /** @description The new PIN: 4 to 6 digits, not a repeated or sequential run. */
             pin: string;
+        };
+        SetOrderCouponDto: {
+            code: string | null;
+            expectedUpdatedAt?: string;
         };
         SetStaffCommissionDto: {
             /**
@@ -12787,23 +14153,14 @@ export interface components {
         };
         TierDto: {
             color?: string;
+            /** Format: uuid */
             id?: string;
+            /** @description Lifetime points from which the tier applies; the first tier is 0. */
             minPoints: number;
+            /** @description Earn multiplier, ×0.01–×10.00. */
             multiplier: number;
             name: string;
             perks?: string[];
-            sortOrder?: number;
-        };
-        TierMultipliersDto: {
-            bronze: number;
-            gold: number;
-            platinum: number;
-            silver: number;
-        };
-        TierThresholdsDto: {
-            gold: number;
-            platinum: number;
-            silver: number;
         };
         ToleranceSettingDto: {
             /** @description In the item's base unit (g, ml or pc). */
@@ -12854,6 +14211,13 @@ export interface components {
             spices?: components["schemas"]["ToleranceSettingResponseDto"];
             vegetables?: components["schemas"]["ToleranceSettingResponseDto"];
         };
+        TopCustomerDto: {
+            id: string;
+            lastOrderDate: string;
+            name: string;
+            orderCount: number;
+            totalSpent: number;
+        };
         TopItemDto: {
             businessName: string;
             name: string;
@@ -12862,6 +14226,26 @@ export interface components {
         };
         TransferOrderDto: {
             targetTableId: string;
+        };
+        UnsubscribeResultDto: {
+            /** @description The link had been used already (or consent was already off). */
+            alreadyUnsubscribed: boolean;
+            businessName: string;
+            emailMasked: string;
+            state: string;
+        };
+        UnsubscribeViewDto: {
+            /** @description Business brand accent (hex), to tint the page. */
+            accent: string | null;
+            businessName: string;
+            channel: string;
+            /** @description `a•••@gmail.com`, or '' when the customer has no email any more. */
+            emailMasked: string;
+            logoUrl: string | null;
+            /** @description The business's web palette (ledger | graphite | stone), to paint the page. */
+            palette: string;
+            /** @description subscribed | unsubscribed */
+            state: string;
         };
         UpdateAddressDto: {
             city?: string;
@@ -12954,6 +14338,15 @@ export interface components {
         UpdateBusinessStatusDto: {
             status: string;
         };
+        UpdateCampaignSettingsDto: {
+            dailyCap: number;
+            frequencyCap: components["schemas"]["CampaignFrequencyCapDto"];
+            fromName?: string | null;
+            /** @description Required before the first send; defaults to the business address. */
+            postalAddress?: string | null;
+            replyTo?: string | null;
+            sendWindow: components["schemas"]["CampaignSendWindowDto"];
+        };
         UpdateCategoryDto: {
             description?: string | null;
             /** Format: uri */
@@ -12968,18 +14361,22 @@ export interface components {
         };
         UpdateCouponDto: {
             active?: boolean;
+            /** @description Where the code is accepted (default all: POS, QR, online). */
+            channels?: ("pos" | "qr" | "online")[];
             code?: string;
             description?: string;
             /** @enum {string} */
             discountType?: "flat" | "percent" | "free_delivery";
+            /** @description Amount (flat) or percent (percent), to 2 dp. */
             discountValue?: number;
             firstOrderOnly?: boolean;
-            maxDiscount?: number;
+            /** @description Cap for a percent coupon. */
+            maxDiscount?: number | null;
             minOrderValue?: number;
-            perCustomerLimit?: number;
-            totalRedemptionLimit?: number;
-            validFrom?: string;
-            validUntil?: string;
+            perCustomerLimit?: number | null;
+            totalRedemptionLimit?: number | null;
+            validFrom?: string | null;
+            validUntil?: string | null;
         };
         UpdateCredentialDto: {
             enabled?: boolean;
@@ -12995,7 +14392,13 @@ export interface components {
             /** Format: email */
             email?: string;
             name?: string;
+            /** @description Don't record health or payment details here. */
             notes?: string;
+            /**
+             * @description Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The
+             *     server normalises to E.164 and refuses anything else with 400
+             *     `CUSTOMER_PHONE_INVALID`.
+             */
             phone?: string;
             status?: string;
             tags?: string[];
@@ -13202,9 +14605,9 @@ export interface components {
             /** @description Days until earned points expire; null disables expiry. */
             pointsExpiryDays?: number | null;
             pointsPerUnit?: number;
+            redemption?: components["schemas"]["LoyaltyRedemptionSettingsDto"];
+            /** @description Currency value of one point (0–100, ≤ 4 dp). */
             redemptionRate?: number;
-            tierMultipliers?: components["schemas"]["TierMultipliersDto"];
-            tiers?: components["schemas"]["TierThresholdsDto"];
         };
         UpdateMemberPermissionsDto: {
             permissions?: string[];
@@ -13378,6 +14781,22 @@ export interface components {
             timezone?: string;
             weeklyDigest?: boolean;
         };
+        UpdatePromotionDto: {
+            active?: boolean;
+            bonusPoints?: number;
+            conditions?: components["schemas"]["PromotionConditionsDto"];
+            /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant. */
+            endDate?: string;
+            multiplier?: number;
+            name?: string;
+            /** @description First day (`YYYY-MM-DD`, business timezone) or an ISO instant. */
+            startDate?: string;
+            /**
+             * @description `bonus_points` or `multiplier` (`free_item` is hidden, D13).
+             * @enum {string}
+             */
+            type?: "multiplier" | "bonus_points";
+        };
         UpdatePurchaseOrderDto: {
             /** @description null clears it. */
             expectedDate?: string | null;
@@ -13547,7 +14966,7 @@ export interface components {
             /** @enum {string} */
             role?: "staff" | "manager" | "accountant";
             /** @enum {string} */
-            status?: "active" | "suspended" | "inactive";
+            status?: "active" | "inactive" | "suspended";
         };
         UpdateUpiSettingsDto: {
             enabled?: boolean;
@@ -16382,7 +17801,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignListResponseDto"];
+                };
             };
         };
     };
@@ -16405,7 +17826,105 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_audience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CampaignAudienceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignAudienceResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_render: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenderCampaignDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RenderedCampaignResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCampaignSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignSettingsResponseDto"];
+                };
             };
         };
     };
@@ -16425,7 +17944,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -16445,7 +17966,75 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDeletedResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_campaignAudience: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignAudienceResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -16459,13 +18048,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendCampaignDto"];
+            };
+        };
         responses: {
-            201: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignSendResponseDto"];
+                };
             };
         };
     };
@@ -16485,7 +18080,53 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignTestSendResponseDto"];
+                };
+            };
+        };
+    };
+    CampaignController_unschedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
             };
         };
     };
@@ -16681,7 +18322,9 @@ export interface operations {
     };
     CouponController_list: {
         parameters: {
-            query?: never;
+            query?: {
+                status?: "active" | "inactive" | "archived" | "expired" | "scheduled";
+            };
             header?: never;
             path: {
                 businessId: string;
@@ -16695,7 +18338,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": Record<string, never>;
+                    "application/json": components["schemas"]["CouponListResponseDto"];
                 };
             };
         };
@@ -16715,11 +18358,56 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
+            };
+        };
+    };
+    CouponController_applicable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicableCouponsResponseDto"];
+                };
+            };
+        };
+    };
+    CouponController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponDetailResponseDto"];
+                };
             };
         };
     };
@@ -16739,7 +18427,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponDeletedResponseDto"];
+                };
             };
         };
     };
@@ -16763,18 +18453,47 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
             };
         };
     };
-    CustomerController_findAll: {
+    CouponController_archive: {
         parameters: {
-            query: {
-                search: string;
-                status: string;
-                tags: string;
-                limit: string;
-                offset: string;
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ArchiveCouponDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CouponViewDto"];
+                };
+            };
+        };
+    };
+    CustomerController_list: {
+        parameters: {
+            query?: {
+                status?: "active" | "inactive" | "erased";
+                tag?: string;
+                /** @description Email marketing consent (managers only; ignored for STAFF). */
+                consent?: "none" | "unsubscribed" | "subscribed";
+                limit?: number;
+                offset?: number;
             };
             header?: never;
             path: {
@@ -16788,7 +18507,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerListResponseDto"];
+                };
             };
         };
     };
@@ -16807,20 +18528,19 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                };
             };
         };
     };
-    CustomerController_exportCsv: {
+    CustomerController_consentNotice: {
         parameters: {
-            query: {
-                status: string;
-                search: string;
-            };
+            query?: never;
             header?: never;
             path: {
                 businessId: string;
@@ -16833,7 +18553,59 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerConsentNoticeDto"];
+                };
+            };
+        };
+    };
+    CustomerController_duplicates: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DuplicatePairsResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_exportCsv: {
+        parameters: {
+            query?: {
+                status?: "active" | "inactive" | "erased";
+                tag?: string;
+                /** @description Email marketing consent (managers only; ignored for STAFF). */
+                consent?: "none" | "unsubscribed" | "subscribed";
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
             };
         };
     };
@@ -16852,17 +18624,71 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerInsightsResponseDto"];
+                };
             };
         };
     };
-    CustomerController_findByPhone: {
+    CustomerController_lookup: {
         parameters: {
             query?: never;
             header?: never;
             path: {
                 businessId: string;
-                phone: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhoneLookupDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerLookupResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MergeCustomersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MergeResultResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_mergePreview: {
+        parameters: {
+            query: {
+                survivorId: string;
+                duplicateId: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
             };
             cookie?: never;
         };
@@ -16872,7 +18698,34 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["MergePreviewResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchCustomersDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerListResponseDto"];
+                };
             };
         };
     };
@@ -16891,7 +18744,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentListResponseDto"];
+                };
             };
         };
     };
@@ -16914,7 +18769,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentMutationResponseDto"];
+                };
             };
         };
     };
@@ -16933,11 +18790,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentPreviewResponseDto"];
+                };
             };
         };
     };
@@ -16957,7 +18816,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentDetailResponseDto"];
+                };
             };
         };
     };
@@ -16977,7 +18838,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentDeletedResponseDto"];
+                };
             };
         };
     };
@@ -16993,11 +18856,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["SegmentMutationResponseDto"];
+                };
             };
         };
     };
@@ -17016,7 +18881,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerStatsResponseDto"];
+                };
             };
         };
     };
@@ -17036,7 +18903,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerProfileResponseDto"];
+                };
             };
         };
     };
@@ -17080,11 +18949,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerRecordResponseDto"];
+                };
             };
         };
     };
-    CustomerController_findWithOrders: {
+    CustomerController_listConsents: {
         parameters: {
             query?: never;
             header?: never;
@@ -17100,7 +18971,105 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["CustomerConsentListResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_recordConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RecordCustomerConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RecordCustomerConsentResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_dataExport: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerDataExportDto"];
+                };
+            };
+        };
+    };
+    CustomerController_erase: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EraseCustomerDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EraseResultResponseDto"];
+                };
+            };
+        };
+    };
+    CustomerController_listOrders: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                customerId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CustomerOrdersResponseDto"];
+                };
             };
         };
     };
@@ -17774,7 +19743,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
                 };
             };
         };
@@ -17800,7 +19769,7 @@ export interface operations {
             content: {
                 "application/json": {
                     /** @enum {string} */
-                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
+                    featureKey: "pos" | "orders" | "customers" | "tables" | "menu" | "appointments" | "services" | "memberships" | "classes" | "reservations" | "qr-ordering" | "inventory" | "expenses" | "loyalty" | "coupons" | "campaigns" | "team" | "analytics" | "delivery" | "scheduling" | "kds" | "ai-assistant" | "api" | "white-label";
                 };
             };
         };
@@ -19117,11 +21086,13 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTierProgressResponseDto"];
+                };
             };
         };
     };
-    LoyaltyController_getAccount: {
+    LoyaltyController_getSummary: {
         parameters: {
             query?: never;
             header?: never;
@@ -19137,7 +21108,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltySummaryResponseDto"];
+                };
             };
         };
     };
@@ -19157,6 +21130,25 @@ export interface operations {
             };
         };
         responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyAdjustResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_redeemRemoved: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
             201: {
                 headers: {
                     [name: string]: unknown;
@@ -19165,7 +21157,7 @@ export interface operations {
             };
         };
     };
-    LoyaltyController_redeemPoints: {
+    LoyaltyController_getReferral: {
         parameters: {
             query?: never;
             header?: never;
@@ -19175,17 +21167,15 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["RedeemPointsDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralResponseDto"];
+                };
             };
         };
     };
@@ -19208,7 +21198,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyLedgerResponseDto"];
+                };
             };
         };
     };
@@ -19229,7 +21221,35 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyLeaderboardResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_getOverview: {
+        parameters: {
+            query?: {
+                /** @description First day of the period (`YYYY-MM-DD`, business timezone). */
+                from?: string;
+                /** @description Last day of the period, inclusive. */
+                to?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyOverviewResponseDto"];
+                };
             };
         };
     };
@@ -19250,7 +21270,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionsResponseDto"];
+                };
             };
         };
     };
@@ -19269,11 +21291,39 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionResponseDto"];
+                };
+            };
+        };
+    };
+    LoyaltyController_updatePromotion: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePromotionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LoyaltyPromotionResponseDto"];
+                };
             };
         };
     };
@@ -19286,13 +21336,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };
@@ -19306,13 +21362,19 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferralCustomerDto"];
+            };
+        };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyReferralMutationResponseDto"];
+                };
             };
         };
     };
@@ -19377,7 +21439,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTiersResponseDto"];
+                };
             };
         };
     };
@@ -19396,11 +21460,13 @@ export interface operations {
             };
         };
         responses: {
-            201: {
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["LoyaltyTiersResponseDto"];
+                };
             };
         };
     };
@@ -21159,6 +23225,32 @@ export interface operations {
             };
         };
     };
+    OrderController_setOrderCoupon: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOrderCouponDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPromotionResponseDto"];
+                };
+            };
+        };
+    };
     OrderController_applyDiscount: {
         parameters: {
             query?: never;
@@ -21419,6 +23511,32 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    OrderController_setLoyaltyRedemption: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetLoyaltyRedemptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrderPromotionResponseDto"];
+                };
             };
         };
     };
@@ -24063,7 +26181,7 @@ export interface operations {
     TeamController_findAll: {
         parameters: {
             query?: {
-                status?: "active" | "suspended" | "inactive";
+                status?: "active" | "inactive" | "suspended";
                 /** @description Case-insensitive match on name (and email, for managers and owners). */
                 q?: string;
                 limit?: number;
@@ -26201,6 +28319,48 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    UnsubscribeController_view: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeViewDto"];
+                };
+            };
+        };
+    };
+    UnsubscribeController_unsubscribe: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UnsubscribeResultDto"];
+                };
             };
         };
     };

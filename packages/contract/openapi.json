@@ -414,10 +414,19 @@
       },
       "AdjustPointsDto": {
         "properties": {
+          "idempotencyKey": {
+            "description": "Client attempt key: a retry with the same key adjusts once.",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9_:-]+$",
+            "type": "string"
+          },
           "points": {
+            "maximum": 1000000,
+            "minimum": -1000000,
             "type": "number"
           },
           "reason": {
+            "maxLength": 200,
             "type": "string"
           }
         },
@@ -461,6 +470,61 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ApplicableCouponDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discountType": {
+            "type": "string"
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "requiresCustomer": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "description",
+          "discountType",
+          "discountValue",
+          "maxDiscount",
+          "minOrderValue",
+          "requiresCustomer"
+        ],
+        "type": "object"
+      },
+      "ApplicableCouponsResponseDto": {
+        "properties": {
+          "coupons": {
+            "items": {
+              "$ref": "#/components/schemas/ApplicableCouponDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupons"
+        ],
         "type": "object"
       },
       "ApplyDiscountDto": {
@@ -523,6 +587,17 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "ArchiveCouponDto": {
+        "properties": {
+          "archived": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "archived"
+        ],
         "type": "object"
       },
       "ArmGatewayAttemptDto": {
@@ -1603,6 +1678,517 @@
         },
         "type": "object"
       },
+      "CampaignAudienceDto": {
+        "properties": {
+          "segmentId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CampaignAudienceResponseDto": {
+        "properties": {
+          "dailyCap": {
+            "description": "Today's email cap for the business, in business time.",
+            "type": "number"
+          },
+          "excluded": {
+            "$ref": "#/components/schemas/CampaignExclusionCountsDto"
+          },
+          "leftToday": {
+            "type": "number"
+          },
+          "segmentDeleted": {
+            "description": "The campaign's segment was deleted: it can't send.",
+            "type": "boolean"
+          },
+          "sentToday": {
+            "type": "number"
+          },
+          "total": {
+            "description": "Everyone in the audience before exclusions.",
+            "type": "number"
+          },
+          "willReceive": {
+            "description": "Customers who would get it now.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "willReceive",
+          "total",
+          "excluded",
+          "dailyCap",
+          "sentToday",
+          "leftToday",
+          "segmentDeleted"
+        ],
+        "type": "object"
+      },
+      "CampaignAudienceSnapshotDto": {
+        "properties": {
+          "excluded": {
+            "$ref": "#/components/schemas/CampaignExclusionCountsDto"
+          },
+          "segmentName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "takenAt": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          },
+          "willReceive": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "willReceive",
+          "excluded",
+          "segmentName",
+          "takenAt"
+        ],
+        "type": "object"
+      },
+      "CampaignDeletedResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "CampaignDetailResponseDto": {
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignViewDto"
+          },
+          "timezone": {
+            "description": "Business timezone the schedule and window are in.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "campaign",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "CampaignExclusionCountsDto": {
+        "properties": {
+          "frequencyCap": {
+            "type": "number"
+          },
+          "noConsent": {
+            "type": "number"
+          },
+          "noEmail": {
+            "type": "number"
+          },
+          "unsubscribed": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "noEmail",
+          "unsubscribed",
+          "noConsent",
+          "frequencyCap"
+        ],
+        "type": "object"
+      },
+      "CampaignFiguresDto": {
+        "properties": {
+          "cancelled": {
+            "type": "number"
+          },
+          "deferred": {
+            "description": "Waiting to retry (the mail provider paused on quota).",
+            "type": "number"
+          },
+          "excludedAtSend": {
+            "description": "Eligible when the audience was built but not at send time.",
+            "type": "number"
+          },
+          "excludedFrequencyCap": {
+            "type": "number"
+          },
+          "excludedInactive": {
+            "type": "number"
+          },
+          "excludedNoConsent": {
+            "type": "number"
+          },
+          "excludedNoEmail": {
+            "type": "number"
+          },
+          "excludedUnsubscribed": {
+            "type": "number"
+          },
+          "failed": {
+            "type": "number"
+          },
+          "failedProvider": {
+            "type": "number"
+          },
+          "failedUnavailable": {
+            "type": "number"
+          },
+          "failedUnknown": {
+            "type": "number"
+          },
+          "opened": {
+            "description": "Opens are not tracked at launch (CRM-FR-30).",
+            "nullable": true,
+            "type": "number"
+          },
+          "pending": {
+            "type": "number"
+          },
+          "recipients": {
+            "type": "number"
+          },
+          "sending": {
+            "type": "number"
+          },
+          "sent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "recipients",
+          "pending",
+          "sending",
+          "sent",
+          "failed",
+          "deferred",
+          "excludedAtSend",
+          "cancelled",
+          "failedProvider",
+          "failedUnavailable",
+          "failedUnknown",
+          "excludedNoConsent",
+          "excludedUnsubscribed",
+          "excludedNoEmail",
+          "excludedFrequencyCap",
+          "excludedInactive",
+          "opened"
+        ],
+        "type": "object"
+      },
+      "CampaignFrequencyCapDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "days"
+        ],
+        "type": "object"
+      },
+      "CampaignFrequencyCapViewDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "days": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "days"
+        ],
+        "type": "object"
+      },
+      "CampaignListResponseDto": {
+        "properties": {
+          "campaigns": {
+            "items": {
+              "$ref": "#/components/schemas/CampaignViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "campaigns"
+        ],
+        "type": "object"
+      },
+      "CampaignSegmentRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "CampaignSendResponseDto": {
+        "properties": {
+          "campaign": {
+            "$ref": "#/components/schemas/CampaignViewDto"
+          },
+          "replayed": {
+            "description": "True when this was a replay of the same attempt key.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "campaign",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "CampaignSendWindowDto": {
+        "properties": {
+          "end": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          },
+          "start": {
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "CampaignSendWindowViewDto": {
+        "properties": {
+          "end": {
+            "type": "string"
+          },
+          "start": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "start",
+          "end"
+        ],
+        "type": "object"
+      },
+      "CampaignSettingsResponseDto": {
+        "properties": {
+          "effectiveFromName": {
+            "description": "What a send uses: the business name and address when not set.",
+            "type": "string"
+          },
+          "effectivePostalAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "senderComplete": {
+            "type": "boolean"
+          },
+          "settings": {
+            "$ref": "#/components/schemas/CampaignSettingsViewDto"
+          },
+          "timezone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "settings",
+          "effectiveFromName",
+          "effectivePostalAddress",
+          "senderComplete",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "CampaignSettingsViewDto": {
+        "properties": {
+          "dailyCap": {
+            "type": "number"
+          },
+          "frequencyCap": {
+            "$ref": "#/components/schemas/CampaignFrequencyCapViewDto"
+          },
+          "fromName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "postalAddress": {
+            "nullable": true,
+            "type": "string"
+          },
+          "replyTo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "sendWindow": {
+            "$ref": "#/components/schemas/CampaignSendWindowViewDto"
+          }
+        },
+        "required": [
+          "sendWindow",
+          "frequencyCap",
+          "dailyCap",
+          "fromName",
+          "replyTo",
+          "postalAddress"
+        ],
+        "type": "object"
+      },
+      "CampaignTestSendResponseDto": {
+        "properties": {
+          "sentTo": {
+            "description": "The signed-in user's own address, masked.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sentTo"
+        ],
+        "type": "object"
+      },
+      "CampaignViewDto": {
+        "properties": {
+          "audience": {
+            "description": "all | segment",
+            "type": "string"
+          },
+          "audienceSnapshot": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignAudienceSnapshotDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "body": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/CampaignFiguresDto"
+          },
+          "fromName": {
+            "description": "The sender name fixed when it was sent or scheduled (null on a draft).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pausedReason": {
+            "description": "FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED",
+            "nullable": true,
+            "type": "string"
+          },
+          "resumeAt": {
+            "description": "When an automatic pause lifts; null for a pause that needs Resume.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "scheduledAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "segment": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CampaignSegmentRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "segmentDeleted": {
+            "type": "boolean"
+          },
+          "sendFinishedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "sendStartedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "sentAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "draft | scheduled | sending | sent | partially_failed | failed | paused | cancelled",
+            "type": "string"
+          },
+          "subject": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "channel",
+          "status",
+          "audience",
+          "segment",
+          "segmentDeleted",
+          "subject",
+          "body",
+          "fromName",
+          "scheduledAt",
+          "sentAt",
+          "sendStartedAt",
+          "sendFinishedAt",
+          "pausedReason",
+          "resumeAt",
+          "audienceSnapshot",
+          "figures",
+          "createdByName",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
       "CancelItemDto": {
         "properties": {
           "note": {
@@ -2591,6 +3177,8 @@
             "items": {
               "$ref": "#/components/schemas/TierDto"
             },
+            "maxItems": 10,
+            "minItems": 1,
             "type": "array"
           }
         },
@@ -2814,6 +3402,244 @@
         "required": [
           "inventoryItemId",
           "reasonCode"
+        ],
+        "type": "object"
+      },
+      "CouponDeletedResponseDto": {
+        "properties": {
+          "deleted": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "deleted"
+        ],
+        "type": "object"
+      },
+      "CouponDetailResponseDto": {
+        "properties": {
+          "coupon": {
+            "$ref": "#/components/schemas/CouponViewDto"
+          },
+          "redemptions": {
+            "items": {
+              "$ref": "#/components/schemas/CouponRedemptionRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupon",
+          "redemptions"
+        ],
+        "type": "object"
+      },
+      "CouponListResponseDto": {
+        "properties": {
+          "counts": {
+            "$ref": "#/components/schemas/CouponStatusCountsDto"
+          },
+          "coupons": {
+            "items": {
+              "$ref": "#/components/schemas/CouponViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "coupons",
+          "counts"
+        ],
+        "type": "object"
+      },
+      "CouponRedemptionRowDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "customerName": {
+            "description": "Name only, or null for a guest or an erased customer.",
+            "nullable": true,
+            "type": "string"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "releaseReason": {
+            "description": "order_cancelled | order_refunded | removed",
+            "nullable": true,
+            "type": "string"
+          },
+          "releasedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "createdAt",
+          "orderId",
+          "orderNumber",
+          "customerId",
+          "customerName",
+          "discountAmount",
+          "releasedAt",
+          "releaseReason"
+        ],
+        "type": "object"
+      },
+      "CouponStatusCountsDto": {
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "all": {
+            "type": "number"
+          },
+          "archived": {
+            "type": "number"
+          },
+          "expired": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "scheduled": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "all",
+          "active",
+          "scheduled",
+          "expired",
+          "inactive",
+          "archived"
+        ],
+        "type": "object"
+      },
+      "CouponViewDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "archivedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "channels": {
+            "description": "pos | qr | online",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "code": {
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "nullable": true,
+            "type": "string"
+          },
+          "discountType": {
+            "description": "flat | percent | free_delivery",
+            "type": "string"
+          },
+          "discountValue": {
+            "type": "number"
+          },
+          "firstOrderOnly": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "perCustomerLimit": {
+            "nullable": true,
+            "type": "number"
+          },
+          "redemptionCount": {
+            "description": "Live uses (released ones don't count).",
+            "type": "number"
+          },
+          "requiresCustomer": {
+            "description": "Per-customer or first-order rules need a known customer (D10).",
+            "type": "boolean"
+          },
+          "status": {
+            "description": "active | scheduled | expired | inactive | archived (server, business timezone).",
+            "type": "string"
+          },
+          "totalRedemptionLimit": {
+            "nullable": true,
+            "type": "number"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "validFrom": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "validUntil": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "description",
+          "discountType",
+          "discountValue",
+          "maxDiscount",
+          "minOrderValue",
+          "firstOrderOnly",
+          "totalRedemptionLimit",
+          "perCustomerLimit",
+          "redemptionCount",
+          "validFrom",
+          "validUntil",
+          "active",
+          "archivedAt",
+          "channels",
+          "requiresCustomer",
+          "status",
+          "createdAt",
+          "updatedAt"
         ],
         "type": "object"
       },
@@ -3141,29 +3967,28 @@
       "CreateCampaignDto": {
         "properties": {
           "body": {
+            "description": "Plain text with light markdown: paragraphs, **bold**, [links](https://…).",
             "type": "string"
           },
           "channel": {
+            "description": "`email` only at launch; others are refused with CAMPAIGN_CHANNEL_UNAVAILABLE.",
             "type": "string"
           },
           "name": {
-            "maxLength": 255,
-            "type": "string"
-          },
-          "scheduledAt": {
             "type": "string"
           },
           "segmentId": {
+            "description": "Omit for all active customers.",
+            "format": "uuid",
             "type": "string"
           },
           "subject": {
-            "maxLength": 500,
             "type": "string"
           }
         },
         "required": [
           "name",
-          "channel",
+          "subject",
           "body"
         ],
         "type": "object"
@@ -3217,6 +4042,19 @@
           "active": {
             "type": "boolean"
           },
+          "channels": {
+            "description": "Where the code is accepted (default all: POS, QR, online).",
+            "items": {
+              "enum": [
+                "pos",
+                "qr",
+                "online"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "code": {
             "maxLength": 40,
             "pattern": "^[A-Za-z0-9_-]+$",
@@ -3235,6 +4073,8 @@
             "type": "string"
           },
           "discountValue": {
+            "description": "Amount (flat) or percent (percent), to 2 dp.",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
@@ -3242,25 +4082,33 @@
             "type": "boolean"
           },
           "maxDiscount": {
+            "description": "Cap for a percent coupon.",
+            "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -3280,26 +4128,33 @@
             "maxLength": 255,
             "type": "string"
           },
+          "marketingConsent": {
+            "description": "Managers only: the customer agreed to receive marketing emails, with the\nnotice shown (an unticked box they ticked). Recorded as an `email`\nconsent from `staff_in_person`. Ignored (and audited) for STAFF.",
+            "type": "boolean"
+          },
           "name": {
             "maxLength": 255,
             "type": "string"
           },
           "notes": {
+            "description": "Don't record health or payment details here.",
             "maxLength": 2000,
             "type": "string"
           },
           "phone": {
+            "description": "Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The\nserver normalises to E.164 and refuses anything else with 400\n`CUSTOMER_PHONE_INVALID`.",
             "maxLength": 20,
             "type": "string"
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxId": {
-            "maxLength": 50,
             "type": "string"
           }
         },
@@ -4066,6 +4921,12 @@
       },
       "CreateOrderDto": {
         "properties": {
+          "couponCode": {
+            "description": "A coupon code (BE-CUS-27), validated and priced by the server and\nredeemed inside the order transaction. Can't be combined with\n`discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "customerId": {
             "type": "string"
           },
@@ -4103,6 +4964,14 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyRedemptionInputDto"
+              }
+            ],
+            "description": "Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The\nserver prices it (points × the programme rate), caps it, and spends the\npoints inside the order transaction. Needs `customerId` and the\n`loyalty` feature."
           },
           "managerApprovalToken": {
             "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
@@ -4352,29 +5221,36 @@
             "type": "boolean"
           },
           "bonusPoints": {
+            "maximum": 100000,
             "minimum": 1,
             "type": "number"
           },
           "conditions": {
-            "additionalProperties": true,
-            "type": "object"
+            "$ref": "#/components/schemas/PromotionConditionsDto"
           },
           "endDate": {
-            "format": "date-time",
+            "description": "Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant.",
             "type": "string"
           },
           "multiplier": {
-            "minimum": 0.01,
+            "maximum": 10,
+            "minimum": 1.01,
             "type": "number"
           },
           "name": {
+            "maxLength": 80,
             "type": "string"
           },
           "startDate": {
-            "format": "date-time",
+            "description": "First day (`YYYY-MM-DD`, business timezone) or an ISO instant.",
             "type": "string"
           },
           "type": {
+            "description": "`bonus_points` or `multiplier` (`free_item` is hidden, D13).",
+            "enum": [
+              "multiplier",
+              "bonus_points"
+            ],
             "type": "string"
           }
         },
@@ -4550,7 +5426,7 @@
             "type": "boolean"
           },
           "name": {
-            "maxLength": 255,
+            "maxLength": 120,
             "type": "string"
           },
           "rules": {
@@ -4986,7 +5862,8 @@
             "type": "string"
           },
           "postalCode": {
-            "maxLength": 20,
+            "description": "Indian PIN code (6 digits) at launch.",
+            "pattern": "^\\d{6}$",
             "type": "string"
           },
           "state": {
@@ -4998,6 +5875,464 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "CustomerConsentEventDto": {
+        "properties": {
+          "actorName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "actorRole": {
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "fromState": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "toState": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "channel",
+          "fromState",
+          "toState",
+          "source",
+          "noticeVersion",
+          "actorName",
+          "actorRole",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentListResponseDto": {
+        "properties": {
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "events"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentNoticeDto": {
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "version": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "text"
+        ],
+        "type": "object"
+      },
+      "CustomerConsentStateDto": {
+        "properties": {
+          "channel": {
+            "type": "string"
+          },
+          "noticeVersion": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedByName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "purpose",
+          "state",
+          "source",
+          "noticeVersion",
+          "updatedAt",
+          "updatedByName"
+        ],
+        "type": "object"
+      },
+      "CustomerDataExportDto": {
+        "properties": {
+          "appointments": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "business": {
+            "nullable": true,
+            "type": "string"
+          },
+          "consent": {
+            "$ref": "#/components/schemas/CustomerConsentListResponseDto"
+          },
+          "couponRedemptions": {
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "exportedAt": {
+            "type": "string"
+          },
+          "loyalty": {
+            "additionalProperties": true,
+            "nullable": true,
+            "type": "object"
+          },
+          "marketingEmails": {
+            "description": "Campaign sends: campaign name, status, sent time, exclusion reason.",
+            "items": {
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOrderRowDto"
+            },
+            "type": "array"
+          },
+          "profile": {
+            "additionalProperties": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "exportedAt",
+          "business",
+          "profile",
+          "consent",
+          "loyalty",
+          "orders",
+          "appointments",
+          "couponRedemptions",
+          "marketingEmails"
+        ],
+        "type": "object"
+      },
+      "CustomerEmailConsentDto": {
+        "properties": {
+          "source": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "source",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerFiguresDto": {
+        "properties": {
+          "avgOrder": {
+            "type": "number"
+          },
+          "firstVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "lastVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "spendNet": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "spendNet",
+          "orders",
+          "avgOrder",
+          "lastVisitAt",
+          "firstVisitAt"
+        ],
+        "type": "object"
+      },
+      "CustomerInsightsResponseDto": {
+        "properties": {
+          "avgClv": {
+            "type": "number"
+          },
+          "maxClv": {
+            "type": "number"
+          },
+          "newThisMonth": {
+            "type": "number"
+          },
+          "repeatCustomers": {
+            "type": "number"
+          },
+          "retentionRate": {
+            "type": "number"
+          },
+          "topCustomers": {
+            "items": {
+              "$ref": "#/components/schemas/TopCustomerDto"
+            },
+            "type": "array"
+          },
+          "totalCustomers": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalCustomers",
+          "newThisMonth",
+          "avgClv",
+          "maxClv",
+          "retentionRate",
+          "repeatCustomers",
+          "topCustomers"
+        ],
+        "type": "object"
+      },
+      "CustomerListResponseDto": {
+        "properties": {
+          "contactMasked": {
+            "description": "True when contact details in the rows are masked (STAFF).",
+            "type": "boolean"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerListRowDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "loyaltyOn": {
+            "type": "boolean"
+          },
+          "offset": {
+            "type": "number"
+          },
+          "searchKind": {
+            "description": "How a search term was read: name | phone | email | partial_contact.",
+            "nullable": true,
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "customers",
+          "total",
+          "limit",
+          "offset",
+          "searchKind",
+          "loyaltyOn",
+          "contactMasked"
+        ],
+        "type": "object"
+      },
+      "CustomerListRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "description": "Full email for managers; null for STAFF.",
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsent": {
+            "description": "Email marketing consent: granted | withdrawn | unsubscribed | null (none).",
+            "nullable": true,
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com` (empty when none).",
+            "type": "string"
+          },
+          "erasedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "hasEmail": {
+            "type": "boolean"
+          },
+          "id": {
+            "type": "string"
+          },
+          "lastVisitAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "Full E.164 phone for managers; null for STAFF and erased rows.",
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneMasked": {
+            "description": "`•••• 3210` (empty when erased).",
+            "type": "string"
+          },
+          "points": {
+            "description": "Loyalty balance; null when loyalty is off.",
+            "nullable": true,
+            "type": "number"
+          },
+          "spendNet": {
+            "description": "Spend on completed, paid orders net of refunds.",
+            "type": "number"
+          },
+          "status": {
+            "description": "active | inactive | erased",
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "visits": {
+            "description": "Completed orders.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "tags",
+          "phone",
+          "email",
+          "phoneMasked",
+          "emailMasked",
+          "hasEmail",
+          "emailConsent",
+          "visits",
+          "spendNet",
+          "lastVisitAt",
+          "points",
+          "tierName",
+          "createdAt",
+          "erasedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerLookupDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phone": {
+            "description": "The E.164 number that was looked up.",
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "phone",
+          "phoneMasked"
+        ],
+        "type": "object"
+      },
+      "CustomerLookupResponseDto": {
+        "properties": {
+          "customer": {
+            "$ref": "#/components/schemas/CustomerLookupDto"
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "type": "object"
+      },
+      "CustomerLoyaltySummaryDto": {
+        "properties": {
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "points",
+          "lifetimePoints",
+          "tierName"
+        ],
         "type": "object"
       },
       "CustomerOrderItemDto": {
@@ -5089,6 +6424,59 @@
         },
         "type": "object"
       },
+      "CustomerOrderRowDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "paymentStatus": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "orderType",
+          "status",
+          "paymentStatus",
+          "total",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "CustomerOrdersResponseDto": {
+        "properties": {
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerOrderRowDto"
+            },
+            "type": "array"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "total"
+        ],
+        "type": "object"
+      },
       "CustomerPaymentDto": {
         "properties": {
           "amount": {
@@ -5171,6 +6559,123 @@
         ],
         "type": "object"
       },
+      "CustomerProfileRecordDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "erasedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "status",
+          "phone",
+          "phoneMasked",
+          "email",
+          "address",
+          "taxId",
+          "tags",
+          "notes",
+          "createdAt",
+          "updatedAt",
+          "erasedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerProfileResponseDto": {
+        "properties": {
+          "canManage": {
+            "description": "The caller may merge, erase, export and record consent.",
+            "type": "boolean"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerProfileRecordDto"
+          },
+          "emailConsent": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerEmailConsentDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/CustomerFiguresDto"
+          },
+          "loyalty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerLoyaltySummaryDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "loyaltyOn": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "customer",
+          "figures",
+          "emailConsent",
+          "loyalty",
+          "loyaltyOn",
+          "canManage"
+        ],
+        "type": "object"
+      },
       "CustomerQuoteDto": {
         "properties": {
           "items": {
@@ -5184,6 +6689,141 @@
         },
         "required": [
           "items"
+        ],
+        "type": "object"
+      },
+      "CustomerRecordDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "restaurantId": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "restaurantId",
+          "name",
+          "phone",
+          "email",
+          "taxId",
+          "address",
+          "notes",
+          "tags",
+          "status",
+          "createdAt",
+          "updatedAt"
+        ],
+        "type": "object"
+      },
+      "CustomerRecordResponseDto": {
+        "properties": {
+          "consentRecorded": {
+            "type": "boolean"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/CustomerRecordDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "customer"
+        ],
+        "type": "object"
+      },
+      "CustomerStatsDto": {
+        "properties": {
+          "active": {
+            "type": "number"
+          },
+          "emailSubscribers": {
+            "type": "number"
+          },
+          "inactive": {
+            "type": "number"
+          },
+          "loyaltyMembers": {
+            "nullable": true,
+            "type": "number"
+          },
+          "newThisMonth": {
+            "type": "number"
+          },
+          "possibleDuplicates": {
+            "type": "number"
+          },
+          "returning90dPct": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "total",
+          "active",
+          "inactive",
+          "newThisMonth",
+          "returning90dPct",
+          "emailSubscribers",
+          "loyaltyMembers",
+          "possibleDuplicates"
+        ],
+        "type": "object"
+      },
+      "CustomerStatsResponseDto": {
+        "properties": {
+          "stats": {
+            "$ref": "#/components/schemas/CustomerStatsDto"
+          }
+        },
+        "required": [
+          "stats"
         ],
         "type": "object"
       },
@@ -5714,6 +7354,63 @@
         ],
         "type": "object"
       },
+      "DuplicateCustomerRefDto": {
+        "properties": {
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phoneMasked",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "DuplicatePairDto": {
+        "properties": {
+          "a": {
+            "$ref": "#/components/schemas/DuplicateCustomerRefDto"
+          },
+          "b": {
+            "$ref": "#/components/schemas/DuplicateCustomerRefDto"
+          },
+          "reason": {
+            "description": "same_email | same_name_phone_last4",
+            "type": "string"
+          }
+        },
+        "required": [
+          "a",
+          "b",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "DuplicatePairsResponseDto": {
+        "properties": {
+          "pairs": {
+            "items": {
+              "$ref": "#/components/schemas/DuplicatePairDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "pairs"
+        ],
+        "type": "object"
+      },
       "EndTableSessionDto": {
         "properties": {
           "notes": {
@@ -5721,6 +7418,58 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "EraseCustomerDto": {
+        "properties": {
+          "confirmName": {
+            "description": "The customer's name typed exactly (422 `ERASE_CONFIRMATION_MISMATCH`).",
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirmName"
+        ],
+        "type": "object"
+      },
+      "EraseResultResponseDto": {
+        "properties": {
+          "consentsWithdrawn": {
+            "type": "number"
+          },
+          "customerId": {
+            "type": "string"
+          },
+          "deliveries": {
+            "type": "number"
+          },
+          "erased": {
+            "type": "boolean"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "payments": {
+            "type": "number"
+          },
+          "pointsZeroed": {
+            "type": "number"
+          },
+          "receipts": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "erased",
+          "customerId",
+          "consentsWithdrawn",
+          "pointsZeroed",
+          "orders",
+          "payments",
+          "deliveries",
+          "receipts"
+        ],
         "type": "object"
       },
       "ExpectedSettingsVersionsDto": {
@@ -8633,6 +10382,523 @@
         ],
         "type": "object"
       },
+      "LoyaltyAdjustResponseDto": {
+        "properties": {
+          "account": {
+            "$ref": "#/components/schemas/LoyaltyAdjustedAccountDto"
+          }
+        },
+        "required": [
+          "account"
+        ],
+        "type": "object"
+      },
+      "LoyaltyAdjustedAccountDto": {
+        "properties": {
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "lifetimePoints"
+        ],
+        "type": "object"
+      },
+      "LoyaltyExpiringDto": {
+        "properties": {
+          "on": {
+            "description": "Business-timezone date (YYYY-MM-DD) they expire on.",
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "points",
+          "on"
+        ],
+        "type": "object"
+      },
+      "LoyaltyFiguresDto": {
+        "properties": {
+          "earned": {
+            "description": "Earned in the period.",
+            "type": "number"
+          },
+          "expiringIn30Days": {
+            "description": "Unspent points that expire in the next 30 days (at most the balance).",
+            "type": "number"
+          },
+          "liability": {
+            "description": "Outstanding points at today's redemption rate.",
+            "type": "number"
+          },
+          "members": {
+            "type": "number"
+          },
+          "pointsOutstanding": {
+            "type": "number"
+          },
+          "redeemed": {
+            "description": "Redeemed in the period, net of points given back.",
+            "type": "number"
+          },
+          "redemptionRatePct": {
+            "description": "Redeemed ÷ earned, percent (1 dp); null when nothing was earned.",
+            "nullable": true,
+            "type": "number"
+          }
+        },
+        "required": [
+          "pointsOutstanding",
+          "liability",
+          "members",
+          "earned",
+          "redeemed",
+          "redemptionRatePct",
+          "expiringIn30Days"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLeaderboardResponseDto": {
+        "properties": {
+          "leaderboard": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLeaderboardRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "leaderboard"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLeaderboardRowDto": {
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "customerName": {
+            "description": "Name only: never a phone or email (BE-CUS-11).",
+            "type": "string"
+          },
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tier": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId",
+          "customerName",
+          "points",
+          "lifetimePoints",
+          "tier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLedgerResponseDto": {
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "transactions": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLedgerRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "transactions",
+          "total"
+        ],
+        "type": "object"
+      },
+      "LoyaltyLedgerRowDto": {
+        "properties": {
+          "actorName": {
+            "description": "Who made a manual change, by name.",
+            "nullable": true,
+            "type": "string"
+          },
+          "balance": {
+            "description": "Balance after the row.",
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orderNumber": {
+            "nullable": true,
+            "type": "string"
+          },
+          "points": {
+            "description": "Signed points (a true minus for spends).",
+            "type": "number"
+          },
+          "sourceType": {
+            "description": "order | manual | referral | promotion | merge | erase | expiry",
+            "nullable": true,
+            "type": "string"
+          },
+          "type": {
+            "description": "earn | redeem | redeem_release | reverse | expire | adjust | merge_in | merge_out | erase",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "type",
+          "sourceType",
+          "points",
+          "balance",
+          "description",
+          "orderId",
+          "orderNumber",
+          "actorName",
+          "expiresAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyNextTierDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "minPoints": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pointsToGo": {
+            "description": "Lifetime points still needed.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "minPoints",
+          "pointsToGo"
+        ],
+        "type": "object"
+      },
+      "LoyaltyOverviewResponseDto": {
+        "properties": {
+          "byTier": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyTierCountDto"
+            },
+            "type": "array"
+          },
+          "figures": {
+            "$ref": "#/components/schemas/LoyaltyFiguresDto"
+          },
+          "programme": {
+            "$ref": "#/components/schemas/LoyaltyProgrammeStateDto"
+          },
+          "timezone": {
+            "type": "string"
+          },
+          "topMembers": {
+            "description": "M+ only (absent for ACCOUNTANT).",
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyLeaderboardRowDto"
+            },
+            "type": "array"
+          },
+          "weekly": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyWeekDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "timezone",
+          "programme",
+          "figures",
+          "weekly",
+          "byTier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyProgrammeStateDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "featureOn": {
+            "type": "boolean"
+          },
+          "redemptionRate": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "enabled",
+          "featureOn",
+          "redemptionRate"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bonusPoints": {
+            "nullable": true,
+            "type": "number"
+          },
+          "endDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "minOrderAmount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "multiplier": {
+            "nullable": true,
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "pointsAwarded": {
+            "description": "Bonus points this promotion has given so far.",
+            "type": "number"
+          },
+          "startDate": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "status": {
+            "description": "scheduled | active | ended | inactive (business timezone, server).",
+            "type": "string"
+          },
+          "type": {
+            "description": "bonus_points | multiplier",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type",
+          "bonusPoints",
+          "multiplier",
+          "minOrderAmount",
+          "startDate",
+          "endDate",
+          "active",
+          "status",
+          "pointsAwarded"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionResponseDto": {
+        "properties": {
+          "promotion": {
+            "$ref": "#/components/schemas/LoyaltyPromotionDto"
+          }
+        },
+        "required": [
+          "promotion"
+        ],
+        "type": "object"
+      },
+      "LoyaltyPromotionsResponseDto": {
+        "properties": {
+          "promotions": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyPromotionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "promotions"
+        ],
+        "type": "object"
+      },
+      "LoyaltyRedemptionInputDto": {
+        "properties": {
+          "points": {
+            "maximum": 10000000,
+            "minimum": 1,
+            "type": "number"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "type": "object"
+      },
+      "LoyaltyRedemptionSettingsDto": {
+        "properties": {
+          "enabled": {
+            "description": "\"Let customers pay with points\" at the till.",
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "description": "Most of the bill (after discount) points may pay, in percent.",
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "oncePerDay": {
+            "description": "One redemption per customer per business-timezone day.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "LoyaltyRedemptionSettingsViewDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "oncePerDay": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "maxPctOfBill",
+          "oncePerDay"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralCodeDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referralCode": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referralCode",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralDto": {
+        "properties": {
+          "completedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "referralCode": {
+            "type": "string"
+          },
+          "referredCustomerId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "referrerId": {
+            "type": "string"
+          },
+          "rewardPoints": {
+            "type": "number"
+          },
+          "status": {
+            "description": "pending | completed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "referralCode",
+          "referrerId",
+          "referredCustomerId",
+          "rewardPoints",
+          "status",
+          "completedAt",
+          "createdAt"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralMutationResponseDto": {
+        "properties": {
+          "referral": {
+            "$ref": "#/components/schemas/LoyaltyReferralDto"
+          }
+        },
+        "required": [
+          "referral"
+        ],
+        "type": "object"
+      },
+      "LoyaltyReferralResponseDto": {
+        "properties": {
+          "referral": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyReferralCodeDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "referral"
+        ],
+        "type": "object"
+      },
       "LoyaltySettingsResponseDto": {
         "properties": {
           "settings": {
@@ -8660,14 +10926,11 @@
           "pointsPerUnit": {
             "type": "number"
           },
+          "redemption": {
+            "$ref": "#/components/schemas/LoyaltyRedemptionSettingsViewDto"
+          },
           "redemptionRate": {
             "type": "number"
-          },
-          "tierMultipliers": {
-            "$ref": "#/components/schemas/LoyaltyTierMultipliersViewDto"
-          },
-          "tiers": {
-            "$ref": "#/components/schemas/LoyaltyTierThresholdsViewDto"
           },
           "version": {
             "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
@@ -8679,51 +10942,241 @@
           "pointsPerUnit",
           "redemptionRate",
           "minimumRedemption",
-          "tiers",
-          "tierMultipliers",
+          "redemption",
           "version"
         ],
         "type": "object"
       },
-      "LoyaltyTierMultipliersViewDto": {
+      "LoyaltySummaryDto": {
         "properties": {
-          "bronze": {
+          "balance": {
             "type": "number"
           },
-          "gold": {
+          "customerId": {
+            "type": "string"
+          },
+          "expiring": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyExpiringDto"
+              }
+            ],
+            "description": "The soonest-expiring points, if any expire.",
+            "nullable": true,
+            "type": "object"
+          },
+          "hasAccount": {
+            "description": "False until the first earn or adjustment (a GET never creates one).",
+            "type": "boolean"
+          },
+          "lastRedeemedOn": {
+            "description": "Business-timezone date of the last redemption.",
+            "nullable": true,
+            "type": "string"
+          },
+          "lifetimePoints": {
             "type": "number"
           },
-          "platinum": {
-            "type": "number"
+          "nextTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyNextTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
           },
-          "silver": {
+          "tier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyTierRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "value": {
+            "description": "Balance at the current redemption rate.",
             "type": "number"
           }
         },
         "required": [
-          "bronze",
-          "silver",
-          "gold",
-          "platinum"
+          "customerId",
+          "hasAccount",
+          "balance",
+          "lifetimePoints",
+          "value",
+          "tier",
+          "nextTier",
+          "expiring",
+          "lastRedeemedOn"
         ],
         "type": "object"
       },
-      "LoyaltyTierThresholdsViewDto": {
+      "LoyaltySummaryResponseDto": {
         "properties": {
-          "gold": {
+          "summary": {
+            "$ref": "#/components/schemas/LoyaltySummaryDto"
+          }
+        },
+        "required": [
+          "summary"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierCountDto": {
+        "properties": {
+          "members": {
             "type": "number"
           },
-          "platinum": {
+          "name": {
+            "type": "string"
+          },
+          "tierId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tierId",
+          "name",
+          "members"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierDto": {
+        "properties": {
+          "color": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "members": {
+            "description": "Members on this tier (server count).",
             "type": "number"
           },
-          "silver": {
+          "minPoints": {
+            "type": "number"
+          },
+          "multiplier": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "perks": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sortOrder": {
             "type": "number"
           }
         },
         "required": [
-          "silver",
-          "gold",
-          "platinum"
+          "id",
+          "name",
+          "minPoints",
+          "multiplier",
+          "perks",
+          "color",
+          "sortOrder",
+          "members"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierProgressResponseDto": {
+        "properties": {
+          "balance": {
+            "type": "number"
+          },
+          "currentTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyTierRefDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "lifetimePoints": {
+            "type": "number"
+          },
+          "nextTier": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyNextTierDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "pointsToNextTier": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "balance",
+          "lifetimePoints",
+          "currentTier",
+          "nextTier",
+          "pointsToNextTier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTierRefDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "multiplier": {
+            "description": "Earn multiplier, e.g. 1.5.",
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "multiplier"
+        ],
+        "type": "object"
+      },
+      "LoyaltyTiersResponseDto": {
+        "properties": {
+          "tiers": {
+            "items": {
+              "$ref": "#/components/schemas/LoyaltyTierDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "tiers"
+        ],
+        "type": "object"
+      },
+      "LoyaltyWeekDto": {
+        "properties": {
+          "earned": {
+            "type": "number"
+          },
+          "redeemed": {
+            "type": "number"
+          },
+          "weekStart": {
+            "description": "Business-timezone date the week starts (Monday).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "weekStart",
+          "earned",
+          "redeemed"
         ],
         "type": "object"
       },
@@ -9194,6 +11647,119 @@
         ],
         "type": "object"
       },
+      "MergeBlockersDto": {
+        "properties": {
+          "openOrders": {
+            "type": "number"
+          },
+          "referralBetween": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "openOrders",
+          "referralBetween"
+        ],
+        "type": "object"
+      },
+      "MergeCustomersDto": {
+        "properties": {
+          "duplicateId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "fieldChoices": {
+            "$ref": "#/components/schemas/MergeFieldChoicesDto"
+          },
+          "idempotencyKey": {
+            "description": "One key per merge attempt; a replay returns the first result.",
+            "maxLength": 100,
+            "minLength": 8,
+            "type": "string"
+          },
+          "survivorId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "survivorId",
+          "duplicateId",
+          "idempotencyKey"
+        ],
+        "type": "object"
+      },
+      "MergeFieldChoicesDto": {
+        "properties": {
+          "address": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "email": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "phone": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          },
+          "taxId": {
+            "enum": [
+              "duplicate",
+              "survivor"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "MergeMovedDto": {
+        "properties": {
+          "appointments": {
+            "type": "number"
+          },
+          "consentChannels": {
+            "type": "number"
+          },
+          "loyaltyPoints": {
+            "type": "number"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "recipients": {
+            "type": "number"
+          },
+          "referrals": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "orders",
+          "appointments",
+          "recipients",
+          "referrals",
+          "loyaltyPoints",
+          "consentChannels"
+        ],
+        "type": "object"
+      },
       "MergeOrderDto": {
         "properties": {
           "sourceOrderId": {
@@ -9202,6 +11768,169 @@
         },
         "required": [
           "sourceOrderId"
+        ],
+        "type": "object"
+      },
+      "MergeOutcomeDto": {
+        "properties": {
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsentFrom": {
+            "description": "Which side the resulting email consent comes from.",
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "orders",
+          "points",
+          "emailConsent",
+          "emailConsentFrom",
+          "tags"
+        ],
+        "type": "object"
+      },
+      "MergePreviewResponseDto": {
+        "properties": {
+          "blockers": {
+            "$ref": "#/components/schemas/MergeBlockersDto"
+          },
+          "duplicate": {
+            "$ref": "#/components/schemas/MergeSideDto"
+          },
+          "result": {
+            "$ref": "#/components/schemas/MergeOutcomeDto"
+          },
+          "survivor": {
+            "$ref": "#/components/schemas/MergeSideDto"
+          }
+        },
+        "required": [
+          "survivor",
+          "duplicate",
+          "result",
+          "blockers"
+        ],
+        "type": "object"
+      },
+      "MergeResultResponseDto": {
+        "properties": {
+          "mergeId": {
+            "type": "string"
+          },
+          "mergedId": {
+            "type": "string"
+          },
+          "moved": {
+            "$ref": "#/components/schemas/MergeMovedDto"
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "survivorId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "mergeId",
+          "survivorId",
+          "mergedId",
+          "moved",
+          "replayed"
+        ],
+        "type": "object"
+      },
+      "MergeSideDto": {
+        "properties": {
+          "address": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomerAddressDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "email": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "notes": {
+            "nullable": true,
+            "type": "string"
+          },
+          "orders": {
+            "type": "number"
+          },
+          "phone": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "type": "string"
+          },
+          "points": {
+            "type": "number"
+          },
+          "spendNet": {
+            "type": "number"
+          },
+          "tags": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "taxId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "tierName": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "phone",
+          "phoneMasked",
+          "email",
+          "address",
+          "taxId",
+          "tags",
+          "notes",
+          "createdAt",
+          "orders",
+          "spendNet",
+          "points",
+          "tierName",
+          "emailConsent"
         ],
         "type": "object"
       },
@@ -9921,6 +12650,38 @@
         ],
         "type": "object"
       },
+      "OrderCouponTermsDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "couponId": {
+            "type": "string"
+          },
+          "maxDiscount": {
+            "nullable": true,
+            "type": "number"
+          },
+          "minOrderValue": {
+            "type": "number"
+          },
+          "type": {
+            "description": "flat | percent | free_delivery",
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "couponId",
+          "code",
+          "type",
+          "value",
+          "minOrderValue"
+        ],
+        "type": "object"
+      },
       "OrderCustomerAddressDto": {
         "properties": {
           "city": {
@@ -10448,8 +13209,49 @@
         ],
         "type": "object"
       },
+      "OrderLoyaltyRedemptionDto": {
+        "properties": {
+          "customerId": {
+            "type": "string"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "points": {
+            "type": "number"
+          },
+          "rate": {
+            "description": "Currency per point when redeemed.",
+            "type": "number"
+          },
+          "seq": {
+            "type": "number"
+          },
+          "value": {
+            "description": "Money taken off the bill.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "customerId",
+          "points",
+          "value",
+          "rate",
+          "maxPctOfBill",
+          "seq"
+        ],
+        "type": "object"
+      },
       "OrderPricingDto": {
         "properties": {
+          "coupon": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderCouponTermsDto"
+              }
+            ],
+            "description": "The coupon on the order, when one is applied."
+          },
           "deliveryFee": {
             "description": "Delivery fee from the matched delivery zone (BE-24); added after tax.",
             "type": "number"
@@ -10465,6 +13267,18 @@
             "type": "string"
           },
           "discountValue": {
+            "type": "number"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderLoyaltyRedemptionDto"
+              }
+            ],
+            "description": "Points paid on the bill, when any."
+          },
+          "pointsDiscount": {
+            "description": "Points redeemed, in money: a discount line after the coupon / manual discount, before tax (D6).",
             "type": "number"
           },
           "serviceCharge": {
@@ -10497,6 +13311,17 @@
           "taxAmount",
           "discountAmount",
           "total"
+        ],
+        "type": "object"
+      },
+      "OrderPromotionResponseDto": {
+        "properties": {
+          "order": {
+            "$ref": "#/components/schemas/OrderDto"
+          }
+        },
+        "required": [
+          "order"
         ],
         "type": "object"
       },
@@ -10568,6 +13393,53 @@
         ],
         "type": "object"
       },
+      "OrderQuoteLoyaltyDto": {
+        "properties": {
+          "balance": {
+            "type": "number"
+          },
+          "enabled": {
+            "description": "Redemption at the till is on (feature, programme and its switch).",
+            "type": "boolean"
+          },
+          "maxPctOfBill": {
+            "type": "number"
+          },
+          "maxPoints": {
+            "description": "Most points this bill takes (0 when below the minimum or redeemed today).",
+            "type": "number"
+          },
+          "maxValue": {
+            "type": "number"
+          },
+          "minimumRedemption": {
+            "type": "number"
+          },
+          "oncePerDay": {
+            "type": "boolean"
+          },
+          "rate": {
+            "description": "Currency per point.",
+            "type": "number"
+          },
+          "redeemedToday": {
+            "description": "Once a day is on and the customer already redeemed today (business tz).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "enabled",
+          "balance",
+          "rate",
+          "minimumRedemption",
+          "maxPctOfBill",
+          "oncePerDay",
+          "redeemedToday",
+          "maxPoints",
+          "maxValue"
+        ],
+        "type": "object"
+      },
       "OrderQuoteResponseDto": {
         "properties": {
           "currency": {
@@ -10590,6 +13462,14 @@
               "$ref": "#/components/schemas/OrderQuoteLineDto"
             },
             "type": "array"
+          },
+          "loyalty": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OrderQuoteLoyaltyDto"
+              }
+            ],
+            "description": "Points on offer for `customerId` (loyalty feature on)."
           },
           "pricing": {
             "allOf": [
@@ -10851,10 +13731,23 @@
       },
       "OrderReceiptPricingDto": {
         "properties": {
+          "couponCode": {
+            "description": "The coupon code when the discount is a coupon.",
+            "nullable": true,
+            "type": "string"
+          },
           "deliveryFee": {
             "type": "number"
           },
           "discountAmount": {
+            "type": "number"
+          },
+          "pointsDiscount": {
+            "description": "Points redeemed, in money (its own receipt line).",
+            "type": "number"
+          },
+          "pointsRedeemed": {
+            "description": "Points redeemed (0 when none).",
             "type": "number"
           },
           "serviceCharge": {
@@ -10880,6 +13773,9 @@
         "required": [
           "subtotal",
           "discountAmount",
+          "pointsDiscount",
+          "pointsRedeemed",
+          "couponCode",
           "serviceCharge",
           "deliveryFee",
           "taxAmount",
@@ -11898,6 +14794,18 @@
         ],
         "type": "object"
       },
+      "PhoneLookupDto": {
+        "properties": {
+          "phone": {
+            "maxLength": 20,
+            "type": "string"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "type": "object"
+      },
       "PlanFeaturesDto": {
         "properties": {
           "analytics": {
@@ -12452,6 +15360,16 @@
         ],
         "type": "object"
       },
+      "PromotionConditionsDto": {
+        "properties": {
+          "minOrderAmount": {
+            "description": "Only orders whose earn base is at least this amount.",
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "PurchaseOrderDto": {
         "properties": {
           "cancelledAt": {
@@ -12522,9 +15440,9 @@
           },
           "status": {
             "enum": [
+              "sent",
               "cancelled",
               "received",
-              "sent",
               "partially_received",
               "draft"
             ],
@@ -12899,6 +15817,12 @@
       },
       "QuoteOrderDto": {
         "properties": {
+          "couponCode": {
+            "description": "A coupon code (BE-CUS-27), validated and priced by the server and\nredeemed inside the order transaction. Can't be combined with\n`discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.",
+            "maxLength": 40,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
           "customerId": {
             "type": "string"
           },
@@ -12920,6 +15844,14 @@
             "maxItems": 200,
             "minItems": 1,
             "type": "array"
+          },
+          "loyaltyRedemption": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LoyaltyRedemptionInputDto"
+              }
+            ],
+            "description": "Pay part of the bill with points (customers-brief §5.3, BE-CUS-01). The\nserver prices it (points × the programme rate), caps it, and spends the\npoints inside the order transaction. Needs `customerId` and the\n`loyalty` feature."
           },
           "managerApprovalToken": {
             "description": "A manager's approval for a discount above the STAFF cap\n(`POST /business/:businessId/manager-approvals`). Single use, two minutes,\nvalid for this exact discount and this cashier (BE-POS-03).",
@@ -13245,15 +16177,83 @@
         ],
         "type": "object"
       },
-      "RedeemPointsDto": {
+      "RecordCustomerConsentDto": {
         "properties": {
-          "points": {
-            "minimum": 1,
-            "type": "number"
+          "attestation": {
+            "description": "The customer agreed to the notice shown, by a clear affirmative action.\nRequired to grant (422 `CONSENT_ATTESTATION_REQUIRED`).",
+            "type": "boolean"
+          },
+          "channel": {
+            "description": "Only `email` is accepted at launch (422 `CONSENT_CHANNEL_UNAVAILABLE`).",
+            "enum": [
+              "email",
+              "sms",
+              "whatsapp"
+            ],
+            "type": "string"
+          },
+          "noticeVersion": {
+            "description": "The notice version the manager showed (the server stamps its own).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "source": {
+            "description": "How the customer told you. Required to grant.",
+            "enum": [
+              "staff_in_person",
+              "staff_phone",
+              "staff_written"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "enum": [
+              "granted",
+              "withdrawn"
+            ],
+            "type": "string"
           }
         },
         "required": [
-          "points"
+          "channel",
+          "state"
+        ],
+        "type": "object"
+      },
+      "RecordCustomerConsentResponseDto": {
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          },
+          "consents": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentStateDto"
+            },
+            "type": "array"
+          },
+          "events": {
+            "items": {
+              "$ref": "#/components/schemas/CustomerConsentEventDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "consents",
+          "events",
+          "changed"
+        ],
+        "type": "object"
+      },
+      "ReferralCustomerDto": {
+        "properties": {
+          "customerId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "customerId"
         ],
         "type": "object"
       },
@@ -13476,6 +16476,40 @@
         },
         "required": [
           "token"
+        ],
+        "type": "object"
+      },
+      "RenderCampaignDto": {
+        "properties": {
+          "body": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "body"
+        ],
+        "type": "object"
+      },
+      "RenderedCampaignResponseDto": {
+        "properties": {
+          "html": {
+            "type": "string"
+          },
+          "subject": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subject",
+          "html",
+          "text"
         ],
         "type": "object"
       },
@@ -14117,6 +17151,48 @@
         ],
         "type": "object"
       },
+      "SearchCustomersDto": {
+        "properties": {
+          "consent": {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "enum": [
+              "none",
+              "unsubscribed",
+              "subscribed"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "maximum": 100,
+            "minimum": 1,
+            "type": "number"
+          },
+          "offset": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "enum": [
+              "active",
+              "inactive",
+              "erased"
+            ],
+            "type": "string"
+          },
+          "tag": {
+            "maxLength": 40,
+            "type": "string"
+          },
+          "term": {
+            "maxLength": 255,
+            "type": "string"
+          }
+        },
+        "required": [
+          "term"
+        ],
+        "type": "object"
+      },
       "SeatReservationDto": {
         "properties": {
           "tableId": {
@@ -14146,7 +17222,149 @@
         ],
         "type": "object"
       },
+      "SegmentDeletedResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
+        ],
+        "type": "object"
+      },
+      "SegmentDetailResponseDto": {
+        "properties": {
+          "segment": {
+            "$ref": "#/components/schemas/SegmentViewDto"
+          }
+        },
+        "required": [
+          "segment"
+        ],
+        "type": "object"
+      },
+      "SegmentListResponseDto": {
+        "properties": {
+          "segments": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentViewDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "segments"
+        ],
+        "type": "object"
+      },
+      "SegmentMutationResponseDto": {
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "segment": {
+            "$ref": "#/components/schemas/SegmentViewDto"
+          }
+        },
+        "required": [
+          "message",
+          "segment"
+        ],
+        "type": "object"
+      },
+      "SegmentPreviewResponseDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "customers": {
+            "items": {
+              "$ref": "#/components/schemas/SegmentPreviewRowDto"
+            },
+            "type": "array"
+          },
+          "emailReachable": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "emailReachable",
+          "customers"
+        ],
+        "type": "object"
+      },
+      "SegmentPreviewRowDto": {
+        "properties": {
+          "emailConsent": {
+            "nullable": true,
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com`, or '' when there is no usable email.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "phoneMasked": {
+            "description": "`•••• 3210`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "emailMasked",
+          "phoneMasked",
+          "emailConsent"
+        ],
+        "type": "object"
+      },
       "SegmentRulesDto": {
+        "properties": {
+          "lastVisitDays": {
+            "description": "Last completed order within this many business-time days.",
+            "type": "number"
+          },
+          "minOrders": {
+            "description": "At least this many completed orders.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "minSpend": {
+            "description": "At least this much spend, net of refunds, in the business currency.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "status": {
+            "description": "Defaults to active. Erased and merged customers are never members.",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "type": "string"
+          },
+          "tags": {
+            "description": "Carries any of these tags.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "tierId": {
+            "description": "In this loyalty tier (only when loyalty is on).",
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "SegmentRulesViewDto": {
         "properties": {
           "lastVisitDays": {
             "type": "number"
@@ -14165,8 +17383,81 @@
               "type": "string"
             },
             "type": "array"
+          },
+          "tierId": {
+            "type": "string"
           }
         },
+        "type": "object"
+      },
+      "SegmentViewDto": {
+        "properties": {
+          "autoRefresh": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "customerCount": {
+            "type": "number"
+          },
+          "draftCampaigns": {
+            "description": "Draft campaigns using it (shown before delete).",
+            "type": "number"
+          },
+          "emailReachableCount": {
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "refreshedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "rules": {
+            "$ref": "#/components/schemas/SegmentRulesViewDto"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "rules",
+          "autoRefresh",
+          "customerCount",
+          "emailReachableCount",
+          "refreshedAt",
+          "createdAt",
+          "updatedAt",
+          "draftCampaigns"
+        ],
+        "type": "object"
+      },
+      "SendCampaignDto": {
+        "properties": {
+          "idempotencyKey": {
+            "maxLength": 100,
+            "minLength": 8,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "sendAt": {
+            "description": "Business-time wall clock `YYYY-MM-DDTHH:mm`, inside the send window. Omit to send now.",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "idempotencyKey"
+        ],
         "type": "object"
       },
       "SendPurchaseOrderDto": {
@@ -14242,6 +17533,23 @@
         ],
         "type": "object"
       },
+      "SetLoyaltyRedemptionDto": {
+        "properties": {
+          "expectedUpdatedAt": {
+            "description": "The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED.",
+            "type": "string"
+          },
+          "points": {
+            "maximum": 10000000,
+            "minimum": 0,
+            "type": "number"
+          }
+        },
+        "required": [
+          "points"
+        ],
+        "type": "object"
+      },
       "SetManagerPinDto": {
         "properties": {
           "currentPin": {
@@ -14257,6 +17565,23 @@
         },
         "required": [
           "pin"
+        ],
+        "type": "object"
+      },
+      "SetOrderCouponDto": {
+        "properties": {
+          "code": {
+            "maxLength": 40,
+            "nullable": true,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "type": "string"
+          },
+          "expectedUpdatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
         ],
         "type": "object"
       },
@@ -16363,90 +19688,42 @@
       "TierDto": {
         "properties": {
           "color": {
+            "maxLength": 20,
             "type": "string"
           },
           "id": {
+            "format": "uuid",
             "type": "string"
           },
           "minPoints": {
+            "description": "Lifetime points from which the tier applies; the first tier is 0.",
+            "maximum": 100000000,
             "minimum": 0,
             "type": "number"
           },
           "multiplier": {
+            "description": "Earn multiplier, ×0.01–×10.00.",
+            "maximum": 10,
             "minimum": 0.01,
             "type": "number"
           },
           "name": {
+            "maxLength": 40,
             "type": "string"
           },
           "perks": {
             "items": {
+              "maxLength": 120,
               "type": "string"
             },
+            "maxItems": 10,
             "type": "array"
-          },
-          "sortOrder": {
-            "minimum": 0,
-            "type": "number"
           }
         },
         "required": [
           "name",
           "minPoints",
           "multiplier"
-        ],
-        "type": "object"
-      },
-      "TierMultipliersDto": {
-        "properties": {
-          "bronze": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "gold": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "platinum": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          },
-          "silver": {
-            "maximum": 10,
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "bronze",
-          "silver",
-          "gold",
-          "platinum"
-        ],
-        "type": "object"
-      },
-      "TierThresholdsDto": {
-        "properties": {
-          "gold": {
-            "minimum": 1,
-            "type": "number"
-          },
-          "platinum": {
-            "minimum": 1,
-            "type": "number"
-          },
-          "silver": {
-            "minimum": 1,
-            "type": "number"
-          }
-        },
-        "required": [
-          "silver",
-          "gold",
-          "platinum"
         ],
         "type": "object"
       },
@@ -16711,6 +19988,33 @@
         },
         "type": "object"
       },
+      "TopCustomerDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lastOrderDate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "orderCount": {
+            "type": "number"
+          },
+          "totalSpent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "orderCount",
+          "totalSpent",
+          "lastOrderDate"
+        ],
+        "type": "object"
+      },
       "TopItemDto": {
         "properties": {
           "businessName": {
@@ -16742,6 +20046,71 @@
         },
         "required": [
           "targetTableId"
+        ],
+        "type": "object"
+      },
+      "UnsubscribeResultDto": {
+        "properties": {
+          "alreadyUnsubscribed": {
+            "description": "The link had been used already (or consent was already off).",
+            "type": "boolean"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "type": "string"
+          },
+          "state": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "emailMasked",
+          "state",
+          "alreadyUnsubscribed"
+        ],
+        "type": "object"
+      },
+      "UnsubscribeViewDto": {
+        "properties": {
+          "accent": {
+            "description": "Business brand accent (hex), to tint the page.",
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "channel": {
+            "type": "string"
+          },
+          "emailMasked": {
+            "description": "`a•••@gmail.com`, or '' when the customer has no email any more.",
+            "type": "string"
+          },
+          "logoUrl": {
+            "nullable": true,
+            "type": "string"
+          },
+          "palette": {
+            "description": "The business's web palette (ledger | graphite | stone), to paint the page.",
+            "type": "string"
+          },
+          "state": {
+            "description": "subscribed | unsubscribed",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "logoUrl",
+          "accent",
+          "palette",
+          "emailMasked",
+          "state",
+          "channel"
         ],
         "type": "object"
       },
@@ -16988,6 +20357,42 @@
         ],
         "type": "object"
       },
+      "UpdateCampaignSettingsDto": {
+        "properties": {
+          "dailyCap": {
+            "minimum": 1,
+            "type": "number"
+          },
+          "frequencyCap": {
+            "$ref": "#/components/schemas/CampaignFrequencyCapDto"
+          },
+          "fromName": {
+            "maxLength": 80,
+            "nullable": true,
+            "type": "string"
+          },
+          "postalAddress": {
+            "description": "Required before the first send; defaults to the business address.",
+            "maxLength": 300,
+            "nullable": true,
+            "type": "string"
+          },
+          "replyTo": {
+            "maxLength": 254,
+            "nullable": true,
+            "type": "string"
+          },
+          "sendWindow": {
+            "$ref": "#/components/schemas/CampaignSendWindowDto"
+          }
+        },
+        "required": [
+          "sendWindow",
+          "frequencyCap",
+          "dailyCap"
+        ],
+        "type": "object"
+      },
       "UpdateCategoryDto": {
         "properties": {
           "description": {
@@ -17037,6 +20442,19 @@
           "active": {
             "type": "boolean"
           },
+          "channels": {
+            "description": "Where the code is accepted (default all: POS, QR, online).",
+            "items": {
+              "enum": [
+                "pos",
+                "qr",
+                "online"
+              ],
+              "type": "string"
+            },
+            "minItems": 1,
+            "type": "array"
+          },
           "code": {
             "maxLength": 40,
             "pattern": "^[A-Za-z0-9_-]+$",
@@ -17055,6 +20473,8 @@
             "type": "string"
           },
           "discountValue": {
+            "description": "Amount (flat) or percent (percent), to 2 dp.",
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
@@ -17062,25 +20482,33 @@
             "type": "boolean"
           },
           "maxDiscount": {
+            "description": "Cap for a percent coupon.",
+            "maximum": 10000000,
             "minimum": 0,
+            "nullable": true,
             "type": "number"
           },
           "minOrderValue": {
+            "maximum": 10000000,
             "minimum": 0,
             "type": "number"
           },
           "perCustomerLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "totalRedemptionLimit": {
             "minimum": 1,
+            "nullable": true,
             "type": "number"
           },
           "validFrom": {
+            "nullable": true,
             "type": "string"
           },
           "validUntil": {
+            "nullable": true,
             "type": "string"
           }
         },
@@ -17128,10 +20556,12 @@
             "type": "string"
           },
           "notes": {
+            "description": "Don't record health or payment details here.",
             "maxLength": 2000,
             "type": "string"
           },
           "phone": {
+            "description": "Any common form of a mobile number (`9876543210`, `+91 98765 43210`). The\nserver normalises to E.164 and refuses anything else with 400\n`CUSTOMER_PHONE_INVALID`.",
             "maxLength": 20,
             "type": "string"
           },
@@ -17140,12 +20570,13 @@
           },
           "tags": {
             "items": {
+              "maxLength": 40,
               "type": "string"
             },
+            "maxItems": 20,
             "type": "array"
           },
           "taxId": {
-            "maxLength": 50,
             "type": "string"
           }
         },
@@ -17743,6 +21174,7 @@
             "type": "number"
           },
           "minimumRedemption": {
+            "maximum": 1000000,
             "minimum": 1,
             "type": "number"
           },
@@ -17758,15 +21190,14 @@
             "minimum": 0,
             "type": "number"
           },
+          "redemption": {
+            "$ref": "#/components/schemas/LoyaltyRedemptionSettingsDto"
+          },
           "redemptionRate": {
+            "description": "Currency value of one point (0–100, ≤ 4 dp).",
+            "maximum": 100,
             "minimum": 0,
             "type": "number"
-          },
-          "tierMultipliers": {
-            "$ref": "#/components/schemas/TierMultipliersDto"
-          },
-          "tiers": {
-            "$ref": "#/components/schemas/TierThresholdsDto"
           }
         },
         "type": "object"
@@ -18273,6 +21704,47 @@
         },
         "type": "object"
       },
+      "UpdatePromotionDto": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "bonusPoints": {
+            "maximum": 100000,
+            "minimum": 1,
+            "type": "number"
+          },
+          "conditions": {
+            "$ref": "#/components/schemas/PromotionConditionsDto"
+          },
+          "endDate": {
+            "description": "Last day, inclusive (`YYYY-MM-DD`, business timezone) or an ISO instant.",
+            "type": "string"
+          },
+          "multiplier": {
+            "maximum": 10,
+            "minimum": 1.01,
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 80,
+            "type": "string"
+          },
+          "startDate": {
+            "description": "First day (`YYYY-MM-DD`, business timezone) or an ISO instant.",
+            "type": "string"
+          },
+          "type": {
+            "description": "`bonus_points` or `multiplier` (`free_item` is hidden, D13).",
+            "enum": [
+              "multiplier",
+              "bonus_points"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdatePurchaseOrderDto": {
         "properties": {
           "expectedDate": {
@@ -18760,8 +22232,8 @@
           "status": {
             "enum": [
               "active",
-              "suspended",
-              "inactive"
+              "inactive",
+              "suspended"
             ],
             "type": "string"
           }
@@ -23460,6 +26932,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23491,6 +26970,163 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/audience": {
+      "post": {
+        "operationId": "CampaignController_audience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CampaignAudienceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAudienceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Who would get it, and who wouldn't and why (§5.7 step 1).",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/render": {
+      "post": {
+        "operationId": "CampaignController_render",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RenderCampaignDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RenderedCampaignResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The email exactly as sent, with the fixed footer (§5.7 step 2).",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/settings": {
+      "get": {
+        "operationId": "CampaignController_settings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      },
+      "put": {
+        "operationId": "CampaignController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCampaignSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSettingsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23522,6 +27158,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDeletedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23551,6 +27194,127 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/audience": {
+      "post": {
+        "operationId": "CampaignController_campaignAudience",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignAudienceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/cancel": {
+      "post": {
+        "operationId": "CampaignController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/resume": {
+      "post": {
+        "operationId": "CampaignController_resume",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23580,11 +27344,29 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SendCampaignDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignSendResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Send now or schedule, once per attempt key (BE-CUS-07).",
         "tags": [
           "Campaign"
         ]
@@ -23613,6 +27395,91 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Legacy alias of the detail.",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/test": {
+      "post": {
+        "operationId": "CampaignController_test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignTestSendResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "To the signed-in user's own email only.",
+        "tags": [
+          "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/campaigns/{id}/unschedule": {
+      "post": {
+        "operationId": "CampaignController_unschedule",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CampaignDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -23961,6 +27828,21 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "archived",
+                "expired",
+                "scheduled"
+              ],
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -23968,7 +27850,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/CouponListResponseDto"
                 }
               }
             },
@@ -24002,10 +27884,48 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Coupon"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/coupons/applicable": {
+      "get": {
+        "operationId": "CouponController_applicable",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicableCouponsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The POS code picker: live coupons accepted at the till.",
         "tags": [
           "Coupon"
         ]
@@ -24034,6 +27954,50 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponDeletedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Only a coupon that was never used; otherwise 409 COUPON_IN_USE.",
+        "tags": [
+          "Coupon"
+        ]
+      },
+      "get": {
+        "operationId": "CouponController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24073,6 +28037,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24081,9 +28052,58 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/coupons/{id}/archive": {
+      "post": {
+        "operationId": "CouponController_archive",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ArchiveCouponDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CouponViewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Archive (no new redemptions, history kept) or unarchive.",
+        "tags": [
+          "Coupon"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/customers": {
       "get": {
-        "operationId": "CustomerController_findAll",
+        "operationId": "CustomerController_list",
         "parameters": [
           {
             "in": "path",
@@ -24095,50 +28115,73 @@
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "erased"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "tags",
-            "required": true,
+            "name": "tag",
+            "required": false,
             "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "in": "query",
+            "name": "consent",
+            "required": false,
+            "schema": {
+              "enum": [
+                "none",
+                "unsubscribed",
+                "subscribed"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
             }
           },
           {
             "in": "query",
             "name": "offset",
-            "required": true,
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Filters and paging only; a search term goes in `POST …/search` (D9).",
         "tags": [
           "Customer"
         ]
@@ -24166,10 +28209,79 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/consent-notice": {
+      "get": {
+        "operationId": "CustomerController_consentNotice",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerConsentNoticeDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The notice shown before recording email consent, for this business.",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/duplicates": {
+      "get": {
+        "operationId": "CustomerController_duplicates",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DuplicatePairsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Possible duplicate pairs (names and last-4 only).",
         "tags": [
           "Customer"
         ]
@@ -24190,26 +28302,72 @@
           {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "erased"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
+            "name": "tag",
+            "required": false,
             "schema": {
+              "maxLength": 40,
               "type": "string"
+            }
+          },
+          {
+            "description": "Email marketing consent (managers only; ignored for STAFF).",
+            "in": "query",
+            "name": "consent",
+            "required": false,
+            "schema": {
+              "enum": [
+                "none",
+                "unsubscribed",
+                "subscribed"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "in": "query",
+            "name": "offset",
+            "required": false,
+            "schema": {
+              "minimum": 0,
+              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": ""
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "CSV"
           }
         },
-        "summary": "Narrower than the class default on purpose: bulk extraction of the whole\ncustomer book to a file is a different risk from looking one person up at\nthe till, so STAFF is left out.",
+        "summary": "Bulk CSV of the customer book: managers only, audited (BE-CUS-36).",
         "tags": [
           "Customer"
         ]
@@ -24230,18 +28388,106 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerInsightsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Not grouped with `stats` despite reading like a sibling: the \"top customers\nby spending\" section selects `c.name, c.phone` and decrypts the phone\nbefore returning it. Aggregate framing, PII payload — so it inherits the\nclass default.",
+        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).",
         "tags": [
           "Customer"
         ]
       }
     },
-    "/api/v1/business/{businessId}/customers/search/phone/{phone}": {
+    "/api/v1/business/{businessId}/customers/lookup": {
+      "post": {
+        "operationId": "CustomerController_lookup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhoneLookupDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerLookupResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "POS: find one customer by phone (body, not URL).",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/merge": {
+      "post": {
+        "operationId": "CustomerController_merge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MergeCustomersDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergeResultResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/merge/preview": {
       "get": {
-        "operationId": "CustomerController_findByPhone",
+        "operationId": "CustomerController_mergePreview",
         "parameters": [
           {
             "in": "path",
@@ -24252,19 +28498,77 @@
             }
           },
           {
-            "in": "path",
-            "name": "phone",
+            "in": "query",
+            "name": "survivorId",
             "required": true,
             "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "duplicateId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
               "type": "string"
             }
           }
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MergePreviewResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/search": {
+      "post": {
+        "operationId": "CustomerController_search",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SearchCustomersDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Search by name or by the full phone or email. A POST so the term never\nlands in a URL, an access log or the browser history (D9).",
         "tags": [
           "Customer"
         ]
@@ -24285,6 +28589,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentListResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24316,6 +28627,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24348,10 +28666,18 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentPreviewResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Live count and up to 20 masked rows (BE-CUS-11).",
         "tags": [
           "Segment"
         ]
@@ -24380,6 +28706,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentDeletedResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24409,6 +28742,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentDetailResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24439,7 +28779,14 @@
           }
         ],
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SegmentMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24463,10 +28810,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerStatsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
-        "summary": "Four counts and nothing else — total, active, inactive, new this month.\nThe only endpoint here with no personal data in its response, so it keeps\nthe analytics role that could already reach it: ACCOUNTANT holds\n`analytics:view`, and a dashboard tile showing a customer count should not\nneed permission to read the customers.",
+        "summary": "The figure strip: counts only, no personal data, so ACCOUNTANT (who holds\n`analytics:view`) can read it.",
         "tags": [
           "Customer"
         ]
@@ -24498,7 +28852,7 @@
             "description": ""
           }
         },
-        "summary": "Same reasoning as `export`: destroying a record is not till work.",
+        "summary": "Hard delete, only with no history (otherwise 409 → erase).",
         "tags": [
           "Customer"
         ]
@@ -24525,9 +28879,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfileResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The profile. Opening it is audited (`customer.view`) and throttled.",
         "tags": [
           "Customer"
         ]
@@ -24564,6 +28926,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerRecordResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -24572,9 +28941,9 @@
         ]
       }
     },
-    "/api/v1/business/{businessId}/customers/{customerId}/orders": {
+    "/api/v1/business/{businessId}/customers/{customerId}/consents": {
       "get": {
-        "operationId": "CustomerController_findWithOrders",
+        "operationId": "CustomerController_listConsents",
         "parameters": [
           {
             "in": "path",
@@ -24595,6 +28964,185 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerConsentListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Consent state and history; PII-free, so STAFF read it too.",
+        "tags": [
+          "Customer"
+        ]
+      },
+      "post": {
+        "operationId": "CustomerController_recordConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RecordCustomerConsentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RecordCustomerConsentResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/data-export": {
+      "get": {
+        "operationId": "CustomerController_dataExport",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerDataExportDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Everything held about this customer, as JSON. Never cached.",
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/erase": {
+      "post": {
+        "operationId": "CustomerController_erase",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EraseResultResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Customer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/customers/{customerId}/orders": {
+      "get": {
+        "operationId": "CustomerController_listOrders",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "customerId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerOrdersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -25823,6 +30371,8 @@
                       "inventory",
                       "expenses",
                       "loyalty",
+                      "coupons",
+                      "campaigns",
                       "team",
                       "analytics",
                       "delivery",
@@ -25889,6 +30439,8 @@
                       "inventory",
                       "expenses",
                       "loyalty",
+                      "coupons",
+                      "campaigns",
                       "team",
                       "analytics",
                       "delivery",
@@ -28278,6 +32830,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTierProgressResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28288,7 +32847,7 @@
     },
     "/api/v1/business/{businessId}/loyalty/customers/{customerId}": {
       "get": {
-        "operationId": "LoyaltyController_getAccount",
+        "operationId": "LoyaltyController_getSummary",
         "parameters": [
           {
             "in": "path",
@@ -28309,9 +32868,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltySummaryResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "Balance, tier, next tier and expiring points. Never creates an account.",
         "tags": [
           "Loyalty"
         ]
@@ -28349,7 +32916,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyAdjustResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28360,7 +32934,22 @@
     },
     "/api/v1/business/{businessId}/loyalty/customers/{customerId}/redeem": {
       "post": {
-        "operationId": "LoyaltyController_redeemPoints",
+        "operationId": "LoyaltyController_redeemRemoved",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Removed (BE-CUS-01): points are redeemed on a bill, through the order's\n`PATCH …/orders/:orderId/loyalty-redemption` (or `loyaltyRedemption` on\norder create), so they come off a bill and come back on cancel/refund.",
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/customers/{customerId}/referral": {
+      "get": {
+        "operationId": "LoyaltyController_getReferral",
         "parameters": [
           {
             "in": "path",
@@ -28379,21 +32968,19 @@
             }
           }
         ],
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/RedeemPointsDto"
-              }
-            }
-          },
-          "required": true
-        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The customer's referral code, if one exists (no writes).",
         "tags": [
           "Loyalty"
         ]
@@ -28438,6 +33025,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyLedgerResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28469,9 +33063,67 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyLeaderboardResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/overview": {
+      "get": {
+        "operationId": "LoyaltyController_getOverview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day of the period (`YYYY-MM-DD`, business timezone).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last day of the period, inclusive.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyOverviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The /loyalty figures (server-side): outstanding points and liability,\nearned / redeemed in the period, the redemption rate, expiring in 30\ndays, weekly bars and members by tier. Top members (names) for M+ only;\nACCOUNTANT gets the figures.",
         "tags": [
           "Loyalty"
         ]
@@ -28500,9 +33152,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionsResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "`?all=true`: every promotion with its status; otherwise active ones.",
         "tags": [
           "Loyalty"
         ]
@@ -28530,7 +33190,62 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Loyalty"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/loyalty/promotions/{id}": {
+      "patch": {
+        "operationId": "LoyaltyController_updatePromotion",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePromotionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyPromotionResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28552,8 +33267,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28583,8 +33315,25 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferralCustomerDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyReferralMutationResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28676,6 +33425,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTiersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -28683,7 +33439,7 @@
           "Loyalty"
         ]
       },
-      "post": {
+      "put": {
         "operationId": "LoyaltyController_configureTiers",
         "parameters": [
           {
@@ -28706,7 +33462,14 @@
           "required": true
         },
         "responses": {
-          "201": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LoyaltyTiersResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -31732,6 +36495,55 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/orders/{orderId}/coupon": {
+      "patch": {
+        "operationId": "OrderController_setOrderCoupon",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOrderCouponDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Apply a coupon to an unpaid order, or remove it (`code: null`)\n(BE-CUS-27). Errors: FEATURE_DISABLED, COUPON_* (the specific reason, for\nstaff), COUPON_DISCOUNT_LOCKED, COUPON_NOT_APPLICABLE, ORDER_CHANGED.",
+        "tags": [
+          "Order"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/orders/{orderId}/discount": {
       "post": {
         "operationId": "OrderController_applyDiscount",
@@ -32200,6 +37012,55 @@
             "description": ""
           }
         },
+        "tags": [
+          "Order"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption": {
+      "patch": {
+        "operationId": "OrderController_setLoyaltyRedemption",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "orderId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetLoyaltyRedemptionDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OrderPromotionResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Pay part of an unpaid bill with points, or remove them (`points: 0`)\n(customers-brief §5.3, BE-CUS-01). The server prices and caps it and\nspends the points in the order transaction. Errors: LOYALTY_DISABLED,\nLOYALTY_CUSTOMER_REQUIRED, LOYALTY_INSUFFICIENT_POINTS,\nLOYALTY_BELOW_MINIMUM_REDEMPTION, LOYALTY_REDEMPTION_CAP,\nLOYALTY_ONCE_PER_DAY, LOYALTY_REDEMPTION_LOCKED, ORDER_CHANGED.",
         "tags": [
           "Order"
         ]
@@ -36813,8 +41674,8 @@
             "schema": {
               "enum": [
                 "active",
-                "suspended",
-                "inactive"
+                "inactive",
+                "suspended"
               ],
               "type": "string"
             }
@@ -39908,6 +44769,64 @@
         "summary": "Price a QR cart exactly as place will (BE-02). Writes nothing.",
         "tags": [
           "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/unsubscribe/{token}": {
+      "get": {
+        "operationId": "UnsubscribeController_view",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeViewDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Unsubscribe"
+        ]
+      },
+      "post": {
+        "operationId": "UnsubscribeController_unsubscribe",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "token",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UnsubscribeResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "Unsubscribe"
         ]
       }
     },

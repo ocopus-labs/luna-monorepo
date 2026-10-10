@@ -456,6 +456,12 @@ export const ERROR_CODES = {
     description:
       'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs a manager or above (BE-29).',
   },
+  ORDER_CHANGED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'The order changed since the client read it (`expectedUpdatedAt`, or a price that moved inside the transaction). Refresh and retry.',
+  },
   ORDER_ALREADY_DECIDED: {
     httpStatus: 409,
     area: 'orders',
@@ -930,6 +936,78 @@ export const ERROR_CODES = {
     description: 'Customer-auth request from an origin that is not allowed.',
   },
 
+  // ── Customers phase A: core, consent, merge, DSR (customers-brief §7) ──
+  CUSTOMER_PHONE_INVALID: {
+    httpStatus: 400,
+    area: 'customer',
+    description: 'The phone is not a valid mobile number (normalised to E.164 in the business region).',
+  },
+  CUSTOMER_PHONE_EXISTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Another customer of this business already has this phone. The body carries `customerId`.',
+  },
+  CUSTOMER_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No such customer in this business.',
+  },
+  CUSTOMER_MERGED: {
+    httpStatus: 410,
+    area: 'customer',
+    description: 'The customer was merged into another; the body carries `mergedInto`.',
+  },
+  CUSTOMER_ERASED: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'The customer was erased; its record can no longer be edited, merged or exported.',
+  },
+  CUSTOMER_HAS_ACTIVITY: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Delete refused: the customer has orders, campaign recipients or referrals. Erase instead.',
+  },
+  CUSTOMER_MERGE_INVALID: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: same customer, or one side is erased or already merged.',
+  },
+  CUSTOMER_MERGE_REFERRAL_CONFLICT: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: one customer referred the other.',
+  },
+  CUSTOMER_HAS_OPEN_ORDERS: {
+    httpStatus: 409,
+    area: 'customer',
+    description: 'Merge refused: the duplicate has an order that is not completed or cancelled yet.',
+  },
+  CONSENT_ATTESTATION_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Recording consent needs `attestation: true` (the customer agreed to the notice shown).',
+  },
+  CONSENT_REGRANT_REQUIRES_ATTESTATION: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'The customer unsubscribed; only a fresh staff attestation (not an import) can grant again.',
+  },
+  CONSENT_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Only email marketing consent is collected at launch.',
+  },
+  CONSENT_EMAIL_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Email marketing consent needs an email address on the customer.',
+  },
+  ERASE_CONFIRMATION_MISMATCH: {
+    httpStatus: 422,
+    area: 'customer',
+    description: "Erase needs the customer's name typed exactly.",
+  },
+
   // ── Assistant ────────────────────────────────────────────────────────
   NO_PROVIDER: {
     httpStatus: 503,
@@ -1178,6 +1256,272 @@ export const ERROR_CODES = {
     area: 'inventory',
     description:
       'The actual yield of a prep batch is outside the prep-yield tolerance (default ±5 %), so it needs a note.',
+  },
+
+  // ── Customers phase A: security hardening (customers-brief §7) ──
+  CUSTOMER_PHONE_OTP_DISABLED: {
+    httpStatus: 403,
+    area: 'customer',
+    description:
+      'Customer phone-OTP sign-in is switched off on this deployment (CUSTOMER_PHONE_OTP=off); use another sign-in method.',
+  },
+
+  // ── Customers phase B: loyalty and coupons (customers-brief §7, §8, §9) ──
+  LOYALTY_DISABLED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Loyalty is off for this business (feature or programme switch), or redemption at the till is switched off.',
+  },
+  LOYALTY_INSUFFICIENT_POINTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      "The customer doesn't have that many points. The body carries `available`.",
+  },
+  LOYALTY_BELOW_MINIMUM_REDEMPTION: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Fewer points than the programme's minimum redemption. The body carries `minimum`.",
+  },
+  LOYALTY_REDEMPTION_CAP: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'More than the redemption cap (a % of the bill after discount). The body carries `maxPoints`, `maxValue` and `maxPctOfBill`.',
+  },
+  LOYALTY_ONCE_PER_DAY: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The customer already redeemed points today (business timezone) and the programme allows one redemption a day.',
+  },
+  LOYALTY_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Points can only be redeemed on an order with a customer attached.',
+  },
+  LOYALTY_REDEMPTION_LOCKED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order is paid or closed; its points redemption can no longer change.',
+  },
+  LOYALTY_ORDER_NOT_ELIGIBLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Points are earned only on a completed order, by the order's own customer.",
+  },
+  LOYALTY_TIER_ORDER: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Tier thresholds must start at 0 and strictly increase, with unique names and multipliers between 0.01 and 10.',
+  },
+  LOYALTY_ADJUST_NEGATIVE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The adjustment would take the balance below zero.',
+  },
+  ENDPOINT_REMOVED: {
+    httpStatus: 410,
+    area: 'customer',
+    description:
+      "The endpoint was removed. The body says what replaces it (standalone redeem → the order's loyalty-redemption).",
+  },
+  COUPON_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "The code doesn't exist, is inactive or archived, or can't be used here. The only coupon code shown to the public.",
+  },
+  COUPON_EXPIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon's window has ended.",
+  },
+  COUPON_NOT_STARTED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon's window hasn't started.",
+  },
+  COUPON_LIMIT_REACHED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Staff only: the coupon has reached its total uses.',
+  },
+  COUPON_ALREADY_USED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Staff only: this customer has used the coupon as many times as allowed.',
+  },
+  COUPON_FIRST_ORDER_ONLY: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon is for a customer's first order.",
+  },
+  COUPON_DELIVERY_ONLY: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: a free-delivery coupon on an order that isn't delivery.",
+  },
+  COUPON_MIN_ORDER_NOT_MET: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the order is below the coupon's minimum. The body carries `minOrderValue`.",
+  },
+  COUPON_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      "Staff only: the coupon isn't accepted on this channel (POS, QR or online).",
+  },
+  COUPON_CUSTOMER_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The coupon has a per-customer or first-order rule: attach a customer to the order first.',
+  },
+  COUPON_SIGN_IN_REQUIRED: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The coupon has a per-customer or first-order rule: the customer must sign in to use it.',
+  },
+  COUPON_CHANGED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The coupon changed since it was previewed; re-apply it.',
+  },
+  COUPON_ONE_PER_ORDER: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order already has a coupon. Remove it first.',
+  },
+  COUPON_CODE_EXISTS: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'Another coupon of this business has this code.',
+  },
+  COUPON_IN_USE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      "A coupon with uses can't be deleted. Archive it instead.",
+  },
+  COUPON_DISCOUNT_LOCKED: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'A coupon is applied to the order: remove the coupon before adding a manual discount (no stacking).',
+  },
+  COUPON_NOT_APPLICABLE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The order is paid or closed; its coupon can no longer change.',
+  },
+
+  // ── Customers phase C: campaigns and segments (customers-brief §5.6-5.8, §7) ──
+  CAMPAIGN_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No campaign with this id in the business.',
+  },
+  CAMPAIGN_ALREADY_SENDING: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The campaign left draft/scheduled already (another send won, or it was sent). Refresh its status; no error to show.',
+  },
+  CAMPAIGN_NO_RECIPIENTS: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Nobody in the audience can receive it (no consent, unsubscribed, no email, contacted recently, or its segment was deleted). `details.excluded` has the counts.',
+  },
+  CAMPAIGN_SENDER_INCOMPLETE: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The sender details are incomplete: a postal address (and a valid reply-to, when set) is required before the first send.',
+  },
+  CAMPAIGN_CHANNEL_UNAVAILABLE: {
+    httpStatus: 422,
+    area: 'customer',
+    description: 'Only email campaigns are available at launch.',
+  },
+  CAMPAIGN_OUTSIDE_SEND_WINDOW: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Marketing goes out only inside the business-time send window (default 10:00-21:00). `details` = {window, nextWindowStart}.',
+  },
+  CAMPAIGN_SCHEDULE_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'The schedule time is not a valid future business-time wall clock (`YYYY-MM-DDTHH:mm`, at most 90 days ahead).',
+  },
+  CAMPAIGN_DAILY_CAP_REACHED: {
+    httpStatus: null,
+    area: 'customer',
+    description:
+      "Pause reason: today's email cap for the business is used up; sending resumes at the next window start.",
+  },
+  CAMPAIGN_NOT_EDITABLE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'The action does not apply in the campaign\'s current status (e.g. resume a campaign that is not paused, delete one that is sending). `details.status` has the status.',
+  },
+  CAMPAIGN_SETTINGS_INVALID: {
+    httpStatus: 422,
+    area: 'customer',
+    description:
+      'Campaign settings out of bounds: the window must sit inside 08:00-22:00 with start before end; the frequency cap can only tighten (≤ 2 per ≥ 7 days); the daily cap is 1-2,000.',
+  },
+  MAIL_QUOTA_PAUSED: {
+    httpStatus: null,
+    area: 'customer',
+    description:
+      'Recipient/campaign state: the mail provider reported its quota exhausted, so the recipient was deferred (not sent) and the campaign paused until the quota resets.',
+  },
+  SEGMENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'No segment with this id in the business.',
+  },
+  SEGMENT_IN_USE: {
+    httpStatus: 409,
+    area: 'customer',
+    description:
+      'A scheduled, sending or paused campaign uses this segment; finish or cancel it first. `details.campaigns` has the count.',
+  },
+  SEGMENT_RULE_INVALID: {
+    httpStatus: 400,
+    area: 'customer',
+    description:
+      'A segment rule is out of bounds or unknown (`details.field`). Rules: minOrders ≥ 0, minSpend ≥ 0, lastVisitDays 1-3650, tags, status, tierId (loyalty on).',
+  },
+  UNSUBSCRIBE_TOKEN_INVALID: {
+    httpStatus: 404,
+    area: 'customer',
+    description: 'The unsubscribe link is malformed or its signature does not verify.',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

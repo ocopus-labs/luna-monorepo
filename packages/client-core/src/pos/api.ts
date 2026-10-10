@@ -19,6 +19,7 @@ import {
 } from './model';
 import { toApiAmount } from './cart';
 import { parseKot, parseQuote, parseReceipt, type PosKot, type PosQuote, type PosReceipt } from './documents';
+import { normaliseCouponCode } from './promotions';
 import type { ManualTender } from './tender';
 
 /**
@@ -49,10 +50,10 @@ export const POS_API = {
   orderReceipt: true,
   /** BE-POS-04: `POST …/orders/:id/print-kot` (first print; later calls are reprints). */
   printKot: true,
-  /** BE-POS-01: loyalty redemption bound to order creation. */
-  loyaltyRedemption: false,
-  /** BE-POS-05: `discount.code` validated on the staff quote and create. */
-  couponCode: false,
+  /** BE-POS-01: loyalty redemption bound to order creation (`loyaltyRedemption` on quote/create, customers phase B). */
+  loyaltyRedemption: true,
+  /** BE-POS-05: `couponCode` validated on the staff quote and create (customers phase B). */
+  couponCode: true,
   /** BE-28: STAFF read of enabled gateways (Stripe, Razorpay) and their public keys. */
   gateways: false,
   /** BE-DR-01: remaining-stock count on menu items ("Last 3 left"). */
@@ -239,6 +240,55 @@ export async function printKot(
   );
 }
 
+/**
+ * Pay part of an unpaid order with the customer's points, or take them off
+ * (`points: 0`) (customers-brief §5.3). The server prices and caps it and
+ * spends or gives back the points in the order's transaction. A stale
+ * `expectedUpdatedAt` is 409 `ORDER_CHANGED`.
+ */
+export async function setOrderLoyaltyRedemption(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  points: number,
+  expectedUpdatedAt?: string,
+): Promise<PosOrder> {
+  const raw = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/loyalty-redemption', {
+      params: { path: { businessId, orderId } },
+      body: {
+        points: Math.max(0, Math.trunc(points)),
+        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+      },
+    }),
+  );
+  return parsePosOrder(raw.order);
+}
+
+/**
+ * Apply a coupon to an unpaid order, or remove it (`code: null`)
+ * (customers-brief §9). Refused with the specific `COUPON_*` reason for
+ * staff, or `COUPON_DISCOUNT_LOCKED` while a manual discount is on it.
+ */
+export async function setOrderCoupon(
+  client: PolicyClient,
+  businessId: string,
+  orderId: string,
+  code: string | null,
+  expectedUpdatedAt?: string,
+): Promise<PosOrder> {
+  const raw = await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/orders/{orderId}/coupon', {
+      params: { path: { businessId, orderId } },
+      body: {
+        code: code === null ? null : normaliseCouponCode(code),
+        ...(expectedUpdatedAt ? { expectedUpdatedAt } : {}),
+      },
+    }),
+  );
+  return parsePosOrder(raw.order);
+}
+
 /** Orders still open in the business, unpaid ones only (brief §11). */
 export async function fetchOpenOrders(
   client: PolicyClient,
@@ -372,7 +422,11 @@ export async function startTableSession(
 
 // ── Customers (STAFF+; PII stays in memory) ─────────────────────────────
 
-/** Exact phone lookup; `null` when nobody has that number. */
+/**
+ * Exact phone lookup; `null` when nobody has that number. The server
+ * normalises any common form to E.164 (BE-CUS-12), and the phone travels in
+ * the body so it never lands in a URL or an access log (D9).
+ */
 export async function findCustomerByPhone(
   client: PolicyClient,
   businessId: string,
@@ -381,8 +435,9 @@ export async function findCustomerByPhone(
   try {
     return parsePosCustomer(
       await unwrap(
-        client.api.GET('/api/v1/business/{businessId}/customers/search/phone/{phone}', {
-          params: { path: { businessId, phone } },
+        client.api.POST('/api/v1/business/{businessId}/customers/lookup', {
+          ...biz(businessId),
+          body: { phone },
         }),
       ),
     );

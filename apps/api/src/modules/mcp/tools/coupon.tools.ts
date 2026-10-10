@@ -57,7 +57,10 @@ const couponFields = {
 export function registerCouponTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('coupons')) return;
 
-  if (ctx.hasPermission('catalog:read')) {
+  // BE-CUS-39: the full list (limits, uses) is MANAGER+ as on REST; the
+  // read-only check a cashier needs at the till is on `operations:create`
+  // (STAFF+, not ACCOUNTANT).
+  if (ctx.hasPermission('coupons:manage')) {
     server.tool(
       'list-coupons',
       'List all discount coupons with their discount type, limits, validity window and redemption counts',
@@ -70,7 +73,9 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
         };
       },
     );
+  }
 
+  if (ctx.hasPermission('operations:create')) {
     server.tool(
       'validate-coupon',
       'Validate a coupon code against a prospective order and compute the discount it would produce. Read-only — this does NOT redeem the coupon or consume a redemption slot.',
@@ -95,17 +100,39 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
         const result = await ctx.couponService.validateAndCompute(
           ctx.businessId,
           code,
-          { subtotal, orderType, endCustomerId, isFirstOrder },
+          {
+            subtotal,
+            orderType,
+            endCustomerId,
+            isFirstOrder,
+            channel: 'pos',
+            audience: 'staff',
+          },
         );
         await ctx.audit('coupon.validate', 'coupon', null, { code });
         return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          content: [
+            {
+              type: 'text',
+              text: JSON.stringify(
+                {
+                  code: result.terms.code,
+                  terms: result.terms,
+                  discountAmount: result.discountAmount,
+                  freeDelivery: result.freeDelivery,
+                },
+                null,
+                2,
+              ),
+            },
+          ],
         };
       },
     );
   }
 
-  if (ctx.hasPermission('catalog:create')) {
+  // Writes are MANAGER+ (customers-brief §3, BE-CUS-16).
+  if (ctx.hasPermission('coupons:manage')) {
     server.tool(
       'create-coupon',
       'Create a new discount coupon (flat amount, percentage, or free delivery)',
@@ -131,7 +158,7 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('catalog:update')) {
+  if (ctx.hasPermission('coupons:manage')) {
     server.tool(
       'update-coupon',
       'Update an existing coupon. Only the fields you pass are changed.',
@@ -166,7 +193,7 @@ export function registerCouponTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('catalog:delete')) {
+  if (ctx.canDestruct() && ctx.hasPermission('coupons:manage')) {
     server.tool(
       'delete-coupon',
       'DESTRUCTIVE: Permanently delete a coupon. This is a hard delete — the coupon row and its configuration are removed and cannot be restored. Consider updating the coupon to active=false instead.',

@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Resend } from 'resend';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import {
   SendEmailOptions,
   SendEmailResponse,
@@ -33,13 +34,27 @@ import {
   type TemplateConfig,
 } from './templates';
 
-function maskRecipients(to: string | string[]): string {
-  return (Array.isArray(to) ? to : [to])
-    .map((addr) => {
-      const [local, domain] = addr.split('@');
-      return domain ? `${local.slice(0, 1)}***@${domain}` : '***';
-    })
-    .join(', ');
+/**
+ * Thrown while Resend reports its daily/monthly quota exhausted (and on the
+ * call that hits it). Nothing was delivered; callers that queue mail (campaign
+ * dispatch) treat it as "defer until `until`", never as sent or as a
+ * permanent failure.
+ */
+export class MailQuotaPausedError extends Error {
+  readonly code = 'MAIL_QUOTA_PAUSED';
+  constructor(readonly until: Date) {
+    super(`Email quota exhausted; sending paused until ${until.toISOString()}`);
+    this.name = 'MailQuotaPausedError';
+  }
+}
+
+/** `Name <addr>` from a display name and MAIL_FROM (which may carry one). */
+function withFromName(from: string, name: string | undefined): string {
+  const clean = name?.replace(/[\r\n"<>]/g, '').trim();
+  if (!clean) return from;
+  const m = /<([^>]+)>/.exec(from);
+  const address = (m ? m[1] : from).trim();
+  return `"${clean}" <${address}>`;
 }
 
 @Injectable()
@@ -87,10 +102,16 @@ export class MailService implements OnModuleInit {
    */
   private suppress(options: SendEmailOptions): SendEmailResponse {
     this.logger.log(
-      `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskRecipients(options.to)}`,
+      `Email suppressed (MAIL_DELIVERY=off): "${options.subject}" to ${maskEmail(options.to)}`,
     );
     if (!this.mailConfigService.isProduction && options.text) {
-      this.logger.debug(options.text);
+      // Unsubscribe links are live credentials (they never expire): redact.
+      this.logger.debug(
+        options.text.replace(
+          /\/unsubscribe\/[A-Za-z0-9._-]+/g,
+          '/unsubscribe/[redacted]',
+        ),
+      );
     }
     return {
       success: true,
@@ -103,7 +124,7 @@ export class MailService implements OnModuleInit {
    * calling Resend until the quota window resets (UTC) instead of hammering it.
    * Rate limits are per-second and transient — those are not paused.
    */
-  private pauseOnQuota(errorName: string | undefined): void {
+  private pauseOnQuota(errorName: string | undefined): boolean {
     const now = new Date();
     let until: number | null = null;
     if (errorName === 'daily_quota_exceeded') {
@@ -115,11 +136,12 @@ export class MailService implements OnModuleInit {
     } else if (errorName === 'monthly_quota_exceeded') {
       until = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1);
     }
-    if (until === null) return;
+    if (until === null) return false;
     this.quotaPausedUntil = until;
     this.logger.warn(
       `Resend ${errorName}: email sending paused until ${new Date(until).toISOString()}`,
     );
+    return true;
   }
 
   /**
@@ -133,9 +155,7 @@ export class MailService implements OnModuleInit {
     }
     this.ensureConfigured();
     if (Date.now() < this.quotaPausedUntil) {
-      throw new Error(
-        `Email quota exhausted; sending paused until ${new Date(this.quotaPausedUntil).toISOString()}`,
-      );
+      throw new MailQuotaPausedError(new Date(this.quotaPausedUntil));
     }
 
     try {
@@ -145,7 +165,7 @@ export class MailService implements OnModuleInit {
       }
 
       const emailOptions: any = {
-        from: this.mailConfigService.from,
+        from: withFromName(this.mailConfigService.from, options.fromName),
         to: options.to,
         subject: options.subject,
         headers: options.headers,
@@ -170,17 +190,24 @@ export class MailService implements OnModuleInit {
         emailOptions.bcc = options.bcc;
       }
 
-      const response = await this.resend.emails.send(emailOptions);
+      const response = options.idempotencyKey
+        ? await this.resend.emails.send(emailOptions, {
+            idempotencyKey: options.idempotencyKey,
+          })
+        : await this.resend.emails.send(emailOptions);
 
       if (response.error) {
-        this.pauseOnQuota(response.error.name);
+        const paused = this.pauseOnQuota(response.error.name);
         this.logger.error(
-          `Failed to send email to ${options.to}: ${response.error.message}`,
+          `Failed to send email to ${maskEmail(options.to)}: ${response.error.message}`,
         );
+        if (paused) {
+          throw new MailQuotaPausedError(new Date(this.quotaPausedUntil));
+        }
         throw new Error(response.error.message);
       }
 
-      this.logger.log(`Email sent successfully to ${options.to}`);
+      this.logger.log(`Email sent successfully to ${maskEmail(options.to)}`);
       return {
         success: true,
         id: response.data?.id,

@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 586,
+  "routeCount": 614,
   "routes": [
     {
       "method": "GET",
@@ -2875,7 +2875,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -2901,7 +2903,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -2927,7 +2931,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -2953,7 +2959,93 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/:id/audience",
+      "routePath": "/business/:businessId/campaigns/:id/audience",
+      "controller": "CampaignController",
+      "handler": "campaignAudience",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/:id/cancel",
+      "routePath": "/business/:businessId/campaigns/:id/cancel",
+      "controller": "CampaignController",
+      "handler": "cancel",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/:id/resume",
+      "routePath": "/business/:businessId/campaigns/:id/resume",
+      "controller": "CampaignController",
+      "handler": "resume",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -2979,7 +3071,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3005,7 +3099,182 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/:id/test",
+      "routePath": "/business/:businessId/campaigns/:id/test",
+      "controller": "CampaignController",
+      "handler": "test",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 600000,
+          "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/:id/unschedule",
+      "routePath": "/business/:businessId/campaigns/:id/unschedule",
+      "controller": "CampaignController",
+      "handler": "unschedule",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/audience",
+      "routePath": "/business/:businessId/campaigns/audience",
+      "controller": "CampaignController",
+      "handler": "audience",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/campaigns/render",
+      "routePath": "/business/:businessId/campaigns/render",
+      "controller": "CampaignController",
+      "handler": "render",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/campaigns/settings",
+      "routePath": "/business/:businessId/campaigns/settings",
+      "controller": "CampaignController",
+      "handler": "settings",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/campaigns/settings",
+      "routePath": "/business/:businessId/campaigns/settings",
+      "controller": "CampaignController",
+      "handler": "updateSettings",
+      "file": "src/modules/customer/campaigns/campaign.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3243,7 +3512,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "coupons"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3269,7 +3540,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "coupons"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3295,7 +3568,37 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "coupons"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/coupons/:id",
+      "routePath": "/business/:businessId/coupons/:id",
+      "controller": "CouponController",
+      "handler": "get",
+      "file": "src/modules/coupon/coupon.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "coupons"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3321,7 +3624,66 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "coupons"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/coupons/:id/archive",
+      "routePath": "/business/:businessId/coupons/:id/archive",
+      "controller": "CouponController",
+      "handler": "archive",
+      "file": "src/modules/coupon/coupon.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "coupons"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/coupons/applicable",
+      "routePath": "/business/:businessId/coupons/applicable",
+      "controller": "CouponController",
+      "handler": "applicable",
+      "file": "src/modules/coupon/coupon.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "coupons"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3334,7 +3696,7 @@
       "path": "/api/v1/business/:businessId/customers",
       "routePath": "/business/:businessId/customers",
       "controller": "CustomerController",
-      "handler": "findAll",
+      "handler": "list",
       "file": "src/modules/customer/customer.controller.ts",
       "mounted": true,
       "public": false,
@@ -3432,7 +3794,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -3465,10 +3832,10 @@
     },
     {
       "method": "GET",
-      "path": "/api/v1/business/:businessId/customers/:customerId/orders",
-      "routePath": "/business/:businessId/customers/:customerId/orders",
+      "path": "/api/v1/business/:businessId/customers/:customerId/consents",
+      "routePath": "/business/:businessId/customers/:customerId/consents",
       "controller": "CustomerController",
-      "handler": "findWithOrders",
+      "handler": "listConsents",
       "file": "src/modules/customer/customer.controller.ts",
       "mounted": true,
       "public": false,
@@ -3479,6 +3846,169 @@
         "restaurant_owner",
         "manager",
         "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/customers/:customerId/consents",
+      "routePath": "/business/:businessId/customers/:customerId/consents",
+      "controller": "CustomerController",
+      "handler": "recordConsent",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/customers/:customerId/data-export",
+      "routePath": "/business/:businessId/customers/:customerId/data-export",
+      "controller": "CustomerController",
+      "handler": "dataExport",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/customers/:customerId/erase",
+      "routePath": "/business/:businessId/customers/:customerId/erase",
+      "controller": "CustomerController",
+      "handler": "erase",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/customers/:customerId/orders",
+      "routePath": "/business/:businessId/customers/:customerId/orders",
+      "controller": "CustomerController",
+      "handler": "listOrders",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/customers/consent-notice",
+      "routePath": "/business/:businessId/customers/consent-notice",
+      "controller": "CustomerController",
+      "handler": "consentNotice",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/customers/duplicates",
+      "routePath": "/business/:businessId/customers/duplicates",
+      "controller": "CustomerController",
+      "handler": "duplicates",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -3512,7 +4042,12 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": null,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 5
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -3541,14 +4076,98 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/customers/lookup",
+      "routePath": "/business/:businessId/customers/lookup",
+      "controller": "CustomerController",
+      "handler": "lookup",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/customers/merge",
+      "routePath": "/business/:businessId/customers/merge",
+      "controller": "CustomerController",
+      "handler": "merge",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
-      "path": "/api/v1/business/:businessId/customers/search/phone/:phone",
-      "routePath": "/business/:businessId/customers/search/phone/:phone",
+      "path": "/api/v1/business/:businessId/customers/merge/preview",
+      "routePath": "/business/:businessId/customers/merge/preview",
       "controller": "CustomerController",
-      "handler": "findByPhone",
+      "handler": "mergePreview",
+      "file": "src/modules/customer/customer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/customers/search",
+      "routePath": "/business/:businessId/customers/search",
+      "controller": "CustomerController",
+      "handler": "search",
       "file": "src/modules/customer/customer.controller.ts",
       "mounted": true,
       "public": false,
@@ -3588,7 +4207,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3614,7 +4235,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3640,7 +4263,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3666,7 +4291,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3692,7 +4319,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -3718,7 +4347,9 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
+      "features": [
+        "campaigns"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -5955,7 +6586,13 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -5973,12 +6610,18 @@
       "path": "/api/v1/business/:businessId/loyalty/customers/:customerId",
       "routePath": "/business/:businessId/loyalty/customers/:customerId",
       "controller": "LoyaltyController",
-      "handler": "getAccount",
+      "handler": "getSummary",
       "file": "src/modules/loyalty/loyalty.controller.ts",
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -6024,7 +6667,36 @@
       "path": "/api/v1/business/:businessId/loyalty/customers/:customerId/redeem",
       "routePath": "/business/:businessId/loyalty/customers/:customerId/redeem",
       "controller": "LoyaltyController",
-      "handler": "redeemPoints",
+      "handler": "redeemRemoved",
+      "file": "src/modules/loyalty/loyalty.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "loyalty"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/loyalty/customers/:customerId/referral",
+      "routePath": "/business/:businessId/loyalty/customers/:customerId/referral",
+      "controller": "LoyaltyController",
+      "handler": "getReferral",
       "file": "src/modules/loyalty/loyalty.controller.ts",
       "mounted": true,
       "public": false,
@@ -6058,7 +6730,13 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -6101,6 +6779,35 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/loyalty/overview",
+      "routePath": "/business/:businessId/loyalty/overview",
+      "controller": "LoyaltyController",
+      "handler": "getOverview",
+      "file": "src/modules/loyalty/loyalty.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "loyalty"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/loyalty/promotions",
       "routePath": "/business/:businessId/loyalty/promotions",
       "controller": "LoyaltyController",
@@ -6109,7 +6816,14 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -6128,6 +6842,34 @@
       "routePath": "/business/:businessId/loyalty/promotions",
       "controller": "LoyaltyController",
       "handler": "createPromotion",
+      "file": "src/modules/loyalty/loyalty.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "loyalty"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/loyalty/promotions/:id",
+      "routePath": "/business/:businessId/loyalty/promotions/:id",
+      "controller": "LoyaltyController",
+      "handler": "updatePromotion",
       "file": "src/modules/loyalty/loyalty.controller.ts",
       "mounted": true,
       "public": false,
@@ -6272,7 +7014,14 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
@@ -6286,7 +7035,7 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "POST",
+      "method": "PUT",
       "path": "/api/v1/business/:businessId/loyalty/tiers",
       "routePath": "/business/:businessId/loyalty/tiers",
       "controller": "LoyaltyController",
@@ -8016,6 +8765,33 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/orders/:orderId/coupon",
+      "routePath": "/business/:businessId/orders/:orderId/coupon",
+      "controller": "OrderController",
+      "handler": "setOrderCoupon",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/orders/:orderId/discount",
       "routePath": "/business/:businessId/orders/:orderId/discount",
@@ -8293,6 +9069,33 @@
       "routePath": "/business/:businessId/orders/:orderId/items/quantity",
       "controller": "OrderController",
       "handler": "updateItemQuantity",
+      "file": "src/modules/order/order.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/orders/:orderId/loyalty-redemption",
+      "routePath": "/business/:businessId/orders/:orderId/loyalty-redemption",
+      "controller": "OrderController",
+      "handler": "setLoyaltyRedemption",
       "file": "src/modules/order/order.controller.ts",
       "mounted": true,
       "public": false,
@@ -14320,6 +15123,58 @@
         "medium": {
           "ttl": 60000,
           "limit": 5
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/unsubscribe/:token",
+      "routePath": "/public/unsubscribe/:token",
+      "controller": "UnsubscribeController",
+      "handler": "view",
+      "file": "src/modules/customer/campaigns/unsubscribe.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/unsubscribe/:token",
+      "routePath": "/public/unsubscribe/:token",
+      "controller": "UnsubscribeController",
+      "handler": "unsubscribe",
+      "file": "src/modules/customer/campaigns/unsubscribe.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
         }
       },
       "skipThrottle": false,

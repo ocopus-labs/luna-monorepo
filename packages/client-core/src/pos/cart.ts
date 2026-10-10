@@ -3,6 +3,7 @@ import type { OrderDiscountType, OrderPriority, OrderType } from '@ocopus/domain
 import { fromMinorUnits } from '../format/money';
 import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
 import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';
+import { normaliseCouponCode } from './promotions';
 
 /**
  * The till's cart (PRD 03 §5.3). Lines hold **references** (item and option
@@ -48,6 +49,17 @@ export interface PosCart {
   readonly discount: CartDiscount | null;
   /** Kitchen priority (POS-FR-31); absent = normal. */
   readonly priority?: OrderPriority | null;
+  /**
+   * A coupon code for the bill (customers-brief §5.3); the server validates
+   * and prices it on every quote. Never together with `discount` (D6).
+   */
+  readonly couponCode?: string | null;
+  /**
+   * Points the attached customer pays with (POS only, D5). Needs
+   * `customerId`; the server prices and caps it on every quote, and spends
+   * it in the create transaction.
+   */
+  readonly pointsToRedeem?: number | null;
   /**
    * The create attempt (POS-FR-32): minted when Place is confirmed and
    * resent unchanged on every retry until a definitive answer. While it is
@@ -189,14 +201,29 @@ export function updateLineChoices(
   );
 }
 
-export function setContext(
-  cart: PosCart,
-  patch: Partial<Pick<PosCart, 'orderType' | 'tableId' | 'customerId' | 'discount' | 'priority'>>,
-): PosCart {
+export type CartContextPatch = Partial<
+  Pick<
+    PosCart,
+    'orderType' | 'tableId' | 'customerId' | 'discount' | 'priority' | 'couponCode' | 'pointsToRedeem'
+  >
+>;
+
+export function setContext(cart: PosCart, patch: CartContextPatch): PosCart {
   if (isLocked(cart)) return cart;
-  const next = { ...cart, ...patch };
+  const next: { -readonly [K in keyof PosCart]: PosCart[K] } = { ...cart, ...patch };
   // A table only belongs to dine-in.
   if (next.orderType !== 'dine_in') next.tableId = null;
+  // Points belong to the customer they were offered to (D5).
+  const customerChanged = 'customerId' in patch && patch.customerId !== cart.customerId;
+  if (!next.customerId || (customerChanged && !('pointsToRedeem' in patch))) {
+    next.pointsToRedeem = null;
+  }
+  // A coupon and a manual discount don't combine (D6): the newer one wins.
+  if (next.couponCode && next.discount) {
+    if (patch.discount) next.couponCode = null;
+    else next.discount = null;
+  }
+  if (next.pointsToRedeem != null && !(next.pointsToRedeem > 0)) next.pointsToRedeem = null;
   return { ...next, attempt: null };
 }
 
@@ -306,12 +333,19 @@ export function quoteBody(
   menu: PosMenu,
   managerApprovalToken?: string | null,
 ): Schema<'QuoteOrderDto'> {
-  const discount = discountDto(cart);
+  const coupon = cart.couponCode ? normaliseCouponCode(cart.couponCode) || null : null;
+  const discount = coupon ? undefined : discountDto(cart);
+  const points =
+    cart.customerId && cart.pointsToRedeem && cart.pointsToRedeem > 0
+      ? Math.trunc(cart.pointsToRedeem)
+      : 0;
   return {
     orderType: cart.orderType,
     items: buildOrderItems(cart, menu),
     ...(cart.customerId ? { customerId: cart.customerId } : {}),
     ...(discount ? { discount } : {}),
+    ...(coupon ? { couponCode: coupon } : {}),
+    ...(points > 0 ? { loyaltyRedemption: { points } } : {}),
     ...(managerApprovalToken ? { managerApprovalToken } : {}),
   };
 }
@@ -346,6 +380,10 @@ export function cartHash(cart: PosCart, version: MenuVersion): string {
     cart.tableId,
     cart.customerId,
     cart.discount ? [cart.discount.type, cart.discount.value] : null,
+    // Only when set, so an existing cart keeps its hash (and its attempt key).
+    ...(cart.couponCode || cart.pointsToRedeem
+      ? [{ coupon: cart.couponCode ?? null, points: cart.pointsToRedeem ?? null }]
+      : []),
     cart.lines.map((l) => [
       l.menuItemId,
       l.quantity,

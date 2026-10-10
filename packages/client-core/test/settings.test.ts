@@ -6,6 +6,7 @@ import {
   launchEssentials,
   offeredRegimes,
   parseFeaturesView,
+  parseLoyaltyProgramme,
   parsePaymentsReadiness,
   parseQrOrderingSettings,
   parseSettingsBusiness,
@@ -205,5 +206,31 @@ describe('settings parsers', () => {
       parseFeaturesView({ graceActive: true, graceExpiresAt: '2026-10-20T00:00:00.000Z' })
         .graceExpiresAt,
     ).toBe('2026-10-20T00:00:00.000Z');
+  });
+});
+
+describe('parseLoyaltyProgramme (customers-brief §2.4)', () => {
+  it('reads the redemption caps', () => {
+    const p = parseLoyaltyProgramme({
+      settings: {
+        enabled: true,
+        pointsPerUnit: 1,
+        redemptionRate: 0.1,
+        minimumRedemption: 100,
+        pointsExpiryDays: 90,
+        redemption: { enabled: false, maxPctOfBill: 30, oncePerDay: true },
+        version: 3,
+      },
+    });
+    expect(p.redemption).toEqual({ enabled: false, maxPctOfBill: 30, oncePerDay: true });
+    expect(p.version).toBe(3);
+  });
+
+  it('defaults the caps as the server does when they are missing', () => {
+    expect(parseLoyaltyProgramme({ settings: { enabled: true } }).redemption).toEqual({
+      enabled: true,
+      maxPctOfBill: 50,
+      oncePerDay: false,
+    });
   });
 });

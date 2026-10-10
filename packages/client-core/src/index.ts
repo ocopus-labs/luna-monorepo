@@ -40,6 +40,8 @@ export {
 export {
   currencyMinorDigits,
   formatMoney,
+  formatPoints,
+  formatCount,
   fromMinorUnits,
   toMinorUnits,
   type MoneyAmount,
@@ -61,6 +63,7 @@ export {
   zonedDayStart,
   formatDateTime,
   formatTime,
+  formatMonthYear,
   type DateFormatOptions,
   type Instant,
 } from './format/date';
@@ -134,6 +137,7 @@ export * from './pos/tender';
 export * from './pos/till';
 export * from './pos/api';
 export * from './pos/stock';
+export * from './pos/promotions';
 export * from './orders/model';
 export * from './orders/api';
 export * from './orders/gateway-attempt';
@@ -163,3 +167,8 @@ export * from './finance/api';
 export * from './finance/period';
 export * from './finance/expenses';
 export * from './finance/tax';
+export * from './customers/api';
+export * from './customers/display';
+export * from './loyalty/api';
+export * from './coupons/api';
+export * from './campaigns/api';

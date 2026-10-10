@@ -26,6 +26,7 @@ import {
 } from 'src/lib/common/utils';
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { CreatePlanDto } from './dto/create-plan.dto';
 import { UpdatePlanDto } from './dto/update-plan.dto';
@@ -1307,7 +1308,7 @@ export class AdminService {
       });
     } catch (err) {
       this.logger.warn(
-        `Failed to send plan change email to owner ${subscription.user.email}: ${err}`,
+        `Failed to send plan change email to owner ${maskEmail(subscription.user.email)}: ${err}`,
       );
     }
 
@@ -2117,7 +2118,7 @@ export class AdminService {
     });
 
     this.logger.log(
-      `Admin ${adminUserId} started impersonation of user ${targetUserId} (${targetUser.email}) [ip=${context?.ipAddress}]`,
+      `Admin ${adminUserId} started impersonation of user ${targetUserId} (${maskEmail(targetUser.email)}) [ip=${context?.ipAddress}]`,
     );
 
     return {

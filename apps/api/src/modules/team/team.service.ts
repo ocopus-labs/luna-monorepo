@@ -957,6 +957,30 @@ export class TeamService {
           PUBLISH: 'Publish catalog changes',
         },
       },
+      CUSTOMERS: {
+        label: 'Customers',
+        descriptions: {
+          READ: 'Look up customers and open their profiles',
+          WRITE: 'Add and edit customers',
+          EXPORT: 'Export, merge, erase and delete customers',
+          CONSENT: 'Record and withdraw marketing consent',
+        },
+      },
+      LOYALTY: {
+        label: 'Loyalty',
+        descriptions: {
+          REDEEM: 'Redeem points on a bill',
+          MANAGE: 'Manage the programme, tiers, promotions and adjustments',
+        },
+      },
+      COUPONS: {
+        label: 'Coupons',
+        descriptions: { MANAGE: 'Create, edit and delete coupons' },
+      },
+      CAMPAIGNS: {
+        label: 'Campaigns',
+        descriptions: { MANAGE: 'Build segments and send campaigns' },
+      },
       INVENTORY: {
         label: 'Inventory',
         genericResource: 'inventory',

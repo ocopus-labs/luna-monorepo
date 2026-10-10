@@ -23,6 +23,7 @@ export const VALID_SCOPES = [
   // Money & loyalty
   'loyalty',
   'coupons',
+  'campaigns',
   'cash-drawer',
   'receipts',
   'tax',
@@ -122,6 +123,15 @@ export const VALID_PERMISSIONS = [
   'franchise:manage_franchise_billing',
   'restaurant:manage_tables',
   'restaurant:manage_menu',
+  // Customers, loyalty, coupons and campaigns (customers-brief §3, BE-CUS-16).
+  'customers:read',
+  'customers:write',
+  'customers:export',
+  'customers:consent',
+  'loyalty:redeem',
+  'loyalty:manage',
+  'coupons:manage',
+  'campaigns:manage',
 ] as const;
 
 /**
@@ -144,6 +154,10 @@ export const SCOPE_FEATURES: Readonly<Partial<Record<McpScope, string>>> = {
   delivery: 'delivery',
   kitchen: 'kds',
   loyalty: 'loyalty',
+  coupons: 'coupons',
+  // BE-CUS-26: segments and campaigns are their own scope, gated like the
+  // controllers (and still MANAGER+ through `campaigns:manage`).
+  campaigns: 'campaigns',
   'staff-schedule': 'scheduling',
 };
 
