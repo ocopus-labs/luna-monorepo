@@ -91,13 +91,14 @@ export const STORAGE_KEYS = {
     clearOn: 'logout',
   },
   /**
-   * The plan a checkout or change-plan is heading to (PRD 18 BIL-FR-07), so
-   * the result page can tell the new plan from the old. Cleared on
-   * confirmation; ignored after 24 h.
+   * The plan a business's checkout is heading to (PRD 18 BIL-FR-07), so the
+   * result page can tell the new plan from the old. Narrowed per business
+   * with `billingTargetKey(businessId)` (`billing.targetPlan.<id>`). Cleared
+   * on confirmation; ignored after 24 h.
    */
   billingTarget: {
-    name: 'billing-target',
-    storage: 'local',
+    name: 'billing.targetPlan',
+    storage: 'session',
     scope: 'user',
     pii: false,
     clearOn: 'logout',

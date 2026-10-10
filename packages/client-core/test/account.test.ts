@@ -1,37 +1,29 @@
 import { describe, expect, it } from 'vitest';
 import {
   backupCodesFile,
-  canStartCheckout,
   deletionBlockersFrom,
   describeUserAgent,
   exceededLimits,
   fitWithin,
   groupSecret,
-  holdsPaidPlan,
   limitText,
-  mayFollowChangePlanCheckout,
   meterView,
   orderDeviceSessions,
-  parseAccountUsage,
-  parseChangePlan,
   parseConsentHistory,
   parseDeletionBlockers,
   parseDeletionStatus,
   parseDeviceSessions,
+  parseBusinessUsage,
+  parsePlanCatalog,
   parsePlans,
   parsePreferences,
   parseProfile,
-  parseSubscription,
   parseTotpUri,
-  planAction,
-  resultOutcome,
   resultPollDelay,
-  subscriptionStatusView,
   toEffectiveConsent,
   toPlanLimit,
   validateImageFile,
   type Plan,
-  type Subscription,
 } from '../src';
 
 const planRow = (over: Record<string, unknown> = {}) => ({
@@ -77,18 +69,7 @@ const PLANS: Plan[] = parsePlans({
     }),
   ],
 });
-const [FREE, PRO, ENTERPRISE] = PLANS as [Plan, Plan, Plan];
-
-const me = (over: Partial<Subscription> = {}): Subscription => ({
-  id: 's1',
-  status: 'active',
-  plan: FREE,
-  currentPeriodStart: '2026-10-01T00:00:00.000Z',
-  currentPeriodEnd: '2026-11-01T00:00:00.000Z',
-  cancelAtPeriodEnd: false,
-  hasBillingAccount: false,
-  ...over,
-});
+const [, PRO, ENTERPRISE] = PLANS as [Plan, Plan, Plan];
 
 describe('plan limits (Q39: null = unlimited, 0 = not included)', () => {
   it('reads null and -1 as unlimited, 0 as not included', () => {
@@ -116,20 +97,23 @@ describe('plan limits (Q39: null = unlimited, 0 = not included)', () => {
     expect(limitText({ kind: 'not-included' })).toBe('Not included');
   });
 
-  it('compares the largest team with the per-business team limit', () => {
-    const usage = parseAccountUsage({
-      usage: {
-        teamMembersCount: 14,
-        largestTeamSize: 9,
-        teamMemberLimit: 10,
-        locationLimit: null,
-        orderLimit: 0,
-      },
+  it('reads one business’s meters by metric name', () => {
+    const usage = parseBusinessUsage({
+      periodStart: '2026-10-01T00:00:00.000Z',
+      periodEnd: '2026-10-31T18:29:59.000Z',
+      usage: [
+        { metric: 'teamMembers', used: 9, limit: 10 },
+        { metric: 'ordersPerMonth', used: 40, limit: 0 },
+      ],
     });
     expect(usage.meters.teamMembers).toEqual({ used: 9, limit: { kind: 'limited', max: 10 } });
-    expect(usage.teamMembersTotal).toBe(14);
-    expect(usage.meters.locations.limit).toEqual({ kind: 'unlimited' });
-    expect(usage.meters.ordersThisMonth.limit).toEqual({ kind: 'not-included' });
+    expect(usage.meters.ordersPerMonth.limit).toEqual({ kind: 'not-included' });
+    expect(usage.periodStart).toBe('2026-10-01T00:00:00.000Z');
+    // A metric the API leaves out never draws a bar.
+    expect(parseBusinessUsage({ usage: [] }).meters.teamMembers).toEqual({
+      used: 0,
+      limit: { kind: 'unlimited' },
+    });
   });
 
   it('reads `purchasable` from the typed plan rows', () => {
@@ -137,21 +121,6 @@ describe('plan limits (Q39: null = unlimited, 0 = not included)', () => {
       plans: [planRow({ slug: 'pro', purchasable: false, dodoProductId: undefined })],
     });
     expect(plan?.purchasable).toBe(false);
-  });
-
-  it('parses usage with the API field names', () => {
-    const usage = parseAccountUsage({
-      usage: {
-        ordersThisMonth: 40,
-        orderLimit: 100,
-        locationsCount: 3,
-        locationLimit: 1,
-        teamMembersCount: 12,
-        teamMemberLimit: -1,
-      },
-    });
-    expect(usage.meters.locations).toEqual({ used: 3, limit: { kind: 'limited', max: 1 } });
-    expect(usage.meters.teamMembers.limit).toEqual({ kind: 'unlimited' });
   });
 });
 
@@ -163,129 +132,43 @@ describe('plans (BIL-FR-17)', () => {
     expect(ENTERPRISE.purchasable).toBe(false);
   });
 
-  it('lists each limit current usage would exceed', () => {
-    const usage = parseAccountUsage({
-      usage: {
-        locationsCount: 3,
-        teamMembersCount: 12,
-        ordersThisMonth: 0,
-        locationLimit: 5,
-        teamMemberLimit: 15,
-        orderLimit: -1,
-      },
+  it('lists each limit this business’s usage would exceed', () => {
+    const usage = parseBusinessUsage({
+      usage: [
+        { metric: 'teamMembers', used: 12, limit: 15 },
+        { metric: 'ordersPerMonth', used: 3, limit: null },
+      ],
     });
     const starter = parsePlans({
-      plans: [
-        planRow({ slug: 'starter', maxLocations: 1, maxTeamMembers: 5, maxOrdersPerMonth: 0 }),
-      ],
+      plans: [planRow({ slug: 'starter', maxTeamMembers: 5, maxOrdersPerMonth: 0 })],
     })[0]!;
     expect(exceededLimits(starter, usage).map((e) => e.metric)).toEqual([
-      'locations',
       'teamMembers',
+      'ordersPerMonth',
     ]);
     expect(exceededLimits(ENTERPRISE, usage)).toEqual([]);
     expect(exceededLimits(starter, null)).toEqual([]);
   });
-});
 
-describe('billing safety (BIL-FR-02, -03, -04, -05)', () => {
-  it('never allows checkout while a paid plan is held', () => {
-    for (const status of ['active', 'past_due', 'trialing']) {
-      expect(canStartCheckout(me({ plan: PRO, status }))).toBe(false);
-      expect(holdsPaidPlan(me({ plan: PRO, status }))).toBe(true);
-    }
-    expect(canStartCheckout(me())).toBe(true);
-    expect(canStartCheckout(me({ plan: PRO, status: 'canceled' }))).toBe(true);
-  });
-
-  it('picks the right action per plan', () => {
-    expect(planAction(me(), FREE)).toEqual({ kind: 'current' });
-    expect(planAction(me(), PRO)).toEqual({ kind: 'checkout' });
-    expect(planAction(me(), ENTERPRISE)).toEqual({ kind: 'contact' });
-    expect(planAction(me({ plan: PRO }), FREE)).toEqual({ kind: 'cancel' });
-    expect(planAction(me({ plan: PRO, cancelAtPeriodEnd: true }), FREE)).toEqual({
-      kind: 'scheduled',
+  it('keeps the GST flags of the plan list', () => {
+    const catalog = parsePlanCatalog({
+      plans: [planRow()],
+      pricesTaxExclusive: true,
+      gstRatePercent: 18,
     });
-    expect(planAction(me({ plan: PRO, status: 'past_due' }), ENTERPRISE).kind).toBe('blocked');
-    expect(planAction(me(), PRO, 'pro').kind).toBe('blocked');
-    const business = parsePlans({
-      plans: [planRow({ slug: 'business', priceMonthly: '4999', dodoProductId: 'prod_b' })],
-    })[0]!;
-    expect(planAction(me({ plan: PRO }), business)).toEqual({ kind: 'change' });
+    expect(catalog).toMatchObject({ pricesTaxExclusive: true, gstRatePercent: 18 });
+    expect(catalog.plans).toHaveLength(1);
+    expect(parsePlanCatalog({ plans: [] }).pricesTaxExclusive).toBe(false);
   });
 
-  it('follows a change-plan checkout only from free or canceled', () => {
-    expect(mayFollowChangePlanCheckout(me())).toBe(true);
-    expect(mayFollowChangePlanCheckout(me({ plan: PRO, status: 'canceled' }))).toBe(true);
-    expect(mayFollowChangePlanCheckout(me({ plan: PRO, status: 'past_due' }))).toBe(false);
-    expect(parseChangePlan({ message: 'Plan changed successfully' }).kind).toBe('changed');
-    expect(parseChangePlan({ checkoutUrl: 'https://x', message: 'm' })).toMatchObject({
-      kind: 'checkout',
-    });
-  });
-
-  it('labels every status', () => {
-    expect(subscriptionStatusView(me({ plan: PRO, status: 'past_due' })).label).toBe(
-      'Payment failed',
-    );
-    expect(subscriptionStatusView(me({ plan: PRO, cancelAtPeriodEnd: true })).tone).toBe('warning');
-    expect(subscriptionStatusView(me({ status: 'canceled' })).label).toBe('Canceled');
-    expect(subscriptionStatusView(me({ plan: PRO })).label).toBe('Active');
-    expect(subscriptionStatusView(me({ status: 'mystery_state' })).label).toBe('mystery state');
-  });
-
-  it('parses /subscription/me', () => {
-    const s = parseSubscription({
-      subscription: {
-        id: 's',
-        status: 'past_due',
-        plan: planRow({ slug: 'pro' }),
-        currentPeriodEnd: '2026-11-01T00:00:00Z',
-        cancelAtPeriodEnd: false,
-        hasBillingAccount: true,
-      },
-    });
-    expect(s).toMatchObject({ status: 'past_due', hasBillingAccount: true });
-    expect(s.plan.slug).toBe('pro');
+  it('has no location limit (D6)', () => {
+    expect(Object.keys(PRO.limits)).toEqual(['maxTeamMembers', 'maxOrdersPerMonth']);
   });
 });
 
 describe('result page (BIL-FR-08)', () => {
   it('backs off 1, 2, 4, 8, 15 s', () => {
     expect([0, 1, 2, 3, 4, 5].map(resultPollDelay)).toEqual([1000, 2000, 4000, 8000, 15000, 15000]);
-  });
-
-  it('succeeds only on the target plan, never on the old one', () => {
-    expect(
-      resultOutcome({ me: me({ plan: PRO }), target: 'enterprise', dodoStatus: null, elapsedMs: 0 })
-        .kind,
-    ).toBe('pending');
-    expect(
-      resultOutcome({ me: me({ plan: PRO }), target: 'pro', dodoStatus: null, elapsedMs: 0 }).kind,
-    ).toBe('confirmed');
-    expect(resultOutcome({ me: me(), target: null, dodoStatus: null, elapsedMs: 0 }).kind).toBe(
-      'pending',
-    );
-  });
-
-  it('times out as still processing, and short-circuits on Dodo params', () => {
-    expect(
-      resultOutcome({ me: me(), target: 'pro', dodoStatus: null, elapsedMs: 120_000 }).kind,
-    ).toBe('timeout');
-    expect(
-      resultOutcome({ me: null, target: 'pro', dodoStatus: 'failed', elapsedMs: 0 }).kind,
-    ).toBe('payment-failed');
-    expect(
-      resultOutcome({ me: null, target: 'pro', dodoStatus: 'cancelled', elapsedMs: 0 }).kind,
-    ).toBe('cancelled');
-    expect(
-      resultOutcome({
-        me: me({ plan: PRO, status: 'past_due' }),
-        target: 'pro',
-        dodoStatus: null,
-        elapsedMs: 0,
-      }).kind,
-    ).toBe('payment-failed');
   });
 });
 

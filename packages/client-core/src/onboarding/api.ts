@@ -13,7 +13,6 @@ import {
   parseTaxRegimes,
   parseTaxSettings,
   parseUpiSettings,
-  parseUsage,
   type BusinessFeatures,
   type BusinessRecord,
   type FranchiseSummary,
@@ -22,7 +21,6 @@ import {
   type OnboardingPatch,
   type OnboardingStatus,
   type PaymentCredential,
-  type SubscriptionUsage,
   type TaxRegimeInfo,
   type TaxSettings,
   type UpiSettings,
@@ -50,10 +48,6 @@ export async function fetchIncompleteOnboarding(
   client: PolicyClient,
 ): Promise<IncompleteOnboarding[]> {
   return (await unwrap(client.api.GET('/api/v1/onboarding/incomplete'))).businesses;
-}
-
-export async function fetchUsage(client: PolicyClient): Promise<SubscriptionUsage> {
-  return parseUsage(await unwrap(client.api.GET('/api/v1/subscription/usage')));
 }
 
 export async function fetchFranchises(client: PolicyClient): Promise<FranchiseSummary[]> {
