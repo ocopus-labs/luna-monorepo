@@ -6719,6 +6719,14 @@
             "description": "Cash payments only (BE-FIN-24): false when no cash drawer was open, so\nthis cash is in no drawer's reconciliation.",
             "type": "boolean"
           },
+          "drawerWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerWarningDto"
+              }
+            ],
+            "description": "Present when `drawerRecorded` is false and the business uses drawers."
+          },
           "message": {
             "type": "string"
           },
@@ -7150,6 +7158,52 @@
           "orderId",
           "idempotencyKey",
           "payments"
+        ],
+        "type": "object"
+      },
+      "CreateSplitPaymentResponseDto": {
+        "properties": {
+          "drawerRecorded": {
+            "description": "Splits with a cash part only: false when no cash drawer was open, so\nthe cash parts are in no drawer's reconciliation.",
+            "type": "boolean"
+          },
+          "drawerWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerWarningDto"
+              }
+            ],
+            "description": "Present when `drawerRecorded` is false and the business uses drawers."
+          },
+          "message": {
+            "type": "string"
+          },
+          "orderPaymentStatus": {
+            "enum": [
+              "paid",
+              "partially_refunded",
+              "refunded",
+              "pending",
+              "partial"
+            ],
+            "type": "string"
+          },
+          "payments": {
+            "description": "One row per part, in request order.",
+            "items": {
+              "$ref": "#/components/schemas/PaymentDto"
+            },
+            "type": "array"
+          },
+          "remainingBalance": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "payments",
+          "orderPaymentStatus",
+          "remainingBalance"
         ],
         "type": "object"
       },
@@ -8993,6 +9047,26 @@
         "required": [
           "id",
           "name"
+        ],
+        "type": "object"
+      },
+      "DrawerWarningDto": {
+        "properties": {
+          "code": {
+            "description": "`CASH_NOT_IN_DRAWER` (see `ERROR_CODES`). Not an error.",
+            "enum": [
+              "CASH_NOT_IN_DRAWER"
+            ],
+            "type": "string"
+          },
+          "message": {
+            "description": "Ready-to-show sentence for the cashier.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code",
+          "message"
         ],
         "type": "object"
       },
@@ -18765,6 +18839,14 @@
           "drawerRecorded": {
             "description": "Cash refunds only (BE-FIN-24): false when no cash drawer was open, so\nthis cash-out is in no drawer's reconciliation.",
             "type": "boolean"
+          },
+          "drawerWarning": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerWarningDto"
+              }
+            ],
+            "description": "Present when `drawerRecorded` is false and the business uses drawers."
           },
           "gateway": {
             "description": "Set when the refund went back through a gateway.",
@@ -42930,6 +43012,13 @@
         },
         "responses": {
           "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateSplitPaymentResponseDto"
+                }
+              }
+            },
             "description": ""
           }
         },

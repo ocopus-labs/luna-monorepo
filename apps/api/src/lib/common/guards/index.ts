@@ -14,3 +14,14 @@ export {
 } from './coded-throttler.guard';
 export { RedisThrottlerStorage } from './redis-throttler-storage';
 export * from './customer-auth.guard';
+export {
+  ActorThrottle,
+  ActorThrottlerGuard,
+  actorThrottleTracker,
+  ACTOR_THROTTLE_KEY,
+} from './actor-throttler.guard';
+export type {
+  ActorThrottleLimit,
+  ActorThrottleOptions,
+  ActorThrottleRequest,
+} from './actor-throttler.guard';

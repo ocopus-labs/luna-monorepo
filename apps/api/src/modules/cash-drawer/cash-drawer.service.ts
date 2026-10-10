@@ -22,7 +22,10 @@ import type {
   DrawerSessionResponseDto,
   DrawerUserDto,
 } from './dto';
-import type { CashTransaction } from './interfaces/cash-drawer.interface';
+import type {
+  CashTransaction,
+  DrawerWarning,
+} from './interfaces/cash-drawer.interface';
 import {
   drawerMovements,
   drawerTotals,
@@ -466,5 +469,46 @@ export class CashDrawerService {
       },
     });
     return true;
+  }
+
+  /**
+   * The warning for cash that `recordTransaction` could not put in a drawer
+   * (it returned false), or undefined when there is nothing to tell the
+   * cashier (load benchmark #5).
+   *
+   * Drawers are optional: a business that has never opened one doesn't use
+   * them, and nagging it on every cash sale would only teach staff to ignore
+   * the warning. Once a business has opened a drawer at least once, cash
+   * taken while none is open is almost always a forgotten open, and that
+   * cash is missing from the day's count, so the response says so.
+   *
+   * Called after the payment has committed, so it must never throw: if the
+   * lookup fails the cash is still in no drawer, and the warning is the
+   * accurate answer.
+   */
+  async unrecordedCashWarning(
+    restaurantId: string,
+    kind: 'payment' | 'refund',
+  ): Promise<DrawerWarning | undefined> {
+    let usesDrawers = true;
+    try {
+      const anySession = await this.prisma.cashDrawerSession.findFirst({
+        where: { restaurantId },
+        select: { id: true },
+      });
+      usesDrawers = anySession !== null;
+    } catch (error) {
+      this.logger.warn(
+        `Could not check drawer use for restaurant ${restaurantId}: ${(error as Error).message}`,
+      );
+    }
+    if (!usesDrawers) return undefined;
+    return {
+      code: 'CASH_NOT_IN_DRAWER',
+      message:
+        kind === 'refund'
+          ? "No cash drawer is open, so this cash refund isn't taken out of any drawer's count."
+          : "No cash drawer is open, so this cash isn't in any drawer's count. Open the drawer before taking more cash.",
+    };
   }
 }

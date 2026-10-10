@@ -210,6 +210,7 @@ function readMeta(decorators) {
       case 'RequireBusinessFeature': meta.features = all(); break;
       case 'Throttle': meta.throttle = evaluate(args[0]); break;
       case 'SkipThrottle': meta.skipThrottle = args.length ? evaluate(args[0]) : true; break;
+      case 'ActorThrottle': meta.actorThrottle = evaluate(args[0]); break;
       case 'HttpCacheTTL': meta.cacheTtlSeconds = evaluate(args[0]); break;
       default: break;
     }
@@ -272,6 +273,9 @@ for (const sf of project.getSourceFiles()) {
             allowGraceWrites: m.allowGraceWrites ?? false,
             throttle: m.throttle ?? null,
             skipThrottle: m.skipThrottle ?? false,
+            // Per signed-in user + business limits (`@ActorThrottle`), on top of
+            // the per-IP ones. Only present where set.
+            ...(m.actorThrottle && { actorThrottle: m.actorThrottle }),
             cacheTtlSeconds: m.cacheTtlSeconds ?? null,
           });
         }

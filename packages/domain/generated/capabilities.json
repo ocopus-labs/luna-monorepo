@@ -10425,17 +10425,25 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": {
-        "short": {
-          "ttl": 2000,
-          "limit": 1
-        },
-        "medium": {
-          "ttl": 10000,
-          "limit": 5
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "payments",
+        "limits": {
+          "short": {
+            "ttl": 2000,
+            "limit": 4
+          },
+          "medium": {
+            "ttl": 10000,
+            "limit": 15
+          },
+          "long": {
+            "ttl": 60000,
+            "limit": 60
+          }
         }
       },
-      "skipThrottle": false,
       "cacheTtlSeconds": null
     },
     {
@@ -10705,17 +10713,25 @@
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
-      "throttle": {
-        "short": {
-          "ttl": 2000,
-          "limit": 1
-        },
-        "medium": {
-          "ttl": 10000,
-          "limit": 5
+      "throttle": null,
+      "skipThrottle": false,
+      "actorThrottle": {
+        "scope": "payments",
+        "limits": {
+          "short": {
+            "ttl": 2000,
+            "limit": 4
+          },
+          "medium": {
+            "ttl": 10000,
+            "limit": 15
+          },
+          "long": {
+            "ttl": 60000,
+            "limit": 60
+          }
         }
       },
-      "skipThrottle": false,
       "cacheTtlSeconds": null
     },
     {
