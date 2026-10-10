@@ -1,0 +1,26 @@
+---
+/**
+ * M1: the hero's thermal printer. A KOT for table T4 feeds out in six line
+ * feeds, once, while a saffron LED blinks. Without JS, with reduced motion
+ * or in lite mode it's simply printed. The ticket is real, selectable text.
+ */
+---
+
+<figure class="printer printing" aria-labelledby="kot-caption">
+  <div class="printer-body grain" aria-hidden="true">
+    <span class="kot-led"></span>
+    <span class="printer-slot"></span>
+  </div>
+  <div class="printer-out">
+    <div class="kot-feed ticket ticket-tear">
+      <p class="kot-line-head"><span>KOT #0042</span><span>T4 · 09:00</span></p>
+      <hr class="ticket-rule" />
+      <p><b>2 ×</b> Masala dosa</p>
+      <p><b>1 ×</b> Filter coffee</p>
+      <p class="kot-mod">— less sugar</p>
+      <hr class="ticket-rule" />
+      <p class="kot-to">Sent to: Kitchen</p>
+    </div>
+  </div>
+  <figcaption id="kot-caption" class="sr-only">A kitchen order ticket printing: KOT 42 for table T4 at 09:00, two masala dosa and one filter coffee with less sugar, sent to the kitchen.</figcaption>
+</figure>

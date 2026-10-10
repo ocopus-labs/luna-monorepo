@@ -1,0 +1,14 @@
+---
+/**
+ * M2: the day clock. Sticky in the story; its digits are CSS counters driven
+ * by an @property integer the scroll timeline animates (zero JS). Each beat
+ * also prints its own time, so nothing depends on the animation.
+ */
+---
+
+<div class="clock-rail" aria-hidden="true">
+  <div class="clock dots">
+    <span class="clock-label">Service clock</span>
+    <span class="clock-face"><span class="clock-h"></span><span class="clock-colon">:</span><span class="clock-m"></span></span>
+  </div>
+</div>

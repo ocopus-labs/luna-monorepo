@@ -1,0 +1,31 @@
+{
+  "name": "@ocopus/brand",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The product's brand as one swappable token: name, wordmark, logomark, domain, URLs and contact emails. Source-only; the marketing site reads it today, the web app adopts it later.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./assets/*": "./assets/*",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "brand-guard": "./scripts/brand-guard.mjs"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "guard": "node scripts/brand-guard.mjs"
+  },
+  "devDependencies": {
+    "@ocopus/config": "workspace:*",
+    "@types/node": "^24.19.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

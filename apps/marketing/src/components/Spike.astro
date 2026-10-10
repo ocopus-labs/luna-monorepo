@@ -1,0 +1,27 @@
+---
+/**
+ * M6: the hero's KOT comes back, torn along its perforation, and drops onto
+ * the steel order spike. Plays once on view (site.ts adds `is-played`);
+ * without JS or with reduced motion it's already on the spike.
+ */
+---
+
+<div class="spike" data-play-once aria-hidden="true">
+  <svg class="spike-rod" viewBox="0 0 120 260" focusable="false">
+    <rect x="10" y="236" width="100" height="16" rx="8" class="spike-base" />
+    <path d="M60 236 V18" class="spike-steel" />
+    <path d="M60 18 l-3 10 h6 z" class="spike-tip" />
+  </svg>
+  <div class="spike-ticket ticket">
+    <p class="kot-line-head"><span>KOT #0042</span><span>T4</span></p>
+    <hr class="ticket-rule" />
+    <p><b>2 ×</b> Masala dosa</p>
+    <p><b>1 ×</b> Filter coffee</p>
+    <hr class="ticket-rule" />
+    <p class="kot-to">Served · 23:30</p>
+    <span class="spike-hole"></span>
+  </div>
+  <div class="spike-stub ticket">
+    <p>Sent to: Kitchen</p>
+  </div>
+</div>

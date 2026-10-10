@@ -1,0 +1,32 @@
+---
+import Mark from './Mark.astro';
+import { BRAND } from '../lib/config';
+import { mailto } from '../lib/cta';
+
+const year = new Date().getFullYear();
+---
+
+<footer class="border-t border-rule" data-phase="day">
+  <div class="wrap grid gap-10 py-14 md:grid-cols-[1.4fr_1fr_1fr]">
+    <div>
+      <p class="flex items-center gap-2 font-semibold"><Mark size={22} /> {BRAND.name}</p>
+      <p class="mt-3 max-w-sm text-ink-muted">{BRAND.tagline}</p>
+      <p class="mt-4">
+        <a class="link" href={mailto(BRAND.supportEmail, `Question about ${BRAND.name}`)} data-mailto="support">{BRAND.supportEmail}</a>
+      </p>
+    </div>
+    <nav aria-label="Footer">
+      <ul class="space-y-1" role="list">
+        <li><a class="quiet" href="/pricing">Pricing</a></li>
+        <li><a class="quiet" href="/contact">Contact</a></li>
+        <li><a class="quiet" href="/privacy">Privacy</a></li>
+        <li><a class="quiet" href="/terms">Terms</a></li>
+      </ul>
+    </nav>
+    <div class="text-[0.9375rem] text-ink-muted">
+      <p>Prices in INR, plus GST where shown.</p>
+      <p class="mt-2">For restaurants, cafés, bars and food trucks in India.</p>
+      <p class="mt-6">© {year} {BRAND.name}</p>
+    </div>
+  </div>
+</footer>

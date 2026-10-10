@@ -1,0 +1,47 @@
+---
+import Cta from './Cta.astro';
+import Wordmark from './Wordmark.astro';
+import { signInHref } from '../lib/cta';
+
+interface Props {
+  phase?: 'day' | 'dusk' | 'night';
+}
+const { phase = 'day' } = Astro.props;
+const path = Astro.url.pathname;
+const links = [
+  { href: '/#story', label: 'Product' },
+  { href: '/pricing', label: 'Pricing' },
+  { href: '/contact', label: 'Contact' },
+];
+---
+
+<header class="site-header sticky top-0 z-40 border-b border-rule bg-paper/95 backdrop-blur-sm" data-phase={phase}>
+  <div class="wrap flex h-16 items-center gap-4 md:h-[4.5rem]">
+    <a href="/" class="-ml-1 inline-flex min-h-11 items-center rounded-md px-1 text-ink" aria-label="Home">
+      <Wordmark height={24} />
+    </a>
+    <nav aria-label="Main" class="ml-auto md:ml-8">
+      <ul class="flex items-center gap-1 sm:gap-2" role="list">
+        {
+          links.map((l) => (
+            <li class:list={[l.label === 'Product' && 'max-sm:hidden', l.label === 'Contact' && 'max-md:hidden']}>
+              <a
+                href={l.href}
+                class="inline-flex min-h-11 items-center rounded-md px-2 text-[0.9375rem] font-medium text-ink hover:underline hover:underline-offset-4"
+                aria-current={path === l.href ? 'page' : undefined}
+              >
+                {l.label}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+    </nav>
+    <div class="flex items-center gap-2 md:ml-auto">
+      <a href={signInHref()} data-signin="header" class="inline-flex min-h-11 items-center rounded-md px-2 text-[0.9375rem] font-medium text-ink hover:underline hover:underline-offset-4 max-[380px]:hidden">
+        Sign in
+      </a>
+      <Cta placement="header" class="max-sm:px-4 max-sm:text-[0.9375rem]" shared />
+    </div>
+  </div>
+</header>

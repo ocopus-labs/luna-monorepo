@@ -1,0 +1,35 @@
+---
+import { money } from '../demos/bill';
+
+/**
+ * Beat 6's "Z report": the close of day, built line by line as it scrolls
+ * in (scroll-driven; resting state is the whole report). Example figures.
+ */
+const lines = [
+  { k: 'Cash expected', v: money(1842000) },
+  { k: 'Cash counted', v: money(1840000) },
+  { k: 'Difference', v: `−${money(2000)}`, tone: 'short' },
+  { k: 'GST payable (CGST + SGST)', v: money(612450), strong: true },
+  { k: 'UPI', v: money(7420000) },
+  { k: 'Card', v: money(3184000) },
+  { k: 'Cash', v: money(1840000) },
+];
+---
+
+<figure class="zr ticket" aria-labelledby="zr-cap">
+  <p class="kot-line-head"><span>Z REPORT</span><span>23:30</span></p>
+  <hr class="ticket-rule" />
+  <dl class="zr-lines">
+    {
+      lines.map((l) => (
+        <div class:list={['zr-line', l.strong && 'zr-strong', l.tone === 'short' && 'zr-short']}>
+          <dt>{l.k}</dt>
+          <dd class="tabular">{l.v}</dd>
+        </div>
+      ))
+    }
+  </dl>
+  <hr class="ticket-rule" />
+  <p class="kot-to">Example figures · drawer closed by Priya</p>
+  <figcaption id="zr-cap" class="sr-only">An example end-of-day report: the cash drawer counted ₹20 short, GST payable, and the payment mix by UPI, card and cash.</figcaption>
+</figure>

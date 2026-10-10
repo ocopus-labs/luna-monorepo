@@ -1,0 +1,45 @@
+---
+import { shot, srcset } from '../lib/shots';
+
+interface Props {
+  name: string;
+  alt: string;
+  caption: string;
+  frame: 'tablet' | 'tv' | 'phone' | 'plain';
+  /** `sizes` for the slot. */
+  sizes?: string;
+  wipe?: boolean;
+}
+const { name, alt, caption, frame, sizes = '(min-width: 64rem) 42vw, 92vw', wipe = true } = Astro.props;
+const entry = shot(name);
+const largest = entry ? Math.max(...entry.widths) : 0;
+---
+
+<figure class="shot">
+  <div class:list={['device', frame !== 'plain' && `device-${frame}`]} data-phase={frame === 'tv' ? 'night' : undefined}>
+    <div class:list={['device-screen', wipe && 'wipe']}>
+      {
+        entry ? (
+          <picture>
+            <source type="image/avif" srcset={srcset(name, entry, 'avif')} sizes={sizes} />
+            <img
+              src={`/shots/${name}-${largest}.webp`}
+              srcset={srcset(name, entry, 'webp')}
+              sizes={sizes}
+              width={entry.width}
+              height={entry.height}
+              alt={alt}
+              loading="lazy"
+              decoding="async"
+            />
+          </picture>
+        ) : (
+          <div class="shot-missing" role="img" aria-label={alt}>
+            <span class="stamp">Screenshot to come</span>
+          </div>
+        )
+      }
+    </div>
+  </div>
+  <figcaption class="caption">{caption}</figcaption>
+</figure>

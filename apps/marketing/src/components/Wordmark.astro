@@ -1,24 +1,24 @@
 ---
-import Mark from './Mark.astro';
+import { BRAND } from '../lib/config';
+import { wordmark } from '../lib/wordmark';
 
 interface Props {
-	/** Renders for a dark band. */
-	night?: boolean;
-	class?: string;
+  class?: string;
+  /** Rendered height in px. */
+  height?: number;
 }
-const { night = false, class: klass = '' } = Astro.props;
+const { class: cls = '', height = 26 } = Astro.props;
+const w = wordmark(BRAND.name);
 ---
 
-<a
-	href="/"
-	class:list={['inline-flex items-center gap-2 no-underline', klass]}
-	aria-label="ocopus home"
+<svg
+  class={cls}
+  viewBox={`0 0 ${w.width} ${w.height}`}
+  height={height}
+  width={Math.round((w.width / w.height) * height)}
+  role="img"
+  aria-label={BRAND.name}
+  style="view-transition-name: wordmark"
 >
-	<Mark size={22} class={night ? 'text-brand' : 'text-brand-ink'} />
-	<span
-		class:list={[
-			'text-[1.0625rem] font-bold tracking-[-0.035em] leading-none',
-			night ? 'text-night-ink' : 'text-ink',
-		]}>ocopus</span
-	>
-</a>
+  <path d={w.d} fill="currentColor" />
+</svg>

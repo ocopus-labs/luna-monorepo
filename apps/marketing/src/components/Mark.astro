@@ -1,27 +1,16 @@
 ---
-/** The ocopus mark: a docket with a torn bottom edge. On-motif, geometric, tiny. */
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { BRAND } from '../lib/config';
+
 interface Props {
-	size?: number;
-	class?: string;
+  class?: string;
+  size?: number;
 }
-const { size = 22, class: klass = '' } = Astro.props;
+const { class: cls = '', size = 24 } = Astro.props;
+const require = createRequire(import.meta.url);
+const svg = readFileSync(require.resolve(`@ocopus/brand/assets/${BRAND.mark}`), 'utf8');
+const inner = svg.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '');
 ---
 
-<svg
-	class={klass}
-	width={size}
-	height={size}
-	viewBox="0 0 24 24"
-	fill="none"
-	aria-hidden="true"
-	focusable="false"
->
-	<path
-		d="M3.5 3.6c0-.6.5-1.1 1.1-1.1h14.8c.6 0 1.1.5 1.1 1.1v16.1l-2.4-1.4-2.4 1.4-2.4-1.4-2.4 1.4-2.4-1.4-2.4 1.4-2.6-1.5V3.6Z"
-		fill="currentColor"></path>
-	<path
-		d="M7.2 7.6h9.6M7.2 11.2h9.6M7.2 14.8h5.4"
-		stroke="var(--color-surface)"
-		stroke-width="1.6"
-		stroke-linecap="round"></path>
-</svg>
+<svg class={cls} viewBox="0 0 64 64" width={size} height={size} aria-hidden="true" focusable="false" set:html={inner} />

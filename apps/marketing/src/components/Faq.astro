@@ -1,0 +1,32 @@
+---
+import type { FaqItem } from '../content/faq';
+
+interface Props {
+  items: readonly FaqItem[];
+}
+const { items } = Astro.props;
+const half = Math.ceil(items.length / 2);
+const cols = [items.slice(0, half), items.slice(half)];
+---
+
+<div class="faq grid gap-x-12 md:grid-cols-2">
+  {
+    cols.map((col) => (
+      <div class="border-t border-rule">
+        {col.map((item) => (
+          <details class="faq-row" data-faq={item.id}>
+            <summary>
+              <span>{item.q}</span>
+              <span class="faq-mark" aria-hidden="true" />
+            </summary>
+            <div class="faq-a">
+              {item.a.map((p) => (
+                <p>{p}</p>
+              ))}
+            </div>
+          </details>
+        ))}
+      </div>
+    ))
+  }
+</div>

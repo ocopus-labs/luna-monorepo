@@ -1,319 +1,310 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import DashMock from '../components/DashMock.astro';
-import TicketRail from '../components/TicketRail.astro';
-import AskPanel from '../components/AskPanel.astro';
-import FaqList from '../components/FaqList.astro';
-import { SITE, CTA } from '../data/site';
-import { VERTICALS } from '../data/verticals';
-import { FAQ } from '../data/faq';
-import {
-	CORE_MODULES,
-	ADDON_MODULES,
-	GROUP_ORDER,
-	GROUP_LABELS,
-	GROUP_BLURB,
-	modulesInGroup,
-} from '../data/modules';
+import { KDS_THRESHOLDS, LAUNCH_CONFIG } from '@ocopus/domain';
+import Base from '../layouts/Base.astro';
+import Beat from '../components/Beat.astro';
+import Clock from '../components/Clock.astro';
+import Cta from '../components/Cta.astro';
+import Demo from '../components/Demo.astro';
+import Faq from '../components/Faq.astro';
+import PriceBand from '../components/PriceBand.astro';
+import Printer from '../components/Printer.astro';
+import Shot from '../components/Shot.astro';
+import Spike from '../components/Spike.astro';
+import TableTent from '../components/TableTent.astro';
+import ZReport from '../components/ZReport.astro';
+import PosDemo from '../demos/PosDemo.svelte';
+import KdsDemo from '../demos/KdsDemo.svelte';
+import FloorDemo from '../demos/FloorDemo.svelte';
+import QrDemo from '../demos/QrDemo.svelte';
+import { objections } from '../content/faq';
+import { BRAND, CONFIG } from '../lib/config';
+import { mailto } from '../lib/cta';
+import { plansForBuild } from '../lib/plans';
+import { softwareApplicationLd } from '../lib/seo';
+import { trialLine, trialOf } from '../lib/trial';
 
-const moduleGroups = GROUP_ORDER.map((g) => ({
-	label: GROUP_LABELS[g],
-	blurb: GROUP_BLURB[g],
-	items: modulesInGroup(g).filter((m) => !m.core),
-})).filter((g) => g.items.length);
+const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
+const trial = trialOf(snap, CONFIG.trialDaysFallback);
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const trialText = trialLine(trial, catalog);
+const late = KDS_THRESHOLDS.criticalMinutes;
+const RESTAURANT = 'Masala Junction';
 
-const stack = [
-	['The billing machine', 'knows the sale, never the store room'],
-	['The stock register', 'counted Sunday, wrong by Tuesday'],
-	['The payment app', 'settles where the till cannot see'],
-	['The aggregator', 'you cooked it, they kept the customer'],
-	['Loyalty cards', 'a drawer nobody has ever totalled'],
-	['The CA and a spreadsheet', 'one lost evening, every month'],
-];
+const TYPE_NAMES: Record<string, string> = { restaurant: 'Restaurants', cafe: 'Cafés', bar: 'Bars', food_truck: 'Food trucks' };
+const types = LAUNCH_CONFIG.launchBusinessTypes.map((t) => TYPE_NAMES[t] ?? t);
 
-const homeFaq = FAQ.slice(0, 5);
+const title = `Restaurant POS and billing software with GST · ${BRAND.name}`;
+const description = `Billing with per-item GST, UPI, a kitchen display, tables and QR ordering for restaurants, cafés, bars and food trucks in India.${trial ? ` ${trial.days} days of Pro free.` : ''}`;
+const ld = softwareApplicationLd(snap);
 ---
 
-<Layout title={SITE.name} description={SITE.description}>
-	<!-- Hero: warm aurora, dual-audience copy, product shown big. -->
-	<section class="has-aurora overflow-hidden">
-		<div aria-hidden="true" class="aurora"></div>
-		<div class="wrap grid items-center gap-x-12 gap-y-16 pt-14 pb-20 lg:grid-cols-[1.05fr_0.95fr] lg:pt-20 lg:pb-28">
-			<div>
-				<p class="rise rise-1 inline-flex items-center gap-2 rounded-full border border-brand-edge bg-surface/70 px-3.5 py-1.5 text-sm font-semibold text-brand-ink backdrop-blur-sm">
-					<span aria-hidden="true" class="inline-block h-1.5 w-1.5 rounded-full bg-brand"></span>
-					Pre-launch · built and looking for its first ten shops
-				</p>
+<Base title={title} description={description} og="home" jsonLd={ld ? [ld] : []}>
+  <div class="story" id="story">
+    <Clock />
 
-				<h1 class="rise rise-2 mt-7 text-[clamp(2.5rem,5.6vw,4.5rem)] leading-[0.98]">
-					Run the whole shop from one place.
-				</h1>
+    <!-- 1 · Hero · 09:00 ───────────────────────────────────────────── -->
+    <section class="hero grain" data-beat="1" data-phase="day" aria-labelledby="hero-title">
+      <div class="wrap hero-grid pt-12 pb-16 md:pt-20 md:pb-24">
+        <div class="hero-copy">
+          <p class="stamp beat-stamp"><time datetime="09:00">09:00</time><span aria-hidden="true">·</span><span>Opening the drawer</span></p>
+          <h1 id="hero-title" class="display display-xl mt-5">
+            Bills, kitchen tickets and tables. <span class="hero-sub-h">One screen, from first chai to last table.</span>
+          </h1>
+          <p class="lede mt-7">
+            Restaurant software for India, with GST done per item, UPI at the counter and a kitchen display. For
+            restaurants, cafés, bars and food trucks.
+          </p>
+          <div class="mt-9 flex flex-wrap items-center gap-x-6 gap-y-3">
+            <Cta placement="hero" size="lg" />
+            <a class="quiet" href="/pricing">See pricing</a>
+          </div>
+          <p class="mt-4 text-[0.9375rem] text-ink-muted">{trialText}</p>
+          <ul class="hero-types mt-10" role="list" aria-label="Built for">
+            {types.map((t) => <li>{t}</li>)}
+          </ul>
+        </div>
+        <div class="hero-printer">
+          <Printer />
+        </div>
+      </div>
+    </section>
 
-				<p class="rise rise-3 measure mt-7 text-lg text-ink-soft sm:text-xl">
-					Billing, orders, stock, payments, staff and GST, together at last instead of six apps that
-					never talk. Built restaurant-first, for shops like my brother's café.
-				</p>
+    <!-- 2 · The counter · 12:30 ─────────────────────────────────────── -->
+    <Beat id="beat-pos" beat={2} time="12:30" name="The counter" phase="day" next="rush">
+      <Fragment slot="copy">
+        <h2 id="beat-pos-title" class="display display-lg mt-4">Take the order in three taps.</h2>
+        <ul class="points mt-8" role="list">
+          <li>Photo tiles and category chips, big enough for a busy thumb.</li>
+          <li>Dine-in, takeaway and tables on one bill.</li>
+          <li>Split by item or by payment method: cash, card or UPI.</li>
+          <li>Discounts above the limit need a manager’s approval.</li>
+        </ul>
+      </Fragment>
+      <Fragment slot="device">
+        <Shot
+          name="pos-dine-in"
+          frame="tablet"
+          alt="The point-of-sale screen: menu tiles on the left, a dine-in bill for a table on the right with CGST and SGST lines and a Send to kitchen button."
+          caption="The counter (POS), light mode, 1280 px."
+        />
+      </Fragment>
+      <Fragment slot="demo">
+        <Demo
+          name="pos"
+          title="Tap to bill"
+          summary="This demo shows a counter bill. Tap dishes to add them, choose an option for the dosa, see the subtotal with CGST 2.5% and SGST 2.5%, pick cash, UPI or split, and send the order to the kitchen demo below."
+        >
+          <PosDemo />
+        </Demo>
+      </Fragment>
+      <Fragment slot="end"><Cta placement="beat_pos" /></Fragment>
+    </Beat>
 
-				<div class="rise rise-4 mt-9 flex flex-wrap items-center gap-3">
-					<a href={CTA.primary.href} class="btn btn-primary h-14 px-8 text-base">{CTA.primary.label}</a>
-					<a href="#vision" class="btn btn-secondary h-14 px-7 text-base">Read the plan</a>
-				</div>
+    <!-- 3 · The kitchen · 13:15 (the rush) ──────────────────────────── -->
+    <Beat id="beat-kds" beat={3} time="13:15" name="The rush" phase="rush" next="dusk">
+      <Fragment slot="copy">
+        <h2 id="beat-kds-title" class="display display-lg mt-4">The kitchen sees it before the waiter walks back.</h2>
+        <ul class="points mt-8" role="list">
+          <li>Tickets by station, the moment the counter or a guest sends them.</li>
+          <li>Late tickets turn red at {late} minutes.</li>
+          <li>Tap a line to start it, complete the ticket to clear the pass.</li>
+          <li>An all-day count of what’s still to cook.</li>
+        </ul>
+        <p class="mt-6 text-ink-muted">The kitchen display is on Pro.</p>
+      </Fragment>
+      <Fragment slot="device">
+        <Shot
+          name="kds-queue"
+          frame="tv"
+          alt="The kitchen display in dark mode: a row of order tickets with item lines and timers; one ticket is marked late in red."
+          caption="The kitchen display, dark mode, 1920 px."
+        />
+      </Fragment>
+      <Fragment slot="demo">
+        <Demo
+          name="kds"
+          title="The pass"
+          summary={`This demo shows the kitchen display. Orders sent from the counter demo above or the guest phone demo below arrive as tickets. Tap a line to start it and again when it is ready, then complete the ticket. One takeaway ticket runs fast and turns late at ${late} minutes.`}
+        >
+          <KdsDemo />
+        </Demo>
+      </Fragment>
+      <Fragment slot="end"><Cta placement="beat_kds" /></Fragment>
+    </Beat>
 
-				<p class="rise rise-5 mt-5 text-sm text-ink-soft">
-					Owners join free as design partners. Investors, the plan is below.
-				</p>
-			</div>
+    <!-- 4 · The floor · 19:30 ───────────────────────────────────────── -->
+    <Beat id="beat-tables" beat={4} time="19:30" name="The floor" phase="dusk">
+      <Fragment slot="copy">
+        <h2 id="beat-tables-title" class="display display-lg mt-4">Your floor plan, live: who’s seated and who’s ordered.</h2>
+        <ul class="points mt-8" role="list">
+          <li>Seat-accurate tables, coloured by status.</li>
+          <li>Merge tables for a big party; move a table to another.</li>
+          <li>Reservations on a timeline, and a waitlist with quoted waits.</li>
+        </ul>
+      </Fragment>
+      <Fragment slot="device">
+        <Shot
+          name="tables-floor"
+          frame="tablet"
+          alt="The floor plan: tables drawn with their chairs, coloured by status, with a legend for free, seated and booked."
+          caption="Tables and floor plan, light mode, 1440 px."
+        />
+      </Fragment>
+      <Fragment slot="demo">
+        <Demo
+          name="tables"
+          title="Seat a walk-in"
+          summary="This demo shows the floor plan. Tap a free table, choose how many guests, and seat them. When the counter or a guest’s phone sends an order for a table, it turns to Ordered here."
+        >
+          <FloorDemo />
+        </Demo>
+      </Fragment>
+      <Fragment slot="end"><Cta placement="beat_tables" /></Fragment>
+    </Beat>
 
-			<div class="rise rise-4 mx-auto w-full max-w-md lg:mx-0 lg:ml-auto lg:max-w-[27rem]">
-				<DashMock />
-			</div>
-		</div>
-	</section>
+    <!-- 5 · The table orders itself · 20:10 ─────────────────────────── -->
+    <Beat id="beat-qr" beat={5} time="20:10" name="The table orders itself" phase="dusk" next="night">
+      <Fragment slot="copy">
+        <h2 id="beat-qr-title" class="display display-lg mt-4">Guests scan, order and you confirm. No app to download.</h2>
+        <ul class="points mt-8" role="list">
+          <li>A QR per table, printed from the app.</li>
+          <li>Only a seated table can order, so a photo of the QR can’t.</li>
+          <li>The guest sees their order move from sent to ready.</li>
+        </ul>
+        <p class="mt-6 text-ink-muted">In the app, staff confirm each QR order before it reaches the kitchen. The demo skips that step.</p>
+      </Fragment>
+      <Fragment slot="device">
+        <Shot
+          name="store-menu"
+          frame="phone"
+          sizes="(min-width: 64rem) 19rem, 80vw"
+          alt="The guest’s phone after scanning a table QR: the restaurant’s menu with dish names, prices and Add buttons, and the table number at the top."
+          caption="The guest menu after a scan, 390 px."
+        />
+      </Fragment>
+      <Fragment slot="demo">
+        <div id="demo-qr" class="qr-pair">
+          <TableTent />
+          <Demo
+            name="qr"
+            title="Scan T4"
+            summary="This demo shows a guest ordering from their phone at table T4. Scan the table’s QR, add two dishes and place the order. It arrives on the kitchen pass demo and turns T4 to Ordered on the floor plan."
+            props={{ restaurant: RESTAURANT }}
+          >
+            <QrDemo restaurant={RESTAURANT} />
+          </Demo>
+        </div>
+      </Fragment>
+      <Fragment slot="end"><Cta placement="beat_qr" /></Fragment>
+    </Beat>
 
-	<!-- The problem: a numbered set of six. Editorial, warmed. -->
-	<section class="wrap py-[var(--section-y)]">
-		<div class="grid gap-x-16 gap-y-12 lg:grid-cols-[0.85fr_1.15fr]">
-			<div class="lg:sticky lg:top-28 lg:self-start">
-				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Six tools. None of them talk.</h2>
-				<p class="measure mt-8 text-lg text-ink-soft">
-					Nobody chose this setup. It piled up over the years, and the shop loses money in the gaps
-					between each piece.
-				</p>
-			</div>
+    <!-- 6 · Close the day · 23:30 ───────────────────────────────────── -->
+    <Beat id="beat-close" beat={6} time="23:30" name="Close the day" phase="night" next="day">
+      <Fragment slot="copy">
+        <h2 id="beat-close-title" class="display display-lg mt-4">Close the drawer and the GST is already done.</h2>
+        <ul class="points mt-8" role="list">
+          <li>Open and close the cash drawer; any difference is recorded.</li>
+          <li>Expenses with approvals.</li>
+          <li>The month’s GST return from your invoices: B2B, B2CL, B2CS and the HSN/SAC summary.</li>
+          <li>Export to CSV or Tally.</li>
+        </ul>
+      </Fragment>
+      <Fragment slot="device">
+        <Shot
+          name="gst-month"
+          frame="tablet"
+          alt="The GST page for the month: tax payable by CGST, SGST and IGST, with the return sections B2B, B2CL, B2CS and the HSN summary."
+          caption="GST for the month, light mode, 1280 px."
+        />
+      </Fragment>
+      <Fragment slot="demo">
+        <div class="close-pair">
+          <ZReport />
+          <Shot
+            name="drawer-close"
+            frame="plain"
+            alt="Closing the cash drawer: counted cash against expected, with a ₹20 short difference to confirm."
+            caption="Closing the drawer, with the difference recorded."
+          />
+        </div>
+      </Fragment>
+      <Fragment slot="end"><Cta placement="beat_close" /></Fragment>
+    </Beat>
 
-			<ol class="grid sm:grid-cols-2 sm:gap-x-12">
-				{
-					stack.map(([tool, gap], i) => (
-						<li class="flex gap-5 border-t border-rule py-7">
-							<span class="figure pt-1 text-sm text-brand-ink">{String(i + 1).padStart(2, '0')}</span>
-							<div>
-								<h3 class="font-display text-xl font-bold">{tool}</h3>
-								<p class="mt-1 text-ink-soft">{gap}</p>
-							</div>
-						</li>
-					))
-				}
-			</ol>
-		</div>
-	</section>
+    <!-- 7 · Next morning · 08:30 ────────────────────────────────────── -->
+    <section id="beat-morning" class="beat" data-beat="7" data-phase="day" aria-labelledby="beat-morning-title">
+      <div class="wrap py-20 md:py-28">
+        <p class="stamp beat-stamp"><time datetime="08:30">08:30</time><span aria-hidden="true">·</span><span>Next morning</span></p>
+        <h2 id="beat-morning-title" class="display display-lg mt-4 max-w-4xl">And the morning after: what sold, what’s running low, who came back.</h2>
+        <ul class="morning mt-12" role="list">
+          <li>
+            <div>
+              <h3 class="text-[1.375rem] font-semibold">Stock</h3>
+              <p class="mt-2 text-ink-muted">Stock comes off by recipe as you sell, and a count shows what’s off.</p>
+            </div>
+            <Shot name="inventory-count" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="An inventory count under review: items with expected and counted quantities and the variance for each." caption="Inventory count review." />
+          </li>
+          <li>
+            <div>
+              <h3 class="text-[1.375rem] font-semibold">Customers and loyalty</h3>
+              <p class="mt-2 text-ink-muted">Points earned on what the customer paid; their visits and orders on one profile.</p>
+            </div>
+            <Shot name="customer-profile" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="A customer profile with visit count, loyalty points and recent orders; the phone number is masked." caption="A customer profile." />
+          </li>
+          <li>
+            <div>
+              <h3 class="text-[1.375rem] font-semibold">The owner’s dashboard</h3>
+              <p class="mt-2 text-ink-muted">Today against the same day last week.</p>
+            </div>
+            <Shot name="dashboard-owner" frame="plain" sizes="(min-width: 64rem) 34vw, 92vw" alt="The owner’s home dashboard: today’s sales, orders and average bill against the same day last week, with a chart by hour." caption="The owner’s dashboard." />
+          </li>
+        </ul>
+      </div>
+    </section>
+  </div>
 
-	<!-- The solution: the same lines, now connected on the pass. -->
-	<section class="bg-sunk">
-		<div class="wrap py-[var(--section-y)]">
-			<div class="max-w-[34rem]">
-				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">ocopus is the one that talks to all of them.</h2>
-			</div>
-			<p class="measure mt-8 text-lg text-ink-soft">
-				A modifier rung up at the counter reaches the right station. It cooks, it settles back onto
-				the bill, the stock comes off, the GST works itself out. One flow, not six islands.
-			</p>
-			<TicketRail class="mt-14" />
-		</div>
-	</section>
+  <!-- 8 · Objections ──────────────────────────────────────────────────── -->
+  <section id="questions" class="border-t border-rule" data-phase="day" aria-labelledby="faq-title">
+    <div class="wrap py-20 md:py-28">
+      <h2 id="faq-title" class="display display-lg max-w-3xl">Questions owners ask us first.</h2>
+      <div class="mt-12"><Faq items={objections({ trialDays: trial?.days ?? null })} /></div>
+    </div>
+  </section>
 
-	<!-- Where this stands. The honest number, kept plain, with warm glow. -->
-	<section class="has-aurora overflow-hidden bg-night text-night-ink">
-		<div aria-hidden="true" class="aurora aurora-night"></div>
-		<div class="wrap py-[var(--section-y)] text-center">
-			<p class="figure text-[clamp(6rem,20vw,14rem)] leading-[0.8] text-brand">0</p>
-			<h2 class="mx-auto mt-8 max-w-[20ch] text-[clamp(1.75rem,4vw,2.75rem)] text-night-ink">
-				shops are using this apart from mine
-			</h2>
-			<p class="mx-auto mt-8 max-w-[52ch] text-lg text-night-mute">
-				Everything works. Nothing has survived a Saturday night in someone else's shop yet. That gap
-				is the whole reason for this page, and it is the one thing I am asking ten owners to help me
-				close.
-			</p>
-			<a href={CTA.primary.href} class="btn btn-on-night mt-12 h-14 px-8 text-base">
-				{CTA.primary.label}
-			</a>
-		</div>
-	</section>
+  <!-- 9 · Price band ──────────────────────────────────────────────────── -->
+  <PriceBand snap={snap} trial={trial} />
 
-	<!-- Modules: core always-on, then four group cards. -->
-	<section class="wrap py-[var(--section-y)]">
-		<div class="max-w-[46rem]">
-			<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Switch on only what you need</h2>
-			<p class="measure mt-8 text-lg text-ink-soft">
-				Billing, orders and customers are always on and never billed apart. The other {
-					ADDON_MODULES.length
-				} switch on the day the shop reaches for them, and off again when the season turns.
-			</p>
-		</div>
+  <!-- 10 · Founder note ───────────────────────────────────────────────── -->
+  <section class="border-t border-rule" data-phase="day" aria-labelledby="note-title">
+    <div class="wrap grid gap-8 py-20 md:grid-cols-[1fr_1.4fr] md:py-24">
+      <h2 id="note-title" class="display display-md">We answer every email ourselves.</h2>
+      <div class="founder">
+        <p>
+          We’re onboarding our first restaurants now. There are no reviews or logos on this page because we don’t have
+          customers to quote yet, so everything here is the product itself: try the demos above, then try it on a real
+          service.
+        </p>
+        <p class="mt-4">If something gets in the way at the counter or in the kitchen, write to us. A person who builds it will reply.</p>
+        <p class="mt-6 font-semibold">Rohit Kushwaha</p>
+        <p class="text-ink-muted">
+          <a class="link" href={mailto(BRAND.supportEmail, `About ${BRAND.name}`)} data-mailto="support">{BRAND.supportEmail}</a>
+        </p>
+      </div>
+    </div>
+  </section>
 
-		<!-- Always-on core -->
-		<div class="mt-14 grid gap-4 sm:grid-cols-3">
-			{
-				CORE_MODULES.map((m) => (
-					<div class="rounded-[var(--radius-docket)] border border-brand-edge bg-brand-wash p-6">
-						<div class="flex items-center justify-between gap-3">
-							<h3 class="font-display text-lg font-bold">{m.name}</h3>
-							<span class="text-2xs font-bold uppercase tracking-[0.06em] text-brand-ink">
-								Always on
-							</span>
-						</div>
-						<p class="mt-2 text-sm text-ink-soft">{m.description}</p>
-					</div>
-				))
-			}
-		</div>
-
-		<!-- Add-on groups as soft cards -->
-		<div class="mt-4 grid gap-4 sm:grid-cols-2">
-			{
-				moduleGroups.map((g) => (
-					<div class="rounded-[var(--radius-docket)] border border-rule bg-surface p-6 shadow-[var(--lift-sm)]">
-						<div class="flex items-baseline justify-between gap-3">
-							<h3 class="font-display text-lg font-bold">{g.label}</h3>
-							<span class="text-2xs font-semibold text-ink-faint">{g.items.length} modules</span>
-						</div>
-						<p class="mt-1 text-sm text-ink-soft">{g.blurb}</p>
-						<ul class="mt-4 flex flex-wrap gap-2">
-							{g.items.map((m) => (
-								<li class="rounded-full bg-sunk px-3 py-1.5 text-sm font-semibold text-ink">
-									{m.name}
-								</li>
-							))}
-						</ul>
-					</div>
-				))
-			}
-		</div>
-
-		<a href="/product" class="link mt-12 inline-block">Everything that is built today</a>
-	</section>
-
-	<!-- Verticals. Warm photo cards. -->
-	<section class="bg-sunk">
-		<div class="wrap py-[var(--section-y)]">
-			<div class="max-w-[44rem]">
-				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">One engine, four trades</h2>
-				<p class="measure mt-8 text-lg text-ink-soft">
-					A table booking and a salon appointment are the same record wearing different words, which
-					is how one person builds for all four.
-				</p>
-			</div>
-
-			<div class="mt-14 grid gap-5 sm:grid-cols-2">
-				{
-					VERTICALS.map((v) => (
-						<a
-							href={`/for/${v.slug}`}
-							class="group overflow-hidden rounded-[var(--radius-docket)] border border-rule bg-surface no-underline shadow-[var(--lift-sm)] transition-shadow duration-300 hover:shadow-[var(--lift-lg)]"
-						>
-							<div class="overflow-hidden">
-								<img
-									src={v.photo.src}
-									alt={v.photo.alt}
-									width="1400"
-									height="875"
-									loading="lazy"
-									decoding="async"
-									class="aspect-[16/10] w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
-								/>
-							</div>
-							<div class="p-6">
-								<h3 class="font-display text-xl font-bold group-hover:text-brand-ink">{v.label}</h3>
-								<p class="measure-sm mt-1.5 text-sm text-ink-soft">{v.readiness}</p>
-							</div>
-						</a>
-					))
-				}
-			</div>
-		</div>
-	</section>
-
-	<!-- The plan: the assistant. Anchor for the "Read the plan" CTA. -->
-	<section id="vision" class="wrap py-[var(--section-y)] scroll-mt-24">
-		<div class="grid gap-16 lg:grid-cols-[1fr_0.9fr] lg:items-center lg:gap-24">
-			<div>
-				<p class="text-sm font-semibold text-brand-ink">The plan · building this next</p>
-				<h2 class="mt-6 max-w-[15ch] text-[clamp(2rem,5vw,3.5rem)]">Then stop opening it at all</h2>
-				<p class="measure mt-8 text-lg text-ink-soft">
-					Once the whole shop lives in one place, you should be able to just ask. How last weekend
-					went. What is about to run out. And it should act on the answer, not hand you a report and
-					leave the work to you.
-				</p>
-				<p class="measure mt-6 text-ink-soft">
-					This is where the platform is going, and the reason I am gathering the data in one place
-					first. It is not built yet. Partners help decide what it does first, and it is the wedge the
-					whole business is built to earn.
-				</p>
-			</div>
-
-			<AskPanel />
-		</div>
-	</section>
-
-	<!-- The offer. Two warm cards. -->
-	<section class="bg-sunk">
-		<div class="wrap py-[var(--section-y)]">
-			<h2 class="max-w-[18ch] text-[clamp(2rem,5vw,3.5rem)]">What I offer, and what I want back</h2>
-
-			<div class="mt-14 grid gap-5 sm:grid-cols-2">
-				<div class="rounded-[var(--radius-panel)] border border-brand-edge bg-brand-wash p-7 sm:p-8">
-					<p class="text-sm font-bold text-brand-ink">You get</p>
-					<ul class="mt-5 space-y-4">
-						<li class="border-t border-brand-edge pt-4">Every module, free, the whole time you are a partner.</li>
-						<li class="border-t border-brand-edge pt-4">Your menu, stock, staff and printers set up with you.</li>
-						<li class="border-t border-brand-edge pt-4">My phone number, and a fix that week when something blocks service.</li>
-						<li class="border-t border-brand-edge pt-4">The founding rate for life, once there is a rate.</li>
-					</ul>
-				</div>
-				<div class="rounded-[var(--radius-panel)] border border-rule bg-surface p-7 shadow-[var(--lift-sm)] sm:p-8">
-					<p class="text-sm font-bold text-ink">I ask for</p>
-					<ul class="mt-5 space-y-4">
-						<li class="border-t border-rule pt-4">Real service. Your actual customers, not a test account.</li>
-						<li class="border-t border-rule pt-4">Twenty minutes a week, the annoying parts included.</li>
-						<li class="border-t border-rule pt-4">One shift where I stand at the counter and watch.</li>
-						<li class="border-t border-rule pt-4">Nothing else. No fee, no contract, no case study.</li>
-					</ul>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- FAQ -->
-	<section class="wrap py-[var(--section-y)]">
-		<div class="grid gap-12 lg:grid-cols-[0.5fr_1fr] lg:gap-20">
-			<div class="lg:sticky lg:top-28 lg:self-start">
-				<h2 class="text-[clamp(2rem,5vw,3.5rem)]">Fair questions</h2>
-				<p class="mt-6 text-ink-soft">
-					The rest are on the <a class="link" href="/design-partners">design-partner page</a>.
-				</p>
-			</div>
-			<FaqList items={homeFaq} />
-		</div>
-	</section>
-
-	<!-- Closing CTA: night aurora + giant wordmark finish. -->
-	<section class="has-aurora relative overflow-hidden bg-night text-night-ink">
-		<div aria-hidden="true" class="aurora aurora-night"></div>
-		<div class="wrap pt-[var(--section-y)]">
-			<div class="mx-auto max-w-[44rem] text-center">
-				<h2 class="text-[clamp(2.2rem,5.5vw,4rem)] text-night-ink">
-					Run the whole shop from one place.
-				</h2>
-				<p class="mx-auto mt-6 max-w-[46ch] text-lg text-night-mute">
-					Owners: join the first ten and help finish it, free. Investors: this is the wedge, and the
-					plan is a shop that runs itself.
-				</p>
-				<div class="mt-10 flex flex-wrap justify-center gap-3">
-					<a href={CTA.primary.href} class="btn btn-on-night h-14 px-8 text-base">{CTA.primary.label}</a>
-					<a href={`mailto:${SITE.email}`} class="btn btn-ghost-night h-14 px-7 text-base">
-						Talk to me
-					</a>
-				</div>
-			</div>
-		</div>
-
-		<!-- Giant wordmark, bleeding off the bottom edge. -->
-		<p
-			aria-hidden="true"
-			class="pointer-events-none mt-16 select-none text-center font-display font-extrabold leading-[0.72] tracking-[-0.04em] text-white/[0.06]"
-			style="font-size: clamp(6rem, 26vw, 26rem); margin-bottom: -0.16em;"
-		>
-			ocopus
-		</p>
-	</section>
-</Layout>
+  <!-- 11 · Final CTA ──────────────────────────────────────────────────── -->
+  <section class="final" data-phase="night" aria-labelledby="final-title">
+    <div class="wrap final-grid py-24 md:py-32">
+      <div>
+        <h2 id="final-title" class="display display-xl">Try it on tonight’s service.</h2>
+        <div class="mt-10 flex flex-wrap items-center gap-x-6 gap-y-3">
+          <Cta placement="final" size="lg" />
+          <a class="quiet" href="/pricing">See pricing</a>
+        </div>
+        <p class="mt-4 text-ink-muted">{trialText}</p>
+      </div>
+      <Spike />
+    </div>
+  </section>
+</Base>
