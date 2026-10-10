@@ -153,7 +153,7 @@ export class AnalyticsService {
       expenseSummary,
     ] = await Promise.all([
       salesFigures(this.prisma, { ...base, window: range }),
-      salesFigures(this.prisma, { ...base, window: cmp.ghost }),
+      salesFigures(this.prisma, { ...base, window: cmp.previous }),
       salesByDay(this.prisma, {
         ...base,
         window: sparkRange,
