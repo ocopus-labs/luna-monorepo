@@ -38,7 +38,6 @@
     nav={data.nav}
     user={data.user}
     roleLabel={data.roleLabel}
-    planBadge={data.planBadge}
     planBanner={data.planBanner}
     deletion={data.deletion}
     clock={data.clock}
