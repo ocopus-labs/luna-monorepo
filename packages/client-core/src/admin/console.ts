@@ -44,8 +44,10 @@ export type CreatePlanVersionBody = Schema<'CreatePlanVersionDto'>;
 export const ADMIN_PAGE_SIZE = 25;
 
 /** Drop empty values; the API reads absent and empty the same way. */
-function compact<T extends Record<string, unknown>>(q: T): Partial<T> {
-  const out: Partial<T> = {};
+type Compacted<T> = { [K in keyof T]?: Exclude<T[K], null> };
+
+function compact<T extends Record<string, unknown>>(q: T): Compacted<T> {
+  const out: Compacted<T> = {};
   for (const [k, v] of Object.entries(q)) {
     if (v === undefined || v === null || v === '') continue;
     (out as Record<string, unknown>)[k] = typeof v === 'string' ? v.trim() : v;
