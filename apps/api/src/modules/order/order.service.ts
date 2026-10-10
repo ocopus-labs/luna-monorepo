@@ -6,6 +6,7 @@ import {
   type FinanceRange,
 } from 'src/lib/common/utils/finance-range.util';
 import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
+import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
   itemSales,
@@ -1469,16 +1470,6 @@ export class OrderService {
       }
     }
 
-    // Check subscription order limit
-    const limitCheck =
-      await this.usageTrackingService.checkOrderLimit(businessId);
-    if (!limitCheck.allowed) {
-      throw new ForbiddenException(
-        limitCheck.message ||
-          `Monthly order limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-      );
-    }
-
     // Price every line from the menu (prices, names, options, combos,
     // modifier-group rules); nothing priced comes from the request.
     const { menu: menuForCategories, lines: priced } = await this.priceLines(
@@ -2147,6 +2138,11 @@ export class OrderService {
           );
         }
       }
+
+      // Count it against the plan, last in the transaction (BE-PA-08/20): the
+      // limit is checked and the usage row incremented atomically, and a
+      // rolled-back order un-counts itself.
+      await consumeOrderQuota(tx, businessId);
 
       return created;
     });

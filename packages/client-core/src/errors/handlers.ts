@@ -95,7 +95,7 @@ export const ERROR_HANDLERS = {
   API_KEY_ROLE_REQUIRED: { kind: 'forbidden' },
   PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
   // Business create at the plan's location limit (PRD 02 ONB-FR-02).
-  LOCATION_LIMIT_REACHED: { kind: 'plan-required' },
+  FEATURE_NOT_IN_PLAN: { kind: 'plan-required' },
   // Inventory (inventory-brief §7). Shown where the action was taken; the
   // server message names the item, unit or reason.
   ITEM_OUT_OF_STOCK: { kind: 'conflict' },

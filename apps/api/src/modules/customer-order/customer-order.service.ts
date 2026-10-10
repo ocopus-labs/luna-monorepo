@@ -1,3 +1,4 @@
+import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   Injectable,
@@ -626,16 +627,6 @@ export class CustomerOrderService {
       phoneHash,
     });
 
-    // Check subscription order limit
-    const limitCheck = await this.usageTrackingService.checkOrderLimit(
-      restaurant.id,
-    );
-    if (!limitCheck.allowed) {
-      throw new BadRequestException(
-        'This business has reached its order limit. Please try again later.',
-      );
-    }
-
     // ── Server-side price validation ──
     // The same resolution the QR quote runs: menu prices, never the client's.
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
@@ -762,6 +753,11 @@ export class CustomerOrderService {
           },
         });
 
+        // Count it against the plan, last in the transaction (BE-PA-08/20): the
+        // limit is checked and the usage row incremented atomically, and a
+        // rolled-back order un-counts itself.
+        await consumeOrderQuota(tx, restaurant.id, { channel: 'online' });
+
         return created;
       });
     } catch (error) {
@@ -776,8 +772,6 @@ export class CustomerOrderService {
       throw error;
     }
 
-    // Increment order usage
-    await this.usageTrackingService.incrementOrderUsage(restaurant.id);
     // BE-OO-27: the order counts against its device and phone caps.
     await countQrOrder(qrStore, {
       restaurantId: restaurant.id,

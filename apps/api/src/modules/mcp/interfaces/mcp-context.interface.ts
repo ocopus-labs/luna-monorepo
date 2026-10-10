@@ -31,7 +31,10 @@ import { ReceiptDeliveryService } from 'src/modules/receipt';
 import { TaxService, TaxExportService, EinvoiceService } from 'src/modules/tax';
 import { AccountingService } from 'src/modules/accounting';
 import { PurchaseOrderService } from 'src/modules/purchase-order';
-import { SubscriptionService } from 'src/modules/subscription';
+import {
+  SubscriptionService,
+  UsageTrackingService,
+} from 'src/modules/subscription';
 import { FranchiseService } from 'src/modules/franchise';
 import { ScheduleService } from 'src/modules/schedule';
 import { NotificationService } from 'src/modules/notification';
@@ -117,6 +120,7 @@ export interface McpContext {
   accountingService: AccountingService;
   purchaseOrderService: PurchaseOrderService;
   subscriptionService: SubscriptionService;
+  usageTrackingService: UsageTrackingService;
   franchiseService: FranchiseService;
   scheduleService: ScheduleService;
   notificationService: NotificationService;

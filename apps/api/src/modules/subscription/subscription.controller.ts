@@ -1,215 +1,136 @@
 import {
-  Controller,
-  Post,
-  Get,
   Body,
-  Param,
+  Controller,
+  GoneException,
+  Get,
   HttpCode,
   HttpStatus,
-  Logger,
+  Post,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
 import { Session, AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { SubscriptionService } from './subscription.service';
+import { ApiGoneResponse, ApiOkResponse } from '@nestjs/swagger';
 import { PlanService } from './plan.service';
-import { ApiCreatedResponse, ApiOkResponse } from '@nestjs/swagger';
+import { BusinessBillingService } from './business-billing.service';
 import {
-  CreateCheckoutDto,
-  ChangePlanDto,
-  BillingPortalResponseDto,
-  BusinessOwnerSubscriptionResponseDto,
-  ChangePlanResponseDto,
-  CheckoutResponseDto,
-  MySubscriptionResponseDto,
-  SubscriptionActionResponseDto,
+  AccountBillingResponseDto,
+  MovePlanDto,
+  MovePlanResponseDto,
   SubscriptionPlansResponseDto,
-  UsageResponseDto,
 } from './dto';
-import {
-  toPlanDto,
-  toSubscriptionDto,
-  toUsageDto,
-} from './subscription.mapper';
-import {
-  AllowInactiveBusiness,
-  HttpCacheTTL,
-  UserSession,
-} from 'src/lib/common';
+import { toPlanDto } from './subscription.mapper';
+import { HttpCacheTTL, UserSession } from 'src/lib/common';
+import { billingConfig } from 'src/lib/billing';
 
+function retired(replacement: string): never {
+  throw new GoneException({
+    code: 'ENDPOINT_RETIRED',
+    message:
+      'Plans are per business now. Use the business billing routes instead.',
+    details: { replacement },
+  });
+}
+
+/**
+ * Account-level billing (platform-admin brief §3.9, §12.1). The plan belongs
+ * to the business: this controller keeps the public plan list, the owner's
+ * per-business list (pa21) and the one-time plan move. The account-scoped
+ * routes answer **410 `ENDPOINT_RETIRED`** with the replacement: they can't
+ * be answered correctly once a business, not an account, is billed.
+ */
 @Controller('subscription')
-@UsePipes(new ValidationPipe({ transform: true }))
+@UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class SubscriptionController {
-  private readonly logger = new Logger(SubscriptionController.name);
-
   constructor(
-    private subscriptionService: SubscriptionService,
     private planService: PlanService,
+    private billing: BusinessBillingService,
   ) {}
 
-  /**
-   * Public, active plans in display order (plan cards, BIL-FR-17).
-   */
+  /** Public, active plans in display order (plan cards, BIL-FR-17). */
   @Get('plans')
   @AllowAnonymous()
-  @HttpCacheTTL(300) // Cache plans for 5 minutes
+  @HttpCacheTTL(300)
   @ApiOkResponse({ type: SubscriptionPlansResponseDto })
   async getPlans(): Promise<SubscriptionPlansResponseDto> {
     const plans = (await this.planService.getAllPublicPlans()) as Parameters<
       typeof toPlanDto
     >[0][];
-    return { plans: plans.map(toPlanDto) };
+    const cfg = billingConfig();
+    return {
+      plans: plans.map(toPlanDto),
+      pricesTaxExclusive: cfg.pricesTaxExclusive,
+      gstRatePercent: cfg.gstRatePercent,
+    };
   }
 
   /**
-   * The caller's own subscription (FREE is created on first read).
+   * pa21: every business the caller owns with its plan and status, the
+   * owner's trial line, and the migration notice. No account total: each
+   * business is billed on its own.
    */
+  @Get('businesses')
+  @ApiOkResponse({ type: AccountBillingResponseDto })
+  businesses(@Session() session: UserSession): Promise<AccountBillingResponseDto> {
+    return this.billing.listForOwner(session.user.id);
+  }
+
+  /** "Move this plan to…" during the migration comp period (once). */
+  @Post('move-plan')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: MovePlanResponseDto })
+  movePlan(
+    @Session() session: UserSession,
+    @Body() dto: MovePlanDto,
+  ): Promise<MovePlanResponseDto> {
+    return this.billing.movePlan(session.user.id, dto.toBusinessId);
+  }
+
   @Get('me')
-  @ApiOkResponse({ type: MySubscriptionResponseDto })
-  async getMySubscription(
-    @Session() session: UserSession,
-  ): Promise<MySubscriptionResponseDto> {
-    const subscription = await this.subscriptionService.ensureSubscription(
-      session.user.id,
-    );
-
-    this.logger.debug(
-      `User ${session.user.id} subscription: plan=${subscription.plan.slug}, status=${subscription.status}`,
-    );
-
-    return {
-      subscription: {
-        ...toSubscriptionDto(subscription),
-        hasBillingAccount: !!subscription.dodoCustomerId,
-      },
-    };
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  me(): never {
+    retired('GET /business/:businessId/billing/subscription');
   }
 
-  /**
-   * Get subscription for a business (returns the owner's subscription)
-   * Any team member can check what features the business has access to
-   */
-  @Get('business/:businessId')
-  @AllowInactiveBusiness()
-  @HttpCacheTTL(60)
-  @ApiOkResponse({ type: BusinessOwnerSubscriptionResponseDto })
-  async getBusinessSubscription(
-    @Param('businessId') businessId: string,
-  ): Promise<BusinessOwnerSubscriptionResponseDto> {
-    const subscription =
-      await this.subscriptionService.getBusinessSubscription(businessId);
-
-    return {
-      subscription: subscription ? toSubscriptionDto(subscription) : null,
-    };
-  }
-
-  /**
-   * Create checkout session for upgrading. `returnUrl` must be on a frontend
-   * origin (BE-39).
-   */
-  @Post('checkout')
-  @ApiCreatedResponse({ type: CheckoutResponseDto })
-  async createCheckout(
-    @Body() dto: CreateCheckoutDto,
-    @Session() session: UserSession,
-  ): Promise<CheckoutResponseDto> {
-    const checkout = await this.subscriptionService.createCheckoutSession(
-      session.user as any,
-      dto.planSlug,
-      dto.returnUrl,
-    );
-
-    return {
-      checkoutUrl: checkout.checkoutUrl,
-    };
-  }
-
-  /**
-   * Change subscription plan
-   */
-  @Post('change-plan')
-  @ApiCreatedResponse({ type: ChangePlanResponseDto })
-  async changePlan(
-    @Body() dto: ChangePlanDto,
-    @Session() session: UserSession,
-  ): Promise<ChangePlanResponseDto> {
-    const result = await this.subscriptionService.changePlan(
-      session.user as any,
-      dto.planSlug,
-    );
-
-    if (result.changed) {
-      return { message: 'Plan changed successfully' };
-    }
-
-    return {
-      checkoutUrl: result.checkoutUrl,
-      message: 'Please complete checkout to change your plan',
-    };
-  }
-
-  /**
-   * Cancel at the end of the billing period (IDT-06).
-   */
-  @Post('cancel')
-  @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: SubscriptionActionResponseDto })
-  async cancel(
-    @Session() session: UserSession,
-  ): Promise<SubscriptionActionResponseDto> {
-    const result = await this.subscriptionService.cancelSubscription(
-      session.user.id,
-    );
-
-    return {
-      message: result.cancelAtPeriodEnd
-        ? 'Subscription will be cancelled at the end of the billing period'
-        : 'Subscription cancelled immediately',
-      ...result,
-    };
-  }
-
-  /**
-   * Undo a cancellation scheduled for the end of the period (IDT-06).
-   */
-  @Post('resume')
-  @HttpCode(HttpStatus.OK)
-  @ApiOkResponse({ type: SubscriptionActionResponseDto })
-  async resume(
-    @Session() session: UserSession,
-  ): Promise<SubscriptionActionResponseDto> {
-    const result = await this.subscriptionService.resumeSubscription(
-      session.user.id,
-    );
-    return { message: 'Subscription will renew as usual', ...result };
-  }
-
-  /**
-   * Usage against the plan for the calendar month. Limits: `null` =
-   * unlimited, `0` = not included.
-   */
   @Get('usage')
-  @ApiOkResponse({ type: UsageResponseDto })
-  async getUsage(@Session() session: UserSession): Promise<UsageResponseDto> {
-    const usage = await this.subscriptionService.getCurrentUsage(
-      session.user.id,
-    );
-    return { usage: toUsageDto(usage) };
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  usage(): never {
+    retired('GET /business/:businessId/billing/usage');
   }
 
-  /**
-   * Get customer portal URL for managing billing
-   */
-  @Post('portal')
-  @ApiCreatedResponse({ type: BillingPortalResponseDto })
-  async getPortalUrl(
-    @Session() session: UserSession,
-  ): Promise<BillingPortalResponseDto> {
-    const url = await this.subscriptionService.getCustomerPortalUrl(
-      session.user.id,
-    );
+  @Get('business/:businessId')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  businessSubscription(): never {
+    retired('GET /business/:businessId/billing/subscription');
+  }
 
-    return { url };
+  @Post('checkout')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  checkout(): never {
+    retired('POST /business/:businessId/billing/checkout');
+  }
+
+  @Post('change-plan')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  changePlan(): never {
+    retired('POST /business/:businessId/billing/change-plan');
+  }
+
+  @Post('cancel')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  cancel(): never {
+    retired('POST /business/:businessId/billing/cancel');
+  }
+
+  @Post('resume')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  resume(): never {
+    retired('POST /business/:businessId/billing/resume');
+  }
+
+  @Post('portal')
+  @ApiGoneResponse({ description: 'ENDPOINT_RETIRED' })
+  portal(): never {
+    retired('POST /business/:businessId/billing/portal');
   }
 }

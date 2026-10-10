@@ -1,12 +1,10 @@
 import { Prisma } from '@prisma/client';
-import type { Subscription, SubscriptionPlan } from '@prisma/client';
+import type { SubscriptionPlan } from '@prisma/client';
+import { TIER_ORDER, planSlugToTier } from '@ocopus/domain';
 import type {
   PlanFeaturesDto,
-  SubscriptionDto,
   SubscriptionPlanDto,
-  UsageStatsDto,
 } from './dto/subscription-response.dto';
-import type { UsageStats } from './interfaces';
 
 /**
  * Plan rows store "unlimited" as `-1`. On the wire it is `null`; `0` stays
@@ -22,26 +20,21 @@ function money(value: Prisma.Decimal | string | number): string {
   return new Prisma.Decimal(value).toFixed(2);
 }
 
-const FEATURE_DEFAULTS: PlanFeaturesDto = {
-  kitchenDisplay: false,
-  analytics: 'basic',
-  inventory: false,
-  expenses: false,
-  api: false,
-  whiteLabel: false,
-};
-
-function toFeatures(raw: unknown): PlanFeaturesDto {
-  const f =
-    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+/**
+ * Plan feature flags for the plan cards, generated from the registry tiers
+ * (D7) so they can't disagree with what the guard enforces again (the seed
+ * said Free had no inventory; the registry makes it a Free-tier feature).
+ */
+export function featuresForPlan(slug: string): PlanFeaturesDto {
+  const tier = TIER_ORDER[planSlugToTier(slug)];
   return {
-    kitchenDisplay: f.kitchenDisplay === true,
-    analytics:
-      f.analytics === 'advanced' ? 'advanced' : FEATURE_DEFAULTS.analytics,
-    inventory: f.inventory === true,
-    expenses: f.expenses === true,
-    api: f.api === true,
-    whiteLabel: f.whiteLabel === true,
+    kitchenDisplay: tier >= TIER_ORDER.PRO,
+    // Analytics is core for every business (BE-ANA-17); no level is gated.
+    analytics: 'advanced',
+    inventory: true,
+    expenses: true,
+    api: tier >= TIER_ORDER.ENTERPRISE,
+    whiteLabel: tier >= TIER_ORDER.ENTERPRISE,
   };
 }
 
@@ -55,41 +48,12 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     priceMonthly: money(plan.priceMonthly),
     priceYearly: plan.priceYearly == null ? null : money(plan.priceYearly),
     currency: plan.currency,
-    purchasable: !!plan.dodoProductId,
+    purchasable:
+      !!plan.dodoProductId && plan.status === 'active' && plan.isPublic,
     maxLocations: limitOrNull(plan.maxLocations),
     maxTeamMembers: limitOrNull(plan.maxTeamMembers),
     maxOrdersPerMonth: limitOrNull(plan.maxOrdersPerMonth),
-    features: toFeatures(plan.features),
+    features: featuresForPlan(plan.slug),
     sortOrder: plan.sortOrder,
-  };
-}
-
-export function toSubscriptionDto(
-  sub: Subscription & { plan: SubscriptionPlan },
-): SubscriptionDto {
-  return {
-    id: sub.id,
-    status: sub.status,
-    plan: toPlanDto(sub.plan),
-    currentPeriodStart: sub.currentPeriodStart,
-    currentPeriodEnd: sub.currentPeriodEnd,
-    cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
-    canceledAt: sub.canceledAt ?? null,
-    trialStart: sub.trialStart ?? null,
-    trialEnd: sub.trialEnd ?? null,
-  };
-}
-
-export function toUsageDto(usage: UsageStats): UsageStatsDto {
-  return {
-    ordersThisMonth: usage.ordersThisMonth,
-    orderLimit: limitOrNull(usage.orderLimit),
-    locationsCount: usage.locationsCount,
-    locationLimit: limitOrNull(usage.locationLimit),
-    teamMembersCount: usage.teamMembersCount,
-    largestTeamSize: usage.largestTeamSize,
-    teamMemberLimit: limitOrNull(usage.teamMemberLimit),
-    periodStart: usage.periodStart,
-    periodEnd: usage.periodEnd,
   };
 }

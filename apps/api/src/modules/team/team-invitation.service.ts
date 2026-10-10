@@ -114,7 +114,13 @@ export class TeamInvitationService {
       throw new ForbiddenException({
         code: 'PLAN_LIMIT_REACHED',
         message: `Team member limit reached (${limit.current}/${limit.limit}).`,
-        details: { current: limit.current, limit: limit.limit },
+        details: {
+          metric: 'teamMembers',
+          current: limit.current,
+          used: limit.current,
+          limit: limit.limit,
+          businessId: restaurantId,
+        },
       });
     }
   }
@@ -584,7 +590,13 @@ export class TeamInvitationService {
           throw new ForbiddenException({
             code: 'PLAN_LIMIT_REACHED',
             message: `Team member limit reached (${used}/${seat.limit}).`,
-            details: { current: used, limit: seat.limit },
+            details: {
+              metric: 'teamMembers',
+              current: used,
+              used,
+              limit: seat.limit,
+              businessId: row.restaurantId,
+            },
           });
         }
       }

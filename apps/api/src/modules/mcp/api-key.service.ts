@@ -121,10 +121,10 @@ export class ApiKeyService {
   }
 
   /**
-   * Whether the business's plan includes API access — the same
-   * `PlanService.checkFeatureEnabled(plan, 'api')` test `SubscriptionGuard`
-   * runs, applied to the business owner's subscription (AI-04). Cached briefly
-   * because validation runs on every MCP request.
+   * Whether the business's own plan grants the registry `api` feature
+   * (ENTERPRISE tier, D7), the same tier check FeatureAccessGuard runs
+   * (AI-04). Cached briefly because validation runs on every MCP request;
+   * `invalidateBusinessBilling` drops the entry on every plan change.
    */
   private async hasApiPlan(restaurantId: string): Promise<boolean> {
     const key = accessCacheKeys.planFeature(API_PLAN_FEATURE, restaurantId);

@@ -2,6 +2,7 @@ import { pauseCampaignsForFeatureOff } from 'src/lib/customers/send-safety';
 import {
   Injectable,
   Inject,
+  forwardRef,
   Logger,
   NotFoundException,
   BadRequestException,
@@ -31,6 +32,7 @@ import {
   Business,
   BusinessContext,
   BusinessListItem,
+  BusinessPlanSummary,
   BusinessWithUsers,
 } from './interfaces';
 import {
@@ -53,7 +55,8 @@ import {
 } from '@ocopus/domain';
 import { Prisma } from '@prisma/client';
 import { initialOnboardingState } from 'src/modules/onboarding/interfaces';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
+import { SubscriptionService } from 'src/modules/subscription/subscription.service';
+import { resolveEntitlement } from 'src/lib/billing';
 import {
   AuditLogService,
   accessCacheKeys,
@@ -83,7 +86,8 @@ export class BusinessService {
   constructor(
     private prisma: PrismaService,
     private cloudinaryService: CloudinaryService,
-    private usageTrackingService: UsageTrackingService,
+    @Inject(forwardRef(() => SubscriptionService))
+    private subscriptionService: SubscriptionService,
     private readonly auditLogService: AuditLogService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
   ) {}
@@ -103,23 +107,8 @@ export class BusinessService {
     ownerId: string,
     franchiseContext?: { franchiseId: string; configSource?: string },
   ): Promise<Business> {
-    // Check subscription location limit. When creating under a franchise the
-    // franchise's own plan governs the limit -- this is the check the franchise
-    // create path skipped entirely, letting a franchise exceed its plan.
-    const limitCheck = await this.usageTrackingService.checkLocationLimit(
-      ownerId,
-      franchiseContext?.franchiseId,
-    );
-    if (!limitCheck.allowed) {
-      throw new ForbiddenException({
-        code: 'LOCATION_LIMIT_REACHED',
-        message:
-          limitCheck.message ||
-          `Location limit reached (${limitCheck.current}/${limitCheck.limit}). Please upgrade your subscription.`,
-        details: { limit: limitCheck.limit, current: limitCheck.current },
-      });
-    }
-
+    // No location limit (D6): every business pays for its own plan. The
+    // abuse cap is the once-per-owner trial (startBusinessPlan below).
     const slug = await this.generateSlug(dto.name);
 
     // Upload logo to Cloudinary if it's base64 data. Upload failures propagate:
@@ -222,6 +211,13 @@ export class BusinessService {
         },
       });
 
+      // The business's first plan row: the owner's one trial, or Free
+      // (platform-admin brief §3.5, pa25).
+      const plan = await this.subscriptionService.startBusinessPlan(tx, {
+        restaurantId: biz.id,
+        ownerId,
+      });
+
       // Create audit log
       await tx.auditLog.create({
         data: {
@@ -233,6 +229,7 @@ export class BusinessService {
           details: {
             businessName: biz.name,
             businessType: biz.type,
+            plan: plan.kind,
             ...(franchiseContext
               ? { franchiseId: franchiseContext.franchiseId }
               : {}),
@@ -741,10 +738,11 @@ export class BusinessService {
     // toggle stayed invisible to this cache for its whole 5-minute TTL, and
     // `enabledFeatures` rides along in this payload.
     const version = await this.contextCacheVersion(slug);
-    const cacheKey = `biz-ctx:${userId}:${slug}:v${version}`;
+    // `b2`: the payload carries `billing` (per-business plan), not `subscription`.
+    const cacheKey = `biz-ctx:b2:${userId}:${slug}:v${version}`;
     let base = await this.cacheManager.get<{
       business: Business;
-      subscription: any | null;
+      billing: BusinessPlanSummary;
     }>(cacheKey);
 
     if (!base) {
@@ -753,31 +751,30 @@ export class BusinessService {
       });
       if (!business) return null;
 
-      // Fetch owner subscription
-      const owner = await this.prisma.businessUser.findFirst({
-        // Active only: a removed owner's row is kept for history (BE-TEAM-11).
-        where: {
-          restaurantId: business.id,
-          role: 'restaurant_owner',
-          status: 'active',
-        },
-        orderBy: { joinedAt: 'asc' },
-        select: { userId: true },
-      });
-
-      let subscription = null;
-      if (owner) {
-        subscription = await this.prisma.subscription.findFirst({
-          where: {
-            userId: owner.userId,
-            status: { in: ['active', 'trialing', 'past_due'] },
-            currentPeriodEnd: { gt: new Date() },
-          },
-          include: { plan: true },
-          orderBy: { createdAt: 'desc' },
-        });
-      }
-      base = { business, subscription };
+      // This business's plan (per business, brief §3.1). The context
+      // generation is bumped by every billing change (invalidateBusinessBilling).
+      const entitlement = await resolveEntitlement(this.prisma, business.id);
+      const billing: BusinessPlanSummary = {
+        planSlug: entitlement.plan.slug,
+        planName: entitlement.plan.displayName,
+        tier: entitlement.tier,
+        entitled: entitlement.entitled,
+        status: entitlement.status,
+        source: entitlement.source,
+        currentPeriodEnd: entitlement.periodEnd,
+        cancelAtPeriodEnd: entitlement.cancelAtPeriodEnd,
+        trialEndsAt: entitlement.trialEndsAt,
+        compUntil: entitlement.compUntil,
+        pastDueEndsAt: entitlement.pastDueEndsAt,
+        pendingPlanName: entitlement.pendingPlan?.displayName ?? null,
+        pendingPlanEffectiveAt: entitlement.pendingPlanEffectiveAt,
+        graceExpiresAt:
+          business.featureGraceExpiresAt &&
+          business.featureGraceExpiresAt > new Date()
+            ? business.featureGraceExpiresAt
+            : null,
+      };
+      base = { business, billing };
     }
 
     const membership = await loadCachedMembership(
@@ -795,7 +792,7 @@ export class BusinessService {
     );
     return {
       business: withPalette(base.business),
-      subscription: base.subscription,
+      billing: base.billing,
       role: membership.role,
       effectivePermissions: getEffectivePermissions(
         membership.role,
@@ -912,17 +909,10 @@ export class BusinessService {
     return slug;
   }
 
+  /** The business's own plan tier (the one resolver, BE-PA-11). */
   private async getBusinessTier(businessId: string) {
-    const subscription = await this.prisma.subscription.findFirst({
-      where: {
-        user: { ownedRestaurants: { some: { id: businessId } } },
-        status: { in: ['active', 'trialing'] },
-      },
-      include: { plan: true },
-    });
-    const planSlug = subscription?.plan?.slug || 'free';
-    // Unknown slug → FREE (fail closed), per the shared PLAN_SLUG_TIERS map.
-    return { planSlug, tier: planSlugToTier(planSlug) as string };
+    const entitlement = await resolveEntitlement(this.prisma, businessId);
+    return { planSlug: entitlement.plan.slug, tier: entitlement.tier as string };
   }
 
   async getFeatures(businessId: string) {

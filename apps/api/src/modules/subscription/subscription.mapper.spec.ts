@@ -2,10 +2,7 @@ import { Prisma } from '@prisma/client';
 import {
   limitOrNull,
   toPlanDto,
-  toSubscriptionDto,
-  toUsageDto,
 } from './subscription.mapper';
-import { UsageTrackingService } from './usage-tracking.service';
 
 /**
  * Billing responses (PRD 18 BIL-FR-*): limits go out as `null` = unlimited,
@@ -30,6 +27,8 @@ const PRO = {
   isPublic: true,
   sortOrder: 1,
   status: 'active',
+  version: 1,
+  supersedesPlanId: null,
   createdAt: new Date(),
   updatedAt: new Date(),
 };
@@ -88,113 +87,5 @@ describe('toPlanDto', () => {
     expect(dto.priceMonthly).toBe('2499.00');
     expect(dto.priceYearly).toBeNull();
     expect(dto.purchasable).toBe(false);
-  });
-});
-
-describe('toSubscriptionDto', () => {
-  it('carries the cancel/trial state and the mapped plan', () => {
-    const end = new Date('2026-11-01T00:00:00Z');
-    const dto = toSubscriptionDto({
-      id: 's-1',
-      userId: 'u-1',
-      planId: 'p-pro',
-      status: 'past_due',
-      currentPeriodStart: new Date('2026-10-01T00:00:00Z'),
-      currentPeriodEnd: end,
-      cancelAtPeriodEnd: true,
-      canceledAt: null,
-      trialStart: null,
-      trialEnd: null,
-      dodoSubscriptionId: 'sub_1',
-      dodoCustomerId: 'cus_1',
-      metadata: null,
-      franchiseId: null,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-      plan: PRO,
-    });
-
-    expect(dto).toEqual(
-      expect.objectContaining({
-        status: 'past_due',
-        cancelAtPeriodEnd: true,
-        currentPeriodEnd: end,
-        canceledAt: null,
-        trialEnd: null,
-      }),
-    );
-    expect(dto.plan.maxOrdersPerMonth).toBeNull();
-    expect(dto).not.toHaveProperty('dodoSubscriptionId');
-  });
-});
-
-describe('toUsageDto', () => {
-  it('turns -1 limits into null and keeps 0', () => {
-    const periodStart = new Date('2026-10-01T00:00:00Z');
-    const periodEnd = new Date('2026-10-31T23:59:59Z');
-
-    expect(
-      toUsageDto({
-        ordersThisMonth: 42,
-        orderLimit: -1,
-        locationsCount: 2,
-        locationLimit: 0,
-        teamMembersCount: 9,
-        largestTeamSize: 6,
-        teamMemberLimit: 15,
-        periodStart,
-        periodEnd,
-      }),
-    ).toEqual({
-      ordersThisMonth: 42,
-      orderLimit: null,
-      locationsCount: 2,
-      locationLimit: 0,
-      teamMembersCount: 9,
-      largestTeamSize: 6,
-      teamMemberLimit: 15,
-      periodStart,
-      periodEnd,
-    });
-  });
-});
-
-describe('UsageTrackingService.getCurrentUsage team counts', () => {
-  it('reports the total and the largest team (the limit is per business)', async () => {
-    const prisma = {
-      subscription: {
-        findFirst: jest.fn().mockResolvedValue({
-          id: 's-1',
-          plan: { maxOrdersPerMonth: -1, maxLocations: 5, maxTeamMembers: 5 },
-        }),
-      },
-      restaurant: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'b-1' }, { id: 'b-2' }]),
-      },
-      usageRecord: {
-        findMany: jest.fn().mockResolvedValue([{ ordersCount: 3 }]),
-      },
-      businessUser: {
-        groupBy: jest.fn().mockResolvedValue([
-          { restaurantId: 'b-1', _count: { _all: 4 } },
-          { restaurantId: 'b-2', _count: { _all: 3 } },
-        ]),
-      },
-    };
-    const service = new UsageTrackingService(prisma as never);
-
-    const usage = await service.getCurrentUsage('u-1');
-
-    expect(usage).toEqual(
-      expect.objectContaining({
-        ordersThisMonth: 3,
-        orderLimit: -1,
-        locationsCount: 2,
-        teamMembersCount: 7,
-        largestTeamSize: 4,
-        teamMemberLimit: 5,
-      }),
-    );
-    expect(toUsageDto(usage).orderLimit).toBeNull();
   });
 });

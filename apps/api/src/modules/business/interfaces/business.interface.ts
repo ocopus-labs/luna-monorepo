@@ -62,11 +62,29 @@ export type BusinessListItem = Business & {
   franchiseAccess: boolean;
 };
 
+/** The plan summary in the business context (pa24 banners). */
+export interface BusinessPlanSummary {
+  planSlug: string;
+  planName: string;
+  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  entitled: 'paid' | 'comp' | 'trial' | 'grace' | 'free';
+  status: string;
+  source: string;
+  currentPeriodEnd: Date | null;
+  cancelAtPeriodEnd: boolean;
+  trialEndsAt: Date | null;
+  compUntil: Date | null;
+  pastDueEndsAt: Date | null;
+  pendingPlanName: string | null;
+  pendingPlanEffectiveAt: Date | null;
+  graceExpiresAt: Date | null;
+}
+
 /** `GET /business/slug/:slug/context` before the controller shapes it. */
 export interface BusinessContext {
   business: Business;
   role: string;
-  subscription: any | null;
+  billing: BusinessPlanSummary;
   effectivePermissions: string[];
   franchiseAccess: boolean;
 }

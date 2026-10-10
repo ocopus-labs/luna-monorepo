@@ -1301,9 +1301,8 @@ export class AccountService {
    *   table). Outlets that inherit config from a franchise are skipped rather
    *   than resolved, because resolving would mean a franchise lookup per outlet
    *   on a list page and a false "not configured" is worse than a missing hint.
-   * - **subscription** is per-*account*: `Subscription` is keyed on `userId`,
-   *   not `restaurantId`. A trial covers everything the caller owns, so the
-   *   alert is attached to every outlet, which is what it actually means.
+   * - **subscription** is per-*business*: each outlet's own live row (trial
+   *   ending, payment failed, on hold).
    *
    * The contract's `sync` kind is never emitted: there is no offline-order or
    * sync-state concept in the schema today, so it is omitted rather than
@@ -1311,7 +1310,7 @@ export class AccountService {
    * lands.
    */
   private async alertSignals(
-    userId: string,
+    _userId: string,
     outlets: OutletRow[],
     now: Date,
   ): Promise<Map<string, BusinessAlert[]>> {
@@ -1349,36 +1348,41 @@ export class AccountService {
       }
     }
 
-    const subscription = await this.prisma.subscription.findFirst({
-      where: { userId },
-      orderBy: { createdAt: 'desc' },
-      select: { status: true, trialEnd: true },
-    });
-
-    if (subscription) {
-      let alert: BusinessAlert | null = null;
-
-      if (subscription.status === 'trialing' && subscription.trialEnd) {
+    // Per business (platform-admin brief §3): each outlet's own row.
+    const live = outlets.length
+      ? await this.prisma.subscription.findMany({
+          where: {
+            restaurantId: { in: outlets.map((o) => o.id) },
+            status: { in: ['trialing', 'past_due', 'on_hold'] },
+          },
+          select: { restaurantId: true, status: true, trialEnd: true },
+        })
+      : [];
+    for (const sub of live) {
+      if (!sub.restaurantId) continue;
+      if (sub.status === 'trialing' && sub.trialEnd) {
         const days = Math.ceil(
-          (subscription.trialEnd.getTime() - now.getTime()) / 86_400_000,
+          (sub.trialEnd.getTime() - now.getTime()) / 86_400_000,
         );
         if (days >= 0 && days <= 7) {
-          alert = {
+          push(sub.restaurantId, {
             kind: 'subscription',
             message: `Trial ends in ${days} day${days === 1 ? '' : 's'}`,
             severity: days <= 2 ? 'destructive' : 'warning',
-          };
+          });
         }
-      } else if (subscription.status === 'past_due') {
-        alert = {
+      } else if (sub.status === 'past_due') {
+        push(sub.restaurantId, {
           kind: 'subscription',
-          message: 'Subscription payment overdue',
+          message: 'Payment failed',
           severity: 'destructive',
-        };
-      }
-
-      if (alert) {
-        for (const outlet of outlets) push(outlet.id, alert);
+        });
+      } else if (sub.status === 'on_hold') {
+        push(sub.restaurantId, {
+          kind: 'subscription',
+          message: 'Plan on hold',
+          severity: 'destructive',
+        });
       }
     }
 

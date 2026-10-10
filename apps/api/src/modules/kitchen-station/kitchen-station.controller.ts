@@ -9,7 +9,7 @@ import {
   Query,
   UsePipes,
   ValidationPipe,
-  UseGuards,
+
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { ApiQuery } from '@nestjs/swagger';
@@ -22,14 +22,12 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { RequireFeature, SubscriptionGuard } from 'src/modules/subscription';
 
 @Controller('business/:businessId/kitchen-stations')
 @UsePipes(new ValidationPipe({ transform: true }))
 @Sanitize()
+// PRO-tier (registry minimumTier): the plan grant is checked by FeatureAccessGuard.
 @RequireBusinessFeature('kds')
-@RequireFeature('kitchenDisplay')
-@UseGuards(SubscriptionGuard)
 export class KitchenStationController {
   constructor(private readonly kitchenStationService: KitchenStationService) {}
 

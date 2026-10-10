@@ -2,76 +2,51 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { BillingWebhookService } from '../billing-webhook.service';
 
-const MAX_RETRIES = 5;
-// Exponential backoff: 1min, 4min, 16min, 64min, 256min
-const RETRY_DELAY_MINUTES = [1, 4, 16, 64, 256];
-
+/**
+ * Our own retry for `failed` webhook events (§5 step 6). It re-runs the
+ * **handler** from the stored payload (`BillingWebhookService.process`) once
+ * `next_attempt_at` has passed — it used to flip the status to
+ * `pending_retry`, which nothing read (BE-PA-14). Dodo retries too; the
+ * atomic claim makes whichever comes first run it once.
+ */
 @Injectable()
 export class DodoWebhookRetryService {
   private readonly logger = new Logger(DodoWebhookRetryService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly webhooks: BillingWebhookService,
+  ) {}
 
-  /**
-   * Retry failed webhook events with exponential backoff.
-   * Runs every 2 minutes; only picks up events whose retry delay has elapsed.
-   */
   @Cron(CronExpression.EVERY_MINUTE)
   @CronLock('dodo:webhook-retry', { ttlMs: 60 * 1000 })
-  async retryFailedWebhooks(): Promise<void> {
-    const failedEvents = await this.prisma.webhookEvent.findMany({
+  async retryFailedWebhooks(now = new Date()): Promise<number> {
+    const due = await this.prisma.webhookEvent.findMany({
       where: {
+        provider: 'dodo',
         status: 'failed',
-        retryCount: { lt: MAX_RETRIES },
+        OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }],
       },
       orderBy: { createdAt: 'asc' },
       take: 10,
+      select: { id: true, eventId: true },
     });
 
-    if (failedEvents.length === 0) return;
-
-    for (const event of failedEvents) {
-      // Check if enough time has passed since last attempt (exponential backoff)
-      const delayMinutes =
-        RETRY_DELAY_MINUTES[
-          Math.min(event.retryCount, RETRY_DELAY_MINUTES.length - 1)
-        ];
-      const updatedAt = event.updatedAt || event.createdAt;
-      const nextRetryAt = new Date(
-        updatedAt.getTime() + delayMinutes * 60 * 1000,
-      );
-
-      if (new Date() < nextRetryAt) {
-        continue; // Not time to retry yet
+    let ran = 0;
+    for (const event of due) {
+      if (!(await this.webhooks.reclaim(event.id, { now }))) continue;
+      try {
+        const status = await this.webhooks.process(event.id, now);
+        this.logger.log(`Retried webhook ${event.eventId}: ${status}`);
+      } catch (err) {
+        this.logger.warn(
+          `Retry of webhook ${event.eventId} failed again: ${err instanceof Error ? err.message : err}`,
+        );
       }
-
-      this.logger.log(
-        `Retrying webhook ${event.eventId} (attempt ${event.retryCount + 1}/${MAX_RETRIES})`,
-      );
-
-      // Mark as pending for reprocessing
-      await this.prisma.webhookEvent.update({
-        where: { id: event.id },
-        data: {
-          status: 'pending_retry',
-          retryCount: { increment: 1 },
-        },
-      });
+      ran++;
     }
-
-    // Log events that have exhausted retries
-    const exhaustedCount = await this.prisma.webhookEvent.count({
-      where: {
-        status: 'failed',
-        retryCount: { gte: MAX_RETRIES },
-      },
-    });
-
-    if (exhaustedCount > 0) {
-      this.logger.error(
-        `${exhaustedCount} webhook event(s) have exhausted all ${MAX_RETRIES} retries and need manual intervention`,
-      );
-    }
+    return ran;
   }
 }

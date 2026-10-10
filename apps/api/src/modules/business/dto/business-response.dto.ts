@@ -93,31 +93,30 @@ export class BusinessListResponseDto {
   businesses: BusinessListItemDto[];
 }
 
-export class BusinessSubscriptionPlanDto {
-  id: string;
-  name: string;
-  /** `free` | `pro` | `enterprise` (unknown slugs are treated as FREE). */
-  slug: string;
-  displayName: string;
-  /** Decimal as a string. */
-  priceMonthly: string;
-  currency: string;
-  maxLocations: number;
-  maxTeamMembers: number;
-  maxOrdersPerMonth: number;
-  /** Plan feature flags (`kitchenDisplay`, `api`, …). */
-  features: Record<string, unknown>;
-}
-
-export class BusinessSubscriptionDto {
-  id: string;
-  /** `active` | `trialing` | `past_due`. */
+/**
+ * This business's plan for the banners and gates (platform-admin brief
+ * §3.1, pa24): the entitlement `resolveEntitlement` grants now. Every member
+ * gets it; the billing page itself is `GET /business/:id/billing/subscription`.
+ */
+export class BusinessPlanSummaryDto {
+  planSlug: string;
+  planName: string;
+  @ApiProperty({ enum: ['FREE', 'PRO', 'ENTERPRISE'] })
+  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  @ApiProperty({ enum: ['paid', 'comp', 'trial', 'grace', 'free'] })
+  entitled: 'paid' | 'comp' | 'trial' | 'grace' | 'free';
+  /** Row status, or `none` when the business has no row (Free rules). */
   status: string;
-  currentPeriodStart: Date;
-  currentPeriodEnd: Date;
+  /** free | trial | dodo | comp | admin | none */
+  source: string;
+  currentPeriodEnd: Date | null;
   cancelAtPeriodEnd: boolean;
-  canceledAt?: Date | null;
-  plan: BusinessSubscriptionPlanDto;
+  trialEndsAt: Date | null;
+  compUntil: Date | null;
+  pastDueEndsAt: Date | null;
+  pendingPlanName: string | null;
+  pendingPlanEffectiveAt: Date | null;
+  graceExpiresAt: Date | null;
 }
 
 /** Present while an admin is impersonating the signed-in user (BE-08). */
@@ -136,8 +135,8 @@ export class BusinessContextResponseDto {
   business: BusinessDto;
   /** The caller's effective role in this business. */
   userRole: string;
-  /** The business owner's subscription, not the caller's; null = FREE. */
-  subscription?: BusinessSubscriptionDto | null;
+  /** This business's plan (per business, never the caller's account). */
+  billing: BusinessPlanSummaryDto;
   /**
    * The caller's effective permissions here: role defaults minus revocations,
    * computed exactly as `@RequirePermission` checks them (BE-35).

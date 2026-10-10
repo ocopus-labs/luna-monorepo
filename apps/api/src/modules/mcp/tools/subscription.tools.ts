@@ -3,61 +3,40 @@ import { z } from 'zod';
 import { McpContext } from '../interfaces';
 
 /**
- * Read-only subscription/billing tools.
+ * Read-only plan and usage tools, for the current business (plans are per
+ * business, platform-admin brief §3).
  *
- * Deliberately omitted: cancelSubscription, changePlan, createCheckoutSession
- * (move real money and/or require a full Prisma User record, not an id),
- * activateSubscription / handleCancellation / handlePaymentFailure /
- * updateBillingPeriod (webhook-driven, must stay signature-verified) and the
- * platform-wide cron jobs (handleExpiredGracePeriods, handleExpiredSubscriptions,
- * resetMonthlyUsage).
+ * Deliberately omitted: checkout, change plan, cancel, resume and the
+ * billing portal (they move money or open a payment session), every
+ * webhook-driven transition, and the platform-wide jobs.
  */
 export function registerSubscriptionTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('subscription')) return;
 
+  const json = (value: unknown) => ({
+    content: [{ type: 'text' as const, text: JSON.stringify(value, null, 2) }],
+  });
+
   if (ctx.hasPermission('billing:read_invoice')) {
     server.tool(
-      'get-active-subscription',
-      "Get the acting user's active subscription (including trialing and past_due) with its plan",
-      {},
-      async () => {
-        const result = await ctx.subscriptionService.getActiveSubscription(
-          ctx.userId,
-        );
-        await ctx.audit('subscription.read_active', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
-    server.tool(
       'get-business-subscription',
-      'Get the subscription that covers the current business (resolved via the business owner)',
+      "Get the current business's plan: what it is entitled to now, its status and its billing period",
       {},
       async () => {
-        const result = await ctx.subscriptionService.getBusinessSubscription(
-          ctx.businessId,
-        );
+        const e = await ctx.subscriptionService.getEntitlement(ctx.businessId);
         await ctx.audit('subscription.read_business', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
-    server.tool(
-      'get-billing-portal-url',
-      'Get a link to the hosted customer billing portal for the acting user',
-      {},
-      async () => {
-        const result = await ctx.subscriptionService.getCustomerPortalUrl(
-          ctx.userId,
-        );
-        await ctx.audit('subscription.read_portal_url', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return json({
+          plan: { slug: e.plan.slug, name: e.plan.displayName },
+          tier: e.tier,
+          entitled: e.entitled,
+          status: e.status,
+          source: e.source,
+          currentPeriodEnd: e.periodEnd,
+          cancelAtPeriodEnd: e.cancelAtPeriodEnd,
+          trialEndsAt: e.trialEndsAt,
+          pastDueEndsAt: e.pastDueEndsAt,
+          pendingPlan: e.pendingPlan?.displayName ?? null,
+        });
       },
     );
   }
@@ -65,31 +44,27 @@ export function registerSubscriptionTools(server: McpServer, ctx: McpContext) {
   if (ctx.hasPermission('business:read')) {
     server.tool(
       'get-subscription-usage',
-      "Get the acting user's current billing-period usage counters",
+      "Get the current business's team seats and orders this month against its plan",
       {},
       async () => {
-        const result = await ctx.subscriptionService.getCurrentUsage(
-          ctx.userId,
+        const result = await ctx.usageTrackingService.getBusinessUsage(
+          ctx.businessId,
         );
         await ctx.audit('subscription.read_usage', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return json(result);
       },
     );
 
     server.tool(
       'check-order-limit',
-      'Check whether the current business is within its plan order limit',
+      'Check whether the current business is within its plan order limit this month',
       {},
       async () => {
-        const result = await ctx.subscriptionService.checkOrderLimit(
+        const result = await ctx.usageTrackingService.checkOrderLimit(
           ctx.businessId,
         );
         await ctx.audit('subscription.check_order_limit', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return json(result);
       },
     );
 
@@ -98,61 +73,21 @@ export function registerSubscriptionTools(server: McpServer, ctx: McpContext) {
       'Check whether the current business is within its plan team-member limit',
       {},
       async () => {
-        const result = await ctx.subscriptionService.checkTeamMemberLimit(
+        const result = await ctx.usageTrackingService.checkTeamMemberLimit(
           ctx.businessId,
         );
         await ctx.audit('subscription.check_team_limit', 'subscription', null);
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
-    server.tool(
-      'check-location-limit',
-      "Check whether the acting user is within their plan's location limit",
-      {},
-      async () => {
-        const result = await ctx.subscriptionService.checkLocationLimit(
-          ctx.userId,
-        );
-        await ctx.audit(
-          'subscription.check_location_limit',
-          'subscription',
-          null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
-
-    server.tool(
-      'check-multi-location-access',
-      "Check whether the acting user's plan allows multi-location (franchise) usage",
-      {},
-      async () => {
-        const result = await ctx.subscriptionService.checkMultiLocationAccess(
-          ctx.userId,
-        );
-        await ctx.audit(
-          'subscription.check_multi_location',
-          'subscription',
-          null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return json(result);
       },
     );
 
     server.tool(
       'check-plan-feature-access',
-      "Check whether the acting user's plan includes a named feature",
-      { feature: z.string().describe('The plan feature key to check') },
+      "Check whether the current business's plan grants a feature (registry slug, e.g. kds, api)",
+      { feature: z.string().describe('The feature slug to check') },
       async ({ feature }) => {
-        const result = await ctx.subscriptionService.checkFeatureAccess(
-          ctx.userId,
+        const result = await ctx.subscriptionService.checkBusinessFeatureAccess(
+          ctx.businessId,
           feature,
         );
         await ctx.audit(
@@ -161,9 +96,7 @@ export function registerSubscriptionTools(server: McpServer, ctx: McpContext) {
           null,
           { feature },
         );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
+        return json(result);
       },
     );
   }
