@@ -3,6 +3,7 @@
 **Question:** how many users can the platform handle?
 **Code under test:** `origin/dev` @ `2234a2e` (production build, `NODE_ENV=production`).
 **How to rerun:** `apps/api/test/load/README.md`.
+**Follow-up:** throughput tuning toward 1,000 req/s (profile, fixes, before/after, Bun A/B, sizing): `docs/benchmarks/2026-10-10-throughput-tuning.md`.
 
 ## Answer
 
