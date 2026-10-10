@@ -13,13 +13,16 @@ import {
   parsePrice,
   paymentsReadiness,
   readStored,
+  parseSignupSource,
   rememberPlanIntent,
+  rememberSignupSource,
   resolveVisible,
   resumeSummary,
   serviceChargeReadiness,
   stepProgress,
   storageKey,
   takePlanIntent,
+  takeSignupSource,
   toPresentedAuthError,
   toWeekHours,
   validateEmail,
@@ -234,6 +237,44 @@ describe('storage registry (FND-FR-75, ONB-FR-25)', () => {
     expect(takePlanIntent(a)).toBeNull();
     writeStored(a, STORAGE_KEYS.planIntent, 'pro', undefined, Date.now() - 8 * 86_400_000);
     expect(readStored(a, STORAGE_KEYS.planIntent)).toBeNull();
+  });
+
+  it('keeps allowlisted sign-up source keys with safe values only (MKT-WEB-3)', () => {
+    const params = new URLSearchParams(
+      'src=Hero&utm_source=google&utm_medium=cpc&utm_campaign=diwali-2026' +
+        '&utm_term=pos&utm_content=x&email=a@b.c&gclid=abc',
+    );
+    expect(parseSignupSource(params)).toEqual({
+      src: 'hero',
+      utm_source: 'google',
+      utm_medium: 'cpc',
+      utm_campaign: 'diwali-2026',
+    });
+    // An email, free text or an over-long value is dropped, not cleaned up.
+    expect(
+      parseSignupSource(
+        new URLSearchParams({
+          src: 'a@b.c',
+          utm_source: 'big sale',
+          utm_campaign: 'x'.repeat(65),
+          utm_medium: 'email',
+        }),
+      ),
+    ).toEqual({ utm_medium: 'email' });
+    expect(parseSignupSource(new URLSearchParams('plan=pro'))).toBeNull();
+  });
+
+  it('stores the sign-up source for 7 days and hands it out once', () => {
+    const a = areas();
+    rememberSignupSource(a, new URLSearchParams('src=hero&utm_source=x'));
+    // A later /register URL without a source keeps the first one.
+    rememberSignupSource(a, new URLSearchParams('plan=pro'));
+    expect(STORAGE_KEYS.signupSource).toMatchObject({ pii: false, scope: 'device' });
+    clearUserStorage(a); // a device key: survives logout between sign-up and verification
+    expect(takeSignupSource(a)).toEqual({ src: 'hero', utm_source: 'x' });
+    expect(takeSignupSource(a)).toBeNull();
+    writeStored(a, STORAGE_KEYS.signupSource, { src: 'hero' }, undefined, Date.now() - 8 * 86_400_000);
+    expect(takeSignupSource(a)).toBeNull();
   });
 });
 

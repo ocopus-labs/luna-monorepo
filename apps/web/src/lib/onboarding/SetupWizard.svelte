@@ -8,6 +8,7 @@
     readStored,
     removeStored,
     takePlanIntent,
+    takeSignupSource,
     toPresentedError,
     type BusinessRecord,
     type OnboardingStatus,
@@ -109,6 +110,10 @@
   });
 
   async function onCreated(created: BusinessRecord) {
+    // MKT-WEB-3: the sign-up source is kept until the first business exists.
+    // Storing it on the business (`signupSource`) needs an API field; until
+    // then it is only cleared here.
+    if (mode.kind !== 'franchise') takeSignupSource(browserStorage());
     // The API seeds the onboarding state on create (at the features step).
     // Reload through the server so capabilities are computed for the new role.
     await goto(`/business/setup?resume=${encodeURIComponent(created.id)}`, {
