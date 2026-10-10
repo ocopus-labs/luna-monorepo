@@ -21,13 +21,26 @@ const DEFAULT_FRONTEND_URL = 'http://localhost:5173';
  * compared against real origins.
  */
 export function frontendOrigins(): string[] {
-  const raw = process.env.FRONTEND_URL || DEFAULT_FRONTEND_URL;
-  const origins = raw
+  const origins = originList(process.env.FRONTEND_URL || DEFAULT_FRONTEND_URL);
+  return origins.length > 0 ? origins : [DEFAULT_FRONTEND_URL];
+}
+
+function originList(raw: string): string[] {
+  return raw
     .split(',')
     .map((origin) => origin.trim().replace(/\/$/, ''))
     .filter(Boolean);
+}
 
-  return origins.length > 0 ? origins : [DEFAULT_FRONTEND_URL];
+/**
+ * The marketing site's origins (`MARKETING_URL`, comma-separated; none by
+ * default). Deliberately separate from `FRONTEND_URL`: these origins may
+ * only read the anonymous plan list over CORS, without credentials
+ * (`corsOptionsFor`). They are not Better Auth trusted origins and don't
+ * pass `isFrontendUrl`.
+ */
+export function marketingOrigins(): string[] {
+  return originList(process.env.MARKETING_URL ?? '');
 }
 
 /**
