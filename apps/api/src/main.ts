@@ -1,6 +1,6 @@
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import { Logger, ValidationPipe } from '@nestjs/common';
+import { Logger, ValidationPipe, type LogLevel } from '@nestjs/common';
 import { AppModule } from './app.module';
 import dotenv from 'dotenv';
 import * as bodyParser from 'body-parser';
@@ -12,7 +12,11 @@ import { AllExceptionsFilter } from './lib/common';
 import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
 import { frontendOrigins } from './lib/common/utils';
 import { createCustomerAuthRequestMiddleware } from './lib/auth';
-import { clientIpHeaderMiddleware } from './lib/common/utils/client-ip.util';
+import {
+  clientIpHeaderMiddleware,
+  setSocketTrustProxy,
+  type TrustProxyFn,
+} from './lib/common/utils/client-ip.util';
 import {
   GLOBAL_PREFIX,
   GLOBAL_PREFIX_OPTIONS,
@@ -121,6 +125,7 @@ async function bootstrap() {
   // Disable body parser for Better Auth
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     bodyParser: false,
+    logger: resolveLogLevels(process.env.LOG_LEVELS),
   });
 
   // Run onModuleDestroy / onApplicationShutdown on SIGTERM/SIGINT (every
@@ -146,6 +151,12 @@ async function bootstrap() {
   const trustProxy = resolveTrustProxy(process.env.TRUST_PROXY);
   app.set('trust proxy', trustProxy);
   logger.log(`trust proxy = ${JSON.stringify(trustProxy)}`);
+  // Socket.IO handshakes never pass through Express, so they get no req.ip.
+  // Give the socket path Express's compiled predicate, so a socket's client
+  // IP (the WebSocket throttle key) follows the same TRUST_PROXY rules.
+  setSocketTrustProxy(
+    app.getHttpAdapter().getInstance().get('trust proxy fn') as TrustProxyFn,
+  );
 
   // Pass the resolved client IP to Better Auth (whose limiter reads only
   // headers) in a header a client cannot set. Runs before both auth handlers.
@@ -252,6 +263,35 @@ async function bootstrap() {
   await app.listen(port);
   logger.log(`Server is running on port ${port}`);
 }
+const LOG_LEVELS: readonly LogLevel[] = [
+  'fatal',
+  'error',
+  'warn',
+  'log',
+  'debug',
+  'verbose',
+];
+
+/**
+ * Parses LOG_LEVELS (comma-separated Nest levels) into the logger option.
+ * Nest's default logger prints every level, `debug` included, so without this
+ * production would still write a line per socket connect, join and leave
+ * (benchmark bug #12). Default: everything but `debug`/`verbose` in
+ * production, everything elsewhere.
+ */
+function resolveLogLevels(raw: string | undefined): LogLevel[] {
+  const requested = (raw ?? '')
+    .split(',')
+    .map((level) => level.trim())
+    .filter((level): level is LogLevel =>
+      (LOG_LEVELS as readonly string[]).includes(level),
+    );
+  if (requested.length > 0) return requested;
+  return process.env.NODE_ENV === 'production'
+    ? ['fatal', 'error', 'warn', 'log']
+    : [...LOG_LEVELS];
+}
+
 /** Parses TRUST_PROXY into the value Express's `trust proxy` setting expects. */
 function resolveTrustProxy(raw: string | undefined): boolean | number | string {
   const value = raw?.trim();

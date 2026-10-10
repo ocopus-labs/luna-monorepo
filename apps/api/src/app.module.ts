@@ -5,9 +5,9 @@ import {
   OnApplicationShutdown,
 } from '@nestjs/common';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { AuthGuard } from '@thallesp/nestjs-better-auth';
 import { TenantContextMiddleware } from 'src/lib/tenant';
 import { MaintenanceGuard } from 'src/lib/common/guards/maintenance.guard';
+import { HttpAuthGuard } from 'src/lib/common/guards/http-auth.guard';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { CacheModule } from '@nestjs/cache-manager';
 import { ThrottlerModule } from '@nestjs/throttler';
@@ -213,9 +213,12 @@ import { MediaModule } from './modules/media';
        * Order is load-bearing, so keep this above the three guards below.
        * Maintenance and throttling stay ahead of it on purpose: a request that
        * is refused for being over quota should not first cost a session lookup.
+       *
+       * `HttpAuthGuard` is `AuthGuard` minus WebSocket messages: the gateways
+       * authenticate their own sockets (see the guard for why).
        */
       provide: APP_GUARD,
-      useClass: AuthGuard,
+      useClass: HttpAuthGuard,
     },
     {
       provide: APP_GUARD,

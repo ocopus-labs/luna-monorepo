@@ -1,7 +1,46 @@
 import { HttpException, HttpStatus, Injectable } from '@nestjs/common';
-import { ThrottlerGuard, type ThrottlerLimitDetail } from '@nestjs/throttler';
+import { WsException } from '@nestjs/websockets';
+import {
+  ThrottlerGuard,
+  type ThrottlerLimitDetail,
+  type ThrottlerRequest,
+} from '@nestjs/throttler';
 import type { ExecutionContext } from '@nestjs/common';
-import { resolveClientIp } from '../utils/client-ip.util';
+import {
+  resolveClientIp,
+  resolveSocketClientIp,
+  type IpBearingRequest,
+  type SocketHandshakeLike,
+} from '../utils/client-ip.util';
+
+/**
+ * Per-handler limits for Socket.IO messages, keyed by throttler name.
+ *
+ * A socket message is not an HTTP request: a screen sends one `join:business`
+ * per connect, and after a deploy or a network blip every screen at a site
+ * reconnects at once from the same NAT address. The HTTP tiers (15/1 s) would
+ * refuse a site with more than 15 screens, so sockets get a ceiling that a
+ * whole kitchen, floor and bar reconnecting together never reaches, while a
+ * single address still cannot hammer the membership lookup behind a join
+ * without bound. A gateway that wants something else says so with
+ * `@Throttle(...)`, which wins over these.
+ */
+export const WS_THROTTLE_LIMITS: Readonly<Record<string, number>> = {
+  short: 60,
+  medium: 300,
+  long: 1200,
+};
+
+/** `@nestjs/throttler`'s route-override metadata key (not exported). */
+const THROTTLER_LIMIT = 'THROTTLER:LIMIT';
+
+/** Headers are meaningless on a socket; the base guard writes them here. */
+const NO_HEADERS = Object.freeze({});
+
+interface SocketLike {
+  id?: string;
+  handshake?: SocketHandshakeLike;
+}
 
 /**
  * The platform rate limiter, answering with a code clients can switch on.
@@ -15,18 +54,82 @@ import { resolveClientIp } from '../utils/client-ip.util';
  * `docs/contracts/agent-api.md` promises `RATE_LIMITED` with `Retry-After`.
  * This is what makes that true. It applies platform-wide, not just to the
  * assistant — nothing else was setting `Retry-After` either.
+ *
+ * It is a global guard, so it also runs on every Socket.IO `@SubscribeMessage`
+ * handler. There the "request" is the socket, which has no `ip`: the tracker
+ * used to fall back to the literal `'unknown'`, putting every socket message
+ * on the platform into one 15/s bucket (benchmark bug #1). Sockets are now
+ * keyed on the handshake's client IP (same TRUST_PROXY / CF-Connecting-IP
+ * rules as HTTP), get {@link WS_THROTTLE_LIMITS}, and are refused with a
+ * `WsException` carrying `RATE_LIMITED`.
  */
 @Injectable()
 export class CodedThrottlerGuard extends ThrottlerGuard {
   /**
+   * An HTTP request with no address at all — not even a socket peer, which
+   * only happens once the client has gone — is let through instead of being
+   * pooled with every other such request under one shared key.
+   */
+  protected shouldSkip(context: ExecutionContext): Promise<boolean> {
+    if (context.getType() !== 'http') return Promise.resolve(false);
+    const req = context.switchToHttp().getRequest<Record<string, any>>();
+    return Promise.resolve(httpTracker(req) === null);
+  }
+
+  /**
+   * In a ws context `switchToHttp()` would hand back the socket and the
+   * message payload; make the "request" the socket explicitly and give the
+   * header writes a sink, so a payload is never treated as a response.
+   */
+  protected getRequestResponse(context: ExecutionContext): {
+    req: Record<string, any>;
+    res: Record<string, any>;
+  } {
+    if (context.getType() === 'ws') {
+      return {
+        req: context.switchToWs().getClient<Record<string, any>>(),
+        res: NO_HEADERS,
+      };
+    }
+    return super.getRequestResponse(context);
+  }
+
+  protected handleRequest(requestProps: ThrottlerRequest): Promise<boolean> {
+    const { context, throttler } = requestProps;
+    if (context.getType() !== 'ws') return super.handleRequest(requestProps);
+
+    const name = throttler.name ?? 'default';
+    const explicit = this.reflector.getAllAndOverride<unknown>(
+      THROTTLER_LIMIT + name,
+      [context.getHandler(), context.getClass()],
+    );
+    const wsLimit = WS_THROTTLE_LIMITS[name];
+    if (explicit !== undefined || wsLimit === undefined) {
+      return super.handleRequest(requestProps);
+    }
+    return super.handleRequest({ ...requestProps, limit: wsLimit });
+  }
+
+  /**
    * Bucket by the same client IP the rest of the app uses (CF-Connecting-IP,
    * then the trust-proxy-resolved `req.ip`), not the raw `req.ip` default, so
    * the throttler, audit logs and OTP limits agree on who the caller is.
+   *
+   * For a socket, that is the handshake's client IP: every screen behind one
+   * NAT shares a bucket, as its HTTP calls do. When no IP can be resolved
+   * (loopback with no trust-proxy boundary) the socket is its own bucket —
+   * weaker, since a reconnect starts afresh, but never one key shared by
+   * every caller on the platform.
    */
-  protected getTracker(req: Record<string, any>): Promise<string> {
-    return Promise.resolve(
-      resolveClientIp(req) ?? (req.ip as string | undefined) ?? 'unknown',
-    );
+  protected getTracker(
+    req: Record<string, any>,
+    context?: ExecutionContext,
+  ): Promise<string> {
+    if (context?.getType() === 'ws') {
+      return Promise.resolve(wsTracker(req as SocketLike));
+    }
+    // shouldSkip() has already let address-less requests through.
+    return Promise.resolve(httpTracker(req) ?? 'unresolved');
   }
 
   protected throwThrottlingException(
@@ -39,19 +142,39 @@ export class CodedThrottlerGuard extends ThrottlerGuard {
       1,
       Math.ceil(throttlerLimitDetail?.timeToExpire ?? 1),
     );
+    const body = {
+      code: 'RATE_LIMITED',
+      message: `Too many requests. Try again in ${retryAfter}s.`,
+      retryAfter,
+    };
+
+    // An HttpException on a socket reaches the client as a codeless
+    // "Internal server error" and is never logged; a WsException with an
+    // object body is emitted to the client as-is.
+    if (context.getType() === 'ws') throw new WsException(body);
 
     const response = context.switchToHttp().getResponse<{
       setHeader?: (name: string, value: string) => void;
     }>();
     response?.setHeader?.('Retry-After', String(retryAfter));
 
-    throw new HttpException(
-      {
-        code: 'RATE_LIMITED',
-        message: `Too many requests. Try again in ${retryAfter}s.`,
-        retryAfter,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
+    throw new HttpException(body, HttpStatus.TOO_MANY_REQUESTS);
   }
+}
+
+/** The HTTP caller's IP, or `null` when the request carries no address at all. */
+function httpTracker(req: IpBearingRequest): string | null {
+  return resolveClientIp(req) ?? req.ip ?? req.socket?.remoteAddress ?? null;
+}
+
+/** Resolved once per socket: the handshake cannot change after connect. */
+const socketTrackers = new WeakMap<object, string>();
+
+function wsTracker(client: SocketLike): string {
+  const cached = socketTrackers.get(client);
+  if (cached) return cached;
+  const ip = resolveSocketClientIp(client.handshake);
+  const tracker = ip ? `ws-ip:${ip}` : `ws-socket:${client.id ?? 'anon'}`;
+  socketTrackers.set(client, tracker);
+  return tracker;
 }
