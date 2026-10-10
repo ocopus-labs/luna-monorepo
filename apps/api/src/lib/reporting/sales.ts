@@ -3,6 +3,7 @@ import {
   creditNoteRowsSql,
   invoiceRowsSql,
   localDaySql,
+  localHourSql,
   type InstantWindow,
   type RestaurantScope,
 } from './sql';
@@ -107,7 +108,8 @@ export type SalesKey =
   | { by: 'restaurant' }
   | { by: 'restaurant_day'; timeZone: string }
   | { by: 'source' }
-  | { by: 'staff' };
+  | { by: 'staff' }
+  | { by: 'hour'; timeZone: string };
 
 function keySql(key: SalesKey): Prisma.Sql {
   switch (key.by) {
@@ -123,6 +125,8 @@ function keySql(key: SalesKey): Prisma.Sql {
       return Prisma.sql`COALESCE(x.order_source, 'pos')`;
     case 'staff':
       return Prisma.sql`COALESCE(x.staff_id, '')`;
+    case 'hour':
+      return Prisma.sql`(${localHourSql(Prisma.sql`x.ts`, key.timeZone)})::text`;
   }
 }
 
@@ -167,7 +171,10 @@ function excludedSql(q: SalesQuery): Prisma.Sql {
 
 const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
 
-function figuresOf(row: SalesAggRow | undefined, excluded: ExcludedRows): SalesFigures {
+function figuresOf(
+  row: SalesAggRow | undefined,
+  excluded: ExcludedRows,
+): SalesFigures {
   const gross = money(row?.gross);
   const refunds = money(row?.cn_value);
   const bills = Number(row?.bills ?? 0);
@@ -212,7 +219,13 @@ export async function salesFigures(
   });
 }
 
-/** Sales figures per key (day, outlet, outlet × day, source), without `excluded`. */
+/**
+ * Sales figures per key (day, outlet, outlet × day, source, staff, hour),
+ * without `excluded`. Each key is rounded to the paisa on its own, so the
+ * rows add up to the period figure exactly when order totals are whole
+ * paisa (they are: pricing is rounded at write); a sub-paisa legacy total
+ * could leave the rows a paisa off the total, never the total itself.
+ */
 export async function salesFiguresBy(
   prisma: ReportingClient,
   q: SalesQuery,

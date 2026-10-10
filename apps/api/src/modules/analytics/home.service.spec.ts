@@ -366,6 +366,7 @@ describe('HomeService.getHome — no money for any role (BE-ANA-02)', () => {
     expect(Object.keys(home.recentOrders[0]).sort()).toEqual(
       [
         'createdAt',
+        'dailyNumber',
         'id',
         'orderNumber',
         'orderSource',

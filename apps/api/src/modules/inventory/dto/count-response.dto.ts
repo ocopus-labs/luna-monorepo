@@ -148,6 +148,12 @@ export class VarianceCountRefDto {
 export class VarianceFiguresDto {
   /** Σ count variance ₹ (negative = less on the shelf). */
   varianceValue: string;
+  /**
+   * Taxable net sales (analytics-brief M4): the period's invoices minus its
+   * credit notes, before tax, business currency, the same figure food cost
+   * % uses. Before analytics phase A this was tax-inclusive net revenue by
+   * order creation. Can be negative in a refund-heavy window.
+   */
   netSales: string;
   /** Variance ÷ net sales, %; null without sales. */
   variancePctOfSales: string | null;

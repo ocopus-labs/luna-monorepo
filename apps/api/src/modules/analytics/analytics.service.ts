@@ -153,7 +153,7 @@ export class AnalyticsService {
       expenseSummary,
     ] = await Promise.all([
       salesFigures(this.prisma, { ...base, window: range }),
-      salesFigures(this.prisma, { ...base, window: cmp.previous }),
+      salesFigures(this.prisma, { ...base, window: cmp.ghost }),
       salesByDay(this.prisma, {
         ...base,
         window: sparkRange,
@@ -171,7 +171,7 @@ export class AnalyticsService {
         restaurantId,
         currency: ctx.currency,
         timeZone: ctx.timeZone,
-        window: cmp.previous,
+        window: cmp.ghost,
       }),
       itemSales(this.prisma, {
         restaurantId,
@@ -192,7 +192,7 @@ export class AnalyticsService {
       recentOrdersInRange(this.prisma, restaurantId, range),
       this.drawers.getCurrentSession(restaurantId),
       showProfit
-        ? this.expenses.getSummary(restaurantId, range.from, range.to)
+        ? this.expenseTotals(restaurantId, range)
         : Promise.resolve(null),
     ]);
 
@@ -272,7 +272,11 @@ export class AnalyticsService {
         totalValue: items.totalValue,
       },
       categories: cats.categories,
-      recentOrders: recent.map((o) => ({ id: o.id, total: o.total })),
+      recentOrders: recent.map((o) => ({
+        id: o.id,
+        total: o.total,
+        currency: o.currency,
+      })),
       drawer: drawer.session
         ? { expectedAmount: drawer.session.totals.expectedAmount }
         : null,
@@ -285,6 +289,19 @@ export class AnalyticsService {
           }
         : null,
     };
+  }
+
+  /** M21: the expenses summary's approved and paid totals (Finance's figure). */
+  private async expenseTotals(
+    restaurantId: string,
+    range: FinanceRange,
+  ): Promise<{ approvedAmount: number; paidAmount: number }> {
+    const s = await this.expenses.getSummary(
+      restaurantId,
+      range.from,
+      range.to,
+    );
+    return { approvedAmount: s.approvedAmount, paidAmount: s.paidAmount };
   }
 
   /** M1–M9 for a range (analytics/sales, the MCP sales summary). */
@@ -381,9 +398,7 @@ export class AnalyticsService {
     return [...byStaff.entries()]
       .map(([id, f]) => ({
         staffId: id || null,
-        name: id
-          ? names.get(id)?.trim() || 'Removed staff'
-          : 'No staff',
+        name: id ? names.get(id)?.trim() || 'Removed staff' : 'No staff',
         bills: f.bills,
         grossSales: f.grossSales,
         netSales: f.netSales,

@@ -9844,6 +9844,11 @@
           "createdAt": {
             "type": "string"
           },
+          "dailyNumber": {
+            "description": "The day's call number, when stamped.",
+            "nullable": true,
+            "type": "number"
+          },
           "id": {
             "type": "string"
           },
@@ -9870,6 +9875,7 @@
         "required": [
           "id",
           "orderNumber",
+          "dailyNumber",
           "orderType",
           "orderSource",
           "status",
@@ -15112,16 +15118,21 @@
       },
       "OverviewRecentOrderAmountDto": {
         "properties": {
+          "currency": {
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
           "total": {
+            "description": "The bill total in `currency` (the order's own; may differ from the business's).",
             "type": "number"
           }
         },
         "required": [
           "id",
-          "total"
+          "total",
+          "currency"
         ],
         "type": "object"
       },
@@ -23986,6 +23997,7 @@
             "type": "string"
           },
           "netSales": {
+            "description": "Taxable net sales (analytics-brief M4): the period's invoices minus its\ncredit notes, before tax, business currency, the same figure food cost\n% uses. Before analytics phase A this was tax-inclusive net revenue by\norder creation. Can be negative in a refund-heavy window.",
             "type": "string"
           },
           "recipeCoveragePct": {
@@ -37603,7 +37615,7 @@
             "description": ""
           }
         },
-        "summary": "Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);\nthe cache key includes the role, so a stripped copy is never shared.",
+        "summary": "Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33).",
         "tags": [
           "Order"
         ]

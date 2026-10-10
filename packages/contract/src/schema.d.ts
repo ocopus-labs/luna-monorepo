@@ -4488,10 +4488,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33);
-         *     the cache key includes the role, so a stripped copy is never shared.
-         */
+        /** Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33). */
         get: operations["OrderController_getTopSellingItems"];
         put?: never;
         post?: never;
@@ -11274,6 +11271,8 @@ export interface components {
         };
         HomeRecentOrderDto: {
             createdAt: string;
+            /** @description The day's call number, when stamped. */
+            dailyNumber: number | null;
             id: string;
             orderNumber: string;
             orderSource: string;
@@ -12815,7 +12814,9 @@ export interface components {
             profitBeforeStockCost: number;
         };
         OverviewRecentOrderAmountDto: {
+            currency: string;
             id: string;
+            /** @description The bill total in `currency` (the order's own; may differ from the business's). */
             total: number;
         };
         OverviewSparkPointDto: {
@@ -15495,6 +15496,12 @@ export interface components {
             actualCost: string;
             /** @description Line sales in the period (the coverage base). */
             lineSales: string;
+            /**
+             * @description Taxable net sales (analytics-brief M4): the period's invoices minus its
+             *     credit notes, before tax, business currency, the same figure food cost
+             *     % uses. Before analytics phase A this was tax-inclusive net revenue by
+             *     order creation. Can be negative in a refund-heavy window.
+             */
             netSales: string;
             /** @description % of line sales whose dish has a recipe; null without sales. */
             recipeCoveragePct: string | null;

@@ -458,6 +458,16 @@ describe('AccountService — getAccountDashboard', () => {
           rows: [{ currency: 'INR', orders: 3 }],
         },
         {
+          // Today's series: net sales by the hour invoiced (same definition
+          // as the headline), so the bars tie to the total.
+          match: /WITH inv AS[\s\S]*EXTRACT\(HOUR/,
+          rows: [
+            salesRow('3', 1, 500), // before the 9a bucket
+            salesRow('13', 1, 1000),
+            salesRow('23', 1, 700), // after the 8p bucket
+          ],
+        },
+        {
           match: /EXTRACT\(HOUR/,
           rows: [
             { hour: 3, orders: 1, revenue: 500 }, // before the 9a bucket

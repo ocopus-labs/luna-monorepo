@@ -13,7 +13,8 @@
 import { PGlite } from '@electric-sql/pglite';
 import type { Prisma } from '@prisma/client';
 import { buildGstReturn } from 'src/modules/tax/utils/gst-return';
-import { summariseCreditNotes } from 'src/modules/tax/utils/credit-notes';
+import { loadCreditNotes } from 'src/modules/tax/utils/credit-notes';
+import { loadReturnInvoices } from 'src/modules/tax/utils/return-data';
 import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
 import {
   categorySales,
@@ -33,7 +34,7 @@ const OTHER = 'r-2';
 let db: PGlite;
 const client: ReportingClient = {
   $queryRaw: async <T>(q: Prisma.Sql) =>
-    (await db.query(q.text, q.values as unknown[])).rows as T,
+    (await db.query(q.text, q.values)).rows as T,
 };
 
 /** `2026-10-04 19:00` IST → the UTC instant stored in a `timestamp(3)` column. */
@@ -60,7 +61,16 @@ const line = (
   qty: number,
   total: number,
   extra: Record<string, unknown> = {},
-) => ({ id, menuItemId: `mi-${name}`, name, quantity: qty, totalPrice: total, status: 'served', categoryId: 'cat-main', ...extra });
+) => ({
+  id,
+  menuItemId: `mi-${name}`,
+  name,
+  quantity: qty,
+  totalPrice: total,
+  status: 'served',
+  categoryId: 'cat-main',
+  ...extra,
+});
 
 async function order(s: Seed) {
   await db.query(
@@ -112,7 +122,11 @@ async function refund(
 }
 
 /** A GST-style pricing block: per-line breakdown, CGST/SGST split. */
-const gstPricing = (taxable: number, rate: number, extra: Record<string, unknown> = {}) => {
+const gstPricing = (
+  taxable: number,
+  rate: number,
+  extra: Record<string, unknown> = {},
+) => {
   const tax = Math.round(taxable * rate) / 100;
   const half = Math.round((tax / 2) * 100) / 100;
   return {
@@ -123,8 +137,24 @@ const gstPricing = (taxable: number, rate: number, extra: Record<string, unknown
     taxAmount: tax,
     total: Math.round((taxable + tax) * 100) / 100,
     taxBreakdown: {
-      items: [{ itemId: 'l1', itemName: 'Thali', taxCode: '9963', taxRate: rate, taxableValue: taxable, totalTax: tax, components: [{ name: 'CGST', amount: half }, { name: 'SGST', amount: Math.round((tax - half) * 100) / 100 }] }],
-      componentTotals: { CGST: half, SGST: Math.round((tax - half) * 100) / 100 },
+      items: [
+        {
+          itemId: 'l1',
+          itemName: 'Thali',
+          taxCode: '9963',
+          taxRate: rate,
+          taxableValue: taxable,
+          totalTax: tax,
+          components: [
+            { name: 'CGST', amount: half },
+            { name: 'SGST', amount: Math.round((tax - half) * 100) / 100 },
+          ],
+        },
+      ],
+      componentTotals: {
+        CGST: half,
+        SGST: Math.round((tax - half) * 100) / 100,
+      },
     },
     ...extra,
   };
@@ -142,12 +172,31 @@ beforeAll(async () => {
     CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
-    CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL);
+    CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
+      updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
-  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2)`, [
+  // The real menu document shape ({categories, items, ...}); a second, older
+  // row and a repeated id must never multiply a category's sales (M1).
+  await db.query(`INSERT INTO menu_items VALUES ('m1', $1, $2, now())`, [
     R,
-    JSON.stringify([{ id: 'cat-main', name: 'Mains' }]),
+    JSON.stringify({
+      categories: [
+        { id: 'cat-main', name: 'Mains' },
+        { id: 'cat-main', name: 'Mains' },
+      ],
+      items: [],
+    }),
   ]);
+  await db.query(
+    `INSERT INTO menu_items VALUES ('m0', $1, $2, now() - interval '1 day')`,
+    [
+      R,
+      JSON.stringify({
+        categories: [{ id: 'cat-main', name: 'Old mains' }],
+        items: [],
+      }),
+    ],
+  );
 
   // §3 worked set: sale ₹1,000 on 4 Oct, refund ₹300 on 5 Oct, an unpaid open
   // order, a cancelled order and a USD order.
@@ -155,7 +204,11 @@ beforeAll(async () => {
     id: 'sale',
     createdAt: '2026-10-04 19:00',
     pricing: { subtotal: 1000, discountAmount: 0, taxAmount: 0, total: 1000 },
-    items: [line('l1', 'Dosa', 2, 600), line('l2', 'Dosa', 1, 300, { status: 'cancelled' }), line('l3', 'Lassi', 4, 400)],
+    items: [
+      line('l1', 'Dosa', 2, 600),
+      line('l2', 'Dosa', 1, 300, { status: 'cancelled' }),
+      line('l3', 'Lassi', 4, 400),
+    ],
   });
   await refund('rf-sale', 'sale', 300, '2026-10-05 12:00');
   await order({
@@ -185,16 +238,37 @@ beforeAll(async () => {
 
   // GST-shaped invoices: breakdown, rounding paisa, a legacy unstamped row
   // with a discount and service charge, a fully refunded bill.
-  await order({ id: 'g1', createdAt: '2026-10-06 00:30', pricing: gstPricing(847.46, 18), source: 'qr' });
-  await order({ id: 'g2', createdAt: '2026-10-07 13:15', pricing: gstPricing(333.33, 5) });
+  await order({
+    id: 'g1',
+    createdAt: '2026-10-06 00:30',
+    pricing: gstPricing(847.46, 18),
+    source: 'qr',
+  });
+  await order({
+    id: 'g2',
+    createdAt: '2026-10-07 13:15',
+    pricing: gstPricing(333.33, 5),
+  });
   await order({
     id: 'legacy',
     invoicedAt: null,
     invoiceNumber: null,
     createdAt: '2026-10-08 14:00',
-    pricing: { subtotal: 500, discount: 50, serviceCharge: 25, taxAmount: 23.75, taxRate: 5, total: 498.75 },
+    pricing: {
+      subtotal: 500,
+      discount: 50,
+      serviceCharge: 25,
+      taxAmount: 23.75,
+      taxRate: 5,
+      total: 498.75,
+    },
   });
-  await order({ id: 'full', paymentStatus: 'refunded', createdAt: '2026-10-09 18:00', pricing: gstPricing(100, 18) });
+  await order({
+    id: 'full',
+    paymentStatus: 'refunded',
+    createdAt: '2026-10-09 18:00',
+    pricing: gstPricing(100, 18),
+  });
   await refund('rf-full', 'full', 118, '2026-10-09 19:00');
   // A partial refund whose pro-rata tax lands on a half paisa; one with a
   // credit-note amount below the money returned.
@@ -204,12 +278,26 @@ beforeAll(async () => {
   await refund('rf-pend', 'g2', 50, '2026-10-11 13:00', { status: 'pending' });
   await refund('rf-fail', 'g2', 50, '2026-10-11 14:00', { status: 'failed' });
   // A September bill refunded in October reduces October.
-  await order({ id: 'sept', createdAt: '2026-09-28 12:00', pricing: gstPricing(200, 5) });
+  await order({
+    id: 'sept',
+    createdAt: '2026-09-28 12:00',
+    pricing: gstPricing(200, 5),
+  });
   await refund('rf-sept', 'sept', 105, '2026-10-02 10:00');
   // Soft-deleted: never counts.
-  await order({ id: 'deleted', deleted: true, createdAt: '2026-10-12 12:00', pricing: { total: 999 } });
+  await order({
+    id: 'deleted',
+    deleted: true,
+    createdAt: '2026-10-12 12:00',
+    pricing: { total: 999 },
+  });
   // Another tenant on the same days: never in r-1's figures.
-  await order({ id: 'other', rid: OTHER, createdAt: '2026-10-04 19:00', pricing: { total: 7777 } });
+  await order({
+    id: 'other',
+    rid: OTHER,
+    createdAt: '2026-10-04 19:00',
+    pricing: { total: 7777 },
+  });
 }, 60_000);
 
 afterAll(async () => {
@@ -218,15 +306,134 @@ afterAll(async () => {
 
 const october = () => parseFinanceRange('2026-10-01', '2026-10-31', TZ);
 
+type Row = Record<string, unknown>;
+const OPS = new Set(['in', 'gte', 'gt', 'lt', 'lte', 'not', 'equals']);
+
+/** A Prisma `where` object over plain rows: the shapes the GST loaders use. */
+function matches(row: Row | null | undefined, where: Row): boolean {
+  if (!row) return false;
+  return Object.entries(where).every(([k, cond]) => {
+    if (k === 'OR') return (cond as Row[]).some((c) => matches(row, c));
+    if (k === 'AND') return (cond as Row[]).every((c) => matches(row, c));
+    const v = row[k];
+    if (cond === null) return v === null || v === undefined;
+    if (cond instanceof Date) return +(v as Date) === +cond;
+    if (typeof cond === 'object' && !Array.isArray(cond)) {
+      const c = cond as Row;
+      if (Object.keys(c).some((o) => OPS.has(o))) {
+        return Object.entries(c).every(([op, x]) => {
+          const n = v instanceof Date ? +v : v;
+          const m = x instanceof Date ? +x : x;
+          switch (op) {
+            case 'in':
+              return (x as unknown[]).includes(v);
+            case 'gte':
+              return (n as number) >= (m as number);
+            case 'gt':
+              return (n as number) > (m as number);
+            case 'lt':
+              return (n as number) < (m as number);
+            case 'lte':
+              return (n as number) <= (m as number);
+            case 'not':
+              return x === null ? v !== null && v !== undefined : v !== x;
+            default:
+              return v === x;
+          }
+        });
+      }
+      return matches(v as Row, c); // a relation
+    }
+    return v === cond;
+  });
+}
+
+/** `order.findMany` / `refund.findMany` over the PGlite rows, camelCased. */
+async function prismaOverRows() {
+  const orders = (await db.query<Row>(`SELECT * FROM orders`)).rows.map(
+    (o) => ({
+      id: o.id,
+      restaurantId: o.restaurant_id,
+      orderNumber: o.order_number,
+      invoiceNumber: o.invoice_number,
+      invoicedAt: o.invoiced_at,
+      createdAt: o.created_at,
+      deletedAt: o.deleted_at,
+      currency: o.currency,
+      status: o.status,
+      paymentStatus: o.payment_status,
+      customerId: o.customer_id,
+      customerInfo: null,
+      pricing: o.pricing,
+      items: o.items,
+    }),
+  );
+  const payments = (await db.query<Row>(`SELECT * FROM payments`)).rows;
+  const refunds = (await db.query<Row>(`SELECT * FROM refunds`)).rows.map(
+    (r) => {
+      const p: Row = payments.find((x) => x.id === r.payment_id) ?? {};
+      return {
+        id: r.id,
+        restaurantId: r.restaurant_id,
+        status: r.status,
+        amount: r.amount,
+        creditNoteAmount: r.credit_note_amount,
+        refundedAt: r.refunded_at,
+        payment: {
+          restaurantId: p.restaurant_id,
+          deletedAt: p.deleted_at,
+          order: orders.find((o) => o.id === p.order_id) ?? null,
+        },
+      };
+    },
+  );
+  const at = (r: Row) => +(r.refundedAt as Date);
+  return {
+    order: {
+      findMany: ({ where }: { where: Row }) =>
+        Promise.resolve(orders.filter((o) => matches(o, where))),
+    },
+    refund: {
+      findMany: ({ where }: { where: Row }) =>
+        Promise.resolve(
+          refunds
+            .filter((r) => matches(r, where))
+            .sort((a, b) => at(a) - at(b)),
+        ),
+    },
+  };
+}
+
 describe('salesFigures: the §3 worked set', () => {
   it('4 Oct nets 1,000 and 5 Oct nets −300; unpaid, cancelled and USD are out', async () => {
     const day4 = parseFinanceRange('2026-10-04', '2026-10-04', TZ);
     const day5 = parseFinanceRange('2026-10-05', '2026-10-05', TZ);
-    const f4 = await salesFigures(client, { scope: R, currency: 'INR', window: day4 });
-    const f5 = await salesFigures(client, { scope: R, currency: 'INR', window: day5 });
-    expect(f4).toMatchObject({ netSales: 1000, grossSales: 1000, refunds: 0, bills: 1, averageBill: 1000 });
+    const f4 = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: day4,
+    });
+    const f5 = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: day5,
+    });
+    expect(f4).toMatchObject({
+      netSales: 1000,
+      grossSales: 1000,
+      refunds: 0,
+      bills: 1,
+      averageBill: 1000,
+    });
     expect(f4.excluded).toEqual({ count: 1, currencies: ['USD'] });
-    expect(f5).toMatchObject({ netSales: -300, grossSales: 0, refunds: 300, bills: 0, creditNotes: 1, averageBill: null });
+    expect(f5).toMatchObject({
+      netSales: -300,
+      grossSales: 0,
+      refunds: 300,
+      bills: 0,
+      creditNotes: 1,
+      averageBill: null,
+    });
     expect(f5.excluded).toEqual({ count: 0, currencies: [] });
   });
 
@@ -249,7 +456,11 @@ describe('salesFigures: the §3 worked set', () => {
   });
 
   it('average bill is gross ÷ bills (D3), unpaid orders never in the denominator', async () => {
-    const f = await salesFigures(client, { scope: R, currency: 'INR', window: parseFinanceRange('2026-10-04', '2026-10-04', TZ) });
+    const f = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+    });
     expect(f.averageBill).toBe(1000);
   });
 });
@@ -257,44 +468,25 @@ describe('salesFigures: the §3 worked set', () => {
 describe('salesFigures: GST parity for October, to the paisa', () => {
   it('equals buildGstReturn over the same rows', async () => {
     const range = october();
-    const f = await salesFigures(client, { scope: R, currency: 'INR', window: range });
+    const f = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: range,
+    });
 
-    // The GST return's own predicates (invoiceWindowWhere / loadCreditNotes).
-    const inv = await db.query<{ id: string; order_number: string; invoice_number: string | null; ts: Date; pricing: unknown; items: unknown }>(
-      `SELECT id, order_number, invoice_number, COALESCE(invoiced_at, created_at) AS ts, pricing, items FROM orders
-       WHERE restaurant_id = $1 AND deleted_at IS NULL AND currency = 'INR'
-         AND ((invoiced_at >= $2 AND invoiced_at < $3)
-           OR (invoiced_at IS NULL AND payment_status IN ('paid','partially_refunded','refunded') AND created_at >= $2 AND created_at < $3))`,
-      [R, range.start, range.end],
-    );
-    const cn = await db.query<{ id: string; amount: string; credit_note_amount: string | null; refunded_at: Date; oid: string; order_number: string; invoice_number: string | null; pricing: unknown }>(
-      `SELECT rf.id, rf.amount, rf.credit_note_amount, rf.refunded_at, o.id AS oid, o.order_number, o.invoice_number, o.pricing
-       FROM refunds rf JOIN payments p ON p.id = rf.payment_id JOIN orders o ON o.id = p.order_id
-       WHERE rf.restaurant_id = $1 AND rf.status = 'completed' AND rf.refunded_at >= $2 AND rf.refunded_at < $3
-         AND p.restaurant_id = $1 AND o.restaurant_id = $1 AND o.deleted_at IS NULL AND o.currency = 'INR'
-         AND (o.invoice_number IS NOT NULL OR o.payment_status IN ('paid','partially_refunded','refunded'))`,
-      [R, range.start, range.end],
-    );
-    const creditNotes = summariseCreditNotes(
-      cn.rows.map((r) => ({
-        id: r.id,
-        amount: r.amount,
-        creditNoteAmount: r.credit_note_amount,
-        refundedAt: r.refunded_at,
-        payment: { order: { id: r.oid, orderNumber: r.order_number, invoiceNumber: r.invoice_number, pricing: r.pricing } },
-      })),
-      TZ,
-    );
+    // The GST return's own loaders and predicates (invoiceWindowWhere,
+    // loadCreditNotes), evaluated over the same rows (M4): a change on the tax
+    // side breaks this spec.
+    const fake = await prismaOverRows();
+    const invoices = await loadReturnInvoices(fake as never, R, range, 'INR');
+    const creditNotes = await loadCreditNotes(fake as never, R, {
+      start: range.start,
+      end: range.end,
+      timeZone: TZ,
+      currency: 'INR',
+    });
     const gst = buildGstReturn({
-      invoices: inv.rows.map((r) => ({
-        id: r.id,
-        orderNumber: r.order_number,
-        invoiceNumber: r.invoice_number,
-        invoicedAt: r.ts,
-        customerId: null,
-        pricing: r.pricing,
-        items: r.items,
-      })),
+      invoices,
       creditNotes,
       buyers: new Map(),
       timeZone: TZ,
@@ -306,7 +498,8 @@ describe('salesFigures: GST parity for October, to the paisa', () => {
     expect(f.refunds).toBe(gst.creditNotes.value);
     expect(f.creditNotes).toBe(gst.creditNotes.count);
     expect(f.netSales).toBe(
-      Math.round((gst.invoices.invoiceValue - gst.creditNotes.value) * 100) / 100,
+      Math.round((gst.invoices.invoiceValue - gst.creditNotes.value) * 100) /
+        100,
     );
     expect(f.invoiceTaxableValue).toBe(gst.invoices.taxableValue);
     expect(f.invoiceTax).toBe(gst.invoices.totalTax);
@@ -324,61 +517,130 @@ describe('salesFigures: GST parity for October, to the paisa', () => {
   });
 
   it('legacy rows read discount from `discount` and include service charge in taxable value', async () => {
-    const f = await salesFigures(client, { scope: R, currency: 'INR', window: parseFinanceRange('2026-10-08', '2026-10-08', TZ) });
-    expect(f).toMatchObject({ grossSales: 498.75, taxableValue: 475, tax: 23.75, discounts: 50, serviceCharge: 25, bills: 1 });
+    const f = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: parseFinanceRange('2026-10-08', '2026-10-08', TZ),
+    });
+    expect(f).toMatchObject({
+      grossSales: 498.75,
+      taxableValue: 475,
+      tax: 23.75,
+      discounts: 50,
+      serviceCharge: 25,
+      bills: 1,
+    });
   });
 });
 
 describe('scope, currency and deletion', () => {
   it('a soft-deleted order and another tenant contribute nothing', async () => {
-    const f = await salesFigures(client, { scope: R, currency: 'INR', window: parseFinanceRange('2026-10-12', '2026-10-12', TZ) });
+    const f = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: parseFinanceRange('2026-10-12', '2026-10-12', TZ),
+    });
     expect(f.grossSales).toBe(0);
-    const both = await salesFiguresBy(client, { scope: [R, OTHER], currency: 'INR', window: parseFinanceRange('2026-10-04', '2026-10-04', TZ) }, { by: 'restaurant' });
+    const both = await salesFiguresBy(
+      client,
+      {
+        scope: [R, OTHER],
+        currency: 'INR',
+        window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+      },
+      { by: 'restaurant' },
+    );
     expect(both.get(R)?.grossSales).toBe(1000);
     expect(both.get(OTHER)?.grossSales).toBe(7777);
   });
 
   it('an empty scope matches nothing', async () => {
-    const f = await salesFigures(client, { scope: [], currency: 'INR', window: october() });
-    expect(f).toMatchObject({ grossSales: 0, bills: 0, excluded: { count: 0 } });
+    const f = await salesFigures(client, {
+      scope: [],
+      currency: 'INR',
+      window: october(),
+    });
+    expect(f).toMatchObject({
+      grossSales: 0,
+      bills: 0,
+      excluded: { count: 0 },
+    });
   });
 
   it('sales by source sum to net sales; a credit note follows its order', async () => {
     const w = october();
-    const by = await salesFiguresBy(client, { scope: R, currency: 'INR', window: w }, { by: 'source' });
-    const total = await salesFigures(client, { scope: R, currency: 'INR', window: w });
-    const sum = [...by.values()].reduce((s, f) => s + Math.round(f.netSales * 100), 0) / 100;
+    const by = await salesFiguresBy(
+      client,
+      { scope: R, currency: 'INR', window: w },
+      { by: 'source' },
+    );
+    const total = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: w,
+    });
+    const sum =
+      [...by.values()].reduce((s, f) => s + Math.round(f.netSales * 100), 0) /
+      100;
     expect(sum).toBe(total.netSales);
-    expect(by.get('qr')?.netSales).toBe(Math.round((1000 - 333.33) * 100) / 100);
+    expect(by.get('qr')?.netSales).toBe(
+      Math.round((1000 - 333.33) * 100) / 100,
+    );
   });
 });
 
 describe('items, hours and counts', () => {
   it('top items exclude cancelled lines (BE-ANA-05) and group by menu item', async () => {
-    const r = await itemSales(client, { restaurantId: R, currency: 'INR', window: parseFinanceRange('2026-10-04', '2026-10-04', TZ), limit: 10 });
+    const r = await itemSales(client, {
+      restaurantId: R,
+      currency: 'INR',
+      window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+      limit: 10,
+    });
     expect(r.items.map((i) => [i.name, i.quantity, i.value])).toEqual([
       ['Lassi', 4, 400],
       ['Dosa', 2, 600],
     ]);
     expect(r.totalQuantity).toBe(6);
-    const cats = await categorySales(client, { restaurantId: R, currency: 'INR', window: parseFinanceRange('2026-10-04', '2026-10-04', TZ), limit: 10 });
-    expect(cats.categories).toEqual([{ categoryId: 'cat-main', name: 'Mains', quantity: 6, value: 1000 }]);
+    const cats = await categorySales(client, {
+      restaurantId: R,
+      currency: 'INR',
+      window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+      limit: 10,
+    });
+    expect(cats.categories).toEqual([
+      { categoryId: 'cat-main', name: 'Mains', quantity: 6, value: 1000 },
+    ]);
   });
 
   it('hours are on the business clock; cancelled and deleted excluded', async () => {
-    const hours = await placedOrdersByHour(client, { restaurantId: R, currency: 'INR', timeZone: TZ, window: parseFinanceRange('2026-10-04', '2026-10-04', TZ) });
+    const hours = await placedOrdersByHour(client, {
+      restaurantId: R,
+      currency: 'INR',
+      timeZone: TZ,
+      window: parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+    });
     expect(hours).toHaveLength(24);
     expect(hours[19]).toEqual({ hour: 19, orders: 1, value: 1000 });
     expect(hours[20]).toEqual({ hour: 20, orders: 1, value: 500 });
     expect(hours[21].orders).toBe(0); // cancelled
     // The USD order counts as an order but is never valued in rupees.
     expect(hours[13]).toEqual({ hour: 13, orders: 1, value: 0 });
-    const six = await placedOrdersByHour(client, { restaurantId: R, currency: 'INR', timeZone: TZ, window: parseFinanceRange('2026-10-06', '2026-10-06', TZ) });
+    const six = await placedOrdersByHour(client, {
+      restaurantId: R,
+      currency: 'INR',
+      timeZone: TZ,
+      window: parseFinanceRange('2026-10-06', '2026-10-06', TZ),
+    });
     expect(six[0].orders).toBe(1);
   });
 
   it('order counts: created in range, not deleted, split by status', async () => {
-    const c = await orderCounts(client, R, parseFinanceRange('2026-10-04', '2026-10-04', TZ));
+    const c = await orderCounts(
+      client,
+      R,
+      parseFinanceRange('2026-10-04', '2026-10-04', TZ),
+    );
     expect(c).toEqual({ orders: 3, open: 1, completed: 2, cancelled: 1 });
   });
 
@@ -387,10 +649,177 @@ describe('items, hours and counts', () => {
     process.env.TZ = 'UTC';
     try {
       const w = parseFinanceRange('2026-10-06', '2026-10-06', TZ);
-      const f = await salesFigures(client, { scope: R, currency: 'INR', window: w });
+      const f = await salesFigures(client, {
+        scope: R,
+        currency: 'INR',
+        window: w,
+      });
       expect(f.bills).toBe(1);
     } finally {
       process.env.TZ = prev;
     }
+  });
+});
+
+describe('credit-note and pricing edge cases, parity with the GST loaders (r-3, November)', () => {
+  const E = 'r-3';
+  const nov = () => parseFinanceRange('2026-11-01', '2026-11-30', TZ);
+
+  beforeAll(async () => {
+    const at = (d: string) => `2026-11-${d}`;
+    // A refund larger than the invoice: the ratio caps at 1.
+    await order({
+      id: 'e-over',
+      rid: E,
+      createdAt: `${at('02')} 12:00`,
+      pricing: { subtotal: 95, taxAmount: 5, total: 100 },
+    });
+    await refund('rf-over', 'e-over', 150, `${at('03')} 12:00`, { rid: E });
+    // A complimentary bill (total 0) refunded: the value counts, tax share 0.
+    await order({
+      id: 'e-zero',
+      rid: E,
+      createdAt: `${at('04')} 12:00`,
+      pricing: { subtotal: 0, taxAmount: 0, total: 0 },
+    });
+    await refund('rf-zero', 'e-zero', 10, `${at('05')} 12:00`, { rid: E });
+    // A zero credit-note amount is not a credit note.
+    await order({
+      id: 'e-cn0',
+      rid: E,
+      createdAt: `${at('06')} 12:00`,
+      pricing: { subtotal: 200, taxAmount: 10, total: 210 },
+    });
+    await refund('rf-cn0', 'e-cn0', 50, `${at('07')} 12:00`, {
+      rid: E,
+      creditNote: 0,
+    });
+    // Invoiced, then reopened to partial: still an invoice and still credited.
+    await order({
+      id: 'e-reopen',
+      rid: E,
+      paymentStatus: 'partial',
+      createdAt: `${at('08')} 12:00`,
+      pricing: { subtotal: 300, taxAmount: 15, total: 315 },
+    });
+    await refund('rf-reopen', 'e-reopen', 105, `${at('09')} 12:00`, { rid: E });
+    // A credit note on a USD order: excluded and counted.
+    await order({
+      id: 'e-usd',
+      rid: E,
+      currency: 'USD',
+      createdAt: `${at('10')} 12:00`,
+      pricing: { total: 20 },
+    });
+    await refund('rf-usd', 'e-usd', 5, `${at('11')} 12:00`, { rid: E });
+    // Numeric strings and a null discountAmount falling back to `discount`;
+    // an empty breakdown; a fallback floored at 0; a junk total.
+    await order({
+      id: 'e-str',
+      rid: E,
+      createdAt: `${at('12')} 12:00`,
+      pricing: {
+        subtotal: '238',
+        discountAmount: null,
+        discount: '10',
+        serviceCharge: '0',
+        taxAmount: '12.50',
+        total: '250.50',
+      },
+    });
+    await order({
+      id: 'e-empty',
+      rid: E,
+      createdAt: `${at('13')} 12:00`,
+      pricing: {
+        subtotal: 100,
+        discountAmount: 0,
+        taxAmount: 5,
+        total: 105,
+        taxBreakdown: { items: [], componentTotals: {} },
+      },
+    });
+    await order({
+      id: 'e-floor',
+      rid: E,
+      createdAt: `${at('14')} 12:00`,
+      pricing: { subtotal: 50, discountAmount: 80, taxAmount: 0, total: 0 },
+    });
+    await order({
+      id: 'e-junk',
+      rid: E,
+      createdAt: `${at('15')} 12:00`,
+      pricing: { subtotal: 'abc', taxAmount: 'n/a', total: 'abc' },
+    });
+    // A refund row claiming r-3 against r-1's payment: it reduces neither.
+    await order({
+      id: 'e-foreign',
+      rid: R,
+      createdAt: `${at('16')} 12:00`,
+      pricing: { total: 400, taxAmount: 0 },
+    });
+    await refund('rf-foreign', 'e-foreign', 100, `${at('17')} 12:00`, {
+      rid: E,
+    });
+  });
+
+  it('caps the ratio, keeps zero-total refunds, drops zero credit notes and other currencies', async () => {
+    const f = await salesFigures(client, {
+      scope: E,
+      currency: 'INR',
+      window: nov(),
+    });
+    // Invoices: 100 + 0 + 210 + 315 + 250.50 + 105 + 0 + 0 (junk) = 980.50.
+    expect(f.grossSales).toBe(980.5);
+    expect(f.bills).toBe(8);
+    // Credit notes: 150 (capped ratio) + 10 (zero total) + 105 (reopened).
+    expect(f.refunds).toBe(265);
+    expect(f.creditNotes).toBe(3);
+    // The over-refund takes the invoice's whole tax (5); the zero bill's is 0.
+    expect(f.creditNoteTax).toBe(10);
+    expect(f.excluded).toEqual({ count: 2, currencies: ['USD'] });
+    // Taxable: 95 + 0 + 200 + 300 + 228 + 100 + 0 + 0.
+    expect(f.invoiceTaxableValue).toBe(923);
+  });
+
+  it('equals the GST loaders and fold to the paisa', async () => {
+    const range = nov();
+    const f = await salesFigures(client, {
+      scope: E,
+      currency: 'INR',
+      window: range,
+    });
+    const fake = await prismaOverRows();
+    const invoices = await loadReturnInvoices(fake as never, E, range, 'INR');
+    const creditNotes = await loadCreditNotes(fake as never, E, {
+      start: range.start,
+      end: range.end,
+      timeZone: TZ,
+      currency: 'INR',
+    });
+    const gst = buildGstReturn({
+      invoices,
+      creditNotes,
+      buyers: new Map(),
+      timeZone: TZ,
+      placeOfSupply: 'KA',
+    });
+    expect(f.bills).toBe(gst.invoices.invoiceCount);
+    expect(f.grossSales).toBe(gst.invoices.invoiceValue);
+    expect(f.refunds).toBe(gst.creditNotes.value);
+    expect(f.creditNotes).toBe(gst.creditNotes.count);
+    expect(f.invoiceTaxableValue).toBe(gst.invoices.taxableValue);
+    expect(f.invoiceTax).toBe(gst.invoices.totalTax);
+    expect(f.taxableValue).toBe(gst.net.taxableValue);
+    expect(f.tax).toBe(gst.netTaxLiability);
+  });
+
+  it('the foreign refund row reduces neither tenant', async () => {
+    const r1 = await salesFigures(client, {
+      scope: R,
+      currency: 'INR',
+      window: nov(),
+    });
+    expect(r1).toMatchObject({ grossSales: 400, refunds: 0 });
   });
 });

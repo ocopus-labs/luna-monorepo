@@ -9,7 +9,7 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { CUSTOMER_STAFF_PAGE_SIZE, maskPhoneLast4 } from '@ocopus/domain';
-import { REVENUE_PAYMENT_STATUSES, netRevenueByOrder } from 'src/lib/payments';
+import { REVENUE_PAYMENT_STATUSES } from 'src/lib/payments';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import {
   formatDateOnlyInTz,
@@ -621,38 +621,20 @@ export class CustomerService {
     });
     if (!customer) this.notFound();
 
+    // Spend from the shared per-customer aggregate (the list and segments
+    // read the same SQL), over the whole history, not the 50 orders below.
+    const aggregate = (
+      await loadCustomerAggregates(this.prisma, businessId, [customerId])
+    ).get(customerId);
     const totalOrders = customer.orders.length;
-    const revenueOrders = customer.orders.filter(
-      (o) =>
-        o.status === 'completed' &&
-        (REVENUE_PAYMENT_STATUSES as readonly string[]).includes(
-          o.paymentStatus,
-        ),
-    );
-    const refunds = revenueOrders.length
-      ? await this.prisma.refund.findMany({
-          where: {
-            restaurantId: businessId,
-            status: 'completed',
-            payment: { orderId: { in: revenueOrders.map((o) => o.id) } },
-          },
-          select: {
-            amount: true,
-            creditNoteAmount: true,
-            payment: { select: { orderId: true } },
-          },
-        })
-      : [];
-    const net = netRevenueByOrder(revenueOrders, refunds);
-    let totalSpent = 0;
-    for (const o of revenueOrders) totalSpent += net.get(o.id) ?? 0;
+    const totalSpent = aggregate?.spendNet ?? 0;
     const lastOrder = customer.orders[0] || null;
 
     return {
       customer: this.decryptCustomer(customer),
       orderStats: {
         totalOrders,
-        totalSpent: roundMoney(totalSpent),
+        totalSpent,
         lastOrderDate: lastOrder?.createdAt || null,
       },
     };

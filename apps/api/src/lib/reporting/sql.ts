@@ -25,7 +25,10 @@ const idsOf = (scope: RestaurantScope): string[] =>
   typeof scope === 'string' ? [scope] : [...scope];
 
 /** `<column> IN (...)` for the scope; an empty scope matches nothing. */
-export function inScope(column: Prisma.Sql, scope: RestaurantScope): Prisma.Sql {
+export function inScope(
+  column: Prisma.Sql,
+  scope: RestaurantScope,
+): Prisma.Sql {
   const ids = idsOf(scope);
   if (ids.length === 0) return Prisma.sql`FALSE`;
   return Prisma.sql`${column} IN (${Prisma.join(ids)})`;
@@ -191,7 +194,11 @@ export const ORDER_LINES_SQL = Prisma.sql`jsonb_array_elements(CASE WHEN jsonb_t
  * Per order: the credit-note value of its COMPLETED refunds, as a LATERAL
  * subquery yielding `credited` (tenant-scoped on payment and refund;
  * soft-deleted payments skipped). The per-order net-spend building block
- * the customer aggregates use (`customer-view.ts`).
+ * the customer aggregates use (`customer-view.ts`): a customer's lifetime
+ * spend, netted on the order. Deliberately not the period credit note
+ * above (`creditNoteWindowSql`, the GST rule), which dates a refund by when
+ * it was made and, like the return, does not skip a deleted payment (only a
+ * payment holding no money can be deleted).
  */
 export const ORDER_CREDITED_LATERAL_SQL = Prisma.sql`LEFT JOIN LATERAL (
       SELECT SUM(COALESCE(rf.credit_note_amount, rf.amount)) AS credited

@@ -9553,7 +9553,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 300
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -9580,7 +9580,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 300
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
@@ -9601,7 +9601,7 @@
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 300
+      "cacheTtlSeconds": null
     },
     {
       "method": "GET",
