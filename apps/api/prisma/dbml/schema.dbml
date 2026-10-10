@@ -1459,7 +1459,8 @@ and stamped category. `lastName`/`lastAt` let a range pick the latest name.'
 Table sales_daily_days {
   restaurantId String [not null]
   businessDay DateTime [not null]
-  computedAt DateTime [default: `now()`, not null]
+  timeZone String [not null, default: 'UTC', note: 'The business clock the day was computed on (a changed zone reads live).']
+  computedAt DateTime [default: `now()`, not null, note: 'UTC; a day computed before it closed is never served.']
   restaurant restaurants [not null]
 
   indexes {
@@ -1468,7 +1469,8 @@ Table sales_daily_days {
 
   Note: 'Which days the rollup holds (a quiet day has no `sales_daily` rows but
 is still computed). A day is read from the rollup only when it is here,
-before today, and has no pending `sales_daily_events`.'
+before today, computed after it closed, on the business\'s current zone,
+and has no pending `sales_daily_events`.'
 }
 
 Table sales_daily_events {

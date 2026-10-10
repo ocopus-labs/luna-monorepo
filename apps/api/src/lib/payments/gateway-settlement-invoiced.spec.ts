@@ -59,3 +59,13 @@ describe('settleGatewayPayment stamps invoicedAt', () => {
     expect(db.orders[0].invoicedAt).toBe(first);
   });
 });
+
+describe('settleGatewayPayment marks the sales rollup (BE-ANA-10)', () => {
+  it('the settling capture appends the order’s days in its transaction', async () => {
+    const db = createFakeMoneyDb({ orders: [order()] });
+    await settleGatewayPayment(db.client as never, capture(100, 'm'));
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', 'o-1']),
+    );
+  });
+});

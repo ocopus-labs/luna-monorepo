@@ -52,7 +52,7 @@ describe('processDue', () => {
     h.prisma.$queryRaw.mockResolvedValue([
       {
         restaurant_id: 'r-1',
-        day: '2026-10-10',
+        day: '2026-10-09',
         // 50 completions in the last minute, one due day.
         ids: Array.from({ length: 50 }, (_, i) => String(i + 1)),
         timezone: 'Asia/Kolkata',
@@ -83,6 +83,35 @@ describe('processDue', () => {
       expect(s.text).toContain('restaurant_id = $1');
       expect(s.values[0]).toBe('r-1');
     }
+  });
+
+  it('today is never recomputed (always read live); closed days go oldest first', async () => {
+    const h = harness();
+    h.prisma.$queryRaw.mockResolvedValue([
+      {
+        restaurant_id: 'r-1',
+        day: '2026-10-10',
+        ids: ['1'],
+        timezone: 'Asia/Kolkata',
+      },
+    ]);
+    await expect(h.service.processDue(NOW)).resolves.toBe(0);
+    expect(h.prisma.$transaction).not.toHaveBeenCalled();
+    const [[poll]] = h.prisma.$queryRaw.mock.calls as [[Prisma.Sql]];
+    expect(poll.text).toContain('ORDER BY e.business_day ASC');
+  });
+
+  it('a failing day backs off instead of being retried every tick', async () => {
+    const h = harness();
+    h.prisma.$queryRaw.mockResolvedValue([
+      { restaurant_id: 'r-1', day: '2026-10-08', ids: ['7'], timezone: 'UTC' },
+    ]);
+    h.prisma.$transaction.mockRejectedValue(new Error('deadlock'));
+    await h.service.processDue(NOW);
+    await h.service.processDue(new Date(NOW.getTime() + 15_000));
+    expect(h.prisma.$transaction).toHaveBeenCalledTimes(1);
+    await h.service.processDue(new Date(NOW.getTime() + 61_000));
+    expect(h.prisma.$transaction).toHaveBeenCalledTimes(2);
   });
 
   it('a failed recompute keeps its events (no delete) and does not throw', async () => {

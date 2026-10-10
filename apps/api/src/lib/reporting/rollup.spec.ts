@@ -160,12 +160,23 @@ async function refund(
   );
 }
 
-async function recomputeRange(from: string, to: string) {
+/**
+ * Recompute days as the processor would after they closed. The spec's "now"
+ * is 5 Nov (TODAY), the test clock isn't, so `computed_at` is stamped as if
+ * the recompute ran on 5 Nov (the rollup only trusts a day computed after
+ * it closed).
+ */
+async function recomputeRange(from: string, to: string, at = `${TODAY} 06:00`) {
   for (const day of dayKeys(from, to)) {
     await db.transaction(async (tx) => {
       await recomputeSalesDay(clientOf(tx), R, day, TZ);
     });
   }
+  await db.query(
+    `UPDATE sales_daily_days SET computed_at = $1::timestamp
+     WHERE restaurant_id = $2 AND business_day BETWEEN $3::date AND $4::date`,
+    [at, R, from, to],
+  );
 }
 
 const rq = (from: string, to: string) => ({
@@ -552,6 +563,29 @@ describe('what is read live', () => {
     await db.query(`DELETE FROM sales_daily_events`);
   });
 
+  it('a day computed before it closed goes live (no marker can leave it stale)', async () => {
+    // 9 Oct recomputed at 21:00 IST on 9 Oct, before it closed.
+    await recomputeRange('2026-10-09', '2026-10-09', '2026-10-09 15:30');
+    const plan = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
+    expect(plan.rolled).not.toContain('2026-10-09');
+    expect(plan.live).toEqual([
+      expect.objectContaining({ from: '2026-10-09', to: '2026-10-09' }),
+    ]);
+    await recomputeRange('2026-10-09', '2026-10-09');
+  });
+
+  it('a day computed on another timezone goes live (the business moved zones)', async () => {
+    await db.query(
+      `UPDATE sales_daily_days SET time_zone = 'UTC' WHERE restaurant_id = $1 AND business_day = '2026-10-12'`,
+      [R],
+    );
+    const plan = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
+    expect(plan.rolled).not.toContain('2026-10-12');
+    await recomputeRange('2026-10-12', '2026-10-12');
+    const again = await rollupPlan(client, rq('2026-10-01', '2026-10-31'));
+    expect(again.rolled).toContain('2026-10-12');
+  });
+
   it('a day never computed goes live', async () => {
     const plan = await rollupPlan(client, rq('2026-09-25', '2026-10-02'));
     expect(plan.live).toEqual([
@@ -654,6 +688,26 @@ describe('markOrderSalesDays (the in-transaction marker)', () => {
     expect(days).toContain('2026-10-06');
     expect(days).toContain('2026-11-05');
     expect(days).not.toContain('2026-10-05');
+  });
+
+  it('marks the days of the order’s completed refunds (a re-price moves their tax)', async () => {
+    await db.transaction(async (tx) => {
+      await markOrderSalesDays(
+        clientOf(tx),
+        R,
+        ['sale'],
+        new Date('2026-11-05T06:30:00Z'),
+      );
+    });
+    const days = (
+      await db.query<{ d: string }>(
+        `SELECT DISTINCT to_char(business_day, 'YYYY-MM-DD') AS d FROM sales_daily_events ORDER BY 1`,
+      )
+    ).rows.map((r) => r.d);
+    // Created and invoiced 4 Oct, refunded 5 Oct, today 5 Nov.
+    expect(days).toEqual(
+      expect.arrayContaining(['2026-10-04', '2026-10-05', '2026-11-05']),
+    );
   });
 
   it('never marks another tenant’s order', async () => {

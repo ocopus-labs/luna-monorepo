@@ -4796,6 +4796,11 @@ export const zReportDimensionDto = z.object({
     label: z.string()
 });
 
+export const zReportExcludedDto = z.object({
+    count: z.number(),
+    currencies: z.array(z.string())
+});
+
 export const zReportFilterDto = z.object({
     category: z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -4869,6 +4874,7 @@ export const zReportReconciliationDto = z.object({
 export const zReportResultMetaDto = z.object({
     currency: z.string(),
     dimensions: z.array(z.string()),
+    excluded: zReportExcludedDto,
     executedAt: z.string(),
     from: z.string(),
     limit: z.number(),

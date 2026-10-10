@@ -251,6 +251,10 @@ describe('reports hub figures', () => {
     for (const day of dayKeys('2026-10-01', '2026-10-31')) {
       await db.transaction((tx) => recomputeSalesDay(raw(tx), R, day, TZ));
     }
+    // As if recomputed after the month closed (the spec's now is 5 Nov).
+    await db.query(
+      `UPDATE sales_daily_days SET computed_at = '2026-11-05 06:00'`,
+    );
     const rolled = await reports.getReport(R, october, USER_ROLES.MANAGER, NOW);
     expect(rolled.source).toEqual({ rolledDays: 31, liveDays: 0 });
     const strip = (r: typeof live) => ({ ...r, asOf: '', source: null });

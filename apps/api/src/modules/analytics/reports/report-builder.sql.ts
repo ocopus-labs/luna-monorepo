@@ -31,9 +31,10 @@ import type {
  * Facts are on the invoice basis (§3): an invoice's figures by its invoice
  * time, a credit note's by `refunded_at`, item lines from non-cancelled
  * lines of the window's invoices. Time dimensions are on the business clock.
- * A payment-method split allocates an invoice by the share of each settled
- * payment (a ₹1,000 bill paid ₹300 cash + ₹700 card is ₹300 + ₹700); a
- * credit note follows the method of the payment it refunded.
+ * A payment-method split allocates an invoice by the share each settled
+ * payment applied to it (a ₹1,000 bill paid ₹300 cash + ₹700 card is ₹300 +
+ * ₹700; surplus and overpayment refunds don't count); a credit note follows
+ * the method of the payment it refunded.
  */
 
 export interface BuilderFilters {
@@ -116,17 +117,33 @@ function orderFiltersSql(f: BuilderFilters, lineLevel: boolean): Prisma.Sql {
 const SPLIT = (s: BuilderSpec) =>
   s.dimensions.includes('paymentMethod') || !!s.filters.paymentMethod;
 
-/** Settled-payment shares of an invoice `i` (weights sum to 1). */
+/**
+ * What a settled payment actually paid towards the bill, as
+ * `paymentBreakdown().applied` reads it: its amount, less a gateway surplus
+ * (`settlementInfo.excessAmount`) and less refunds recorded as returning an
+ * overpayment (not credit notes). A ₹500 cash + ₹1,000 card payment on a
+ * ₹1,000 bill with ₹500 of card overpayment refunded is ₹500 + ₹500.
+ */
+const APPLIED_SQL = Prisma.sql`GREATEST(0,
+    p.amount
+    - GREATEST(0, ${jsonNumeric(Prisma.sql`p.settlement_info->'excessAmount'`)})
+    - COALESCE((SELECT SUM(GREATEST(0, ${jsonNumeric(Prisma.sql`re->'overpaymentAmount'`)}))
+                FROM unnest(p.refunds) re), 0))`;
+
+/** Settled-payment shares of an invoice `i` by applied amount (weights sum to 1). */
 function allocationSql(): Prisma.Sql {
   return Prisma.sql`LEFT JOIN LATERAL (
-      SELECT p.method,
-             COALESCE(p.amount / NULLIF(SUM(p.amount) OVER (), 0),
+      SELECT a.method,
+             COALESCE(a.applied / NULLIF(SUM(a.applied) OVER (), 0),
                       1.0 / COUNT(*) OVER ()) AS w
-      FROM payments p
-      WHERE p.order_id = i.order_id
-        AND p.restaurant_id = i.rid
-        AND p.deleted_at IS NULL
-        AND p.status IN (${Prisma.join([...RECEIVED_PAYMENT_STATUSES])})
+      FROM (
+        SELECT p.method, ${APPLIED_SQL} AS applied
+        FROM payments p
+        WHERE p.order_id = i.order_id
+          AND p.restaurant_id = i.rid
+          AND p.deleted_at IS NULL
+          AND p.status IN (${Prisma.join([...RECEIVED_PAYMENT_STATUSES])})
+      ) a
     ) pm ON TRUE`;
 }
 

@@ -197,6 +197,11 @@ export class ReportRowDto {
   metrics: Record<string, number | null>;
 }
 
+export class ReportExcludedDto {
+  count: number;
+  currencies: string[];
+}
+
 export class ReportResultMetaDto {
   dimensions: string[];
   metrics: string[];
@@ -211,6 +216,8 @@ export class ReportResultMetaDto {
   truncated: boolean;
   limit: number;
   executedAt: string;
+  /** Invoices and credit notes in another currency, left out (BE-ANA-04). */
+  excluded: ReportExcludedDto;
 }
 
 export class ReportResultDto {

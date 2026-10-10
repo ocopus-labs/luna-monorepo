@@ -18212,6 +18212,24 @@
         ],
         "type": "object"
       },
+      "ReportExcludedDto": {
+        "properties": {
+          "count": {
+            "type": "number"
+          },
+          "currencies": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "count",
+          "currencies"
+        ],
+        "type": "object"
+      },
       "ReportFilterDto": {
         "properties": {
           "category": {
@@ -18630,6 +18648,14 @@
             },
             "type": "array"
           },
+          "excluded": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ReportExcludedDto"
+              }
+            ],
+            "description": "Invoices and credit notes in another currency, left out (BE-ANA-04)."
+          },
           "executedAt": {
             "type": "string"
           },
@@ -18674,7 +18700,8 @@
           "totalRows",
           "truncated",
           "limit",
-          "executedAt"
+          "executedAt",
+          "excluded"
         ],
         "type": "object"
       },

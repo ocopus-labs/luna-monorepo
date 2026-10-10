@@ -109,7 +109,8 @@ beforeAll(async () => {
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL,
       method text NOT NULL DEFAULT 'cash', amount numeric(10,2) NOT NULL DEFAULT 0,
-      status text NOT NULL DEFAULT 'completed', deleted_at timestamp(3));
+      status text NOT NULL DEFAULT 'completed', deleted_at timestamp(3),
+      settlement_info jsonb, refunds jsonb[] NOT NULL DEFAULT '{}');
     CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
       status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
     CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
@@ -334,6 +335,48 @@ describe('figures', () => {
     // The total counts the split bill once, so Bills is not additive here.
     expect(r.totals.bills).toBe(3);
     expect(r.columns.find((c) => c.key === 'bills')?.additive).toBe(false);
+  });
+
+  it('a split weighs what each payment applied: overpayment refunds and surplus never count', async () => {
+    // A 1,000 bill: 500 cash + 1,000 card, 500 of the card refunded as an
+    // overpayment; a 200 bill: 300 UPI with 200 surplus + 100 cash.
+    await order('over', '2026-10-25 12:00', 1000, {
+      payments: [
+        ['cash', 500],
+        ['card', 1000],
+      ],
+    });
+    await db.query(
+      `UPDATE payments SET refunds = ARRAY[$1::jsonb] WHERE id = 'pay-over-1'`,
+      [JSON.stringify({ amount: 500, overpaymentAmount: 500 })],
+    );
+    await order('surplus', '2026-10-25 13:00', 200, {
+      payments: [
+        ['upi', 300],
+        ['cash', 100],
+      ],
+    });
+    await db.query(
+      `UPDATE payments SET settlement_info = '{"excessAmount": 200}' WHERE id = 'pay-surplus-0'`,
+    );
+    const r = await service.executeQuery(
+      R,
+      query({
+        dimensions: ['paymentMethod'],
+        metrics: ['grossSales'],
+        filters: { from: '2026-10-25', to: '2026-10-25' },
+      }),
+      NOW,
+    );
+    const by = Object.fromEntries(
+      r.rows.map((x) => [x.keys[0], x.metrics.grossSales]),
+    );
+    expect(by).toEqual({ cash: 600, card: 500, upi: 100 });
+    expect(r.totals.grossSales).toBe(1200);
+    for (const id of ['over', 'surplus']) {
+      await db.query(`DELETE FROM payments WHERE order_id = $1`, [id]);
+      await db.query(`DELETE FROM orders WHERE id = $1`, [id]);
+    }
   });
 
   it('staff are grouped by id with the current name; a removed member is labelled', async () => {

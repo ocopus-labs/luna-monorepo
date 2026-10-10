@@ -53,9 +53,14 @@ CREATE TABLE IF NOT EXISTS "sales_daily_items" (
 );
 
 -- ── sales_daily_days: which days the rollup holds ────────────────────────
+-- `time_zone` is the business clock the day was computed on: after a
+-- timezone change the stored days no longer match and are read live until
+-- recomputed. `computed_at` is UTC; a day computed before it closed is never
+-- read from the rollup.
 CREATE TABLE IF NOT EXISTS "sales_daily_days" (
   "restaurant_id" TEXT NOT NULL,
   "business_day"  DATE NOT NULL,
+  "time_zone"     TEXT NOT NULL DEFAULT 'UTC',
   "computed_at"   TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "sales_daily_days_pkey" PRIMARY KEY ("restaurant_id", "business_day"),
   CONSTRAINT "sales_daily_days_restaurant_id_fkey" FOREIGN KEY ("restaurant_id")

@@ -1801,10 +1801,14 @@ model SalesDailyItem {
 
 /// Which days the rollup holds (a quiet day has no `sales_daily` rows but
 /// is still computed). A day is read from the rollup only when it is here,
-/// before today, and has no pending `sales_daily_events`.
+/// before today, computed after it closed, on the business's current zone,
+/// and has no pending `sales_daily_events`.
 model SalesDailyDay {
   restaurantId String   @map("restaurant_id")
   businessDay  DateTime @map("business_day") @db.Date
+  /// The business clock the day was computed on (a changed zone reads live).
+  timeZone     String   @default("UTC") @map("time_zone")
+  /// UTC; a day computed before it closed is never served.
   computedAt   DateTime @default(now()) @map("computed_at")
 
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)

@@ -116,6 +116,22 @@ describe('confirmSelfReportedPayment', () => {
     ]);
   });
 
+  it('marks the sales rollup in the same transaction (BE-ANA-10)', async () => {
+    const db = createFakeMoneyDb({
+      orders: [seedOrder()],
+      payments: [seedSelfReport()],
+    });
+    await serviceFor(db).confirmSelfReportedPayment(
+      'r-1',
+      'p-self',
+      'staff-1',
+      seenAt(db),
+    );
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', 'o-1']),
+    );
+  });
+
   it('stale read: a payment that commits while confirm waits for the lock is not double-applied', async () => {
     const db = createFakeMoneyDb({
       orders: [seedOrder()],

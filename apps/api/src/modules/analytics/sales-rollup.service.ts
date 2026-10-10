@@ -15,6 +15,13 @@ export const ROLLUP_QUIET_MS = 30_000;
 export const ROLLUP_MAX_WAIT_MS = 5 * 60_000;
 /** Days recomputed per tick. */
 const BATCH = 50;
+/** Candidate days read per tick (today's are skipped in code). */
+const CANDIDATES = 200;
+/** Event ids deleted per recompute; a day with more stays due for the next tick. */
+const MAX_IDS = 5000;
+/** A failing day waits 1, 2, 4 … minutes (at most an hour) before its next try. */
+const BACKOFF_BASE_MS = 60_000;
+const BACKOFF_MAX_MS = 60 * 60_000;
 /** The nightly repair runs in this business-clock hour (§9). */
 export const REPAIR_HOUR = 4;
 
@@ -43,12 +50,14 @@ export function localHour(now: Date, timeZone: string): number {
 /**
  * Keeps the `sales_daily` rollup right (analytics-brief §9, BE-ANA-10).
  *
- * - **Processor** (every 15 s): business days with pending
- *   `sales_daily_events` that have been quiet for 30 s (or waited 5 min)
- *   are recomputed whole, in one transaction that also deletes exactly the
- *   events it saw. An event committed meanwhile survives and triggers the
- *   next recompute, so a figure is never silently stale. 50 completions in
- *   a minute cost at most two recomputes of that day.
+ * - **Processor** (every 15 s): closed business days (before today on the
+ *   business clock) with pending `sales_daily_events` that have been quiet
+ *   for 30 s (or waited 5 min) are recomputed whole, oldest day first, in
+ *   one transaction that also deletes exactly the events it saw. An event
+ *   committed meanwhile survives and triggers the next recompute, so a
+ *   figure is never silently stale. Today is skipped until it closes (it is
+ *   always read live); a day that fails backs off (1 min doubling to 1 h)
+ *   so it never starves the queue.
  * - **Nightly repair** (hourly, for businesses whose clock reads 04:xx):
  *   yesterday and the day before are recomputed whatever the events say,
  *   covering a marker that was skipped (savepoint rollback) or a write path
@@ -61,6 +70,11 @@ export function localHour(now: Date, timeZone: string): number {
 @Injectable()
 export class SalesRollupService {
   private readonly logger = new Logger(SalesRollupService.name);
+  /** `restaurant|day` → retry not before (per instance; a failure never starves the queue). */
+  private readonly backoff = new Map<
+    string,
+    { failures: number; until: number }
+  >();
 
   constructor(private readonly prisma: PrismaService) {}
 
@@ -72,29 +86,45 @@ export class SalesRollupService {
       due = await this.prisma.$queryRaw<DueDay[]>(Prisma.sql`
         SELECT e.restaurant_id,
                to_char(e.business_day, 'YYYY-MM-DD') AS day,
-               array_agg(e.id::text) AS ids,
+               (array_agg(e.id::text ORDER BY e.id))[1:${MAX_IDS}] AS ids,
                MAX(r.timezone) AS timezone
         FROM sales_daily_events e
         JOIN restaurants r ON r.id = e.restaurant_id
         GROUP BY e.restaurant_id, e.business_day
         HAVING MAX(e.created_at) < ${new Date(now.getTime() - ROLLUP_QUIET_MS)}
             OR MIN(e.created_at) < ${new Date(now.getTime() - ROLLUP_MAX_WAIT_MS)}
-        ORDER BY MIN(e.created_at)
-        LIMIT ${BATCH}`);
+        ORDER BY e.business_day ASC, MIN(e.created_at) ASC
+        LIMIT ${CANDIDATES}`);
     } catch (err) {
       // Not migrated yet: nothing to do (reports read live).
       this.logger.debug(`rollup poll skipped: ${String(err).slice(0, 200)}`);
       return 0;
     }
     let done = 0;
+    let tried = 0;
     for (const d of due) {
-      const ok = await this.recompute(
-        d.restaurant_id,
-        d.day,
-        d.timezone,
-        d.ids,
-      );
-      if (ok) done += 1;
+      if (tried >= BATCH) break;
+      const tz = d.timezone && isValidTimeZone(d.timezone) ? d.timezone : 'UTC';
+      // Today is never read from the rollup: it is computed once it closes
+      // (its events wait), so a busy till isn't recomputed every 30 s.
+      if (d.day >= formatDateOnlyInTz(now, tz)) continue;
+      const key = `${d.restaurant_id}|${d.day}`;
+      const wait = this.backoff.get(key);
+      if (wait && wait.until > now.getTime()) continue;
+      tried += 1;
+      const ok = await this.recompute(d.restaurant_id, d.day, tz, d.ids);
+      if (ok) {
+        this.backoff.delete(key);
+        done += 1;
+      } else {
+        const failures = (wait?.failures ?? 0) + 1;
+        this.backoff.set(key, {
+          failures,
+          until:
+            now.getTime() +
+            Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** (failures - 1)),
+        });
+      }
     }
     return done;
   }

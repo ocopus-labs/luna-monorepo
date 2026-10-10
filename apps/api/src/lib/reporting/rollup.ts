@@ -47,7 +47,8 @@ import {
  * time whatever happened.
  *
  * Reads: a range is served from the rollup only for days that are closed
- * (before today), computed (`sales_daily_days`) and have no pending event;
+ * (before today), computed after they closed on the business's current
+ * zone (`sales_daily_days`) and have no pending event;
  * every other day (today always) is read live, and the two are added as raw
  * sums before rounding once, so a rolled-up figure equals the live one to
  * the paisa (`rollup.spec.ts` proves rollup = live = GST).
@@ -69,7 +70,8 @@ const MAX_LIVE_RUNS = 8;
 
 /**
  * Mark the business days these orders' figures live on as dirty: each
- * order's creation day (M10/M11 counts), its invoice day, and today (a
+ * order's creation day (M10/M11 counts), its invoice day, the days of its
+ * completed refunds (a re-price moves their pro-rata tax), and today (a
  * refund or payment being recorded now), all on the business's clock.
  * Over-marking is harmless (a recompute is idempotent).
  *
@@ -128,11 +130,17 @@ export function markSql(
         SELECT ((o.invoiced_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
         FROM orders o
         WHERE o.restaurant_id = r.id AND o.id IN (${Prisma.join([...orderIds])})
-          AND o.invoiced_at IS NOT NULL`
+          AND o.invoiced_at IS NOT NULL
+        UNION
+        SELECT ((rf.refunded_at AT TIME ZONE 'UTC') AT TIME ZONE r.timezone)::date
+        FROM refunds rf
+        JOIN payments p ON p.id = rf.payment_id AND p.restaurant_id = r.id
+        WHERE rf.restaurant_id = r.id AND rf.status = 'completed'
+          AND p.order_id IN (${Prisma.join([...orderIds])})`
     : Prisma.empty;
   return Prisma.sql`
-    INSERT INTO sales_daily_events (restaurant_id, business_day)
-    SELECT r.id, d.day
+    INSERT INTO sales_daily_events (restaurant_id, business_day, created_at)
+    SELECT r.id, d.day, now() AT TIME ZONE 'UTC'
     FROM restaurants r
     CROSS JOIN LATERAL (
       SELECT (now() AT TIME ZONE r.timezone)::date AS day
@@ -181,10 +189,10 @@ export async function recomputeSalesDay(
   const rows = await tx.$executeRaw(dayInsertSql(restaurantId, day, w));
   const itemRows = await tx.$executeRaw(itemsInsertSql(restaurantId, day, w));
   await tx.$executeRaw(Prisma.sql`
-    INSERT INTO sales_daily_days (restaurant_id, business_day, computed_at)
-    VALUES (${restaurantId}, ${day}::date, now())
+    INSERT INTO sales_daily_days (restaurant_id, business_day, time_zone, computed_at)
+    VALUES (${restaurantId}, ${day}::date, ${timeZone}, now() AT TIME ZONE 'UTC')
     ON CONFLICT (restaurant_id, business_day)
-    DO UPDATE SET computed_at = EXCLUDED.computed_at`);
+    DO UPDATE SET time_zone = EXCLUDED.time_zone, computed_at = EXCLUDED.computed_at`);
   return { day, rows: Number(rows), itemRows: Number(itemRows) };
 }
 
@@ -229,7 +237,7 @@ function dayInsertSql(
            COALESCE(inv.t, 0), COALESCE(inv.d, 0), COALESCE(inv.sc, 0),
            COALESCE(cn.n, 0), COALESCE(cn.v, 0), COALESCE(cn.tv, 0),
            COALESCE(cn.t, 0),
-           COALESCE(placed.p, 0), COALESCE(placed.c, 0), now()
+           COALESCE(placed.p, 0), COALESCE(placed.c, 0), now() AT TIME ZONE 'UTC'
     FROM keys k
     LEFT JOIN inv ON inv.currency = k.currency AND inv.src = k.src
     LEFT JOIN cn ON cn.currency = k.currency AND cn.src = k.src
@@ -315,6 +323,11 @@ export async function rollupPlan(
         AND d.business_day >= ${r.from}::date
         AND d.business_day <= ${r.to}::date
         AND d.business_day < ${r.today}::date
+        -- Computed on the business's current clock (a zone change reads
+        -- live until recomputed) and after the day had closed, so a write
+        -- path without a marker can never leave a closed day stale.
+        AND d.time_zone = ${r.timeZone}
+        AND d.computed_at >= (((d.business_day + 1)::timestamp AT TIME ZONE ${r.timeZone}) AT TIME ZONE 'UTC')
         AND NOT EXISTS (
           SELECT 1 FROM sales_daily_events e
           WHERE e.restaurant_id = d.restaurant_id

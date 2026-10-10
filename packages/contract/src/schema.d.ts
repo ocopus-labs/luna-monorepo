@@ -13859,6 +13859,10 @@ export interface components {
             maxRows: number;
             metrics: components["schemas"]["ReportMetricDto"][];
         };
+        ReportExcludedDto: {
+            count: number;
+            currencies: string[];
+        };
         ReportFilterDto: {
             /** @description A menu category id (the id stamped on order lines). */
             category?: string;
@@ -13963,6 +13967,8 @@ export interface components {
         ReportResultMetaDto: {
             currency: string;
             dimensions: string[];
+            /** @description Invoices and credit notes in another currency, left out (BE-ANA-04). */
+            excluded: components["schemas"]["ReportExcludedDto"];
             executedAt: string;
             from: string;
             limit: number;

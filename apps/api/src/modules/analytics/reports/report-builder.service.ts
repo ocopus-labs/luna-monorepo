@@ -10,6 +10,7 @@ import { validateSync, type ValidationError } from 'class-validator';
 import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
+  excludedRows,
   menuCategoryNames,
   money,
   resolveAnalyticsRange,
@@ -361,9 +362,14 @@ export class ReportBuilderService {
       limit: REPORT_BUILDER_MAX_ROWS,
     };
 
-    const [rows, totalsRows] = await Promise.all([
+    const [rows, totalsRows, excluded] = await Promise.all([
       this.prisma.$queryRaw<AggRow[]>(rowsSql(spec)),
       this.prisma.$queryRaw<AggRow[]>(totalsSql(spec)),
+      excludedRows(this.prisma, {
+        scope: restaurantId,
+        currency,
+        window: range,
+      }),
     ]);
     const labels = await this.labeller(restaurantId, dims, rows);
     const totalRows = Number(rows[0]?.total_rows ?? 0);
@@ -413,6 +419,7 @@ export class ReportBuilderService {
         truncated: totalRows > out.length,
         limit: REPORT_BUILDER_MAX_ROWS,
         executedAt: now.toISOString(),
+        excluded,
       },
     };
   }
