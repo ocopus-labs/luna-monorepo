@@ -23,6 +23,7 @@ import {
   UpdateLoyaltySettingsDto,
   UpdatePromotionDto,
   LoyaltyOverviewQueryDto,
+  ReferralCustomerDto,
 } from './dto';
 import {
   LoyaltyAdjustResponseDto,
@@ -32,6 +33,7 @@ import {
   LoyaltyPromotionResponseDto,
   LoyaltyPromotionsResponseDto,
   LoyaltyReferralResponseDto,
+  LoyaltyReferralMutationResponseDto,
   LoyaltySummaryResponseDto,
   LoyaltyTierProgressResponseDto,
   LoyaltyTiersResponseDto,
@@ -256,29 +258,31 @@ export class LoyaltyController {
   // ==================== REFERRALS ====================
 
   @Post('referrals')
+  @ApiOkResponse({ type: LoyaltyReferralMutationResponseDto })
   @BusinessRoles(...MANAGERS)
   async generateReferral(
     @Param('businessId') businessId: string,
-    @Body('customerId', ParseUUIDPipe) customerId: string,
+    @Body() dto: ReferralCustomerDto,
   ) {
     const referral = await this.loyaltyService.generateReferralCode(
       businessId,
-      customerId,
+      dto.customerId,
     );
     return { referral };
   }
 
   @Post('referrals/:code/complete')
+  @ApiOkResponse({ type: LoyaltyReferralMutationResponseDto })
   @BusinessRoles(...MANAGERS)
   async completeReferral(
     @Param('businessId') businessId: string,
     @Param('code') code: string,
-    @Body('customerId', ParseUUIDPipe) customerId: string,
+    @Body() dto: ReferralCustomerDto,
   ) {
     const referral = await this.loyaltyService.processReferral(
       businessId,
       code,
-      customerId,
+      dto.customerId,
     );
     return { referral };
   }

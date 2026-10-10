@@ -74,6 +74,23 @@ export class LoyaltyReferralCodeDto {
   createdAt: Date;
 }
 
+/** A referral row (`POST …/referrals`, `…/referrals/:code/complete`). */
+export class LoyaltyReferralDto {
+  id: string;
+  referralCode: string;
+  referrerId: string;
+  referredCustomerId: string | null;
+  rewardPoints: number;
+  /** pending | completed */
+  status: string;
+  completedAt: Date | null;
+  createdAt: Date;
+}
+
+export class LoyaltyReferralMutationResponseDto {
+  referral: LoyaltyReferralDto;
+}
+
 export class LoyaltyReferralResponseDto {
   referral: LoyaltyReferralCodeDto | null;
 }

@@ -1,4 +1,5 @@
 import {
+  IsUUID,
   IsInt,
   IsNotEmpty,
   IsOptional,
@@ -27,4 +28,10 @@ export class AdjustPointsDto {
   @MaxLength(100)
   @Matches(/^[A-Za-z0-9_:-]+$/)
   idempotencyKey?: string;
+}
+
+/** `POST …/referrals` and `…/referrals/:code/complete`. */
+export class ReferralCustomerDto {
+  @IsUUID()
+  customerId: string;
 }

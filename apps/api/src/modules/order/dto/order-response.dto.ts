@@ -77,7 +77,9 @@ export class OrderQuoteLoyaltyDto {
   minimumRedemption: number;
   maxPctOfBill: number;
   oncePerDay: boolean;
-  /** Most points this bill takes (0 when below the minimum). */
+  /** Once a day is on and the customer already redeemed today (business tz). */
+  redeemedToday: boolean;
+  /** Most points this bill takes (0 when below the minimum or redeemed today). */
   maxPoints: number;
   maxValue: number;
 }

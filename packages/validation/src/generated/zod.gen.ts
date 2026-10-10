@@ -2441,6 +2441,21 @@ export const zLoyaltyReferralCodeDto = z.object({
     referralCode: z.string()
 });
 
+export const zLoyaltyReferralDto = z.object({
+    completedAt: z.iso.datetime().nullable(),
+    createdAt: z.iso.datetime(),
+    id: z.string(),
+    referralCode: z.string(),
+    referredCustomerId: z.string().nullable(),
+    referrerId: z.string(),
+    rewardPoints: z.number(),
+    status: z.string()
+});
+
+export const zLoyaltyReferralMutationResponseDto = z.object({
+    referral: zLoyaltyReferralDto
+});
+
 export const zLoyaltyReferralResponseDto = z.object({
     referral: zLoyaltyReferralCodeDto.nullable()
 });
@@ -3094,7 +3109,8 @@ export const zOrderQuoteLoyaltyDto = z.object({
     maxValue: z.number(),
     minimumRedemption: z.number(),
     oncePerDay: z.boolean(),
-    rate: z.number()
+    rate: z.number(),
+    redeemedToday: z.boolean()
 });
 
 export const zOrderReceiptBusinessDto = z.object({
@@ -4138,6 +4154,10 @@ export const zRecordCustomerConsentResponseDto = z.object({
     changed: z.boolean(),
     consents: z.array(zCustomerConsentStateDto),
     events: z.array(zCustomerConsentEventDto)
+});
+
+export const zReferralCustomerDto = z.object({
+    customerId: z.uuid()
 });
 
 export const zRefundResponseDto = z.object({
@@ -8208,14 +8228,22 @@ export const zLoyaltyControllerUpdatePromotionPath = z.object({
 
 export const zLoyaltyControllerUpdatePromotionResponse = zLoyaltyPromotionResponseDto;
 
+export const zLoyaltyControllerGenerateReferralBody = zReferralCustomerDto;
+
 export const zLoyaltyControllerGenerateReferralPath = z.object({
     businessId: z.string()
 });
+
+export const zLoyaltyControllerGenerateReferralResponse = zLoyaltyReferralMutationResponseDto;
+
+export const zLoyaltyControllerCompleteReferralBody = zReferralCustomerDto;
 
 export const zLoyaltyControllerCompleteReferralPath = z.object({
     businessId: z.string(),
     code: z.string()
 });
+
+export const zLoyaltyControllerCompleteReferralResponse = zLoyaltyReferralMutationResponseDto;
 
 export const zLoyaltyControllerGetSettingsPath = z.object({
     businessId: z.string()

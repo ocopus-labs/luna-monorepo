@@ -987,6 +987,7 @@ export class OrderService {
       account?.points ?? 0,
       discountedSubtotal,
     );
+    await this.loyaltyService.assertNotRedeemedToday(businessId, customerId);
     const rate = program.settings.redemptionRate;
     return {
       customerId,
