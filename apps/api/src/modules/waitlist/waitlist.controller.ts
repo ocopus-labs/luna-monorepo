@@ -132,7 +132,6 @@ export class WaitlistTrackingController {
     medium: { ttl: 60000, limit: 60 },
   })
   async trackPosition(@Param('token') token: string) {
-    const entry = await this.waitlistService.trackPosition(token);
-    return { entry };
+    return this.waitlistService.trackPosition(token);
   }
 }

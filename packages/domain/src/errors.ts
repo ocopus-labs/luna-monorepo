@@ -826,6 +826,18 @@ export const ERROR_CODES = {
     description:
       'Another device acted on the waitlist entry first. Refetch the queue.',
   },
+  WAITLIST_ENTRY_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'tables',
+    description:
+      'No waitlist spot for this tracking link (wrong or mistyped token). Public waitlist tracker.',
+  },
+  TRACKING_EXPIRED: {
+    httpStatus: 410,
+    area: 'tables',
+    description:
+      'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11), or (BE-PUB-08) the order ended over 30 days ago. `details.business` = {name} only; nothing about the guest or the order.',
+  },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,
     area: 'tables',
