@@ -311,7 +311,7 @@
               <div class="flex flex-col items-start">
                 <a
                   href="/admin/businesses/{b.id}"
-                  class="text-sm font-medium text-foreground hover:underline"
+                  class="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
                   data-row-primary>{b.name}</a
                 >
                 <span class="text-xs text-muted-foreground">{businessTypeLabel(b.type)}</span>
@@ -319,7 +319,9 @@
             </Table.Cell>
             <Table.Cell class="text-sm">
               {#if b.owner}
-                <a href="/admin/users/{b.owner.id}" class="hover:underline"
+                <a
+                  href="/admin/users/{b.owner.id}"
+                  class="inline-flex min-h-11 items-center hover:underline"
                   >{b.owner.name || b.owner.email}</a
                 >
               {:else}<span class="text-muted-foreground">—</span>{/if}

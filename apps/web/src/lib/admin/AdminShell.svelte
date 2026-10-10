@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { setAdminMaintenance, toPresentedError } from '@ocopus/client-core';
-  import { Badge, Button, Icon, Sidebar, toast, type IconName } from '@ocopus/ui';
+  import { Alert, Badge, Button, Icon, Sidebar, toast, type IconName } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
@@ -96,7 +96,11 @@
 <ShellPlanes contentClass="max-w-7xl">
   {#snippet railHeader()}
     <div class="flex items-center justify-between gap-2 px-3 pt-2">
-      <a href="/admin" class="-m-1 rounded-lg p-1" aria-label="{appName} admin">
+      <a
+        href="/admin"
+        class="-m-1 flex min-h-11 items-center rounded-lg px-1"
+        aria-label="{appName} admin"
+      >
         <Brand name={appName} />
       </a>
       <Badge tone="outline">Admin</Badge>
@@ -130,29 +134,28 @@
     </div>
   {/snippet}
   {#snippet mobileHeader()}
-    <a href="/admin" class="-m-1 rounded-lg p-1" aria-label="{appName} admin">
+    <a
+      href="/admin"
+      class="-m-1 flex min-h-11 items-center rounded-lg px-1"
+      aria-label="{appName} admin"
+    >
       <Brand name={appName} />
     </a>
     <UserMenu {user} />
   {/snippet}
 
   {#if maintenance}
-    <div
-      role="region"
-      aria-label="Maintenance"
-      data-testid="maintenance-banner"
-      class="mb-6 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-warning/40 bg-warning-soft px-4 py-3 text-warning-soft-foreground"
-    >
-      <Icon name="maintenance" size={20} class="shrink-0" />
-      <div class="flex min-w-0 flex-1 flex-col">
-        <p class="text-sm font-semibold">Maintenance is on</p>
-        <p class="text-sm">
-          Everyone except super admins sees the maintenance page{maintenance.until
-            ? `, expected back ${formatUntil(maintenance.until)}`
-            : ''}.
-        </p>
-      </div>
-      <Button size="sm" variant="outline" loading={turningOff} onclick={turnOff}>Turn off</Button>
+    <div data-testid="maintenance-banner" class="mb-6">
+      <Alert tone="warning" title="Maintenance is on" role="status">
+        Everyone except super admins sees the maintenance page{maintenance.until
+          ? `, expected back ${formatUntil(maintenance.until)}`
+          : ''}.
+        {#snippet actions()}
+          <Button size="sm" variant="outline" loading={turningOff} onclick={turnOff}
+            >Turn off</Button
+          >
+        {/snippet}
+      </Alert>
     </div>
   {/if}
 

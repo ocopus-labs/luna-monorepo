@@ -198,7 +198,7 @@
               <div class="flex flex-col items-start">
                 <a
                   href="/admin/users/{u.id}"
-                  class="text-sm font-medium text-foreground hover:underline"
+                  class="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
                   data-row-primary>{u.name || u.email}</a
                 >
                 {#if u.name}<span class="text-xs text-muted-foreground">{u.email}</span>{/if}

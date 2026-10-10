@@ -200,7 +200,9 @@
         <ul class="flex flex-col divide-y border-y">
           {#each u.businessUsers as m (m.restaurant.id)}
             <li class="flex items-center gap-3 py-2.5 text-sm">
-              <a href="/admin/businesses/{m.restaurant.id}" class="font-medium hover:underline"
+              <a
+                href="/admin/businesses/{m.restaurant.id}"
+                class="inline-flex min-h-11 items-center font-medium hover:underline"
                 >{m.restaurant.name}</a
               >
               <Badge tone="neutral">{m.role.replace(/_/g, ' ')}</Badge>

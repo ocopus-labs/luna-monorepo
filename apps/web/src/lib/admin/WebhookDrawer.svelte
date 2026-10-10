@@ -107,7 +107,9 @@
         <div class="flex flex-col gap-1">
           <dt class="text-xs text-muted-foreground">Business</dt>
           <dd class="text-sm font-medium">
-            {#if e.restaurantId}<a href="/admin/businesses/{e.restaurantId}" class="hover:underline"
+            {#if e.restaurantId}<a
+                href="/admin/businesses/{e.restaurantId}"
+                class="inline-flex min-h-11 items-center hover:underline"
                 >{e.businessName ?? 'Open'}</a
               >{:else}—{/if}
           </dd>
@@ -132,7 +134,7 @@
       {/if}
 
       {#if webhookRetryable(e.status)}
-        <div class="flex items-center justify-between gap-3 rounded-xl bg-muted px-4 py-3">
+        <div class="flex items-center justify-between gap-3 border-y py-3">
           <p class="text-sm text-muted-foreground">
             Retry runs the handler again from the stored payload, in the same claim as a delivery.
           </p>

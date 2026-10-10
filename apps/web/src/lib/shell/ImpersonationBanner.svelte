@@ -71,7 +71,7 @@
     variant={expired ? 'secondary' : 'outline'}
     class={expired
       ? ''
-      : 'border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background'}
+      : 'border-background/30 bg-transparent text-background hover:bg-background/10 hover:text-background focus-visible:outline-background'}
     loading={stopping}
     onclick={stop}><Icon name="stop" size={16} /> Stop</Button
   >

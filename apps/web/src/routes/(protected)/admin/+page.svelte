@@ -168,7 +168,9 @@
     <section aria-labelledby="recent-biz" class="flex flex-col gap-3">
       <div class="flex items-baseline justify-between">
         <h2 id="recent-biz" class="text-base font-semibold text-foreground">Newest businesses</h2>
-        <a href="/admin/businesses" class="text-sm font-medium text-primary hover:underline"
+        <a
+          href="/admin/businesses"
+          class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
           >All businesses</a
         >
       </div>
@@ -205,7 +207,10 @@
     <section aria-labelledby="recent-users" class="flex flex-col gap-3">
       <div class="flex items-baseline justify-between">
         <h2 id="recent-users" class="text-base font-semibold text-foreground">Newest sign-ups</h2>
-        <a href="/admin/users" class="text-sm font-medium text-primary hover:underline">All users</a
+        <a
+          href="/admin/users"
+          class="inline-flex min-h-11 items-center text-sm font-medium text-primary hover:underline"
+          >All users</a
         >
       </div>
       <ul class="flex flex-col divide-y border-y">

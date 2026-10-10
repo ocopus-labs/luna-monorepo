@@ -155,7 +155,7 @@
     if (vReason.trim().length < 3) throw new Error('Give a reason.');
     const created = await withStepUp(() =>
       createAdminPlanVersion(client, plan.id, {
-        priceMonthly: Number(vPrice || '0'),
+        ...(vPrice.trim() ? { priceMonthly: Number(vPrice) } : {}),
         dodoProductId: vProduct.trim(),
         maxTeamMembers: limitOut(vTeam),
         maxOrdersPerMonth: limitOut(vOrders),

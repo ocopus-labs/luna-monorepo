@@ -79,7 +79,7 @@
               <div class="flex items-center gap-2">
                 <a
                   href="/admin/plans/{p.id}"
-                  class="text-sm font-medium text-foreground hover:underline"
+                  class="inline-flex min-h-11 items-center text-sm font-medium text-foreground hover:underline"
                   data-row-primary>{p.displayName}</a
                 >
                 {#if p.version > 1}<Badge tone="outline">v{p.version}</Badge>{/if}
