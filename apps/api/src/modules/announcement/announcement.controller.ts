@@ -15,7 +15,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse } from '@nestjs/swagger';
+import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -61,6 +61,8 @@ export class AdminAnnouncementController {
   /** All announcements (paginated, includes inactive/expired). */
   @Get()
   @ApiOkResponse({ type: AnnouncementListDto })
+  @ApiQuery({ name: 'page', required: false, type: Number })
+  @ApiQuery({ name: 'limit', required: false, type: Number })
   async getAll(
     @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
     @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
