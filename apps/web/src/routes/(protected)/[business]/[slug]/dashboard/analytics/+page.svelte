@@ -356,7 +356,7 @@
   });
   const busiest = $derived.by(() => {
     const h = heat.data;
-    if (!h || h.totalOrders === 0) return null;
+    if (!h || h.totalOrders === 0 || !h.enoughHistory) return null;
     let top = h.cells[0];
     for (const c of h.cells) if (top && c.orders > top.orders) top = c;
     if (!top) return null;
@@ -694,7 +694,11 @@
     {/if}
 
     {#if access.sections.breakdown}
-      <div class="grid gap-12 lg:grid-cols-2 lg:gap-10">
+      <div
+        class={sources.isPending || sources.isError || showSources
+          ? 'grid gap-12 lg:grid-cols-2 lg:gap-10'
+          : 'grid gap-12'}
+      >
         <!-- an10: sales by source, only when there is more than one. -->
         {#if sources.isPending || sources.isError || showSources}
           <section
@@ -1074,10 +1078,17 @@
         </SectionView>
         {#if s}
           <p class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" data-customers>
-            <span>{plural(s.customers.customers, 'customer', 'customers')} with a bill</span>
-            <span>{s.customers.newCustomers.toLocaleString('en-IN')} new</span>
-            <span>{s.customers.returningCustomers.toLocaleString('en-IN')} returning</span>
-            <span>{plural(s.customers.walkInBills, 'walk-in bill', 'walk-in bills')}</span>
+            {#if s.customers.customers > 0}
+              <span>{plural(s.customers.customers, 'customer', 'customers')} with a bill</span>
+              <span>{s.customers.newCustomers.toLocaleString('en-IN')} new</span>
+              <span>{s.customers.returningCustomers.toLocaleString('en-IN')} returning</span>
+              <span>{plural(s.customers.walkInBills, 'walk-in bill', 'walk-in bills')}</span>
+            {:else}
+              <span>
+                {plural(s.customers.walkInBills, 'walk-in bill', 'walk-in bills')}: no customer was
+                added to a bill in this period
+              </span>
+            {/if}
           </p>
         {/if}
       </section>

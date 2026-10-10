@@ -81,7 +81,7 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
     const tpl = await c.query<{ id: string }>(
       `select o.id from orders o
         where o.restaurant_id = $1 and o.deleted_at is null and o.status = 'completed'
-          and o.payment_status = 'paid' and o.invoice_number is not null
+          and o.payment_status = 'paid'
           and exists (select 1 from payments p where p.order_id = o.id and p.status = 'completed')
         order by o.created_at limit 60`,
       [rid],
@@ -116,7 +116,8 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
         const overrides = {
           id,
           order_number: `ANA-${rid.slice(0, 6)}-${d}-${k}`,
-          invoice_number: cancelled ? null : `ANA/${key}/${k}`,
+          // Only when the business numbers invoices (the template has one).
+          invoice_number: null,
           idempotency_key: null,
           daily_number: null,
           table_id: null,
@@ -144,11 +145,10 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
         if (cancelled) continue;
         await c.query(
           `insert into payments
-           select (jsonb_populate_record(null::payments, to_jsonb(p) || $2::jsonb)).*
-           from payments p where p.order_id = $3 and p.status = 'completed'
+           select (jsonb_populate_record(null::payments, to_jsonb(p) || $1::jsonb)).*
+           from payments p where p.order_id = $2 and p.status = 'completed'
            order by p.created_at limit 1`,
           [
-            id,
             JSON.stringify({
               id: `${id}-p`,
               order_id: id,
@@ -182,10 +182,9 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
         ] as const) {
           await c.query(
             `insert into stock_transactions
-             select (jsonb_populate_record(null::stock_transactions, to_jsonb(t) || $2::jsonb)).*
-             from stock_transactions t where t.id = $3`,
+             select (jsonb_populate_record(null::stock_transactions, to_jsonb(t) || $1::jsonb)).*
+             from stock_transactions t where t.id = $2`,
             [
-              null,
               JSON.stringify({
                 id: `ana-st-${rid.slice(0, 8)}-${d}-${kind}`,
                 kind,
