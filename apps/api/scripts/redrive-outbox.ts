@@ -1,7 +1,7 @@
 /**
  * Re-drive stuck `outbox_events` (load-benchmark bug #2). Support-only.
  *
- * Until `20261023100000_outbox_retry_dead_letter`, every `order.created` row
+ * Until `20261025100000_outbox_retry_dead_letter`, every `order.created` row
  * failed to enqueue (BullMQ 6 rejects a job id containing `:`), stayed
  * `processed = false`, and order-usage metering never ran.
  *
