@@ -243,6 +243,8 @@ export class HomeResponseDto {
   orders: HomeOrderCountsDto;
   hours: HomeHoursDto;
   topItems: HomeTopItemDto[];
+  /** Quantity over every item sold in the range (the top items' basis). */
+  topItemsTotalQuantity: number;
   recentOrders: HomeRecentOrderDto[];
   live: HomeLiveDto;
   features: HomeFeaturesDto;

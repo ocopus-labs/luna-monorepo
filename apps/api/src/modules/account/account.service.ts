@@ -65,14 +65,19 @@ interface OutletRow {
 interface DayAggregateRow {
   restaurantId: string;
   day: string;
+  /** Bills (invoices). */
   orders: number;
+  /** Net sales. */
   revenue: number;
+  /** Gross sales: the average bill's numerator (D3). */
+  gross?: number;
 }
 
 interface TotalAggregateRow {
   restaurantId: string;
   orders: number;
   revenue: number;
+  gross?: number;
 }
 
 interface HourAggregateRow {
@@ -248,8 +253,15 @@ export class AccountService {
     const newCustomers = newCustomerRows.reduce((sum, r) => sum + r.count, 0);
     const refunds = refundRows.reduce((sum, r) => sum + r.count, 0);
 
-    const previousAov = previousOrders ? previousRevenue / previousOrders : 0;
-    const currentAov = totalOrders ? totalRevenue / totalOrders : 0;
+    // Average bill = gross ÷ bills (analytics-brief D3): a refund of last
+    // week's bill doesn't shrink today's average.
+    const totalGross = dayRows.reduce((sum, r) => sum + (r.gross ?? r.revenue), 0);
+    const previousGross = previousRows.reduce(
+      (sum, r) => sum + (r.gross ?? r.revenue),
+      0,
+    );
+    const previousAov = previousOrders ? previousGross / previousOrders : 0;
+    const currentAov = totalOrders ? totalGross / totalOrders : 0;
 
     const totals = {
       revenue: {
@@ -364,7 +376,13 @@ export class AccountService {
     );
     return [...byKey.entries()].map(([k, f]) => {
       const [restaurantId, day] = k.split('|');
-      return { restaurantId, day, orders: f.bills, revenue: f.netSales };
+      return {
+        restaurantId,
+        day,
+        orders: f.bills,
+        revenue: f.netSales,
+        gross: f.grossSales,
+      };
     });
   }
 
@@ -383,6 +401,7 @@ export class AccountService {
       restaurantId,
       orders: f.bills,
       revenue: f.netSales,
+      gross: f.grossSales,
     }));
   }
 
@@ -649,11 +668,19 @@ export class AccountService {
     timeZone: string,
     now: Date,
   ): BusinessPerformance[] {
-    const totals = new Map<string, { revenue: number; orders: number }>();
+    const totals = new Map<
+      string,
+      { revenue: number; orders: number; gross: number }
+    >();
     for (const row of dayRows) {
-      const entry = totals.get(row.restaurantId) ?? { revenue: 0, orders: 0 };
+      const entry = totals.get(row.restaurantId) ?? {
+        revenue: 0,
+        orders: 0,
+        gross: 0,
+      };
       entry.revenue += row.revenue;
       entry.orders += row.orders;
+      entry.gross += row.gross ?? row.revenue;
       totals.set(row.restaurantId, entry);
     }
 
@@ -683,7 +710,11 @@ export class AccountService {
 
     return outlets
       .map((outlet) => {
-        const total = totals.get(outlet.id) ?? { revenue: 0, orders: 0 };
+        const total = totals.get(outlet.id) ?? {
+          revenue: 0,
+          orders: 0,
+          gross: 0,
+        };
         const prior = previous.get(outlet.id);
         const byDay = sparkIndex.get(outlet.id);
         const lowStockCount = lowStock.get(outlet.id) ?? 0;
@@ -706,7 +737,7 @@ export class AccountService {
           share: portfolioRevenue ? total.revenue / portfolioRevenue : 0,
           orders: total.orders,
           avgOrderValue: total.orders
-            ? Math.round(total.revenue / total.orders)
+            ? Math.round(total.gross / total.orders)
             : 0,
           sparkline: sparkDays.map((day) => Math.round(byDay?.get(day) ?? 0)),
           status,

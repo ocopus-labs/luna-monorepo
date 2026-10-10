@@ -195,6 +195,7 @@ export class HomeService {
         name: i.name,
         quantity: i.quantity,
       })),
+      topItemsTotalQuantity: items.totalQuantity,
       recentOrders: recent.map((o) => ({
         id: o.id,
         orderNumber: o.orderNumber,

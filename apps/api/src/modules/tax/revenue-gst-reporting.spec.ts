@@ -233,70 +233,220 @@ describe('revenue (order stats, trend, customer LTV)', () => {
   });
 
   /**
-   * Stats and trends net revenue in SQL (one LATERAL-joined query). The SQL
-   * was checked against Postgres; here we pin its contract — tenant filter on
-   * orders AND refunds, settled statuses only, COMPLETED refunds only, at
-   * credit-note value — and the mapping of its rows.
+   * Stats and trends read sales from the shared reporting library
+   * (`salesFigures` / `salesByDay`): one `WITH inv AS … cn AS …` aggregate of
+   * the window's invoices and credit notes, in the business currency, over
+   * business-timezone days. The SQL itself is proven against real Postgres
+   * (and against `buildGstReturn`) in `src/lib/reporting/sales.spec.ts`; here
+   * we pin what the order service sends it and how it maps the rows.
    */
-  const revenueSqlCall = (prisma: any) =>
-    prisma.$queryRaw.mock.calls
-      .map((c: any[]) => c[0])
-      .find((q: any) => String(q.sql).includes('LEFT JOIN LATERAL'));
-
-  const assertRevenueSql = (q: any) => {
-    const sql = String(q.sql).replace(/\s+/g, ' ');
-    expect(sql).toContain('o.restaurant_id = ?');
-    expect(sql).toContain('rf.restaurant_id = o.restaurant_id');
-    expect(sql).toContain('p.restaurant_id = o.restaurant_id');
-    expect(sql).toContain('p.deleted_at IS NULL');
-    expect(sql).toContain("rf.status = 'completed'");
-    expect(sql).toContain('COALESCE(rf.credit_note_amount, rf.amount)');
-    expect(sql).toContain('o.payment_status IN (?,?)');
-    expect(sql).toContain("o.status = 'completed'");
-    expect(sql).toContain('o.deleted_at IS NULL');
-    expect(sql).toContain('GREATEST(0,');
-    expect(q.values).toEqual(
-      expect.arrayContaining(['r-1', 'paid', 'partially_refunded']),
+  type RawCall = { text: string; values: unknown[] };
+  const rawCalls = (prisma: any): RawCall[] =>
+    prisma.$queryRaw.mock.calls.map((c: any[]) =>
+      Array.isArray(c[0])
+        ? // A tagged template: (strings, ...values).
+          { text: (c[0] as string[]).join('?'), values: c.slice(1) }
+        : { text: String(c[0].text), values: c[0].values as unknown[] },
     );
-    expect(q.values).not.toContain('refunded');
-  };
+  const salesCall = (prisma: any) =>
+    rawCalls(prisma).find((q) => q.text.includes('WITH inv AS'));
+  const datesOf = (values: unknown[]) =>
+    values
+      .filter((v): v is Date => v instanceof Date)
+      .map((d) => d.toISOString());
 
-  it('order stats: net revenue comes from the SQL netting query', async () => {
+  /** A `salesAggSql` row: numeric strings, as Postgres `::text` returns them. */
+  const salesRow = (k: string, r: Row) => ({
+    k,
+    bills: 0,
+    gross: null,
+    tax: null,
+    taxable: null,
+    discount: null,
+    service_charge: null,
+    notes: 0,
+    cn_value: null,
+    cn_tax: null,
+    cn_taxable: null,
+    ...r,
+  });
+
+  /** Route the stats queries: sales aggregate, excluded rows, counts. */
+  const statsRaw = (sales: unknown[]) =>
+    jest.fn((q: any) => {
+      const text = Array.isArray(q) ? q.join('?') : String(q.text);
+      if (text.includes('WITH inv AS')) return Promise.resolve(sales);
+      if (text.includes('array_agg(DISTINCT x.currency)')) {
+        return Promise.resolve([{ count: 0, currencies: [] }]);
+      }
+      return Promise.resolve([
+        { total: 6n, completed: 6n, cancelled: 0n, active: 0n },
+      ]);
+    });
+
+  it('order stats: totalRevenue is net sales; AOV is gross ÷ bills', async () => {
     const { orders, payments, refunds } = dataset();
     const prisma: any = makePrisma(orders, payments, refunds);
-    prisma.$queryRaw = jest.fn((q: any) =>
-      Promise.resolve(
-        String(q.sql).includes('LEFT JOIN LATERAL')
-          ? [{ revenue: '413.00', orders: 4n }]
-          : [{ total: 6n, completed: 6n, cancelled: 0n, active: 0n }],
-      ),
-    );
+    // The dataset's month: invoices A B C D F (5 × 118 = 590), credit notes
+    // B 59 + C 118 = 177 (F's is a 0-value over-payment refund).
+    prisma.$queryRaw = statsRaw([
+      salesRow('', {
+        bills: 5,
+        gross: '590.00',
+        tax: '90.00',
+        taxable: '500.00',
+        notes: 2,
+        cn_value: '177.00',
+        cn_tax: '27.00',
+        cn_taxable: '150.00',
+      }),
+    ]);
     const { stats } = await orderService(prisma).getOrderStats(
       'r-1',
       undefined,
       'year',
     );
+    // 590 − 177: the GST page's invoice value − credit-note value.
     expect(stats.totalRevenue).toBe(413);
-    assertRevenueSql(revenueSqlCall(prisma));
+    // D3: gross ÷ bills (590 / 5), not net ÷ bills (82.6).
+    expect(stats.averageOrderValue).toBe(118);
+    expect(stats.totalOrders).toBe(6);
+
+    const q = salesCall(prisma);
+    expect(q).toBeDefined();
+    const sql = q.text.replace(/\s+/g, ' ');
+    // Tenant-scoped on invoices AND credit notes; completed refunds only.
+    expect(sql).toMatch(/o\.restaurant_id IN \(\$\d+\)/);
+    expect(sql).toMatch(/rf\.restaurant_id IN \(\$\d+\)/);
+    expect(sql).toContain('p.restaurant_id = rf.restaurant_id');
+    expect(sql).toContain("rf.status = 'completed'");
+    expect(sql).toContain('o.deleted_at IS NULL');
+    // The business currency is a bound filter: other currencies never summed.
+    expect(sql).toMatch(/x\.currency = \$\d+/);
+    expect(q.values).toEqual(expect.arrayContaining(['r-1', 'INR']));
+    // Every query of the call is scoped to the business.
+    for (const call of rawCalls(prisma)) expect(call.values).toContain('r-1');
     // No per-order loading into memory.
     expect(prisma.order.findMany).not.toHaveBeenCalled();
     expect(prisma.refund.findMany).not.toHaveBeenCalled();
   });
 
-  it('revenue trend maps the per-day SQL rows', async () => {
+  it('order stats: no bills → AOV 0, never NaN', async () => {
     const prisma: any = makePrisma([], [], []);
-    prisma.$queryRaw = jest.fn().mockResolvedValue([
-      { date: '2026-10-03', revenue: '354.00', orders: 3n },
-      { date: '2026-10-04', revenue: '59.00', orders: 1n },
+    prisma.$queryRaw = statsRaw([]);
+    const { stats } = await orderService(prisma).getOrderStats('r-1');
+    expect(stats.totalRevenue).toBe(0);
+    expect(stats.averageOrderValue).toBe(0);
+  });
+
+  it('order stats: a refund of an earlier bill lowers the period it was made in', async () => {
+    const prisma: any = makePrisma([], [], []);
+    // No invoices today; one 118 credit note against last week's bill.
+    prisma.$queryRaw = statsRaw([
+      salesRow('', { notes: 1, cn_value: '118.00', cn_tax: '18.00' }),
     ]);
-    const { trends } = await orderService(prisma).getRevenueTrends('r-1', 30);
-    expect(trends).toEqual([
-      { date: '2026-10-03', revenue: 354, orders: 3 },
-      { date: '2026-10-04', revenue: 59, orders: 1 },
+    const { stats } = await orderService(prisma).getOrderStats('r-1');
+    expect(stats.totalRevenue).toBe(-118);
+    expect(stats.averageOrderValue).toBe(0);
+  });
+
+  it('order stats: a date is a business-timezone day, in the business currency', async () => {
+    const prisma: any = makePrisma([], [], []);
+    prisma.restaurant.findUnique = jest
+      .fn()
+      .mockResolvedValue({ timezone: 'Asia/Kolkata', currency: 'AED' });
+    prisma.$queryRaw = statsRaw([]);
+    await orderService(prisma).getOrderStats('r-1', '2026-10-06');
+
+    const q = salesCall(prisma);
+    // IST midnight to IST midnight, not UTC days.
+    expect(new Set(datesOf(q.values))).toEqual(
+      new Set(['2026-10-05T18:30:00.000Z', '2026-10-06T18:30:00.000Z']),
+    );
+    expect(q.values).toContain('AED');
+    expect(q.values).not.toContain('INR');
+    // The order counts use the same window.
+    const counts = rawCalls(prisma).find((c) => c.text.includes('FILTER'));
+    expect(datesOf(counts.values)).toEqual([
+      '2026-10-05T18:30:00.000Z',
+      '2026-10-06T18:30:00.000Z',
     ]);
-    const q = revenueSqlCall(prisma);
-    assertRevenueSql(q);
-    expect(String(q.sql)).toContain('GROUP BY DATE(t.created_at)');
+  });
+
+  it('order stats: a malformed date is a 400 before any query', async () => {
+    const prisma: any = makePrisma([], [], []);
+    prisma.$queryRaw = statsRaw([]);
+    await expect(
+      orderService(prisma).getOrderStats('r-1', 'not-a-date'),
+    ).rejects.toThrow('Invalid date');
+    expect(prisma.$queryRaw).not.toHaveBeenCalled();
+  });
+
+  describe('revenue trend', () => {
+    beforeEach(() => {
+      jest.useFakeTimers({
+        // 10 Oct 2026, 11:30 IST.
+        now: new Date('2026-10-10T06:00:00.000Z'),
+        doNotFake: ['nextTick', 'setImmediate', 'queueMicrotask'],
+      });
+    });
+    afterEach(() => jest.useRealTimers());
+
+    it('net sales per business day, every day present', async () => {
+      const prisma: any = makePrisma([], [], []);
+      prisma.restaurant.findUnique = jest
+        .fn()
+        .mockResolvedValue({ timezone: 'Asia/Kolkata', currency: 'INR' });
+      prisma.$queryRaw = jest.fn().mockResolvedValue([
+        // A bill of 118 and a 59 refund on the same day: net 59, 1 bill.
+        salesRow('2026-10-04', {
+          bills: 1,
+          gross: '118.00',
+          notes: 1,
+          cn_value: '59.00',
+        }),
+        salesRow('2026-10-06', { bills: 3, gross: '354.00' }),
+      ]);
+      const { trends } = await orderService(prisma).getRevenueTrends('r-1', 7);
+      expect(trends).toEqual([
+        { date: '2026-10-04', revenue: 59, orders: 1 },
+        { date: '2026-10-05', revenue: 0, orders: 0 },
+        { date: '2026-10-06', revenue: 354, orders: 3 },
+        { date: '2026-10-07', revenue: 0, orders: 0 },
+        { date: '2026-10-08', revenue: 0, orders: 0 },
+        { date: '2026-10-09', revenue: 0, orders: 0 },
+        { date: '2026-10-10', revenue: 0, orders: 0 },
+      ]);
+
+      const q = salesCall(prisma);
+      // Bucketed on the business clock; window 4 Oct 00:00 → 11 Oct 00:00 IST.
+      expect(q.text).toMatch(/AT TIME ZONE 'UTC' AT TIME ZONE \$\d+/);
+      expect(q.values).toEqual(
+        expect.arrayContaining(['r-1', 'INR', 'Asia/Kolkata']),
+      );
+      expect(new Set(datesOf(q.values))).toEqual(
+        new Set(['2026-10-03T18:30:00.000Z', '2026-10-10T18:30:00.000Z']),
+      );
+    });
+
+    it('a 30-day trend is 30 days ending today', async () => {
+      const prisma: any = makePrisma([], [], []);
+      prisma.$queryRaw = jest
+        .fn()
+        .mockResolvedValue([
+          salesRow('2026-10-03', { bills: 3, gross: '354.00' }),
+        ]);
+      const { trends } = await orderService(prisma).getRevenueTrends('r-1', 30);
+      expect(trends).toHaveLength(30);
+      expect(trends[0].date).toBe('2026-09-11');
+      expect(trends[29].date).toBe('2026-10-10');
+      expect(trends.find((t) => t.date === '2026-10-03')).toEqual({
+        date: '2026-10-03',
+        revenue: 354,
+        orders: 3,
+      });
+      expect(trends.reduce((s, t) => s + t.revenue, 0)).toBe(354);
+    });
   });
 
   it('reporting windows are capped at 366 days', async () => {

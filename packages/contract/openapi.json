@@ -9947,6 +9947,10 @@
               "$ref": "#/components/schemas/HomeTopItemDto"
             },
             "type": "array"
+          },
+          "topItemsTotalQuantity": {
+            "description": "Quantity over every item sold in the range (the top items' basis).",
+            "type": "number"
           }
         },
         "required": [
@@ -9957,6 +9961,7 @@
           "orders",
           "hours",
           "topItems",
+          "topItemsTotalQuantity",
           "recentOrders",
           "live",
           "features",

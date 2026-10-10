@@ -2403,7 +2403,8 @@ export const zHomeResponseDto = z.object({
     orders: zHomeOrderCountsDto,
     range: zAnalyticsRangeDto,
     recentOrders: z.array(zHomeRecentOrderDto),
-    topItems: z.array(zHomeTopItemDto)
+    topItems: z.array(zHomeTopItemDto),
+    topItemsTotalQuantity: z.number()
 });
 
 export const zImpersonationStateDto = z.object({

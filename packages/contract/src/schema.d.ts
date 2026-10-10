@@ -11301,6 +11301,8 @@ export interface components {
             range: components["schemas"]["AnalyticsRangeDto"];
             recentOrders: components["schemas"]["HomeRecentOrderDto"][];
             topItems: components["schemas"]["HomeTopItemDto"][];
+            /** @description Quantity over every item sold in the range (the top items' basis). */
+            topItemsTotalQuantity: number;
         };
         HomeTablesDto: {
             occupied: number;
