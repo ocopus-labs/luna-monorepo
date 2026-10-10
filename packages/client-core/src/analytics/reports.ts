@@ -168,7 +168,9 @@ export function savedReportQuery(report: Pick<SavedReport, 'config'>): ReportQue
     if (filters[k] === undefined) delete filters[k];
   }
   return {
-    dimensions: Array.isArray(c.dimensions) ? c.dimensions.filter((d) => typeof d === 'string') : [],
+    dimensions: Array.isArray(c.dimensions)
+      ? c.dimensions.filter((d) => typeof d === 'string')
+      : [],
     metrics: Array.isArray(c.metrics) ? c.metrics.filter((m) => typeof m === 'string') : [],
     filters,
     ...(Array.isArray(c.sortBy) ? { sortBy: c.sortBy.filter((s) => typeof s === 'string') } : {}),

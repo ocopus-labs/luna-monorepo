@@ -51,6 +51,7 @@
     type ComparisonDatum,
   } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
+  import OutletsStrip from '$lib/analytics/OutletsStrip.svelte';
   import { nowRows } from '$lib/analytics/now';
   import { orderStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
   import { browserStaffClient } from '$lib/session/staff';
@@ -476,6 +477,11 @@
         <Icon name="assistant" size={16} /> Ask about your business
         <Icon name="arrow-right" size={16} />
       </a>
+    {/if}
+
+    {#if isToday}
+      <!-- an08: the caller's other outlets today, each on its own clock. -->
+      <OutletsStrip {client} currentBusinessId={business.id} />
     {/if}
 
     {#if home.isPending}
