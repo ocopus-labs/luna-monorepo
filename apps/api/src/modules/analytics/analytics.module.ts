@@ -6,6 +6,8 @@ import { AnalyticsTrendsService } from './trends.service';
 import { AnalyticsCacheService } from './analytics-cache.service';
 import { ReportBuilderController } from './reports/report-builder.controller';
 import { ReportBuilderService } from './reports/report-builder.service';
+import { ReportsService } from './reports/reports.service';
+import { SalesRollupService } from './sales-rollup.service';
 import { PredictionController } from './predictions/prediction.controller';
 import { PredictionService } from './predictions/prediction.service';
 import { PrismaModule } from '../prisma/prisma.module';
@@ -40,6 +42,8 @@ import { TeamModule } from '../team/team.module';
     AnalyticsCacheService,
     HomeService,
     ReportBuilderService,
+    ReportsService,
+    SalesRollupService,
     PredictionService,
   ],
   exports: [
@@ -48,6 +52,8 @@ import { TeamModule } from '../team/team.module';
     AnalyticsCacheService,
     HomeService,
     ReportBuilderService,
+    ReportsService,
+    SalesRollupService,
     PredictionService,
   ],
 })

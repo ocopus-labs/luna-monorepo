@@ -87,7 +87,7 @@ const PROFIT_ROLES: readonly string[] = [
 ];
 
 /** The 8 payment-method buckets of the payments summary, in display order. */
-const METHOD_LABELS: ReadonlyArray<readonly [string, string]> = [
+export const METHOD_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['cash', 'Cash'],
   ['upi', 'UPI'],
   ['card', 'Card'],

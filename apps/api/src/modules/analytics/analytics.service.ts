@@ -374,7 +374,7 @@ export class AnalyticsService {
     };
   }
 
-  private async staffRows(
+  async staffRows(
     restaurantId: string,
     currency: string,
     range: FinanceRange,

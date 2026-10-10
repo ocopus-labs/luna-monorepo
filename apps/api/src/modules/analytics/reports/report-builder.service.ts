@@ -1,545 +1,664 @@
 import {
+  BadRequestException,
   Injectable,
   Logger,
-  BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
-import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { Prisma } from '@prisma/client';
-import { ReportQueryDto, SaveReportDto } from '../dto/report-builder.dto';
+import { plainToInstance } from 'class-transformer';
+import { validateSync, type ValidationError } from 'class-validator';
+import { ORDER_SOURCE_LABELS } from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  menuCategoryNames,
+  money,
+  resolveAnalyticsRange,
+} from 'src/lib/reporting';
+import { businessFinanceContext } from 'src/lib/common/utils/finance-range.util';
+import {
+  REPORT_BUILDER_MAX_ROWS,
+  REPORT_DIMENSIONS,
+  REPORT_METRICS,
+  ReportQueryDto,
+  type ReportColumnDto,
+  type ReportDimensionDto,
+  type ReportDimensionKey,
+  type ReportMetricDto,
+  type ReportMetricKey,
+  type ReportResultDto,
+  type ReportRowDto,
+  type SaveReportDto,
+  type SavedReportDto,
+} from '../dto/report-builder.dto';
+import { METHOD_LABELS } from '../trends.service';
+import {
+  ITEM_DIMENSIONS,
+  ITEM_METRICS,
+  rowsSql,
+  totalsSql,
+  type BuilderSpec,
+} from './report-builder.sql';
 
-export interface ReportDimension {
-  key: string;
-  label: string;
-  description: string;
-}
-
-export interface ReportMetric {
-  key: string;
-  label: string;
-  description: string;
-  format: 'number' | 'currency' | 'percentage';
-}
-
-export interface ReportResult {
-  columns: { key: string; label: string; format?: string }[];
-  rows: Record<string, unknown>[];
-  totals: Record<string, number>;
-  meta: {
-    dimensions: string[];
-    metrics: string[];
-    rowCount: number;
-    executedAt: string;
-  };
-}
-
-const AVAILABLE_DIMENSIONS: ReportDimension[] = [
-  { key: 'date', label: 'Date', description: 'Order date (day)' },
-  {
-    key: 'menuItem',
-    label: 'Menu Item',
-    description: 'Individual menu items sold',
+const DIMENSIONS: Record<ReportDimensionKey, ReportDimensionDto> = {
+  date: {
+    key: 'date',
+    label: 'Date',
+    description: 'Business day (invoice date; refunds on the day they were made)',
+    family: 'time',
   },
-  { key: 'category', label: 'Category', description: 'Item category' },
-  {
+  hour: {
+    key: 'hour',
+    label: 'Hour',
+    description: 'Hour of the invoice on the business clock (00–23)',
+    family: 'time',
+  },
+  dayOfWeek: {
+    key: 'dayOfWeek',
+    label: 'Weekday',
+    description: 'Weekday of the invoice (Mon–Sun)',
+    family: 'time',
+  },
+  staff: {
     key: 'staff',
     label: 'Staff',
-    description: 'Staff member who processed the order',
+    description: 'The staff member who took the order',
+    family: 'order',
   },
-  {
+  orderSource: {
+    key: 'orderSource',
+    label: 'Source',
+    description: 'Where the order came from (POS, QR, online)',
+    family: 'order',
+  },
+  paymentMethod: {
     key: 'paymentMethod',
-    label: 'Payment Method',
-    description: 'Method of payment',
+    label: 'Payment method',
+    description: 'Split bills are divided by what each payment paid',
+    family: 'order',
   },
-  {
-    key: 'hour',
-    label: 'Hour of Day',
-    description: 'Hour when order was placed (0-23)',
+  menuItem: {
+    key: 'menuItem',
+    label: 'Item',
+    description: 'Menu item (latest name); item figures only',
+    family: 'item',
   },
-  {
-    key: 'dayOfWeek',
-    label: 'Day of Week',
-    description: 'Day of the week (Mon-Sun)',
+  category: {
+    key: 'category',
+    label: 'Category',
+    description: 'Menu category; item figures only',
+    family: 'item',
   },
-];
+};
 
-const AVAILABLE_METRICS: ReportMetric[] = [
-  {
-    key: 'revenue',
-    label: 'Revenue',
-    description: 'Total revenue from orders',
+const METRICS: Record<ReportMetricKey, ReportMetricDto> = {
+  netSales: {
+    key: 'netSales',
+    label: 'Net sales',
+    description: 'Bills settled minus refunds made, incl. GST and service charge',
     format: 'currency',
+    additive: true,
+    family: 'order',
   },
-  {
-    key: 'orderCount',
-    label: 'Order Count',
-    description: 'Number of orders',
+  grossSales: {
+    key: 'grossSales',
+    label: 'Gross sales',
+    description: 'Bills settled, incl. GST and service charge',
+    format: 'currency',
+    additive: true,
+    family: 'order',
+  },
+  refunds: {
+    key: 'refunds',
+    label: 'Refunds',
+    description: 'Credit notes issued in the period',
+    format: 'currency',
+    additive: true,
+    family: 'order',
+  },
+  bills: {
+    key: 'bills',
+    label: 'Bills',
+    description: 'Invoices issued in the period',
     format: 'number',
+    additive: true,
+    family: 'order',
   },
-  {
-    key: 'avgOrderValue',
-    label: 'Avg Order Value',
-    description: 'Average value per order',
+  averageBill: {
+    key: 'averageBill',
+    label: 'Average bill',
+    description: 'Gross sales ÷ bills',
     format: 'currency',
+    additive: false,
+    family: 'order',
   },
-  {
+  discounts: {
+    key: 'discounts',
+    label: 'Discounts',
+    description: 'Order discounts on bills in the period',
+    format: 'currency',
+    additive: true,
+    family: 'order',
+  },
+  tax: {
+    key: 'tax',
+    label: 'Tax',
+    description: 'Tax on bills minus tax on credit notes',
+    format: 'currency',
+    additive: true,
+    family: 'order',
+  },
+  serviceCharge: {
+    key: 'serviceCharge',
+    label: 'Service charge',
+    description: 'Service charge on bills in the period',
+    format: 'currency',
+    additive: true,
+    family: 'order',
+  },
+  itemQuantity: {
     key: 'itemQuantity',
-    label: 'Item Quantity',
-    description: 'Total items sold',
+    label: 'Item quantity',
+    description: 'Items sold (cancelled lines excluded)',
     format: 'number',
+    additive: true,
+    family: 'item',
   },
-  {
-    key: 'discountTotal',
-    label: 'Discount Total',
-    description: 'Total discounts applied',
+  itemSales: {
+    key: 'itemSales',
+    label: 'Item sales',
+    description: 'Line totals, before order discounts and refunds, excl. tax',
     format: 'currency',
+    additive: true,
+    family: 'item',
   },
-  {
-    key: 'taxTotal',
-    label: 'Tax Total',
-    description: 'Total tax collected',
-    format: 'currency',
-  },
-];
+};
 
-const VALID_DIMENSION_KEYS = new Set(AVAILABLE_DIMENSIONS.map((d) => d.key));
-const VALID_METRIC_KEYS = new Set(AVAILABLE_METRICS.map((m) => m.key));
+/** Legacy saved-report keys (pre-BE-ANA-08) mapped onto §3 metrics. */
+const LEGACY_METRICS: Record<string, ReportMetricKey> = {
+  revenue: 'grossSales',
+  orderCount: 'bills',
+  avgOrderValue: 'averageBill',
+  discountTotal: 'discounts',
+  taxTotal: 'tax',
+};
 
-const DAY_NAMES = [
-  'Sunday',
-  'Monday',
-  'Tuesday',
-  'Wednesday',
-  'Thursday',
-  'Friday',
-  'Saturday',
-];
+const WEEKDAYS = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const METHOD_NAMES = new Map<string, string>([
+  ...METHOD_LABELS.map(([k, l]) => [k, l] as [string, string]),
+  ['none', 'No payment (zero bill)'],
+]);
 
+interface AggRow {
+  d0: string;
+  d1: string;
+  item_name: string | null;
+  bills: number | null;
+  gross: string | null;
+  cv: string | null;
+  tax: string | null;
+  cn_tax: string | null;
+  discount: string | null;
+  service_charge: string | null;
+  quantity: string | null;
+  item_value: string | null;
+  total_rows?: number;
+}
+
+const invalid = (message: string): never => {
+  throw new BadRequestException({ code: 'REPORT_QUERY_INVALID', message });
+};
+
+function firstMessage(errors: ValidationError[]): string {
+  for (const e of errors) {
+    const c = e.constraints ? Object.values(e.constraints)[0] : undefined;
+    if (c) return c;
+    const nested = e.children?.length ? firstMessage(e.children) : '';
+    if (nested) return nested;
+  }
+  return 'The report query is not valid.';
+}
+
+/**
+ * The report builder (analytics-brief §6.4, BE-ANA-08, -21, -23): dimensions
+ * and metrics from a whitelist, filters as bound values, SQL from
+ * `Prisma.sql` fragments only. The range is business-timezone keys through
+ * `parseFinanceRange` (≤ 366 days, the `to` day included whole). Results are
+ * capped at 1,000 rows; totals come from a separate aggregate over every
+ * row, with `meta.truncated` / `meta.totalRows`.
+ *
+ * Saved reports: a run is allowed for the creator or when shared (BE-ANA-21);
+ * delete is the creator's. Reads are not audited (volume, BE-ANA-23); the
+ * builder's CSV export is.
+ */
 @Injectable()
 export class ReportBuilderService {
   private readonly logger = new Logger(ReportBuilderService.name);
 
-  constructor(private prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService) {}
 
-  getDimensions(): ReportDimension[] {
-    return AVAILABLE_DIMENSIONS;
+  getDimensions(): ReportDimensionDto[] {
+    return REPORT_DIMENSIONS.map((k) => DIMENSIONS[k]);
   }
 
-  getMetrics(): ReportMetric[] {
-    return AVAILABLE_METRICS;
+  getMetrics(): ReportMetricDto[] {
+    return REPORT_METRICS.map((k) => METRICS[k]);
+  }
+
+  /** Validate (again: saved configs are not request bodies) and normalise. */
+  normalise(raw: unknown): ReportQueryDto {
+    const src = (raw && typeof raw === 'object' ? raw : {}) as Record<
+      string,
+      unknown
+    >;
+    const filters = (
+      src.filters && typeof src.filters === 'object' ? src.filters : {}
+    ) as Record<string, unknown>;
+    const keyOf = (v: unknown) =>
+      typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)
+        ? v.slice(0, 10)
+        : undefined;
+    const plain = {
+      dimensions: Array.isArray(src.dimensions) ? src.dimensions : [],
+      metrics: (Array.isArray(src.metrics) ? src.metrics : []).map((m) =>
+        typeof m === 'string' ? (LEGACY_METRICS[m] ?? m) : m,
+      ),
+      sortBy: Array.isArray(src.sortBy)
+        ? src.sortBy.map((s) =>
+            typeof s === 'string'
+              ? s.replace(
+                  /^(-?)(\w+)$/,
+                  (_, sign: string, k: string) =>
+                    `${sign}${LEGACY_METRICS[k] ?? k}`,
+                )
+              : s,
+          )
+        : undefined,
+      filters: {
+        from: (filters.from as string | undefined) ?? keyOf(filters.startDate),
+        to: (filters.to as string | undefined) ?? keyOf(filters.endDate),
+        staffId: filters.staffId,
+        category: filters.category,
+        paymentMethod: filters.paymentMethod,
+        orderSource: filters.orderSource,
+        orderStatus: filters.orderStatus,
+      },
+    };
+    for (const k of Object.keys(plain.filters)) {
+      const f = plain.filters as Record<string, unknown>;
+      if (f[k] === undefined || f[k] === null || f[k] === '') delete f[k];
+    }
+    const dto = plainToInstance(ReportQueryDto, plain);
+    const errors = validateSync(dto, {
+      whitelist: true,
+      forbidNonWhitelisted: false,
+    });
+    if (errors.length) invalid(firstMessage(errors));
+    const dims = dto.dimensions as ReportDimensionKey[];
+    const mets = dto.metrics as ReportMetricKey[];
+    const itemDim = dims.some((d) => ITEM_DIMENSIONS.has(d));
+    if (itemDim && mets.some((m) => !ITEM_METRICS.has(m))) {
+      invalid(
+        'Item and category rows take item figures only (Item quantity, Item sales).',
+      );
+    }
+    const split =
+      dims.includes('paymentMethod') || !!dto.filters?.paymentMethod;
+    if (split && mets.some((m) => ITEM_METRICS.has(m))) {
+      invalid('Item figures cannot be split by payment method.');
+    }
+    for (const s of dto.sortBy ?? []) {
+      const k = s.replace(/^-/, '');
+      if (!dims.includes(k as ReportDimensionKey) && !mets.includes(k as ReportMetricKey)) {
+        invalid(`sortBy "${k}" is not a dimension or metric of this report.`);
+      }
+    }
+    return dto;
   }
 
   async executeQuery(
     restaurantId: string,
-    config: ReportQueryDto,
-  ): Promise<ReportResult> {
-    this.validateConfig(config);
-
-    const { metrics, dimensions, filters, sortBy } = config;
-    const needsItemJoin = this.needsItemJoin(dimensions, metrics);
-
-    const { selectClauses, groupClauses } = this.buildDimensionClauses(
-      dimensions,
-      needsItemJoin,
+    raw: unknown,
+    now: Date = new Date(),
+  ): Promise<ReportResultDto> {
+    const config = this.normalise(raw);
+    const { timeZone, currency } = await businessFinanceContext(
+      this.prisma,
+      restaurantId,
     );
-    const metricClauses = this.buildMetricClauses(metrics, needsItemJoin);
-    const whereClauses = this.buildWhereClauses(restaurantId, filters);
-    const orderClause = this.buildOrderClause(sortBy, dimensions, metrics);
+    const range = resolveAnalyticsRange(
+      { from: config.filters?.from, to: config.filters?.to },
+      timeZone,
+      now,
+    );
+    const dims = config.dimensions as ReportDimensionKey[];
+    const mets = config.metrics as ReportMetricKey[];
+    const spec: BuilderSpec = {
+      restaurantId,
+      currency,
+      timeZone,
+      window: range,
+      dimensions: dims,
+      metrics: mets,
+      filters: {
+        staffId: config.filters?.staffId,
+        category: config.filters?.category,
+        paymentMethod: config.filters?.paymentMethod,
+        orderSource: config.filters?.orderSource,
+        orderStatus: config.filters?.orderStatus,
+      },
+      sort: (config.sortBy ?? []).map(
+        (s) => [s.replace(/^-/, ''), s.startsWith('-')] as [string, boolean],
+      ),
+      limit: REPORT_BUILDER_MAX_ROWS,
+    };
 
-    const fromClause = needsItemJoin
-      ? 'orders, jsonb_array_elements(items) as item'
-      : 'orders';
+    const [rows, totalsRows] = await Promise.all([
+      this.prisma.$queryRaw<AggRow[]>(rowsSql(spec)),
+      this.prisma.$queryRaw<AggRow[]>(totalsSql(spec)),
+    ]);
+    const labels = await this.labeller(restaurantId, dims, rows);
+    const totalRows = Number(rows[0]?.total_rows ?? 0);
+    // A split bill counts once per method it was paid by; the total counts
+    // it once, so Bills isn't additive under a payment-method split.
+    const split = dims.includes('paymentMethod');
 
-    const sql = `
-      SELECT
-        ${[...selectClauses, ...metricClauses].join(',\n        ')}
-      FROM ${fromClause}
-      WHERE ${whereClauses.join(' AND ')}
-      GROUP BY ${groupClauses.join(', ')}
-      ${orderClause}
-      LIMIT 1000
-    `;
+    const columns: ReportColumnDto[] = [
+      ...dims.map((d) => ({
+        key: d,
+        label: DIMENSIONS[d].label,
+        kind: 'dimension' as const,
+        format: 'text' as const,
+        additive: false,
+      })),
+      ...mets.map((m) => ({
+        key: m,
+        label: METRICS[m].label,
+        kind: 'metric' as const,
+        format: METRICS[m].format,
+        additive: METRICS[m].additive && !(m === 'bills' && split),
+      })),
+    ];
 
-    this.logger.debug(`Report query: ${sql}`);
-
-    try {
-      const rows =
-        await this.prisma.$queryRawUnsafe<Record<string, unknown>[]>(sql);
-
-      const columns = [
-        ...dimensions.map((d) => {
-          const dim = AVAILABLE_DIMENSIONS.find((ad) => ad.key === d);
-          return { key: d, label: dim?.label || d };
-        }),
-        ...metrics.map((m) => {
-          const met = AVAILABLE_METRICS.find((am) => am.key === m);
-          return { key: m, label: met?.label || m, format: met?.format };
-        }),
-      ];
-
-      const processedRows = rows.map((row) =>
-        this.processRow(row, dimensions, metrics),
-      );
-      const totals = this.computeTotals(processedRows, metrics);
-
+    const out: ReportRowDto[] = rows.map((r) => {
+      const keys = dims.map((_, i) => (i === 0 ? r.d0 : r.d1) ?? '');
       return {
-        columns,
-        rows: processedRows,
-        totals,
-        meta: {
-          dimensions,
-          metrics,
-          rowCount: processedRows.length,
-          executedAt: new Date().toISOString(),
-        },
+        keys,
+        labels: dims.map((d, i) => labels(d, keys[i], r)),
+        metrics: this.metricValues(mets, r),
       };
-    } catch (error) {
-      this.logger.error(`Report query failed: ${error}`);
-      throw new BadRequestException('Failed to execute report query');
-    }
+    });
+
+    return {
+      columns,
+      rows: out,
+      totals: this.metricValues(mets, totalsRows[0]),
+      meta: {
+        dimensions: dims,
+        metrics: mets,
+        from: range.from,
+        to: range.to,
+        timeZone,
+        currency,
+        rowCount: out.length,
+        totalRows,
+        truncated: totalRows > out.length,
+        limit: REPORT_BUILDER_MAX_ROWS,
+        executedAt: now.toISOString(),
+      },
+    };
   }
 
-  async saveReport(restaurantId: string, dto: SaveReportDto, userId: string) {
-    this.validateConfig(dto.config);
+  private metricValues(
+    mets: ReportMetricKey[],
+    r: AggRow | undefined,
+  ): Record<string, number | null> {
+    const D = (v: string | number | null | undefined) =>
+      new Prisma.Decimal(v === null || v === undefined ? 0 : String(v));
+    const bills = Number(r?.bills ?? 0);
+    const out: Record<string, number | null> = {};
+    for (const m of mets) {
+      switch (m) {
+        case 'netSales':
+          out[m] = money(D(r?.gross).minus(D(r?.cv)));
+          break;
+        case 'grossSales':
+          out[m] = money(r?.gross);
+          break;
+        case 'refunds':
+          out[m] = money(r?.cv);
+          break;
+        case 'bills':
+          out[m] = bills;
+          break;
+        case 'averageBill':
+          out[m] = bills > 0 ? money(D(r?.gross).dividedBy(bills)) : null;
+          break;
+        case 'discounts':
+          out[m] = money(r?.discount);
+          break;
+        case 'tax':
+          out[m] = money(D(r?.tax).minus(D(r?.cn_tax)));
+          break;
+        case 'serviceCharge':
+          out[m] = money(r?.service_charge);
+          break;
+        case 'itemQuantity':
+          out[m] = Number(D(r?.quantity).toDecimalPlaces(3));
+          break;
+        case 'itemSales':
+          out[m] = money(r?.item_value);
+          break;
+      }
+    }
+    return out;
+  }
 
-    return this.prisma.savedReport.create({
+  /** Labels for dimension keys: names from current records, never free text. */
+  private async labeller(
+    restaurantId: string,
+    dims: ReportDimensionKey[],
+    rows: AggRow[],
+  ): Promise<(d: ReportDimensionKey, key: string, r: AggRow) => string> {
+    const staffIdx = dims.indexOf('staff');
+    const staffIds =
+      staffIdx >= 0
+        ? [
+            ...new Set(
+              rows
+                .map((r) => (staffIdx === 0 ? r.d0 : r.d1))
+                .filter((k): k is string => !!k),
+            ),
+          ]
+        : [];
+    const [users, categories] = await Promise.all([
+      staffIds.length
+        ? this.prisma.user.findMany({
+            where: {
+              id: { in: staffIds },
+              businessUsers: { some: { restaurantId } },
+            },
+            select: { id: true, name: true },
+          })
+        : Promise.resolve([]),
+      dims.includes('category')
+        ? menuCategoryNames(this.prisma, restaurantId)
+        : Promise.resolve(new Map<string, string>()),
+    ]);
+    const names = new Map(users.map((u) => [u.id, u.name?.trim() ?? '']));
+    return (d, key, r) => {
+      switch (d) {
+        case 'date':
+          return key;
+        case 'hour':
+          return key ? `${key}:00` : '';
+        case 'dayOfWeek':
+          return WEEKDAYS[Number(key)] ?? key;
+        case 'staff':
+          return key ? names.get(key) || 'Removed staff' : 'No staff';
+        case 'orderSource':
+          return ORDER_SOURCE_LABELS[key] ?? key;
+        case 'paymentMethod':
+          return METHOD_NAMES.get(key) ?? key;
+        case 'menuItem':
+          return r.item_name?.trim() || 'Unnamed item';
+        case 'category':
+          return key
+            ? categories.get(key) || 'Removed category'
+            : 'Uncategorised';
+      }
+    };
+  }
+
+  // ── Saved reports ────────────────────────────────────────────────────
+
+  async saveReport(
+    restaurantId: string,
+    dto: SaveReportDto,
+    userId: string,
+  ): Promise<SavedReportDto> {
+    const config = this.normalise(dto.config);
+    const row = await this.prisma.savedReport.create({
       data: {
         restaurantId,
-        name: dto.name,
-        config: dto.config as unknown as Prisma.InputJsonValue,
+        name: dto.name.trim(),
+        config: config as unknown as Prisma.InputJsonValue,
         isShared: dto.isShared ?? false,
         createdBy: userId,
       },
     });
+    return (await this.present(restaurantId, [row], userId))[0];
   }
 
-  async getSavedReports(restaurantId: string, userId: string) {
-    return this.prisma.savedReport.findMany({
+  async getSavedReports(
+    restaurantId: string,
+    userId: string,
+  ): Promise<SavedReportDto[]> {
+    const rows = await this.prisma.savedReport.findMany({
       where: {
         restaurantId,
         OR: [{ createdBy: userId }, { isShared: true }],
       },
       orderBy: { updatedAt: 'desc' },
+      take: 200,
     });
+    return this.present(restaurantId, rows, userId);
   }
 
+  /** BE-ANA-21: the caller's own report, or a shared one; never a colleague's private one. */
   async runSavedReport(
     restaurantId: string,
     reportId: string,
-  ): Promise<{ report: { id: string; name: string }; result: ReportResult }> {
+    userId: string,
+  ): Promise<{ report: SavedReportDto; result: ReportResultDto }> {
     const report = await this.prisma.savedReport.findFirst({
-      where: { id: reportId, restaurantId },
+      where: {
+        id: reportId,
+        restaurantId,
+        OR: [{ createdBy: userId }, { isShared: true }],
+      },
     });
-
     if (!report) {
-      throw new NotFoundException('Saved report not found');
+      throw new NotFoundException({
+        code: 'REPORT_NOT_FOUND',
+        message: 'Saved report not found.',
+      });
     }
-
-    const config = report.config as unknown as ReportQueryDto;
-    const result = await this.executeQuery(restaurantId, config);
-
-    return {
-      report: { id: report.id, name: report.name },
-      result,
-    };
+    const result = await this.executeQuery(restaurantId, report.config);
+    const [presented] = await this.present(restaurantId, [report], userId);
+    return { report: presented, result };
   }
 
   async deleteSavedReport(
     restaurantId: string,
     reportId: string,
     userId: string,
-  ) {
-    const report = await this.prisma.savedReport.findFirst({
+  ): Promise<{ message: string }> {
+    const deleted = await this.prisma.savedReport.deleteMany({
       where: { id: reportId, restaurantId, createdBy: userId },
     });
-
-    if (!report) {
-      throw new NotFoundException('Saved report not found or not owned by you');
+    if (deleted.count !== 1) {
+      throw new NotFoundException({
+        code: 'REPORT_NOT_FOUND',
+        message: 'Saved report not found, or it is not yours to delete.',
+      });
     }
-
-    await this.prisma.savedReport.delete({ where: { id: reportId } });
     return { message: 'Report deleted' };
   }
 
-  // ==================== Private helpers ====================
-
-  private validateConfig(config: ReportQueryDto) {
-    for (const d of config.dimensions) {
-      if (!VALID_DIMENSION_KEYS.has(d)) {
-        throw new BadRequestException(`Invalid dimension: ${d}`);
-      }
-    }
-    for (const m of config.metrics) {
-      if (!VALID_METRIC_KEYS.has(m)) {
-        throw new BadRequestException(`Invalid metric: ${m}`);
-      }
-    }
-  }
-
-  private needsItemJoin(dimensions: string[], metrics: string[]): boolean {
-    const itemDimensions = new Set(['menuItem', 'category']);
-    const itemMetrics = new Set(['itemQuantity']);
-    return (
-      dimensions.some((d) => itemDimensions.has(d)) ||
-      metrics.some((m) => itemMetrics.has(m))
-    );
-  }
-
-  private buildDimensionClauses(
-    dimensions: string[],
-    needsItemJoin: boolean,
-  ): { selectClauses: string[]; groupClauses: string[] } {
-    const selectClauses: string[] = [];
-    const groupClauses: string[] = [];
-
-    for (const dim of dimensions) {
-      switch (dim) {
-        case 'date':
-          selectClauses.push('DATE(orders.created_at)::text as date');
-          groupClauses.push('DATE(orders.created_at)');
-          break;
-        case 'menuItem':
-          selectClauses.push(
-            "COALESCE(item->>'name', 'Unknown') as \"menuItem\"",
-          );
-          groupClauses.push("item->>'name'");
-          break;
-        case 'category':
-          selectClauses.push(
-            "COALESCE(item->>'category', 'Uncategorized') as category",
-          );
-          groupClauses.push("item->>'category'");
-          break;
-        case 'staff':
-          selectClauses.push('orders.staff_name as staff');
-          groupClauses.push('orders.staff_name');
-          break;
-        case 'paymentMethod':
-          // Use a subquery-based approach via lateral join for payment method
-          selectClauses.push(
-            "COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown') as \"paymentMethod\"",
-          );
-          groupClauses.push(
-            "COALESCE((SELECT p.method FROM payments p WHERE p.order_id = orders.id AND p.status = 'completed' LIMIT 1), 'unknown')",
-          );
-          break;
-        case 'hour':
-          selectClauses.push(
-            'EXTRACT(HOUR FROM orders.created_at)::int as hour',
-          );
-          groupClauses.push('EXTRACT(HOUR FROM orders.created_at)');
-          break;
-        case 'dayOfWeek':
-          selectClauses.push(
-            'EXTRACT(DOW FROM orders.created_at)::int as "dayOfWeek"',
-          );
-          groupClauses.push('EXTRACT(DOW FROM orders.created_at)');
-          break;
-      }
-    }
-
-    return { selectClauses, groupClauses };
-  }
-
-  private buildMetricClauses(
-    metrics: string[],
-    needsItemJoin: boolean,
-  ): string[] {
-    const clauses: string[] = [];
-
-    for (const metric of metrics) {
-      switch (metric) {
-        case 'revenue':
-          if (needsItemJoin) {
-            clauses.push(
-              "SUM(COALESCE((item->>'totalPrice')::numeric, COALESCE((item->>'price')::numeric, 0) * COALESCE((item->>'quantity')::int, 1))) as revenue",
-            );
-          } else {
-            clauses.push(
-              "COALESCE(SUM((orders.pricing->>'total')::numeric), 0) as revenue",
-            );
-          }
-          break;
-        case 'orderCount':
-          if (needsItemJoin) {
-            clauses.push('COUNT(DISTINCT orders.id) as "orderCount"');
-          } else {
-            clauses.push('COUNT(*) as "orderCount"');
-          }
-          break;
-        case 'avgOrderValue':
-          if (needsItemJoin) {
-            clauses.push(
-              'CASE WHEN COUNT(DISTINCT orders.id) > 0 THEN COALESCE(SUM(DISTINCT (orders.pricing->>\'total\')::numeric), 0) / COUNT(DISTINCT orders.id) ELSE 0 END as "avgOrderValue"',
-            );
-          } else {
-            clauses.push(
-              'CASE WHEN COUNT(*) > 0 THEN COALESCE(SUM((orders.pricing->>\'total\')::numeric), 0) / COUNT(*) ELSE 0 END as "avgOrderValue"',
-            );
-          }
-          break;
-        case 'itemQuantity':
-          clauses.push(
-            'SUM(COALESCE((item->>\'quantity\')::int, 1)) as "itemQuantity"',
-          );
-          break;
-        case 'discountTotal':
-          if (needsItemJoin) {
-            clauses.push(
-              'COALESCE(SUM(DISTINCT (orders.pricing->>\'discountAmount\')::numeric), 0) as "discountTotal"',
-            );
-          } else {
-            clauses.push(
-              'COALESCE(SUM((orders.pricing->>\'discountAmount\')::numeric), 0) as "discountTotal"',
-            );
-          }
-          break;
-        case 'taxTotal':
-          if (needsItemJoin) {
-            clauses.push(
-              'COALESCE(SUM(DISTINCT (orders.pricing->>\'taxAmount\')::numeric), 0) as "taxTotal"',
-            );
-          } else {
-            clauses.push(
-              'COALESCE(SUM((orders.pricing->>\'taxAmount\')::numeric), 0) as "taxTotal"',
-            );
-          }
-          break;
-      }
-    }
-
-    return clauses;
-  }
-
-  private buildWhereClauses(
+  private async present(
     restaurantId: string,
-    filters?: ReportQueryDto['filters'],
-  ): string[] {
-    const clauses: string[] = [
-      `orders.restaurant_id = '${this.escapeString(restaurantId)}'`,
-      "orders.status != 'cancelled'",
-    ];
-
-    if (filters) {
-      if (filters.startDate) {
-        clauses.push(
-          `orders.created_at >= '${this.escapeString(filters.startDate)}'::timestamptz`,
-        );
-      }
-      if (filters.endDate) {
-        clauses.push(
-          `orders.created_at <= '${this.escapeString(filters.endDate)}'::timestamptz`,
-        );
-      }
-      if (filters.staffId) {
-        clauses.push(
-          `orders.staff_id = '${this.escapeString(filters.staffId)}'`,
-        );
-      }
-      if (filters.category) {
-        clauses.push(
-          `EXISTS (SELECT 1 FROM jsonb_array_elements(orders.items) i WHERE i->>'category' = '${this.escapeString(filters.category)}')`,
-        );
-      }
-      if (filters.orderStatus) {
-        clauses.push(
-          `orders.status = '${this.escapeString(filters.orderStatus)}'`,
-        );
-      }
-    }
-
-    return clauses;
-  }
-
-  private buildOrderClause(
-    sortBy: string[] | undefined,
-    dimensions: string[],
-    metrics: string[],
-  ): string {
-    if (sortBy && sortBy.length > 0) {
-      const validSort = sortBy
-        .map((s) => {
-          const desc = s.startsWith('-');
-          const key = desc ? s.slice(1) : s;
-          if ([...dimensions, ...metrics].includes(key)) {
-            return `"${key}" ${desc ? 'DESC' : 'ASC'}`;
-          }
-          return null;
+    rows: Array<{
+      id: string;
+      name: string;
+      isShared: boolean;
+      createdBy: string;
+      createdAt: Date;
+      config: Prisma.JsonValue;
+    }>,
+    userId: string,
+  ): Promise<SavedReportDto[]> {
+    const ids = [...new Set(rows.map((r) => r.createdBy))];
+    const users = ids.length
+      ? await this.prisma.user.findMany({
+          where: { id: { in: ids }, businessUsers: { some: { restaurantId } } },
+          select: { id: true, name: true },
         })
-        .filter(Boolean);
-
-      if (validSort.length > 0) {
-        return `ORDER BY ${validSort.join(', ')}`;
-      }
-    }
-
-    // Default: order by first dimension
-    if (dimensions.length > 0) {
-      const firstDim = dimensions[0];
-      if (firstDim === 'date') return 'ORDER BY date ASC';
-      if (firstDim === 'hour') return 'ORDER BY hour ASC';
-      if (firstDim === 'dayOfWeek') return 'ORDER BY "dayOfWeek" ASC';
-    }
-
-    return '';
+      : [];
+    const names = new Map(users.map((u) => [u.id, u.name?.trim() ?? '']));
+    return rows.map((r) => ({
+      id: r.id,
+      name: r.name,
+      isShared: r.isShared,
+      createdBy: r.createdBy,
+      creatorName: names.get(r.createdBy) || 'Removed staff',
+      mine: r.createdBy === userId,
+      createdAt: r.createdAt.toISOString(),
+      config: (r.config && typeof r.config === 'object' && !Array.isArray(r.config)
+        ? r.config
+        : {}) as Record<string, unknown>,
+    }));
   }
 
-  private processRow(
-    row: Record<string, unknown>,
-    dimensions: string[],
-    metrics: string[],
-  ): Record<string, unknown> {
-    const result: Record<string, unknown> = {};
-
-    for (const dim of dimensions) {
-      if (dim === 'dayOfWeek') {
-        const dow = Number(row.dayOfWeek ?? 0);
-        result.dayOfWeek = DAY_NAMES[dow] || `Day ${dow}`;
-      } else {
-        result[dim] = row[dim] ?? null;
-      }
-    }
-
-    for (const metric of metrics) {
-      const value = row[metric];
-      result[metric] =
-        value !== null && value !== undefined
-          ? Math.round(Number(value) * 100) / 100
-          : 0;
-    }
-
-    return result;
+  /** The shown result as CSV rows (an17 Export): truncation stated first. */
+  toCsv(result: ReportResultDto): {
+    preamble: string | null;
+    headers: string[];
+    rows: (string | number)[][];
+  } {
+    const m = result.meta;
+    const dimCols = result.columns.filter((c) => c.kind === 'dimension');
+    const metCols = result.columns.filter((c) => c.kind === 'metric');
+    const fmt = (c: ReportColumnDto, v: number | null | undefined) =>
+      v === null || v === undefined
+        ? ''
+        : c.format === 'currency'
+          ? v.toFixed(2)
+          : v;
+    const rows: (string | number)[][] = result.rows.map((r) => [
+      ...r.labels,
+      ...metCols.map((c) => fmt(c, r.metrics[c.key])),
+    ]);
+    rows.push([
+      'TOTAL',
+      ...dimCols.slice(1).map(() => ''),
+      ...metCols.map((c) => (c.additive ? fmt(c, result.totals[c.key]) : '')),
+    ]);
+    return {
+      preamble: m.truncated
+        ? `Showing ${m.rowCount} of ${m.totalRows} rows; totals cover all rows`
+        : null,
+      headers: [
+        ...dimCols.map((c) => c.label),
+        ...metCols.map((c) =>
+          c.format === 'currency' ? `${c.label} (${m.currency})` : c.label,
+        ),
+      ],
+      rows,
+    };
   }
 
-  private computeTotals(
-    rows: Record<string, unknown>[],
-    metrics: string[],
-  ): Record<string, number> {
-    const totals: Record<string, number> = {};
-
-    for (const metric of metrics) {
-      if (metric === 'avgOrderValue') {
-        const sum = rows.reduce(
-          (acc, r) => acc + Number(r.revenue ?? r.avgOrderValue ?? 0),
-          0,
-        );
-        const count = rows.reduce(
-          (acc, r) => acc + Number(r.orderCount ?? 1),
-          0,
-        );
-        totals[metric] = count > 0 ? Math.round((sum / count) * 100) / 100 : 0;
-      } else {
-        totals[metric] =
-          Math.round(
-            rows.reduce((acc, r) => acc + Number(r[metric] ?? 0), 0) * 100,
-          ) / 100;
-      }
-    }
-
-    return totals;
-  }
-
-  private escapeString(value: string): string {
-    return value.replace(/'/g, "''").replace(/;/g, '').replace(/--/g, '');
+  /** For the logger only: never the filter values. */
+  describe(config: ReportQueryDto): string {
+    return `${config.dimensions.join('+')} × ${config.metrics.join('+')}`;
   }
 }

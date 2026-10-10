@@ -10,6 +10,7 @@ import {
   menuCategoryNames,
   placedOrdersByHour,
   resolveAnalyticsRange,
+  markOrderSalesDays,
   salesByDay,
   salesFigures,
 } from 'src/lib/reporting';
@@ -1928,6 +1929,9 @@ export class OrderService {
           table: true,
         },
       });
+      // The rollup (BE-ANA-10): a new order moves its day's count, and a
+      // zero-total one is invoiced as it is placed. Savepointed: never blocks.
+      await markOrderSalesDays(tx, businessId, [created.id]);
 
       // Dual-write: also create relational OrderItem rows
       if (orderItems.length > 0) {
@@ -3051,6 +3055,11 @@ export class OrderService {
             'This order was changed by someone else. Refresh and try again.',
           );
         }
+        // The rollup (BE-ANA-10): a cancel moves the day's order counts (and
+        // an invoiced order's item lines). Savepointed: never blocks.
+        if (dto.status === 'cancelled') {
+          await markOrderSalesDays(tx, businessId, [orderId]);
+        }
 
         // Loyalty and coupons, in this transaction (BE-CUS-19/20): a cancel
         // gives back the coupon use and redeemed points; a completion earns
@@ -4161,6 +4170,7 @@ export class OrderService {
           auditTrail: sourceAudit as unknown as object[],
         },
       });
+      await markOrderSalesDays(tx, businessId, [dto.sourceOrderId]);
 
       await tx.auditLog.create({
         data: {
@@ -4401,6 +4411,7 @@ export class OrderService {
           newOrder.id,
           itemsToMove.map((i) => i.id),
         );
+        await markOrderSalesDays(tx, businessId, [newOrder.id]);
 
         await tx.auditLog.create({
           data: {
@@ -4824,6 +4835,7 @@ export class OrderService {
           where: { id: orderId, restaurantId: businessId },
           data: { deletedAt: new Date() },
         });
+        await markOrderSalesDays(tx, businessId, [orderId]);
 
         await tx.auditLog.create({
           data: {

@@ -26,6 +26,10 @@ Table restaurants {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   analyticsDailies analytics_daily [not null]
+  salesDaily sales_daily [not null]
+  salesDailyItems sales_daily_items [not null]
+  salesDailyDays sales_daily_days [not null]
+  salesDailyEvents sales_daily_events [not null]
   auditLogs audit_logs [not null]
   businessUsers business_users [not null]
   managerPins manager_pins [not null]
@@ -1397,6 +1401,89 @@ Table analytics_daily {
   }
 }
 
+Table sales_daily {
+  restaurantId String [not null]
+  businessDay DateTime [not null]
+  currency String [not null]
+  orderSource String [not null]
+  invoiceCount Int [not null, default: 0]
+  invoiceValue Decimal [not null, default: 0]
+  taxableValue Decimal [not null, default: 0]
+  tax Decimal [not null, default: 0]
+  discount Decimal [not null, default: 0]
+  serviceCharge Decimal [not null, default: 0]
+  creditNoteCount Int [not null, default: 0]
+  creditNoteValue Decimal [not null, default: 0]
+  creditNoteTaxable Decimal [not null, default: 0]
+  creditNoteTax Decimal [not null, default: 0]
+  ordersPlaced Int [not null, default: 0, note: 'Orders created that day, not cancelled (M10) / cancelled (M11). Kept
+right by the money events and the nightly repair; not read yet.']
+  ordersCancelled Int [not null, default: 0]
+  computedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, businessDay, currency, orderSource) [pk]
+  }
+
+  Note: 'Sales rollup (analytics-brief §7.3, §9, BE-ANA-10): one row per business,
+business day (D5), currency and order source, recomputed whole (delete +
+insert, never incremented) from the live tables by `recomputeSalesDay`.
+Invoice side by invoice date, credit notes by `refunded_at`, exactly the
+`salesFigures` definition. Money is unconstrained `numeric` so a day\'s sum
+never rounds before the period total does (parity to the paisa).'
+}
+
+Table sales_daily_items {
+  restaurantId String [not null]
+  businessDay DateTime [not null]
+  currency String [not null]
+  itemKey String [not null]
+  categoryKey String [not null, note: 'The stamped `categoryId`, \'\' for none (part of the key).']
+  menuItemId String
+  lastName String
+  lastAt DateTime [not null]
+  quantity Decimal [not null, default: 0]
+  itemValue Decimal [not null, default: 0]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, businessDay, currency, itemKey, categoryKey) [pk]
+  }
+
+  Note: 'Item sales per business day (M16/M17 rollup): non-cancelled lines of the
+day\'s invoices, per currency, item key (`menuItemId`, or `name:<name>`)
+and stamped category. `lastName`/`lastAt` let a range pick the latest name.'
+}
+
+Table sales_daily_days {
+  restaurantId String [not null]
+  businessDay DateTime [not null]
+  computedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, businessDay) [pk]
+  }
+
+  Note: 'Which days the rollup holds (a quiet day has no `sales_daily` rows but
+is still computed). A day is read from the rollup only when it is here,
+before today, and has no pending `sales_daily_events`.'
+}
+
+Table sales_daily_events {
+  id BigInt [pk, increment]
+  restaurantId String [not null]
+  businessDay DateTime [not null]
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  Note: 'The rollup\'s outbox: a business day whose figures may have moved,
+appended (never upserted, so a busy till never contends on one row)
+inside the order/payment transaction that moved them. The processor
+recomputes each day after a 30 s quiet period and deletes what it saw.'
+}
+
 Table expense_categories {
   id String [pk]
   restaurantId String [not null]
@@ -2704,6 +2791,14 @@ Ref: staff_commissions.businessUserId > business_users.id [delete: Cascade]
 Ref: staff_commissions.orderId > orders.id [delete: Cascade]
 
 Ref: analytics_daily.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: sales_daily.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: sales_daily_items.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: sales_daily_days.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: sales_daily_events.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: expense_categories.restaurantId > restaurants.id [delete: Cascade]
 

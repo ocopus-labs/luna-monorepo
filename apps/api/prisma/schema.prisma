@@ -45,6 +45,10 @@ model Restaurant {
   createdAt             DateTime                @default(now()) @map("created_at")
   updatedAt             DateTime                @updatedAt @map("updated_at")
   analyticsDailies      AnalyticsDaily[]
+  salesDaily            SalesDaily[]
+  salesDailyItems       SalesDailyItem[]
+  salesDailyDays        SalesDailyDay[]
+  salesDailyEvents      SalesDailyEvent[]
   auditLogs             AuditLog[]
   businessUsers         BusinessUser[]
   managerPins           ManagerPin[]
@@ -1738,6 +1742,92 @@ model AnalyticsDaily {
   @@index([date(sort: Desc)])
   @@index([createdAt])
   @@map("analytics_daily")
+}
+
+/// Sales rollup (analytics-brief §7.3, §9, BE-ANA-10): one row per business,
+/// business day (D5), currency and order source, recomputed whole (delete +
+/// insert, never incremented) from the live tables by `recomputeSalesDay`.
+/// Invoice side by invoice date, credit notes by `refunded_at`, exactly the
+/// `salesFigures` definition. Money is unconstrained `numeric` so a day's sum
+/// never rounds before the period total does (parity to the paisa).
+model SalesDaily {
+  restaurantId      String   @map("restaurant_id")
+  businessDay       DateTime @map("business_day") @db.Date
+  currency          String
+  orderSource       String   @map("order_source")
+  invoiceCount      Int      @default(0) @map("invoice_count")
+  invoiceValue      Decimal  @default(0) @map("invoice_value") @db.Decimal
+  taxableValue      Decimal  @default(0) @map("taxable_value") @db.Decimal
+  tax               Decimal  @default(0) @db.Decimal
+  discount          Decimal  @default(0) @db.Decimal
+  serviceCharge     Decimal  @default(0) @map("service_charge") @db.Decimal
+  creditNoteCount   Int      @default(0) @map("credit_note_count")
+  creditNoteValue   Decimal  @default(0) @map("credit_note_value") @db.Decimal
+  creditNoteTaxable Decimal  @default(0) @map("credit_note_taxable") @db.Decimal
+  creditNoteTax     Decimal  @default(0) @map("credit_note_tax") @db.Decimal
+  /// Orders created that day, not cancelled (M10) / cancelled (M11). Kept
+  /// right by the money events and the nightly repair; not read yet.
+  ordersPlaced      Int      @default(0) @map("orders_placed")
+  ordersCancelled   Int      @default(0) @map("orders_cancelled")
+  computedAt        DateTime @default(now()) @map("computed_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, businessDay, currency, orderSource])
+  @@map("sales_daily")
+}
+
+/// Item sales per business day (M16/M17 rollup): non-cancelled lines of the
+/// day's invoices, per currency, item key (`menuItemId`, or `name:<name>`)
+/// and stamped category. `lastName`/`lastAt` let a range pick the latest name.
+model SalesDailyItem {
+  restaurantId String   @map("restaurant_id")
+  businessDay  DateTime @map("business_day") @db.Date
+  currency     String
+  itemKey      String   @map("item_key")
+  /// The stamped `categoryId`, '' for none (part of the key).
+  categoryKey  String   @map("category_key")
+  menuItemId   String?  @map("menu_item_id")
+  lastName     String?  @map("last_name")
+  lastAt       DateTime @map("last_at")
+  quantity     Decimal  @default(0) @db.Decimal
+  itemValue    Decimal  @default(0) @map("item_value") @db.Decimal
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, businessDay, currency, itemKey, categoryKey])
+  @@map("sales_daily_items")
+}
+
+/// Which days the rollup holds (a quiet day has no `sales_daily` rows but
+/// is still computed). A day is read from the rollup only when it is here,
+/// before today, and has no pending `sales_daily_events`.
+model SalesDailyDay {
+  restaurantId String   @map("restaurant_id")
+  businessDay  DateTime @map("business_day") @db.Date
+  computedAt   DateTime @default(now()) @map("computed_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, businessDay])
+  @@map("sales_daily_days")
+}
+
+/// The rollup's outbox: a business day whose figures may have moved,
+/// appended (never upserted, so a busy till never contends on one row)
+/// inside the order/payment transaction that moved them. The processor
+/// recomputes each day after a 30 s quiet period and deletes what it saw.
+model SalesDailyEvent {
+  id           BigInt   @id @default(autoincrement())
+  restaurantId String   @map("restaurant_id")
+  businessDay  DateTime @map("business_day") @db.Date
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, businessDay])
+  @@index([createdAt])
+  @@map("sales_daily_events")
 }
 
 model ExpenseCategory {

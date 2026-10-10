@@ -8,11 +8,28 @@ import {
   Post,
   Query,
   Req,
+  Res,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiGoneResponse, ApiOkResponse } from '@nestjs/swagger';
-import { BusinessRoles, RequireBusinessFeature } from 'src/lib/common';
+import {
+  ApiGoneResponse,
+  ApiOkResponse,
+  ApiProduces,
+} from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { Session } from '@thallesp/nestjs-better-auth';
+import {
+  BusinessRoles,
+  RequireBusinessFeature,
+  UserSession,
+} from 'src/lib/common';
+import { generateCsv } from 'src/lib/common/utils/csv.util';
+import { resolveClientIp } from 'src/lib/common/utils/client-ip.util';
+import { recordExportAudit } from 'src/lib/common/utils/export-audit.util';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { ReportsService } from './reports/reports.service';
+import { ReportHubResponseDto } from './dto/reports.dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AnalyticsService } from './analytics.service';
 import { HomeService } from './home.service';
@@ -31,7 +48,6 @@ import {
   AnalyticsRangeQueryDto,
   AnalyticsTopItemsQueryDto,
   HomeResponseDto,
-  SalesReportResponseDto,
   StaffSalesResponseDto,
   TopItemsResponseDto,
 } from './dto/home.dto';
@@ -95,6 +111,8 @@ export class AnalyticsController {
   constructor(
     private readonly analyticsService: AnalyticsService,
     private readonly trends: AnalyticsTrendsService,
+    private readonly reports: ReportsService,
+    private readonly prisma: PrismaService,
   ) {}
 
   /** The home's money (an01). Uncached: a refund shows on the next read. */
@@ -186,14 +204,62 @@ export class AnalyticsController {
     return this.analyticsService.getStaffPerformance(businessId, query);
   }
 
+  /**
+   * The reports hub (an13; ACCOUNTANT: summary only, an16, D9). Closed days
+   * from the `sales_daily` rollup, today live (D8); uncached.
+   */
   @Get('report')
-  @BusinessRoles(...ANALYTICS_ROLES)
-  @ApiOkResponse({ type: SalesReportResponseDto })
+  @BusinessRoles(...REVENUE_ROLES)
+  @ApiOkResponse({ type: ReportHubResponseDto })
   getReport(
     @Param('businessId') businessId: string,
     @Query() query: AnalyticsRangeQueryDto,
-  ): Promise<SalesReportResponseDto> {
-    return this.analyticsService.getDateRangeReport(businessId, query);
+    @Req() req: AnalyticsRequest,
+  ): Promise<ReportHubResponseDto> {
+    return this.reports.getReport(businessId, query, roleOf(req));
+  }
+
+  /**
+   * The report as CSV (§11, ANL-FR-27): built on the server from the same
+   * payload; first line names the period and timezone. Audited.
+   */
+  @Get('report/export')
+  @BusinessRoles(...REVENUE_ROLES)
+  @ApiProduces('text/csv')
+  async exportReport(
+    @Param('businessId') businessId: string,
+    @Query() query: AnalyticsRangeQueryDto,
+    @Req() req: AnalyticsRequest & Request,
+    @Session() session: UserSession,
+    @Res() res: Response,
+  ) {
+    const report = await this.reports.getReport(
+      businessId,
+      query,
+      roleOf(req),
+    );
+    const csv = this.reports.toCsv(report);
+    await recordExportAudit(this.prisma, {
+      restaurantId: businessId,
+      userId: session.user.id,
+      kind: 'sales_report',
+      from: report.range.from,
+      to: report.range.to,
+      format: 'csv',
+      rows: csv.rows.length,
+      ipAddress: resolveClientIp(req) ?? undefined,
+      userAgent:
+        typeof req.headers['user-agent'] === 'string'
+          ? req.headers['user-agent']
+          : undefined,
+    });
+    res.set({
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Disposition': `attachment; filename="sales-report-${report.range.from}-to-${report.range.to}.csv"`,
+      'Cache-Control': 'no-store',
+    });
+    return res.send(`${csv.preamble}
+${generateCsv(csv.headers, csv.rows)}`);
   }
 
   // ── Retired (D14, BE-ANA-10, -13): 410 for one release, then removed ──
