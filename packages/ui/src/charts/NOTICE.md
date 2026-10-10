@@ -39,6 +39,10 @@ retrieved 2026-10-09: `layerchart-bar-chart` and its registry dependencies
 does not publish a commit; the retrieval date pins it. npm dependencies:
 `layerchart` ^2.6, `@humanspeak/svelte-motion` ^0.9.4, `d3-shape` ^3.2.
 
+`layerchart-area-chart` and its extra registry dependency `layerchart-dot`
+were added from the same registry on 2026-10-10 for `TrendChart`
+(analytics-brief §5.2); they add the npm dependency `d3-scale` ^4.0.
+
 Our edits (keep this list current when re-vendoring):
 
 - Import paths: `$lib/components/evilcharts/…` → relative paths, `$lib/utils.js`
@@ -47,6 +51,12 @@ Our edits (keep this list current when re-vendoring):
   reads in `ui/layerchart-chart/ticks.ts`, `ui/layerchart-chart/colors.ts`,
   `ui/layerchart-dither/bayer.ts` and `ui/layerchart-dither/paint.ts`. No
   behaviour change.
+- Tooltip value formatting: `TooltipSlot.valueFormatter` in
+  `ui/layerchart-chart/chart-slots.svelte.ts`, a `valueFormatter` prop on the
+  bar and area `tooltip.svelte`, applied in their `tooltip-render.svelte`, so
+  a tooltip shows the caller's preformatted server value ("₹1,250.00"), never
+  a raw float.
 
-Our wrappers (`BarChart`, `BarList`, `StackedBar`) feed it `var(--chart-n)` /
+Our wrappers (`BarChart`, `BarList`, `StackedBar`, `ComparisonBars`,
+`TrendChart`, `Sparkline`) feed it `var(--chart-n)` /
 status tokens only, never hex, and give every chart a text equivalent.

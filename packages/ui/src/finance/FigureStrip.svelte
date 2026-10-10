@@ -16,6 +16,7 @@
 </script>
 
 <script lang="ts">
+  import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
   import Skeleton from '../skeleton/Skeleton.svelte';
   import { cn } from '../utils';
@@ -36,6 +37,10 @@
     caption?: string | null;
     loading?: boolean;
     onRetry?: (() => void) | null;
+    /** Under the lead value: a `DeltaText` (analytics-brief §5.2). */
+    delta?: Snippet;
+    /** Beside the lead value: one `Sparkline` per strip, never per figure. */
+    spark?: Snippet;
     class?: string;
   }
 
@@ -46,6 +51,8 @@
     caption = null,
     loading = false,
     onRetry = null,
+    delta,
+    spark,
     class: className,
   }: Props = $props();
 
@@ -73,18 +80,22 @@
       <Skeleton class="h-11 w-56" />
       <Skeleton class="h-4 w-40" />
     {:else}
-      <p
-        class={cn(
-          'text-[2.5rem] leading-[2.75rem] font-semibold tracking-[-0.035em] tabular-nums',
-          toneClass(lead.tone),
-        )}
-      >
-        {#if lead.value === null}
-          <span aria-label="Couldn’t load">—</span>
-        {:else}
-          {lead.value}
-        {/if}
-      </p>
+      <div class="flex flex-wrap items-end gap-x-5 gap-y-2">
+        <p
+          class={cn(
+            'text-[2.5rem] leading-[2.75rem] font-semibold tracking-[-0.035em] tabular-nums',
+            toneClass(lead.tone),
+          )}
+        >
+          {#if lead.value === null}
+            <span aria-label="Couldn’t load">—</span>
+          {:else}
+            {lead.value}
+          {/if}
+        </p>
+        {#if spark && lead.value !== null}{@render spark()}{/if}
+      </div>
+      {#if delta && lead.value !== null}{@render delta()}{/if}
       {#if lead.value === null && onRetry}
         <Button variant="link" class="self-start px-0" onclick={onRetry}
           >Couldn’t load. Retry</Button
