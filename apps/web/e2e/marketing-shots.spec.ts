@@ -716,8 +716,18 @@ test('marketing shots', async ({ browser }) => {
     await open(owner, `${base}/dashboard`, desktop);
     await owner.evaluate(() => {
       for (const k of Object.keys(localStorage)) if (k.includes('kds-')) localStorage.removeItem(k);
+      // Sound muted on this screen (STORAGE_KEYS.kdsMuted, device scope): no "Sound is blocked" pill.
+      localStorage.setItem('device:kds-muted', JSON.stringify({ v: true, at: Date.now() }));
     });
     await open(owner, `${base}/kitchen-display/orders`, { width: 1920, height: 1080 }, 'dark');
+    // Any key or tap on the page unlocks audio (ORD-FR-58), which drops the
+    // "Sound is blocked" pill; mute alone doesn't hide it.
+    await owner.keyboard.press('Shift');
+    await owner.mouse.click(960, 1040);
+    await owner
+      .getByRole('button', { name: /Sound is blocked/ })
+      .waitFor({ state: 'hidden', timeout: 5_000 })
+      .catch(() => console.warn('kds: sound pill still showing'));
     await owner.getByText(/late by \d+ min/i).first().waitFor({ timeout: 20_000 }).catch(() => console.warn('kds: no late label'));
     await shot(owner, 'kds-queue');
   }
