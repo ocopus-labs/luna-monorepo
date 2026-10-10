@@ -18,16 +18,24 @@ import { PrismaService } from '../prisma/prisma.service';
     MailModule,
     NestJSBetterAuthModule.forRootAsync({
       isGlobal: true,
+      // AppModule registers the auth guard itself (`HttpAuthGuard`). Registered
+      // from here it lands after AppModule's own APP_GUARDs — including
+      // BusinessAccessGuard, which needs the `request.user` this guard sets.
+      // See the comment on that registration.
+      //
+      // This must sit here, beside `isGlobal`: it is a module "extra" that
+      // `forRootAsync` reads from these options before any factory runs. It
+      // used to be returned from `useFactory`, where nothing reads it, so the
+      // library added a second global `AuthGuard` after all of AppModule's:
+      // every staff HTTP request paid for two session lookups, and every
+      // socket message without a session (the anonymous order board) was
+      // refused with `UNAUTHORIZED`.
+      disableGlobalAuthGuard: true,
       imports: [PrismaModule, MailModule],
       useFactory: (prisma: PrismaService, mailService: MailService) => ({
         auth: createAuthConfig(prisma, mailService),
         disableBodyParser: true,
         disableTrustedOriginsCors: true,
-        // AppModule registers `AuthGuard` itself. Registered from here it lands
-        // after AppModule's own APP_GUARDs — including BusinessAccessGuard,
-        // which needs the `request.user` this guard sets. See the comment on
-        // that registration.
-        disableGlobalAuthGuard: true,
       }),
       inject: [PrismaService, MailService],
     }),
