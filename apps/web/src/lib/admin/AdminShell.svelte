@@ -40,7 +40,11 @@
     {
       id: 'overview',
       label: 'Overview',
-      items: [{ href: '/admin', label: 'Overview', icon: 'dashboard', exact: true }],
+      items: [
+        { href: '/admin', label: 'Overview', icon: 'dashboard', exact: true },
+        { href: '/admin/revenue', label: 'Revenue', icon: 'reports' },
+        { href: '/admin/analytics', label: 'Analytics', icon: 'analytics' },
+      ],
     },
     {
       id: 'customers',
@@ -62,7 +66,10 @@
       id: 'platform',
       label: 'Platform',
       items: [
+        { href: '/admin/monitoring', label: 'Monitoring', icon: 'timeline' },
         { href: '/admin/webhooks', label: 'Webhooks', icon: 'link' },
+        { href: '/admin/announcements', label: 'Announcements', icon: 'bell' },
+        { href: '/admin/ai', label: 'AI providers', icon: 'assistant' },
         { href: '/admin/audit', label: 'Audit log', icon: 'history' },
         { href: '/admin/settings', label: 'Maintenance', icon: 'maintenance' },
       ],
