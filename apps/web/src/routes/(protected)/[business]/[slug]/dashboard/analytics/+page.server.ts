@@ -28,7 +28,7 @@ export const load: PageServerLoad = async ({ parent }) => {
         heatmap: allowed('analytics/heatmap'),
       },
       links: {
-        orders: allowed('orders'),
+        orders: allowed('orders', ['orders']),
         payments: allowed('payments/summary'),
         expenses: allowed('expenses/summary', ['expenses']),
         variance: allowed('inventory/variance', ['inventory']),
@@ -37,7 +37,6 @@ export const load: PageServerLoad = async ({ parent }) => {
       },
       labels: {
         orders: getResourceLabel(type, 'operations'),
-        menu: getResourceLabel(type, 'catalog'),
       },
     },
   };

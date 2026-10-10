@@ -139,7 +139,14 @@
     by: BreakdownData['by'],
     options: { limit?: number; sort?: 'quantity' | 'value' | null } = {},
   ) => ({
-    queryKey: analyticsKeys.breakdown(businessId, by, period.from, period.to, options.sort ?? null),
+    queryKey: analyticsKeys.breakdown(
+      businessId,
+      by,
+      period.from,
+      period.to,
+      options.sort ?? null,
+      options.limit ?? null,
+    ),
     queryFn: () => fetchBreakdown(client, businessId, by, period.from, period.to, options),
     enabled: on && !!access?.sections.breakdown,
   });
@@ -198,6 +205,7 @@
     hint: s && s.figures.refunds.value > 0 ? `${m(s.figures.grossSales.value)} billed` : null,
   });
   const netDelta = $derived(s ? deltaView(s.figures.netSales.compare) : null);
+  const withContext = <T extends object>(d: T | null) => (d ? { ...d, context: cmpWords } : null);
   const stripFigures = $derived.by<Figure[]>(() => {
     const f = s?.figures;
     const rate = f?.cancellationRate;
@@ -208,7 +216,7 @@
         label: 'Bills',
         title: 'Bills settled in this period. A refunded bill still counts.',
         value: f ? f.bills.value.toLocaleString('en-IN') : null,
-        delta: f ? deltaView(f.bills.compare) : null,
+        delta: f ? withContext(deltaView(f.bills.compare)) : null,
         link: access?.links.orders
           ? { href: historyHref('completed'), label: 'View details' }
           : null,
@@ -218,7 +226,7 @@
         label: 'Average bill',
         title: 'Bills settled ÷ the number of bills. Refunds don’t change it.',
         value: f ? (f.averageBill.value === null ? '—' : m(f.averageBill.value)) : null,
-        delta: f ? deltaView(f.averageBill.compare) : null,
+        delta: f ? withContext(deltaView(f.averageBill.compare)) : null,
       },
       {
         id: 'refunds',
@@ -229,7 +237,7 @@
           s && s.summary.creditNotes > 0
             ? plural(s.summary.creditNotes, 'credit note', 'credit notes')
             : null,
-        delta: f ? deltaView(f.refunds.compare, { higherIsBetter: false }) : null,
+        delta: f ? withContext(deltaView(f.refunds.compare, { higherIsBetter: false })) : null,
       },
       {
         id: 'cancel',
@@ -249,6 +257,7 @@
                   direction: rateChange > 0 ? 'up' : 'down',
                   amount: pointsWords(rateChange),
                   tone: rateChange > 0 ? 'destructive' : 'success',
+                  context: cmpWords,
                 },
         link:
           access?.links.orders && rate && rate.cancelled > 0
@@ -321,6 +330,7 @@
       : null;
 
   let heatMode = $state<'orders' | 'sales'>('orders');
+  let heatShow = $state<'chart' | 'table'>('chart');
   const heatView = $derived(heat.data ? heatmapView(heat.data) : null);
   const heatCells = $derived.by(() => {
     const h = heat.data;
@@ -386,7 +396,10 @@
         hint: c.costOfSalesPartial ? 'Some items have no cost yet' : null,
         tone: c.costOfSalesPartial ? 'warning' : 'default',
         link: access?.links.variance
-          ? { href: `${base}/inventory/variance`, label: 'Variance' }
+          ? {
+              href: `${base}/inventory/variance?from=${period.from}&to=${period.to}`,
+              label: 'Variance',
+            }
           : null,
       });
       out.push({
@@ -499,8 +512,10 @@
           aria-label="Compare with"
           value={compareShown}
           options={[
-            { value: 'prev', label: 'Previous period' },
-            ...(canCompareWeek(period) ? [{ value: 'week', label: 'Same days last week' }] : []),
+            { value: 'prev', label: 'vs previous period' },
+            ...(canCompareWeek(period)
+              ? [{ value: 'week', label: 'vs same period last week' }]
+              : []),
           ]}
           onValueChange={(v) =>
             setParams({ compare: v === 'week' ? 'week' : v === 'prev' ? 'prev' : null })}
@@ -876,20 +891,40 @@
             'When it’s busy',
             `By time ${ordersWord.toLowerCase().replace(/s$/, '')} placed, in ${tz.split('/').pop()?.replace(/_/g, ' ')} time${busiest ? ` · ${busiest}` : ''}`,
           )}
-          {#if heat.data?.enoughHistory}
-            <SegmentedControl
-              aria-label="Show"
-              value={heatMode}
-              options={[
-                { value: 'orders', label: ordersWord },
-                { value: 'sales', label: 'Sales' },
-              ]}
-              onValueChange={(v) => (heatMode = v === 'sales' ? 'sales' : 'orders')}
-            />
+          {#if heat.data?.enoughHistory && heat.data.totalOrders > 0}
+            <div class="flex flex-wrap items-center gap-2">
+              <SegmentedControl
+                aria-label="Show"
+                value={heatMode}
+                options={[
+                  { value: 'orders', label: ordersWord },
+                  { value: 'sales', label: 'Sales' },
+                ]}
+                onValueChange={(v) => (heatMode = v === 'sales' ? 'sales' : 'orders')}
+              />
+              <SegmentedControl
+                aria-label="Show the busy hours as"
+                value={heatShow}
+                options={[
+                  { value: 'chart', label: 'Chart' },
+                  { value: 'table', label: 'Table' },
+                ]}
+                onValueChange={(v) => (heatShow = v === 'table' ? 'table' : 'chart')}
+              />
+            </div>
           {/if}
         </div>
         <SectionView state={heatState} noun="the busy hours" onRetry={() => void heat.refetch()}>
-          {#snippet loading()}<Skeleton class="h-56 w-full rounded-lg" />{/snippet}
+          {#snippet loading()}
+            <div
+              class="grid gap-[3px] pt-5"
+              style:grid-template-columns="2.25rem repeat(14, minmax(0, 1fr))"
+            >
+              {#each Array.from({ length: 7 * 15 }, (_, i) => i) as i (i)}
+                <Skeleton class={i % 15 === 0 ? 'h-4 w-7 self-center' : 'h-7 rounded-[3px]'} />
+              {/each}
+            </div>
+          {/snippet}
           {#snippet empty()}{/snippet}
           {#snippet data(d)}
             {#if !d.enoughHistory}
@@ -900,6 +935,38 @@
               )}
             {:else if d.totalOrders === 0}
               {@render quiet(`No ${ordersWord.toLowerCase()} in this period.`)}
+            {:else if heatView && heatShow === 'table'}
+              <Table.Root
+                caption="{heatMode === 'sales'
+                  ? 'Sales'
+                  : ordersWord} by weekday and hour, {rangeLabel}"
+              >
+                <Table.Header>
+                  <tr class="border-b">
+                    <Table.Head>Day</Table.Head>
+                    {#each heatView.columns as col (col.id)}
+                      <Table.Head numeric aria-label={col.longLabel}>{col.label}</Table.Head>
+                    {/each}
+                  </tr>
+                </Table.Header>
+                <Table.Body>
+                  {#each heatView.rows as row, r (row.id)}
+                    <Table.Row>
+                      <Table.Cell class="h-11 py-1.5">{row.label}</Table.Cell>
+                      {#each heatView.columns as col, c (col.id)}
+                        {@const cell = heatCells[r]?.[c]}
+                        <Table.Cell numeric class="h-11 py-1.5">
+                          {cell && cell.value > 0
+                            ? heatMode === 'sales'
+                              ? formatMoneyCompact(cell.value, cur)
+                              : cell.value
+                            : '—'}
+                        </Table.Cell>
+                      {/each}
+                    </Table.Row>
+                  {/each}
+                </Table.Body>
+              </Table.Root>
             {:else if heatView}
               <Heatmap
                 label="{heatMode === 'sales'

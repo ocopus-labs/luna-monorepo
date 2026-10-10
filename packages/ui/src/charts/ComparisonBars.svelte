@@ -118,33 +118,36 @@
       at = null;
     }}
   >
-  <div aria-hidden="true">
-    <EvilBarChart
-      {config}
-      data={rows}
-      xDataKey="label"
-      barRadius={3}
-      barGap={2}
-      animationType="left-to-right"
-      class="aspect-auto h-56 w-full"
-      initialDimension={{ width: 640, height: 224 }}
-    >
-      <EvilBarChart.Grid />
-      <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
-      <EvilBarChart.YAxis
-        tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-      />
-      <EvilBarChart.Tooltip valueFormatter={formatValue} />
-      <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
-      <EvilBarChart.Bar dataKey="value" />
-    </EvilBarChart>
+    <div aria-hidden="true">
+      <EvilBarChart
+        {config}
+        data={rows}
+        xDataKey="label"
+        barRadius={3}
+        barGap={2}
+        animationType="left-to-right"
+        class="aspect-auto h-56 w-full"
+        initialDimension={{ width: 640, height: 224 }}
+      >
+        <EvilBarChart.Grid />
+        <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
+        <EvilBarChart.YAxis
+          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+        />
+        <EvilBarChart.Tooltip valueFormatter={formatValue} />
+        <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
+        <EvilBarChart.Bar dataKey="value" />
+      </EvilBarChart>
+    </div>
   </div>
-  </div>
-  {#if focused}
-    <p class="min-h-5 text-xs text-foreground tabular-nums" aria-live="polite" data-chart-readout>
-      {readout || 'Use ← and → to read each value'}
-    </p>
-  {/if}
+  <!-- Always mounted, so the first value is announced; hidden until focused. -->
+  <p
+    class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
+    aria-live="polite"
+    data-chart-readout
+  >
+    {focused ? readout || 'Use ← and → to read each value' : ''}
+  </p>
   <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
     <li class="flex items-center gap-1.5">
       <span class="inline-block size-2.5 rounded-[3px] bg-current" style:color={colour}></span>

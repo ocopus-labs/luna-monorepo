@@ -42,7 +42,19 @@ export const analyticsKeys = {
     from: string,
     to: string,
     sort: 'quantity' | 'value' | null = null,
-  ) => ['biz', businessId, 'analytics', 'breakdown', by, from, to, sort ?? 'default'] as const,
+    limit: number | null = null,
+  ) =>
+    [
+      'biz',
+      businessId,
+      'analytics',
+      'breakdown',
+      by,
+      from,
+      to,
+      sort ?? 'default',
+      limit ?? 'default',
+    ] as const,
   heatmap: (businessId: string, from: string, to: string) =>
     ['biz', businessId, 'analytics', 'heatmap', from, to] as const,
 } as const;

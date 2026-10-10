@@ -82,10 +82,10 @@ test('owner: the last 30 days on every request; strip and trend equal the API', 
   const strip = page.getByRole('region', { name: /^Sales, Last 30 days/ });
   await expect(strip).toBeVisible();
 
-  const api = await host.call<{ figures: { netSales: { value: number } }; summary: { bills: number } }>(
-    'GET',
-    `${fin(host)}/analytics/sales?from=${from}&to=${to}`,
-  );
+  const api = await host.call<{
+    figures: { netSales: { value: number } };
+    summary: { bills: number };
+  }>('GET', `${fin(host)}/analytics/sales?from=${from}&to=${to}`);
   const overview = await host.call<{ figures: { netSales: { value: number } } }>(
     'GET',
     `${fin(host)}/analytics/overview?from=${from}&to=${to}`,
@@ -160,16 +160,21 @@ test('drill-ins carry the range; compare=week reaches every comparing request', 
   const strip = page.getByRole('region', { name: /^Sales, Last 7 days/ });
   await expect(strip).toBeVisible();
   const bills = strip.getByRole('link', { name: /View details: Bills/ });
-  await expect(bills).toHaveAttribute('href', new RegExp(`date=${from}\\.\\.${to}&status=completed`));
+  await expect(bills).toHaveAttribute(
+    'href',
+    new RegExp(`date=${from}\\.\\.${to}&status=completed`),
+  );
 
   const seen: string[] = [];
   page.on('request', (r) => {
     if (/analytics\/(sales|trend)/.test(r.url())) seen.push(r.url());
   });
-  await page.getByRole('radio', { name: 'Same days last week' }).click();
+  await page.getByRole('radio', { name: 'vs same period last week' }).click();
   await expect(page).toHaveURL(/compare=week/);
   await expect(strip.getByText(/vs the same days last week/)).toBeVisible();
-  await expect.poll(() => seen.filter((u) => u.includes('compare=week')).length).toBeGreaterThanOrEqual(2);
+  await expect
+    .poll(() => seen.filter((u) => u.includes('compare=week')).length)
+    .toBeGreaterThanOrEqual(2);
 });
 
 test('STAFF and ACCOUNTANT: the forbidden state, and no analytics request', async ({ browser }) => {
@@ -181,7 +186,9 @@ test('STAFF and ACCOUNTANT: the forbidden state, and no analytics request', asyn
     };
     page.on('request', watch);
     await page.goto(analytics(s.host));
-    await expect(page.getByRole('heading', { name: /Analytics is for managers and owners/ })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: /Analytics is for managers and owners/ }),
+    ).toBeVisible();
     await page.waitForTimeout(1000);
     page.off('request', watch);
     expect(calls).toEqual([]);

@@ -17,6 +17,8 @@
       direction: 'up' | 'down' | 'flat' | 'new';
       amount: string;
       tone?: 'success' | 'destructive' | 'muted';
+      /** What it is compared with, for screen readers ("vs previous 30 days"). */
+      context?: string | null;
     } | null;
     /** A drill-in that carries the range ("View details"). */
     link?: { href: string; label: string } | null;
@@ -158,11 +160,12 @@
                   tone={f.delta.tone ?? 'muted'}
                   class="text-xs"
                 />
+                {#if f.delta.context}<span class="sr-only">{f.delta.context}</span>{/if}
               {/if}
               {#if f.link && f.value !== null}
                 <a
                   href={f.link.href}
-                  class="relative mt-0.5 self-start text-xs font-medium text-primary underline-offset-4 outline-none after:absolute after:-inset-x-1 after:-inset-y-3 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ring"
+                  class="relative mt-0.5 self-start text-xs font-medium text-primary underline-offset-4 outline-none after:absolute after:-inset-x-1 after:-inset-y-3.5 after:content-[''] hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                   >{f.link.label}<span class="sr-only">: {f.label}</span></a
                 >
               {/if}

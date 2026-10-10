@@ -74,7 +74,14 @@ const at = (section: string) => async (p: Page) => {
 };
 
 const shots: Shot[] = [
-  { name: 'an09-analytics-overview', path: (c) => analytics(c.host), widths: ALL, as: 'owner', act: ready, full: true },
+  {
+    name: 'an09-analytics-overview',
+    path: (c) => analytics(c.host),
+    widths: ALL,
+    as: 'owner',
+    act: ready,
+    full: true,
+  },
   {
     name: 'an09b-analytics-week-compare',
     path: (c) => `${analytics(c.host)}?from=${istDay(-6)}&to=${istDay(0)}&compare=week`,
@@ -82,7 +89,13 @@ const shots: Shot[] = [
     as: 'owner',
     act: ready,
   },
-  { name: 'an10-analytics-trend-sources', path: (c) => analytics(c.host), widths: ALL, as: 'owner', act: at('trend') },
+  {
+    name: 'an10-analytics-trend-sources',
+    path: (c) => analytics(c.host),
+    widths: ALL,
+    as: 'owner',
+    act: at('trend'),
+  },
   {
     name: 'an10b-analytics-trend-table',
     path: (c) => analytics(c.host),
@@ -90,7 +103,11 @@ const shots: Shot[] = [
     as: 'owner',
     act: async (p) => {
       await at('trend')(p);
-      await p.getByRole('radio', { name: 'Table' }).first().click().catch(() => {});
+      await p
+        .getByRole('radio', { name: 'Table' })
+        .first()
+        .click()
+        .catch(() => {});
       await p.waitForTimeout(500);
     },
   },
@@ -101,7 +118,13 @@ const shots: Shot[] = [
     as: 'owner',
     act: at('methods'),
   },
-  { name: 'an11-analytics-items-heatmap', path: (c) => analytics(c.host), widths: ALL, as: 'owner', act: at('items') },
+  {
+    name: 'an11-analytics-items-heatmap',
+    path: (c) => analytics(c.host),
+    widths: ALL,
+    as: 'owner',
+    act: at('items'),
+  },
   {
     name: 'an11b-analytics-heatmap',
     path: (c) => analytics(c.host),
@@ -122,7 +145,13 @@ const shots: Shot[] = [
     as: 'minimal',
     act: at('heatmap'),
   },
-  { name: 'an12-analytics-staff-costs', path: (c) => analytics(c.host), widths: ALL, as: 'owner', act: at('staff') },
+  {
+    name: 'an12-analytics-staff-costs',
+    path: (c) => analytics(c.host),
+    widths: ALL,
+    as: 'owner',
+    act: at('staff'),
+  },
   {
     name: 'an12b-analytics-features-off',
     path: (c) => analytics(c.minimal),
@@ -150,7 +179,11 @@ const shots: Shot[] = [
         r.fulfill({ status: 500, contentType: 'application/json', body: '{"message":"Internal"}' }),
       );
       await p.goto(analytics(c.host));
-      await p.getByText(/Couldn't load the trend/).first().waitFor({ timeout: 20_000 }).catch(() => {});
+      await p
+        .getByText(/Couldn't load the trend/)
+        .first()
+        .waitFor({ timeout: 20_000 })
+        .catch(() => {});
       await p.waitForTimeout(600);
     },
     full: true,

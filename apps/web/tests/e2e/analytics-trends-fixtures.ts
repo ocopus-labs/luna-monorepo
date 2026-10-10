@@ -5,8 +5,9 @@ import type { Owner } from './catalog-fixtures';
 
 /**
  * Analytics phase B setup (analytics-brief §13.2, §13.3): the phase A
- * trading day (today, the same weekday last week, two weeks of light trade,
- * a refund, kitchen, drawer, expenses, stock, people) through the real API,
+ * trading day, light (today in full, a bill an hour on the same weekday last
+ * week and one a day before that, a refund, kitchen, drawer, expenses,
+ * stock, people) through the real API, which is rate-limited,
  * then **test-only** database writes that give the analytics page several
  * weeks of believable history:
  *
@@ -39,11 +40,13 @@ const PER_WEEKDAY = [26, 13, 14, 15, 17, 24, 30];
 
 /** Hours of a lunch-and-dinner restaurant, weighted (repeats = weight). */
 const HOURS = [
-  9, 10, 11, 12, 12, 12, 13, 13, 13, 13, 14, 14, 15, 16, 17, 18, 19, 19, 19, 20, 20, 20, 20, 21,
-  21, 22,
+  9, 10, 11, 12, 12, 12, 13, 13, 13, 13, 14, 14, 15, 16, 17, 18, 19, 19, 19, 20, 20, 20, 20, 21, 21,
+  22,
 ];
 /** Weekend brunch: earlier and fuller mornings. */
-const WEEKEND_HOURS = [9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 16, 18, 19, 20, 20, 21, 21];
+const WEEKEND_HOURS = [
+  9, 10, 10, 11, 11, 12, 12, 13, 13, 13, 14, 14, 15, 16, 18, 19, 20, 20, 21, 21,
+];
 
 /** Deterministic pseudo-random in [0, 1) from integers. */
 const rand = (a: number, b: number) => {
@@ -62,7 +65,8 @@ export interface TrendsScenario extends AnalyticsScenario {
  * weekday-shaped top-up so the heatmap and the trend aren't flat.
  */
 export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario> {
-  const s = await seedTradingDay(host);
+  // Light through the API (rate-limited); the history comes from clones.
+  const s = await seedTradingDay(host, { light: true });
   const rid = host.business.id;
   const days = weeks * 7;
   const takers = await db(async (c) => {
@@ -90,9 +94,10 @@ export async function seedTrends(host: Owner, weeks = 6): Promise<TrendsScenario
       const key = istDay(-d);
       const dow = new Date(`${key}T00:00:00Z`).getUTCDay();
       const weekend = dow === 0 || dow === 6;
-      // Days 1–13 already have a few API bills; top them up to the weekday shape.
+      // Days 1–13 already have one API bill (two a week ago); top them up
+      // to the weekday shape.
       const target = Math.round(PER_WEEKDAY[dow]! * (0.85 + rand(d, 1) * 0.3));
-      const count = d < 14 ? Math.max(0, target - 11) : target;
+      const count = d < 14 ? Math.max(0, target - (d === 7 ? 15 : 1)) : target;
       const hours = weekend ? WEEKEND_HOURS : HOURS;
       for (let k = 0; k < count; k++) {
         n++;
