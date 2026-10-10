@@ -43,9 +43,7 @@ import {
 export class MailQuotaPausedError extends Error {
   readonly code = 'MAIL_QUOTA_PAUSED';
   constructor(readonly until: Date) {
-    super(
-      `Email quota exhausted; sending paused until ${until.toISOString()}`,
-    );
+    super(`Email quota exhausted; sending paused until ${until.toISOString()}`);
     this.name = 'MailQuotaPausedError';
   }
 }

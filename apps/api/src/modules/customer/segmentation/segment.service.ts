@@ -1,10 +1,26 @@
-import { ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { SEGMENT_PREVIEW_ROWS, maskEmailAddress, maskPhoneLast4 } from '@ocopus/domain';
+import {
+  SEGMENT_PREVIEW_ROWS,
+  maskEmailAddress,
+  maskPhoneLast4,
+} from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { decryptField, isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
+import {
+  decryptField,
+  isCiphertextEnvelope,
+} from 'src/lib/crypto/field-encryption';
 import { CreateSegmentDto } from './dto';
-import { normalizeSegmentRules, segmentMembersSql, type SegmentRules } from './segment-sql';
+import {
+  normalizeSegmentRules,
+  segmentMembersSql,
+  type SegmentRules,
+} from './segment-sql';
 
 interface BusinessFacts {
   timezone: string;
@@ -34,19 +50,40 @@ export class SegmentService {
   }
 
   /** Validated rules for this business (tier rules need loyalty on). */
-  async rulesFor(businessId: string, rules: unknown): Promise<{ rules: SegmentRules; biz: BusinessFacts }> {
+  async rulesFor(
+    businessId: string,
+    rules: unknown,
+  ): Promise<{ rules: SegmentRules; biz: BusinessFacts }> {
     const biz = await this.business(businessId);
-    return { rules: normalizeSegmentRules(rules, { loyaltyOn: biz.loyaltyOn }), biz };
+    return {
+      rules: normalizeSegmentRules(rules, { loyaltyOn: biz.loyaltyOn }),
+      biz,
+    };
   }
 
   /** The members SQL for these rules (used by the campaign audience too). */
-  membersSql(businessId: string, rules: SegmentRules, biz: BusinessFacts, extra?: Prisma.Sql) {
-    return segmentMembersSql(businessId, rules, { timeZone: biz.timezone, now: new Date(), extra });
+  membersSql(
+    businessId: string,
+    rules: SegmentRules,
+    biz: BusinessFacts,
+    extra?: Prisma.Sql,
+  ) {
+    return segmentMembersSql(businessId, rules, {
+      timeZone: biz.timezone,
+      now: new Date(),
+      extra,
+    });
   }
 
   /** Members and the email-reachable subset (granted email consent + an email). */
-  private async counts(businessId: string, rules: SegmentRules, biz: BusinessFacts) {
-    const rows = await this.prisma.$queryRaw<Array<{ members: bigint; reachable: bigint }>>(Prisma.sql`
+  private async counts(
+    businessId: string,
+    rules: SegmentRules,
+    biz: BusinessFacts,
+  ) {
+    const rows = await this.prisma.$queryRaw<
+      Array<{ members: bigint; reachable: bigint }>
+    >(Prisma.sql`
       SELECT COUNT(*) AS members,
              COUNT(*) FILTER (
                WHERE c.email IS NOT NULL AND c.email <> '' AND c.status = 'active'
@@ -64,7 +101,10 @@ export class SegmentService {
   }
 
   /** Legacy shape kept for MCP callers: ids are not returned any more. */
-  async evaluateRules(businessId: string, rules: unknown): Promise<{ count: number; emailReachable: number }> {
+  async evaluateRules(
+    businessId: string,
+    rules: unknown,
+  ): Promise<{ count: number; emailReachable: number }> {
     const r = await this.rulesFor(businessId, rules);
     return this.counts(businessId, r.rules, r.biz);
   }
@@ -119,10 +159,14 @@ export class SegmentService {
     if (!segmentIds.length) return new Map<string, number>();
     const rows = await this.prisma.campaign.groupBy({
       by: ['segmentId'],
-      where: { restaurantId: businessId, segmentId: { in: segmentIds }, status: 'draft' },
+      where: {
+        restaurantId: businessId,
+        segmentId: { in: segmentIds },
+        status: 'draft',
+      },
       _count: { _all: true },
     });
-    return new Map(rows.map((r) => [r.segmentId as string, r._count._all]));
+    return new Map(rows.map((r) => [r.segmentId, r._count._all]));
   }
 
   async getSegments(businessId: string) {
@@ -130,8 +174,13 @@ export class SegmentService {
       where: { restaurantId: businessId },
       orderBy: { createdAt: 'desc' },
     });
-    const drafts = await this.draftCounts(businessId, segments.map((s) => s.id));
-    return { segments: segments.map((s) => this.view(s, drafts.get(s.id) ?? 0)) };
+    const drafts = await this.draftCounts(
+      businessId,
+      segments.map((s) => s.id),
+    );
+    return {
+      segments: segments.map((s) => this.view(s, drafts.get(s.id) ?? 0)),
+    };
   }
 
   private async load(businessId: string, segmentId: string) {
@@ -139,7 +188,10 @@ export class SegmentService {
       where: { id: segmentId, restaurantId: businessId },
     });
     if (!segment) {
-      throw new NotFoundException({ code: 'SEGMENT_NOT_FOUND', message: 'Segment not found' });
+      throw new NotFoundException({
+        code: 'SEGMENT_NOT_FOUND',
+        message: 'Segment not found',
+      });
     }
     return segment;
   }
@@ -160,7 +212,13 @@ export class SegmentService {
     const [{ count, emailReachable }, sample] = await Promise.all([
       this.counts(businessId, rules, biz),
       this.prisma.$queryRaw<
-        Array<{ id: string; name: string; email: string | null; phone_last4: string | null; consent: string | null }>
+        Array<{
+          id: string;
+          name: string;
+          email: string | null;
+          phone_last4: string | null;
+          consent: string | null;
+        }>
       >(Prisma.sql`
         SELECT c.id, c.name, c.email, c.phone_last4, cc.state AS consent
         FROM (${this.membersSql(businessId, rules, biz)}) m
@@ -194,9 +252,16 @@ export class SegmentService {
     const { count, emailReachable } = await this.counts(businessId, rules, biz);
     await this.prisma.customerSegment.updateMany({
       where: { id: segmentId, restaurantId: businessId },
-      data: { customerCount: count, emailReachableCount: emailReachable, refreshedAt: new Date() },
+      data: {
+        customerCount: count,
+        emailReachableCount: emailReachable,
+        refreshedAt: new Date(),
+      },
     });
-    return this.getSegment(businessId, segmentId).then((r) => ({ message: 'Segment refreshed', ...r }));
+    return this.getSegment(businessId, segmentId).then((r) => ({
+      message: 'Segment refreshed',
+      ...r,
+    }));
   }
 
   /**
@@ -216,11 +281,14 @@ export class SegmentService {
     if (live > 0) {
       throw new ConflictException({
         code: 'SEGMENT_IN_USE',
-        message: 'A scheduled or sending campaign uses this segment. Finish or cancel it first.',
+        message:
+          'A scheduled or sending campaign uses this segment. Finish or cancel it first.',
         details: { campaigns: live },
       });
     }
-    await this.prisma.customerSegment.deleteMany({ where: { id: segmentId, restaurantId: businessId } });
+    await this.prisma.customerSegment.deleteMany({
+      where: { id: segmentId, restaurantId: businessId },
+    });
     return { message: 'Segment deleted' };
   }
 }

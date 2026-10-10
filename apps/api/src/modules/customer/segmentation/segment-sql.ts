@@ -1,6 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { SEGMENT_RULE_FIELDS, SEGMENT_RULE_LIMITS, SEGMENT_STATUSES } from '@ocopus/domain';
+import {
+  SEGMENT_RULE_FIELDS,
+  SEGMENT_RULE_LIMITS,
+  SEGMENT_STATUSES,
+} from '@ocopus/domain';
 import { addDaysInTz, startOfDayInTz } from 'src/lib/common/utils/date.util';
 import { customerNetSpendSql } from '../customer-view';
 
@@ -14,7 +18,8 @@ export interface SegmentRules {
   tierId?: string;
 }
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function invalid(field: string, message: string): never {
   throw new BadRequestException({
@@ -34,7 +39,8 @@ export function normalizeSegmentRules(
   opts: { loyaltyOn: boolean },
 ): SegmentRules {
   if (input === null || input === undefined) return {};
-  if (typeof input !== 'object' || Array.isArray(input)) invalid('rules', 'Rules must be an object.');
+  if (typeof input !== 'object' || Array.isArray(input))
+    invalid('rules', 'Rules must be an object.');
   const raw = input as Record<string, unknown>;
   for (const key of Object.keys(raw)) {
     if (!(SEGMENT_RULE_FIELDS as readonly string[]).includes(key)) {
@@ -47,28 +53,56 @@ export function normalizeSegmentRules(
 
   if (present('minOrders')) {
     const v = raw.minOrders;
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > L.minOrdersMax) {
+    if (
+      typeof v !== 'number' ||
+      !Number.isInteger(v) ||
+      v < 0 ||
+      v > L.minOrdersMax
+    ) {
       invalid('minOrders', 'Orders must be a whole number, 0 or more.');
     }
     out.minOrders = v;
   }
   if (present('minSpend')) {
     const v = raw.minSpend;
-    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > L.minSpendMax || Math.abs(Math.round(v * 100) - v * 100) > 1e-6) {
-      invalid('minSpend', 'Spend must be an amount, 0 or more, with at most 2 decimals.');
+    if (
+      typeof v !== 'number' ||
+      !Number.isFinite(v) ||
+      v < 0 ||
+      v > L.minSpendMax ||
+      Math.abs(Math.round(v * 100) - v * 100) > 1e-6
+    ) {
+      invalid(
+        'minSpend',
+        'Spend must be an amount, 0 or more, with at most 2 decimals.',
+      );
     }
     out.minSpend = v;
   }
   if (present('lastVisitDays')) {
     const v = raw.lastVisitDays;
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < L.lastVisitDaysMin || v > L.lastVisitDaysMax) {
-      invalid('lastVisitDays', `Days must be between ${L.lastVisitDaysMin} and ${L.lastVisitDaysMax}.`);
+    if (
+      typeof v !== 'number' ||
+      !Number.isInteger(v) ||
+      v < L.lastVisitDaysMin ||
+      v > L.lastVisitDaysMax
+    ) {
+      invalid(
+        'lastVisitDays',
+        `Days must be between ${L.lastVisitDaysMin} and ${L.lastVisitDaysMax}.`,
+      );
     }
     out.lastVisitDays = v;
   }
   if (present('tags')) {
     const v = raw.tags;
-    if (!Array.isArray(v) || v.length > L.tagsMax || v.some((t) => typeof t !== 'string' || !t.trim() || t.length > L.tagMaxLength)) {
+    if (
+      !Array.isArray(v) ||
+      v.length > L.tagsMax ||
+      v.some(
+        (t) => typeof t !== 'string' || !t.trim() || t.length > L.tagMaxLength,
+      )
+    ) {
       invalid('tags', `Tags must be up to ${L.tagsMax} non-empty names.`);
     }
     const tags = [...new Set((v as string[]).map((t) => t.trim()))];
@@ -76,15 +110,20 @@ export function normalizeSegmentRules(
   }
   if (present('status')) {
     const v = raw.status;
-    if (typeof v !== 'string' || !(SEGMENT_STATUSES as readonly string[]).includes(v)) {
+    if (
+      typeof v !== 'string' ||
+      !(SEGMENT_STATUSES as readonly string[]).includes(v)
+    ) {
       invalid('status', 'Status must be active or inactive.');
     }
     out.status = v as SegmentRules['status'];
   }
   if (present('tierId')) {
     const v = raw.tierId;
-    if (!opts.loyaltyOn) invalid('tierId', 'Tier rules need loyalty turned on.');
-    if (typeof v !== 'string' || !UUID_RE.test(v)) invalid('tierId', 'Pick a loyalty tier.');
+    if (!opts.loyaltyOn)
+      invalid('tierId', 'Tier rules need loyalty turned on.');
+    if (typeof v !== 'string' || !UUID_RE.test(v))
+      invalid('tierId', 'Pick a loyalty tier.');
     out.tierId = v;
   }
   return out;
@@ -117,7 +156,9 @@ export function segmentMembersSql(
     conds.push(Prisma.sql`COALESCE(a.visits, 0) >= ${rules.minOrders}`);
   }
   if (rules.minSpend !== undefined && rules.minSpend > 0) {
-    conds.push(Prisma.sql`COALESCE(a.spend_net, 0) >= ${new Prisma.Decimal(rules.minSpend)}`);
+    conds.push(
+      Prisma.sql`COALESCE(a.spend_net, 0) >= ${new Prisma.Decimal(rules.minSpend)}`,
+    );
   }
   if (rules.lastVisitDays !== undefined) {
     const cutoff = startOfDayInTz(

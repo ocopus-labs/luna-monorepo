@@ -359,6 +359,142 @@ export const zBusinessListResponseDto = z.object({
     businesses: z.array(zBusinessListItemDto)
 });
 
+export const zCampaignAudienceDto = z.object({
+    segmentId: z.uuid().optional()
+});
+
+export const zCampaignDeletedResponseDto = z.object({
+    message: z.string()
+});
+
+export const zCampaignExclusionCountsDto = z.object({
+    frequencyCap: z.number(),
+    noConsent: z.number(),
+    noEmail: z.number(),
+    unsubscribed: z.number()
+});
+
+export const zCampaignAudienceResponseDto = z.object({
+    dailyCap: z.number(),
+    excluded: zCampaignExclusionCountsDto,
+    leftToday: z.number(),
+    segmentDeleted: z.boolean(),
+    sentToday: z.number(),
+    total: z.number(),
+    willReceive: z.number()
+});
+
+export const zCampaignAudienceSnapshotDto = z.object({
+    excluded: zCampaignExclusionCountsDto,
+    segmentName: z.string().nullable(),
+    takenAt: z.string(),
+    total: z.number(),
+    willReceive: z.number()
+});
+
+export const zCampaignFiguresDto = z.object({
+    cancelled: z.number(),
+    deferred: z.number(),
+    excludedAtSend: z.number(),
+    excludedFrequencyCap: z.number(),
+    excludedInactive: z.number(),
+    excludedNoConsent: z.number(),
+    excludedNoEmail: z.number(),
+    excludedUnsubscribed: z.number(),
+    failed: z.number(),
+    failedProvider: z.number(),
+    failedUnavailable: z.number(),
+    failedUnknown: z.number(),
+    opened: z.number().nullable(),
+    pending: z.number(),
+    recipients: z.number(),
+    sending: z.number(),
+    sent: z.number()
+});
+
+export const zCampaignFrequencyCapDto = z.object({
+    count: z.number(),
+    days: z.number()
+});
+
+export const zCampaignFrequencyCapViewDto = z.object({
+    count: z.number(),
+    days: z.number()
+});
+
+export const zCampaignSegmentRefDto = z.object({
+    id: z.string(),
+    name: z.string()
+});
+
+export const zCampaignSendWindowDto = z.object({
+    end: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    start: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+});
+
+export const zCampaignSendWindowViewDto = z.object({
+    end: z.string(),
+    start: z.string()
+});
+
+export const zCampaignSettingsViewDto = z.object({
+    dailyCap: z.number(),
+    frequencyCap: zCampaignFrequencyCapViewDto,
+    fromName: z.string().nullable(),
+    postalAddress: z.string().nullable(),
+    replyTo: z.string().nullable(),
+    sendWindow: zCampaignSendWindowViewDto
+});
+
+export const zCampaignSettingsResponseDto = z.object({
+    effectiveFromName: z.string(),
+    effectivePostalAddress: z.string().nullable(),
+    senderComplete: z.boolean(),
+    settings: zCampaignSettingsViewDto,
+    timezone: z.string()
+});
+
+export const zCampaignTestSendResponseDto = z.object({
+    sentTo: z.string()
+});
+
+export const zCampaignViewDto = z.object({
+    audience: z.string(),
+    audienceSnapshot: zCampaignAudienceSnapshotDto.nullable(),
+    body: z.string(),
+    channel: z.string(),
+    createdAt: z.iso.datetime(),
+    createdByName: z.string().nullable(),
+    figures: zCampaignFiguresDto,
+    id: z.string(),
+    name: z.string(),
+    pausedReason: z.string().nullable(),
+    resumeAt: z.iso.datetime().nullable(),
+    scheduledAt: z.iso.datetime().nullable(),
+    segment: zCampaignSegmentRefDto.nullable(),
+    segmentDeleted: z.boolean(),
+    sendFinishedAt: z.iso.datetime().nullable(),
+    sendStartedAt: z.iso.datetime().nullable(),
+    sentAt: z.iso.datetime().nullable(),
+    status: z.string(),
+    subject: z.string().nullable(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zCampaignDetailResponseDto = z.object({
+    campaign: zCampaignViewDto,
+    timezone: z.string()
+});
+
+export const zCampaignListResponseDto = z.object({
+    campaigns: z.array(zCampaignViewDto)
+});
+
+export const zCampaignSendResponseDto = z.object({
+    campaign: zCampaignViewDto,
+    replayed: z.boolean()
+});
+
 export const zCancelItemDto = z.object({
     note: z.string().max(200).optional(),
     reason: z.enum([
@@ -860,11 +996,10 @@ export const zCreateBusinessDto = z.object({
 
 export const zCreateCampaignDto = z.object({
     body: z.string(),
-    channel: z.string(),
-    name: z.string().max(255),
-    scheduledAt: z.string().optional(),
-    segmentId: z.string().optional(),
-    subject: z.string().max(500).optional()
+    channel: z.string().optional(),
+    name: z.string(),
+    segmentId: z.uuid().optional(),
+    subject: z.string()
 });
 
 export const zCreateCategoryDto = z.object({
@@ -3917,9 +4052,9 @@ export const zPurchaseOrderDto = z.object({
     sentAt: z.string().nullable(),
     source: z.enum(['manual', 'auto_reorder']),
     status: z.enum([
+        'sent',
         'cancelled',
         'received',
-        'sent',
         'partially_received',
         'draft'
     ]),
@@ -4244,6 +4379,17 @@ export const zRemoveDeviceTokenDto = z.object({
     token: z.string()
 });
 
+export const zRenderCampaignDto = z.object({
+    body: z.string(),
+    subject: z.string()
+});
+
+export const zRenderedCampaignResponseDto = z.object({
+    html: z.string(),
+    subject: z.string(),
+    text: z.string()
+});
+
 export const zReorderCategoriesDto = z.object({
     categoryIds: z.array(z.string()).min(1).max(500)
 });
@@ -4427,8 +4573,8 @@ export const zOvertimeReportResponseDto = z.object({
 export const zSearchCustomersDto = z.object({
     consent: z.enum([
         'none',
-        'subscribed',
-        'unsubscribed'
+        'unsubscribed',
+        'subscribed'
     ]).optional(),
     limit: z.number().gte(1).lte(100).optional(),
     offset: z.number().gte(0).optional(),
@@ -4453,22 +4599,81 @@ export const zSeedMenuTemplateDto = z.object({
     template: z.string()
 });
 
+export const zSegmentDeletedResponseDto = z.object({
+    message: z.string()
+});
+
+export const zSegmentPreviewRowDto = z.object({
+    emailConsent: z.string().nullable(),
+    emailMasked: z.string(),
+    id: z.string(),
+    name: z.string(),
+    phoneMasked: z.string()
+});
+
+export const zSegmentPreviewResponseDto = z.object({
+    count: z.number(),
+    customers: z.array(zSegmentPreviewRowDto),
+    emailReachable: z.number()
+});
+
 export const zSegmentRulesDto = z.object({
     lastVisitDays: z.number().optional(),
-    minOrders: z.number().optional(),
-    minSpend: z.number().optional(),
-    status: z.string().optional(),
-    tags: z.array(z.string()).optional()
+    minOrders: z.number().gte(0).optional(),
+    minSpend: z.number().gte(0).optional(),
+    status: z.enum(['active', 'inactive']).optional(),
+    tags: z.array(z.string()).optional(),
+    tierId: z.uuid().optional()
 });
 
 export const zCreateSegmentDto = z.object({
     autoRefresh: z.boolean().optional(),
-    name: z.string().max(255),
+    name: z.string().max(120),
     rules: zSegmentRulesDto
 });
 
 export const zPreviewSegmentDto = z.object({
     rules: zSegmentRulesDto
+});
+
+export const zSegmentRulesViewDto = z.object({
+    lastVisitDays: z.number().optional(),
+    minOrders: z.number().optional(),
+    minSpend: z.number().optional(),
+    status: z.string().optional(),
+    tags: z.array(z.string()).optional(),
+    tierId: z.string().optional()
+});
+
+export const zSegmentViewDto = z.object({
+    autoRefresh: z.boolean(),
+    createdAt: z.iso.datetime(),
+    customerCount: z.number(),
+    draftCampaigns: z.number(),
+    emailReachableCount: z.number(),
+    id: z.string(),
+    name: z.string(),
+    refreshedAt: z.iso.datetime(),
+    rules: zSegmentRulesViewDto,
+    updatedAt: z.iso.datetime()
+});
+
+export const zSegmentDetailResponseDto = z.object({
+    segment: zSegmentViewDto
+});
+
+export const zSegmentListResponseDto = z.object({
+    segments: z.array(zSegmentViewDto)
+});
+
+export const zSegmentMutationResponseDto = z.object({
+    message: z.string(),
+    segment: zSegmentViewDto
+});
+
+export const zSendCampaignDto = z.object({
+    idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_-]+$/),
+    sendAt: z.string().regex(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/).optional()
 });
 
 export const zSendPurchaseOrderDto = z.object({
@@ -5380,6 +5585,22 @@ export const zTransferOrderDto = z.object({
     targetTableId: z.string()
 });
 
+export const zUnsubscribeResultDto = z.object({
+    alreadyUnsubscribed: z.boolean(),
+    businessName: z.string(),
+    emailMasked: z.string(),
+    state: z.string()
+});
+
+export const zUnsubscribeViewDto = z.object({
+    accent: z.string().nullable(),
+    businessName: z.string(),
+    channel: z.string(),
+    emailMasked: z.string(),
+    logoUrl: z.string().nullable(),
+    state: z.string()
+});
+
 export const zUpdateAddressDto = z.object({
     city: z.string().max(100).optional(),
     contactName: z.string().max(100).optional(),
@@ -5461,6 +5682,15 @@ export const zUpdateBusinessSettingsDto = z.object({
 
 export const zUpdateBusinessStatusDto = z.object({
     status: z.string()
+});
+
+export const zUpdateCampaignSettingsDto = z.object({
+    dailyCap: z.number().gte(1),
+    frequencyCap: zCampaignFrequencyCapDto,
+    fromName: z.string().max(80).nullish(),
+    postalAddress: z.string().max(300).nullish(),
+    replyTo: z.string().max(254).nullish(),
+    sendWindow: zCampaignSendWindowDto
 });
 
 export const zUpdateCategoryDto = z.object({
@@ -7004,31 +7234,110 @@ export const zCampaignControllerFindAllPath = z.object({
     businessId: z.string()
 });
 
+export const zCampaignControllerFindAllResponse = zCampaignListResponseDto;
+
 export const zCampaignControllerCreateBody = zCreateCampaignDto;
 
 export const zCampaignControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zCampaignControllerCreateResponse = zCampaignDetailResponseDto;
+
+export const zCampaignControllerAudienceBody = zCampaignAudienceDto;
+
+export const zCampaignControllerAudiencePath = z.object({
+    businessId: z.string()
+});
+
+export const zCampaignControllerAudienceResponse = zCampaignAudienceResponseDto;
+
+export const zCampaignControllerRenderBody = zRenderCampaignDto;
+
+export const zCampaignControllerRenderPath = z.object({
+    businessId: z.string()
+});
+
+export const zCampaignControllerRenderResponse = zRenderedCampaignResponseDto;
+
+export const zCampaignControllerSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zCampaignControllerSettingsResponse = zCampaignSettingsResponseDto;
+
+export const zCampaignControllerUpdateSettingsBody = zUpdateCampaignSettingsDto;
+
+export const zCampaignControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zCampaignControllerUpdateSettingsResponse = zCampaignSettingsResponseDto;
+
 export const zCampaignControllerRemovePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zCampaignControllerRemoveResponse = zCampaignDeletedResponseDto;
 
 export const zCampaignControllerFindOnePath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zCampaignControllerFindOneResponse = zCampaignDetailResponseDto;
+
+export const zCampaignControllerCampaignAudiencePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCampaignControllerCampaignAudienceResponse = zCampaignAudienceResponseDto;
+
+export const zCampaignControllerCancelPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCampaignControllerCancelResponse = zCampaignDetailResponseDto;
+
+export const zCampaignControllerResumePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCampaignControllerResumeResponse = zCampaignDetailResponseDto;
+
+export const zCampaignControllerSendBody = zSendCampaignDto;
+
 export const zCampaignControllerSendPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
 
+export const zCampaignControllerSendResponse = zCampaignSendResponseDto;
+
 export const zCampaignControllerStatsPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zCampaignControllerStatsResponse = zCampaignDetailResponseDto;
+
+export const zCampaignControllerTestPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCampaignControllerTestResponse = zCampaignTestSendResponseDto;
+
+export const zCampaignControllerUnschedulePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zCampaignControllerUnscheduleResponse = zCampaignDetailResponseDto;
 
 export const zCashDrawerControllerCloseDrawerBody = zCloseDrawerDto;
 
@@ -7171,8 +7480,8 @@ export const zCustomerControllerListQuery = z.object({
     tag: z.string().max(40).optional(),
     consent: z.enum([
         'none',
-        'subscribed',
-        'unsubscribed'
+        'unsubscribed',
+        'subscribed'
     ]).optional(),
     limit: z.number().gte(1).lte(100).optional(),
     offset: z.number().gte(0).optional()
@@ -7213,8 +7522,8 @@ export const zCustomerControllerExportCsvQuery = z.object({
     tag: z.string().max(40).optional(),
     consent: z.enum([
         'none',
-        'subscribed',
-        'unsubscribed'
+        'unsubscribed',
+        'subscribed'
     ]).optional(),
     limit: z.number().gte(1).lte(100).optional(),
     offset: z.number().gte(0).optional()
@@ -7270,11 +7579,15 @@ export const zSegmentControllerFindAllPath = z.object({
     businessId: z.string()
 });
 
+export const zSegmentControllerFindAllResponse = zSegmentListResponseDto;
+
 export const zSegmentControllerCreateBody = zCreateSegmentDto;
 
 export const zSegmentControllerCreatePath = z.object({
     businessId: z.string()
 });
+
+export const zSegmentControllerCreateResponse = zSegmentMutationResponseDto;
 
 export const zSegmentControllerPreviewBody = zPreviewSegmentDto;
 
@@ -7282,20 +7595,28 @@ export const zSegmentControllerPreviewPath = z.object({
     businessId: z.string()
 });
 
+export const zSegmentControllerPreviewResponse = zSegmentPreviewResponseDto;
+
 export const zSegmentControllerRemovePath = z.object({
     businessId: z.string(),
     segmentId: z.string()
 });
+
+export const zSegmentControllerRemoveResponse = zSegmentDeletedResponseDto;
 
 export const zSegmentControllerFindOnePath = z.object({
     businessId: z.string(),
     segmentId: z.string()
 });
 
+export const zSegmentControllerFindOneResponse = zSegmentDetailResponseDto;
+
 export const zSegmentControllerRefreshPath = z.object({
     businessId: z.string(),
     segmentId: z.string()
 });
+
+export const zSegmentControllerRefreshResponse = zSegmentMutationResponseDto;
 
 export const zCustomerControllerGetStatsPath = z.object({
     businessId: z.string()
@@ -10427,6 +10748,18 @@ export const zCustomerOrderControllerQuoteCustomerOrderBody = zCustomerQuoteDto;
 export const zCustomerOrderControllerQuoteCustomerOrderPath = z.object({
     slug: z.string()
 });
+
+export const zUnsubscribeControllerViewPath = z.object({
+    token: z.string()
+});
+
+export const zUnsubscribeControllerViewResponse = zUnsubscribeViewDto;
+
+export const zUnsubscribeControllerUnsubscribePath = z.object({
+    token: z.string()
+});
+
+export const zUnsubscribeControllerUnsubscribeResponse = zUnsubscribeResultDto;
 
 export const zSubscriptionControllerGetBusinessSubscriptionPath = z.object({
     businessId: z.string()

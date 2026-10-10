@@ -61,7 +61,10 @@ function plain(body: string): string {
     .join('\n\n');
 }
 
-export function footerLines(businessName: string, postalAddress: string): string[] {
+export function footerLines(
+  businessName: string,
+  postalAddress: string,
+): string[] {
   return [
     `${businessName} · ${postalAddress}`,
     `You're getting this because you agreed to hear from ${businessName}.`,
@@ -70,8 +73,11 @@ export function footerLines(businessName: string, postalAddress: string): string
 
 const HEX_RE = /^#[0-9a-fA-F]{6}$/;
 
-export function renderCampaignEmail(input: CampaignEmailInput): RenderedCampaignEmail {
-  const accent = input.accent && HEX_RE.test(input.accent) ? input.accent : '#1f2937';
+export function renderCampaignEmail(
+  input: CampaignEmailInput,
+): RenderedCampaignEmail {
+  const accent =
+    input.accent && HEX_RE.test(input.accent) ? input.accent : '#1f2937';
   const [who, why] = footerLines(input.businessName, input.postalAddress);
   const unsubscribe = escapeHtml(input.unsubscribeUrl);
   const bodyHtml = paragraphs(input.body)
@@ -107,7 +113,9 @@ export function renderCampaignEmail(input: CampaignEmailInput): RenderedCampaign
  * RFC 2369 / RFC 8058 headers. `oneClickUrl` must accept a POST with
  * `List-Unsubscribe=One-Click` and act without any further interaction.
  */
-export function listUnsubscribeHeaders(oneClickUrl: string): Record<string, string> {
+export function listUnsubscribeHeaders(
+  oneClickUrl: string,
+): Record<string, string> {
   return {
     'List-Unsubscribe': `<${oneClickUrl}>`,
     'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',

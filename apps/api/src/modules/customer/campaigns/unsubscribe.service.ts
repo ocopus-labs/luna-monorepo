@@ -1,8 +1,15 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { CONSENT_NOTICE_VERSION, maskEmailAddress } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { decryptField, isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
-import { hashClientIp, userAgentFamily, verifyUnsubscribeToken } from 'src/lib/customers';
+import {
+  decryptField,
+  isCiphertextEnvelope,
+} from 'src/lib/crypto/field-encryption';
+import {
+  hashClientIp,
+  userAgentFamily,
+  verifyUnsubscribeToken,
+} from 'src/lib/customers';
 import { CustomerConsentService } from '../customer-consent.service';
 import { loadCampaignContext } from './campaign-context';
 
@@ -23,7 +30,10 @@ export class UnsubscribeService {
   ) {}
 
   private invalid(): never {
-    throw new NotFoundException({ code: 'UNSUBSCRIBE_TOKEN_INVALID', message: "This link isn't valid." });
+    throw new NotFoundException({
+      code: 'UNSUBSCRIBE_TOKEN_INVALID',
+      message: "This link isn't valid.",
+    });
   }
 
   /** The customer a token names, following a merge to the survivor. */
@@ -32,12 +42,24 @@ export class UnsubscribeService {
     if (!p || p.channel !== 'email') this.invalid();
     let customer = await this.prisma.customer.findFirst({
       where: { id: p.customerId, restaurantId: p.restaurantId },
-      select: { id: true, status: true, email: true, mergedIntoId: true, erasedAt: true },
+      select: {
+        id: true,
+        status: true,
+        email: true,
+        mergedIntoId: true,
+        erasedAt: true,
+      },
     });
     if (customer?.status === 'merged' && customer.mergedIntoId) {
       customer = await this.prisma.customer.findFirst({
         where: { id: customer.mergedIntoId, restaurantId: p.restaurantId },
-        select: { id: true, status: true, email: true, mergedIntoId: true, erasedAt: true },
+        select: {
+          id: true,
+          status: true,
+          email: true,
+          mergedIntoId: true,
+          erasedAt: true,
+        },
       });
     }
     if (!customer) this.invalid();
@@ -46,7 +68,10 @@ export class UnsubscribeService {
     return { p, customer, ctx };
   }
 
-  private maskedEmail(customer: { email: string | null; erasedAt: Date | null }): string {
+  private maskedEmail(customer: {
+    email: string | null;
+    erasedAt: Date | null;
+  }): string {
     if (customer.erasedAt || !customer.email) return '';
     const email = decryptField(customer.email);
     return email && !isCiphertextEnvelope(email) ? maskEmailAddress(email) : '';
@@ -55,7 +80,12 @@ export class UnsubscribeService {
   async view(token: string) {
     const { p, customer, ctx } = await this.resolve(token);
     const consent = await this.prisma.customerConsent.findFirst({
-      where: { restaurantId: p.restaurantId, customerId: customer.id, channel: 'email', purpose: 'marketing' },
+      where: {
+        restaurantId: p.restaurantId,
+        customerId: customer.id,
+        channel: 'email',
+        purpose: 'marketing',
+      },
       select: { state: true },
     });
     return {
@@ -63,12 +93,18 @@ export class UnsubscribeService {
       logoUrl: ctx.logoUrl,
       accent: ctx.accent,
       emailMasked: this.maskedEmail(customer),
-      state: consent?.state === 'granted' && !customer.erasedAt ? 'subscribed' : 'unsubscribed',
+      state:
+        consent?.state === 'granted' && !customer.erasedAt
+          ? 'subscribed'
+          : 'unsubscribed',
       channel: 'email',
     };
   }
 
-  async unsubscribe(token: string, context: { ip?: string | null; userAgent?: string | null }) {
+  async unsubscribe(
+    token: string,
+    context: { ip?: string | null; userAgent?: string | null },
+  ) {
     const { p, customer, ctx } = await this.resolve(token);
     const campaignExists = p.campaignId
       ? !!(await this.prisma.campaign.findFirst({
@@ -94,7 +130,8 @@ export class UnsubscribeService {
             userAgentFamily: userAgentFamily(context.userAgent),
           }),
         );
-    if (changed) this.logger.log(`Customer ${customer.id} unsubscribed via link`);
+    if (changed)
+      this.logger.log(`Customer ${customer.id} unsubscribed via link`);
     return {
       businessName: ctx.businessName,
       emailMasked: this.maskedEmail(customer),

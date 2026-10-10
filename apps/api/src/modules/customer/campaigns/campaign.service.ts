@@ -25,7 +25,10 @@ import {
   signUnsubscribeToken,
   type CampaignSendSettings,
 } from 'src/lib/customers';
-import { formatTimeInTz, formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
+import {
+  formatTimeInTz,
+  formatDateOnlyInTz,
+} from 'src/lib/common/utils/date.util';
 import {
   CreateCampaignDto,
   SendCampaignDto,
@@ -38,15 +41,23 @@ import {
   unsubscribePageUrl,
   type CampaignBusinessContext,
 } from './campaign-context';
-import { AUTO_RESUME_REASONS, CampaignDispatchService, snapshot } from './campaign-dispatch.service';
+import {
+  AUTO_RESUME_REASONS,
+  CampaignDispatchService,
+  snapshot,
+} from './campaign-dispatch.service';
 import type { CustomerViewer } from '../customer-view';
 
-type CampaignRow = Prisma.CampaignGetPayload<{ include: { segment: { select: { id: true; name: true } } } }>;
+type CampaignRow = Prisma.CampaignGetPayload<{
+  include: { segment: { select: { id: true; name: true } } };
+}>;
 
 const SENDABLE = ['draft', 'scheduled'];
 
 function requestHash(dto: SendCampaignDto): string {
-  return createHash('sha256').update(JSON.stringify({ sendAt: dto.sendAt ?? null })).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify({ sendAt: dto.sendAt ?? null }))
+    .digest('hex');
 }
 
 /**
@@ -66,12 +77,19 @@ export class CampaignService {
 
   private async context(businessId: string): Promise<CampaignBusinessContext> {
     const ctx = await loadCampaignContext(this.prisma, businessId);
-    if (!ctx) throw new NotFoundException({ code: 'BUSINESS_NOT_FOUND', message: 'Business not found' });
+    if (!ctx)
+      throw new NotFoundException({
+        code: 'BUSINESS_NOT_FOUND',
+        message: 'Business not found',
+      });
     return ctx;
   }
 
   private notFound(): never {
-    throw new NotFoundException({ code: 'CAMPAIGN_NOT_FOUND', message: 'Campaign not found' });
+    throw new NotFoundException({
+      code: 'CAMPAIGN_NOT_FOUND',
+      message: 'Campaign not found',
+    });
   }
 
   private async load(businessId: string, id: string): Promise<CampaignRow> {
@@ -95,15 +113,25 @@ export class CampaignService {
     });
     for (const id of campaignIds) out.set(id, emptyFigures());
     for (const r of rows) {
-      const f = out.get(r.campaignId)!;
+      const f = out.get(r.campaignId);
       const n = r._count._all;
       f.recipients += n;
       switch (r.status) {
-        case 'pending': f.pending += n; break;
-        case 'sending': f.sending += n; break;
-        case 'sent': f.sent += n; break;
-        case 'deferred': f.deferred += n; break;
-        case 'cancelled': f.cancelled += n; break;
+        case 'pending':
+          f.pending += n;
+          break;
+        case 'sending':
+          f.sending += n;
+          break;
+        case 'sent':
+          f.sent += n;
+          break;
+        case 'deferred':
+          f.deferred += n;
+          break;
+        case 'cancelled':
+          f.cancelled += n;
+          break;
         case 'failed':
           f.failed += n;
           if (r.errorCode === 'PROVIDER_ERROR') f.failedProvider += n;
@@ -113,9 +141,11 @@ export class CampaignService {
         case 'excluded':
           f.excludedAtSend += n;
           if (r.excludedReason === 'no_consent') f.excludedNoConsent += n;
-          else if (r.excludedReason === 'unsubscribed') f.excludedUnsubscribed += n;
+          else if (r.excludedReason === 'unsubscribed')
+            f.excludedUnsubscribed += n;
           else if (r.excludedReason === 'no_email') f.excludedNoEmail += n;
-          else if (r.excludedReason === 'frequency_cap') f.excludedFrequencyCap += n;
+          else if (r.excludedReason === 'frequency_cap')
+            f.excludedFrequencyCap += n;
           else f.excludedInactive += n;
           break;
       }
@@ -124,10 +154,16 @@ export class CampaignService {
   }
 
   private async view(businessId: string, rows: CampaignRow[]) {
-    const figures = await this.figures(businessId, rows.map((r) => r.id));
+    const figures = await this.figures(
+      businessId,
+      rows.map((r) => r.id),
+    );
     const creators = [...new Set(rows.map((r) => r.createdBy))];
     const users = creators.length
-      ? await this.prisma.user.findMany({ where: { id: { in: creators } }, select: { id: true, name: true } })
+      ? await this.prisma.user.findMany({
+          where: { id: { in: creators } },
+          select: { id: true, name: true },
+        })
       : [];
     const nameOf = new Map(users.map((u) => [u.id, u.name]));
     return rows.map((c) => ({
@@ -165,7 +201,10 @@ export class CampaignService {
   }
 
   async getCampaign(businessId: string, id: string) {
-    const [c, ctx] = await Promise.all([this.load(businessId, id), this.context(businessId)]);
+    const [c, ctx] = await Promise.all([
+      this.load(businessId, id),
+      this.context(businessId),
+    ]);
     const [campaign] = await this.view(businessId, [c]);
     return { campaign, timezone: ctx.timezone };
   }
@@ -177,7 +216,11 @@ export class CampaignService {
 
   // ── Create / delete ────────────────────────────────────────────────────
 
-  async createCampaign(businessId: string, dto: CreateCampaignDto, userId: string) {
+  async createCampaign(
+    businessId: string,
+    dto: CreateCampaignDto,
+    userId: string,
+  ) {
     const channel = dto.channel ?? 'email';
     if (!(CAMPAIGN_CHANNELS_ACCEPTED as readonly string[]).includes(channel)) {
       throw new UnprocessableEntityException({
@@ -190,7 +233,11 @@ export class CampaignService {
         where: { id: dto.segmentId, restaurantId: businessId },
         select: { id: true },
       });
-      if (!seg) throw new NotFoundException({ code: 'SEGMENT_NOT_FOUND', message: 'Segment not found' });
+      if (!seg)
+        throw new NotFoundException({
+          code: 'SEGMENT_NOT_FOUND',
+          message: 'Segment not found',
+        });
     }
     const row = await this.prisma.campaign.create({
       data: {
@@ -206,22 +253,33 @@ export class CampaignService {
       },
       include: { segment: { select: { id: true, name: true } } },
     });
-    await this.audit(businessId, userId, 'campaign.create', row.id, { audience: row.audience });
+    await this.audit(businessId, userId, 'campaign.create', row.id, {
+      audience: row.audience,
+    });
     const [campaign] = await this.view(businessId, [row]);
     return { message: 'Campaign created', campaign };
   }
 
   async deleteCampaign(businessId: string, id: string, userId?: string) {
     const c = await this.load(businessId, id);
-    if (!['draft', 'cancelled', 'sent', 'partially_failed', 'failed'].includes(c.status)) {
+    if (
+      !['draft', 'cancelled', 'sent', 'partially_failed', 'failed'].includes(
+        c.status,
+      )
+    ) {
       throw new ConflictException({
         code: 'CAMPAIGN_NOT_EDITABLE',
         message: 'Unschedule or cancel this campaign before deleting it.',
         details: { status: c.status },
       });
     }
-    await this.prisma.campaign.deleteMany({ where: { id, restaurantId: businessId, status: c.status } });
-    if (userId) await this.audit(businessId, userId, 'campaign.delete', id, { status: c.status });
+    await this.prisma.campaign.deleteMany({
+      where: { id, restaurantId: businessId, status: c.status },
+    });
+    if (userId)
+      await this.audit(businessId, userId, 'campaign.delete', id, {
+        status: c.status,
+      });
     return { message: 'Campaign deleted' };
   }
 
@@ -229,14 +287,20 @@ export class CampaignService {
 
   private async sentToday(ctx: CampaignBusinessContext): Promise<number> {
     const day = sendDayKey(new Date(), ctx.timezone);
-    const rows = await this.prisma.$queryRaw<Array<{ sent: number }>>(Prisma.sql`
+    const rows = await this.prisma.$queryRaw<
+      Array<{ sent: number }>
+    >(Prisma.sql`
       SELECT sent FROM marketing_send_counters
       WHERE restaurant_id = ${ctx.restaurantId} AND day = ${day}::date AND channel = 'email'`);
     return Number(rows[0]?.sent ?? 0);
   }
 
   /** The breakdown the composer shows before Send (§5.7 step 1). */
-  async audience(businessId: string, segmentId: string | null, campaignId: string | null = null) {
+  async audience(
+    businessId: string,
+    segmentId: string | null,
+    campaignId: string | null = null,
+  ) {
     const ctx = await this.context(businessId);
     let segmentDeleted = false;
     let segment = segmentId;
@@ -250,17 +314,27 @@ export class CampaignService {
         where: { id: segment, restaurantId: businessId },
         select: { id: true },
       });
-      if (!s) throw new NotFoundException({ code: 'SEGMENT_NOT_FOUND', message: 'Segment not found' });
+      if (!s)
+        throw new NotFoundException({
+          code: 'SEGMENT_NOT_FOUND',
+          message: 'Segment not found',
+        });
     }
     const members = segmentDeleted
       ? null
       : await this.dispatch.membersSql(
-          { restaurantId: businessId, segmentId: segment, audience: segment ? 'segment' : 'all' },
+          {
+            restaurantId: businessId,
+            segmentId: segment,
+            audience: segment ? 'segment' : 'all',
+          },
           ctx,
         );
     const counts = members
       ? countsFromReasonRows(
-          await this.prisma.$queryRaw<Array<{ reason: string | null; n: bigint }>>(Prisma.sql`
+          await this.prisma.$queryRaw<
+            Array<{ reason: string | null; n: bigint }>
+          >(Prisma.sql`
             SELECT reason, COUNT(*) AS n
             FROM (${audienceReasonsSql(businessId, members.sql, ctx.settings, new Date(), campaignId)}) x
             GROUP BY reason`),
@@ -279,7 +353,11 @@ export class CampaignService {
   // ── Send / schedule ────────────────────────────────────────────────────
 
   private windowDetails(ctx: CampaignBusinessContext, now: Date) {
-    const next = nextSendWindowStart(now, ctx.timezone, ctx.settings.sendWindow);
+    const next = nextSendWindowStart(
+      now,
+      ctx.timezone,
+      ctx.settings.sendWindow,
+    );
     return {
       window: ctx.settings.sendWindow,
       timezone: ctx.timezone,
@@ -292,7 +370,8 @@ export class CampaignService {
     if (!ctx.postalAddress || !ctx.postalAddress.trim()) {
       throw new UnprocessableEntityException({
         code: 'CAMPAIGN_SENDER_INCOMPLETE',
-        message: 'Add the business postal address in campaign settings before sending.',
+        message:
+          'Add the business postal address in campaign settings before sending.',
         details: { missing: 'postalAddress' },
       });
     }
@@ -324,7 +403,9 @@ export class CampaignService {
         details: { status: c.status },
       });
     }
-    if (!(CAMPAIGN_CHANNELS_ACCEPTED as readonly string[]).includes(c.channel)) {
+    if (
+      !(CAMPAIGN_CHANNELS_ACCEPTED as readonly string[]).includes(c.channel)
+    ) {
       throw new UnprocessableEntityException({
         code: 'CAMPAIGN_CHANNEL_UNAVAILABLE',
         message: 'Only email campaigns are available for now.',
@@ -337,9 +418,16 @@ export class CampaignService {
     let at: Date | null = null;
     if (dto.sendAt) {
       at = parseBusinessWallClock(dto.sendAt, ctx.timezone);
-      const refusal = scheduleRefusal(at, now, ctx.timezone, ctx.settings.sendWindow);
+      const refusal = scheduleRefusal(
+        at,
+        now,
+        ctx.timezone,
+        ctx.settings.sendWindow,
+      );
       if (refusal) this.refuseSchedule(refusal, ctx, at ?? now);
-    } else if (!isInsideSendWindow(now, ctx.timezone, ctx.settings.sendWindow)) {
+    } else if (
+      !isInsideSendWindow(now, ctx.timezone, ctx.settings.sendWindow)
+    ) {
       this.refuseSchedule('CAMPAIGN_OUTSIDE_SEND_WINDOW', ctx, now);
     }
 
@@ -350,7 +438,10 @@ export class CampaignService {
         message: audience.segmentDeleted
           ? 'Its segment was deleted. Create the campaign again with a new audience.'
           : 'Nobody in this audience can receive it.',
-        details: { excluded: audience.excluded, segmentDeleted: audience.segmentDeleted },
+        details: {
+          excluded: audience.excluded,
+          segmentDeleted: audience.segmentDeleted,
+        },
       });
     }
 
@@ -383,7 +474,12 @@ export class CampaignService {
           const built = await this.dispatch.buildRecipients(tx, c, ctx);
           await tx.campaign.updateMany({
             where: { id, restaurantId: businessId },
-            data: { audienceSnapshot: snapshot(built.counts, built.segmentName) as object },
+            data: {
+              audienceSnapshot: snapshot(
+                built.counts,
+                built.segmentName,
+              ) as object,
+            },
           });
         }
         return tx.campaign.findFirstOrThrow({
@@ -392,22 +488,35 @@ export class CampaignService {
         });
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2002') this.keyReused();
+      if (
+        e instanceof Prisma.PrismaClientKnownRequestError &&
+        e.code === 'P2002'
+      )
+        this.keyReused();
       throw e;
     }
 
-    if (previousRunAt) await this.dispatch.removeScheduledRun(id, previousRunAt);
+    if (previousRunAt)
+      await this.dispatch.removeScheduledRun(id, previousRunAt);
     try {
       await this.dispatch.enqueueRun(id, businessId, at ?? undefined);
-    } catch {
+    } catch (e) {
       // Redis down: the sweeper picks up due scheduled and stalled sending
       // campaigns, so the send is not lost.
-      this.logger.warn(`Campaign ${id}: enqueue failed; the sweeper will pick it up`);
+      this.logger.warn(
+        `Campaign ${id}: enqueue failed (${e instanceof Error ? e.message : 'unknown'}); the sweeper will pick it up`,
+      );
     }
-    await this.audit(businessId, viewer.userId, at ? 'campaign.schedule' : 'campaign.send', id, {
-      willReceive: audience.willReceive,
-      scheduledAt: at?.toISOString() ?? null,
-    });
+    await this.audit(
+      businessId,
+      viewer.userId,
+      at ? 'campaign.schedule' : 'campaign.send',
+      id,
+      {
+        willReceive: audience.willReceive,
+        scheduledAt: at?.toISOString() ?? null,
+      },
+    );
     const [campaign] = await this.view(businessId, [moved]);
     return { campaign, replayed: false };
   }
@@ -415,7 +524,8 @@ export class CampaignService {
   private keyReused(): never {
     throw new ConflictException({
       code: 'IDEMPOTENCY_KEY_REUSED',
-      message: 'This attempt key was used for a different send. Start a new send.',
+      message:
+        'This attempt key was used for a different send. Start a new send.',
     });
   }
 
@@ -445,7 +555,12 @@ export class CampaignService {
     const c = await this.load(businessId, id);
     const r = await this.prisma.campaign.updateMany({
       where: { id, restaurantId: businessId, status: 'scheduled' },
-      data: { status: 'draft', scheduledAt: null, idempotencyKey: null, sendRequestHash: null },
+      data: {
+        status: 'draft',
+        scheduledAt: null,
+        idempotencyKey: null,
+        sendRequestHash: null,
+      },
     });
     if (r.count === 0) this.notEditable(c.status);
     await this.dispatch.removeScheduledRun(id, c.scheduledAt);
@@ -463,31 +578,52 @@ export class CampaignService {
     if (c.status !== 'paused') this.notEditable(c.status);
     const ctx = await this.context(businessId);
     const now = new Date();
-    if (c.pausedReason === 'CAMPAIGN_DAILY_CAP_REACHED' && (await this.sentToday(ctx)) >= ctx.settings.dailyCap) {
+    if (
+      c.pausedReason === 'CAMPAIGN_DAILY_CAP_REACHED' &&
+      (await this.sentToday(ctx)) >= ctx.settings.dailyCap
+    ) {
       throw new ConflictException({
         code: 'CAMPAIGN_NOT_EDITABLE',
-        message: "Today's email limit is used up. It resumes on its own tomorrow.",
+        message:
+          "Today's email limit is used up. It resumes on its own tomorrow.",
         details: { status: c.status, pausedReason: c.pausedReason },
       });
     }
     // A campaign paused before its scheduled time ever fired has no
     // recipients yet: it goes back to scheduled (its own time, or now).
-    const built = await this.prisma.campaignRecipient.count({ where: { campaignId: id, restaurantId: businessId } });
+    const built = await this.prisma.campaignRecipient.count({
+      where: { campaignId: id, restaurantId: businessId },
+    });
     const future = !!c.scheduledAt && c.scheduledAt.getTime() > now.getTime();
-    if (!(built === 0 && future) && !isInsideSendWindow(now, ctx.timezone, ctx.settings.sendWindow)) {
+    if (
+      !(built === 0 && future) &&
+      !isInsideSendWindow(now, ctx.timezone, ctx.settings.sendWindow)
+    ) {
       this.refuseSchedule('CAMPAIGN_OUTSIDE_SEND_WINDOW', ctx, now);
     }
-    const runAt = built === 0 && future ? c.scheduledAt! : now;
+    const runAt = built === 0 && future ? c.scheduledAt : now;
     const r = await this.prisma.campaign.updateMany({
       where: { id, restaurantId: businessId, status: 'paused' },
       data:
         built === 0
-          ? { status: 'scheduled', scheduledAt: runAt, pausedReason: null, resumeAt: null }
+          ? {
+              status: 'scheduled',
+              scheduledAt: runAt,
+              pausedReason: null,
+              resumeAt: null,
+            }
           : { status: 'sending', pausedReason: null, resumeAt: null },
     });
     if (r.count === 0) this.notEditable('paused');
-    await this.dispatch.enqueueRun(id, businessId, runAt, built === 0 ? 'run' : 'resume');
-    await this.audit(businessId, viewer.userId, 'campaign.resume', id, { pausedReason: c.pausedReason });
+    await this.dispatch.enqueueRun(
+      id,
+      businessId,
+      runAt,
+      built === 0 ? 'run' : 'resume',
+    );
+    await this.audit(businessId, viewer.userId, 'campaign.resume', id, {
+      pausedReason: c.pausedReason,
+    });
     return this.getCampaign(businessId, id);
   }
 
@@ -496,19 +632,35 @@ export class CampaignService {
     const c = await this.load(businessId, id);
     const r = await this.prisma.$transaction(async (tx) => {
       const moved = await tx.campaign.updateMany({
-        where: { id, restaurantId: businessId, status: { in: ['sending', 'paused', 'scheduled'] } },
-        data: { status: 'cancelled', pausedReason: null, resumeAt: null, sendFinishedAt: new Date() },
+        where: {
+          id,
+          restaurantId: businessId,
+          status: { in: ['sending', 'paused', 'scheduled'] },
+        },
+        data: {
+          status: 'cancelled',
+          pausedReason: null,
+          resumeAt: null,
+          sendFinishedAt: new Date(),
+        },
       });
       if (moved.count === 0) return 0;
       await tx.campaignRecipient.updateMany({
-        where: { campaignId: id, restaurantId: businessId, status: { in: ['pending', 'deferred'] } },
+        where: {
+          campaignId: id,
+          restaurantId: businessId,
+          status: { in: ['pending', 'deferred'] },
+        },
         data: { status: 'cancelled' },
       });
       return moved.count;
     });
     if (r === 0) this.notEditable(c.status);
-    if (c.status === 'scheduled') await this.dispatch.removeScheduledRun(id, c.scheduledAt);
-    await this.audit(businessId, viewer.userId, 'campaign.cancel', id, { from: c.status });
+    if (c.status === 'scheduled')
+      await this.dispatch.removeScheduledRun(id, c.scheduledAt);
+    await this.audit(businessId, viewer.userId, 'campaign.cancel', id, {
+      from: c.status,
+    });
     return this.getCampaign(businessId, id);
   }
 
@@ -538,10 +690,19 @@ export class CampaignService {
    * "Send a test to me" (M+): only to the signed-in user's own address, with
    * a [Test] subject. Not counted against caps, no recipient row.
    */
-  async sendTest(businessId: string, id: string, viewer: CustomerViewer & { email: string }) {
+  async sendTest(
+    businessId: string,
+    id: string,
+    viewer: CustomerViewer & { email: string },
+  ) {
     const c = await this.load(businessId, id);
     const ctx = await this.context(businessId);
-    const token = signUnsubscribeToken({ restaurantId: businessId, customerId: 'test', channel: 'email', campaignId: c.id });
+    const token = signUnsubscribeToken({
+      restaurantId: businessId,
+      customerId: 'test',
+      channel: 'email',
+      campaignId: c.id,
+    });
     const rendered = renderCampaignEmail({
       subject: `[Test] ${c.subject ?? ''}`,
       body: c.body,
@@ -574,10 +735,17 @@ export class CampaignService {
     };
   }
 
-  async updateSettings(businessId: string, dto: UpdateCampaignSettingsDto, viewer: CustomerViewer) {
+  async updateSettings(
+    businessId: string,
+    dto: UpdateCampaignSettingsDto,
+    viewer: CustomerViewer,
+  ) {
     const next: CampaignSendSettings = {
       sendWindow: { start: dto.sendWindow.start, end: dto.sendWindow.end },
-      frequencyCap: { count: dto.frequencyCap.count, days: dto.frequencyCap.days },
+      frequencyCap: {
+        count: dto.frequencyCap.count,
+        days: dto.frequencyCap.days,
+      },
       dailyCap: dto.dailyCap,
       fromName: dto.fromName?.trim() || null,
       replyTo: dto.replyTo?.trim() || null,
@@ -621,10 +789,23 @@ export class CampaignService {
     return this.getSettings(businessId);
   }
 
-  private async audit(businessId: string, userId: string, action: string, id: string, details: object) {
+  private async audit(
+    businessId: string,
+    userId: string,
+    action: string,
+    id: string,
+    details: object,
+  ) {
     await this.prisma.auditLog
       .create({
-        data: { restaurantId: businessId, userId, action, resource: 'campaign', resourceId: id, details },
+        data: {
+          restaurantId: businessId,
+          userId,
+          action,
+          resource: 'campaign',
+          resourceId: id,
+          details,
+        },
       })
       .catch(() => undefined);
   }

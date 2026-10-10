@@ -11,7 +11,11 @@ import {
   ValidationPipe,
 } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
-import { BusinessRoles, RequireBusinessFeature, Sanitize } from 'src/lib/common';
+import {
+  BusinessRoles,
+  RequireBusinessFeature,
+  Sanitize,
+} from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { SegmentService } from './segment.service';
 import { CreateSegmentDto, PreviewSegmentDto } from './dto';
@@ -29,7 +33,13 @@ import {
  * ignored. `:segmentId` is a UUID so `preview` can never be read as one.
  */
 @Controller('business/:businessId/customers/segments')
-@UsePipes(new ValidationPipe({ transform: true, whitelist: true, forbidNonWhitelisted: true }))
+@UsePipes(
+  new ValidationPipe({
+    transform: true,
+    whitelist: true,
+    forbidNonWhitelisted: true,
+  }),
+)
 @RequireBusinessFeature('campaigns')
 @BusinessRoles(
   USER_ROLES.SUPER_ADMIN,
@@ -43,7 +53,10 @@ export class SegmentController {
   @Post()
   @Sanitize()
   @ApiOkResponse({ type: SegmentMutationResponseDto })
-  create(@Param('businessId') businessId: string, @Body() dto: CreateSegmentDto) {
+  create(
+    @Param('businessId') businessId: string,
+    @Body() dto: CreateSegmentDto,
+  ) {
     return this.segmentService.createSegment(businessId, dto);
   }
 
@@ -57,7 +70,10 @@ export class SegmentController {
   @Post('preview')
   @HttpCode(200)
   @ApiOkResponse({ type: SegmentPreviewResponseDto })
-  preview(@Param('businessId') businessId: string, @Body() dto: PreviewSegmentDto) {
+  preview(
+    @Param('businessId') businessId: string,
+    @Body() dto: PreviewSegmentDto,
+  ) {
     return this.segmentService.previewSegment(businessId, dto.rules);
   }
 

@@ -34,17 +34,27 @@ function keyMaterial(): Buffer {
   const blind = process.env.BLIND_INDEX_KEY;
   if (blind && blind.length >= 16) {
     return Buffer.from(
-      hkdfSync('sha256', Buffer.from(blind, 'utf8'), Buffer.alloc(0), 'unsubscribe-token-v1', 32),
+      hkdfSync(
+        'sha256',
+        Buffer.from(blind, 'utf8'),
+        Buffer.alloc(0),
+        'unsubscribe-token-v1',
+        32,
+      ),
     );
   }
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('UNSUBSCRIBE_TOKEN_KEY (or BLIND_INDEX_KEY) must be set in production');
+    throw new Error(
+      'UNSUBSCRIBE_TOKEN_KEY (or BLIND_INDEX_KEY) must be set in production',
+    );
   }
   return Buffer.from(DEV_FALLBACK, 'utf8');
 }
 
 function sign(body: string): string {
-  return createHmac('sha256', keyMaterial()).update(`${VERSION}.${body}`).digest('base64url');
+  return createHmac('sha256', keyMaterial())
+    .update(`${VERSION}.${body}`)
+    .digest('base64url');
 }
 
 export function signUnsubscribeToken(p: UnsubscribePayload): string {
@@ -54,34 +64,56 @@ export function signUnsubscribeToken(p: UnsubscribePayload): string {
 }
 
 /** The payload, or null when malformed, of an unknown version, or tampered. */
-export function verifyUnsubscribeToken(token: string): UnsubscribePayload | null {
+export function verifyUnsubscribeToken(
+  token: string,
+): UnsubscribePayload | null {
   if (typeof token !== 'string' || token.length > 512) return null;
   const parts = token.split('.');
   if (parts.length !== 3 || parts[0] !== VERSION) return null;
   const [, body, mac] = parts;
-  if (!/^[A-Za-z0-9_-]+$/.test(body) || !/^[A-Za-z0-9_-]+$/.test(mac)) return null;
+  if (!/^[A-Za-z0-9_-]+$/.test(body) || !/^[A-Za-z0-9_-]+$/.test(mac))
+    return null;
   const expected = Buffer.from(sign(body), 'utf8');
   const given = Buffer.from(mac, 'utf8');
-  if (expected.length !== given.length || !timingSafeEqual(expected, given)) return null;
+  if (expected.length !== given.length || !timingSafeEqual(expected, given))
+    return null;
   const fields = Buffer.from(body, 'base64url').toString('utf8').split('.');
   if (fields.length !== 4) return null;
   const [restaurantId, customerId, channel, campaign] = fields;
-  if (!ID_RE.test(restaurantId) || !ID_RE.test(customerId) || !CHANNEL_RE.test(channel)) return null;
+  if (
+    !ID_RE.test(restaurantId) ||
+    !ID_RE.test(customerId) ||
+    !CHANNEL_RE.test(channel)
+  )
+    return null;
   if (campaign !== '-' && !ID_RE.test(campaign)) return null;
-  return { restaurantId, customerId, channel, campaignId: campaign === '-' ? null : campaign };
+  return {
+    restaurantId,
+    customerId,
+    channel,
+    campaignId: campaign === '-' ? null : campaign,
+  };
 }
 
 /** HMAC of a client IP for consent events from public sources; never the IP. */
 export function hashClientIp(ip: string | null | undefined): string | null {
   if (!ip) return null;
-  return createHmac('sha256', keyMaterial()).update(`ip:${ip}`).digest('hex').slice(0, 32);
+  return createHmac('sha256', keyMaterial())
+    .update(`ip:${ip}`)
+    .digest('hex')
+    .slice(0, 32);
 }
 
 /** A coarse browser family for the consent event (no version, no device). */
 export function userAgentFamily(ua: string | null | undefined): string | null {
   if (!ua) return null;
   const s = ua.toLowerCase();
-  if (s.includes('googleimageproxy') || s.includes('outlook') || s.includes('yahoo')) return 'mail-client';
+  if (
+    s.includes('googleimageproxy') ||
+    s.includes('outlook') ||
+    s.includes('yahoo')
+  )
+    return 'mail-client';
   if (s.includes('edg/')) return 'edge';
   if (s.includes('chrome/')) return 'chrome';
   if (s.includes('firefox/')) return 'firefox';

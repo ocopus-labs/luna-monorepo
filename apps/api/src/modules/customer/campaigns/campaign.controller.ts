@@ -76,15 +76,25 @@ export class CampaignController {
     @Body() dto: CreateCampaignDto,
     @Session() session: UserSession,
   ) {
-    const { campaign } = await this.campaignService.createCampaign(businessId, dto, session.user.id);
-    return { campaign, timezone: (await this.campaignService.getSettings(businessId)).timezone };
+    const { campaign } = await this.campaignService.createCampaign(
+      businessId,
+      dto,
+      session.user.id,
+    );
+    return {
+      campaign,
+      timezone: (await this.campaignService.getSettings(businessId)).timezone,
+    };
   }
 
   /** Who would get it, and who wouldn't and why (§5.7 step 1). */
   @Post('audience')
   @HttpCode(200)
   @ApiOkResponse({ type: CampaignAudienceResponseDto })
-  audience(@Param('businessId') businessId: string, @Body() dto: CampaignAudienceDto) {
+  audience(
+    @Param('businessId') businessId: string,
+    @Body() dto: CampaignAudienceDto,
+  ) {
     return this.campaignService.audience(businessId, dto.segmentId ?? null);
   }
 
@@ -92,7 +102,10 @@ export class CampaignController {
   @Post('render')
   @HttpCode(200)
   @ApiOkResponse({ type: RenderedCampaignResponseDto })
-  render(@Param('businessId') businessId: string, @Body() dto: RenderCampaignDto) {
+  render(
+    @Param('businessId') businessId: string,
+    @Body() dto: RenderCampaignDto,
+  ) {
     return this.campaignService.render(businessId, dto.subject, dto.body);
   }
 
@@ -111,26 +124,39 @@ export class CampaignController {
     @Session() session: UserSession,
     @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.campaignService.updateSettings(businessId, dto, viewer(session, bu));
+    return this.campaignService.updateSettings(
+      businessId,
+      dto,
+      viewer(session, bu),
+    );
   }
 
   @Get(':id')
   @ApiOkResponse({ type: CampaignDetailResponseDto })
-  findOne(@Param('businessId') businessId: string, @Param('id', ParseUUIDPipe) id: string) {
+  findOne(
+    @Param('businessId') businessId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.campaignService.getCampaign(businessId, id);
   }
 
   /** Legacy alias of the detail. */
   @Get(':id/stats')
   @ApiOkResponse({ type: CampaignDetailResponseDto })
-  stats(@Param('businessId') businessId: string, @Param('id', ParseUUIDPipe) id: string) {
+  stats(
+    @Param('businessId') businessId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.campaignService.getCampaignStats(businessId, id);
   }
 
   @Post(':id/audience')
   @HttpCode(200)
   @ApiOkResponse({ type: CampaignAudienceResponseDto })
-  campaignAudience(@Param('businessId') businessId: string, @Param('id', ParseUUIDPipe) id: string) {
+  campaignAudience(
+    @Param('businessId') businessId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
     return this.campaignService.audience(businessId, null, id);
   }
 
@@ -145,7 +171,12 @@ export class CampaignController {
     @Session() session: UserSession,
     @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.campaignService.sendCampaign(businessId, id, dto, viewer(session, bu));
+    return this.campaignService.sendCampaign(
+      businessId,
+      id,
+      dto,
+      viewer(session, bu),
+    );
   }
 
   /** To the signed-in user's own email only. */

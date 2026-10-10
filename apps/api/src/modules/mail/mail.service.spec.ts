@@ -92,7 +92,11 @@ describe('MailService delivery controls', () => {
     jest.useFakeTimers().setSystemTime(new Date('2026-10-09T15:00:00Z'));
     sendMock.mockResolvedValue({
       data: null,
-      error: { name: 'daily_quota_exceeded', message: 'quota', statusCode: 429 },
+      error: {
+        name: 'daily_quota_exceeded',
+        message: 'quota',
+        statusCode: 429,
+      },
     });
     const service = build();
     const first = await service.send(mail).catch((e: unknown) => e);
@@ -107,9 +111,15 @@ describe('MailService delivery controls', () => {
 
   it('passes the idempotency key and from name to Resend', async () => {
     sendMock.mockResolvedValue({ data: { id: 'em_9' }, error: null });
-    await build().send({ ...mail, idempotencyKey: 'rcpt-1', fromName: 'Cafe "Uno"' });
+    await build().send({
+      ...mail,
+      idempotencyKey: 'rcpt-1',
+      fromName: 'Cafe "Uno"',
+    });
     expect(sendMock).toHaveBeenCalledWith(
-      expect.objectContaining({ from: expect.stringMatching(/^"Cafe Uno" <.+>$/) }),
+      expect.objectContaining({
+        from: expect.stringMatching(/^"Cafe Uno" <.+>$/),
+      }),
       { idempotencyKey: 'rcpt-1' },
     );
   });

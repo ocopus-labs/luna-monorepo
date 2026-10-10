@@ -1,6 +1,10 @@
 import { Prisma } from '@prisma/client';
 import { brandFromBusiness } from 'src/lib/branding/brand';
-import { frequencyWindowStart, readCampaignSettings, type CampaignSendSettings } from 'src/lib/customers';
+import {
+  frequencyWindowStart,
+  readCampaignSettings,
+  type CampaignSendSettings,
+} from 'src/lib/customers';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 
 /** What a campaign send needs to know about the business. */
@@ -40,7 +44,8 @@ export async function loadCampaignContext(
   const brand = brandFromBusiness(biz);
   const settingsObj = (biz.settings ?? {}) as Record<string, unknown>;
   const branding = (settingsObj.branding ?? {}) as Record<string, unknown>;
-  const hasAccent = typeof branding.color === 'string' || typeof branding.accent === 'string';
+  const hasAccent =
+    typeof branding.color === 'string' || typeof branding.accent === 'string';
   return {
     restaurantId,
     businessName: biz.name,
@@ -66,7 +71,10 @@ export function unsubscribePageUrl(token: string): string {
  * proxies `/api/**` to the API.
  */
 export function unsubscribeOneClickUrl(token: string): string {
-  const base = (process.env.API_PUBLIC_URL || primaryFrontendUrl()).replace(/\/$/, '');
+  const base = (process.env.API_PUBLIC_URL || primaryFrontendUrl()).replace(
+    /\/$/,
+    '',
+  );
   return `${base}/api/v1/public/unsubscribe/${token}`;
 }
 
@@ -112,10 +120,17 @@ export function audienceReasonsSql(
 export interface AudienceCounts {
   total: number;
   willReceive: number;
-  excluded: { noEmail: number; unsubscribed: number; noConsent: number; frequencyCap: number };
+  excluded: {
+    noEmail: number;
+    unsubscribed: number;
+    noConsent: number;
+    frequencyCap: number;
+  };
 }
 
-export function countsFromReasonRows(rows: Array<{ reason: string | null; n: bigint | number }>): AudienceCounts {
+export function countsFromReasonRows(
+  rows: Array<{ reason: string | null; n: bigint | number }>,
+): AudienceCounts {
   const by = new Map(rows.map((r) => [r.reason, Number(r.n)]));
   const excluded = {
     noEmail: by.get('no_email') ?? 0,
@@ -125,7 +140,12 @@ export function countsFromReasonRows(rows: Array<{ reason: string | null; n: big
   };
   const willReceive = by.get(null) ?? 0;
   return {
-    total: willReceive + excluded.noEmail + excluded.unsubscribed + excluded.noConsent + excluded.frequencyCap,
+    total:
+      willReceive +
+      excluded.noEmail +
+      excluded.unsubscribed +
+      excluded.noConsent +
+      excluded.frequencyCap,
     willReceive,
     excluded,
   };

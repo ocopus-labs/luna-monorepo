@@ -35,7 +35,12 @@ import { MailModule } from '../mail/mail.module';
   ],
   // SegmentController before CustomerController: `customers/segments` must
   // never be read as `customers/:customerId` (BE-CUS-11).
-  controllers: [SegmentController, CampaignController, UnsubscribeController, CustomerController],
+  controllers: [
+    SegmentController,
+    CampaignController,
+    UnsubscribeController,
+    CustomerController,
+  ],
   providers: [
     CustomerService,
     CustomerConsentService,

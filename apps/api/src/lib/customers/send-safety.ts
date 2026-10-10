@@ -64,7 +64,11 @@ export function campaignSettingsError(s: CampaignSendSettings): string | null {
   if (!Number.isInteger(days) || days < f.minDays || days > f.maxDays) {
     return 'frequencyCap.days';
   }
-  if (!Number.isInteger(s.dailyCap) || s.dailyCap < 1 || s.dailyCap > CAMPAIGN_DAILY_CAP_MAX) {
+  if (
+    !Number.isInteger(s.dailyCap) ||
+    s.dailyCap < 1 ||
+    s.dailyCap > CAMPAIGN_DAILY_CAP_MAX
+  ) {
     return 'dailyCap';
   }
   if (s.replyTo && !isValidReplyTo(s.replyTo)) return 'replyTo';
@@ -81,13 +85,21 @@ export function campaignSettingsError(s: CampaignSendSettings): string | null {
 export function readCampaignSettings(settings: unknown): CampaignSendSettings {
   const raw =
     settings && typeof settings === 'object'
-      ? ((settings as Record<string, unknown>).campaigns as Record<string, unknown> | undefined)
+      ? ((settings as Record<string, unknown>).campaigns as
+          Record<string, unknown> | undefined)
       : undefined;
   const d = DEFAULT_CAMPAIGN_SETTINGS;
-  if (!raw || typeof raw !== 'object') return { ...d, sendWindow: { ...d.sendWindow }, frequencyCap: { ...d.frequencyCap } };
+  if (!raw || typeof raw !== 'object') {
+    return {
+      ...d,
+      sendWindow: { ...d.sendWindow },
+      frequencyCap: { ...d.frequencyCap },
+    };
+  }
   const win = (raw.sendWindow ?? {}) as Record<string, unknown>;
   const freq = (raw.frequencyCap ?? {}) as Record<string, unknown>;
-  const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
+  const str = (v: unknown) =>
+    typeof v === 'string' && v.trim() ? v.trim() : null;
   const out: CampaignSendSettings = {
     sendWindow: {
       start: typeof win.start === 'string' ? win.start : d.sendWindow.start,
@@ -102,18 +114,30 @@ export function readCampaignSettings(settings: unknown): CampaignSendSettings {
     replyTo: str(raw.replyTo),
     postalAddress: str(raw.postalAddress),
   };
-  const bad = campaignSettingsError(out);
-  if (bad?.startsWith('sendWindow')) out.sendWindow = { ...d.sendWindow };
-  if (bad?.startsWith('frequencyCap')) out.frequencyCap = { ...d.frequencyCap };
-  if (bad === 'dailyCap') out.dailyCap = d.dailyCap;
-  if (bad === 'replyTo') out.replyTo = null;
+  // Each part is checked on its own (the error helper stops at the first),
+  // so one bad stored value can't hide another.
+  for (let i = 0; i < 6; i++) {
+    const bad = campaignSettingsError(out);
+    if (!bad) break;
+    if (bad.startsWith('sendWindow')) out.sendWindow = { ...d.sendWindow };
+    else if (bad.startsWith('frequencyCap'))
+      out.frequencyCap = { ...d.frequencyCap };
+    else if (bad === 'dailyCap') out.dailyCap = d.dailyCap;
+    else if (bad === 'replyTo') out.replyTo = null;
+    else if (bad === 'fromName') out.fromName = null;
+    else if (bad === 'postalAddress') out.postalAddress = null;
+  }
   return out;
 }
 
 function windowMinutes(window: { start: string; end: string }) {
   return {
-    start: hhmmToMinutes(window.start) ?? hhmmToMinutes(CAMPAIGN_SEND_WINDOW_DEFAULT.start)!,
-    end: hhmmToMinutes(window.end) ?? hhmmToMinutes(CAMPAIGN_SEND_WINDOW_DEFAULT.end)!,
+    start:
+      hhmmToMinutes(window.start) ??
+      hhmmToMinutes(CAMPAIGN_SEND_WINDOW_DEFAULT.start)!,
+    end:
+      hhmmToMinutes(window.end) ??
+      hhmmToMinutes(CAMPAIGN_SEND_WINDOW_DEFAULT.end)!,
   };
 }
 
@@ -142,7 +166,11 @@ export function nextSendWindowStart(
   const m = wallClockMinutesOf(instant, timeZone);
   if (m >= start && m < end) return instant;
   const today = formatDateOnlyInTz(instant, timeZone);
-  return wallClockMinutesToUtc(today, m < start ? start : start + 1440, timeZone);
+  return wallClockMinutesToUtc(
+    today,
+    m < start ? start : start + 1440,
+    timeZone,
+  );
 }
 
 /** The business-time calendar day key (`YYYY-MM-DD`) a send is counted on. */
@@ -155,7 +183,10 @@ export function sendDayKey(instant: Date, timeZone: string): string {
  * the UTC instant, or null when malformed or a time that doesn't exist (DST
  * gap: the round trip disagrees).
  */
-export function parseBusinessWallClock(value: string, timeZone: string): Date | null {
+export function parseBusinessWallClock(
+  value: string,
+  timeZone: string,
+): Date | null {
   const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/.exec(value.trim());
   if (!m) return null;
   const [y, mo, d, h, mi] = m.slice(1).map(Number);
@@ -168,7 +199,8 @@ export function parseBusinessWallClock(value: string, timeZone: string): Date | 
 /** The furthest a campaign may be scheduled ahead. */
 export const CAMPAIGN_MAX_SCHEDULE_DAYS = 90;
 
-export type ScheduleRefusal = 'CAMPAIGN_SCHEDULE_INVALID' | 'CAMPAIGN_OUTSIDE_SEND_WINDOW';
+export type ScheduleRefusal =
+  'CAMPAIGN_SCHEDULE_INVALID' | 'CAMPAIGN_OUTSIDE_SEND_WINDOW';
 
 /** Why a schedule (or a send-now at `now`) is refused, or null. */
 export function scheduleRefusal(
@@ -182,7 +214,8 @@ export function scheduleRefusal(
   if (at.getTime() > now.getTime() + CAMPAIGN_MAX_SCHEDULE_DAYS * 86_400_000) {
     return 'CAMPAIGN_SCHEDULE_INVALID';
   }
-  if (!isInsideSendWindow(at, timeZone, window)) return 'CAMPAIGN_OUTSIDE_SEND_WINDOW';
+  if (!isInsideSendWindow(at, timeZone, window))
+    return 'CAMPAIGN_OUTSIDE_SEND_WINDOW';
   return null;
 }
 
@@ -192,11 +225,7 @@ export function frequencyWindowStart(now: Date, days: number): Date {
 }
 
 export type RecipientExclusion =
-  | 'inactive'
-  | 'no_email'
-  | 'unsubscribed'
-  | 'no_consent'
-  | 'frequency_cap';
+  'inactive' | 'no_email' | 'unsubscribed' | 'no_consent' | 'frequency_cap';
 
 /**
  * Whether one recipient may be emailed right now (checked per recipient at
@@ -205,13 +234,19 @@ export type RecipientExclusion =
  * frequency window. Null means send. The order is the audience breakdown's.
  */
 export function recipientExclusion(input: {
-  customer: { status: string; erasedAt: Date | null; mergedIntoId: string | null; hasEmail: boolean } | null;
+  customer: {
+    status: string;
+    erasedAt: Date | null;
+    mergedIntoId: string | null;
+    hasEmail: boolean;
+  } | null;
   consentState: string | null;
   recentSends: number;
   frequencyCap: number;
 }): RecipientExclusion | null {
   const c = input.customer;
-  if (!c || c.status !== 'active' || c.erasedAt || c.mergedIntoId) return 'inactive';
+  if (!c || c.status !== 'active' || c.erasedAt || c.mergedIntoId)
+    return 'inactive';
   if (!c.hasEmail) return 'no_email';
   if (input.consentState === 'unsubscribed') return 'unsubscribed';
   if (input.consentState !== 'granted') return 'no_consent';
@@ -230,7 +265,11 @@ export async function pauseCampaignsForFeatureOff(
 ): Promise<number> {
   const r = await tx.campaign.updateMany({
     where: { restaurantId, status: { in: ['scheduled', 'sending', 'paused'] } },
-    data: { status: 'paused', pausedReason: 'FEATURE_DISABLED', resumeAt: null },
+    data: {
+      status: 'paused',
+      pausedReason: 'FEATURE_DISABLED',
+      resumeAt: null,
+    },
   });
   return r.count;
 }
