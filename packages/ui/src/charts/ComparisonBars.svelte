@@ -69,30 +69,85 @@
     const d = row._d as ComparisonDatum['display'] | undefined;
     return (key === 'ghost' ? d?.ghost : d?.value) ?? '';
   };
+
+  // Keyboard read-out (the tooltip for keyboard users): one tab stop; ←/→
+  // (Home/End) step through the bars and both values are shown and announced.
+  let focused = $state(false);
+  let at = $state<number | null>(null);
+  const bar = $derived(at === null ? null : (data[at] ?? null));
+  const readout = $derived(
+    bar
+      ? `${bar.longLabel ?? bar.label} · ${valueLabel} ${bar.display.value}${bar.pending ? ', so far' : ''} · ${ghostLabel} ${bar.display.ghost}`
+      : '',
+  );
+  function onKeydown(e: KeyboardEvent) {
+    if (data.length === 0) return;
+    const last = data.length - 1;
+    const next =
+      e.key === 'ArrowRight'
+        ? at === null
+          ? 0
+          : Math.min(last, at + 1)
+        : e.key === 'ArrowLeft'
+          ? at === null
+            ? last
+            : Math.max(0, at - 1)
+          : e.key === 'Home'
+            ? 0
+            : e.key === 'End'
+              ? last
+              : null;
+    if (next === null) return;
+    e.preventDefault();
+    at = next;
+  }
 </script>
 
 <figure class={cn('flex flex-col gap-2', className)} data-comparison-bars>
-  <div aria-hidden="true">
-    <EvilBarChart
-      {config}
-      data={rows}
-      xDataKey="label"
-      barRadius={3}
-      barGap={2}
-      animationType="left-to-right"
-      class="aspect-auto h-56 w-full"
-      initialDimension={{ width: 640, height: 224 }}
-    >
-      <EvilBarChart.Grid />
-      <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
-      <EvilBarChart.YAxis
-        tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
-      />
-      <EvilBarChart.Tooltip valueFormatter={formatValue} />
-      <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
-      <EvilBarChart.Bar dataKey="value" />
-    </EvilBarChart>
+  <!-- Keyboard read-out: a focusable group handling arrow keys (the chart itself is aria-hidden). -->
+  <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+  <div
+    role="group"
+    tabindex={data.length ? 0 : -1}
+    aria-label="{label}. Use the arrow keys to read each value."
+    class="rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+    onkeydown={onKeydown}
+    onfocus={() => (focused = true)}
+    onblur={() => {
+      focused = false;
+      at = null;
+    }}
+  >
+    <div aria-hidden="true">
+      <EvilBarChart
+        {config}
+        data={rows}
+        xDataKey="label"
+        barRadius={3}
+        barGap={2}
+        animationType="left-to-right"
+        class="aspect-auto h-56 w-full"
+        initialDimension={{ width: 640, height: 224 }}
+      >
+        <EvilBarChart.Grid />
+        <EvilBarChart.XAxis dataKey="label" minTickGap={14} />
+        <EvilBarChart.YAxis
+          tickFormatter={formatTick ? (v: unknown) => formatTick(Number(v)) : undefined}
+        />
+        <EvilBarChart.Tooltip valueFormatter={formatValue} />
+        <EvilBarChart.Bar dataKey="ghost" variant="hatched" />
+        <EvilBarChart.Bar dataKey="value" />
+      </EvilBarChart>
+    </div>
   </div>
+  <!-- Always mounted, so the first value is announced; hidden until focused. -->
+  <p
+    class={cn('min-h-5 text-xs text-foreground tabular-nums', !focused && 'sr-only')}
+    aria-live="polite"
+    data-chart-readout
+  >
+    {focused ? readout || 'Use ← and → to read each value' : ''}
+  </p>
   <ul class="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" aria-hidden="true">
     <li class="flex items-center gap-1.5">
       <span class="inline-block size-2.5 rounded-[3px] bg-current" style:color={colour}></span>

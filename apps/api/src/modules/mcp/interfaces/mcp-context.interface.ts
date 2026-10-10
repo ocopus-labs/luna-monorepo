@@ -7,7 +7,10 @@ import {
   VarianceService,
 } from 'src/modules/inventory';
 import { PaymentService } from 'src/modules/payment';
-import { AnalyticsService } from 'src/modules/analytics';
+import {
+  AnalyticsService,
+  AnalyticsTrendsService,
+} from 'src/modules/analytics';
 import { TeamService } from 'src/modules/team';
 import { ExpenseService } from 'src/modules/expense';
 import { SearchService } from 'src/modules/search';
@@ -90,6 +93,8 @@ export interface McpContext {
   varianceService?: VarianceService;
   paymentService: PaymentService;
   analyticsService: AnalyticsService;
+  /** Trend, breakdown and heatmap on the one definition of sales (BE-ANA-24). */
+  analyticsTrendsService?: AnalyticsTrendsService;
   teamService: TeamService;
   expenseService: ExpenseService;
   searchService: SearchService;

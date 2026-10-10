@@ -13,6 +13,11 @@ export {
   type ComparisonDatum,
 } from './ComparisonBars.svelte';
 export { default as TrendChart, type TrendDatum } from './TrendChart.svelte';
+export {
+  default as Heatmap,
+  type HeatmapAxisItem,
+  type HeatmapCell,
+} from './Heatmap.svelte';
 export { default as Sparkline } from './Sparkline.svelte';
 export { default as DeltaText } from './DeltaText.svelte';
 export { chartToneClass, chartToneVar, toneOfColor, type ChartTone } from './tones';

@@ -169,6 +169,7 @@ export * from './finance/expenses';
 export * from './finance/tax';
 export * from './analytics/api';
 export * from './analytics/home';
+export * from './analytics/page';
 export * from './customers/api';
 export * from './customers/display';
 export * from './loyalty/api';

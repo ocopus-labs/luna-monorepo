@@ -1288,6 +1288,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/analytics/breakdown": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** an10–an12: ranked rows by item, category, source, staff or payment method. */
+        get: operations["AnalyticsController_getBreakdown"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/daily/generate": {
         parameters: {
             query?: never;
@@ -1328,6 +1345,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["AnalyticsController_getDashboard"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/heatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** an11: orders placed by weekday × hour on the business clock (M19, D6). */
+        get: operations["AnalyticsController_getHeatmap"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1585,6 +1619,23 @@ export interface paths {
             cookie?: never;
         };
         get: operations["AnalyticsController_getTopItems"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/analytics/trend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** an10: net/gross/refunds/bills per day (or week) with the comparison period. */
+        get: operations["AnalyticsController_getTrend"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4454,7 +4505,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Busiest hours; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
+        /** Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
         get: operations["OrderController_getPeakHours"];
         put?: never;
         post?: never;
@@ -8559,6 +8610,19 @@ export interface components {
             /** @description Null with no bills. */
             value: number | null;
         };
+        AnalyticsBreakdownResponseDto: {
+            asOf: string;
+            /** @enum {string} */
+            by: "method" | "category" | "source" | "staff" | "item";
+            currency: string;
+            excluded: components["schemas"]["AnalyticsExcludedDto"] | null;
+            /** @enum {string} */
+            metric: "net_sales" | "item_sales" | "money_taken";
+            other: components["schemas"]["BreakdownOtherDto"] | null;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            rows: components["schemas"]["BreakdownRowDto"][];
+            total: components["schemas"]["BreakdownTotalDto"];
+        };
         AnalyticsChangeDto: {
             change: number;
             /** @description One decimal; null when the base is 0 ("new"). */
@@ -8570,10 +8634,12 @@ export interface components {
             cutoff: string | null;
             from: string;
             /**
-             * @description `same_weekday`: today vs the same weekday last week up to `cutoff` (D4).
+             * @description `same_weekday`: a day vs the same weekday a week earlier (today: up to
+             *     `cutoff`, D4); `previous_week`: 2–7 days vs the same days a week earlier;
+             *     `previous_period`: the range of the same length just before.
              * @enum {string}
              */
-            mode: "same_weekday" | "previous_period";
+            mode: "same_weekday" | "previous_week" | "previous_period";
             to: string;
         };
         AnalyticsCountFigureDto: {
@@ -8584,6 +8650,23 @@ export interface components {
             /** @description Invoices and credit notes in the range in another currency. */
             count: number;
             currencies: string[];
+        };
+        AnalyticsHeatmapResponseDto: {
+            asOf: string;
+            /** @description 168 cells, Monday 00:00 first, by time ordered (D6). */
+            cells: components["schemas"]["HeatCellDto"][];
+            currency: string;
+            daysWithOrders: number;
+            /** @description At least 14 days between the first order and the range end. */
+            enoughHistory: boolean;
+            /** @description The business's first order, `YYYY-MM-DD`; null with none. */
+            firstOrderOn: string | null;
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description Σ cells (M10). */
+            totalOrders: number;
+            totalValue: number;
+            /** @description How many Mondays … Sundays the range holds (index 0 = Monday). */
+            weekdayDays: number[];
         };
         AnalyticsMoneyFigureDto: {
             compare: components["schemas"]["AnalyticsChangeDto"];
@@ -8613,6 +8696,44 @@ export interface components {
             timeZone: string;
             /** @description `YYYY-MM-DD`, inclusive. */
             to: string;
+        };
+        AnalyticsSalesResponseDto: {
+            asOf: string;
+            comparison: components["schemas"]["AnalyticsComparisonDto"];
+            /** @description Null when neither `expenses` nor `inventory` is on. */
+            costs: components["schemas"]["SalesCostsDto"] | null;
+            currency: string;
+            customers: components["schemas"]["SalesCustomersDto"];
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            features: components["schemas"]["SalesFeaturesDto"];
+            /** @description The an09 strip, each with its server delta. */
+            figures: components["schemas"]["SalesStripDto"];
+            orders: components["schemas"]["SalesOrderCountsDto"];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description M1–M9 for the whole range (equals the overview and GST). */
+            summary: components["schemas"]["SalesFiguresDto"];
+            voids: components["schemas"]["SalesVoidsDto"];
+        };
+        AnalyticsTrendResponseDto: {
+            asOf: string;
+            comparison: components["schemas"]["AnalyticsComparisonDto"];
+            currency: string;
+            excluded: components["schemas"]["AnalyticsExcludedDto"];
+            /** @enum {string} */
+            grain: "day" | "week";
+            netSalesChange: components["schemas"]["AnalyticsChangeDto"];
+            /** @description The range ends today: the last point is still accumulating. */
+            open: boolean;
+            points: components["schemas"]["TrendPointDto"][];
+            /**
+             * @description The comparison window's figures, cut at the same time when open (what
+             *     `netSalesChange` compares). The ghost points cover the whole previous
+             *     period, so on an open range they can add up to more than this.
+             */
+            previousTotal: components["schemas"]["SalesFiguresDto"];
+            range: components["schemas"]["AnalyticsRangeDto"];
+            /** @description M1–M9 over the range (equals Σ points and the overview). */
+            total: components["schemas"]["SalesFiguresDto"];
         };
         ApplicableCouponDto: {
             code: string;
@@ -8716,6 +8837,41 @@ export interface components {
             messageId: string;
             /** @description Omit to inherit the source thread's title. */
             title?: string;
+        };
+        BreakdownOtherDto: {
+            quantity: number | null;
+            /** @description How many rows are folded into "Other". */
+            rows: number;
+            /** @description `total − Σ listed`, computed on the server. */
+            value: number;
+        };
+        BreakdownRowDto: {
+            /** @description Staff: gross ÷ bills. */
+            averageBill: number | null;
+            /** @description Bills (source, staff), payments (method). */
+            count: number | null;
+            /** @description Source, staff, method. */
+            grossSales: number | null;
+            /** @description Stable id: menu item, category, source, staff member or method. */
+            key: string;
+            label: string;
+            /** @description Items and categories. */
+            quantity: number | null;
+            refunds: number | null;
+            /** @description Share of `total.value`, %, one decimal; null when the total isn't positive. */
+            share: number | null;
+            /**
+             * @description The ranked figure: net sales (source, staff), item sales (item,
+             *     category: before discounts and refunds, excl. tax), money taken (method).
+             */
+            value: number;
+        };
+        BreakdownTotalDto: {
+            count: number | null;
+            /** @description Source, staff: gross sales; method: payments taken before refunds. */
+            grossSales: number | null;
+            quantity: number | null;
+            value: number;
         };
         BulkAvailabilityDto: {
             isAvailable: boolean;
@@ -11184,6 +11340,15 @@ export interface components {
             taxableValue: number;
             totalTax: number;
         };
+        HeatCellDto: {
+            /** @description 0–23 on the business clock. */
+            hour: number;
+            orders: number;
+            /** @description Gross value of those orders, business currency. */
+            value: number;
+            /** @description ISO weekday on the business clock: 1 = Monday … 7 = Sunday. */
+            weekday: number;
+        };
         HomeApprovalsDto: {
             pending: number;
         };
@@ -13620,6 +13785,48 @@ export interface components {
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
         };
+        SalesCancellationDto: {
+            cancelled: number;
+            /** @description In percentage points; null when either side has no orders. */
+            compare: components["schemas"]["AnalyticsChangeDto"] | null;
+            /** @description Every order created in the range, cancelled included. */
+            created: number;
+            /** @description Cancelled ÷ every order created in the range, %, one decimal; null with none. */
+            value: number | null;
+        };
+        SalesCostsDto: {
+            /** @description M23; null when `inventory` is off or nothing sold was costed. */
+            costOfSales: number | null;
+            /**
+             * @description Some items sold in the range have no cost, so the cost of sales is
+             *     understated: profit is then "before stock cost" and food cost is null.
+             */
+            costOfSalesPartial: boolean;
+            /** @description M21: approved + paid expenses dated in the range; null when `expenses` is off. */
+            expenses: number | null;
+            /** @description M24: cost of sales ÷ taxable net sales, %, one decimal. */
+            foodCostPct: number | null;
+            /**
+             * @description M22: taxable net sales − expenses − cost of sales (when costed); null
+             *     when `expenses` is off (never "profit = sales").
+             */
+            profit: number | null;
+            /** @description True when the profit has the cost of sales taken off (D7). */
+            profitIncludesStockCost: boolean;
+            /** @description M25; null when `inventory` is off. */
+            wastage: number | null;
+        };
+        SalesCustomersDto: {
+            /** @description M26, counts only: distinct customers with a bill (merged as their survivor). */
+            customers: number;
+            newCustomers: number;
+            returningCustomers: number;
+            walkInBills: number;
+        };
+        SalesFeaturesDto: {
+            expenses: boolean;
+            inventory: boolean;
+        };
         SalesFiguresDto: {
             averageBill: number | null;
             bills: number;
@@ -13632,6 +13839,14 @@ export interface components {
             tax: number;
             taxableValue: number;
         };
+        SalesOrderCountsDto: {
+            /** @description M11. */
+            cancelled: number;
+            completed: number;
+            open: number;
+            /** @description M10: created in the range, not cancelled, not deleted. */
+            orders: number;
+        };
         SalesReportResponseDto: {
             asOf: string;
             currency: string;
@@ -13642,16 +13857,24 @@ export interface components {
             summary: components["schemas"]["SalesFiguresDto"];
             topItems: components["schemas"]["OverviewItemDto"][];
         };
-        SalesSummaryResponseDto: {
-            asOf: string;
-            currency: string;
-            excluded: components["schemas"]["AnalyticsExcludedDto"];
-            range: components["schemas"]["AnalyticsRangeDto"];
-            summary: components["schemas"]["SalesFiguresDto"];
+        SalesStripDto: {
+            averageBill: components["schemas"]["AnalyticsAverageFigureDto"];
+            bills: components["schemas"]["AnalyticsCountFigureDto"];
+            cancellationRate: components["schemas"]["SalesCancellationDto"];
+            grossSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            netSales: components["schemas"]["AnalyticsMoneyFigureDto"];
+            refunds: components["schemas"]["AnalyticsMoneyFigureDto"];
         };
         SalesTaxConfigDto: {
             nexusStates?: string[];
             taxExemptionId?: string;
+        };
+        SalesVoidsDto: {
+            /** @description M12: cancelled lines on live orders created in the range. */
+            lines: number;
+            quantity: number;
+            /** @description Their gross line value, business currency. */
+            value: number;
         };
         SaveFloorLayoutDto: {
             expectedVersion: number;
@@ -14578,6 +14801,26 @@ export interface components {
         };
         TransferOrderDto: {
             targetTableId: string;
+        };
+        TrendPointDto: {
+            bills: number;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            from: string;
+            grossSales: number;
+            netSales: number;
+            /** @description The comparison period's bucket at the same position (the ghost). */
+            previous: components["schemas"]["TrendValuesDto"];
+            refunds: number;
+            to: string;
+        };
+        TrendValuesDto: {
+            bills: number;
+            /** @description `YYYY-MM-DD`, inclusive. */
+            from: string;
+            grossSales: number;
+            netSales: number;
+            refunds: number;
+            to: string;
         };
         UnsubscribeResultDto: {
             /** @description The link had been used already (or consent was already off). */
@@ -17502,6 +17745,41 @@ export interface operations {
             };
         };
     };
+    AnalyticsController_getBreakdown: {
+        parameters: {
+            query: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                by: "method" | "category" | "source" | "staff" | "item";
+                /** @description Rows to list before "Other" (1–50, default 10). Ignored for `method`. */
+                limit?: string;
+                /** @description Items and categories: rank by `quantity` (items' default) or `value`. */
+                sort?: "quantity" | "value";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsBreakdownResponseDto"];
+                };
+            };
+        };
+    };
     AnalyticsController_generateDaily: {
         parameters: {
             query?: never;
@@ -17553,6 +17831,36 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AnalyticsController_getHeatmap: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsHeatmapResponseDto"];
+                };
             };
         };
     };
@@ -17859,6 +18167,12 @@ export interface operations {
                 endDate?: string;
                 /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
                 period?: string;
+                /**
+                 * @description `prev`: the range of the same length just before; `week`: the same days
+                 *     a week earlier (ranges of up to 7 days). Default: today vs the same
+                 *     weekday last week, any other range vs the previous period.
+                 */
+                compare?: "week" | "prev";
             };
             header?: never;
             path: {
@@ -17873,7 +18187,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["SalesSummaryResponseDto"];
+                    "application/json": components["schemas"]["AnalyticsSalesResponseDto"];
                 };
             };
         };
@@ -17935,6 +18249,44 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TopItemsResponseDto"];
+                };
+            };
+        };
+    };
+    AnalyticsController_getTrend: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+                /**
+                 * @description `prev`: the range of the same length just before; `week`: the same days
+                 *     a week earlier (ranges of up to 7 days). Default: today vs the same
+                 *     weekday last week, any other range vs the previous period.
+                 */
+                compare?: "week" | "prev";
+                /** @description Default: `day` up to 92 days, `week` beyond. */
+                grain?: "day" | "week";
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsTrendResponseDto"];
                 };
             };
         };

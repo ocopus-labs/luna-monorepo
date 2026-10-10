@@ -68,4 +68,62 @@ describe('analytics kit (analytics-brief §5.2)', () => {
     const loading = screen.getByRole('list', { name: 'Loading now' });
     expect(loading.querySelectorAll('[data-skeleton-row]')).toHaveLength(3);
   });
+
+  it('Heatmap: arrow keys move one tab stop through the cells and read "Fri 20:00 · 34 orders"', async () => {
+    const user = userEvent.setup();
+    render(AnalyticsHarness);
+    const grid = screen.getByRole('grid', { name: 'Orders by weekday and hour' });
+    const cells = within(grid).getAllByRole('gridcell');
+    expect(cells).toHaveLength(9);
+    // One tab stop: only the active cell is focusable.
+    expect(cells.filter((c) => c.getAttribute('tabindex') === '0')).toHaveLength(1);
+    cells[0]!.focus();
+    expect(cells[0]).toHaveAccessibleName('Mon 19:00 · No orders');
+    await user.keyboard('{ArrowDown}{ArrowDown}{ArrowRight}');
+    expect(document.activeElement).toHaveAccessibleName('Fri 20:00 · 34 orders');
+    expect(document.activeElement).toHaveAttribute('tabindex', '0');
+    expect(cells[0]).toHaveAttribute('tabindex', '-1');
+    expect(document.querySelector('[data-heatmap-tooltip]')).toHaveTextContent(
+      'Fri 20:00 · 34 orders',
+    );
+    await user.keyboard('{End}');
+    expect(document.activeElement).toHaveAccessibleName('Fri 21:00 · 12 orders');
+    await user.keyboard('{Control>}{Home}{/Control}');
+    expect(document.activeElement).toHaveAccessibleName('Mon 19:00 · No orders');
+  });
+
+  it('Heatmap: the empty cell is explicit, the busiest is the full tone, the table carries every value', () => {
+    render(AnalyticsHarness);
+    const grid = screen.getByRole('grid', { name: 'Orders by weekday and hour' });
+    const steps = within(grid)
+      .getAllByRole('gridcell')
+      .map((c) => c.getAttribute('data-step'));
+    expect(steps[0]).toBe('0');
+    expect(steps[7]).toBe('8');
+    const table = screen.getByRole('table', { name: 'Orders by weekday and hour' });
+    expect(within(table).getByRole('rowheader', { name: 'Friday' })).toBeInTheDocument();
+    expect(within(table).getByText('34 orders')).toBeInTheDocument();
+    expect(within(table).getAllByText('No orders')).toHaveLength(1);
+  });
+
+  it('TrendChart and ComparisonBars read values from the keyboard', async () => {
+    const user = userEvent.setup();
+    render(AnalyticsHarness);
+    const trend = screen.getByRole('group', { name: /^Net sales by day\./ });
+    trend.focus();
+    await user.keyboard('{Home}');
+    expect(document.querySelector('[data-trend-chart] [data-chart-readout]')).toHaveTextContent(
+      '7 Oct · Net sales ₹1,000.00 · Previous 7 days ₹900.00',
+    );
+    await user.keyboard('{End}');
+    expect(document.querySelector('[data-trend-chart] [data-chart-readout]')).toHaveTextContent(
+      '9 Oct · Net sales ₹400.00, so far',
+    );
+    const bars = screen.getByRole('group', { name: /^Orders by hour, today vs last Sat\./ });
+    bars.focus();
+    await user.keyboard('{ArrowRight}{ArrowRight}');
+    expect(
+      document.querySelector('[data-comparison-bars] [data-chart-readout]'),
+    ).toHaveTextContent('13:00 · Today 4 orders, so far · Last Sat 11 orders');
+  });
 });

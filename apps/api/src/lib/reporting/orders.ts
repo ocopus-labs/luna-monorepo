@@ -127,6 +127,8 @@ export interface ItemSales {
   /** Totals over every item, not only the listed ones. */
   totalQuantity: number;
   totalValue: number;
+  /** Items with sales in the window (the listed ones may be fewer). */
+  count: number;
 }
 
 /**
@@ -143,6 +145,8 @@ export async function itemSales(
     currency: string;
     window: InstantWindow;
     limit: number;
+    /** Rank by quantity (default) or by value. */
+    orderBy?: 'quantity' | 'value';
   },
 ): Promise<ItemSales> {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
@@ -156,6 +160,7 @@ export async function itemSales(
       value: string;
       total_quantity: string;
       total_value: string;
+      n: number;
     }>
   >(Prisma.sql`
     WITH lines AS (
@@ -183,9 +188,10 @@ export async function itemSales(
     SELECT g.key, g.menu_item_id, g.name, g.category_id,
            g.quantity::text AS quantity, g.value::text AS value,
            (SUM(g.quantity) OVER ())::text AS total_quantity,
-           (SUM(g.value) OVER ())::text AS total_value
+           (SUM(g.value) OVER ())::text AS total_value,
+           (COUNT(*) OVER ())::int AS n
     FROM grouped g
-    ORDER BY g.quantity DESC, g.value DESC, g.key ASC
+    ORDER BY ${q.orderBy === 'value' ? Prisma.sql`g.value DESC, g.quantity DESC` : Prisma.sql`g.quantity DESC, g.value DESC`}, g.key ASC
     LIMIT ${Math.max(1, Math.min(q.limit, 1000))}`);
   const first = rows[0];
   return {
@@ -199,6 +205,7 @@ export async function itemSales(
     })),
     totalQuantity: first ? Number(first.total_quantity) : 0,
     totalValue: first ? money(first.total_value) : 0,
+    count: first ? Number(first.n) : 0,
   };
 }
 
@@ -257,8 +264,17 @@ export async function categorySales(
     currency: string;
     window: InstantWindow;
     limit: number;
+    /** Rank by value (default) or by quantity. */
+    orderBy?: 'quantity' | 'value';
   },
-): Promise<{ categories: CategorySalesRow[] }> {
+): Promise<{
+  categories: CategorySalesRow[];
+  /** Over every category, not only the listed ones. */
+  totalQuantity: number;
+  totalValue: number;
+  /** Categories with sales in the window (the listed ones may be fewer). */
+  count: number;
+}> {
   const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const rows = await prisma.$queryRaw<
     Array<{
@@ -266,6 +282,9 @@ export async function categorySales(
       name: string | null;
       quantity: string;
       value: string;
+      total_quantity: string;
+      total_value: string;
+      n: number;
     }>
   >(Prisma.sql`
     WITH lines AS (
@@ -278,13 +297,24 @@ export async function categorySales(
         AND o.currency = ${q.currency}
         AND ${LIVE_LINE_SQL}
     ), cats AS (${menuCategoriesSql(q.restaurantId)})
-    SELECT l.category_id, MAX(cats.name) AS name,
-           SUM(l.quantity)::text AS quantity, SUM(l.value)::text AS value
-    FROM lines l LEFT JOIN cats ON cats.id = l.category_id
-    GROUP BY l.category_id
-    ORDER BY SUM(l.value) DESC, SUM(l.quantity) DESC
+    , grouped AS (
+      SELECT l.category_id, MAX(cats.name) AS name,
+             SUM(l.quantity) AS quantity, SUM(l.value) AS value
+      FROM lines l LEFT JOIN cats ON cats.id = l.category_id
+      GROUP BY l.category_id
+    )
+    SELECT g.category_id, g.name, g.quantity::text AS quantity, g.value::text AS value,
+           (SUM(g.quantity) OVER ())::text AS total_quantity,
+           (SUM(g.value) OVER ())::text AS total_value,
+           (COUNT(*) OVER ())::int AS n
+    FROM grouped g
+    ORDER BY ${q.orderBy === 'quantity' ? Prisma.sql`g.quantity DESC, g.value DESC` : Prisma.sql`g.value DESC, g.quantity DESC`}, g.category_id ASC NULLS LAST
     LIMIT ${Math.max(1, Math.min(q.limit, 200))}`);
+  const first = rows[0];
   return {
+    totalQuantity: first ? Number(first.total_quantity) : 0,
+    totalValue: first ? money(first.total_value) : 0,
+    count: first ? Number(first.n) : 0,
     categories: rows.map((r) => ({
       categoryId: r.category_id,
       name: r.category_id
