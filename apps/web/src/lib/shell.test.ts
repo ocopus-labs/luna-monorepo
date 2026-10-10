@@ -7,6 +7,24 @@ import { NAV_ITEMS } from '@ocopus/domain';
 import { activeHref, canonicalTenantUrl, tenantBase } from './tenant/paths';
 import { planBadge, planNotice } from './tenant/shell-data';
 
+/** The per-business plan summary, from the legacy fixture shape. */
+const billing = (s?: { status?: string; cancelAtPeriodEnd?: boolean; currentPeriodEnd?: string; plan?: { slug: string; name: string } }) => ({
+  planSlug: s?.plan?.slug ?? 'free',
+  planName: s?.plan?.name ?? 'Free',
+  tier: s?.plan?.slug === 'pro' ? 'PRO' : 'FREE',
+  entitled: s?.plan ? 'paid' : 'free',
+  status: s?.status ?? 'active',
+  source: s?.plan ? 'dodo' : 'free',
+  currentPeriodEnd: s?.currentPeriodEnd ?? null,
+  cancelAtPeriodEnd: !!s?.cancelAtPeriodEnd,
+  trialEndsAt: null,
+  compUntil: null,
+  pastDueEndsAt: null,
+  pendingPlanName: null,
+  pendingPlanEffectiveAt: null,
+  graceExpiresAt: null,
+});
+
 const context = (
   overrides: { role?: string; enabledFeatures?: string[]; subscription?: unknown } = {},
 ) =>
@@ -32,7 +50,7 @@ const context = (
         fyStartMonth: 1,
       },
       userRole: overrides.role ?? 'staff',
-      subscription: overrides.subscription ?? null,
+      billing: billing(overrides.subscription as Parameters<typeof billing>[0]),
     } as never,
     new Date('2026-10-06T00:00:00Z'),
   );

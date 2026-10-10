@@ -83,7 +83,7 @@ function kitchenEntry(context: BusinessContext): OrdersAccess['kitchen'] {
   if (k.reason === 'feature_disabled') {
     // The KDS is a Pro feature (`minimumTier: 'PRO'`): turning it on from a
     // plan without it would only 403, so point to the plans instead.
-    const planHasIt = context.subscription?.planFeatures?.kitchenDisplay;
+    const planHasIt = context.subscription?.planFeatures?.kds;
     if (planHasIt === false) return { state: 'plan' };
     return { state: k.canEnableFeature ? 'off-can-enable' : 'off' };
   }
