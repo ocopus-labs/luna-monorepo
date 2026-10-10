@@ -1,5 +1,13 @@
 <script lang="ts">
-  import { parseDeviceSessions, queryKeys, type StaffDeviceSession } from '@ocopus/client-core';
+  import {
+    adminConsoleKeys,
+    fetchSupportAccess,
+    formatDateTime,
+    impersonationModeLabel,
+    parseDeviceSessions,
+    queryKeys,
+    type StaffDeviceSession,
+  } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { Badge, Button, ErrorState, Icon, Skeleton } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';
@@ -11,7 +19,7 @@
   import SessionsList from '$lib/account/security/SessionsList.svelte';
   import TwoFactorDialog from '$lib/account/security/TwoFactorDialog.svelte';
   import { publicEnv } from '$lib/env';
-  import { browserStaffAuth, signOutEverywhere } from '$lib/session/staff';
+  import { browserStaffAuth, browserStaffClient, signOutEverywhere } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
   // PRD 01 §5.5. Every section loads on its own (FND-FR-34) and is re-read
@@ -46,6 +54,15 @@
     () => ({ isEmpty: () => false }),
   );
   const sessionsSection = sectionState(() => sessions);
+  const support = createQuery(() => ({
+    queryKey: adminConsoleKeys.supportAccess(),
+    queryFn: () => fetchSupportAccess(browserStaffClient()),
+    staleTime: 0,
+  }));
+  const supportSection = sectionState(
+    () => support,
+    () => ({ isEmpty: () => false }),
+  );
 
   const hasPassword = $derived(
     accounts.data ? accounts.data.some((a) => a.providerId === 'credential') : true,
@@ -267,6 +284,54 @@
       {:else}
         <p class="text-sm text-muted-foreground">Only this device is signed in.</p>
       {/if}
+    {/if}
+  </SettingsSection>
+
+  <SettingsSection
+    id="support-access"
+    title="Support access"
+    description="When our support team opens your account to help, it shows here and you get an email with the reason. Times are in {zone}."
+  >
+    {#if supportSection.current.status === 'loading'}
+      <ul
+        class="flex flex-col divide-y border-y"
+        aria-busy="true"
+        aria-label="Loading support access"
+      >
+        <li class="py-3.5"><Skeleton class="h-4 w-80 max-w-full" /></li>
+      </ul>
+    {:else if supportSection.current.status === 'error'}
+      <ErrorState
+        level={3}
+        title="Couldn’t load support access"
+        message={supportSection.current.error.message}
+        onRetry={() => support.refetch()}
+        retrying={support.isFetching}
+      />
+    {:else if (support.data ?? []).length === 0}
+      <p class="text-sm text-muted-foreground">Support has never opened your account.</p>
+    {:else}
+      <ul class="flex flex-col divide-y border-y" data-testid="support-access">
+        {#each support.data ?? [] as s (s.id)}
+          <li class="flex flex-wrap items-start gap-x-4 gap-y-1 py-3.5">
+            <span
+              class="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+              aria-hidden="true"><Icon name="eye" size={16} /></span
+            >
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="text-sm font-medium text-foreground">
+                {s.supportAgent ? `${s.supportAgent} from support` : 'Our support team'}
+                · {impersonationModeLabel(s.mode).toLowerCase()}
+              </p>
+              {#if s.reason}<p class="text-sm break-words text-muted-foreground">{s.reason}</p>{/if}
+              <p class="text-xs text-muted-foreground tabular-nums">
+                {formatDateTime(s.startedAt)}{s.endedAt ? ` to ${formatDateTime(s.endedAt)}` : ''}
+              </p>
+            </div>
+            {#if s.active}<Badge tone="warning">Happening now</Badge>{/if}
+          </li>
+        {/each}
+      </ul>
     {/if}
   </SettingsSection>
 </div>

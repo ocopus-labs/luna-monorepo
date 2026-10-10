@@ -1,6 +1,10 @@
 <script lang="ts">
   import {
     TIMELINE_KIND_LABELS,
+    adminBillingAction,
+    adminBillingActionsFor,
+    adminConsoleKeys,
+    fetchAdminPlans,
     adminKeys,
     adminRenewal,
     adminStatusView,
@@ -10,16 +14,35 @@
     type AdminSubscriptionTimelineItem,
     type PolicyClient,
   } from '@ocopus/client-core';
-  import { createQuery, sectionState } from '@ocopus/client-core/svelte';
+  import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { INDIAN_STATES } from '@ocopus/domain';
-  import { Badge, ErrorState, Sheet, Skeleton, StatusBadge } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Icon,
+    Input,
+    RadioGroup,
+    Select,
+    Sheet,
+    Skeleton,
+    StatusBadge,
+    Textarea,
+    toast,
+  } from '@ocopus/ui';
+  import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { billingDate, paise } from '$lib/billing/copy';
 
   /**
    * pa07, the subscription drawer (phase A, read only): the strip (plan,
    * status, MRR, renews or ends, source), the billing details with the GSTIN
    * masked by the server, and the timeline newest first (MRR movements,
-   * webhook events, payments, admin actions). Actions arrive in phase B.
+   * webhook events, payments, admin actions).
+   *
+   * Phase B actions (§4 step 15): cancel (at period end, or now), change
+   * plan, extend trial, comp. Each goes through the owner's billing service
+   * and Dodo, needs a reason, and lands on this timeline.
    */
   interface Props {
     open: boolean;
@@ -28,6 +51,116 @@
   }
 
   let { open = $bindable(false), id, client }: Props = $props();
+  const queryClient = useQueryClient();
+
+  const plans = createQuery(() => ({
+    queryKey: adminConsoleKeys.plans(),
+    queryFn: () => fetchAdminPlans(client),
+    enabled: open,
+  }));
+  const paidPlanOptions = $derived(
+    (plans.data ?? [])
+      .filter((p) => p.status === 'active' && p.slug !== 'free')
+      .map((p) => ({
+        value: p.slug,
+        label: `${p.displayName}${p.version > 1 ? ` (v${p.version})` : ''}${p.isPublic ? '' : ' · private'}`,
+        product: !!p.dodoProductId,
+      })),
+  );
+
+  type ActionKind = 'cancel' | 'change-plan' | 'extend-trial' | 'comp';
+  let action = $state<ActionKind | null>(null);
+  let actionOpen = $state(false);
+  let reason = $state('');
+  let cancelMode = $state<'period_end' | 'immediate'>('period_end');
+  let planSlug = $state('');
+  let trialDays = $state('7');
+  let compUntil = $state('');
+
+  function startAction(kind: ActionKind) {
+    action = kind;
+    reason = '';
+    cancelMode = 'period_end';
+    planSlug = '';
+    trialDays = '7';
+    compUntil = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+    actionOpen = true;
+  }
+
+  async function runAction() {
+    if (!id || !action) return;
+    const why = reason.trim();
+    if (why.length < 3) throw new Error('Give a reason of at least 3 characters.');
+    let done: string;
+    switch (action) {
+      case 'cancel': {
+        await adminBillingAction(client, id, { kind: 'cancel', mode: cancelMode, reason: why });
+        done =
+          cancelMode === 'immediate'
+            ? 'Canceled now: the business is on Free'
+            : 'Set to cancel at the end of the period';
+        break;
+      }
+      case 'change-plan': {
+        if (!planSlug) throw new Error('Choose a plan.');
+        const r = await adminBillingAction(client, id, {
+          kind: 'change-plan',
+          planSlug,
+          reason: why,
+        });
+        done =
+          r.result === 'scheduled'
+            ? 'Downgrade scheduled for the next billing date'
+            : 'Plan change sent to Dodo';
+        break;
+      }
+      case 'extend-trial': {
+        await adminBillingAction(client, id, {
+          kind: 'extend-trial',
+          days: Number(trialDays),
+          reason: why,
+        });
+        done = 'Trial extended';
+        break;
+      }
+      case 'comp': {
+        if (!planSlug) throw new Error('Choose a plan.');
+        // End of the chosen day in IST.
+        const until = new Date(`${compUntil}T23:59:59+05:30`).toISOString();
+        await adminBillingAction(client, id, { kind: 'comp', planSlug, until, reason: why });
+        done = 'Complimentary plan set';
+        break;
+      }
+    }
+    await queryClient.invalidateQueries({ queryKey: ['admin'] });
+    toast.success(done);
+  }
+
+  const ACTION_COPY: Record<ActionKind, { title: string; confirm: string; description: string }> = {
+    cancel: {
+      title: 'Cancel this plan',
+      confirm: 'Cancel plan',
+      description:
+        'At the end of the period is the owner’s own cancel: the plan runs until then. Cancelling now stops billing at Dodo at once and moves the business to Free, with no refund or proration.',
+    },
+    'change-plan': {
+      title: 'Change the plan',
+      confirm: 'Change plan',
+      description:
+        'The same rules as the owner’s: an upgrade is charged now (prorated) and switches when Dodo confirms; a downgrade waits for the next billing date.',
+    },
+    'extend-trial': {
+      title: 'Extend the trial',
+      confirm: 'Extend trial',
+      description: 'Once per trial, up to 30 days in total. Nothing is charged.',
+    },
+    comp: {
+      title: 'Give a complimentary plan',
+      confirm: 'Set complimentary plan',
+      description:
+        'The business gets the plan free until the date, with no Dodo subscription. Then it moves to Free unless the owner subscribes.',
+    },
+  };
 
   const detail = createQuery(() => ({
     queryKey: adminKeys.subscription(id ?? ''),
@@ -131,6 +264,37 @@
         </div>
       </dl>
 
+      {@const can = adminBillingActionsFor(s)}
+      {#if can.cancel || can.changePlan || can.extendTrial || can.comp}
+        <section aria-labelledby="drawer-actions" class="flex flex-col gap-2">
+          <h3 id="drawer-actions" class="text-sm font-semibold text-foreground">Actions</h3>
+          <div class="flex flex-wrap gap-2">
+            {#if can.changePlan}<Button
+                size="sm"
+                variant="outline"
+                onclick={() => startAction('change-plan')}
+                ><Icon name="repeat" size={16} /> Change plan</Button
+              >{/if}
+            {#if can.extendTrial}<Button
+                size="sm"
+                variant="outline"
+                onclick={() => startAction('extend-trial')}
+                ><Icon name="time" size={16} /> Extend trial</Button
+              >{/if}
+            {#if can.comp}<Button size="sm" variant="outline" onclick={() => startAction('comp')}
+                ><Icon name="favourite" size={16} /> Complimentary plan</Button
+              >{/if}
+            {#if can.cancel}<Button
+                size="sm"
+                variant="outline"
+                class="text-destructive"
+                onclick={() => startAction('cancel')}
+                ><Icon name="x-circle" size={16} /> Cancel plan</Button
+              >{/if}
+          </div>
+        </section>
+      {/if}
+
       <section aria-labelledby="drawer-billing" class="flex flex-col gap-2">
         <h3 id="drawer-billing" class="text-sm font-semibold text-foreground">Billing details</h3>
         <dl class="flex flex-col divide-y border-y text-sm">
@@ -179,3 +343,91 @@
     {/if}
   </Sheet.Content>
 </Sheet.Root>
+
+{#if action}
+  {@const copy = ACTION_COPY[action]}
+  {@const paid = !!detail.data?.subscription.dodoSubscriptionId}
+  <ConfirmDialog
+    bind:open={actionOpen}
+    title={copy.title}
+    description={copy.description}
+    confirmLabel={copy.confirm}
+    tone={action === 'cancel' ? 'destructive' : 'primary'}
+    onConfirm={runAction}
+  >
+    <div class="flex flex-col gap-4">
+      {#if action === 'cancel'}
+        <Field.Root>
+          <Field.Label>When</Field.Label>
+          <RadioGroup
+            aria-label="When"
+            value={cancelMode}
+            onValueChange={(v) => (cancelMode = v === 'immediate' ? 'immediate' : 'period_end')}
+            options={paid
+              ? [
+                  {
+                    value: 'period_end',
+                    label: 'At the end of the period',
+                    description: 'The plan keeps working until it ends.',
+                  },
+                  {
+                    value: 'immediate',
+                    label: 'Now',
+                    description: 'Dodo stops billing now; the business moves to Free. No refund.',
+                  },
+                ]
+              : [
+                  {
+                    value: 'immediate',
+                    label: 'Now',
+                    description:
+                      'The complimentary plan or trial ends now; the business moves to Free.',
+                  },
+                ]}
+          />
+        </Field.Root>
+      {:else if action === 'change-plan' || action === 'comp'}
+        <Field.Root required>
+          <Field.Label>Plan</Field.Label>
+          <Select
+            placeholder="Choose a plan"
+            options={paidPlanOptions.filter((p) => action === 'comp' || p.product)}
+            value={planSlug}
+            onValueChange={(v) => (planSlug = v)}
+          />
+          {#if action === 'change-plan'}<Field.Description
+              >Private plans and new versions are listed too, to move subscribers onto them.</Field.Description
+            >{/if}
+        </Field.Root>
+        {#if action === 'comp'}
+          <Field.Root required class="max-w-56">
+            <Field.Label>Free until</Field.Label>
+            <Input type="date" bind:value={compUntil} />
+            <Field.Description>At most a year from today.</Field.Description>
+          </Field.Root>
+        {/if}
+      {:else if action === 'extend-trial'}
+        <Field.Root class="max-w-48">
+          <Field.Label>Extend by</Field.Label>
+          <Select
+            options={[1, 3, 7, 14, 16].map((d) => ({
+              value: String(d),
+              label: `${d} ${d === 1 ? 'day' : 'days'}`,
+            }))}
+            value={trialDays}
+            onValueChange={(v) => (trialDays = v)}
+          />
+        </Field.Root>
+      {/if}
+      <Field.Root required>
+        <Field.Label>Reason</Field.Label>
+        <Textarea
+          bind:value={reason}
+          rows={2}
+          maxlength={500}
+          placeholder="Goes on the audit log"
+        />
+      </Field.Root>
+    </div>
+  </ConfirmDialog>
+{/if}

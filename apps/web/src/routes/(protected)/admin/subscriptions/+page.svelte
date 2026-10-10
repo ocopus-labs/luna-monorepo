@@ -39,7 +39,8 @@
    * Admin › Subscriptions (platform-admin §15.1 pa06, phase A, read only):
    * one row per business subscription, filtered by status, plan and source,
    * searchable by business or payer, 25 a page. The filters live in the URL
-   * so a view can be shared. A row opens the pa07 drawer.
+   * so a view can be shared. A row opens the pa07 drawer, where the
+   * phase B billing actions are.
    */
   const env = publicEnv();
   const client = browserStaffClient();
@@ -114,6 +115,11 @@
     openId = id;
     drawerOpen = true;
   }
+  // `?open=<id>` (from the overview's attention list) opens that drawer.
+  $effect(() => {
+    const id = page.url.searchParams.get('open');
+    if (id && id !== openId) open(id);
+  });
 </script>
 
 <svelte:head><title>Subscriptions · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
