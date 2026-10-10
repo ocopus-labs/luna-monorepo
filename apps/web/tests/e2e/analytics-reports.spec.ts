@@ -77,26 +77,21 @@ test('owner: the summary equals analytics/report; the reconciliation closes', as
   await page.goto(reports(host));
   const summary = page.locator('[data-summary]');
   await expect(summary).toBeVisible();
-  const api = await host.call<Hub>(
-    'GET',
-    `${fin(host)}/analytics/report?from=${from}&to=${to}`,
-  );
+  const api = await host.call<Hub>('GET', `${fin(host)}/analytics/report?from=${from}&to=${to}`);
   expect(api.view).toBe('full');
   expect(api.summary.netSales).toBe(api.reconciliation.netSales);
-  await expect(
-    summary.getByText(formatMoney(api.summary.netSales, 'INR'), { exact: true }),
-  ).toBeVisible();
-  await expect(
-    summary.getByText(formatMoney(api.summary.grossSales, 'INR'), { exact: true }),
-  ).toBeVisible();
+  const row = (label: string) =>
+    summary.locator('div', { has: page.getByText(label, { exact: true }) }).last();
+  await expect(row('Net sales')).toContainText(formatMoney(api.summary.netSales, 'INR'));
+  await expect(row('Gross sales')).toContainText(formatMoney(api.summary.grossSales, 'INR'));
   await expect(page.locator('[data-reconciliation]')).toContainText(
     `= net sales ${formatMoney(api.summary.netSales, 'INR')}`,
   );
   // The daily table is the chart's text equivalent, one row per day.
   await page.getByRole('radio', { name: 'Table' }).first().click();
-  await expect(
-    page.getByRole('table', { name: /^Daily sales/ }).getByRole('row'),
-  ).toHaveCount(30 + 2);
+  await expect(page.getByRole('table', { name: /^Daily sales/ }).getByRole('row')).toHaveCount(
+    30 + 2,
+  );
   await settle(page);
   await expectNoA11yViolations(page);
 });
@@ -109,7 +104,7 @@ test('the report CSV names the period and timezone on its first line', async ({ 
   await page.goto(`${reports(host)}?from=${from}&to=${to}`);
   const [download] = await Promise.all([
     page.waitForEvent('download'),
-    page.getByRole('link', { name: 'Export' }).click(),
+    page.getByRole('link', { name: 'Export', exact: true }).click(),
   ]);
   expect(download.suggestedFilename()).toBe(`sales-report-${from}-to-${to}.csv`);
   const text = await readFile((await download.path()) as string, 'utf8');
@@ -181,7 +176,9 @@ test('ACCOUNTANT: the accountant hub, the sales register, and no other request',
     page.waitForEvent('download'),
     page.getByRole('link', { name: 'Download CSV' }).click(),
   ]);
-  expect(download.suggestedFilename()).toMatch(/^sales-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+  expect(download.suggestedFilename()).toMatch(
+    /^sales-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/,
+  );
   // The builder is not.
   await page.goto(builder(s.host));
   await expect(
@@ -215,27 +212,28 @@ test('builder: paymentMethod=card is card only; an injected value is refused', a
     metrics: ['grossSales', 'netSales'],
     filters: { from, to, ...filters },
   });
-  const all = await host.call<{ result: { rows: { keys: string[]; metrics: Record<string, number> }[] } }>(
-    'POST',
-    `${fin(host)}/analytics/reports/query`,
-    q({}),
-  );
+  const all = await host.call<{
+    result: { rows: { keys: string[]; metrics: Record<string, number> }[] };
+  }>('POST', `${fin(host)}/analytics/reports/query`, q({}));
   const card = await host.call<{
-    result: { rows: { keys: string[]; metrics: Record<string, number> }[]; totals: Record<string, number> };
+    result: {
+      rows: { keys: string[]; metrics: Record<string, number> }[];
+      totals: Record<string, number>;
+    };
   }>('POST', `${fin(host)}/analytics/reports/query`, q({ paymentMethod: 'card' }));
   expect(card.result.rows.map((r) => r.keys[0])).toEqual(['card']);
   const cardAll = all.result.rows.find((r) => r.keys[0] === 'card');
   expect(card.result.totals.grossSales).toBe(cardAll?.metrics.grossSales ?? 0);
   await expect(
     host.call('POST', `${fin(host)}/analytics/reports/query`, q({ staffId: "x' OR '1'='1" })),
-  ).rejects.toThrow(/400.*REPORT_QUERY_INVALID/);
+  ).rejects.toThrow(/: 400 .*not a staff id/);
 
   // The same through the page: rows by payment method, card only.
   const page = await session(browser, host.email);
   await page.goto(builder(host));
-  await page.getByRole('combobox', { name: 'Group by' }).click();
+  await page.getByRole('button', { name: /^Group by/ }).click();
   await page.getByRole('option', { name: 'Payment method' }).click();
-  await page.getByRole('combobox', { name: 'Payment method' }).click();
+  await page.getByRole('button', { name: /^Payment method/ }).click();
   await page.getByRole('option', { name: 'Card' }).click();
   await page.getByRole('button', { name: 'Run' }).click();
   const table = page.getByRole('table', { name: 'Report result' });

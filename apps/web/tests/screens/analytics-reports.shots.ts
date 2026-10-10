@@ -73,10 +73,10 @@ const at = (section: string) => async (p: Page) => {
 const build =
   (dims: string[], metrics: string[], extra?: (p: Page) => Promise<void>) => async (p: Page) => {
     await ready(p);
-    await p.getByRole('combobox', { name: 'Group by' }).click();
+    await p.getByRole('button', { name: /^Group by/ }).click();
     await p.getByRole('option', { name: dims[0], exact: true }).click();
     if (dims[1]) {
-      await p.getByRole('combobox', { name: 'Then by' }).click();
+      await p.getByRole('button', { name: /^Then by/ }).click();
       await p.getByRole('option', { name: dims[1], exact: true }).click();
     }
     for (const box of await p.getByRole('checkbox').all()) {
@@ -201,7 +201,7 @@ const shots: Shot[] = [
     widths: ALL,
     as: 'owner',
     act: build(['Staff'], ['Net sales'], async (p) => {
-      await p.getByRole('combobox', { name: 'Status' }).click();
+      await p.getByRole('button', { name: /^Status/ }).click();
       await p.getByRole('option', { name: 'Waiting for approval' }).click();
     }),
   },
