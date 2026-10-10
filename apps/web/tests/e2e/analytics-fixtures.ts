@@ -1,7 +1,7 @@
 import pg from 'pg';
 import { grantFeatures } from './support';
 import { setFeature, type Owner } from './catalog-fixtures';
-import { createOrder, upgradeToPro, type SeededOrder } from './orders-fixtures';
+import { createOrder, orderStatus, upgradeToPro, type SeededOrder } from './orders-fixtures';
 import { seedTables } from './pos-fixtures';
 import { fin, openDrawer, refundPayment, sale, seedFinanceMenu, type FinanceMenu } from './finance-fixtures';
 import { addExpense, approve, seedCategories } from './expense-fixtures';
@@ -99,6 +99,8 @@ async function saleAt(host: Owner, pick: { item: Pick; quantity: number }, at: D
   const s = await sale(host, pick.item.id, pick.item.name, pick.item.price, methods[i % methods.length]!, {
     quantity: pick.quantity,
   });
+  // A paid takeaway is handed over: completed, as the counter would.
+  await orderStatus(host, s.orderId, 'completed').catch(() => {});
   await retimeOrder(s.orderId, at);
   return s;
 }
@@ -156,9 +158,10 @@ export async function seedTradingDay(
   let earlier: { paymentId: string; total: number } | null = null;
   for (let d = 1; d <= 13; d++) {
     if (d === 7) continue;
-    const count = options.light ? 1 : 2 + ((d * 5) % 4);
+    const count = options.light ? 1 : 9 + ((d * 5) % 6);
     for (let k = 0; k < count; k++) {
-      const s = await saleAt(host, pick(n), istInstant(-d, `${12 + k * 2}:15`), n++);
+      const hh = String(9 + Math.floor((k * 13) / count)).padStart(2, '0');
+      const s = await saleAt(host, pick(n), istInstant(-d, `${hh}:${String((k * 17) % 60).padStart(2, '0')}`), n++);
       if (d === 3 && k === 0) earlier = s;
     }
   }
@@ -169,15 +172,28 @@ export async function seedTradingDay(
     await refundPayment(host, earlier.paymentId, refundedFromEarlier, 'cash', 'Cold food');
   }
 
-  // Tables, and orders still in the kitchen (the oldest past the 20 min SLA).
+  // Tables, and orders still in the kitchen (the oldest past the 20 min SLA),
+  // from a category that goes to the kitchen.
   const tables = await seedTables(host);
+  const menuBase = `${fin(host)}/menu`;
+  const hot = await host.call<{ category?: { id: string }; id?: string }>('POST', `${menuBase}/categories`, {
+    name: 'From the tandoor',
+    requiresKitchen: true,
+  });
+  const hotId = hot.category?.id ?? hot.id ?? '';
+  const naan = await host.call<{ item?: { id: string }; id?: string }>('POST', `${menuBase}/items`, {
+    name: 'Butter naan',
+    price: 60,
+    categoryId: hotId,
+    isVegetarian: true,
+  });
+  const naanId = naan.item?.id ?? naan.id ?? '';
   const tickets: SeededOrder[] = [];
   for (const [i, ago] of [26, 12, 4].entries()) {
-    const p = pick(i + 1);
     const order = await createOrder(host, {
       orderType: i === 0 ? 'dine_in' : 'takeaway',
       ...(i === 0 ? { tableId: tables[0]!.id } : {}),
-      items: [{ menuItemId: p.item.id, name: p.item.name, quantity: p.quantity, basePrice: p.item.price }],
+      items: [{ menuItemId: naanId, name: 'Butter naan', quantity: 2 + i, basePrice: 60 }],
     });
     tickets.push(order);
     await retimeOrder(order.id, new Date(Date.now() - ago * 60_000));

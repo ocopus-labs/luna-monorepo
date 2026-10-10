@@ -52,7 +52,7 @@
   } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
   import { nowRows } from '$lib/analytics/now';
-  import { orderStatus, placeLabel, sourceLabel } from '$lib/orders/format';
+  import { orderStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -283,7 +283,9 @@
   const categoryTotal = $derived(o?.topItems.totalValue ?? 0);
 
   // ── Recent orders ────────────────────────────────────────────────────
-  const amounts = $derived(new Map((o?.recentOrders ?? []).map((r) => [r.id, r.total])));
+  const amounts = $derived(
+    new Map((o?.recentOrders ?? []).map((r) => [r.id, formatMoney(r.total, r.currency)])),
+  );
 
   // ── Now ──────────────────────────────────────────────────────────────
   const now = $derived(
@@ -601,7 +603,7 @@
           </section>
 
           <!-- Top items and categories (M16, M17). -->
-          <div class="grid gap-10 xl:grid-cols-2">
+          <div class="grid gap-10 2xl:grid-cols-2">
             <section aria-labelledby="items-title" class="flex flex-col gap-3">
               <div class="flex items-baseline justify-between gap-3">
                 <h2 id="items-title" class="text-base font-semibold tracking-tight">Top items</h2>
@@ -662,8 +664,8 @@
                       href="{base}/orders/{r.id}"
                       class="flex min-h-12 items-center gap-3 py-2.5 outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
                     >
-                      <span class="w-20 shrink-0 truncate text-sm font-medium tabular-nums">
-                        {r.orderNumber}
+                      <span class="w-14 shrink-0 truncate text-sm font-medium tabular-nums">
+                        {shortNumber(r)}
                       </span>
                       <span class="flex min-w-0 flex-1 flex-col">
                         <span class="truncate text-sm">{placeLabel(r)}</span>
@@ -674,7 +676,7 @@
                       <StatusBadge tone={st.tone} label={st.label} />
                       {#if money}
                         <span class="w-24 shrink-0 text-right text-sm tabular-nums">
-                          {#if amounts.has(r.id)}{m(amounts.get(r.id) ?? 0)}{:else if overview.isPending}<Skeleton
+                          {#if amounts.has(r.id)}{amounts.get(r.id)}{:else if overview.isPending}<Skeleton
                               class="ml-auto h-4 w-16"
                             />{:else}—{/if}
                         </span>

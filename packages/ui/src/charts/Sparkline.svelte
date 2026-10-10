@@ -23,10 +23,7 @@
 
   const colour = $derived(chartToneVar(tone));
   const config = $derived<ChartConfig>({
-    rest: {
-      label: 'Earlier',
-      colors: { light: [`color-mix(in oklab, ${colour} 35%, transparent)`] },
-    },
+    rest: { label: 'Earlier', colors: { light: [colour] } },
     last: { label: 'Latest', colors: { light: [colour] } },
   });
   const rows = $derived(
@@ -51,7 +48,7 @@
       initialDimension={{ width: 112, height: 32 }}
       chartProps={{ padding: { top: 2, bottom: 0, left: 0, right: 0 } }}
     >
-      <EvilBarChart.Bar dataKey="rest" />
+      <EvilBarChart.Bar dataKey="rest" barProps={{ opacity: 0.35 }} />
       <EvilBarChart.Bar dataKey="last" />
     </EvilBarChart>
   {/if}
