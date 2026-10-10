@@ -8,7 +8,7 @@
     callNumber,
     readHallTheme,
     writeHallTheme,
-    type KdsTheme,
+    type KdsThemePref,
     toPresentedError,
     writeFlag,
   } from '@ocopus/client-core';
@@ -58,11 +58,12 @@
   // Dark by default like the KDS (D5); a bright dining room can switch this
   // device to light (stored per device).
   const PICKED_UP_MINUTES = 30;
-  let theme = $state<KdsTheme>(readHallTheme(storage));
-  useSurfaceTheme(() => theme);
+  let themePref = $state<KdsThemePref>(readHallTheme(storage));
+  const surface = useSurfaceTheme(() => themePref);
+  const theme = $derived(surface.effective);
   function toggleTheme() {
-    theme = theme === 'dark' ? 'light' : 'dark';
-    writeHallTheme(storage, theme);
+    themePref = theme === 'dark' ? 'light' : 'dark';
+    writeHallTheme(storage, themePref);
   }
   let sound = $state(readFlag(storage, 'hallSound'));
   const sounds = useAlertSounds(() => !sound);
