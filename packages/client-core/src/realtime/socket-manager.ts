@@ -23,6 +23,10 @@ export type RefusalCode =
   | 'NOT_FOUND'
   | 'INVALID_BUSINESS_ID'
   | 'INVALID_SLUG'
+  /** More than 10 `join:display` attempts a minute from this socket (BE-PUB-04). */
+  | 'RATE_LIMITED'
+  /** Refused at the handshake during platform maintenance (D17). */
+  | 'MAINTENANCE'
   | (string & {});
 
 export type RoomRef =

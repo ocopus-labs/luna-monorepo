@@ -11636,6 +11636,120 @@
         ],
         "type": "object"
       },
+      "DisplayQueueDto": {
+        "properties": {
+          "businessLogo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/DisplayQueueOrderDto"
+            },
+            "type": "array"
+          },
+          "palette": {
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "readyWindowMinutes": {
+            "description": "Minutes a ready order stays on the public board (1–30, default 5).",
+            "type": "number"
+          },
+          "serverTime": {
+            "description": "Server clock (ISO), so a screen can correct its own clock skew.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone for the board clock; Asia/Kolkata when the stored zone is UTC or empty (D19).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "businessLogo",
+          "timezone",
+          "palette",
+          "readyWindowMinutes",
+          "serverTime",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "DisplayQueueOrderDto": {
+        "properties": {
+          "callNumber": {
+            "description": "The number called at the counter: daily number, else last 4 (D7).",
+            "type": "string"
+          },
+          "completedAt": {
+            "description": "When it was collected (`completed`, members only, last 30 min).",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dailyNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "readyAt": {
+            "description": "When it last became ready (`ready` / `serving`), else null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "active | preparing | ready | serving | completed (members only)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "dailyNumber",
+          "callNumber",
+          "status",
+          "orderType",
+          "createdAt",
+          "updatedAt",
+          "readyAt",
+          "completedAt"
+        ],
+        "type": "object"
+      },
+      "DisplaySettingsDto": {
+        "properties": {
+          "publicBoard": {
+            "description": "Serve `/display/:slug` to anonymous screens (D1; default off).",
+            "type": "boolean"
+          },
+          "readyWindowMinutes": {
+            "description": "Minutes a ready order stays on the public board (D4; default 5).",
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
       "DrawerHistoryResponseDto": {
         "properties": {
           "sessions": {
@@ -12183,6 +12297,10 @@
             "type": "number"
           },
           "defaults": {
+            "minimum": 0,
+            "type": "number"
+          },
+          "display": {
             "minimum": 0,
             "type": "number"
           },
@@ -28109,6 +28227,14 @@
           "currency": {
             "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
+          },
+          "display": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisplaySettingsDto"
+              }
+            ],
+            "description": "Public order board switch and ready window (MANAGER+, BE-PUB-01)."
           },
           "expectedVersions": {
             "allOf": [
@@ -53309,9 +53435,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayQueueDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).",
         "tags": [
           "Display"
         ]

@@ -485,7 +485,9 @@ export class BusinessService {
     // A nested `settings` write gets the same checks and version bumps as
     // `PATCH …/settings` (BE-SET-06), without a version check of its own.
     const nestedSections = dto.settings
-      ? prepareSettingsChanges(dto.settings as unknown as Record<string, unknown>)
+      ? prepareSettingsChanges(
+          dto.settings as unknown as Record<string, unknown>,
+        )
       : [];
 
     const business = await this.prisma.$transaction(async (tx) => {
@@ -567,16 +569,28 @@ export class BusinessService {
         assertSettingsVersion(
           currentSettings,
           section,
-          (expectedVersions as Record<string, number | undefined> | undefined)?.[
-            section
-          ],
+          (
+            expectedVersions as Record<string, number | undefined> | undefined
+          )?.[section],
         );
       }
 
-      const updatedSettings = bumpSettingsVersions(
-        { ...currentSettings, ...changes },
-        sections,
-      );
+      const merged: Record<string, unknown> = {
+        ...currentSettings,
+        ...changes,
+      };
+      // `display` is merged key by key: a save of the switch alone must not
+      // reset the ready window (BE-PUB-01).
+      if (changes.display !== undefined) {
+        const before = (currentSettings as Record<string, unknown>).display;
+        merged.display = {
+          ...(before && typeof before === 'object' ? before : {}),
+          ...Object.fromEntries(
+            Object.entries(changes.display).filter(([, v]) => v !== undefined),
+          ),
+        };
+      }
+      const updatedSettings = bumpSettingsVersions(merged, sections);
 
       // This endpoint can change currency/timezone without going through
       // `update()`, so it needs the same column mirroring or the columns
@@ -912,7 +926,10 @@ export class BusinessService {
   /** The business's own plan tier (the one resolver, BE-PA-11). */
   private async getBusinessTier(businessId: string) {
     const entitlement = await resolveEntitlement(this.prisma, businessId);
-    return { planSlug: entitlement.plan.slug, tier: entitlement.tier as string };
+    return {
+      planSlug: entitlement.plan.slug,
+      tier: entitlement.tier as string,
+    };
   }
 
   async getFeatures(businessId: string) {
@@ -1174,7 +1191,11 @@ export class BusinessService {
       if (!business.enabledFeatures.includes(dep)) toEnable.push(dep);
     }
     // A dependency can need a higher plan than the feature itself.
-    const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
+    const tierOrder: Record<string, number> = {
+      FREE: 0,
+      PRO: 1,
+      ENTERPRISE: 2,
+    };
     for (const slug of toEnable) {
       const f = getFeatureBySlug(slug);
       if ((tierOrder[tier] || 0) < (tierOrder[f.minimumTier] || 0)) {

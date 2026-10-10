@@ -4,6 +4,7 @@ import {
   IsObject,
   IsUrl,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsNumber,
@@ -19,6 +20,8 @@ import {
 import { Type } from 'class-transformer';
 import {
   BUSINESS_PALETTES,
+  MAX_READY_WINDOW_MINUTES,
+  MIN_READY_WINDOW_MINUTES,
   PAYMENT_TENDERS,
   type BusinessPalette,
   type PaymentTender,
@@ -36,6 +39,25 @@ export class ExpectedSettingsVersionsDto {
   @IsOptional() @IsInt() @Min(0) paymentMethods?: number;
   @IsOptional() @IsInt() @Min(0) serviceCharge?: number;
   @IsOptional() @IsInt() @Min(0) appearance?: number;
+  @IsOptional() @IsInt() @Min(0) display?: number;
+}
+
+/**
+ * The public order board (public-display-tracking-brief §4.2, BE-PUB-01).
+ * Merged key by key into `settings.display`, so a save may send one field.
+ */
+export class DisplaySettingsDto {
+  /** Serve `/display/:slug` to anonymous screens (D1; default off). */
+  @IsOptional()
+  @IsBoolean()
+  publicBoard?: boolean;
+
+  /** Minutes a ready order stays on the public board (D4; default 5). */
+  @IsOptional()
+  @IsInt()
+  @Min(MIN_READY_WINDOW_MINUTES)
+  @Max(MAX_READY_WINDOW_MINUTES)
+  readyWindowMinutes?: number;
 }
 
 /** A flat tax rate as a decimal string, 0–100 with at most two decimals. */
@@ -57,7 +79,8 @@ export class UpdateBusinessSettingsDto {
   @IsString()
   @IsOptional()
   @Matches(TAX_RATE_STRING, {
-    message: 'taxRate must be a percentage from 0 to 100 with at most two decimals',
+    message:
+      'taxRate must be a percentage from 0 to 100 with at most two decimals',
   })
   taxRate?: string;
 
@@ -102,6 +125,12 @@ export class UpdateBusinessSettingsDto {
   @IsOptional()
   @IsIn(BUSINESS_PALETTES)
   palette?: BusinessPalette;
+
+  /** Public order board switch and ready window (MANAGER+, BE-PUB-01). */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => DisplaySettingsDto)
+  display?: DisplaySettingsDto;
 
   /** Optimistic concurrency per section this save touches (BE-SET-02). */
   @IsOptional()
