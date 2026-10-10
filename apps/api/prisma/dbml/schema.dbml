@@ -1584,6 +1584,7 @@ Table session {
   userId String [not null]
   impersonatedBy String [note: 'Better Auth admin plugin: the admin impersonating on this session.']
   user users [not null]
+  stepUp platform_step_ups
 }
 
 Table two_factor {
@@ -1781,9 +1782,8 @@ subscribers is a new version; subscribers stay until moved.']
 
 Table subscriptions {
   id String [pk]
-  restaurantId String [note: 'The business this row bills (per-business billing, platform-admin brief
-§3.1). NULL only for legacy rows whose payer owns no business ("Needs a
-business"); made NOT NULL in phase B once that queue is empty.']
+  restaurantId String [not null, note: 'The business this row bills (per-business billing, platform-admin brief
+§3.1). NOT NULL since 20261024100000_business_billing_not_null.']
   billingUserId String [not null, note: 'The payer: the owner at checkout. The Dodo customer is per payer.']
   planId String [not null]
   status String [not null, default: 'active', note: 'trialing | active | past_due | on_hold | canceled | expired | failed
@@ -1817,7 +1817,7 @@ discounts, in paise (the MRR source, §7). NULL until Dodo reports it.']
   updatedAt DateTime [not null]
   franchiseId String [unique]
   billingUser users [not null]
-  restaurant restaurants
+  restaurant restaurants [not null]
   plan subscription_plans [not null]
   pendingPlan subscription_plans
   franchise franchises
@@ -2027,11 +2027,23 @@ Table announcement_dismissals {
   }
 }
 
+Table platform_step_ups {
+  sessionId String [pk]
+  userId String [not null]
+  verifiedAt DateTime [not null]
+  method String [not null, note: 'totp | backup_code']
+  session session [not null]
+
+  Note: 'Step-up 2FA (platform-admin brief §8, D15): the last time this session\'s
+user re-entered a 2FA code. Kept beside Better Auth\'s `session` table so
+Better Auth never reads or writes it; deleted with the session.'
+}
+
 Table impersonation_sessions {
   id String [pk]
   adminUserId String [not null]
   targetUserId String [not null]
-  adminSessionId String [unique, not null]
+  adminSessionId String [not null]
   impSessionId String [unique, not null]
   createdAt DateTime [default: `now()`, not null]
   expiresAt DateTime [not null]
@@ -2039,6 +2051,10 @@ Table impersonation_sessions {
   mode String [not null, default: 'read', note: 'read | write']
   endedAt DateTime
   endReason String
+
+  Note: 'Support access (platform-admin brief §9, D16). Kept after a stop: the
+target\'s Security page lists them. One open row per admin (partial unique
+index `impersonation_sessions_one_open_per_admin`, ended_at IS NULL).'
 }
 
 Table api_keys {
@@ -3052,6 +3068,8 @@ Ref: announcements.createdBy > users.id
 Ref: announcement_dismissals.announcementId > announcements.id [delete: Cascade]
 
 Ref: announcement_dismissals.userId > users.id [delete: Cascade]
+
+Ref: platform_step_ups.sessionId - session.id [delete: Cascade]
 
 Ref: api_keys.userId > users.id [delete: Cascade]
 

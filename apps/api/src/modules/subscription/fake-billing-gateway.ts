@@ -4,6 +4,7 @@ import type {
   BillingDetailsForGateway,
   BillingGateway,
   GatewayCheckoutInput,
+  GatewayProductInfo,
   GatewaySubscriptionSnapshot,
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
@@ -137,6 +138,26 @@ export class FakeBillingGateway implements BillingGateway {
     const sub = this.get(subscriptionId);
     sub.cancelAtNext = cancel;
     this.emit('subscription.updated', sub);
+  }
+
+  async cancelNow(subscriptionId: string) {
+    const sub = this.get(subscriptionId);
+    sub.cancelAtNext = false;
+    this.emit('subscription.cancelled', sub, {
+      status: 'cancelled',
+      cancelled_at: new Date().toISOString(),
+    });
+  }
+
+  /** Any product id is known except one containing `missing` (e2e). */
+  async describeProduct(productId: string): Promise<GatewayProductInfo | null> {
+    if (!productId || productId.includes('missing')) return null;
+    return {
+      productId,
+      pricePaise: null,
+      currency: 'INR',
+      recurring: true,
+    };
   }
 
   async updateBillingDetails(_id: string, _details: BillingDetailsForGateway) {}

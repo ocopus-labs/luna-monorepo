@@ -429,6 +429,91 @@ export const ERROR_CODES = {
     area: 'billing',
     description: 'The webhook event is being processed right now; retry it in a moment.',
   },
+  ADMIN_TWO_FACTOR_REQUIRED: {
+    httpStatus: 403,
+    area: 'auth',
+    description: 'A super admin must turn on two-step verification before using the admin console (D15).',
+  },
+  STEP_UP_REQUIRED: {
+    httpStatus: 403,
+    area: 'auth',
+    description:
+      'The action needs a 2FA code entered in the last 15 minutes (step-up, D15): `POST /admin/step-up`, then retry.',
+  },
+  STEP_UP_INVALID: {
+    httpStatus: 400,
+    area: 'auth',
+    description: 'The step-up 2FA or backup code was wrong or already used.',
+  },
+  IMPERSONATION_READ_ONLY: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'A read-only support session can only read: every write is refused (D16).',
+  },
+  IMPERSONATION_BLOCKED: {
+    httpStatus: 403,
+    area: 'access',
+    description:
+      'Money and credential routes (billing, payment credentials, refunds, API keys, password/2FA/sessions, account deletion) are never open to a support session (D16).',
+  },
+  IMPERSONATION_EXPIRED: {
+    httpStatus: 403,
+    area: 'access',
+    description: 'The support session has run out; only stop and status still answer.',
+  },
+  IMPERSONATION_TARGET_INVALID: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'The user cannot be impersonated: a super admin, banned, pending deletion, or yourself.',
+  },
+  IMPERSONATION_ACTIVE: {
+    httpStatus: 409,
+    area: 'access',
+    description: 'The admin already has an open support session; stop it first.',
+  },
+  NOT_IMPERSONATING: {
+    httpStatus: 400,
+    area: 'access',
+    description: 'The current session is not a support (impersonation) session.',
+  },
+  MAINTENANCE: {
+    httpStatus: 503,
+    area: 'request',
+    description: 'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass.',
+  },
+  PLAN_FROZEN: {
+    httpStatus: 409,
+    area: 'billing',
+    description:
+      'The plan has live or scheduled subscribers: price, currency, product and limits are frozen; create a new version instead (D22). `details.fields` lists them.',
+  },
+  PLAN_PRODUCT_INVALID: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'The Dodo product id does not exist at Dodo, or is already used by another plan.',
+  },
+  PLAN_PROTECTED: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The Free plan and the trial plan cannot be archived.',
+  },
+  TRIAL_EXTENSION_INVALID: {
+    httpStatus: 409,
+    area: 'billing',
+    description:
+      'A trial can be extended once, while trialing, to at most 30 days in total (§4 step 15). `details.reason` says which rule.',
+  },
+  COMP_INVALID: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'An admin comp needs a plan and an end date in the future, at most a year away.',
+  },
+  USER_DELETE_BLOCKED: {
+    httpStatus: 409,
+    area: 'account',
+    description:
+      'The user owns businesses or pays for a live plan; transfer or cancel first (BE-PA-24). `details` counts them.',
+  },
 
   // ── Feature and plan access ──────────────────────────────────────────
   FEATURE_DISABLED: {

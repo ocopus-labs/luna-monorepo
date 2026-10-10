@@ -37,6 +37,15 @@ export interface GatewaySubscriptionSnapshot {
   metadata: Record<string, string>;
 }
 
+/** A Dodo product, as the plan editor validates it (D22, BE-PA-26). */
+export interface GatewayProductInfo {
+  productId: string;
+  /** Recurring price in the smallest unit (paise), when Dodo reports one. */
+  pricePaise: number | null;
+  currency: string | null;
+  recurring: boolean;
+}
+
 export interface BillingGateway {
   readonly kind: 'dodo' | 'fake';
   createSubscriptionCheckout(
@@ -53,6 +62,10 @@ export interface BillingGateway {
   ): Promise<void>;
   cancelScheduledChange(subscriptionId: string): Promise<void>;
   setCancelAtPeriodEnd(subscriptionId: string, cancel: boolean): Promise<void>;
+  /** Admin-only immediate cancel (§4 step 15): Dodo stops billing now. */
+  cancelNow(subscriptionId: string): Promise<void>;
+  /** The product, or null when Dodo has no such product. */
+  describeProduct(productId: string): Promise<GatewayProductInfo | null>;
   updateBillingDetails(
     subscriptionId: string,
     details: BillingDetailsForGateway,
