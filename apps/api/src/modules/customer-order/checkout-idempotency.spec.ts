@@ -1,3 +1,12 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
+import { consumeOrderQuota } from 'src/lib/billing/order-quota';
+const quota = consumeOrderQuota as jest.Mock;
+beforeEach(() => quota.mockClear());
 // Real OnlineOrderService / CustomerOrderService with the idempotency key on
 // checkout (BE-01): online (takeaway/delivery) and QR self-order.
 // The daily call number has its own spec (daily-number.util.spec).
@@ -183,7 +192,8 @@ describe('online checkout — idempotency key (BE-01)', () => {
     expect(retry.trackingToken).toBe(first.trackingToken);
     expect(retry.order.pricing).toEqual(first.order.pricing);
     expect(retry).toMatchObject({ idempotentReplay: true });
-    expect(usage.incrementOrderUsage).toHaveBeenCalledTimes(1);
+    // Counted once, inside the order transaction (BE-PA-20).
+    expect(quota).toHaveBeenCalledTimes(1);
     expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
     expect(
       store.sideEffects.filter((e) => e.table === 'auditLog'),
@@ -222,7 +232,7 @@ describe('online checkout — idempotency key (BE-01)', () => {
     expect(result.trackingToken).toBe(winner.trackingToken);
     expect(b.store.orders).toHaveLength(1);
     expect(b.store.sideEffects).toHaveLength(0);
-    expect(b.usage.incrementOrderUsage).not.toHaveBeenCalled();
+    expect(quota).toHaveBeenCalledTimes(1); // only the winner (world a)
   });
 
   it('without a key two checkouts are two orders', async () => {
@@ -245,7 +255,8 @@ describe('QR self-order — idempotency key (BE-01)', () => {
     expect(retry.order.id).toBe(first.order.id);
     expect(retry.trackingToken).toBe(first.trackingToken);
     expect(retry).toMatchObject({ idempotentReplay: true });
-    expect(usage.incrementOrderUsage).toHaveBeenCalledTimes(1);
+    // Counted once, inside the order transaction (BE-PA-20).
+    expect(quota).toHaveBeenCalledTimes(1);
     expect(gateway.emitOrderCreated).toHaveBeenCalledTimes(1);
   });
 

@@ -21,6 +21,7 @@ export type ErrorArea =
   | 'team'
   | 'franchise'
   | 'access'
+  | 'billing'
   | 'rate-limit'
   | 'orders'
   | 'tables'
@@ -88,12 +89,6 @@ export const ERROR_CODES = {
     area: 'account',
     description:
       'Image upload that is not JPEG, PNG or WebP, judged by the file bytes, not the declared type (BE-CAT-02). `details.allowed`.',
-  },
-  RETURN_URL_NOT_ALLOWED: {
-    httpStatus: 400,
-    area: 'account',
-    description:
-      'A checkout `returnUrl` whose origin is not one of the configured frontend origins (`FRONTEND_URL`; BE-39).',
   },
 
   // ── Business context ─────────────────────────────────────────────────
@@ -180,9 +175,9 @@ export const ERROR_CODES = {
   },
   PLAN_LIMIT_REACHED: {
     httpStatus: 403,
-    area: 'team',
+    area: 'billing',
     description:
-      'The plan\'s team member limit is reached (invite or accept, BE-TEAM-01). `details: {current, limit}`.',
+      'A per-business plan limit is reached: team seats (invite or accept, BE-TEAM-01) or orders this IST month (counted in the order transaction, BE-PA-08). `details: {metric: teamMembers|ordersPerMonth, limit, used, businessId}`; online and QR orders get no details.',
   },
   TEAM_ALREADY_MEMBER: {
     httpStatus: 409,
@@ -336,6 +331,105 @@ export const ERROR_CODES = {
     description: 'The franchise is not active.',
   },
 
+  // ── Platform billing (per business, platform-admin brief §12.1) ──────
+  ALREADY_SUBSCRIBED: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The business already has a paid (Dodo) plan: change the plan instead of a second checkout (BE-PA-09).',
+  },
+  CHECKOUT_IN_PROGRESS: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'A checkout for this business started in the last 30 minutes for another plan; finish it or wait.',
+  },
+  PLAN_NOT_PURCHASABLE: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'The plan is Free, archived, private or has no payment product.',
+  },
+  NO_PAID_SUBSCRIPTION: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The action needs a paid (Dodo) subscription the business does not have; start a checkout instead.',
+  },
+  PAYMENT_PAST_DUE: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'Plan changes are paused while a payment is past due or on hold; update the payment method first.',
+  },
+  CANCEL_SCHEDULED: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The plan is set to cancel; resume it before changing it.',
+  },
+  SAME_PLAN: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'The business is already on (or already scheduled for) that plan (BE-PA-41).',
+  },
+  NO_SCHEDULED_CHANGE: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'There is no scheduled downgrade or cancellation to undo.',
+  },
+  NO_BILLING_ACCOUNT: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'No Dodo customer exists yet, so the billing portal cannot open.',
+  },
+  BILLING_PROVIDER_ERROR: {
+    httpStatus: 502,
+    area: 'billing',
+    description: 'Dodo refused or failed the call; nothing changed locally. Safe to retry.',
+  },
+  BILLING_DETAILS_INVALID: {
+    httpStatus: 400,
+    area: 'billing',
+    description: 'GSTIN, billing state or pincode failed validation. `details.field` names it.',
+  },
+  NOT_BILLING_PAYER: {
+    httpStatus: 403,
+    area: 'billing',
+    description: 'The paid plan is billed to another account (previous owner, franchisee); only that payer can change it or open its portal.',
+  },
+  PLAN_ALREADY_MOVED: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The migrated plan has already been moved to another business once.',
+  },
+  ENDPOINT_RETIRED: {
+    httpStatus: 410,
+    area: 'request',
+    description: 'The route is retired. `details.replacement` names the route to use.',
+  },
+
+  // ── Platform admin (platform-admin brief §8) ─────────────────────────
+  ROLE_CHANGE_SELF: {
+    httpStatus: 400,
+    area: 'account',
+    description: 'An admin cannot change their own platform role (BE-PA-03).',
+  },
+  LAST_SUPER_ADMIN: {
+    httpStatus: 409,
+    area: 'account',
+    description: 'Demoting the last super admin is refused (BE-PA-03).',
+  },
+  NEW_OWNER_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description: 'The ownership-transfer target does not exist or is banned (BE-PA-25).',
+  },
+  EMAIL_TAKEN: {
+    httpStatus: 409,
+    area: 'account',
+    description: 'Another account already uses that email (admin profile edit).',
+  },
+  WEBHOOK_IN_FLIGHT: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'The webhook event is being processed right now; retry it in a moment.',
+  },
+
   // ── Feature and plan access ──────────────────────────────────────────
   FEATURE_DISABLED: {
     httpStatus: 403,
@@ -351,13 +445,13 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'access',
     description:
-      'The business owner\'s plan lacks the feature (API keys, @RequireFeature routes). `details.feature` names it.',
+      'The business\'s plan lacks API access (API keys). `feature` names it.',
   },
-  LOCATION_LIMIT_REACHED: {
+  FEATURE_NOT_IN_PLAN: {
     httpStatus: 403,
     area: 'access',
     description:
-      'The plan location limit is used up (business create). `details.limit` and `details.current`; owners link to billing.',
+      'The feature is on but this business\'s plan doesn\'t grant it (a plan grants, a toggle enables, D7). `details` = {feature, requiredTier}; owners link to billing.',
   },
   FEATURE_SLOTS_EXHAUSTED: {
     httpStatus: 403,

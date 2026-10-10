@@ -5,9 +5,26 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
+import { getFeatureBySlug, TIER_ORDER, type FeatureTier } from '@ocopus/domain';
 import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
 import { ALLOW_GRACE_WRITES_KEY } from '../decorators/allow-grace-writes.decorator';
+import type { BusinessAccessState } from '../utils/access-cache.util';
 
+/**
+ * `@RequireBusinessFeature('<slug>')`: **a plan grants, a toggle enables**
+ * (platform-admin brief §3.4, D7). This is the one plan-feature mechanism;
+ * `SubscriptionGuard`/`@RequireFeature` are retired into it.
+ *
+ * 1. Toggle: the slug must be in the business's `enabledFeatures`
+ *    (`FEATURE_DISABLED`).
+ * 2. Plan: the business's tier (`resolveEntitlement`, cached in
+ *    `biz-features` by BusinessAccessGuard) must reach the feature's
+ *    `minimumTier`. A feature that is on but no longer granted (downgrade,
+ *    trial or comp end, on hold) is read-only while the business's grace
+ *    window is open (`FEATURE_GRACE_READONLY`), then `FEATURE_NOT_IN_PLAN`
+ *    with `{feature, requiredTier}`; the expiry job switches it off.
+ * 3. Grace: during a grace window extras are read-only regardless.
+ */
 @Injectable()
 export class FeatureAccessGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -33,10 +50,17 @@ export class FeatureAccessGuard implements CanActivate {
       return true;
     }
 
-    const restaurant = businessUser.restaurant;
+    const restaurant = businessUser.restaurant as BusinessAccessState;
     const enabledFeatures: string[] = restaurant.enabledFeatures || [];
+    const tier: FeatureTier = restaurant.tier ?? 'FREE';
+    const granted = (slug: string) => {
+      const def = getFeatureBySlug(slug);
+      if (!def) return false;
+      return (TIER_ORDER[tier] ?? 0) >= (TIER_ORDER[def.minimumTier] ?? 0);
+    };
 
     const requiredFeature =
+      requiredFeatures.find((f) => enabledFeatures.includes(f) && granted(f)) ??
       requiredFeatures.find((f) => enabledFeatures.includes(f)) ??
       requiredFeatures[0];
 
@@ -49,15 +73,40 @@ export class FeatureAccessGuard implements CanActivate {
       });
     }
 
-    // Grace period: extras are read-only (GET allowed, writes blocked)
     const graceExpiresAt = restaurant.featureGraceExpiresAt;
-    if (graceExpiresAt && new Date(graceExpiresAt) > new Date()) {
-      const method = request.method?.toUpperCase();
+    const inGrace = !!graceExpiresAt && new Date(graceExpiresAt) > new Date();
+    const method = request.method?.toUpperCase();
+    const isWrite = !!method && method !== 'GET';
+
+    if (!granted(requiredFeature)) {
+      const requiredTier =
+        getFeatureBySlug(requiredFeature)?.minimumTier ?? 'ENTERPRISE';
+      if (inGrace) {
+        if (!isWrite) return true;
+        throw new ForbiddenException({
+          code: 'FEATURE_GRACE_READONLY',
+          feature: requiredFeature,
+          requiredTier,
+          details: { feature: requiredFeature, requiredTier },
+          message: `"${requiredFeature}" is read-only until the grace period ends. Choose a plan to keep using it.`,
+        });
+      }
+      throw new ForbiddenException({
+        code: 'FEATURE_NOT_IN_PLAN',
+        feature: requiredFeature,
+        requiredTier,
+        details: { feature: requiredFeature, requiredTier },
+        message: `"${requiredFeature}" isn't on this business's plan. The owner can upgrade to turn it on.`,
+      });
+    }
+
+    // Grace period: extras are read-only (GET allowed, writes blocked)
+    if (inGrace && isWrite) {
       const graceWrites = this.reflector.getAllAndOverride<boolean | undefined>(
         ALLOW_GRACE_WRITES_KEY,
         [context.getHandler(), context.getClass()],
       );
-      if (method && method !== 'GET' && !graceWrites) {
+      if (!graceWrites) {
         throw new ForbiddenException({
           code: 'FEATURE_GRACE_READONLY',
           feature: requiredFeature,

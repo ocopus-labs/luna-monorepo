@@ -58,6 +58,10 @@ Table restaurants {
   floorAreas floor_areas [not null]
   floorFixtures floor_fixtures [not null]
   usageRecords usage_records [not null]
+  subscriptions subscriptions [not null]
+  trialGrants trial_grants [not null]
+  subscriptionPayments subscription_payments [not null]
+  subscriptionMrrEvents subscription_mrr_events [not null]
   apiKeys api_keys [not null]
   loyaltyAccounts loyalty_accounts [not null]
   loyaltyTiers loyalty_tiers [not null]
@@ -124,6 +128,7 @@ Table users {
   ownedRestaurants restaurants [not null]
   sessions session [not null]
   subscriptions subscriptions [not null]
+  trialGrant trial_grants
   twoFactorEntries two_factor [not null]
   announcements announcements [not null]
   announcementDismissals announcement_dismissals [not null]
@@ -1760,49 +1765,192 @@ Table subscription_plans {
   isPublic Boolean [not null, default: true]
   sortOrder Int [not null, default: 0]
   status String [not null, default: 'active']
+  version Int [not null, default: 1, note: 'Plan versioning (D22): a price/product/limit change on a plan with
+subscribers is a new version; subscribers stay until moved.']
+  supersedesPlanId String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   subscriptions subscriptions [not null]
+  pendingSubscriptions subscriptions [not null]
 }
 
 Table subscriptions {
   id String [pk]
-  userId String [not null]
+  restaurantId String [note: 'The business this row bills (per-business billing, platform-admin brief
+§3.1). NULL only for legacy rows whose payer owns no business ("Needs a
+business"); made NOT NULL in phase B once that queue is empty.']
+  billingUserId String [not null, note: 'The payer: the owner at checkout. The Dodo customer is per payer.']
   planId String [not null]
-  status String [not null, default: 'active']
-  currentPeriodStart DateTime [not null]
-  currentPeriodEnd DateTime [not null]
+  status String [not null, default: 'active', note: 'trialing | active | past_due | on_hold | canceled | expired | failed
+(CHECK). Live = trialing, active, past_due, on_hold: one live row per
+business (partial unique index subscriptions_one_live_per_business).']
+  source String [not null, default: 'free', note: 'free | trial | dodo | comp | admin']
+  billingInterval String [not null, default: 'month']
+  currentPeriodStart DateTime
+  currentPeriodEnd DateTime
   cancelAtPeriodEnd Boolean [not null, default: false]
   canceledAt DateTime
+  endedAt DateTime [note: 'When the row stopped being live (closed by a newer row or a terminal event).']
   trialStart DateTime
   trialEnd DateTime
+  pastDueEndsAt DateTime [note: 'From subscription.past_due (Dodo\'s GET does not return it).']
+  pendingPlanId String [note: 'A scheduled downgrade (effective_at: next_billing_date).']
+  pendingPlanEffectiveAt DateTime
+  compUntil DateTime [note: 'End of a complimentary period (migration comp, or admin comp).']
+  lastEventAt DateTime [note: '`timestamp` of the last applied Dodo event: the out-of-order guard.']
+  recurringAmountPaise Int [note: 'Recurring amount Dodo charges per interval, ex-GST, after recurring
+discounts, in paise (the MRR source, §7). NULL until Dodo reports it.']
+  currency String [not null, default: 'INR']
+  taxId String
+  billingLegalName String
+  billingStateCode String
+  billingPincode String
   dodoSubscriptionId String [unique]
   dodoCustomerId String
   metadata Json
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   franchiseId String [unique]
-  user users [not null]
+  billingUser users [not null]
+  restaurant restaurants
   plan subscription_plans [not null]
+  pendingPlan subscription_plans
   franchise franchises
-  usageRecords usage_records [not null]
+  payments subscription_payments [not null]
+  mrrEvents subscription_mrr_events [not null]
 }
 
 Table usage_records {
   id String [pk]
-  subscriptionId String [not null]
+  subscriptionId String [note: 'Legacy: the subscription the row was first counted under. Not a key.']
   restaurantId String [not null]
   periodStart DateTime [not null]
   periodEnd DateTime [not null]
   ordersCount Int [not null, default: 0]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
-  subscription subscriptions [not null]
   restaurant restaurants [not null]
 
   indexes {
-    (subscriptionId, restaurantId, periodStart) [unique]
+    (restaurantId, periodStart) [unique]
   }
+
+  Note: 'Orders counted per business and calendar month (Asia/Kolkata), independent
+of the subscription, so a mid-month plan change doesn\'t split the count.'
+}
+
+Table trial_grants {
+  ownerUserId String [pk]
+  restaurantId String
+  planId String [not null]
+  startedAt DateTime [not null]
+  endsAt DateTime [not null]
+  gstinKey String [unique, note: 'HMAC (blind-index key) of the normalised GSTIN, when one was known.']
+  endedAt DateTime [note: 'Set when the trial ended early (ownership transfer, paid checkout).']
+  endReason String
+  createdAt DateTime [default: `now()`, not null]
+  owner users [not null]
+  restaurant restaurants
+
+  Note: 'One app-side trial per owner, ever (§3.5). `gstinKey` stops the same GSTIN
+from trialling again on another account.'
+}
+
+Table subscription_payments {
+  id String [pk]
+  dodoPaymentId String [unique, not null]
+  restaurantId String
+  subscriptionId String
+  status String [not null, note: 'succeeded | failed']
+  amountPaise Int [not null, note: 'Total charged, including tax.']
+  taxPaise Int [not null, default: 0]
+  currency String [not null, default: 'INR']
+  invoiceId String
+  invoiceUrl String
+  paidAt DateTime
+  refundedPaise Int [not null, default: 0]
+  refundedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants
+  subscription subscriptions
+  refunds subscription_refunds [not null]
+
+  Note: 'Mirror of Dodo payments for business subscriptions: invoices and collected
+money (§3.7, P9). Amounts in paise.'
+}
+
+Table subscription_refunds {
+  id String [pk]
+  dodoRefundId String [unique, not null]
+  dodoPaymentId String [not null]
+  paymentId String
+  restaurantId String
+  amountPaise Int [not null]
+  currency String [not null, default: 'INR']
+  refundedAt DateTime [not null]
+  createdAt DateTime [default: `now()`, not null]
+  payment subscription_payments
+
+  Note: 'One row per Dodo refund (deduplicated by refund id), so concurrent
+partial refunds can\'t lose each other and Collected (§7 P9) subtracts
+each refund in the month it happened.'
+}
+
+Table subscription_mrr_events {
+  id String [pk]
+  restaurantId String
+  subscriptionId String
+  kind String [not null, note: 'new | expansion | contraction | churn | reactivation']
+  mrrBeforePaise Int [not null]
+  mrrAfterPaise Int [not null]
+  currency String [not null, default: 'INR']
+  occurredAt DateTime [not null]
+  cause String [note: 'The webhook event type or action that caused it.']
+  backfill Boolean [not null, default: false]
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants
+  subscription subscriptions
+
+  Note: 'MRR movement ledger (§7 P1/P2): one row per change of a business\'s
+monthly-normalised recurring amount.'
+}
+
+Table platform_audit_logs {
+  id String [pk]
+  actorUserId String
+  action String [not null]
+  targetType String [not null]
+  targetId String
+  restaurantId String
+  reason String
+  before Json
+  after Json
+  impersonationSessionId String
+  ip String
+  userAgent String
+  createdAt DateTime [default: `now()`, not null]
+
+  Note: 'Platform audit (§8): every admin mutation and admin read of tenant data.
+Append-only (no update or delete route); before/after are PII-free.'
+}
+
+Table notice_deliveries {
+  id String [pk]
+  noticeKey String [not null]
+  userId String [not null]
+  restaurantId String
+  status String [not null, note: 'sent | suppressed | failed']
+  error String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (noticeKey, userId) [unique]
+  }
+
+  Note: 'Billing notices, once per (notice key, user) (§11). A suppressed send
+(MAIL_DELIVERY=off) is still recorded, so turning mail on never resends.'
 }
 
 Table webhook_events {
@@ -1811,10 +1959,14 @@ Table webhook_events {
   eventType String [not null]
   eventId String [unique, not null]
   payload Json [not null]
-  status String [not null, default: 'pending']
+  status String [not null, default: 'processing', note: 'processing | processed | ignored | stale | failed | needs_attention']
   processedAt DateTime
   errorMessage String
-  retryCount Int [not null, default: 0]
+  attempts Int [not null, default: 0, note: 'Handler runs (deliveries and retries), counted once per claim.']
+  eventTimestamp DateTime [note: 'Dodo\'s payload `timestamp`: the ordering key (§5 step 3).']
+  dodoSubscriptionId String
+  restaurantId String
+  nextAttemptAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
 }
@@ -1866,6 +2018,10 @@ Table impersonation_sessions {
   impSessionId String [unique, not null]
   createdAt DateTime [default: `now()`, not null]
   expiresAt DateTime [not null]
+  reason String
+  mode String [not null, default: 'read', note: 'read | write']
+  endedAt DateTime
+  endReason String
 }
 
 Table api_keys {
@@ -2848,15 +3004,31 @@ Ref: loyalty_referrals.referredCustomerId > customers.id
 
 Ref: loyalty_promotions.restaurantId > restaurants.id [delete: Cascade]
 
-Ref: subscriptions.userId > users.id [delete: Cascade]
+Ref: subscriptions.billingUserId > users.id [delete: Cascade]
+
+Ref: subscriptions.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: subscriptions.planId > subscription_plans.id
 
+Ref: subscriptions.pendingPlanId > subscription_plans.id
+
 Ref: subscriptions.franchiseId - franchises.id
 
-Ref: usage_records.subscriptionId > subscriptions.id [delete: Cascade]
-
 Ref: usage_records.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: trial_grants.ownerUserId - users.id [delete: Cascade]
+
+Ref: trial_grants.restaurantId > restaurants.id [delete: Set Null]
+
+Ref: subscription_payments.restaurantId > restaurants.id [delete: Set Null]
+
+Ref: subscription_payments.subscriptionId > subscriptions.id [delete: Set Null]
+
+Ref: subscription_refunds.paymentId > subscription_payments.id [delete: Set Null]
+
+Ref: subscription_mrr_events.restaurantId > restaurants.id [delete: Set Null]
+
+Ref: subscription_mrr_events.subscriptionId > subscriptions.id [delete: Set Null]
 
 Ref: announcements.createdBy > users.id
 

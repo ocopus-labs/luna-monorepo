@@ -22,6 +22,8 @@ export const queryKeys = {
     subscription: () => ['account', 'subscription'] as const,
     plans: () => ['account', 'plans'] as const,
     usage: () => ['account', 'usage'] as const,
+    /** pa21: the owner's businesses and their plans. */
+    billing: () => ['account', 'billing'] as const,
   },
   businessContext: (slug: string) => ['business-context', slug] as const,
   business: (businessId: string) => ['biz', businessId] as const,

@@ -34,7 +34,10 @@ import { ReceiptDeliveryService } from 'src/modules/receipt';
 import { TaxService, TaxExportService, EinvoiceService } from 'src/modules/tax';
 import { AccountingService } from 'src/modules/accounting';
 import { PurchaseOrderService } from 'src/modules/purchase-order';
-import { SubscriptionService } from 'src/modules/subscription';
+import {
+  SubscriptionService,
+  UsageTrackingService,
+} from 'src/modules/subscription';
 import { FranchiseService } from 'src/modules/franchise';
 import { ScheduleService } from 'src/modules/schedule';
 import { NotificationService } from 'src/modules/notification';
@@ -115,6 +118,7 @@ export class McpContextFactory {
     private readonly accountingService: AccountingService,
     private readonly purchaseOrderService: PurchaseOrderService,
     private readonly subscriptionService: SubscriptionService,
+    private readonly usageTrackingService: UsageTrackingService,
     private readonly franchiseService: FranchiseService,
     private readonly scheduleService: ScheduleService,
     private readonly notificationService: NotificationService,
@@ -316,6 +320,7 @@ export class McpContextFactory {
       accountingService: this.accountingService,
       purchaseOrderService: this.purchaseOrderService,
       subscriptionService: this.subscriptionService,
+      usageTrackingService: this.usageTrackingService,
       franchiseService: this.franchiseService,
       scheduleService: this.scheduleService,
       notificationService: this.notificationService,

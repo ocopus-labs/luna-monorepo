@@ -3,7 +3,7 @@
   "ui": "stream",
   "agentGuidance": false,
   "globalDependencies": [".nvmrc", "pnpm-workspace.yaml"],
-  "globalPassThroughEnv": ["CI", "FORCE_COLOR"],
+  "globalPassThroughEnv": ["CI", "FORCE_COLOR", "NODE_OPTIONS"],
   "tasks": {
     "db:generate": {
       "inputs": ["prisma/schema.prisma"],

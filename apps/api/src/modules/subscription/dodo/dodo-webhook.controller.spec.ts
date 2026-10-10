@@ -1,33 +1,17 @@
-// The controller pulls in the ESM-only better-auth decorators and the Dodo/
-// subscription services (which transitively load heavy deps). Stub them so the
-// unit under test loads in isolation — the idempotency path only touches
-// prisma.webhookEvent and the injected services.
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => {},
   Session: () => () => {},
 }));
 jest.mock('./dodo.service', () => ({ DodoService: class DodoService {} }));
-jest.mock('../subscription.service', () => ({
-  SubscriptionService: class SubscriptionService {},
-}));
-jest.mock('../../prisma/prisma.service', () => ({
-  PrismaService: class PrismaService {},
-}));
 
-import { UnauthorizedException } from '@nestjs/common';
-import { HttpStatus } from '@nestjs/common';
+import { Logger, UnauthorizedException } from '@nestjs/common';
 import { DodoWebhookController } from './dodo-webhook.controller';
 
 /**
- * Webhook idempotency tests (Phase 4.1). A verified webhook must be processed
- * at most once: an event already marked `processed` is ACKed without re-running
- * any side effects, while a `pending`/`failed` event is (re)processed. Signature
- * verification gates every path, and recoverable failures return 500 to trigger
- * the provider's retry.
+ * `POST /webhook/dodo` (platform-admin brief §5): verify, claim atomically,
+ * answer 200 / 409 (in flight) / 500 (transient). The handler itself is
+ * covered by billing-webhook.service.spec.ts.
  */
-
-const HDRS = { webhookId: 'evt-1', signature: 'sig', timestamp: 'ts' };
-
 const makeRes = () => {
   const res: any = {};
   res.json = jest.fn().mockReturnValue(res);
@@ -35,157 +19,104 @@ const makeRes = () => {
   return res;
 };
 
-const makeCtl = (payload: any) => {
-  const prisma = {
-    webhookEvent: {
-      findUnique: jest.fn().mockResolvedValue(null),
-      upsert: jest.fn().mockResolvedValue({}),
-      update: jest.fn().mockResolvedValue({}),
-    },
+const payload = {
+  type: 'subscription.active',
+  timestamp: '2026-10-20T10:00:00Z',
+  data: {},
+};
+
+function setup(opts: { verify?: () => unknown } = {}) {
+  const dodo = {
+    verifyAndUnwrapWebhook: jest.fn(opts.verify ?? (() => payload)),
   };
-  const dodoService = {
-    verifyAndUnwrapWebhook: jest.fn().mockReturnValue(payload),
-  };
-  const subscriptionService = {
-    handleCancellation: jest.fn().mockResolvedValue({}),
-    activateSubscription: jest.fn().mockResolvedValue({}),
-    handlePaymentFailure: jest.fn().mockResolvedValue({}),
+  const webhooks = {
+    claim: jest.fn().mockResolvedValue({ kind: 'claimed', id: 'we-1' }),
+    process: jest.fn().mockResolvedValue('processed'),
   };
   const controller = new DodoWebhookController(
-    prisma as any,
-    dodoService as any,
-    subscriptionService as any,
+    dodo as never,
+    webhooks as never,
   );
-  return { controller, prisma, dodoService, subscriptionService };
-};
+  const call = (req: any = { rawBody: '{}' }) => {
+    const res = makeRes();
+    return controller
+      .handleWebhook('wh-1', 'sig', 'ts', req, res)
+      .then(() => res);
+  };
+  return { dodo, webhooks, call };
+}
 
-const req = (rawBody: unknown) => ({ rawBody }) as any;
+beforeEach(() => {
+  jest.spyOn(Logger.prototype, 'log').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+  jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined);
+});
+afterEach(() => jest.restoreAllMocks());
 
-const cancelPayload = {
-  type: 'subscription.cancelled',
-  data: { subscription_id: 'sub-1', payload_type: 'Subscription' },
-};
-
-const call = (controller: DodoWebhookController, res: any, body: unknown) =>
-  controller.handleWebhook(
-    HDRS.webhookId,
-    HDRS.signature,
-    HDRS.timestamp,
-    req(body),
-    res,
-  );
-
-describe('DodoWebhookController.handleWebhook — signature gate', () => {
+describe('DodoWebhookController — signature gate', () => {
   it('rejects when the raw body was not preserved by the middleware', async () => {
-    const { controller } = makeCtl(cancelPayload);
-    await expect(call(controller, makeRes(), undefined)).rejects.toThrow(
-      UnauthorizedException,
-    );
+    const t = setup();
+    await expect(t.call({})).rejects.toThrow(UnauthorizedException);
+    expect(t.webhooks.claim).not.toHaveBeenCalled();
   });
 
-  it('rejects when signature verification throws', async () => {
-    const { controller, dodoService } = makeCtl(cancelPayload);
-    dodoService.verifyAndUnwrapWebhook.mockImplementation(() => {
-      throw new Error('bad signature');
+  it('rejects when signature verification throws (fail closed)', async () => {
+    const t = setup({
+      verify: () => {
+        throw new Error('bad sig');
+      },
     });
-    await expect(call(controller, makeRes(), '{}')).rejects.toThrow(
-      UnauthorizedException,
-    );
+    await expect(t.call()).rejects.toThrow(UnauthorizedException);
+    expect(t.webhooks.claim).not.toHaveBeenCalled();
   });
 });
 
-describe('DodoWebhookController.handleWebhook — idempotency', () => {
-  it('skips an already-processed event without re-running side effects', async () => {
-    const { controller, prisma, subscriptionService } = makeCtl(cancelPayload);
-    prisma.webhookEvent.findUnique.mockResolvedValue({ status: 'processed' });
-
-    const res = makeRes();
-    await call(controller, res, '{}');
-
+describe('DodoWebhookController — claim and response', () => {
+  it('claims by webhook-id and answers 200 with the outcome', async () => {
+    const t = setup();
+    const res = await t.call();
+    expect(t.webhooks.claim).toHaveBeenCalledWith('wh-1', payload);
+    expect(t.webhooks.process).toHaveBeenCalledWith('we-1');
     expect(res.json).toHaveBeenCalledWith({
       received: true,
-      status: 'already_processed',
+      status: 'processed',
     });
-    // No upsert, no re-processing, no status flip.
-    expect(prisma.webhookEvent.upsert).not.toHaveBeenCalled();
-    expect(prisma.webhookEvent.update).not.toHaveBeenCalled();
-    expect(subscriptionService.handleCancellation).not.toHaveBeenCalled();
   });
 
-  it('processes a new event and marks it processed', async () => {
-    const { controller, prisma, subscriptionService } = makeCtl(cancelPayload);
-
-    const res = makeRes();
-    await call(controller, res, '{}');
-
-    // Persisted as pending, side effect run, then flipped to processed.
-    expect(prisma.webhookEvent.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({
-        create: expect.objectContaining({
-          eventId: 'evt-1',
-          provider: 'dodo',
-          status: 'pending',
-        }),
-      }),
-    );
-    expect(subscriptionService.handleCancellation).toHaveBeenCalledWith(
-      'sub-1',
-    );
-    expect(prisma.webhookEvent.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { eventId: 'evt-1' },
-        data: expect.objectContaining({ status: 'processed' }),
-      }),
-    );
-    expect(res.json).toHaveBeenCalledWith({ received: true });
+  it('an already-finished event answers 200 without running the handler', async () => {
+    const t = setup();
+    t.webhooks.claim.mockResolvedValue({ kind: 'done', status: 'processed' });
+    const res = await t.call();
+    expect(t.webhooks.process).not.toHaveBeenCalled();
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'processed',
+    });
   });
 
-  it('reprocesses a previously-failed event (status !== processed)', async () => {
-    const { controller, prisma, subscriptionService } = makeCtl(cancelPayload);
-    prisma.webhookEvent.findUnique.mockResolvedValue({ status: 'failed' });
-
-    await call(controller, makeRes(), '{}');
-
-    expect(prisma.webhookEvent.upsert).toHaveBeenCalled();
-    expect(subscriptionService.handleCancellation).toHaveBeenCalledWith(
-      'sub-1',
-    );
-  });
-});
-
-describe('DodoWebhookController.handleWebhook — failure handling', () => {
-  it('marks failed and returns 500 for a recoverable error (provider retries)', async () => {
-    const { controller, prisma, subscriptionService } = makeCtl(cancelPayload);
-    subscriptionService.handleCancellation.mockRejectedValue(
-      Object.assign(new Error('db unreachable'), { code: 'P1001' }),
-    );
-
-    const res = makeRes();
-    await call(controller, res, '{}');
-
-    expect(prisma.webhookEvent.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ status: 'failed' }),
-      }),
-    );
-    expect(res.status).toHaveBeenCalledWith(HttpStatus.INTERNAL_SERVER_ERROR);
+  it('an event another worker holds answers 409 so Dodo retries later', async () => {
+    const t = setup();
+    t.webhooks.claim.mockResolvedValue({ kind: 'in_flight' });
+    const res = await t.call();
+    expect(res.status).toHaveBeenCalledWith(409);
+    expect(t.webhooks.process).not.toHaveBeenCalled();
   });
 
-  it('marks failed but ACKs (200) an unrecoverable error to stop retries', async () => {
-    const { controller, prisma, subscriptionService } = makeCtl(cancelPayload);
-    subscriptionService.handleCancellation.mockRejectedValue(
-      new Error('malformed payload'),
-    );
+  it('a transient failure answers 500 so Dodo retries', async () => {
+    const t = setup();
+    t.webhooks.process.mockRejectedValue(new Error('connect ETIMEDOUT'));
+    const res = await t.call();
+    expect(res.status).toHaveBeenCalledWith(500);
+  });
 
-    const res = makeRes();
-    await call(controller, res, '{}');
-
-    expect(prisma.webhookEvent.update).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: expect.objectContaining({ status: 'failed' }),
-      }),
-    );
+  it('a permanent problem is acknowledged (needs_attention, 200)', async () => {
+    const t = setup();
+    t.webhooks.process.mockResolvedValue('needs_attention');
+    const res = await t.call();
     expect(res.status).not.toHaveBeenCalled();
-    expect(res.json).toHaveBeenCalledWith({ received: true });
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'needs_attention',
+    });
   });
 });

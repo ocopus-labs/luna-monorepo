@@ -2,7 +2,6 @@ import { mkdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { test, type Page } from '@playwright/test';
 import { API_URL, PASSWORD, createVerifiedUser, passConsent, settle, signIn } from '../e2e/support';
-import { stubBilling, subscription } from '../e2e/billing-fixtures';
 
 const BASE_URL = process.env.E2E_BASE_URL ?? 'http://localhost:5173';
 const OUT = fileURLToPath(
@@ -216,33 +215,7 @@ test('account area screens', async ({ page }) => {
       path: '/dashboard/privacy',
       act: click('Delete account…'),
     },
-    { name: '16-billing-free', path: '/dashboard/billing' },
-    {
-      name: '17-billing-loading',
-      path: '/dashboard/billing',
-      setup: (p) => p.route('**/api/v1/subscription/**', () => new Promise(() => {})),
-    },
-    {
-      name: '18-billing-pro',
-      path: '/dashboard/billing',
-      setup: (p) => stubBilling(p, () => subscription('pro')),
-    },
-    {
-      name: '19-billing-cancel-confirm',
-      path: '/dashboard/billing',
-      setup: (p) => stubBilling(p, () => subscription('pro')),
-      act: click('Cancel plan'),
-    },
-    {
-      name: '20-billing-cancel-scheduled',
-      path: '/dashboard/billing',
-      setup: (p) => stubBilling(p, () => subscription('pro', { cancelAtPeriodEnd: true })),
-    },
-    {
-      name: '21-billing-past-due',
-      path: '/dashboard/billing',
-      setup: (p) => stubBilling(p, () => subscription('pro', { status: 'past_due' })),
-    },
+    // 16–21 (billing) moved to platform-admin.shots.ts (pa21–pa22), per business.
   ]);
 });
 
@@ -251,24 +224,7 @@ test('account area screens: results and mobile', async ({ page }) => {
   await signIn(page, u.email);
   await passConsent(page);
   await shoot(page, [
-    {
-      name: '22-result-confirming',
-      path: '/dashboard/subscriptions/result?from=checkout',
-      setup: (p) => stubBilling(p, () => subscription('free')),
-    },
-    {
-      name: '23-result-confirmed',
-      path: '/dashboard/subscriptions/result?from=checkout',
-      setup: (p) => stubBilling(p, () => subscription('pro')),
-    },
-    {
-      name: '24-result-payment-failed',
-      path: '/dashboard/subscriptions/result?from=checkout&status=failed',
-    },
-    {
-      name: '25-result-cancelled',
-      path: '/dashboard/subscriptions/result?from=checkout&status=cancelled',
-    },
+    // 22–25 (result page) moved to platform-admin.shots.ts (pa23).
     {
       name: '26-mobile-more',
       path: '/dashboard/security',

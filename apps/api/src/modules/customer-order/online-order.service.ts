@@ -1,3 +1,4 @@
+import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   Injectable,
@@ -750,16 +751,6 @@ export class OnlineOrderService {
     // Per-phone spam protection
     this.checkPhoneCooldown(dto.customerPhone, restaurant.id);
 
-    // Check subscription order limit
-    const limitCheck = await this.usageTrackingService.checkOrderLimit(
-      restaurant.id,
-    );
-    if (!limitCheck.allowed) {
-      throw new BadRequestException(
-        'This business has reached its order limit. Please try again later.',
-      );
-    }
-
     // Server-side price validation: the same resolution the quote runs.
     const menuJson = await loadCustomerMenu(this.prisma, restaurant.id);
     const { orderItems, menuItemMap } = resolveCartItems(
@@ -987,6 +978,11 @@ export class OnlineOrderService {
           },
         });
 
+        // Count it against the plan, last in the transaction (BE-PA-08/20): the
+        // limit is checked and the usage row incremented atomically, and a
+        // rolled-back order un-counts itself.
+        await consumeOrderQuota(tx, restaurant.id, { channel: 'online' });
+
         return created;
       });
     } catch (error) {
@@ -1004,8 +1000,6 @@ export class OnlineOrderService {
       throw error;
     }
 
-    // Increment order usage
-    await this.usageTrackingService.incrementOrderUsage(restaurant.id);
 
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);

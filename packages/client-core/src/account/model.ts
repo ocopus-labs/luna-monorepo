@@ -304,7 +304,8 @@ export function toPlanLimit(raw: unknown): PlanLimit {
   return { kind: 'limited', max: Math.floor(n) };
 }
 
-export const PLAN_LIMIT_KEYS = ['maxLocations', 'maxTeamMembers', 'maxOrdersPerMonth'] as const;
+/** The plan limits a business is metered on (D6: there is no location limit). */
+export const PLAN_LIMIT_KEYS = ['maxTeamMembers', 'maxOrdersPerMonth'] as const;
 export type PlanLimitKey = (typeof PLAN_LIMIT_KEYS)[number];
 
 export interface Plan {
@@ -347,7 +348,6 @@ export function parsePlan(p: Record<string, unknown>): Plan {
     priceMonthly: decimal(p.priceMonthly),
     currency: str(p.currency, 'INR').toUpperCase(),
     limits: {
-      maxLocations: toPlanLimit(p.maxLocations),
       maxTeamMembers: toPlanLimit(p.maxTeamMembers),
       maxOrdersPerMonth: toPlanLimit(p.maxOrdersPerMonth),
     },
@@ -372,44 +372,18 @@ export function parsePlans(raw: unknown): Plan[] {
     .sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-export interface Subscription {
-  readonly id: string;
-  /** Unknown statuses are kept as sent and labelled generically. */
-  readonly status: SubscriptionStatusValue | (string & {});
-  readonly plan: Plan;
-  readonly currentPeriodStart: string | null;
-  readonly currentPeriodEnd: string | null;
-  readonly cancelAtPeriodEnd: boolean;
-  /** A Dodo customer exists, so the provider portal can open (BIL-FR-11, -14). */
-  readonly hasBillingAccount: boolean;
-}
-
-/** `GET /subscription/me`: `{ subscription }`. */
-export function parseSubscription(raw: unknown): Subscription {
-  const s = isRecord(raw) && isRecord(raw.subscription) ? raw.subscription : {};
-  return {
-    id: str(s.id),
-    status: str(s.status, 'active'),
-    plan: parsePlan(isRecord(s.plan) ? s.plan : { slug: 'free', name: 'Free' }),
-    currentPeriodStart: isoOrNull(s.currentPeriodStart),
-    currentPeriodEnd: isoOrNull(s.currentPeriodEnd),
-    cancelAtPeriodEnd: bool(s.cancelAtPeriodEnd),
-    hasBillingAccount: bool(s.hasBillingAccount),
-  };
-}
-
 /**
- * Metered limits. `teamMembers` is the largest team in any one business:
- * the plan's team limit is per business, so that is what is compared.
+ * Metered limits, per business (platform-admin brief §3.8): the team in this
+ * business and its orders this IST calendar month. Names match the API's
+ * `BusinessUsageItemDto.metric`.
  */
-export const USAGE_METRICS = ['locations', 'teamMembers', 'ordersThisMonth'] as const;
+export const USAGE_METRICS = ['teamMembers', 'ordersPerMonth'] as const;
 export type UsageMetric = (typeof USAGE_METRICS)[number];
 
 /** Which plan limit governs each usage metric. */
 export const USAGE_METRIC_LIMIT: Readonly<Record<UsageMetric, PlanLimitKey>> = {
-  locations: 'maxLocations',
   teamMembers: 'maxTeamMembers',
-  ordersThisMonth: 'maxOrdersPerMonth',
+  ordersPerMonth: 'maxOrdersPerMonth',
 };
 
 export interface UsageMeter {
@@ -417,10 +391,9 @@ export interface UsageMeter {
   readonly limit: PlanLimit;
 }
 
-export interface AccountUsage {
+/** One business's usage against its plan (`GET /business/:id/billing/usage`). */
+export interface BusinessUsageView {
   readonly meters: Readonly<Record<UsageMetric, UsageMeter>>;
-  /** Members across every business the user owns (context, not a limit). */
-  readonly teamMembersTotal: number;
   /** The calendar month orders are counted in (not the billing period). */
   readonly periodStart: string | null;
   readonly periodEnd: string | null;
@@ -429,35 +402,45 @@ export interface AccountUsage {
 const count = (v: unknown): number =>
   typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0;
 
-/** `GET /subscription/usage`: `{ usage }`. */
-export function parseAccountUsage(raw: unknown): AccountUsage {
-  const u: Record<string, unknown> = isRecord(raw) && isRecord(raw.usage) ? raw.usage : {};
-  const largest = 'largestTeamSize' in u ? u.largestTeamSize : u.teamMembersCount;
+/**
+ * `{ periodStart, periodEnd, usage: [{ metric, used, limit }] }`. A metric
+ * the API leaves out reads as 0 used against an unlimited plan, so a screen
+ * never draws a bar it can't back.
+ */
+export function parseBusinessUsage(raw: unknown): BusinessUsageView {
+  const r = isRecord(raw) ? raw : {};
+  const items = Array.isArray(r.usage) ? r.usage.filter(isRecord) : [];
+  const meter = (metric: UsageMetric): UsageMeter => {
+    const item = items.find((i) => i.metric === metric);
+    return item
+      ? { used: count(item.used), limit: toPlanLimit(item.limit) }
+      : { used: 0, limit: { kind: 'unlimited' } };
+  };
   return {
-    teamMembersTotal: count(u.teamMembersCount),
-    meters: {
-      locations: { used: count(u.locationsCount), limit: toPlanLimit(u.locationLimit) },
-      teamMembers: { used: count(largest), limit: toPlanLimit(u.teamMemberLimit) },
-      ordersThisMonth: { used: count(u.ordersThisMonth), limit: toPlanLimit(u.orderLimit) },
-    },
-    periodStart: isoOrNull(u.periodStart),
-    periodEnd: isoOrNull(u.periodEnd),
+    meters: { teamMembers: meter('teamMembers'), ordersPerMonth: meter('ordersPerMonth') },
+    periodStart: isoOrNull(r.periodStart),
+    periodEnd: isoOrNull(r.periodEnd),
   };
 }
 
-/** `POST /subscription/change-plan`: changed in place, or a checkout to follow. */
-export type ChangePlanResult =
-  | { readonly kind: 'changed'; readonly message: string }
-  | { readonly kind: 'checkout'; readonly checkoutUrl: string; readonly message: string };
-
-export function parseChangePlan(raw: unknown): ChangePlanResult {
-  const r = isRecord(raw) ? raw : {};
-  const url = strOrNull(r.checkoutUrl);
-  return url
-    ? { kind: 'checkout', checkoutUrl: url, message: str(r.message) }
-    : { kind: 'changed', message: str(r.message, 'Plan change requested') };
+/**
+ * `GET /subscription/plans` with its GST flags: show "+ 18% GST" only when
+ * `pricesTaxExclusive` (platform-admin brief §3.7).
+ */
+export interface PlanCatalog {
+  readonly plans: readonly Plan[];
+  readonly pricesTaxExclusive: boolean;
+  readonly gstRatePercent: number;
 }
 
-export function parseUrl(raw: unknown, key: 'url' | 'checkoutUrl'): string | null {
-  return isRecord(raw) ? strOrNull(raw[key]) : null;
+export function parsePlanCatalog(raw: unknown): PlanCatalog {
+  const r = isRecord(raw) ? raw : {};
+  return {
+    plans: parsePlans(raw),
+    pricesTaxExclusive: r.pricesTaxExclusive === true,
+    gstRatePercent:
+      typeof r.gstRatePercent === 'number' && Number.isFinite(r.gstRatePercent)
+        ? r.gstRatePercent
+        : 18,
+  };
 }

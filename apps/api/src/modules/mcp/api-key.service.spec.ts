@@ -78,6 +78,9 @@ const makeService = (opts: {
         Promise.resolve(where.status === 'active' ? db.membership : null),
       ),
     },
+    // resolveEntitlement: no subscription row → Free.
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
+    subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     restaurant: {
       findUnique: jest.fn(() =>
         Promise.resolve({

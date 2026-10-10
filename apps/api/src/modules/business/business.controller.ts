@@ -188,7 +188,7 @@ export class BusinessController {
   }
 
   /**
-   * Get business context: business + user role + owner subscription in one call
+   * Get business context: business, the caller's role, and this business's plan
    */
   @Get('slug/:slug/context')
   @ApiOkResponse({ type: BusinessContextResponseDto })
@@ -209,8 +209,7 @@ export class BusinessController {
         result.business,
       ) as unknown as BusinessContextResponseDto['business'],
       userRole: result.role,
-      subscription:
-        result.subscription as BusinessContextResponseDto['subscription'],
+      billing: result.billing,
       effectivePermissions: result.effectivePermissions,
       franchiseAccess: result.franchiseAccess,
       impersonation: await loadImpersonationState(

@@ -1,0 +1,386 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { CronLock } from 'src/lib/locks';
+import { PrismaService } from '../prisma/prisma.service';
+import { MailService } from '../mail/mail.service';
+import type { BillingNoticeData } from '../mail/templates/billing-notice.template';
+import { billingConfig, DAY_MS, PLATFORM_TIME_ZONE } from 'src/lib/billing';
+import { primaryFrontendUrl } from 'src/lib/common/utils';
+import { startOfDayInTz } from 'src/lib/common/utils/date.util';
+
+export type NoticeResult =
+  'sent' | 'suppressed' | 'duplicate' | 'deferred' | 'failed';
+
+const dateFmt = new Intl.DateTimeFormat('en-IN', {
+  timeZone: PLATFORM_TIME_ZONE,
+  day: 'numeric',
+  month: 'short',
+  year: 'numeric',
+});
+const fmtDate = (d: Date) => dateFmt.format(d);
+
+/** A delivery row left `failed` by a crashed run is retried after this. */
+const STALE_CLAIM_MS = 10 * 60 * 1000;
+
+/**
+ * `BillingNoticeJob` (platform-admin brief §11). Every billing email —
+ * migration, comp ending (T-14, T-3, T0), trial ending (T-3), payment
+ * failed, on hold — goes through here and `MailService`:
+ *
+ * - templates only; recipient = the subscription's billing user;
+ * - once per (notice key, user): the `notice_deliveries` row is claimed
+ *   before sending (INSERT … ON CONFLICT DO NOTHING), so a retry or a second
+ *   worker never sends twice;
+ * - `MAIL_DELIVERY=off` → `suppressed`, still recorded, so turning mail on
+ *   doesn't resend history;
+ * - throttled to `BILLING_NOTICE_PER_MINUTE` (60) and a platform cap of
+ *   `BILLING_NOTICE_DAILY_CAP` (2,000) per IST day; over the cap the notice
+ *   is `deferred` and the next hourly run picks it up.
+ */
+@Injectable()
+export class BillingNoticeService {
+  private readonly logger = new Logger(BillingNoticeService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mail: MailService,
+  ) {}
+
+  private billingUrl(biz: { type: string; slug: string }) {
+    return `${primaryFrontendUrl()}/${biz.type}/${biz.slug}/settings/billing`;
+  }
+
+  /**
+   * Claim, cap, send, record. `deferred` leaves a retryable row.
+   */
+  async deliver(
+    noticeKey: string,
+    userId: string,
+    restaurantId: string | null,
+    build: () => Promise<{ email: string; data: BillingNoticeData } | null>,
+    now = new Date(),
+  ): Promise<NoticeResult> {
+    const claimed = await this.prisma.noticeDelivery.createMany({
+      data: [
+        { noticeKey, userId, restaurantId, status: 'failed', error: 'claimed' },
+      ],
+      skipDuplicates: true,
+    });
+    if (claimed.count === 0) {
+      // Retry only a deferred, or a claim a crashed run never finished.
+      const retry = await this.prisma.noticeDelivery.updateMany({
+        where: {
+          noticeKey,
+          userId,
+          status: 'failed',
+          OR: [
+            { error: { startsWith: 'deferred' } },
+            { updatedAt: { lt: new Date(now.getTime() - STALE_CLAIM_MS) } },
+          ],
+        },
+        data: { error: 'claimed' },
+      });
+      if (retry.count === 0) return 'duplicate';
+    }
+
+    const setStatus = (
+      status: 'sent' | 'suppressed' | 'failed',
+      error: string | null,
+    ) =>
+      this.prisma.noticeDelivery.updateMany({
+        where: { noticeKey, userId },
+        data: { status, error },
+      });
+
+    const cfg = billingConfig();
+    const dayStart = startOfDayInTz(now, PLATFORM_TIME_ZONE);
+    const [today, lastMinute] = await Promise.all([
+      this.prisma.noticeDelivery.count({
+        where: { status: 'sent', updatedAt: { gte: dayStart } },
+      }),
+      this.prisma.noticeDelivery.count({
+        where: {
+          status: 'sent',
+          updatedAt: { gte: new Date(now.getTime() - 60_000) },
+        },
+      }),
+    ]);
+    if (today >= cfg.noticeDailyCap || lastMinute >= cfg.noticePerMinute) {
+      await setStatus(
+        'failed',
+        today >= cfg.noticeDailyCap
+          ? 'deferred: daily cap'
+          : 'deferred: per-minute cap',
+      );
+      return 'deferred';
+    }
+
+    const built = await build();
+    if (!built) {
+      await setStatus('suppressed', 'nothing to send');
+      return 'suppressed';
+    }
+    try {
+      const res = await this.mail.sendBillingNotice(
+        built.email,
+        built.data,
+        `notice:${noticeKey}:${userId}`,
+      );
+      await setStatus(res.suppressed ? 'suppressed' : 'sent', null);
+      return res.suppressed ? 'suppressed' : 'sent';
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      await setStatus('failed', `deferred: ${message}`.slice(0, 500));
+      this.logger.warn(`Billing notice ${noticeKey} failed: ${message}`);
+      return 'failed';
+    }
+  }
+
+  private async payer(userId: string) {
+    return this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { email: true, name: true },
+    });
+  }
+
+  /** Payment failed (past due) and on hold, after the webhook commits. */
+  async notifySubscription(
+    kind: 'payment_failed' | 'on_hold',
+    subscriptionId: string,
+  ): Promise<NoticeResult> {
+    const sub = await this.prisma.subscription.findUnique({
+      where: { id: subscriptionId },
+      include: {
+        plan: { select: { displayName: true } },
+        restaurant: { select: { name: true, type: true, slug: true } },
+      },
+    });
+    if (!sub?.restaurant) return 'suppressed';
+    const biz = sub.restaurant;
+    const period = sub.currentPeriodEnd?.toISOString().slice(0, 10) ?? 'none';
+    return this.deliver(
+      `${kind}:${sub.id}:${period}`,
+      sub.billingUserId,
+      sub.restaurantId,
+      async () => {
+        const user = await this.payer(sub.billingUserId);
+        if (!user) return null;
+        const url = this.billingUrl(biz);
+        const data: BillingNoticeData =
+          kind === 'payment_failed'
+            ? {
+                subject: `${biz.name}: payment failed`,
+                preheader: `We couldn't charge the ${sub.plan.displayName} plan for ${biz.name}.`,
+                heading: 'Payment failed',
+                paragraphs: [
+                  `We couldn't collect the renewal for ${biz.name} on the ${sub.plan.displayName} plan.`,
+                  sub.pastDueEndsAt
+                    ? `Everything keeps working until ${fmtDate(sub.pastDueEndsAt)}. Update the payment method before then to keep the plan.`
+                    : 'Update the payment method to keep the plan.',
+                ],
+                actions: [{ label: 'Update payment method', url }],
+              }
+            : {
+                subject: `${biz.name}: plan on hold`,
+                preheader: `${biz.name} is on the Free plan until a payment goes through.`,
+                heading: 'Your plan is on hold',
+                paragraphs: [
+                  `We still couldn't collect the payment for ${biz.name}, so its ${sub.plan.displayName} plan is on hold and the business is on the Free plan.`,
+                  'Paid features stay read-only for 7 days. Choose a plan to restore them.',
+                ],
+                actions: [{ label: 'Choose a plan', url }],
+              };
+        return { email: user.email, data };
+      },
+    );
+  }
+
+  /**
+   * The per-payer migration notice (§3.2): which business keeps the plan,
+   * which stay on it free and until when.
+   */
+  async notifyMigration(userId: string): Promise<NoticeResult> {
+    return this.deliver(`migration:20261023`, userId, null, async () => {
+      const [user, rows] = await Promise.all([
+        this.payer(userId),
+        this.prisma.subscription.findMany({
+          where: {
+            billingUserId: userId,
+            status: 'active',
+            source: { in: ['dodo', 'comp'] },
+            restaurantId: { not: null },
+          },
+          include: {
+            plan: { select: { displayName: true } },
+            restaurant: { select: { name: true, type: true, slug: true } },
+          },
+          orderBy: { createdAt: 'asc' },
+        }),
+      ]);
+      const primary = rows.find((r) => r.source === 'dodo');
+      const comps = rows.filter((r) => r.source === 'comp');
+      if (!user || !primary?.restaurant) return null;
+      const until = comps[0]?.compUntil;
+      return {
+        email: user.email,
+        data: {
+          subject: `Your ${primary.plan.displayName} plan now belongs to ${primary.restaurant.name}`,
+          preheader: 'Plans are now per business.',
+          heading: 'Plans are now per business',
+          paragraphs: [
+            `Your ${primary.plan.displayName} plan now belongs to ${primary.restaurant.name}. Nothing about its charge changes.`,
+            comps.length > 0 && until
+              ? `${comps.length} other ${comps.length === 1 ? 'business stays' : 'businesses stay'} on ${primary.plan.displayName} free until ${fmtDate(until)}. After that each one is billed on its own, or moves to the Free plan.`
+              : 'You have no other businesses on this plan.',
+          ],
+          actions: [
+            {
+              label: 'See your businesses and plans',
+              url: `${primaryFrontendUrl()}/dashboard/billing`,
+            },
+          ],
+        },
+      };
+    });
+  }
+
+  /** Comp ending: T-14, T-3 and T0, one email per payer and stage. */
+  private async compNotices(now: Date): Promise<number> {
+    const stages: Array<{ key: string; from: Date; to: Date; status: string }> =
+      [
+        {
+          key: 'comp_t14',
+          from: new Date(now.getTime() + 3 * DAY_MS),
+          to: new Date(now.getTime() + 14 * DAY_MS),
+          status: 'active',
+        },
+        {
+          key: 'comp_t3',
+          from: now,
+          to: new Date(now.getTime() + 3 * DAY_MS),
+          status: 'active',
+        },
+        // T0: the comp has lapsed to Free (hourly job); offer the checkout.
+        {
+          key: 'comp_t0',
+          from: new Date(now.getTime() - 2 * DAY_MS),
+          to: now,
+          status: 'expired',
+        },
+      ];
+    let n = 0;
+    for (const stage of stages) {
+      const rows = await this.prisma.subscription.findMany({
+        where: {
+          status: stage.status,
+          source: 'comp',
+          compUntil: { gt: stage.from, lte: stage.to },
+          restaurantId: { not: null },
+        },
+        include: {
+          plan: { select: { displayName: true } },
+          restaurant: { select: { name: true, type: true, slug: true } },
+        },
+        take: 500,
+      });
+      const byPayer = new Map<string, typeof rows>();
+      for (const r of rows) {
+        byPayer.set(r.billingUserId, [
+          ...(byPayer.get(r.billingUserId) ?? []),
+          r,
+        ]);
+      }
+      for (const [userId, list] of byPayer) {
+        const until = list[0].compUntil!;
+        const result = await this.deliver(
+          `${stage.key}:${until.toISOString().slice(0, 10)}`,
+          userId,
+          null,
+          async () => {
+            const user = await this.payer(userId);
+            if (!user) return null;
+            return {
+              email: user.email,
+              data: {
+                subject: `${list.length === 1 ? list[0].restaurant!.name : `${list.length} businesses`}: free plan ends ${fmtDate(until)}`,
+                preheader: `Choose a plan for each business before ${fmtDate(until)}.`,
+                heading:
+                  stage.key === 'comp_t0'
+                    ? `Your free ${list[0].plan.displayName} has ended`
+                    : `Your free ${list[0].plan.displayName} ends ${fmtDate(until)}`,
+                paragraphs: [
+                  `These businesses stay on ${list[0].plan.displayName} free until ${fmtDate(until)}. After that each moves to the Free plan unless you choose a plan for it.`,
+                ],
+                actions: list.map((r) => ({
+                  label: `Keep ${r.plan.displayName} for ${r.restaurant!.name}`,
+                  url: this.billingUrl(r.restaurant!),
+                })),
+              },
+            };
+          },
+          now,
+        );
+        if (result === 'sent' || result === 'suppressed') n++;
+      }
+    }
+    return n;
+  }
+
+  /** Trial ending (T-3), once per trial row. */
+  private async trialNotices(now: Date): Promise<number> {
+    const rows = await this.prisma.subscription.findMany({
+      where: {
+        status: 'trialing',
+        trialEnd: { gt: now, lte: new Date(now.getTime() + 3 * DAY_MS) },
+        restaurantId: { not: null },
+      },
+      include: {
+        plan: { select: { displayName: true } },
+        restaurant: { select: { name: true, type: true, slug: true } },
+      },
+      take: 500,
+    });
+    let n = 0;
+    for (const r of rows) {
+      const result = await this.deliver(
+        `trial_ending:${r.id}`,
+        r.billingUserId,
+        r.restaurantId,
+        async () => {
+          const user = await this.payer(r.billingUserId);
+          if (!user || !r.restaurant) return null;
+          return {
+            email: user.email,
+            data: {
+              subject: `${r.restaurant.name}: your free trial ends ${fmtDate(r.trialEnd!)}`,
+              preheader: `Choose a plan to keep ${r.plan.displayName} after ${fmtDate(r.trialEnd!)}.`,
+              heading: 'Your trial ends soon',
+              paragraphs: [
+                `${r.restaurant.name} is on a free ${r.plan.displayName} trial until ${fmtDate(r.trialEnd!)}. After that it moves to the Free plan unless you choose a plan.`,
+              ],
+              actions: [
+                {
+                  label: `Keep ${r.plan.displayName}`,
+                  url: this.billingUrl(r.restaurant),
+                },
+              ],
+            },
+          };
+        },
+        now,
+      );
+      if (result === 'sent' || result === 'suppressed') n++;
+    }
+    return n;
+  }
+
+  /** Hourly: scheduled notices, then anything deferred by the caps. */
+  @Cron(CronExpression.EVERY_HOUR)
+  @CronLock('billing:notices', { ttlMs: 30 * 60 * 1000 })
+  async runScheduledNotices(now = new Date()): Promise<number> {
+    const sent = (await this.trialNotices(now)) + (await this.compNotices(now));
+    if (sent > 0)
+      this.logger.log(`Billing notices: ${sent} delivered or suppressed`);
+    return sent;
+  }
+}

@@ -168,7 +168,7 @@ function buildPrisma(overrides: Partial<Record<string, unknown>> = {}) {
     inventoryItem: { groupBy: jest.fn().mockResolvedValue([]) },
     order: { groupBy: jest.fn().mockResolvedValue([]) },
     staffShift: { groupBy: jest.fn().mockResolvedValue([]) },
-    subscription: { findFirst: jest.fn().mockResolvedValue(null) },
+    subscription: { findMany: jest.fn().mockResolvedValue([]) },
     auditLog: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRaw: rawRouter([]),
     ...overrides,
@@ -817,12 +817,19 @@ describe('AccountService — getBusinessSummaries', () => {
     });
   });
 
-  it('warns on an expiring trial across every outlet the account owns', async () => {
+  it('warns on an expiring trial only on the business that is trialing', async () => {
+    let trialing = '';
     const prisma = buildPrisma({
       subscription: {
-        findFirst: jest.fn().mockResolvedValue({
-          status: 'trialing',
-          trialEnd: new Date(NOW.getTime() + 4 * 86_400_000),
+        findMany: jest.fn(async (args: { where: { restaurantId: { in: string[] } } }) => {
+          trialing = args.where.restaurantId.in[0];
+          return [
+            {
+              restaurantId: trialing,
+              status: 'trialing',
+              trialEnd: new Date(NOW.getTime() + 4 * 86_400_000),
+            },
+          ];
         }),
       },
     });
@@ -831,13 +838,19 @@ describe('AccountService — getBusinessSummaries', () => {
       NOW,
     );
 
-    // Subscription is keyed on userId, so the trial genuinely covers all of them.
+    // Plans are per business (platform-admin brief §3): one outlet's trial.
     for (const summary of summaries) {
-      expect(summary.alerts).toContainEqual({
+      const alert = {
         kind: 'subscription',
         message: 'Trial ends in 4 days',
         severity: 'warning',
-      });
+      };
+      if ((summary as { id?: string; businessId?: string }).id === trialing ||
+          (summary as { businessId?: string }).businessId === trialing) {
+        expect(summary.alerts).toContainEqual(alert);
+      } else {
+        expect(summary.alerts).not.toContainEqual(alert);
+      }
     }
   });
 });

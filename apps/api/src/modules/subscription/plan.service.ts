@@ -1,8 +1,12 @@
-import { Injectable, NotFoundException, Inject } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  Inject,
+} from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
 import { PrismaService } from '../prisma/prisma.service';
-import { PlanFeatures } from './interfaces';
 
 const PLANS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
 
@@ -64,6 +68,29 @@ export class PlanService {
   }
 
   /**
+   * A plan an owner may buy: public, active, with a Dodo product. Archived
+   * and private plans used to be purchasable by slug (BE-PA-26).
+   */
+  async getPurchasablePlan(slug: string) {
+    const plan = await this.prisma.subscriptionPlan.findUnique({
+      where: { slug },
+    });
+    if (
+      !plan ||
+      plan.status !== 'active' ||
+      !plan.isPublic ||
+      !plan.dodoProductId ||
+      plan.slug === 'free'
+    ) {
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: `The plan '${slug}' can't be bought.`,
+      });
+    }
+    return plan;
+  }
+
+  /**
    * Get plan by ID
    */
   async getPlanById(id: string) {
@@ -92,30 +119,6 @@ export class PlanService {
    */
   async getFreePlan() {
     return this.getPlanBySlug('free');
-  }
-
-  /**
-   * Check if a feature is enabled for a plan
-   */
-  checkFeatureEnabled(plan: { features: unknown }, feature: string): boolean {
-    const features = plan.features as PlanFeatures;
-
-    switch (feature) {
-      case 'kitchenDisplay':
-        return features.kitchenDisplay === true;
-      case 'analytics_advanced':
-        return features.analytics === 'advanced';
-      case 'inventory':
-        return features.inventory === true;
-      case 'expenses':
-        return features.expenses === true;
-      case 'api':
-        return features.api === true;
-      case 'whiteLabel':
-        return features.whiteLabel === true;
-      default:
-        return false;
-    }
   }
 
   /**

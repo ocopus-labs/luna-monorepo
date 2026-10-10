@@ -151,7 +151,7 @@ describe('can() (PRD 00 §4.2)', () => {
     expect(owner.find((i) => i.id === 'kds')?.visibility).toBe('locked');
     expect(ids({ ...ctx, role: 'manager' })).not.toContain('kds');
     expect(
-      ids({ ...ctx, role: 'manager', planFeatures: { kitchenDisplay: true } }),
+      ids({ ...ctx, role: 'manager', planFeatures: { kds: true } }),
     ).toContain('kds');
   });
 

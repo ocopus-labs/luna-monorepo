@@ -1,3 +1,9 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
 // BE-02 public quote (online + QR) on the real services with plain mocks.
 // The rule under test: the total a customer is quoted is the total the order
 // is created for (PRD 06 G2), coupon, delivery fee and tax included, and the

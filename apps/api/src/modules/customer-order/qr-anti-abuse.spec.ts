@@ -1,3 +1,9 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
 // QR anti-abuse at place and on the QR info route (BE-OO-25..28, -30), with
 // the real CustomerOrderService on a small in-memory prisma and a fake
 // counter store. Threat model: a table QR is not a secret and a location can

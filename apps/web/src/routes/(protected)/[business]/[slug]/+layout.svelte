@@ -39,7 +39,7 @@
     user={data.user}
     roleLabel={data.roleLabel}
     planBadge={data.planBadge}
-    planNotice={data.planNotice}
+    planBanner={data.planBanner}
     deletion={data.deletion}
     clock={data.clock}
   >

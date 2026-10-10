@@ -1,620 +1,537 @@
 import {
   Inject,
-  Optional,
   Injectable,
   Logger,
-  BadRequestException,
   NotFoundException,
-  ForbiddenException,
+  OnModuleInit,
+  Optional,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import type { Cache } from 'cache-manager';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import type { Prisma, Subscription } from '@prisma/client';
+import {
+  getAvailableFeatures,
+  getFeatureBySlug,
+  getFeatureTypeConfig,
+  TIER_ORDER,
+  type FeatureTier,
+} from '@ocopus/domain';
+import { CronLock } from 'src/lib/locks';
 import {
   bumpBusinessContextVersion,
+  invalidateBusinessBilling,
   invalidateBusinessFeatureCache,
-  invalidateOwnerBusinesses,
 } from 'src/lib/common/utils/access-cache.util';
-import { Cron, CronExpression } from '@nestjs/schedule';
-import { CronLock } from 'src/lib/locks';
+import {
+  billingConfig,
+  DAY_MS,
+  LIVE_STATUSES,
+  resolveEntitlement,
+  type Entitlement,
+} from 'src/lib/billing';
+import { blindIndex } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
-import { DodoService } from './dodo';
 import { PlanService } from './plan.service';
-import { UsageTrackingService } from './usage-tracking.service';
-import { User, Subscription, SubscriptionPlan } from '@prisma/client';
-import { getCoreFeatures } from '../business/config/feature-registry';
-import { isFrontendUrl, primaryFrontendUrl } from 'src/lib/common/utils';
+import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 
-/** `url` with `key=value` set, keeping any query it already has. */
-function withSearchParam(url: string, key: string, value: string): string {
-  const parsed = new URL(url);
-  parsed.searchParams.set(key, value);
-  return parsed.toString();
+type Tx = Prisma.TransactionClient;
+
+/** Billing-detail columns carried from a closed row to the one replacing it. */
+export const BILLING_DETAIL_FIELDS = [
+  'taxId',
+  'billingLegalName',
+  'billingStateCode',
+  'billingPincode',
+] as const;
+
+export function carryBillingDetails(
+  row: Pick<Subscription, (typeof BILLING_DETAIL_FIELDS)[number]> | null,
+) {
+  return {
+    taxId: row?.taxId ?? null,
+    billingLegalName: row?.billingLegalName ?? null,
+    billingStateCode: row?.billingStateCode ?? null,
+    billingPincode: row?.billingPincode ?? null,
+  };
 }
 
+export type TrialIneligibleReason =
+  'trial_used' | 'gstin_used' | 'unverified_new_account';
+
+export interface TrialEligibility {
+  eligible: boolean;
+  reason?: TrialIneligibleReason;
+}
+
+/** Map legacy plan-feature keys (`plan.features` JSON) to registry slugs. */
+const LEGACY_PLAN_FEATURES: Record<string, string> = {
+  kitchenDisplay: 'kds',
+  whiteLabel: 'white-label',
+  api: 'api',
+};
+
+/**
+ * Per-business subscription lifecycle (platform-admin brief §3–§4): the
+ * state transitions that aren't driven by the owner's billing page — a new
+ * business's first row (Free or the owner's one trial), trial/comp end,
+ * a scheduled cancel reaching its end, feature grace and its expiry — and
+ * the entitlement reads other modules use.
+ *
+ * Every transition replaces the live row inside one transaction
+ * (`replaceLiveRow`), so the partial unique index keeps exactly one live row
+ * per business, and every write is followed by `invalidateBusiness`.
+ */
 @Injectable()
-export class SubscriptionService {
+export class SubscriptionService implements OnModuleInit {
   private readonly logger = new Logger(SubscriptionService.name);
-  private readonly appUrl: string;
+
+  /** The one-trial-per-GSTIN defence needs the blind-index key (§3.5). */
+  onModuleInit() {
+    if (!process.env.BLIND_INDEX_KEY) {
+      const msg =
+        'BLIND_INDEX_KEY is not set: the one-trial-per-GSTIN check is off (trials are still once per account).';
+      if (process.env.NODE_ENV === 'production') this.logger.error(msg);
+      else this.logger.warn(msg);
+    }
+  }
 
   constructor(
     private prisma: PrismaService,
-    private dodoService: DodoService,
     private planService: PlanService,
-    private usageTracking: UsageTrackingService,
-    private configService: ConfigService,
     @Optional()
     @Inject(CACHE_MANAGER)
     private readonly cacheManager?: Cache,
-  ) {
-    this.appUrl = primaryFrontendUrl();
+    @Optional()
+    @Inject(BILLING_GATEWAY)
+    private readonly gateway?: BillingGateway,
+  ) {}
+
+  /** The business's entitlement now (the one resolver). */
+  getEntitlement(businessId: string, now = new Date()): Promise<Entitlement> {
+    return resolveEntitlement(this.prisma, businessId, now);
+  }
+
+  /** Cache-only (never throws): tier, biz-ctx and the API-key plan answer. */
+  async invalidateBusiness(businessId: string | null | undefined) {
+    await invalidateBusinessBilling(this.cacheManager, this.prisma, businessId);
+  }
+
+  // ── Trials (§3.5) ──────────────────────────────────────────────────────
+
+  /** HMAC of the normalised GSTIN; null when unknown or no key is set. */
+  static gstinTrialKey(gstin: string | null | undefined): string | null {
+    const normalised = (gstin ?? '').replace(/\s+/g, '').toUpperCase();
+    if (!normalised) return null;
+    return blindIndex(`gstin-trial:${normalised}`) || null;
   }
 
   /**
-   * A subscription change for `userId` (the business owner) must reach every
-   * business they own: `biz-ctx` embeds the subscription and API-key
-   * validation caches the plan's `api` answer (M5). Cache-only; never throws.
+   * Whether `ownerId` may start the app-side trial. Server-side farming
+   * defences: one trial per account ever (PK), one per GSTIN across accounts,
+   * and no trial for an unverified account younger than 24 h.
    */
-  async invalidateOwnerCaches(userId: string): Promise<void> {
-    await invalidateOwnerBusinesses(this.cacheManager, this.prisma, userId);
-  }
-
-  /**
-   * Get active subscription for a user
-   */
-  async getActiveSubscription(
-    userId: string,
-  ): Promise<(Subscription & { plan: SubscriptionPlan }) | null> {
-    return this.prisma.subscription.findFirst({
-      where: {
-        userId,
-        status: { in: ['active', 'trialing', 'past_due'] },
-        currentPeriodEnd: { gt: new Date() },
-      },
-      include: { plan: true },
-      orderBy: { createdAt: 'desc' },
+  async trialEligibility(
+    db: Pick<Tx, 'trialGrant' | 'user'>,
+    ownerId: string,
+    opts: { gstin?: string | null; now?: Date } = {},
+  ): Promise<TrialEligibility> {
+    const now = opts.now ?? new Date();
+    const grant = await db.trialGrant.findUnique({
+      where: { ownerUserId: ownerId },
+      select: { ownerUserId: true },
     });
+    if (grant) return { eligible: false, reason: 'trial_used' };
+    const user = await db.user.findUnique({
+      where: { id: ownerId },
+      select: { emailVerified: true, createdAt: true },
+    });
+    if (
+      user &&
+      !user.emailVerified &&
+      now.getTime() - user.createdAt.getTime() < DAY_MS
+    ) {
+      return { eligible: false, reason: 'unverified_new_account' };
+    }
+    const gstinKey = SubscriptionService.gstinTrialKey(opts.gstin);
+    if (gstinKey) {
+      const used = await db.trialGrant.findUnique({
+        where: { gstinKey },
+        select: { ownerUserId: true },
+      });
+      if (used) return { eligible: false, reason: 'gstin_used' };
+    }
+    return { eligible: true };
   }
 
   /**
-   * Get the subscription for a business by finding the owner's subscription
+   * A new business's first row, inside the business-create transaction:
+   * the owner's one trial when eligible, else Free. The grant is claimed with
+   * INSERT … ON CONFLICT DO NOTHING (`createMany` + `skipDuplicates`), so two
+   * businesses created at once can't both win the trial, and a conflict
+   * never aborts the surrounding transaction.
    */
-  async getBusinessSubscription(
-    businessId: string,
-  ): Promise<(Subscription & { plan: SubscriptionPlan }) | null> {
-    // Find the business owner
-    const owner = await this.prisma.businessUser.findFirst({
-      // Active only: a removed or suspended owner's row stays for history
-      // (BE-TEAM-11) and must not decide this business's plan.
-      where: {
-        restaurantId: businessId,
-        role: 'restaurant_owner',
-        status: 'active',
-      },
-      orderBy: { joinedAt: 'asc' },
-      select: { userId: true },
+  async startBusinessPlan(
+    tx: Tx,
+    input: {
+      restaurantId: string;
+      ownerId: string;
+      gstin?: string | null;
+      now?: Date;
+    },
+  ): Promise<{
+    kind: 'trial' | 'free';
+    reason?: TrialIneligibleReason;
+    trialEndsAt?: Date;
+  }> {
+    const now = input.now ?? new Date();
+    const cfg = billingConfig();
+    const eligibility = await this.trialEligibility(tx, input.ownerId, {
+      gstin: input.gstin,
+      now,
     });
-    // The owner membership is the source (as the business context reads it);
-    // a business created before memberships existed falls back to ownerId.
-    const ownerId =
-      owner?.userId ??
-      (
-        await this.prisma.restaurant.findFirst({
-          where: { id: businessId },
-          select: { ownerId: true },
+    const trialPlan = eligibility.eligible
+      ? await tx.subscriptionPlan.findUnique({
+          where: { slug: cfg.trialPlanSlug },
         })
-      )?.ownerId;
+      : null;
 
-    if (!ownerId) {
-      return null;
+    if (trialPlan) {
+      const endsAt = new Date(now.getTime() + cfg.trialDays * DAY_MS);
+      const claimed = await tx.trialGrant.createMany({
+        data: [
+          {
+            ownerUserId: input.ownerId,
+            restaurantId: input.restaurantId,
+            planId: trialPlan.id,
+            startedAt: now,
+            endsAt,
+            gstinKey: SubscriptionService.gstinTrialKey(input.gstin),
+          },
+        ],
+        skipDuplicates: true,
+      });
+      if (claimed.count === 1) {
+        await tx.subscription.create({
+          data: {
+            restaurantId: input.restaurantId,
+            billingUserId: input.ownerId,
+            planId: trialPlan.id,
+            status: 'trialing',
+            source: 'trial',
+            trialStart: now,
+            trialEnd: endsAt,
+          },
+        });
+        return { kind: 'trial', trialEndsAt: endsAt };
+      }
     }
 
-    return this.getActiveSubscription(ownerId);
-  }
-
-  /**
-   * Get subscription by Dodo subscription ID
-   */
-  async getByDodoSubscriptionId(dodoSubscriptionId: string) {
-    return this.prisma.subscription.findUnique({
-      where: { dodoSubscriptionId },
-      include: { plan: true, user: true },
-    });
-  }
-
-  /**
-   * Create or get a subscription for a user
-   * New users start on free plan
-   */
-  async ensureSubscription(
-    userId: string,
-  ): Promise<Subscription & { plan: SubscriptionPlan }> {
-    const existing = await this.getActiveSubscription(userId);
-    if (existing) {
-      return existing;
-    }
-
-    // Create free subscription
-    const freePlan = await this.planService.getFreePlan();
-    const now = new Date();
-    const periodEnd = new Date(
-      now.getFullYear(),
-      now.getMonth() + 1,
-      now.getDate(),
+    const reason =
+      eligibility.reason ?? (trialPlan ? ('trial_used' as const) : undefined);
+    await this.createFreeRow(
+      tx,
+      input.restaurantId,
+      input.ownerId,
+      null,
+      reason ? { trialIneligibleReason: reason } : undefined,
     );
+    return { kind: 'free', reason };
+  }
 
-    const subscription = await this.prisma.subscription.create({
-      data: {
-        userId,
-        planId: freePlan.id,
-        status: 'active',
-        currentPeriodStart: now,
-        currentPeriodEnd: periodEnd,
-      },
-      include: { plan: true },
+  // ── Row replacement ────────────────────────────────────────────────────
+
+  async createFreeRow(
+    tx: Tx,
+    restaurantId: string,
+    billingUserId: string,
+    carryFrom: Pick<
+      Subscription,
+      (typeof BILLING_DETAIL_FIELDS)[number]
+    > | null,
+    metadata?: Prisma.InputJsonValue,
+  ): Promise<Subscription> {
+    const free = await tx.subscriptionPlan.findUnique({
+      where: { slug: 'free' },
     });
-
-    this.logger.log(`Created free subscription for user ${userId}`);
-    return subscription;
+    if (!free) throw new NotFoundException("Plan 'free' not found");
+    return tx.subscription.create({
+      data: {
+        restaurantId,
+        billingUserId,
+        planId: free.id,
+        status: 'active',
+        source: 'free',
+        ...carryBillingDetails(carryFrom),
+        ...(metadata ? { metadata } : {}),
+      },
+    });
   }
 
   /**
-   * Create checkout session for upgrading to a paid plan
+   * End the business's live row (if any) as `closeAs` and open a Free row in
+   * its place. Returns the closed row. The old row is closed first so the
+   * partial unique index never sees two live rows.
    */
-  async createCheckoutSession(
-    user: User,
-    planSlug: string,
-    returnUrl?: string,
-  ) {
-    // BE-39: the return URL must be on our own frontend, or checkout becomes
-    // an open redirect through the payment provider.
-    if (returnUrl && !isFrontendUrl(returnUrl)) {
-      throw new BadRequestException({
-        code: 'RETURN_URL_NOT_ALLOWED',
-        message: 'returnUrl must be on one of the frontend origins',
+  async lapseToFree(
+    tx: Tx,
+    restaurantId: string,
+    closeAs: 'expired' | 'canceled',
+    now: Date,
+  ): Promise<Subscription | null> {
+    const live = await tx.subscription.findFirst({
+      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+    });
+    if (live) {
+      await tx.subscription.update({
+        where: { id: live.id },
+        data: {
+          status: closeAs,
+          endedAt: now,
+          cancelAtPeriodEnd: false,
+          ...(closeAs === 'canceled' ? { canceledAt: now } : {}),
+        },
       });
     }
-
-    const plan = await this.planService.getPlanBySlug(planSlug);
-
-    if (!plan.dodoProductId) {
-      throw new BadRequestException(
-        `Plan '${planSlug}' is not available for purchase`,
+    // The Free row belongs to the business's current owner. Billing details
+    // carry over only when the payer hasn't changed: a GSTIN and legal name
+    // don't move with a new proprietor (ownership transfer, §3.6).
+    const business = await tx.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { ownerId: true },
+    });
+    const payer = business?.ownerId ?? live?.billingUserId;
+    if (payer) {
+      await this.createFreeRow(
+        tx,
+        restaurantId,
+        payer,
+        live && live.billingUserId === payer ? live : null,
       );
     }
-
-    // Get or create subscription to store the dodo customer ID
-    const subscription = await this.ensureSubscription(user.id);
-
-    const checkout = await this.dodoService.createCheckoutSession({
-      productId: plan.dodoProductId,
-      customerEmail: user.email,
-      customerName: user.name || user.email.split('@')[0],
-      customerId: subscription.dodoCustomerId || undefined,
-      returnUrl: withSearchParam(
-        returnUrl || `${this.appUrl}/dashboard/subscriptions/result`,
-        'from',
-        'checkout',
-      ),
-      metadata: {
-        user_id: user.id,
-        plan_slug: planSlug,
-      },
-    });
-
-    this.logger.log(
-      `Created checkout session for user ${user.id}, plan ${planSlug}`,
-    );
-
-    return checkout;
+    await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
+    return live;
   }
 
   /**
-   * Handle subscription activation from webhook
+   * After a subscription row ended (Dodo cancelled/expired/failed it), make
+   * sure the business has a live row: a Free one when nothing else is live.
+   * Never closes another row — a late event for an old subscription must
+   * not end the one that replaced it (BE-PA-07).
    */
-  async activateSubscription(
-    dodoSubscriptionId: string,
-    dodoCustomerId: string,
-    dodoProductId: string,
-    metadata: Record<string, string>,
-    periodStart: Date,
-    periodEnd: Date,
-  ) {
-    const userId = metadata.user_id;
-    if (!userId) {
-      throw new BadRequestException('Missing user_id in webhook metadata');
-    }
-
-    // Find the plan by Dodo product ID
-    const plan = await this.planService.getPlanByDodoProductId(dodoProductId);
-    if (!plan) {
-      throw new NotFoundException(
-        `Plan not found for Dodo product ${dodoProductId}`,
-      );
-    }
-
-    // Get existing subscription
-    const existing = await this.prisma.subscription.findFirst({
-      where: { userId },
+  async ensureLiveRow(tx: Tx, restaurantId: string, now: Date): Promise<void> {
+    const live = await tx.subscription.findFirst({
+      where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
+      select: { id: true },
+    });
+    if (live) return;
+    const business = await tx.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { ownerId: true },
+    });
+    if (!business) return;
+    const last = await tx.subscription.findFirst({
+      where: { restaurantId, billingUserId: business.ownerId },
       orderBy: { createdAt: 'desc' },
     });
-
-    if (existing) {
-      // Update existing subscription
-      await this.prisma.subscription.update({
-        where: { id: existing.id },
-        data: {
-          planId: plan.id,
-          status: 'active',
-          dodoSubscriptionId,
-          dodoCustomerId,
-          currentPeriodStart: periodStart,
-          currentPeriodEnd: periodEnd,
-          cancelAtPeriodEnd: false,
-          canceledAt: null,
-        },
-      });
-
-      this.logger.log(
-        `Upgraded subscription ${existing.id} to plan ${plan.slug}`,
-      );
-    } else {
-      // Create new subscription
-      await this.prisma.subscription.create({
-        data: {
-          userId,
-          planId: plan.id,
-          status: 'active',
-          dodoSubscriptionId,
-          dodoCustomerId,
-          currentPeriodStart: periodStart,
-          currentPeriodEnd: periodEnd,
-        },
-      });
-
-      this.logger.log(
-        `Created new subscription for user ${userId}, plan ${plan.slug}`,
-      );
-    }
-    await this.invalidateOwnerCaches(userId);
+    await this.createFreeRow(tx, restaurantId, business.ownerId, last);
+    await this.setFeatureGraceInTx(tx, restaurantId, 'FREE', now);
   }
 
-  /**
-   * Cancel subscription
-   */
-  async cancelSubscription(userId: string, immediate = false) {
-    const subscription = await this.getActiveSubscription(userId);
-    if (!subscription) {
-      throw new NotFoundException('No active subscription found');
-    }
-
-    if (subscription.plan.slug === 'free') {
-      throw new BadRequestException('Cannot cancel free plan');
-    }
-
-    // IDT-06: the default is cancel at period end, at Dodo too. This used to
-    // cancel immediately at Dodo while telling the owner they kept the plan
-    // until the period ended, so they lost what they had paid for.
-    if (subscription.dodoSubscriptionId) {
-      await this.dodoService.cancelSubscription(
-        subscription.dodoSubscriptionId,
-        { immediate },
-      );
-    }
-
-    if (immediate) {
-      // Immediate cancellation - downgrade to free
-      const freePlan = await this.planService.getFreePlan();
-      await this.prisma.subscription.update({
-        where: { id: subscription.id },
-        data: {
-          status: 'canceled',
-          canceledAt: new Date(),
-          planId: freePlan.id,
-        },
-      });
-      // Set grace period for feature extras
-      await this.setFeatureGracePeriod(userId);
-    } else {
-      // Cancel at period end
-      await this.prisma.subscription.update({
-        where: { id: subscription.id },
-        data: {
-          cancelAtPeriodEnd: true,
-        },
-      });
-    }
-
-    await this.invalidateOwnerCaches(userId);
-    this.logger.log(
-      `Cancelled subscription for user ${userId}, immediate: ${immediate}`,
-    );
-
-    return { success: true, cancelAtPeriodEnd: !immediate };
-  }
+  // ── Feature grace (§3.2, §3.4) ─────────────────────────────────────────
 
   /**
-   * Undo a cancel-at-period-end before the period ends (at Dodo and here).
+   * Open the read-only grace window when the business has features on that
+   * `tier` doesn't grant, or more FREE extras than its slots. Idempotent:
+   * an already-open window is not extended.
    */
-  async resumeSubscription(userId: string) {
-    const subscription = await this.getActiveSubscription(userId);
-    if (!subscription || !subscription.cancelAtPeriodEnd) {
-      throw new BadRequestException(
-        'There is no scheduled cancellation to undo',
-      );
-    }
-    if (subscription.dodoSubscriptionId) {
-      await this.dodoService.resumeSubscription(
-        subscription.dodoSubscriptionId,
-      );
-    }
-    await this.prisma.subscription.update({
-      where: { id: subscription.id },
-      data: { cancelAtPeriodEnd: false },
-    });
-    await this.invalidateOwnerCaches(userId);
-    return { success: true, cancelAtPeriodEnd: false };
-  }
-
-  /**
-   * Handle subscription cancellation from webhook
-   */
-  async handleCancellation(dodoSubscriptionId: string) {
-    const subscription = await this.getByDodoSubscriptionId(dodoSubscriptionId);
-    if (!subscription) {
-      this.logger.warn(
-        `Subscription not found for Dodo ID: ${dodoSubscriptionId}`,
-      );
-      return;
-    }
-
-    // Downgrade to free plan
-    const freePlan = await this.planService.getFreePlan();
-
-    await this.prisma.subscription.update({
-      where: { id: subscription.id },
-      data: {
-        status: 'canceled',
-        canceledAt: new Date(),
-        planId: freePlan.id,
-        dodoSubscriptionId: null,
-      },
-    });
-
-    // Set grace period for feature extras
-    await this.setFeatureGracePeriod(subscription.userId);
-    await this.invalidateOwnerCaches(subscription.userId);
-
-    this.logger.log(
-      `Subscription ${subscription.id} cancelled and downgraded to free`,
-    );
-  }
-
-  /**
-   * Handle payment failure from webhook
-   */
-  async handlePaymentFailure(dodoSubscriptionId: string) {
-    const subscription = await this.getByDodoSubscriptionId(dodoSubscriptionId);
-    if (!subscription) {
-      return;
-    }
-
-    await this.prisma.subscription.update({
-      where: { id: subscription.id },
-      data: { status: 'past_due' },
-    });
-    await this.invalidateOwnerCaches(subscription.userId);
-
-    this.logger.warn(
-      `Subscription ${subscription.id} marked as past_due due to payment failure`,
-    );
-  }
-
-  /**
-   * Update billing period after successful payment
-   */
-  async updateBillingPeriod(
-    dodoSubscriptionId: string,
-    periodStart: Date,
-    periodEnd: Date,
-  ) {
-    const subscription = await this.getByDodoSubscriptionId(dodoSubscriptionId);
-    if (!subscription) {
-      return;
-    }
-
-    await this.prisma.subscription.update({
-      where: { id: subscription.id },
-      data: {
-        status: 'active',
-        currentPeriodStart: periodStart,
-        currentPeriodEnd: periodEnd,
-      },
-    });
-
-    // Reset usage for the new period
-    await this.usageTracking.resetMonthlyUsage(subscription.id);
-    await this.invalidateOwnerCaches(subscription.userId);
-
-    this.logger.log(
-      `Updated billing period for subscription ${subscription.id}`,
-    );
-  }
-
-  /**
-   * Plan-feature check for a *business*: the same `PlanService` test
-   * `SubscriptionGuard` applies, but against the business owner's subscription
-   * (`getBusinessSubscription`) rather than the caller's. A manager has no
-   * subscription of their own, so checking the caller would refuse every
-   * non-owner on an ENTERPRISE business.
-   */
-  async checkBusinessFeatureAccess(
-    businessId: string,
-    feature: string,
+  async setFeatureGraceInTx(
+    tx: Tx,
+    restaurantId: string,
+    tier: FeatureTier,
+    now: Date,
   ): Promise<boolean> {
-    const subscription = await this.getBusinessSubscription(businessId);
-    if (!subscription) return false;
-    return this.planService.checkFeatureEnabled(subscription.plan, feature);
-  }
-
-  /**
-   * Check if a user has access to a feature
-   */
-  async checkFeatureAccess(userId: string, feature: string): Promise<boolean> {
-    const subscription = await this.getActiveSubscription(userId);
-    if (!subscription) {
+    const biz = await tx.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: {
+        type: true,
+        enabledFeatures: true,
+        featureGraceExpiresAt: true,
+      },
+    });
+    if (!biz) return false;
+    if (!SubscriptionService.exceedsTier(biz, tier)) return false;
+    if (biz.featureGraceExpiresAt && biz.featureGraceExpiresAt > now) {
       return false;
     }
-
-    return this.planService.checkFeatureEnabled(subscription.plan, feature);
-  }
-
-  /**
-   * Whether the user's plan permits running more than one location, which is
-   * the prerequisite for owning a franchise.
-   *
-   * Gated on `maxLocations` rather than a new `features.franchise` flag on
-   * purpose: a new key would be absent from every SubscriptionPlan row already
-   * in the database and would therefore read as false, silently blocking
-   * existing paying customers until the seed was re-run. `maxLocations` is
-   * already populated on every plan (free = 1, pro = 5, enterprise = -1).
-   */
-  async checkMultiLocationAccess(userId: string): Promise<{
-    allowed: boolean;
-    limit?: number;
-    message?: string;
-  }> {
-    const subscription = await this.getActiveSubscription(userId);
-    if (!subscription) {
-      return {
-        allowed: false,
-        message:
-          'An active subscription is required to create a franchise. Please choose a plan.',
-      };
-    }
-
-    const limit = subscription.plan.maxLocations;
-    // -1 is the unlimited sentinel used throughout the plan config.
-    const allowed = limit === -1 || limit > 1;
-
-    return {
-      allowed,
-      limit,
-      message: allowed
-        ? undefined
-        : `Your ${subscription.plan.displayName} plan covers a single location. Upgrade to run a franchise with multiple locations.`,
-    };
-  }
-
-  /**
-   * Get customer portal URL
-   */
-  /**
-   * Change plan for an existing subscriber.
-   * Uses Dodo's changePlan API for active subscriptions, falls back to new checkout.
-   */
-  async changePlan(
-    user: User,
-    planSlug: string,
-  ): Promise<{ changed: boolean; checkoutUrl?: string }> {
-    const plan = await this.planService.getPlanBySlug(planSlug);
-
-    if (!plan.dodoProductId) {
-      throw new BadRequestException(
-        `Plan '${planSlug}' is not available for purchase`,
-      );
-    }
-
-    const subscription = await this.getActiveSubscription(user.id);
-
-    // If user has an active Dodo subscription, use changePlan API directly
-    if (subscription?.dodoSubscriptionId && subscription.status === 'active') {
-      await this.dodoService.changePlan(
-        subscription.dodoSubscriptionId,
-        plan.dodoProductId,
-      );
-
-      await this.invalidateOwnerCaches(user.id);
-      this.logger.log(
-        `Changed plan for user ${user.id} to ${planSlug} via Dodo changePlan`,
-      );
-
-      return { changed: true };
-    }
-
-    // No active Dodo subscription - create a new checkout session
-    const checkout = await this.createCheckoutSession(user, planSlug);
-
-    return { changed: false, checkoutUrl: checkout.checkoutUrl };
-  }
-
-  async getCustomerPortalUrl(userId: string): Promise<string> {
-    const subscription = await this.getActiveSubscription(userId);
-    if (!subscription?.dodoCustomerId) {
-      throw new BadRequestException(
-        'No billing account found. Please upgrade to a paid plan first.',
-      );
-    }
-
-    const portal = await this.dodoService.createPortalSession(
-      subscription.dodoCustomerId,
-    );
-    return portal.link;
-  }
-
-  /**
-   * Get current usage stats
-   */
-  async getCurrentUsage(userId: string) {
-    return this.usageTracking.getCurrentUsage(userId);
-  }
-
-  /**
-   * Check order limit for a restaurant
-   */
-  async checkOrderLimit(restaurantId: string) {
-    return this.usageTracking.checkOrderLimit(restaurantId);
-  }
-
-  /**
-   * Check location limit for a user
-   */
-  async checkLocationLimit(userId: string) {
-    return this.usageTracking.checkLocationLimit(userId);
-  }
-
-  /**
-   * Check team member limit for a restaurant
-   */
-  async checkTeamMemberLimit(restaurantId: string) {
-    return this.usageTracking.checkTeamMemberLimit(restaurantId);
-  }
-
-  /**
-   * Increment order usage after creating an order
-   */
-  /**
-   * Cron: auto-disable extras after grace period expires (runs daily at 4 AM).
-   * Trims features to core-only for businesses past their grace expiry.
-   */
-  @Cron(CronExpression.EVERY_DAY_AT_4AM)
-  @CronLock('subscription:expired-grace-periods')
-  async handleExpiredGracePeriods() {
-    const expired = await this.prisma.restaurant.findMany({
-      where: {
-        featureGraceExpiresAt: { lte: new Date() },
+    await tx.restaurant.update({
+      where: { id: restaurantId },
+      data: {
+        featureGraceExpiresAt: new Date(
+          now.getTime() + billingConfig().featureGraceDays * DAY_MS,
+        ),
       },
+    });
+    return true;
+  }
+
+  /** The features `tier` keeps for this business, in their current order. */
+  static featuresWithinTier(
+    biz: { type: string; enabledFeatures: string[] },
+    tier: FeatureTier,
+  ): string[] {
+    const config = getFeatureTypeConfig(biz.type);
+    const core = new Set(config.coreFeatures);
+    const available = new Set(
+      getAvailableFeatures(tier, biz.type).map((f) => f.slug),
+    );
+    const slots = tier === 'FREE' ? config.freeExtraSlots : Infinity;
+    let extras = 0;
+    const kept: string[] = [];
+    for (const slug of biz.enabledFeatures) {
+      if (core.has(slug)) {
+        kept.push(slug);
+        continue;
+      }
+      if (!available.has(slug)) continue;
+      if (extras >= slots) continue;
+      extras++;
+      kept.push(slug);
+    }
+    return kept;
+  }
+
+  static exceedsTier(
+    biz: { type: string; enabledFeatures: string[] },
+    tier: FeatureTier,
+  ): boolean {
+    return (
+      SubscriptionService.featuresWithinTier(biz, tier).length <
+      biz.enabledFeatures.length
+    );
+  }
+
+  // ── Jobs ───────────────────────────────────────────────────────────────
+
+  /**
+   * Hourly: app-side states that end with time and no Dodo event —
+   * trials (§4 step 2), comps (step 14) and a cancelled Dodo row whose paid
+   * period is over (step 9). Each lapses to Free with grace on extras.
+   * `resolveEntitlement` already answers Free the moment they end; this
+   * makes the rows (and the banner) agree.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  @CronLock('billing:lapses', { ttlMs: 10 * 60 * 1000 })
+  async handleLapses(now = new Date()): Promise<number> {
+    const due = await this.prisma.subscription.findMany({
+      where: {
+        restaurantId: { not: null },
+        OR: [
+          { status: 'trialing', trialEnd: { lte: now } },
+          {
+            status: 'active',
+            source: { in: ['comp', 'admin'] },
+            compUntil: { lte: now },
+          },
+        ],
+      },
+      select: { id: true, restaurantId: true, status: true },
+      take: 500,
+    });
+
+    // Cancelled Dodo rows past their period, with no live row yet.
+    const cancelled = await this.prisma.subscription.findMany({
+      where: {
+        restaurantId: { not: null },
+        status: 'canceled',
+        dodoSubscriptionId: { not: null },
+        currentPeriodEnd: { lte: now },
+        endedAt: null,
+      },
+      select: { id: true, restaurantId: true },
+      take: 500,
+    });
+
+    let lapsed = 0;
+    // One bad row must not stop the batch; each runs under the business's
+    // billing lock (the webhook and checkout take the same one).
+    const lockBusiness = (tx: Tx, id: string) =>
+      tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`billing:${id}`}))`;
+    for (const row of due) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await lockBusiness(tx, row.restaurantId!);
+          // Re-read under the transaction: a checkout may have replaced it.
+          const fresh = await tx.subscription.findUnique({
+            where: { id: row.id },
+          });
+          if (!fresh || fresh.status !== row.status) return;
+          await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
+          if (row.status === 'trialing') {
+            await tx.trialGrant.updateMany({
+              where: { restaurantId: row.restaurantId, endedAt: null },
+              data: { endedAt: now, endReason: 'ended' },
+            });
+          }
+        });
+        await this.invalidateBusiness(row.restaurantId);
+        lapsed++;
+      } catch (err) {
+        this.logger.error(
+          `Lapse of subscription ${row.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      }
+    }
+    for (const row of cancelled) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          await lockBusiness(tx, row.restaurantId!);
+          await tx.subscription.update({
+            where: { id: row.id },
+            data: { endedAt: now },
+          });
+          const live = await tx.subscription.findFirst({
+            where: {
+              restaurantId: row.restaurantId,
+              status: { in: [...LIVE_STATUSES] },
+            },
+            select: { id: true },
+          });
+          if (!live)
+            await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
+        });
+        await this.invalidateBusiness(row.restaurantId);
+        lapsed++;
+      } catch (err) {
+        this.logger.error(
+          `Period end of subscription ${row.id} failed: ${err instanceof Error ? err.name : 'error'}`,
+        );
+      }
+    }
+    if (lapsed > 0) this.logger.log(`Lapsed ${lapsed} subscriptions to Free`);
+    return lapsed;
+  }
+
+  /**
+   * Hourly: a grace window that has ended switches off what the business's
+   * plan no longer grants (and FREE extras over the slot count), keeping the
+   * rest. Used to trim to core only, which also dropped extras Free allows.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  @CronLock('subscription:expired-grace-periods')
+  async handleExpiredGracePeriods(now = new Date()): Promise<number> {
+    const expired = await this.prisma.restaurant.findMany({
+      where: { featureGraceExpiresAt: { lte: now } },
       select: { id: true, type: true, enabledFeatures: true, slug: true },
+      take: 500,
     });
 
     for (const biz of expired) {
-      const coreFeatures = getCoreFeatures(biz.type);
+      const { tier } = await resolveEntitlement(this.prisma, biz.id, now);
+      const kept = SubscriptionService.featuresWithinTier(biz, tier);
       await this.prisma.restaurant.update({
         where: { id: biz.id },
-        data: {
-          enabledFeatures: coreFeatures,
-          featureGraceExpiresAt: null,
-        },
+        data: { enabledFeatures: kept, featureGraceExpiresAt: null },
       });
       // Without these the trimmed extras stayed enforceable for up to 5 min
       // (guard) and visible in the frontend context (M5 / IDT-28).
@@ -624,84 +541,141 @@ export class SubscriptionService {
 
     if (expired.length > 0) {
       this.logger.log(
-        `Auto-disabled extras for ${expired.length} businesses with expired grace period`,
+        `Trimmed features for ${expired.length} businesses with expired grace`,
       );
     }
+    return expired.length;
   }
+
+  // ── Ownership and GSTIN (§3.5, §3.6) ───────────────────────────────────
 
   /**
-   * Cron: auto-downgrade subscriptions past their period end (runs daily at 5 AM).
+   * After a business changes owner (D3): the trial was the old owner's, so a
+   * trialing business drops to Free; a Dodo subscription paid by the old
+   * owner is set to cancel at period end (Dodo first), and the new owner is
+   * asked to subscribe before then (banner: cancel scheduled).
    */
-  @Cron('0 5 * * *')
-  @CronLock('subscription:expired-subscriptions')
-  async handleExpiredSubscriptions() {
-    const now = new Date();
-
-    const expired = await this.prisma.subscription.findMany({
-      where: {
-        cancelAtPeriodEnd: true,
-        currentPeriodEnd: { lte: now },
-        status: { in: ['active', 'trialing'] },
-      },
-      select: { id: true, userId: true },
+  async handleOwnershipTransfer(
+    businessId: string,
+    newOwnerId: string,
+    now = new Date(),
+  ): Promise<void> {
+    const live = await this.prisma.subscription.findFirst({
+      where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
     });
-
-    if (expired.length === 0) return;
-
-    const freePlan = await this.planService.getFreePlan();
-
-    for (const sub of expired) {
-      await this.prisma.subscription.update({
-        where: { id: sub.id },
-        data: {
-          status: 'canceled',
-          canceledAt: now,
-          planId: freePlan.id,
-          cancelAtPeriodEnd: false,
-        },
-      });
-      await this.setFeatureGracePeriod(sub.userId);
-      await this.invalidateOwnerCaches(sub.userId);
-    }
-
-    this.logger.log(
-      `Auto-downgraded ${expired.length} subscriptions past period end`,
-    );
-  }
-
-  async incrementOrderUsage(restaurantId: string) {
-    return this.usageTracking.incrementOrderUsage(restaurantId);
-  }
-
-  /**
-   * Set feature grace period on all businesses owned by a user.
-   * Extras remain visible but read-only for 7 days after downgrade.
-   */
-  async setFeatureGracePeriod(userId: string) {
-    const graceExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-
-    const businesses = await this.prisma.restaurant.findMany({
-      where: { ownerId: userId },
-      select: { id: true, type: true, enabledFeatures: true },
-    });
-
-    for (const biz of businesses) {
-      const coreFeatures = getCoreFeatures(biz.type);
-      const hasExtras = biz.enabledFeatures.some(
-        (f) => !coreFeatures.includes(f),
-      );
-      if (hasExtras) {
-        await this.prisma.restaurant.update({
-          where: { id: biz.id },
-          data: { featureGraceExpiresAt: graceExpiresAt },
+    if (!live) return;
+    if (live.status === 'trialing' || live.source === 'trial') {
+      await this.prisma.$transaction(async (tx) => {
+        await this.lapseToFree(tx, businessId, 'expired', now);
+        await tx.trialGrant.updateMany({
+          where: { restaurantId: businessId, endedAt: null },
+          data: { endedAt: now, endReason: 'ownership_transfer' },
         });
-        // The guard enforces grace (read-only extras) from `biz-features`.
-        await invalidateBusinessFeatureCache(this.cacheManager, biz.id);
-      }
+      });
+    } else if (
+      live.dodoSubscriptionId &&
+      live.billingUserId !== newOwnerId &&
+      !live.cancelAtPeriodEnd &&
+      this.gateway
+    ) {
+      await this.gateway.setCancelAtPeriodEnd(live.dodoSubscriptionId, true);
+      await this.prisma.subscription.update({
+        where: { id: live.id },
+        data: { cancelAtPeriodEnd: true },
+      });
     }
+    await this.invalidateBusiness(businessId);
+  }
 
-    this.logger.log(
-      `Set 7-day feature grace period for user ${userId} (${businesses.length} businesses)`,
-    );
+  /**
+   * A GSTIN saved during a trial (§3.5): bind it to the owner's grant; if
+   * another account already trialled with it, the trial ends now.
+   */
+  async bindTrialGstin(
+    businessId: string,
+    ownerId: string,
+    gstin: string,
+    now = new Date(),
+  ): Promise<'bound' | 'ended' | 'noop'> {
+    const key = SubscriptionService.gstinTrialKey(gstin);
+    if (!key) return 'noop';
+    const other = await this.prisma.trialGrant.findUnique({
+      where: { gstinKey: key },
+      select: { ownerUserId: true },
+    });
+    if (other && other.ownerUserId !== ownerId) {
+      const live = await this.prisma.subscription.findFirst({
+        where: { restaurantId: businessId, status: 'trialing' },
+        select: { id: true },
+      });
+      if (!live) return 'noop';
+      await this.prisma.$transaction(async (tx) => {
+        await this.lapseToFree(tx, businessId, 'expired', now);
+        await tx.trialGrant.updateMany({
+          where: { ownerUserId: ownerId, endedAt: null },
+          data: { endedAt: now, endReason: 'gstin_used' },
+        });
+      });
+      await this.invalidateBusiness(businessId);
+      return 'ended';
+    }
+    if (!other) {
+      const bound = await this.prisma.trialGrant.updateMany({
+        where: { ownerUserId: ownerId, gstinKey: null },
+        data: { gstinKey: key },
+      });
+      return bound.count ? 'bound' : 'noop';
+    }
+    return 'noop';
+  }
+
+  // ── Reads for other modules ────────────────────────────────────────────
+
+  /**
+   * Franchise gate (D13, FRN-FR-04/08): a franchise needs a PRO-tier plan on
+   * a business the owner founds it from. Phase A has no founding-business
+   * field on the create request, so any active business the owner owns on
+   * PRO or above qualifies. Replaces the account-plan `maxLocations` check.
+   */
+  async checkMultiLocationAccess(ownerId: string): Promise<{
+    allowed: boolean;
+    message?: string;
+  }> {
+    const owned = await this.prisma.restaurant.findMany({
+      where: { ownerId, status: 'active' },
+      select: { id: true },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+    });
+    for (const b of owned) {
+      const { tier } = await this.getEntitlement(b.id);
+      if (TIER_ORDER[tier] >= TIER_ORDER.PRO) return { allowed: true };
+    }
+    return {
+      allowed: false,
+      message:
+        'A franchise needs a business on the Pro plan or above. Upgrade the business you want to run it from.',
+    };
+  }
+
+  /**
+   * Whether the business's plan grants a registry feature (or a legacy plan
+   * key: `api`, `kitchenDisplay`, `whiteLabel`). The registry's
+   * `minimumTier` is the source of truth (D7); `plan.features` is display.
+   */
+  async checkBusinessFeatureAccess(
+    businessId: string,
+    feature: string,
+  ): Promise<boolean> {
+    const slug = LEGACY_PLAN_FEATURES[feature] ?? feature;
+    const def = getFeatureBySlug(slug);
+    if (!def) return false;
+    const { tier } = await this.getEntitlement(businessId);
+    return TIER_ORDER[tier] >= TIER_ORDER[def.minimumTier];
+  }
+
+  /** Free plan row (throws when the plans haven't been seeded). */
+  getFreePlan() {
+    return this.planService.getFreePlan();
   }
 }

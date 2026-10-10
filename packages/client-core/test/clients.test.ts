@@ -205,10 +205,22 @@ describe('business context (§3)', () => {
     effectivePermissions: [],
     franchiseAccess: false,
     impersonation: null,
-    subscription: {
+    billing: {
+      planSlug: 'pro',
+      planName: 'Pro',
+      tier: 'PRO',
+      entitled: 'paid',
       status: 'active',
-      plan: { slug: 'pro', name: 'Pro', features: { kitchenDisplay: true } },
-    } as never,
+      source: 'dodo',
+      currentPeriodEnd: '2026-11-01T00:00:00Z',
+      cancelAtPeriodEnd: false,
+      trialEndsAt: null,
+      compUntil: null,
+      pastDueEndsAt: null,
+      pendingPlanName: null,
+      pendingPlanEffectiveAt: null,
+      graceExpiresAt: null,
+    } as const,
   };
 
   it('parses the context and derives tier and grace', () => {
@@ -218,8 +230,11 @@ describe('business context (§3)', () => {
     expect(ctx.graceActive).toBe(true);
     expect(ctx.business.enabledFeatures).toEqual(['pos', 'orders']);
     expect(ctx.business.palette).toBe('graphite');
-    expect(ctx.subscription?.planFeatures).toEqual({ kitchenDisplay: true });
-    expect(parseBusinessContext({ ...raw, subscription: null }).tier).toBe('FREE');
+    expect(ctx.subscription.planName).toBe('Pro');
+    // The tier is the server's (the one the feature guard enforces).
+    expect(
+      parseBusinessContext({ ...raw, billing: { ...raw.billing, tier: 'FREE', entitled: 'free' } }).tier,
+    ).toBe('FREE');
   });
 
   it('drops deleted businesses from the switcher list and keeps the role', () => {

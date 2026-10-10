@@ -1,18 +1,27 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import DodoPayments from 'dodopayments';
+import type {
+  BillingDetailsForGateway,
+  BillingGateway,
+  GatewayCheckoutInput,
+  GatewaySubscriptionSnapshot,
+} from '../billing-gateway';
+import { billingConfig } from 'src/lib/billing/billing-config';
 
-interface CreateCheckoutParams {
-  productId: string;
-  customerEmail: string;
-  customerName: string;
-  customerId?: string;
-  returnUrl: string;
-  metadata?: Record<string, string>;
+/** Billing address for Dodo: India only at launch (PRD 18 §3). */
+function toDodoBilling(details: BillingDetailsForGateway | undefined) {
+  if (!details?.state && !details?.pincode) return undefined;
+  return {
+    country: 'IN' as const,
+    state: details.state ?? undefined,
+    zipcode: details.pincode ?? undefined,
+  };
 }
 
 @Injectable()
-export class DodoService {
+export class DodoService implements BillingGateway {
+  readonly kind = 'dodo' as const;
   private client: DodoPayments;
   private readonly logger = new Logger(DodoService.name);
   private readonly webhookSecret: string;
@@ -43,98 +52,130 @@ export class DodoService {
   }
 
   /**
-   * Create a checkout session for subscription
+   * Hosted checkout for one business's subscription. Metadata is written by
+   * our server (`restaurant_id`, `billing_user_id`, `plan_slug`, `env`) and
+   * comes back signed in every webhook. GSTIN, legal name and billing state
+   * go on the checkout so the invoice's place of supply is the business's
+   * state (§3.7).
    */
-  async createCheckoutSession(params: CreateCheckoutParams) {
-    this.logger.log(
-      `Creating checkout session for product ${params.productId}`,
-    );
-
-    const checkoutParams: any = {
-      product_cart: [
-        {
-          product_id: params.productId,
-          quantity: 1,
-        },
-      ],
-      return_url: params.returnUrl,
-      metadata: params.metadata || {},
-    };
-
-    if (params.customerId) {
-      checkoutParams.customer = { customer_id: params.customerId };
-    } else {
-      checkoutParams.customer = {
-        email: params.customerEmail,
-        name: params.customerName || params.customerEmail.split('@')[0],
-      };
-    }
-
-    const checkout = await this.client.checkoutSessions.create(checkoutParams);
-
+  async createSubscriptionCheckout(input: GatewayCheckoutInput) {
+    this.logger.log(`Creating checkout session for product ${input.productId}`);
+    const checkout = await this.client.checkoutSessions.create({
+      product_cart: [{ product_id: input.productId, quantity: 1 }],
+      return_url: input.returnUrl,
+      metadata: input.metadata,
+      customer: input.customer.customerId
+        ? { customer_id: input.customer.customerId }
+        : { email: input.customer.email, name: input.customer.name },
+      ...(input.billing?.taxId ? { tax_id: input.billing.taxId } : {}),
+      ...(input.billing?.legalName
+        ? { customer_business_name: input.billing.legalName }
+        : {}),
+      ...(toDodoBilling(input.billing)
+        ? { billing_address: toDodoBilling(input.billing) }
+        : {}),
+    } as Parameters<DodoPayments['checkoutSessions']['create']>[0]);
     return {
-      checkoutUrl: checkout.checkout_url,
+      checkoutUrl: checkout.checkout_url as string,
       sessionId: checkout.session_id,
     };
   }
 
-  /**
-   * Get subscription details
-   */
-  async getSubscription(subscriptionId: string) {
-    return this.client.subscriptions.retrieve(subscriptionId);
-  }
-
-  /**
-   * List subscriptions for a customer
-   */
-  async listSubscriptions(customerId: string) {
-    return this.client.subscriptions.list({ customer_id: customerId });
-  }
-
-  /**
-   * Change subscription plan
-   */
-  async changePlan(subscriptionId: string, newProductId: string) {
-    return this.client.subscriptions.changePlan(subscriptionId, {
-      product_id: newProductId,
-      proration_billing_mode: 'prorated_immediately',
-      quantity: 1,
-    });
-  }
-
-  /**
-   * Cancel a subscription. By default at the end of the paid period (IDT-06):
-   * Dodo keeps it active until the next billing date and then sends the
-   * cancellation webhook, which downgrades the owner. `immediate` ends it now.
-   */
-  async cancelSubscription(
+  async getSubscription(
     subscriptionId: string,
-    opts: { immediate?: boolean } = {},
-  ) {
-    if (opts.immediate) {
-      return this.client.subscriptions.update(subscriptionId, {
-        status: 'cancelled',
-      });
-    }
-    return this.client.subscriptions.update(subscriptionId, {
-      cancel_at_next_billing_date: true,
-      cancel_reason: 'cancelled_by_customer',
+  ): Promise<GatewaySubscriptionSnapshot> {
+    const s = await this.client.subscriptions.retrieve(subscriptionId);
+    return {
+      subscriptionId: s.subscription_id,
+      status: s.status,
+      productId: s.product_id,
+      nextBillingDate: s.next_billing_date ?? null,
+      previousBillingDate: s.previous_billing_date ?? null,
+      recurringPreTaxAmount: s.recurring_pre_tax_amount ?? null,
+      currency: s.currency ?? null,
+      cancelAtNextBillingDate: !!s.cancel_at_next_billing_date,
+      scheduledChange: s.scheduled_change
+        ? {
+            productId: s.scheduled_change.product_id,
+            effectiveAt: s.scheduled_change.effective_at,
+          }
+        : null,
+      metadata: (s.metadata ?? {}) as Record<string, string>,
+    };
+  }
+
+  /**
+   * Upgrade now (prorated, refused on a failed charge) or downgrade at the
+   * next billing date (D8, BE-PA-18). Dodo 409s a second scheduled change
+   * until the first is cancelled, and rejects changes while past due.
+   */
+  async changePlan(
+    subscriptionId: string,
+    productId: string,
+    effectiveAt: 'immediately' | 'next_billing_date',
+  ): Promise<void> {
+    await this.client.subscriptions.changePlan(subscriptionId, {
+      product_id: productId,
+      quantity: 1,
+      proration_billing_mode:
+        effectiveAt === 'immediately' ? 'prorated_immediately' : 'do_not_bill',
+      effective_at: effectiveAt,
+      ...(effectiveAt === 'immediately'
+        ? { on_payment_failure: 'prevent_change' as const }
+        : {}),
     });
   }
 
-  /** Undo a scheduled cancellation while the period is still running. */
-  async resumeSubscription(subscriptionId: string) {
-    return this.client.subscriptions.update(subscriptionId, {
-      cancel_at_next_billing_date: false,
+  async cancelScheduledChange(subscriptionId: string): Promise<void> {
+    await this.client.subscriptions.cancelChangePlan(subscriptionId);
+  }
+
+  /**
+   * Cancel at the end of the paid period, or undo that (IDT-06). Immediate
+   * cancellation is an admin action (phase B) and isn't offered here.
+   */
+  async setCancelAtPeriodEnd(
+    subscriptionId: string,
+    cancel: boolean,
+  ): Promise<void> {
+    await this.client.subscriptions.update(subscriptionId, {
+      cancel_at_next_billing_date: cancel,
+      ...(cancel ? { cancel_reason: 'cancelled_by_customer' as const } : {}),
     });
   }
 
   /**
-   * Create customer portal session
+   * Per-subscription GSTIN and legal name (§3.7). Behind
+   * `DODO_PER_SUBSCRIPTION_TAX_ID` until Dodo confirms they can differ per
+   * subscription for one customer; the billing address always goes.
    */
-  async createPortalSession(customerId: string) {
-    return this.client.customers.customerPortal.create(customerId);
+  async updateBillingDetails(
+    subscriptionId: string,
+    details: BillingDetailsForGateway,
+  ): Promise<void> {
+    const perSub = billingConfig().perSubscriptionTaxId;
+    await this.client.subscriptions.update(subscriptionId, {
+      ...(perSub
+        ? {
+            tax_id: details.taxId ?? null,
+            customer_business_name: details.legalName ?? null,
+          }
+        : {}),
+      ...(toDodoBilling(details) ? { billing: toDodoBilling(details) } : {}),
+    } as Parameters<DodoPayments['subscriptions']['update']>[1]);
+  }
+
+  async updateMetadata(
+    subscriptionId: string,
+    metadata: Record<string, string>,
+  ): Promise<void> {
+    await this.client.subscriptions.update(subscriptionId, { metadata });
+  }
+
+  async createPortalSession(customerId: string): Promise<{ url: string }> {
+    const portal =
+      await this.client.customers.customerPortal.create(customerId);
+    return { url: portal.link };
   }
 
   /**

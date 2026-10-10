@@ -43,7 +43,14 @@ jobs:
           restore-keys: turbo-${{ runner.os }}-
 
       - name: Typecheck, test and build
-        run: pnpm turbo run typecheck test build --cache-dir=.turbo/cache
+        # Capped: a change to the shared packages invalidates most of the
+        # cache, and running every task at once exhausted the runner (it
+        # received a shutdown signal mid api:test).
+        # The API's tsc needs ~2.4 GB (Prisma client types), past Node's
+        # default heap on the runner.
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: pnpm turbo run typecheck test build --concurrency=2 --cache-dir=.turbo/cache
 
       # Regenerate everything derived from the API (OpenAPI document ->
       # @ocopus/contract types -> @ocopus/validation zod schemas -> capability

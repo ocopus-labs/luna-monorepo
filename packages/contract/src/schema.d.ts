@@ -626,7 +626,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get all subscriptions */
+        /** pa06: subscriptions by business, read-only (live rows unless `status`). */
         get: operations["AdminController_getAllSubscriptions"];
         put?: never;
         post?: never;
@@ -645,8 +645,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Bulk action on subscriptions (cancel) */
-        post: operations["AdminController_bulkSubscriptionAction"];
+        post: operations["AdminController_retiredBulk"];
         delete?: never;
         options?: never;
         head?: never;
@@ -660,8 +659,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Export subscriptions as CSV */
+        /** Export subscriptions as CSV (payer masked, MRR in rupees). */
         get: operations["AdminController_exportSubscriptions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * pa07: one subscription with billing details (GSTIN masked) and its
+         *     timeline. Admin billing actions are phase B (BE-PA-10).
+         */
+        get: operations["AdminController_getSubscriptionDetail"];
         put?: never;
         post?: never;
         delete?: never;
@@ -683,8 +702,12 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Cancel a subscription */
-        patch: operations["AdminController_cancelSubscription"];
+        /**
+         * Retired until phase B (BE-PA-10, BE-PA-02): these edited only our
+         *     database while Dodo kept billing. They come back routed through the
+         *     billing service, with a reason and step-up.
+         */
+        patch: operations["AdminController_retiredCancel"];
         trace?: never;
     };
     "/api/v1/admin/subscriptions/{id}/change-plan": {
@@ -700,8 +723,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Change a business subscription plan (admin complimentary plan change) */
-        patch: operations["AdminController_changeSubscriptionPlan"];
+        patch: operations["AdminController_retiredChangePlan"];
         trace?: never;
     };
     "/api/v1/admin/subscriptions/{id}/extend-trial": {
@@ -717,8 +739,7 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        /** Extend trial period for a subscription */
-        patch: operations["AdminController_extendTrial"];
+        patch: operations["AdminController_retiredExtendTrial"];
         trace?: never;
     };
     "/api/v1/admin/users": {
@@ -862,6 +883,10 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * Retired (BE-PA-04): it returned a "temporary password" that was never
+         *     stored and never worked. Use `send-reset-code`.
+         */
         post: operations["AdminController_resetUserPassword"];
         delete?: never;
         options?: never;
@@ -884,6 +909,23 @@ export interface paths {
         head?: never;
         /** Update user's global role */
         patch: operations["AdminController_updateUserRole"];
+        trace?: never;
+    };
+    "/api/v1/admin/users/{id}/send-reset-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email the user a password-reset code (email-OTP flow). Audited. */
+        post: operations["AdminController_sendResetCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/users/{id}/sessions": {
@@ -1078,7 +1120,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Get business context: business + user role + owner subscription in one call */
+        /** Get business context: business, the caller's role, and this business's plan */
         get: operations["BusinessController_getContext"];
         put?: never;
         post?: never;
@@ -1891,6 +1933,179 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["AppointmentController_updateStatus"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/billing-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["BusinessBillingController_details"];
+        /** GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying. */
+        put: operations["BusinessBillingController_updateDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel at the end of the paid period (Dodo first, then us). */
+        post: operations["BusinessBillingController_cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/change-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Upgrade now (prorated) or downgrade at the next billing date. Never a checkout. */
+        post: operations["BusinessBillingController_changePlan"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/change-plan/scheduled": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** "Keep <plan>": drop a scheduled downgrade. */
+        delete: operations["BusinessBillingController_cancelScheduled"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Start a checkout for this business. Only from Free, trial or comp:
+         *     `ALREADY_SUBSCRIBED` (409) when it already pays, `CHECKOUT_IN_PROGRESS`
+         *     (409) while another checkout is open. The return URL is the server's.
+         */
+        post: operations["BusinessBillingController_checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Dodo payments for this business, newest first, 20 per page. */
+        get: operations["BusinessBillingController_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/portal": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Dodo's customer portal (payment method, past invoices). */
+        post: operations["BusinessBillingController_portal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/resume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["BusinessBillingController_resume"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Entitlement + row, uncached. `canManage` is false for managers. */
+        get: operations["BusinessBillingController_subscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Team seats and orders this IST month against the plan. */
+        get: operations["BusinessBillingController_usageFor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/campaigns": {
@@ -7499,111 +7714,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/mail/notify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a notification email
-         *     POST /mail/notify
-         *     Body: { email: string, title: string, message: string, name?: string }
-         */
-        post: operations["MailController_sendNotification"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/mail/reset-password": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a password reset email
-         *     POST /mail/reset-password
-         *     Body: { email: string, resetLink: string, name?: string }
-         */
-        post: operations["MailController_sendPasswordReset"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/mail/send": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a single email
-         *     POST /mail/send
-         *     Body: { to: string, subject: string, html?: string, text?: string }
-         */
-        post: operations["MailController_send"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/mail/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a verification email
-         *     POST /mail/verify
-         *     Body: { email: string, verificationLink: string, name?: string }
-         */
-        post: operations["MailController_sendVerification"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/mail/welcome": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Send a welcome email
-         *     POST /mail/welcome
-         *     Body: { email: string, name: string }
-         */
-        post: operations["MailController_sendWelcome"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/mcp": {
         parameters: {
             query?: never;
@@ -8032,11 +8142,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        get: operations["SubscriptionController_businessSubscription"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/businesses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
         /**
-         * Get subscription for a business (returns the owner's subscription)
-         *     Any team member can check what features the business has access to
+         * pa21: every business the caller owns with its plan and status, the
+         *     owner's trial line, and the migration notice. No account total: each
+         *     business is billed on its own.
          */
-        get: operations["SubscriptionController_getBusinessSubscription"];
+        get: operations["SubscriptionController_businesses"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8054,7 +8181,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Cancel at the end of the billing period (IDT-06). */
         post: operations["SubscriptionController_cancel"];
         delete?: never;
         options?: never;
@@ -8071,7 +8197,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change subscription plan */
         post: operations["SubscriptionController_changePlan"];
         delete?: never;
         options?: never;
@@ -8088,11 +8213,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /**
-         * Create checkout session for upgrading. `returnUrl` must be on a frontend
-         *     origin (BE-39).
-         */
-        post: operations["SubscriptionController_createCheckout"];
+        post: operations["SubscriptionController_checkout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8106,10 +8227,26 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The caller's own subscription (FREE is created on first read). */
-        get: operations["SubscriptionController_getMySubscription"];
+        get: operations["SubscriptionController_me"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/subscription/move-plan": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Move this plan to…" during the migration comp period (once). */
+        post: operations["SubscriptionController_movePlan"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8142,8 +8279,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Get customer portal URL for managing billing */
-        post: operations["SubscriptionController_getPortalUrl"];
+        post: operations["SubscriptionController_portal"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8159,7 +8295,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Undo a cancellation scheduled for the end of the period (IDT-06). */
         post: operations["SubscriptionController_resume"];
         delete?: never;
         options?: never;
@@ -8174,11 +8309,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /**
-         * Usage against the plan for the calendar month. Limits: `null` =
-         *     unlimited, `0` = not included.
-         */
-        get: operations["SubscriptionController_getUsage"];
+        get: operations["SubscriptionController_usage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -8444,7 +8575,6 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Handle Dodo Payments webhooks */
         post: operations["DodoWebhookController_handleWebhook"];
         delete?: never;
         options?: never;
@@ -8532,6 +8662,45 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AccountBillingResponseDto: {
+            businesses: components["schemas"]["AccountBillingRowDto"][];
+            migration: components["schemas"]["AccountMigrationNoticeDto"] | null;
+            trial: components["schemas"]["AccountTrialDto"];
+        };
+        AccountBillingRowDto: {
+            businessId: string;
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            currency: string;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            /** @enum {string} */
+            entitled: "paid" | "comp" | "trial" | "grace" | "free";
+            /** @description This business holds the account-era Dodo subscription (migration). */
+            holdsMigratedPlan: boolean;
+            /** @description What this business pays per month, ex-GST, in paise; 0 on Free, trial and comp. */
+            monthlyPaise: number;
+            name: string;
+            /** Format: date-time */
+            pastDueEndsAt: string | null;
+            pendingPlan: components["schemas"]["BillingPlanRefDto"] | null;
+            /**
+             * Format: date-time
+             * @description When the scheduled downgrade takes effect.
+             */
+            pendingPlanEffectiveAt: string | null;
+            plan: components["schemas"]["BillingPlanRefDto"];
+            slug: string;
+            /** @enum {string} */
+            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            /** @enum {string} */
+            status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
+            /** Format: date-time */
+            trialEndsAt: string | null;
+            /** @description Business type (route segment and icon). */
+            type: string;
+        };
         AccountDashboardDto: {
             activity: components["schemas"]["ActivityEventDto"][];
             byBusiness: components["schemas"]["BusinessPerformanceDto"][];
@@ -8549,6 +8718,16 @@ export interface components {
         AccountDashboardResponseDto: {
             dashboard: components["schemas"]["AccountDashboardDto"];
         };
+        AccountMigrationNoticeDto: {
+            /** @description "Move this plan to…" is still possible (once, before `compUntil`). */
+            canMove: boolean;
+            compBusinesses: number;
+            /** Format: date-time */
+            compUntil: string;
+            planName: string;
+            primaryBusinessId: string;
+            primaryBusinessName: string;
+        };
         AccountOwnsBusinessesErrorDto: {
             /** @enum {string} */
             code: "ACCOUNT_OWNS_BUSINESSES";
@@ -8563,6 +8742,23 @@ export interface components {
             /** @description Down is good. */
             refunds: components["schemas"]["MetricValueDto"];
             revenue: components["schemas"]["MetricValueDto"];
+        };
+        AccountTrialDto: {
+            /** @description A new business would start the trial. */
+            available: boolean;
+            /** @description Where it was used. */
+            businessId: string | null;
+            businessName: string | null;
+            /** @description True once it has ended (or converted). */
+            ended: boolean;
+            /** Format: date-time */
+            endsAt: string | null;
+            /** @enum {string|null} */
+            reason: "trial_used" | "gstin_used" | "unverified_new_account" | null;
+            trialDays: number;
+            trialPlanName: string | null;
+            /** @description The owner has had their one trial. */
+            used: boolean;
         };
         AccountingExportDto: {
             /** Format: date-time */
@@ -8653,9 +8849,125 @@ export interface components {
             points: number;
             reason: string;
         };
-        AdminChangePlanDto: {
-            planId: string;
-            reason?: string;
+        AdminSubscriptionBillingDetailsDto: {
+            /** @description First two and last characters only. */
+            gstinMasked: string | null;
+            legalName: string | null;
+            pincode: string | null;
+            stateCode: string | null;
+        };
+        AdminSubscriptionDetailDto: {
+            billingDetails: components["schemas"]["AdminSubscriptionBillingDetailsDto"];
+            /** @description null = an account-era row whose payer owns no business ("Needs a business"). */
+            businessId: string | null;
+            businessName: string | null;
+            businessType: string | null;
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            dodoSubscriptionId: string | null;
+            id: string;
+            /** @description Monthly-normalised recurring amount, ex-GST; 0 unless paying. */
+            mrrPaise: number;
+            needsBusiness: boolean;
+            /** Format: date-time */
+            pastDueEndsAt: string | null;
+            /** @description Masked (`ra•••@example.com`). */
+            payerEmailMasked: string | null;
+            payerId: string;
+            plan: components["schemas"]["AdminSubscriptionPlanRefDto"];
+            /** @description free | trial | dodo | comp | admin */
+            source: string;
+            status: string;
+            /** Format: date-time */
+            trialEnd: string | null;
+        };
+        AdminSubscriptionDetailResponseDto: {
+            subscription: components["schemas"]["AdminSubscriptionDetailDto"];
+            /** @description Newest first, at most 100 items. */
+            timeline: components["schemas"]["AdminSubscriptionTimelineItemDto"][];
+        };
+        AdminSubscriptionListResponseDto: {
+            data: components["schemas"]["AdminSubscriptionRowDto"][];
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
+        };
+        AdminSubscriptionPlanRefDto: {
+            displayName: string;
+            id: string;
+            slug: string;
+        };
+        AdminSubscriptionRowDto: {
+            /** @description null = an account-era row whose payer owns no business ("Needs a business"). */
+            businessId: string | null;
+            businessName: string | null;
+            businessType: string | null;
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            dodoSubscriptionId: string | null;
+            id: string;
+            /** @description Monthly-normalised recurring amount, ex-GST; 0 unless paying. */
+            mrrPaise: number;
+            needsBusiness: boolean;
+            /** Format: date-time */
+            pastDueEndsAt: string | null;
+            /** @description Masked (`ra•••@example.com`). */
+            payerEmailMasked: string | null;
+            payerId: string;
+            plan: components["schemas"]["AdminSubscriptionPlanRefDto"];
+            /** @description free | trial | dodo | comp | admin */
+            source: string;
+            status: string;
+            /** Format: date-time */
+            trialEnd: string | null;
+        };
+        AdminSubscriptionTimelineItemDto: {
+            actorUserId?: string | null;
+            amountPaise?: number;
+            /** Format: date-time */
+            at: string;
+            error?: string | null;
+            /** @description A Dodo invoice exists (the link itself is not shown to admins, D19). */
+            hasInvoice?: boolean;
+            id: string;
+            /** @enum {string} */
+            kind: "mrr" | "webhook" | "payment" | "admin";
+            /** @description MRR kind, webhook event type, payment status or admin action. */
+            label: string;
+            mrrAfterPaise?: number;
+            mrrBeforePaise?: number;
+            reason?: string | null;
+            refundedPaise?: number;
+            status?: string;
+            taxPaise?: number;
+        };
+        AdminUpdateBusinessDto: {
+            address?: {
+                [key: string]: unknown;
+            };
+            contact?: {
+                [key: string]: unknown;
+            };
+            description?: string;
+            name?: string;
+        };
+        AdminUpdateUserProfileDto: {
+            /** Format: email */
+            email?: string;
+            name?: string;
         };
         AgentChatDto: {
             /**
@@ -8895,6 +9207,9 @@ export interface components {
             expiresIn?: number;
             reason?: string;
         };
+        BillingActionResultDto: {
+            cancelAtPeriodEnd: boolean;
+        };
         BillingAddressDto: {
             city?: string;
             country?: string;
@@ -8902,9 +9217,47 @@ export interface components {
             state?: string;
             street?: string;
         };
-        BillingPortalResponseDto: {
-            /** @description Provider customer portal (invoices, payment method). */
-            url: string;
+        BillingDetailsDto: {
+            gstin: string | null;
+            legalName: string | null;
+            pincode: string | null;
+            /** @description True when nothing is saved yet and these come from the business's tax settings and address. */
+            prefilled: boolean;
+            /** @description GST state code, two digits (e.g. `27` Maharashtra). */
+            stateCode: string | null;
+        };
+        BillingDetailsResponseDto: {
+            details: components["schemas"]["BillingDetailsDto"];
+        };
+        BillingInvoiceDto: {
+            /** @description Charged, including GST, in paise. */
+            amountPaise: number;
+            /** Format: date-time */
+            createdAt: string;
+            currency: string;
+            id: string;
+            /** @description Dodo's invoice (Dodo issues the GST invoice, D11). */
+            invoiceUrl: string | null;
+            /** Format: date-time */
+            paidAt: string | null;
+            refundedPaise: number;
+            /** @enum {string} */
+            status: "succeeded" | "failed";
+            taxPaise: number;
+        };
+        BillingInvoicesResponseDto: {
+            invoices: components["schemas"]["BillingInvoiceDto"][];
+            nextCursor: string | null;
+        };
+        BillingPlanRefDto: {
+            displayName: string;
+            /** @description null only when the database has no Free plan row (built-in limits). */
+            id: string | null;
+            /** @description Per IST calendar month. null = unlimited. */
+            maxOrdersPerMonth: number | null;
+            /** @description null = unlimited. */
+            maxTeamMembers: number | null;
+            slug: string;
         };
         BranchSessionDto: {
             messageId: string;
@@ -8972,7 +9325,7 @@ export interface components {
         BulkSetItemStatusDto: {
             itemIds: string[];
             /** @enum {string} */
-            status: "ready" | "pending" | "preparing" | "served";
+            status: "pending" | "ready" | "preparing" | "served";
         };
         BulkShiftErrorDto: {
             code: string;
@@ -8985,9 +9338,6 @@ export interface components {
             created: components["schemas"]["ScheduleShiftDto"][];
             errors: components["schemas"]["BulkShiftErrorDto"][];
             message: string;
-        };
-        BulkSubscriptionActionDto: {
-            ids: string[];
         };
         BulkUpdatePricesDto: {
             updates: components["schemas"]["BulkPriceUpdateItemDto"][];
@@ -9005,7 +9355,70 @@ export interface components {
             /** @enum {string} */
             severity: "warning" | "destructive";
         };
+        BusinessBillingStateDto: {
+            /** @description The plan the row is for (differs from `plan` once it has lapsed). */
+            billedPlan: components["schemas"]["BillingPlanRefDto"];
+            businessId: string;
+            /** @description The caller may change the plan (owner); managers read only. */
+            canManage: boolean;
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            currency: string;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            /** Format: date-time */
+            currentPeriodStart: string | null;
+            /** @enum {string} */
+            entitled: "paid" | "comp" | "trial" | "grace" | "free";
+            /**
+             * Format: date-time
+             * @description Read-only window for extras after a downgrade, on hold or trial end.
+             */
+            graceExpiresAt: string | null;
+            /** @description A Dodo customer exists, so the billing portal can open. */
+            hasBillingAccount: boolean;
+            /** @description A Dodo subscription backs this row. */
+            hasPaidSubscription: boolean;
+            /** @description `DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices. */
+            ownInvoicesRequired: boolean;
+            /** @description Who to ask, for read-only viewers ("Ask <owner> to change the plan"). */
+            ownerName: string | null;
+            /** Format: date-time */
+            pastDueEndsAt: string | null;
+            /** @description A scheduled downgrade. */
+            pendingPlan: components["schemas"]["BillingPlanRefDto"] | null;
+            /** Format: date-time */
+            pendingPlanEffectiveAt: string | null;
+            /** @description The plan the business may use now. */
+            plan: components["schemas"]["BillingPlanRefDto"];
+            /** @description Ex-GST recurring amount per month, in paise; null when not paying. */
+            recurringAmountPaise: number | null;
+            /** @enum {string} */
+            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            /** @enum {string} */
+            status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
+            subscriptionId: string | null;
+            /** @enum {string} */
+            tier: "FREE" | "PRO" | "ENTERPRISE";
+            /** Format: date-time */
+            trialEndsAt: string | null;
+            /**
+             * @description Why this business started on Free instead of the trial, if it did.
+             * @enum {string|null}
+             */
+            trialIneligibleReason: "trial_used" | "gstin_used" | "unverified_new_account" | null;
+        };
+        BusinessBillingStateResponseDto: {
+            subscription: components["schemas"]["BusinessBillingStateDto"];
+        };
+        BusinessCheckoutResponseDto: {
+            /** @description Hosted checkout; send the browser there. */
+            checkoutUrl: string;
+        };
         BusinessContextResponseDto: {
+            /** @description This business's plan (per business, never the caller's account). */
+            billing: components["schemas"]["BusinessPlanSummaryDto"];
             business: components["schemas"]["BusinessDto"];
             /**
              * @description The caller's effective permissions here: role defaults minus revocations,
@@ -9016,8 +9429,6 @@ export interface components {
             franchiseAccess: boolean;
             /** @description Impersonation state of the current session; null when not impersonating. */
             impersonation?: components["schemas"]["ImpersonationStateDto"] | null;
-            /** @description The business owner's subscription, not the caller's; null = FREE. */
-            subscription?: components["schemas"]["BusinessSubscriptionDto"] | null;
             /** @description The caller's effective role in this business. */
             userRole: string;
         };
@@ -9113,10 +9524,6 @@ export interface components {
         BusinessListResponseDto: {
             businesses: components["schemas"]["BusinessListItemDto"][];
         };
-        BusinessOwnerSubscriptionResponseDto: {
-            /** @description null = the owner has no active subscription (FREE rules apply). */
-            subscription: components["schemas"]["SubscriptionDto"] | null;
-        };
         BusinessPerformanceDto: {
             avgOrderValue: number;
             businessId: string;
@@ -9129,6 +9536,38 @@ export interface components {
             /** @enum {string} */
             status: "open" | "closed" | "attention";
             statusNote?: string;
+        };
+        BusinessPlanSlugDto: {
+            planSlug: string;
+        };
+        BusinessPlanSummaryDto: {
+            cancelAtPeriodEnd: boolean;
+            /** Format: date-time */
+            compUntil: string | null;
+            /** Format: date-time */
+            currentPeriodEnd: string | null;
+            /** @enum {string} */
+            entitled: "paid" | "comp" | "trial" | "grace" | "free";
+            /** Format: date-time */
+            graceExpiresAt: string | null;
+            /** Format: date-time */
+            pastDueEndsAt: string | null;
+            /** Format: date-time */
+            pendingPlanEffectiveAt: string | null;
+            pendingPlanName: string | null;
+            planName: string;
+            planSlug: string;
+            /** @description free | trial | dodo | comp | admin | none */
+            source: string;
+            /** @description Row status, or `none` when the business has no row (Free rules). */
+            status: string;
+            /** @enum {string} */
+            tier: "FREE" | "PRO" | "ENTERPRISE";
+            /** Format: date-time */
+            trialEndsAt: string | null;
+        };
+        BusinessPortalResponseDto: {
+            url: string;
         };
         BusinessSettingsDto: {
             /** @description Weekly hours keyed `Monday`…`Sunday`. */
@@ -9160,36 +9599,6 @@ export interface components {
                 [key: string]: number;
             };
         };
-        BusinessSubscriptionDto: {
-            cancelAtPeriodEnd: boolean;
-            /** Format: date-time */
-            canceledAt?: string | null;
-            /** Format: date-time */
-            currentPeriodEnd: string;
-            /** Format: date-time */
-            currentPeriodStart: string;
-            id: string;
-            plan: components["schemas"]["BusinessSubscriptionPlanDto"];
-            /** @description `active` | `trialing` | `past_due`. */
-            status: string;
-        };
-        BusinessSubscriptionPlanDto: {
-            currency: string;
-            displayName: string;
-            /** @description Plan feature flags (`kitchenDisplay`, `api`, …). */
-            features: {
-                [key: string]: unknown;
-            };
-            id: string;
-            maxLocations: number;
-            maxOrdersPerMonth: number;
-            maxTeamMembers: number;
-            name: string;
-            /** @description Decimal as a string. */
-            priceMonthly: string;
-            /** @description `free` | `pro` | `enterprise` (unknown slugs are treated as FREE). */
-            slug: string;
-        };
         BusinessSummariesResponseDto: {
             summaries: components["schemas"]["BusinessSummaryDto"][];
         };
@@ -9217,6 +9626,23 @@ export interface components {
             financialYearStart?: number;
             /** @description `gst_india`, `vat_eu`, `vat_uk`, `sales_tax_us` or `custom`. */
             regime?: string;
+        };
+        BusinessUsageItemDto: {
+            /** @description null = unlimited, 0 = not included. */
+            limit: number | null;
+            /** @enum {string} */
+            metric: "teamMembers" | "ordersPerMonth";
+            used: number;
+        };
+        BusinessUsageResponseDto: {
+            /** Format: date-time */
+            periodEnd: string;
+            /**
+             * Format: date-time
+             * @description IST calendar month, `[periodStart, periodEnd)`.
+             */
+            periodStart: string;
+            usage: components["schemas"]["BusinessUsageItemDto"][];
         };
         CampaignAudienceDto: {
             /** Format: uuid */
@@ -9546,13 +9972,14 @@ export interface components {
         CategoryResponseDto: {
             category: components["schemas"]["CatalogCategory"];
         };
-        ChangePlanDto: {
-            planSlug: string;
-        };
-        ChangePlanResponseDto: {
-            /** @description Present when the change needs a checkout (no paid subscription yet). */
-            checkoutUrl?: string;
-            message: string;
+        ChangePlanResultDto: {
+            /** Format: date-time */
+            effectiveAt: string | null;
+            /**
+             * @description `changed`: an upgrade Dodo is applying now; `scheduled`: a downgrade at `effectiveAt`.
+             * @enum {string}
+             */
+            status: "changed" | "scheduled";
         };
         ChatMessageDto: {
             /** @description Client-generated id. Ignored for user turns — the server mints its own. */
@@ -9565,10 +9992,6 @@ export interface components {
              * @enum {string}
              */
             role: "user" | "assistant";
-        };
-        CheckoutResponseDto: {
-            /** @description Hosted checkout page; send the browser there. */
-            checkoutUrl: string;
         };
         ClearGatewayAttemptDto: {
             /** @description Why it is safe to take another payment (required, ≤ 500). */
@@ -9661,7 +10084,7 @@ export interface components {
         ConfirmSelfReportResponseDto: {
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -9907,15 +10330,10 @@ export interface components {
             requiresKitchen?: boolean;
             sortOrder?: number;
         };
-        CreateCheckoutDto: {
-            planSlug: string;
-            /** Format: uri */
-            returnUrl?: string;
-        };
         CreateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "qr" | "online")[];
+            channels?: ("pos" | "online" | "qr")[];
             code: string;
             description?: string;
             /** @enum {string} */
@@ -10027,7 +10445,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -10264,7 +10682,7 @@ export interface components {
             drawerRecorded?: boolean;
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -11102,9 +11520,6 @@ export interface components {
         ExpenseSummaryResponseDto: {
             summary: components["schemas"]["ExpenseSummaryDto"];
         };
-        ExtendTrialDto: {
-            days: number;
-        };
         FavoriteAddResponseDto: {
             favorite: components["schemas"]["CatalogFavorite"];
             message: string;
@@ -11158,7 +11573,7 @@ export interface components {
              * @description Semantic token key; null = the kind's default.
              * @enum {string|null}
              */
-            color: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             /** Format: date-time */
             createdAt: string;
             height: number;
@@ -11179,7 +11594,7 @@ export interface components {
         };
         FloorLayoutFixtureDto: {
             /** @enum {string|null} */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height: number;
             id?: string;
             /** @enum {string} */
@@ -11225,7 +11640,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "none" | "pending" | "failed" | "settled";
+            state: "failed" | "none" | "pending" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -12350,31 +12765,11 @@ export interface components {
         ModifierGroupResponseDto: {
             modifierGroup: components["schemas"]["CatalogModifierGroup"];
         };
-        MySubscriptionDto: {
-            /** @description True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it). */
-            cancelAtPeriodEnd: boolean;
-            /** Format: date-time */
-            canceledAt: string | null;
-            /** Format: date-time */
-            currentPeriodEnd: string;
-            /**
-             * Format: date-time
-             * @description Billing period (the provider's anniversary dates).
-             */
-            currentPeriodStart: string;
-            /** @description True once a billing account exists, so `POST /portal` can open. */
-            hasBillingAccount: boolean;
-            id: string;
-            plan: components["schemas"]["SubscriptionPlanDto"];
-            /** @description `active` | `trialing` | `past_due` (payment failed, still on the plan). */
-            status: string;
-            /** Format: date-time */
-            trialEnd: string | null;
-            /** Format: date-time */
-            trialStart: string | null;
+        MovePlanDto: {
+            toBusinessId: string;
         };
-        MySubscriptionResponseDto: {
-            subscription: components["schemas"]["MySubscriptionDto"];
+        MovePlanResponseDto: {
+            primaryBusinessId: string;
         };
         NoRecipeSaleDto: {
             menuItemId: string | null;
@@ -12589,7 +12984,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
             /**
@@ -12614,7 +13009,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -12665,7 +13060,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             /**
              * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
              *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
@@ -12683,7 +13078,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -13130,7 +13525,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
+            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -13171,7 +13566,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
+            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -13216,7 +13611,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "pending" | "failed" | "completed";
+            status: "failed" | "pending" | "completed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -13753,7 +14148,7 @@ export interface components {
              * @description Absent when a resumed gateway refund had already been finalised.
              * @enum {string}
              */
-            orderPaymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+            orderPaymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             refundAmount: number;
             /** @description True when this call completed an earlier, unconfirmed gateway refund. */
@@ -14406,7 +14801,7 @@ export interface components {
         };
         SetItemStatusDto: {
             /** @enum {string} */
-            status: "ready" | "pending" | "preparing" | "served";
+            status: "pending" | "ready" | "preparing" | "served";
         };
         SetLoyaltyRedemptionDto: {
             /** @description The `updatedAt` the till last saw; a stale one is 409 ORDER_CHANGED. */
@@ -14703,33 +15098,6 @@ export interface components {
             orderId: string;
             rating: number;
         };
-        SubscriptionActionResponseDto: {
-            /** @description The state after the action. */
-            cancelAtPeriodEnd: boolean;
-            message: string;
-            success: boolean;
-        };
-        SubscriptionDto: {
-            /** @description True when the plan ends at `currentPeriodEnd` (`POST /resume` undoes it). */
-            cancelAtPeriodEnd: boolean;
-            /** Format: date-time */
-            canceledAt: string | null;
-            /** Format: date-time */
-            currentPeriodEnd: string;
-            /**
-             * Format: date-time
-             * @description Billing period (the provider's anniversary dates).
-             */
-            currentPeriodStart: string;
-            id: string;
-            plan: components["schemas"]["SubscriptionPlanDto"];
-            /** @description `active` | `trialing` | `past_due` (payment failed, still on the plan). */
-            status: string;
-            /** Format: date-time */
-            trialEnd: string | null;
-            /** Format: date-time */
-            trialStart: string | null;
-        };
         SubscriptionPlanDto: {
             /** @description ISO 4217. */
             currency: string;
@@ -14737,9 +15105,9 @@ export interface components {
             displayName: string;
             features: components["schemas"]["PlanFeaturesDto"];
             id: string;
-            /** @description null = unlimited, 0 = not included. */
+            /** @description Deprecated (D6): there is no location limit; always ignored. */
             maxLocations: number | null;
-            /** @description Per calendar month, across the owner's businesses. null = unlimited. */
+            /** @description Per business and IST calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description Per business. null = unlimited, 0 = not included. */
             maxTeamMembers: number | null;
@@ -14756,7 +15124,13 @@ export interface components {
             sortOrder: number;
         };
         SubscriptionPlansResponseDto: {
+            gstRatePercent: number;
             plans: components["schemas"]["SubscriptionPlanDto"][];
+            /**
+             * @description The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):
+             *     show "₹2,499 + 18% GST". False until confirmed: say nothing about GST.
+             */
+            pricesTaxExclusive: boolean;
         };
         SupplierDto: {
             address: string | null;
@@ -15184,6 +15558,13 @@ export interface components {
             reason?: string;
             status: string;
         };
+        UpdateBillingDetailsDto: {
+            /** @description Optional; validated (format, state code, checksum). Blank clears it. */
+            gstin?: string | null;
+            legalName?: string | null;
+            pincode?: string | null;
+            stateCode?: string | null;
+        };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
             contact?: components["schemas"]["ContactDto"];
@@ -15267,7 +15648,7 @@ export interface components {
         UpdateCouponDto: {
             active?: boolean;
             /** @description Where the code is accepted (default all: POS, QR, online). */
-            channels?: ("pos" | "qr" | "online")[];
+            channels?: ("pos" | "online" | "qr")[];
             code?: string;
             description?: string;
             /** @enum {string} */
@@ -15287,7 +15668,7 @@ export interface components {
             enabled?: boolean;
             keyId?: string;
             /** @enum {string} */
-            mode?: "live" | "test";
+            mode?: "test" | "live";
             publishableKey?: string;
             secretKey?: string;
             webhookSecret?: string;
@@ -15394,7 +15775,7 @@ export interface components {
              * @description A semantic token key (`FLOOR_FIXTURE_COLORS`), never a hex; null = the kind's default.
              * @enum {string|null}
              */
-            color?: "info" | "muted" | "border" | "success" | "warning" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
+            color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
             kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
@@ -15603,7 +15984,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("cash" | "card" | "online")[];
+            acceptedPaymentMethods?: ("online" | "cash" | "card")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -15621,7 +16002,7 @@ export interface components {
         UpdateOrderStatusDto: {
             reason?: string;
             /** @enum {string} */
-            status: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving";
+            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -15884,7 +16265,8 @@ export interface components {
             vpa?: string;
         };
         UpdateUserRoleDto: {
-            role: string;
+            /** @enum {string} */
+            role: "user" | "super_admin";
         };
         UpiReadinessDto: {
             enabled: boolean;
@@ -15927,31 +16309,6 @@ export interface components {
             /** @description HTTPS URL of the stored image; save it (e.g. Better Auth `update-user` `image`). */
             url: string;
             width?: number;
-        };
-        UsageResponseDto: {
-            usage: components["schemas"]["UsageStatsDto"];
-        };
-        UsageStatsDto: {
-            /**
-             * @description Members in the user's largest business. Compare this, not
-             *     `teamMembersCount`, with `teamMemberLimit`: the limit is per business.
-             */
-            largestTeamSize: number;
-            /** @description null = unlimited, 0 = not included. */
-            locationLimit: number | null;
-            /** @description Businesses the user owns. */
-            locationsCount: number;
-            /** @description null = unlimited, 0 = not included. */
-            orderLimit: number | null;
-            ordersThisMonth: number;
-            /** Format: date-time */
-            periodEnd: string;
-            /** Format: date-time */
-            periodStart: string;
-            /** @description Per business. null = unlimited, 0 = not included. */
-            teamMemberLimit: number | null;
-            /** @description Members across every business the user owns. */
-            teamMembersCount: number;
         };
         UsedInResponseDto: {
             items: components["schemas"]["UsedInRowDto"][];
@@ -16690,7 +17047,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateBusinessDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -16727,7 +17088,6 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
-                status: string;
             };
             header?: never;
             path: {
@@ -17043,8 +17403,10 @@ export interface operations {
             query: {
                 page: number;
                 limit: number;
-                status: string;
-                planId: string;
+                status?: string;
+                planId?: string;
+                source?: string;
+                search?: string;
             };
             header?: never;
             path?: never;
@@ -17056,24 +17418,22 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["AdminSubscriptionListResponseDto"];
+                };
             };
         };
     };
-    AdminController_bulkSubscriptionAction: {
+    AdminController_retiredBulk: {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["BulkSubscriptionActionDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17086,6 +17446,8 @@ export interface operations {
             query: {
                 status: string;
                 planId: string;
+                source: string;
+                search: string;
             };
             header?: never;
             path?: never;
@@ -17101,7 +17463,7 @@ export interface operations {
             };
         };
     };
-    AdminController_cancelSubscription: {
+    AdminController_getSubscriptionDetail: {
         parameters: {
             query?: never;
             header?: never;
@@ -17116,51 +17478,56 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
+                content: {
+                    "application/json": components["schemas"]["AdminSubscriptionDetailResponseDto"];
+                };
+            };
+        };
+    };
+    AdminController_retiredCancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
                 content?: never;
             };
         };
     };
-    AdminController_changeSubscriptionPlan: {
+    AdminController_retiredChangePlan: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["AdminChangePlanDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };
-    AdminController_extendTrial: {
+    AdminController_retiredExtendTrial: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ExtendTrialDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17345,7 +17712,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminUpdateUserProfileDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -17359,14 +17730,12 @@ export interface operations {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                id: string;
-            };
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            200: {
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -17388,6 +17757,25 @@ export interface operations {
                 "application/json": components["schemas"]["UpdateUserRoleDto"];
             };
         };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AdminController_sendResetCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             200: {
                 headers: {
@@ -17491,9 +17879,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };
@@ -18956,6 +19342,249 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    BusinessBillingController_details: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_updateDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateBillingDetailsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingDetailsResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingActionResultDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_changePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessPlanSlugDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangePlanResultDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_cancelScheduled: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    BusinessBillingController_checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BusinessPlanSlugDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessCheckoutResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_invoices: {
+        parameters: {
+            query?: {
+                cursor?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingInvoicesResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_portal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessPortalResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_resume: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillingActionResultDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessBillingStateResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_usageFor: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BusinessUsageResponseDto"];
+                };
             };
         };
     };
@@ -24057,9 +24686,9 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -24334,9 +24963,9 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "refunded" | "ready" | "cancelled" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "partially_refunded" | "refunded" | "pending" | "partial";
+                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -25134,7 +25763,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
+                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -25195,7 +25824,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "partially_refunded" | "refunded" | "pending" | "cancelled" | "failed" | "completed";
+                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */
@@ -28872,101 +29501,6 @@ export interface operations {
             };
         };
     };
-    MailController_sendNotification: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    MailController_sendPasswordReset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    MailController_send: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    MailController_sendVerification: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
-    MailController_sendWelcome: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": Record<string, never>;
-                };
-            };
-        };
-    };
     McpController_handleGet: {
         parameters: {
             query?: never;
@@ -29570,13 +30104,29 @@ export interface operations {
             };
         };
     };
-    SubscriptionController_getBusinessSubscription: {
+    SubscriptionController_businessSubscription: {
         parameters: {
             query?: never;
             header?: never;
-            path: {
-                businessId: string;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
+        };
+    };
+    SubscriptionController_businesses: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
@@ -29586,7 +30136,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BusinessOwnerSubscriptionResponseDto"];
+                    "application/json": components["schemas"]["AccountBillingResponseDto"];
                 };
             };
         };
@@ -29600,13 +30150,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["SubscriptionActionResponseDto"];
-                };
+                content?: never;
             };
         };
     };
@@ -29617,46 +30166,18 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["ChangePlanDto"];
-            };
-        };
+        requestBody?: never;
         responses: {
-            201: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["ChangePlanResponseDto"];
-                };
+                content?: never;
             };
         };
     };
-    SubscriptionController_createCheckout: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CreateCheckoutDto"];
-            };
-        };
-        responses: {
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["CheckoutResponseDto"];
-                };
-            };
-        };
-    };
-    SubscriptionController_getMySubscription: {
+    SubscriptionController_checkout: {
         parameters: {
             query?: never;
             header?: never;
@@ -29665,12 +30186,52 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionController_me: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    SubscriptionController_movePlan: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MovePlanDto"];
+            };
+        };
+        responses: {
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["MySubscriptionResponseDto"];
+                    "application/json": components["schemas"]["MovePlanResponseDto"];
                 };
             };
         };
@@ -29694,7 +30255,7 @@ export interface operations {
             };
         };
     };
-    SubscriptionController_getPortalUrl: {
+    SubscriptionController_portal: {
         parameters: {
             query?: never;
             header?: never;
@@ -29703,13 +30264,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            201: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["BillingPortalResponseDto"];
-                };
+                content?: never;
             };
         };
     };
@@ -29722,17 +30282,16 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["SubscriptionActionResponseDto"];
-                };
+                content?: never;
             };
         };
     };
-    SubscriptionController_getUsage: {
+    SubscriptionController_usage: {
         parameters: {
             query?: never;
             header?: never;
@@ -29741,13 +30300,12 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            200: {
+            /** @description ENDPOINT_RETIRED */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": components["schemas"]["UsageResponseDto"];
-                };
+                content?: never;
             };
         };
     };

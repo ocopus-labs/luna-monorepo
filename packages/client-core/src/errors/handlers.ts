@@ -94,8 +94,18 @@ export const ERROR_HANDLERS = {
   FRANCHISE_INACTIVE: { kind: 'franchise-inactive' },
   API_KEY_ROLE_REQUIRED: { kind: 'forbidden' },
   PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
-  // Business create at the plan's location limit (PRD 02 ONB-FR-02).
-  LOCATION_LIMIT_REACHED: { kind: 'plan-required' },
+  // A feature that is on but this business's plan doesn't grant (D7).
+  FEATURE_NOT_IN_PLAN: { kind: 'plan-required' },
+  // Per-business billing (platform-admin brief §12.1).
+  ENDPOINT_RETIRED: { kind: 'not-found' },
+  BILLING_PROVIDER_ERROR: {
+    kind: 'server',
+    message: "The payment provider didn't respond. Nothing changed; try again in a minute.",
+  },
+  PAYMENT_PAST_DUE: { kind: 'payment-blocked' },
+  CHECKOUT_IN_PROGRESS: { kind: 'pending' },
+  ALREADY_SUBSCRIBED: { kind: 'conflict' },
+  NOT_BILLING_PAYER: { kind: 'forbidden' },
   // Inventory (inventory-brief §7). Shown where the action was taken; the
   // server message names the item, unit or reason.
   ITEM_OUT_OF_STOCK: { kind: 'conflict' },

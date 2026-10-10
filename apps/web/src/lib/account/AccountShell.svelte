@@ -1,7 +1,13 @@
 <script lang="ts">
-  import { accountDate } from '$lib/account/time.svelte';
   import type { Snippet } from 'svelte';
-  import { fetchPreferences, fetchSubscription, queryKeys } from '@ocopus/client-core';
+  import {
+    accountRowBanner,
+    billingKeys,
+    fetchAccountBilling,
+    fetchPreferences,
+    queryKeys,
+    worstBanner,
+  } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { BottomNav, Sheet, Sidebar } from '@ocopus/ui';
   import { goto, pushState } from '$app/navigation';
@@ -12,10 +18,9 @@
   import ShellPlanes from '$lib/shell/ShellPlanes.svelte';
   import PlanCard from '$lib/shell/PlanCard.svelte';
   import UserMenu from '$lib/shell/UserMenu.svelte';
-  import type { PlanNotice } from '$lib/tenant/shell-data';
   import DeletionBanner from './DeletionBanner.svelte';
   import { effectiveDeletion, type PendingDeletion } from './deletion.svelte';
-  import { ACCOUNT_NAV, activeAccountHref, bottomNavItems } from './nav';
+  import { accountNav, activeAccountHref, bottomNavItems } from './nav';
   import { setAccountDateStyle } from './time.svelte';
 
   /**
@@ -26,7 +31,7 @@
    * opens the full list in a sheet (FND-FR-118/119).
    */
   interface Props {
-    user: { name: string; email: string; image?: string | null };
+    user: { name: string; email: string; image?: string | null; role?: string | null };
     deletion: PendingDeletion | null;
     children: Snippet;
   }
@@ -35,6 +40,7 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
 
   const activeHref = $derived(activeAccountHref(page.url.pathname));
+  const navGroups = $derived(accountNav(user.role));
   const bottom = $derived(
     bottomNavItems().map((item) => ({
       href: item.href,
@@ -47,31 +53,20 @@
   const onBilling = $derived(activeHref === '/dashboard/billing');
   const onPrivacy = $derived(activeHref === '/dashboard/privacy');
 
-  // The plan card in the rail (BIL-FR-15): only when the plan needs
-  // attention, and not on the billing page, which says it in full.
-  const subscription = createQuery(() => ({
-    queryKey: queryKeys.account.subscription(),
-    queryFn: () => fetchSubscription(browserStaffClient()),
+  // The plan card in the rail (pa24): the worst plan state across the
+  // businesses the user owns, and not on the billing page, which lists them.
+  const billing = createQuery(() => ({
+    queryKey: billingKeys.account(),
+    queryFn: () => fetchAccountBilling(browserStaffClient()),
     staleTime: 30_000,
   }));
-  const planNotice = $derived.by((): PlanNotice | null => {
-    const me = subscription.data;
-    if (!me || onBilling) return null;
-    if (me.status === 'past_due') {
-      return {
-        tone: 'destructive',
-        title: 'Payment failed',
-        body: 'Update your payment method to keep your plan.',
-      };
-    }
-    if (me.cancelAtPeriodEnd && me.currentPeriodEnd) {
-      return {
-        tone: 'warning',
-        title: `${me.plan.name} ends on ${accountDate(me.currentPeriodEnd)}`,
-        body: 'You move to Free then, unless you keep your plan.',
-      };
-    }
-    return null;
+  const planCard = $derived.by(() => {
+    if (onBilling) return null;
+    const rows = billing.data?.businesses ?? [];
+    const banners = rows.map((row) => ({ row, banner: accountRowBanner(row) }));
+    const worst = worstBanner(banners.map((b) => b.banner));
+    const match = worst ? banners.find((b) => b.banner === worst) : null;
+    return worst && match ? { banner: worst, businessName: match.row.name } : null;
   });
 
   // The user's time zone and formats for every date in the account area (BE-36).
@@ -109,7 +104,7 @@
 
 {#snippet nav(label: string, onclick?: (event: MouseEvent) => void)}
   <Sidebar.Nav {label}>
-    {#each ACCOUNT_NAV as group (group.id)}
+    {#each navGroups as group (group.id)}
       <Sidebar.Group label={group.label ?? undefined}>
         {#each group.items as item (item.href)}
           <Sidebar.Item
@@ -141,7 +136,7 @@
   {/snippet}
   {#snippet railNav()}{@render nav('Account')}{/snippet}
   {#snippet railFooter()}
-    {#if planNotice}<PlanCard notice={planNotice} />{/if}
+    {#if planCard}<PlanCard banner={planCard.banner} businessName={planCard.businessName} />{/if}
     <div class="border-t border-sidebar-border pt-2">
       <UserMenu {user} wide />
     </div>

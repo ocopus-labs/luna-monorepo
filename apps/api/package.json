@@ -12,7 +12,7 @@
     "openapi:export": "nest build && node dist/openapi/export-openapi.js",
     "contract:generate": "pnpm run openapi:export",
     "db:generate": "prisma generate",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "typecheck": "node --max-old-space-size=4096 node_modules/typescript/bin/tsc --noEmit -p tsconfig.json",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "dev": "nest start --watch",
     "start": "nest start",

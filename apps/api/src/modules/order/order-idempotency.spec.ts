@@ -1,3 +1,10 @@
+// The plan's order quota (counted in the order transaction) has its own
+// spec, src/lib/billing/order-quota.spec.ts; here it always has room.
+jest.mock('src/lib/billing/order-quota', () => ({
+  ...jest.requireActual('src/lib/billing/order-quota'),
+  consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
+}));
+import { consumeOrderQuota } from 'src/lib/billing/order-quota';
 // OrderService.createOrder with an idempotency key (BE-01), on an in-memory
 // orders table that enforces the (restaurantId, idempotencyKey) constraint and
 // rolls back side-effect rows with the transaction.
@@ -139,14 +146,22 @@ describe('POS createOrder — idempotency key (BE-01)', () => {
   });
 
   it('the replay is answered before the order limit and menu checks', async () => {
-    const { service, store, usage, menu } = setup();
+    const { service, store, menu } = setup();
     await create(service, cart());
-    usage.checkOrderLimit.mockResolvedValue({ allowed: false });
+    // The limit is now full: a replay must still be answered, uncounted.
+    const quota = consumeOrderQuota as jest.Mock;
+    quota.mockClear();
+    quota.mockRejectedValue(new Error('PLAN_LIMIT_REACHED'));
     menu.getMenu.mockClear();
 
-    const retry = await create(service, cart());
-    expect(retry.order.id).toBe(store.orders[0].id);
-    expect(menu.getMenu).not.toHaveBeenCalled();
+    try {
+      const retry = await create(service, cart());
+      expect(retry.order.id).toBe(store.orders[0].id);
+      expect(menu.getMenu).not.toHaveBeenCalled();
+      expect(quota).not.toHaveBeenCalled();
+    } finally {
+      quota.mockResolvedValue({ used: 1, limit: -1 });
+    }
   });
 
   it('the same key with a different cart is a 409 IDEMPOTENCY_KEY_REUSED', async () => {

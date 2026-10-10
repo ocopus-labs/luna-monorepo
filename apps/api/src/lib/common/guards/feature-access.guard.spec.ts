@@ -189,3 +189,62 @@ describe('FeatureAccessGuard', () => {
     });
   });
 });
+
+/**
+ * A plan grants, a toggle enables (platform-admin brief §3.4, D7): the
+ * business's tier (cached with the features) must reach the feature's
+ * registry `minimumTier`. This replaced SubscriptionGuard/@RequireFeature.
+ */
+describe('FeatureAccessGuard — plan grant', () => {
+  const req = (tier: string | undefined, method = 'GET', grace: string | null = null) => ({
+    method,
+    businessUser: {
+      restaurant: {
+        enabledFeatures: ['pos', 'orders', 'kds', 'api'],
+        featureGraceExpiresAt: grace,
+        tier,
+      },
+    },
+  });
+
+  it('a PRO feature on a PRO business passes', async () => {
+    await expect(guardRequiring('kds').canActivate(makeCtx(req('PRO', 'POST')))).resolves.toBe(true);
+  });
+
+  it('a PRO feature switched on but not granted is FEATURE_NOT_IN_PLAN with the required tier', async () => {
+    const err = await guardRequiring('kds').canActivate(makeCtx(req('FREE', 'GET'))).catch((e) => e);
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect(err.getResponse()).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { feature: 'kds', requiredTier: 'PRO' },
+    });
+  });
+
+  it('an entry without a tier (written by the previous release) is treated as FREE', async () => {
+    const err = await guardRequiring('api').canActivate(makeCtx(req(undefined))).catch((e) => e);
+    expect(err.getResponse()).toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('after a downgrade the feature is read-only during grace, then refused', async () => {
+    const graceOpen = guardRequiring('kds');
+    await expect(graceOpen.canActivate(makeCtx(req('FREE', 'GET', inFuture())))).resolves.toBe(true);
+    const write = await graceOpen.canActivate(makeCtx(req('FREE', 'POST', inFuture()))).catch((e) => e);
+    expect(write.getResponse()).toMatchObject({ code: 'FEATURE_GRACE_READONLY', requiredTier: 'PRO' });
+    const over = await graceOpen.canActivate(makeCtx(req('FREE', 'GET', inPast()))).catch((e) => e);
+    expect(over.getResponse()).toMatchObject({ code: 'FEATURE_NOT_IN_PLAN' });
+  });
+
+  it('ENTERPRISE features need ENTERPRISE', async () => {
+    const err = await guardRequiring('api').canActivate(makeCtx(req('PRO'))).catch((e) => e);
+    expect(err.getResponse()).toMatchObject({ details: { requiredTier: 'ENTERPRISE' } });
+    await expect(guardRequiring('api').canActivate(makeCtx(req('ENTERPRISE')))).resolves.toBe(true);
+  });
+
+  it('any-of prefers a slug that is both on and granted', async () => {
+    await expect(guardRequiring(['api', 'kds']).canActivate(makeCtx(req('PRO')))).resolves.toBe(true);
+  });
+
+  it('a FREE-tier feature needs no plan', async () => {
+    await expect(guardRequiring('pos').canActivate(makeCtx(req('FREE', 'POST')))).resolves.toBe(true);
+  });
+});

@@ -4,7 +4,7 @@
 // Walks apps/api/src/**/*.controller.ts with ts-morph and records, per route,
 // the access metadata the API's guards read: @BusinessRoles, @Roles (platform),
 // @RequirePermission, @AllowAnonymous, @OptionalAuth, @AllowInactiveBusiness,
-// @RequireBusinessFeature, @RequireFeature (plan), @Throttle/@SkipThrottle and
+// @RequireBusinessFeature (plan = its registry tier), @Throttle/@SkipThrottle and
 // @HttpCacheTTL. Method-level metadata overrides class-level, as Nest's
 // `reflector.getAllAndOverride` does in every guard that reads these keys.
 //
@@ -18,6 +18,7 @@ import { Node, Project, SyntaxKind } from 'ts-morph';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { getFeatureBySlug, TIER_ORDER } from '@ocopus/domain';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '../../..');
@@ -202,12 +203,19 @@ function readMeta(decorators) {
       case 'AllowInactiveBusiness': meta.allowInactiveBusiness = true; break;
       case 'AllowGraceWrites': meta.allowGraceWrites = true; break;
       case 'RequireBusinessFeature': meta.features = all(); break;
-      case 'RequireFeature': meta.plan = evaluate(args[0]); break;
       case 'Throttle': meta.throttle = evaluate(args[0]); break;
       case 'SkipThrottle': meta.skipThrottle = args.length ? evaluate(args[0]) : true; break;
       case 'HttpCacheTTL': meta.cacheTtlSeconds = evaluate(args[0]); break;
       default: break;
     }
+  }
+  // A plan grants, a toggle enables (D7): a route whose every feature needs a
+  // tier above FREE is plan-gated on the cheapest of them (registry slug).
+  if (meta.features?.length) {
+    const tiered = meta.features
+      .map((slug) => ({ slug, tier: getFeatureBySlug(slug)?.minimumTier ?? 'FREE' }))
+      .sort((a, b) => TIER_ORDER[a.tier] - TIER_ORDER[b.tier]);
+    if (tiered.length && tiered[0].tier !== 'FREE') meta.plan = tiered[0].slug;
   }
   return meta;
 }

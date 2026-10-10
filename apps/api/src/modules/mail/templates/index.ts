@@ -54,3 +54,10 @@ export {
   type PasswordChangedEmailData,
   type NotificationEmailData,
 } from './auth.template';
+
+// Billing notices (platform-admin §11)
+export {
+  billingNoticeTemplate,
+  type BillingNoticeData,
+  type BillingNoticeAction,
+} from './billing-notice.template';

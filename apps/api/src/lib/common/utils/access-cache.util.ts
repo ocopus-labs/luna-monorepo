@@ -1,6 +1,11 @@
 import { ForbiddenException, Logger, NotFoundException } from '@nestjs/common';
 import type { Cache } from 'cache-manager';
 import type { PrismaService } from 'src/modules/prisma/prisma.service';
+import type { FeatureTier } from '@ocopus/domain';
+import {
+  resolveEntitlement,
+  type EntitlementPrisma,
+} from 'src/lib/billing/entitlement';
 import {
   resolveBusinessMembership,
   type BusinessMembership,
@@ -49,7 +54,8 @@ export const accessCacheKeys = {
   /** Plan-feature answer used by API-key validation (60 s). */
   planFeature: (feature: string, businessId: string) =>
     `biz-plan:${feature}:${businessId}`,
-  businessFeatures: (businessId: string) => `biz-features:${businessId}`,
+  // v2: carries the plan `tier` (a plan grants, a toggle enables, D7).
+  businessFeatures: (businessId: string) => `biz-features:v2:${businessId}`,
   // v2: rows carry the caller's `role` and `franchiseAccess` (BE-34).
   // v3: business VIEWER removed; franchise viewers' locations are not listed.
   userBusinesses: (userId: string) => `user-businesses:v3:${userId}`,
@@ -318,6 +324,11 @@ export interface BusinessAccessState {
   featureGraceExpiresAt: Date | string | null;
   /** `Restaurant.status`: active / inactive / suspended / deleted. */
   status: string;
+  /**
+   * The plan tier the business is entitled to now (`resolveEntitlement`).
+   * Optional only for entries a previous release wrote; those are misses.
+   */
+  tier?: FeatureTier;
 }
 
 /** True for the statuses BusinessAccessGuard refuses (IDT-03). */
@@ -367,6 +378,31 @@ export async function loadBusinessStatus(
 }
 
 /**
+ * A business's subscription changed (webhook, checkout result, cancel,
+ * resume, trial or comp end): its plan tier rides in `biz-features`, the
+ * `biz-ctx` payload embeds the entitlement, and API-key validation caches the
+ * plan answer. Per business, never per owner (brief §3.1).
+ */
+export async function invalidateBusinessBilling(
+  cache: AccessCache | undefined,
+  prisma: { restaurant: Pick<PrismaService['restaurant'], 'findUnique'> },
+  businessId: string | null | undefined,
+): Promise<void> {
+  if (!cache || !businessId) return;
+  await invalidateBusinessFeatureCache(cache, businessId);
+  await safely(`plan cache ${businessId}`, () =>
+    cache.del(accessCacheKeys.planFeature('api', businessId)),
+  );
+  await safely(`biz-ctx for ${businessId}`, async () => {
+    const business = await prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { slug: true },
+    });
+    await bumpBusinessContextVersion(cache, business?.slug);
+  });
+}
+
+/**
  * A business owner's subscription changed (activated, renewed, cancelled,
  * past-due, plan change, grace expiry). Every business they own embeds the
  * subscription in its `biz-ctx` payload and API-key validation caches the plan
@@ -399,12 +435,14 @@ export async function invalidateOwnerBusinesses(
  */
 export async function loadBusinessAccessState(
   cache: Pick<Cache, 'get' | 'set'>,
-  prisma: Pick<MembershipPrisma, 'restaurant'>,
+  prisma: Pick<MembershipPrisma, 'restaurant'> & EntitlementPrisma,
   businessId: string,
 ): Promise<BusinessAccessState> {
   const key = accessCacheKeys.businessFeatures(businessId);
   const cached = await cache.get<BusinessAccessState>(key);
-  if (cached && cached.status !== undefined) return cached;
+  if (cached && cached.status !== undefined && cached.tier !== undefined) {
+    return cached;
+  }
 
   const restaurant = await prisma.restaurant.findUnique({
     where: { id: businessId },
@@ -421,12 +459,15 @@ export async function loadBusinessAccessState(
       enabledFeatures: [],
       featureGraceExpiresAt: null,
       status: MISSING_BUSINESS_STATUS,
+      tier: 'FREE',
     };
   }
+  const entitlement = await resolveEntitlement(prisma, businessId);
   const state: BusinessAccessState = {
     enabledFeatures: restaurant.enabledFeatures ?? [],
     featureGraceExpiresAt: restaurant.featureGraceExpiresAt ?? null,
     status: restaurant.status ?? 'active',
+    tier: entitlement.tier,
   };
   await cache.set(key, state, ACCESS_CACHE_TTL_MS);
   return state;

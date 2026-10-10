@@ -33,6 +33,10 @@ import {
   type TrialEndingData,
   type TemplateConfig,
 } from './templates';
+import {
+  billingNoticeTemplate,
+  type BillingNoticeData,
+} from './templates/billing-notice.template';
 
 /**
  * Thrown while Resend reports its daily/monthly quota exhausted (and on the
@@ -216,27 +220,6 @@ export class MailService implements OnModuleInit {
     } catch (error) {
       this.logger.error(
         `Error sending email: ${error instanceof Error ? error.message : 'Unknown error'}`,
-      );
-      throw error;
-    }
-  }
-
-  /**
-   * Send bulk emails
-   * @param emails Array of email options
-   * @returns Promise with array of send results
-   */
-  async sendBulk(emails: SendEmailOptions[]): Promise<SendEmailResponse[]> {
-    this.ensureConfigured();
-
-    try {
-      const results = await Promise.all(
-        emails.map((email) => this.send(email)),
-      );
-      return results;
-    } catch (error) {
-      this.logger.error(
-        `Error sending bulk emails: ${error instanceof Error ? error.message : 'Unknown error'}`,
       );
       throw error;
     }
@@ -447,5 +430,27 @@ export class MailService implements OnModuleInit {
       html: template.html,
       text: template.text,
     });
+  }
+
+  /**
+   * A templated billing notice (platform-admin brief §11). Goes through
+   * `send`, so `MAIL_DELIVERY=off` suppresses it; `suppressed` in the result
+   * lets the notice job record that without resending later.
+   */
+  async sendBillingNotice(
+    email: string,
+    data: BillingNoticeData,
+    idempotencyKey?: string,
+  ): Promise<SendEmailResponse & { suppressed: boolean }> {
+    const template = billingNoticeTemplate(data, this.templateConfig);
+    const suppressed = !this.mailConfigService.deliveryEnabled;
+    const result = await this.send({
+      to: email,
+      subject: template.subject,
+      html: template.html,
+      text: template.text,
+      idempotencyKey,
+    });
+    return { ...result, suppressed };
   }
 }

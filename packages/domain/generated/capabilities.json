@@ -12,7 +12,7 @@
     "api/auth/(.*)",
     "api/customer-auth/(.*)"
   ],
-  "routeCount": 622,
+  "routeCount": 632,
   "routes": [
     {
       "method": "GET",
@@ -1017,11 +1017,34 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/admin/subscriptions/:id",
+      "routePath": "/admin/subscriptions/:id",
+      "controller": "AdminController",
+      "handler": "getSubscriptionDetail",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/admin/subscriptions/:id/cancel",
       "routePath": "/admin/subscriptions/:id/cancel",
       "controller": "AdminController",
-      "handler": "cancelSubscription",
+      "handler": "retiredCancel",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -1044,7 +1067,7 @@
       "path": "/api/v1/admin/subscriptions/:id/change-plan",
       "routePath": "/admin/subscriptions/:id/change-plan",
       "controller": "AdminController",
-      "handler": "changeSubscriptionPlan",
+      "handler": "retiredChangePlan",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -1067,7 +1090,7 @@
       "path": "/api/v1/admin/subscriptions/:id/extend-trial",
       "routePath": "/admin/subscriptions/:id/extend-trial",
       "controller": "AdminController",
-      "handler": "extendTrial",
+      "handler": "retiredExtendTrial",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -1090,7 +1113,7 @@
       "path": "/api/v1/admin/subscriptions/bulk-action",
       "routePath": "/admin/subscriptions/bulk-action",
       "controller": "AdminController",
-      "handler": "bulkSubscriptionAction",
+      "handler": "retiredBulk",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -1321,6 +1344,29 @@
       "routePath": "/admin/users/:id/role",
       "controller": "AdminController",
       "handler": "updateUserRole",
+      "file": "src/modules/admin/admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/users/:id/send-reset-code",
+      "routePath": "/admin/users/:id/send-reset-code",
+      "controller": "AdminController",
+      "handler": "sendResetCode",
       "file": "src/modules/admin/admin.controller.ts",
       "mounted": true,
       "public": false,
@@ -1826,7 +1872,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1855,7 +1901,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1884,7 +1930,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1913,7 +1959,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1942,7 +1988,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -1971,7 +2017,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2000,7 +2046,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2029,7 +2075,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2058,7 +2104,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2087,7 +2133,7 @@
       "features": [
         "ai-assistant"
       ],
-      "plan": null,
+      "plan": "ai-assistant",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3091,6 +3137,272 @@
       ],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/billing-details",
+      "routePath": "/business/:businessId/billing/billing-details",
+      "controller": "BusinessBillingController",
+      "handler": "details",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/billing/billing-details",
+      "routePath": "/business/:businessId/billing/billing-details",
+      "controller": "BusinessBillingController",
+      "handler": "updateDetails",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/cancel",
+      "routePath": "/business/:businessId/billing/cancel",
+      "controller": "BusinessBillingController",
+      "handler": "cancel",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/change-plan",
+      "routePath": "/business/:businessId/billing/change-plan",
+      "controller": "BusinessBillingController",
+      "handler": "changePlan",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/billing/change-plan/scheduled",
+      "routePath": "/business/:businessId/billing/change-plan/scheduled",
+      "controller": "BusinessBillingController",
+      "handler": "cancelScheduled",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/checkout",
+      "routePath": "/business/:businessId/billing/checkout",
+      "controller": "BusinessBillingController",
+      "handler": "checkout",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/invoices",
+      "routePath": "/business/:businessId/billing/invoices",
+      "controller": "BusinessBillingController",
+      "handler": "invoices",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/portal",
+      "routePath": "/business/:businessId/billing/portal",
+      "controller": "BusinessBillingController",
+      "handler": "portal",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/resume",
+      "routePath": "/business/:businessId/billing/resume",
+      "controller": "BusinessBillingController",
+      "handler": "resume",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/subscription",
+      "routePath": "/business/:businessId/billing/subscription",
+      "controller": "BusinessBillingController",
+      "handler": "subscription",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/usage",
+      "routePath": "/business/:businessId/billing/usage",
+      "controller": "BusinessBillingController",
+      "handler": "usageFor",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -6669,7 +6981,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6697,7 +7009,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6725,7 +7037,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6748,7 +7060,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6776,7 +7088,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6804,7 +7116,7 @@
       "features": [
         "kds"
       ],
-      "plan": "kitchenDisplay",
+      "plan": "kds",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14541,121 +14853,6 @@
       "cacheTtlSeconds": null
     },
     {
-      "method": "POST",
-      "path": "/api/v1/mail/notify",
-      "routePath": "/mail/notify",
-      "controller": "MailController",
-      "handler": "sendNotification",
-      "file": "src/modules/mail/mail.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": null,
-      "platformRoles": [
-        "super_admin"
-      ],
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/mail/reset-password",
-      "routePath": "/mail/reset-password",
-      "controller": "MailController",
-      "handler": "sendPasswordReset",
-      "file": "src/modules/mail/mail.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": null,
-      "platformRoles": [
-        "super_admin"
-      ],
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/mail/send",
-      "routePath": "/mail/send",
-      "controller": "MailController",
-      "handler": "send",
-      "file": "src/modules/mail/mail.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": null,
-      "platformRoles": [
-        "super_admin"
-      ],
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/mail/verify",
-      "routePath": "/mail/verify",
-      "controller": "MailController",
-      "handler": "sendVerification",
-      "file": "src/modules/mail/mail.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": null,
-      "platformRoles": [
-        "super_admin"
-      ],
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
-      "method": "POST",
-      "path": "/api/v1/mail/welcome",
-      "routePath": "/mail/welcome",
-      "controller": "MailController",
-      "handler": "sendWelcome",
-      "file": "src/modules/mail/mail.controller.ts",
-      "mounted": true,
-      "public": false,
-      "optionalAuth": false,
-      "roles": null,
-      "platformRoles": [
-        "super_admin"
-      ],
-      "permissions": null,
-      "features": [],
-      "plan": null,
-      "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
-      "throttle": null,
-      "skipThrottle": false,
-      "cacheTtlSeconds": null
-    },
-    {
       "method": "DELETE",
       "path": "/api/v1/mcp",
       "routePath": "/mcp",
@@ -15446,7 +15643,7 @@
       "path": "/api/v1/subscription/business/:businessId",
       "routePath": "/subscription/business/:businessId",
       "controller": "SubscriptionController",
-      "handler": "getBusinessSubscription",
+      "handler": "businessSubscription",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,
@@ -15456,11 +15653,32 @@
       "permissions": null,
       "features": [],
       "plan": null,
-      "allowInactiveBusiness": true,
+      "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
-      "cacheTtlSeconds": 60
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/subscription/businesses",
+      "routePath": "/subscription/businesses",
+      "controller": "SubscriptionController",
+      "handler": "businesses",
+      "file": "src/modules/subscription/subscription.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
     },
     {
       "method": "POST",
@@ -15509,7 +15727,7 @@
       "path": "/api/v1/subscription/checkout",
       "routePath": "/subscription/checkout",
       "controller": "SubscriptionController",
-      "handler": "createCheckout",
+      "handler": "checkout",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,
@@ -15530,7 +15748,28 @@
       "path": "/api/v1/subscription/me",
       "routePath": "/subscription/me",
       "controller": "SubscriptionController",
-      "handler": "getMySubscription",
+      "handler": "me",
+      "file": "src/modules/subscription/subscription.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscription/move-plan",
+      "routePath": "/subscription/move-plan",
+      "controller": "SubscriptionController",
+      "handler": "movePlan",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,
@@ -15572,7 +15811,7 @@
       "path": "/api/v1/subscription/portal",
       "routePath": "/subscription/portal",
       "controller": "SubscriptionController",
-      "handler": "getPortalUrl",
+      "handler": "portal",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,
@@ -15614,7 +15853,7 @@
       "path": "/api/v1/subscription/usage",
       "routePath": "/subscription/usage",
       "controller": "SubscriptionController",
-      "handler": "getUsage",
+      "handler": "usage",
       "file": "src/modules/subscription/subscription.controller.ts",
       "mounted": true,
       "public": false,

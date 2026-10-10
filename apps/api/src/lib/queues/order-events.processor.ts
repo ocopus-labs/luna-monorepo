@@ -1,7 +1,6 @@
 import { Processor, WorkerHost } from '@nestjs/bullmq';
 import { Logger } from '@nestjs/common';
 import { Job } from 'bullmq';
-import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
 import { LoyaltyService } from 'src/modules/loyalty/loyalty.service';
 
 export interface OrderEventJobData {
@@ -20,7 +19,6 @@ export class OrderEventsProcessor extends WorkerHost {
   private readonly logger = new Logger(OrderEventsProcessor.name);
 
   constructor(
-    private readonly usageTrackingService: UsageTrackingService,
     private readonly loyaltyService: LoyaltyService,
   ) {
     super();
@@ -51,15 +49,12 @@ export class OrderEventsProcessor extends WorkerHost {
     );
   }
 
-  private async handleOrderCreated(data: OrderEventJobData): Promise<void> {
-    try {
-      await this.usageTrackingService.incrementOrderUsage(data.businessId);
-    } catch (err) {
-      this.logger.warn(
-        `Usage tracking failed for order ${data.orderId}: ${err}`,
-      );
-    }
-  }
+  /**
+   * Nothing to do: the order is counted against the plan inside the order's
+   * own transaction (consumeOrderQuota, BE-PA-20). Counting here too, as
+   * this used to, double-counted and swallowed errors.
+   */
+  private async handleOrderCreated(_data: OrderEventJobData): Promise<void> {}
 
   private async handleOrderCompleted(data: OrderEventJobData): Promise<void> {
     // Award loyalty points if customer is linked

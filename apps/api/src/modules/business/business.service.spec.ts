@@ -241,7 +241,7 @@ describe('BusinessService — create persists onboarding settings', () => {
       prisma as never,
       {} as never, // cloudinaryService — only reached for base64 logos
       {
-        checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        startBusinessPlan: jest.fn().mockResolvedValue({ kind: 'free' }),
       } as never,
       { create: jest.fn().mockResolvedValue(undefined) } as never,
       { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
@@ -324,29 +324,39 @@ describe('BusinessService — create persists onboarding settings', () => {
   });
 });
 
-describe('BusinessService.create: location limit', () => {
-  it('refuses with LOCATION_LIMIT_REACHED and the limit/current', async () => {
-    const tx = jest.fn();
+describe('BusinessService.create: no location limit, first plan row (D6, §3.5)', () => {
+  it('creates a further business and opens its plan row inside the transaction', async () => {
+    const startBusinessPlan = jest.fn().mockResolvedValue({ kind: 'free', reason: 'trial_used' });
+    const restaurantCreate = jest.fn().mockResolvedValue({ id: 'b-2', name: 'Second', type: 'restaurant' });
+    const tx = {
+      restaurant: { create: restaurantCreate },
+      user: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      businessUser: { create: jest.fn().mockResolvedValue({}) },
+      auditLog: { create: jest.fn().mockResolvedValue({}) },
+      expenseCategory: { createMany: jest.fn().mockResolvedValue({}) },
+    };
     const service = new BusinessService(
-      { restaurant: { findUnique: jest.fn() }, $transaction: tx } as never,
-      {} as never,
       {
-        checkLocationLimit: jest
-          .fn()
-          .mockResolvedValue({ allowed: false, current: 1, limit: 1 }),
+        restaurant: { findUnique: jest.fn().mockResolvedValue(null) },
+        $transaction: jest.fn((cb: (t: unknown) => unknown) => cb(tx)),
       } as never,
+      {} as never,
+      { startBusinessPlan } as never,
       { create: jest.fn() } as never,
       { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
     );
-    const err = await service
-      .create({ name: 'Second' } as never, 'user-1')
-      .catch((e: unknown) => e);
-    expect((err as { getStatus(): number }).getStatus()).toBe(403);
-    expect((err as { getResponse(): unknown }).getResponse()).toMatchObject({
-      code: 'LOCATION_LIMIT_REACHED',
-      details: { limit: 1, current: 1 },
-    });
-    expect(tx).not.toHaveBeenCalled();
+    await service.create(
+      {
+        name: 'Second',
+        type: 'restaurant',
+        address: { street: 'x', country: 'IN' },
+        contact: { email: 'a@b.test', phone: '1' },
+        settings: { timezone: 'Asia/Kolkata', currency: 'INR' },
+      } as never,
+      'user-1',
+    );
+    expect(startBusinessPlan).toHaveBeenCalledWith(tx, { restaurantId: 'b-2', ownerId: 'user-1' });
+    expect(tx.auditLog.create.mock.calls[0][0].data.details).toMatchObject({ plan: 'free' });
   });
 });
 
@@ -397,7 +407,7 @@ describe('BusinessService — logo upload failures surface', () => {
       prisma as never,
       cloudinary as never,
       {
-        checkLocationLimit: jest.fn().mockResolvedValue({ allowed: true }),
+        startBusinessPlan: jest.fn().mockResolvedValue({ kind: 'free' }),
       } as never,
       { create: jest.fn().mockResolvedValue(undefined) } as never,
       { get: jest.fn(), set: jest.fn(), del: jest.fn() } as never,
@@ -476,7 +486,8 @@ describe('BusinessService — business-context cache invalidation', () => {
       update: jest.Mock;
     };
     businessUser: { findFirst: jest.Mock };
-    subscription: { findFirst: jest.Mock };
+    subscription: { findMany: jest.Mock };
+    subscriptionPlan: { findUnique: jest.Mock };
     user: { findUnique: jest.Mock };
     franchise: { findUnique: jest.Mock };
     franchiseUser: { findFirst: jest.Mock };
@@ -533,10 +544,19 @@ describe('BusinessService — business-context cache invalidation', () => {
       franchise: { findUnique: jest.fn().mockResolvedValue(null) },
       franchiseUser: { findFirst: jest.fn().mockResolvedValue(null) },
       subscription: {
-        findFirst: jest.fn().mockResolvedValue({
-          plan: { slug: 'enterprise', tier: 'ENTERPRISE' },
-        }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 's-1',
+            status: 'active',
+            source: 'dodo',
+            dodoSubscriptionId: 'sub_1',
+            cancelAtPeriodEnd: false,
+            plan: { id: 'p-ent', slug: 'enterprise', displayName: 'Enterprise', maxTeamMembers: -1, maxOrdersPerMonth: -1 },
+            pendingPlan: null,
+          },
+        ]),
       },
+      subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
       // Feature toggles run in one transaction on the locked row (BE-SET-07).
       $queryRawUnsafe: jest.fn().mockResolvedValue([]),
       auditLog: { create: jest.fn().mockResolvedValue({}) },
@@ -562,7 +582,7 @@ describe('BusinessService — business-context cache invalidation', () => {
 
     // v0 is the cold-store generation; the suffix is what makes the whole set
     // strandable in one write later.
-    expect(contextKeys()).toEqual(['biz-ctx:user-1:acme:v0']);
+    expect(contextKeys()).toEqual(['biz-ctx:b2:user-1:acme:v0']);
   });
 
   it('serves the second call from cache without re-querying', async () => {
@@ -585,7 +605,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     // when the store cannot pattern-delete a per-user key.
     const beforeRefetch = prisma.restaurant.findUnique.mock.calls.length;
     await service.getBusinessContext('user-1', 'acme');
-    expect(contextKeys()).toContain('biz-ctx:user-1:acme:v1');
+    expect(contextKeys()).toContain('biz-ctx:b2:user-1:acme:v1');
     expect(prisma.restaurant.findUnique.mock.calls.length).toBeGreaterThan(
       beforeRefetch,
     );
@@ -609,7 +629,7 @@ describe('BusinessService — business-context cache invalidation', () => {
 
     // A stale cache here would keep the route reachable after the backend had
     // already started refusing its endpoints.
-    expect(contextKeys()).toContain('biz-ctx:user-1:acme:v1');
+    expect(contextKeys()).toContain('biz-ctx:b2:user-1:acme:v1');
   });
 
   it('busts the guard cache as well as the context cache', async () => {
@@ -618,7 +638,7 @@ describe('BusinessService — business-context cache invalidation', () => {
     // `biz-features` is read by BusinessAccessGuard, `biz-ctx` by the frontend
     // route guard. Fixing only one is what produced the original split, where
     // the API accepted the feature and the page still redirected away from it.
-    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:biz-1');
+    expect(cacheManager.del).toHaveBeenCalledWith('biz-features:v2:biz-1');
     expect(cache.get('biz-ctx-ver:acme')).toBe(1);
   });
 
@@ -629,6 +649,6 @@ describe('BusinessService — business-context cache invalidation', () => {
     // The generation is per slug, so one business's toggle must not force every
     // other tenant to re-query.
     expect(cache.get('biz-ctx-ver:other-shop')).toBeUndefined();
-    expect(contextKeys()).toContain('biz-ctx:user-1:other-shop:v0');
+    expect(contextKeys()).toContain('biz-ctx:b2:user-1:other-shop:v0');
   });
 });

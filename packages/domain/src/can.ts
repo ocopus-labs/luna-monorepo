@@ -43,7 +43,11 @@ export interface CapabilityContext {
   readonly businessStatus: string;
   /** Empty means none enabled, everywhere. */
   readonly enabledFeatures: readonly string[];
-  /** The business owner's plan `features` map (`subscription.plan.features`); null = no plan. */
+  /**
+   * What this business's plan grants, keyed by registry slug (`kds`,
+   * `ai-assistant`, `api`, `white-label`); derived from the server-resolved
+   * tier (D7). null = Free.
+   */
   readonly planFeatures?: Readonly<Record<string, unknown>> | null;
   readonly graceActive?: boolean;
   /** Effective permissions once BE-35 lands; until then permission checks are skipped. */

@@ -221,9 +221,13 @@ describe('cached reads', () => {
           status: 'suspended',
         }),
       },
+      subscription: { findMany: jest.fn().mockResolvedValue([]) },
+      subscriptionPlan: { findUnique: jest.fn().mockResolvedValue(null) },
     };
 
     const state = await loadBusinessAccessState(cache, prisma as never, 'b-1');
+    // The plan tier rides in the same entry (D7); no row → FREE.
+    expect(state.tier).toBe('FREE');
 
     expect(state.status).toBe('suspended');
     expect(prisma.restaurant.findUnique).toHaveBeenCalledTimes(1);
