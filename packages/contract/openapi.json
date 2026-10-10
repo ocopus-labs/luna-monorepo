@@ -2097,6 +2097,11 @@
           "figures": {
             "$ref": "#/components/schemas/CampaignFiguresDto"
           },
+          "fromName": {
+            "description": "The sender name fixed when it was sent or scheduled (null on a draft).",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -2169,6 +2174,7 @@
           "segmentDeleted",
           "subject",
           "body",
+          "fromName",
           "scheduledAt",
           "sentAt",
           "sendStartedAt",
@@ -26963,7 +26969,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {
@@ -27349,7 +27355,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "202": {
             "content": {
               "application/json": {
                 "schema": {
@@ -28620,7 +28626,7 @@
           "required": true
         },
         "responses": {
-          "200": {
+          "201": {
             "content": {
               "application/json": {
                 "schema": {

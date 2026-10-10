@@ -176,6 +176,7 @@ export class CampaignService {
       segmentDeleted: c.audience === 'segment' && !c.segmentId,
       subject: c.subject,
       body: c.body,
+      fromName: c.fromName,
       scheduledAt: c.scheduledAt,
       sentAt: c.sentAt,
       sendStartedAt: c.sendStartedAt,

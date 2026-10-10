@@ -70,6 +70,8 @@ export class CampaignViewDto {
   segmentDeleted: boolean;
   subject: string | null;
   body: string;
+  /** The sender name fixed when it was sent or scheduled (null on a draft). */
+  fromName: string | null;
   scheduledAt: Date | null;
   sentAt: Date | null;
   sendStartedAt: Date | null;

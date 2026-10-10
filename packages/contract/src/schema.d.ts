@@ -9015,6 +9015,8 @@ export interface components {
             createdAt: string;
             createdByName: string | null;
             figures: components["schemas"]["CampaignFiguresDto"];
+            /** @description The sender name fixed when it was sent or scheduled (null on a draft). */
+            fromName: string | null;
             id: string;
             name: string;
             /** @description FEATURE_DISABLED | CAMPAIGN_DAILY_CAP_REACHED | CAMPAIGN_OUTSIDE_SEND_WINDOW | MAIL_QUOTA_PAUSED */
@@ -17820,7 +17822,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18052,7 +18054,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -18763,7 +18765,7 @@ export interface operations {
             };
         };
         responses: {
-            200: {
+            201: {
                 headers: {
                     [name: string]: unknown;
                 };
