@@ -841,3 +841,75 @@ describe('AccountService — getBusinessSummaries', () => {
     }
   });
 });
+
+describe('AccountService — getOutletsToday (an08)', () => {
+  const PLACED = /FROM \(VALUES/;
+  const handlers = [
+    {
+      match: SALES_BY_OUTLET,
+      rows: scoped([
+        salesRow('r-inr-1', 7, 7000),
+        salesRow('r-inr-2', 4, 4000, 500),
+        salesRow('r-aed', 3, 300),
+      ]),
+    },
+    {
+      match: PLACED,
+      rows: (q: RawQuery) =>
+        ['r-inr-1', 'r-inr-2', 'r-aed']
+          .filter((id) => q.values.includes(id))
+          .map((id, i) => ({ id, orders: 10 + i })),
+    },
+  ];
+
+  it('STAFF in A, OWNER in B: A lists name, status and orders but no money', async () => {
+    const prisma = mixedRolePrisma({ $queryRaw: rawRouter(handlers) });
+    const r = await new AccountService(prisma).getOutletsToday('u1', NOW);
+    const a = r.outlets.find((o) => o.businessId === 'r-inr-1');
+    const b = r.outlets.find((o) => o.businessId === 'r-inr-2');
+    expect(a).toMatchObject({
+      money: false,
+      netSales: null,
+      bills: null,
+      orders: 10,
+    });
+    expect(b).toMatchObject({
+      money: true,
+      netSales: 3500,
+      bills: 4,
+      orders: 11,
+    });
+    // No sales query ever bound A.
+    for (const q of salesCalls(prisma)) {
+      expect(q.values).not.toContain('r-inr-1');
+    }
+    expect(r.total).toEqual({ currency: 'INR', netSales: 3500 });
+  });
+
+  it('each outlet on its own clock; no total across currencies', async () => {
+    const prisma = buildPrisma({ $queryRaw: rawRouter(handlers) });
+    const r = await new AccountService(prisma).getOutletsToday('u1', NOW);
+    expect(
+      r.outlets.map((o) => [o.businessId, o.currency, o.date, o.timeZone]),
+    ).toEqual([
+      ['r-inr-1', 'INR', '2026-07-19', IST],
+      ['r-inr-2', 'INR', '2026-07-19', IST],
+      ['r-aed', 'AED', '2026-07-19', 'Asia/Dubai'],
+      // Sorted by name: Spice Route < … Andheri < … Dubai.
+    ]);
+    expect(r.total).toBeNull();
+  });
+
+  it('no outlets: an empty strip', async () => {
+    const prisma = buildPrisma({
+      businessUser: { findMany: jest.fn().mockResolvedValue([]) },
+    });
+    await expect(
+      new AccountService(prisma).getOutletsToday('u1', NOW),
+    ).resolves.toEqual({
+      asOf: NOW.toISOString(),
+      outlets: [],
+      total: null,
+    });
+  });
+});

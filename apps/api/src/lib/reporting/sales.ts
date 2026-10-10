@@ -75,7 +75,7 @@ export interface SalesFigures {
   excluded: ExcludedRows;
 }
 
-type Num = Prisma.Decimal | number | string | null | undefined;
+export type Num = Prisma.Decimal | number | string | null | undefined;
 
 const D = (v: Num): Prisma.Decimal => {
   if (v instanceof Prisma.Decimal) return v;
@@ -87,7 +87,8 @@ const D = (v: Num): Prisma.Decimal => {
 export const money = (v: Num): number =>
   D(v).toDecimalPlaces(2, Prisma.Decimal.ROUND_HALF_UP).toNumber();
 
-interface SalesAggRow {
+/** Raw per-key sums of one sales statement (unrounded `numeric` as text). */
+export interface SalesAggRow {
   k: string | null;
   bills: number | bigint | null;
   gross: Num;
@@ -177,7 +178,7 @@ function excludedSql(q: SalesQuery): Prisma.Sql {
     ) x`;
 }
 
-const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
+export const EMPTY_EXCLUDED: ExcludedRows = { count: 0, currencies: [] };
 
 /**
  * Invoices and credit notes of the window in another currency (BE-ANA-04),
@@ -198,7 +199,11 @@ export async function excludedRows(
   };
 }
 
-function figuresOf(
+/**
+ * Figures from raw sums, rounded once (also used by the rollup, which adds
+ * raw sums from `sales_daily` and live windows before rounding).
+ */
+export function figuresOf(
   row: SalesAggRow | undefined,
   excluded: ExcludedRows,
 ): SalesFigures {
@@ -226,6 +231,15 @@ function figuresOf(
     creditNoteTax: cnTax,
     excluded,
   };
+}
+
+/** Raw sums per key for one window (the rollup combines these before rounding). */
+export async function salesAggRows(
+  prisma: ReportingClient,
+  q: SalesQuery,
+  key: SalesKey,
+): Promise<SalesAggRow[]> {
+  return prisma.$queryRaw<SalesAggRow[]>(salesAggSql(q, key));
 }
 
 /** M1–M9 for one window (one business or an explicit set of outlets). */

@@ -1,3 +1,4 @@
+import { markOrderSalesDays } from 'src/lib/reporting/rollup';
 import {
   Injectable,
   NotFoundException,
@@ -471,6 +472,9 @@ export class PaymentService {
             ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
+        // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
+        // transaction, savepointed: never blocks the payment.
+        await markOrderSalesDays(tx, businessId, [dto.orderId]);
 
         // A paid order can't also have an open "I paid" self-report, or an
         // unarmed gateway attempt left from a charge that never ran.
@@ -791,6 +795,9 @@ export class PaymentService {
             ...invoicedAtStamp(newPaymentStatus, order),
           },
         });
+        // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
+        // transaction, savepointed: never blocks the payment.
+        await markOrderSalesDays(tx, businessId, [dto.orderId]);
 
         if (newPaymentStatus === 'paid') {
           await supersedePendingSelfReport(tx, businessId, dto.orderId);
@@ -2017,6 +2024,9 @@ export class PaymentService {
           ...invoicedAtStamp(newPaymentStatus, order),
         },
       });
+      // The rollup (BE-ANA-10): this bill may have been invoiced now. Same
+      // transaction, savepointed: never blocks the payment.
+      await markOrderSalesDays(tx, businessId, [order.id]);
 
       await tx.auditLog.create({
         data: {

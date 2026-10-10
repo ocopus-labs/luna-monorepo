@@ -110,6 +110,78 @@ export async function placedOrdersByHour(
   });
 }
 
+/**
+ * Where item lines come from: one live window, or (the rollup, §9) the
+ * `sales_daily_items` rows of closed, computed days plus live lines of the
+ * remaining windows. Both read the same line definition.
+ */
+export type ItemQuery = {
+  restaurantId: string;
+  currency: string;
+} & (
+  | { window: InstantWindow; rolled?: undefined }
+  | {
+      window?: undefined;
+      /** Live windows (today, dirty or uncomputed days). */
+      liveWindows: InstantWindow[];
+      /** `YYYY-MM-DD` days read from `sales_daily_items`. */
+      rolled: string[];
+    }
+);
+
+/**
+ * Non-cancelled lines of the window's invoices (BE-ANA-05) in the business
+ * currency: `key` (`menuItemId`, or `name:<name>`), `menu_item_id`, `name`,
+ * `category_id`, `quantity` (a line without a positive quantity counts as
+ * 1, as the GST HSN summary counts it), `value` (Σ `totalPrice`, before
+ * order discounts and refunds, excl. tax) and `ts` (invoice time).
+ */
+export function itemLinesSql(q: ItemQuery): Prisma.Sql {
+  const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
+  const windows = 'liveWindows' in q ? q.liveWindows : [q.window];
+  const live = windows.length
+    ? Prisma.sql`
+      SELECT COALESCE(NULLIF(li->>'menuItemId', ''), 'name:' || COALESCE(li->>'name', '')) AS key,
+             NULLIF(li->>'menuItemId', '') AS menu_item_id,
+             li->>'name' AS name,
+             NULLIF(li->>'categoryId', '') AS category_id,
+             CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
+             ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value,
+             ${INVOICE_TIME_SQL} AS ts
+      FROM orders o
+      CROSS JOIN LATERAL ${ORDER_LINES_SQL}
+      WHERE (${Prisma.join(
+        windows.map(
+          (w) => Prisma.sql`(${invoiceWindowSql(q.restaurantId, w)})`,
+        ),
+        ' OR ',
+      )})
+        AND o.currency = ${q.currency}
+        AND ${LIVE_LINE_SQL}`
+    : null;
+  const rolled = q.rolled?.length
+    ? Prisma.sql`
+      SELECT d.item_key AS key, d.menu_item_id, d.last_name AS name,
+             NULLIF(d.category_key, '') AS category_id,
+             d.quantity, d.item_value AS value, d.last_at AS ts
+      FROM sales_daily_items d
+      WHERE d.restaurant_id = ${q.restaurantId}
+        AND d.currency = ${q.currency}
+        AND d.business_day IN (${Prisma.join(q.rolled.map((day) => Prisma.sql`${day}::date`))})`
+    : null;
+  if (live && rolled) return Prisma.sql`${live} UNION ALL ${rolled}`;
+  if (rolled) return rolled;
+  // No window at all matches nothing (still a well-typed row set).
+  return (
+    live ??
+    Prisma.sql`
+      SELECT NULL::text AS key, NULL::text AS menu_item_id, NULL::text AS name,
+             NULL::text AS category_id, 0::numeric AS quantity, 0::numeric AS value,
+             NULL::timestamp AS ts
+      WHERE FALSE`
+  );
+}
+
 export interface ItemSalesRow {
   /** `menuItemId`, or `name:<name>` for a line without one. */
   key: string;
@@ -140,16 +212,12 @@ export interface ItemSales {
  */
 export async function itemSales(
   prisma: ReportingClient,
-  q: {
-    restaurantId: string;
-    currency: string;
-    window: InstantWindow;
+  q: ItemQuery & {
     limit: number;
     /** Rank by quantity (default) or by value. */
     orderBy?: 'quantity' | 'value';
   },
 ): Promise<ItemSales> {
-  const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const rows = await prisma.$queryRaw<
     Array<{
       key: string;
@@ -163,20 +231,7 @@ export async function itemSales(
       n: number;
     }>
   >(Prisma.sql`
-    WITH lines AS (
-      SELECT COALESCE(NULLIF(li->>'menuItemId', ''), 'name:' || COALESCE(li->>'name', '')) AS key,
-             NULLIF(li->>'menuItemId', '') AS menu_item_id,
-             li->>'name' AS name,
-             NULLIF(li->>'categoryId', '') AS category_id,
-             CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
-             ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value,
-             ${INVOICE_TIME_SQL} AS ts
-      FROM orders o
-      CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-      WHERE ${invoiceWindowSql(q.restaurantId, q.window)}
-        AND o.currency = ${q.currency}
-        AND ${LIVE_LINE_SQL}
-    ), grouped AS (
+    WITH lines AS (${itemLinesSql(q)}), grouped AS (
       SELECT key,
              (array_agg(menu_item_id ORDER BY ts DESC))[1] AS menu_item_id,
              (array_agg(name ORDER BY ts DESC))[1] AS name,
@@ -259,10 +314,7 @@ export interface CategorySalesRow {
  */
 export async function categorySales(
   prisma: ReportingClient,
-  q: {
-    restaurantId: string;
-    currency: string;
-    window: InstantWindow;
+  q: ItemQuery & {
     limit: number;
     /** Rank by value (default) or by quantity. */
     orderBy?: 'quantity' | 'value';
@@ -275,7 +327,6 @@ export async function categorySales(
   /** Categories with sales in the window (the listed ones may be fewer). */
   count: number;
 }> {
-  const qty = jsonNumeric(Prisma.sql`li->'quantity'`);
   const rows = await prisma.$queryRaw<
     Array<{
       category_id: string | null;
@@ -287,16 +338,7 @@ export async function categorySales(
       n: number;
     }>
   >(Prisma.sql`
-    WITH lines AS (
-      SELECT NULLIF(li->>'categoryId', '') AS category_id,
-             CASE WHEN ${qty} > 0 THEN ${qty} ELSE 1 END AS quantity,
-             ${jsonNumeric(Prisma.sql`li->'totalPrice'`)} AS value
-      FROM orders o
-      CROSS JOIN LATERAL ${ORDER_LINES_SQL}
-      WHERE ${invoiceWindowSql(q.restaurantId, q.window)}
-        AND o.currency = ${q.currency}
-        AND ${LIVE_LINE_SQL}
-    ), cats AS (${menuCategoriesSql(q.restaurantId)})
+    WITH lines AS (${itemLinesSql(q)}), cats AS (${menuCategoriesSql(q.restaurantId)})
     , grouped AS (
       SELECT l.category_id, MAX(cats.name) AS name,
              SUM(l.quantity) AS quantity, SUM(l.value) AS value

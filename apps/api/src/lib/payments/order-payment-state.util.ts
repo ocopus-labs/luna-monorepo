@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { markOrderSalesDays } from 'src/lib/reporting/rollup';
 import { INVOICED_PAYMENT_STATUSES } from '@ocopus/domain';
 import { roundMoney } from './order-payment.util';
 
@@ -286,6 +287,10 @@ export async function recomputeOrderPaymentState(
       data: { invoicedAt: new Date() },
     });
   }
+  // The rollup (BE-ANA-10): this order's sales days may have moved (an
+  // invoice, a refund, a re-price, a deleted payment). Same transaction,
+  // under a savepoint: it never fails the payment.
+  await markOrderSalesDays(tx, order.restaurantId, [order.id]);
   return state;
 }
 

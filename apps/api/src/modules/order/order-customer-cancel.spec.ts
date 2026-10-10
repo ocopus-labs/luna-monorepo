@@ -185,6 +185,14 @@ describe('Q3 / CUS-13c: the customer cancels an unpaid order', () => {
     );
   });
 
+  it('a cancel marks the sales rollup in its transaction (BE-ANA-10)', async () => {
+    const { service, db } = setup();
+    await service.cancelByCustomer('r-1', 'o-1');
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', 'o-1']),
+    );
+  });
+
   it('refuses once the restaurant accepted it: 409 ORDER_NOT_CANCELLABLE', async () => {
     const { service, order } = setup();
     await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);

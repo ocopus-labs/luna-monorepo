@@ -6,7 +6,16 @@ import type { Prisma } from '@prisma/client';
  * carry customer names and GSTINs, and the audit log is not where those go.
  */
 export type FinanceExportKind =
-  'payments' | 'expenses' | 'tax_return' | 'accounting';
+  | 'payments'
+  | 'expenses'
+  | 'tax_return'
+  | 'accounting'
+  /** Sales register (orders/export, BE-ANA-16). */
+  | 'sales'
+  /** The reports hub as CSV (analytics/report/export). */
+  | 'sales_report'
+  /** A report-builder result as CSV. */
+  | 'report_builder';
 
 export interface FinanceExportAudit {
   restaurantId: string;

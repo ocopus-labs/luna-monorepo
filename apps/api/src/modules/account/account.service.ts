@@ -2,6 +2,12 @@ import { Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { loadImpersonationState, startOfDayOffsetInTz } from 'src/lib/common';
+import {
+  formatDateOnlyInTz,
+  isValidTimeZone,
+} from 'src/lib/common/utils/date.util';
+import { soleCurrency } from 'src/lib/common/utils/money.util';
+import type { OutletsTodayResponseDto } from './dto/account-response.dto';
 import { canSeeRevenue } from '@ocopus/domain';
 import { salesFiguresBy } from 'src/lib/reporting';
 import {
@@ -160,6 +166,124 @@ export class AccountService {
     if (!hours || typeof hours !== 'object' || Array.isArray(hours))
       return null;
     return hours as BusinessHours;
+  }
+
+  // =========================================================================
+  // GET /account/outlets/today (analytics-brief an08)
+  // =========================================================================
+
+  /**
+   * Every outlet the caller belongs to, today on its own clock: open state,
+   * orders placed, and (revenue roles there only) net sales and bills on
+   * the one definition of sales, in its own currency. One query per
+   * window/currency group plus one for the counts, never a call per outlet.
+   * No plan or subscription logic: that belongs to each business.
+   */
+  async getOutletsToday(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<OutletsTodayResponseDto> {
+    const outlets = await this.getAccessibleOutlets(userId);
+    if (!outlets.length) {
+      return { asOf: now.toISOString(), outlets: [], total: null };
+    }
+    const slugs = new Map(
+      (
+        await this.prisma.restaurant.findMany({
+          where: { id: { in: outlets.map((o) => o.id) } },
+          select: { id: true, slug: true },
+        })
+      ).map((r) => [r.id, r.slug]),
+    );
+    const windows = outlets.map((o) => {
+      const tz = isValidTimeZone(o.timezone) ? o.timezone : 'UTC';
+      return {
+        id: o.id,
+        currency: o.currency,
+        timeZone: tz,
+        start: startOfDayOffsetInTz(now, 0, tz),
+        end: startOfDayOffsetInTz(now, 1, tz),
+      };
+    });
+    const moneyIds = new Set(
+      outlets.filter((o) => canSeeRevenue(o.role)).map((o) => o.id),
+    );
+    const [sales, counts] = await Promise.all([
+      this.windowedTotals(windows.filter((w) => moneyIds.has(w.id))),
+      this.ordersPlacedIn(windows),
+    ]);
+    const rows = outlets
+      .map((o, i) => {
+        const w = windows[i];
+        const money = moneyIds.has(o.id);
+        const s = sales.get(o.id) ?? { revenue: 0, orders: 0 };
+        return {
+          businessId: o.id,
+          name: o.name,
+          slug: slugs.get(o.id) ?? '',
+          type: o.type,
+          role: o.role,
+          currency: o.currency,
+          timeZone: w.timeZone,
+          date: formatDateOnlyInTz(now, w.timeZone),
+          isOpenNow: isOpenNow(
+            this.businessHoursOf(o.settings),
+            w.timeZone,
+            now,
+          ),
+          orders: counts.get(o.id) ?? 0,
+          money,
+          netSales: money ? s.revenue : null,
+          bills: money ? s.orders : null,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    const byCurrency: Record<string, number> = {};
+    for (const r of rows) {
+      if (r.netSales === null) continue;
+      byCurrency[r.currency] = new Prisma.Decimal(byCurrency[r.currency] ?? 0)
+        .plus(r.netSales)
+        .toNumber();
+    }
+    const sole = soleCurrency(byCurrency);
+    return {
+      asOf: now.toISOString(),
+      outlets: rows,
+      total:
+        sole && Object.keys(byCurrency).length
+          ? {
+              currency: sole,
+              netSales: new Prisma.Decimal(byCurrency[sole])
+                .toDecimalPlaces(2)
+                .toNumber(),
+            }
+          : null,
+    };
+  }
+
+  /** M10 per outlet over each outlet's own window, in one statement. */
+  private async ordersPlacedIn(
+    windows: { id: string; start: Date; end: Date }[],
+  ): Promise<Map<string, number>> {
+    if (!windows.length) return new Map();
+    const values = Prisma.join(
+      windows.map(
+        (w) =>
+          Prisma.sql`(${w.id}::text, ${w.start}::timestamp, ${w.end}::timestamp)`,
+      ),
+    );
+    const rows = await this.prisma.$queryRaw<
+      Array<{ id: string; orders: number }>
+    >(Prisma.sql`
+      SELECT w.id, COUNT(o.id)::int AS orders
+      FROM (VALUES ${values}) AS w(id, s, e)
+      LEFT JOIN orders o
+        ON o.restaurant_id = w.id
+       AND o.deleted_at IS NULL
+       AND o.status <> 'cancelled'
+       AND o.created_at >= w.s AND o.created_at < w.e
+      GROUP BY w.id`);
+    return new Map(rows.map((r) => [r.id, Number(r.orders)]));
   }
 
   // =========================================================================

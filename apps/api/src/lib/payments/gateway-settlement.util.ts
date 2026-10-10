@@ -1,3 +1,4 @@
+import { markOrderSalesDays } from 'src/lib/reporting/rollup';
 import { NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import {
@@ -258,6 +259,9 @@ export async function settleGatewayPayment(
           ...(becamePaid ? invoicedAtStamp(paymentStatus, fresh) : {}),
         },
       });
+      // The rollup (BE-ANA-10): a settled gateway charge may invoice the bill
+      // now. Same transaction, savepointed: never blocks the settlement.
+      await markOrderSalesDays(tx, restaurantId, [fresh.id]);
 
       if (becamePaid) {
         await supersedePendingSelfReport(tx, restaurantId, fresh.id);

@@ -10,7 +10,9 @@ import type { PageServerLoad } from './$types';
  *    ACCOUNTANT get the forbidden state and no request is made (§4).
  *  - each section's endpoint is checked on its own, so a narrower role or a
  *    turned-off feature drops only that section;
- *  - each drill-in only when the caller can open the page behind it.
+ *  - each drill-in only when the caller can open the page behind it
+ *    (Net sales → Reports with the same range, ANL-FR-47; Export is the
+ *    report CSV from the server, §11).
  */
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
@@ -34,6 +36,8 @@ export const load: PageServerLoad = async ({ parent }) => {
         variance: allowed('inventory/variance', ['inventory']),
         wastage: allowed('inventory/wastage', ['inventory']),
         team: allowed('team', ['team']),
+        reports: allowed('analytics/report'),
+        reportExport: allowed('analytics/report/export'),
       },
       labels: {
         orders: getResourceLabel(type, 'operations'),

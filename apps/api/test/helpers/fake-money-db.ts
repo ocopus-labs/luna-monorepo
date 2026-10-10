@@ -140,6 +140,11 @@ export interface FakeMoneyDb {
   locks: number;
   /** Tables locked, in order, e.g. ['orders', 'payments']. */
   lockLog: LockTable[];
+  /**
+   * Sales-rollup markers written in a transaction (BE-ANA-10): the bound
+   * values of each `INSERT INTO sales_daily_events` (restaurant, order ids…).
+   */
+  rollupMarks: unknown[][];
   client: any;
 }
 
@@ -204,6 +209,7 @@ export function createFakeMoneyDb(seed: {
     },
     locks: 0,
     lockLog: [],
+    rollupMarks: [],
     client: null,
   };
 
@@ -267,6 +273,14 @@ export function createFakeMoneyDb(seed: {
     });
   };
   const client = {
+    // Only the rollup marker uses tagged raw SQL here (SAVEPOINT / INSERT /
+    // RELEASE): record the inserts, accept the rest.
+    $executeRaw: (q: { text?: string; values?: unknown[] }) => {
+      if (q?.text?.includes('INSERT INTO sales_daily_events')) {
+        db.rollupMarks.push([...(q.values ?? [])]);
+      }
+      return Promise.resolve(0);
+    },
     $queryRawUnsafe: (sql: string, id: string, restaurantId: string) => {
       // BE-ORD-11: the daily order number counter (INSERT … ON CONFLICT).
       if (sql.includes('"order_day_counters"')) {

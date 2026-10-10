@@ -631,6 +631,35 @@ describe('createPayment / createSplitPayment side effects inside the transaction
     expect(+order().invoicedAt).toBeGreaterThanOrEqual(before);
   });
 
+  it('BE-ANA-10: the sales rollup is marked in the payment transaction (createPayment)', async () => {
+    const { db, service } = setup({ orders: [pendingOrder()] });
+    await service.createPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      amount: 100,
+      method: 'card',
+      idempotencyKey: 'k-mark',
+    });
+    expect(db.rollupMarks.length).toBeGreaterThan(0);
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', 'o-1']),
+    );
+  });
+
+  it('BE-ANA-10: the sales rollup is marked in the payment transaction (createSplitPayment)', async () => {
+    const { db, service } = setup({ orders: [pendingOrder()] });
+    await service.createSplitPayment('r-1', 'staff-1', {
+      orderId: 'o-1',
+      idempotencyKey: 'k-split-mark',
+      payments: [
+        { method: 'cash', amount: 40 },
+        { method: 'card', amount: 60 },
+      ],
+    } as never);
+    expect(db.rollupMarks.at(-1)).toEqual(
+      expect.arrayContaining(['r-1', 'o-1']),
+    );
+  });
+
   it('ORD-24: a payment tx that fails afterwards does not burn an invoice number', async () => {
     const { db, service, order } = setup({ orders: [pendingOrder()] });
     db.client.auditLog.create = () => {
