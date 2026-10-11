@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { releaseBusiness } from '@ocopus/client-core';
+  import { disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
@@ -17,6 +17,8 @@
     const id = data.outcome === 'ok' ? data.context.business.id : null;
     if (previousBusinessId && previousBusinessId !== id) {
       void releaseBusiness(queryClient, previousBusinessId);
+      // Abort the old business's assistant streams and drop its threads (AI-FR-05).
+      disposeAgentStores(previousBusinessId);
     }
     previousBusinessId = id;
   });

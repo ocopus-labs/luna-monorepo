@@ -66,7 +66,7 @@ export function parseInline(text: string, origin: string | null): Inline[] {
     }
     if ((ch === '*' || ch === '_') && text[i + 1] !== ch && text[i + 1] !== ' ') {
       const end = text.indexOf(ch, i + 1);
-      const prev = i === 0 ? ' ' : text[i - 1];
+      const prev = i === 0 ? ' ' : (text[i - 1] ?? ' ');
       if (end > i + 1 && /[\s(]/.test(prev)) {
         flush();
         out.push({ kind: 'em', children: parseInline(text.slice(i + 1, end), origin) });
@@ -102,7 +102,7 @@ const HEADING = /^\s*#{1,6}\s+(.*)$/;
 
 function cells(line: string): string[] {
   const m = TABLE_ROW.exec(line);
-  const body = m ? m[1] : line;
+  const body = m?.[1] ?? line;
   return body.split('|').map((c) => c.trim());
 }
 
@@ -119,14 +119,15 @@ export function parseMarkdown(source: string, origin: string | null = null): Blo
     para = [];
   };
 
+  const at = (n: number): string => lines[n] ?? '';
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
+    const line = at(i);
     if (line.trim().startsWith('```')) {
       flushPara();
       const code: string[] = [];
       i++;
-      while (i < lines.length && !lines[i].trim().startsWith('```')) {
-        code.push(lines[i]);
+      while (i < lines.length && !at(i).trim().startsWith('```')) {
+        code.push(at(i));
         i++;
       }
       blocks.push({ kind: 'code', text: code.join('\n') });
@@ -136,18 +137,18 @@ export function parseMarkdown(source: string, origin: string | null = null): Blo
       flushPara();
       continue;
     }
-    if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1])) {
+    if (TABLE_ROW.test(line) && i + 1 < lines.length && TABLE_SEP.test(at(i + 1))) {
       flushPara();
       const header = cells(line);
       i += 2;
       const rows: string[][] = [];
-      while (i < lines.length && TABLE_ROW.test(lines[i])) {
-        rows.push(cells(lines[i]));
+      while (i < lines.length && TABLE_ROW.test(at(i))) {
+        rows.push(cells(at(i)));
         i++;
       }
       i--;
       const numeric = header.map(
-        (_, c) => rows.length > 0 && rows.every((r) => !r[c] || NUMERIC_CELL.test(r[c])),
+        (_, c) => rows.length > 0 && rows.every((r) => !r[c] || NUMERIC_CELL.test(r[c] ?? '')),
       );
       blocks.push({
         kind: 'table',
@@ -160,7 +161,7 @@ export function parseMarkdown(source: string, origin: string | null = null): Blo
     const heading = HEADING.exec(line);
     if (heading) {
       flushPara();
-      blocks.push({ kind: 'heading', inline: parseInline(heading[1], origin) });
+      blocks.push({ kind: 'heading', inline: parseInline(heading[1] ?? '', origin) });
       continue;
     }
     const bullet = BULLET.exec(line);
@@ -171,9 +172,9 @@ export function parseMarkdown(source: string, origin: string | null = null): Blo
       const items: Inline[][] = [];
       const re = ordered ? NUMBERED : BULLET;
       while (i < lines.length) {
-        const m = re.exec(lines[i]);
+        const m = re.exec(at(i));
         if (!m) break;
-        items.push(parseInline(m[1], origin));
+        items.push(parseInline(m[1] ?? '', origin));
         i++;
       }
       i--;

@@ -2,7 +2,11 @@
   export type ApprovalState =
     | 'awaiting'
     | 'sending'
+    /** Answered here, waiting for the turn's other approvals before it goes. */
+    | 'queued'
     | 'running'
+    /** Approved, but no result was stored (the turn was cut before it). */
+    | 'unrecorded'
     | 'done'
     | 'declined'
     | 'failed'
@@ -22,7 +26,7 @@
   export function approveLabel(consequence: string | undefined, toolLabel: string): string {
     const text = (consequence ?? '').trim();
     if (!text) return `Run ${toolLabel}`;
-    const cut = text.split(/\s*[(:.]\s|\s*\(|\.$/)[0].trim();
+    const cut = (text.split(/\s*[(:.]\s|\s*\(|\.$/)[0] ?? '').trim();
     return cut.length > 0 && cut.length <= 48 ? cut : `Run ${toolLabel}`;
   }
 </script>
@@ -46,6 +50,8 @@
     severity?: 'high' | 'medium';
     details?: ApprovalDetail[];
     state?: ApprovalState;
+    /** For `queued`: the answer given. */
+    approved?: boolean;
     /** "14:32", already in the business timezone. */
     answeredAt?: string | null;
     /** Server error after an approval failed. */
@@ -63,6 +69,7 @@
     severity = 'medium',
     details = [],
     state: current = 'awaiting',
+    approved = true,
     answeredAt = null,
     error = null,
     autofocus = false,
@@ -167,8 +174,12 @@
   >
     <span class="font-medium">{consequence || `Run ${toolLabel}`}</span>
     <span class="text-muted-foreground">
-      {#if current === 'running'}
+      {#if current === 'queued'}
+        You {approved ? 'approved' : 'declined'} · Answer the other action to continue
+      {:else if current === 'running'}
         You approved{at} · Running…
+      {:else if current === 'unrecorded'}
+        You approved{at} · Result not recorded. Check before trying again.
       {:else if current === 'done'}
         You approved{at} · Done
       {:else if current === 'declined'}

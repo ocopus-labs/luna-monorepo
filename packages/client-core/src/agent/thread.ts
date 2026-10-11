@@ -53,6 +53,11 @@ export class ApprovalLedger {
     return true;
   }
 
+  /** A copy for views. */
+  snapshot(): { answers: Record<string, boolean>; sent: string[] } {
+    return { answers: Object.fromEntries(this.answers), sent: [...this.sent] };
+  }
+
   isSent(toolCallId: string): boolean {
     return this.sent.has(toolCallId);
   }
@@ -108,6 +113,8 @@ export class AgentThread {
   loadingEarlier = false;
   /** Assistant turns the user stopped. */
   readonly stopped = new Set<string>();
+  /** A question the server refused before streaming, for the composer to take back. */
+  private rejected: string | null = null;
   /** Approvals the server says were answered elsewhere (`NOTHING_TO_RESUME`). */
   readonly answeredElsewhere = new Set<string>();
 
@@ -130,6 +137,13 @@ export class AgentThread {
   private notify(): void {
     if (this.disposed) return;
     for (const l of this.listeners) l();
+  }
+
+  /** The text of a refused send, once (AI-FR-09: the draft is never lost). */
+  takeRejectedText(): string | null {
+    const text = this.rejected;
+    this.rejected = null;
+    return text;
   }
 
   get streaming(): boolean {
@@ -214,7 +228,7 @@ export class AgentThread {
     if (!trimmed || this.streaming) return Promise.resolve({ ok: false });
     const snapshot = this.messages;
     this.messages = [...this.messages, localUserMessage(trimmed)];
-    return this.run(userMessageBody(trimmed), { rollback: snapshot });
+    return this.run(userMessageBody(trimmed), { rollback: snapshot, text: trimmed });
   }
 
   /** Re-run from a message (B4). Restores the thread if refused. */
@@ -223,7 +237,7 @@ export class AgentThread {
     const index = this.messages.findIndex((m) => m.id === messageId);
     if (index < 0) return Promise.resolve({ ok: false });
     const snapshot = this.messages;
-    const keep = this.messages[index].role === 'assistant' ? index : index + 1;
+    const keep = this.messages[index]?.role === 'assistant' ? index : index + 1;
     this.messages = this.messages.slice(0, keep);
     return this.run(regenerateBody(messageId), { rollback: snapshot });
   }
@@ -236,7 +250,7 @@ export class AgentThread {
     if (index < 0) return Promise.resolve({ ok: false });
     const snapshot = this.messages;
     this.messages = [...this.messages.slice(0, index), localUserMessage(trimmed)];
-    return this.run(regenerateBody(messageId, trimmed), { rollback: snapshot });
+    return this.run(regenerateBody(messageId, trimmed), { rollback: snapshot, text: trimmed });
   }
 
   /**
@@ -292,7 +306,12 @@ export class AgentThread {
 
   private async run(
     body: ChatBody,
-    options: { rollback?: AgentMessage[]; continuation?: boolean; approvalIds?: string[] },
+    options: {
+      rollback?: AgentMessage[];
+      continuation?: boolean;
+      approvalIds?: string[];
+      text?: string;
+    },
   ): Promise<SendResult> {
     const controller = new AbortController();
     this.abort = controller;
@@ -327,6 +346,7 @@ export class AgentThread {
         return { ok: false, error: e };
       }
       if (options.rollback) this.messages = options.rollback;
+      if (options.text) this.rejected = options.text;
       this.sendError = e;
       this.notify();
       return { ok: false, error: e };
@@ -405,7 +425,7 @@ export class AgentThread {
     if (index >= 0) {
       const prev = this.messages[index];
       const next = [...this.messages];
-      next[index] = { ...prev, ...message, createdAt: prev.createdAt };
+      next[index] = { ...prev, ...message, createdAt: prev?.createdAt ?? message.createdAt };
       this.messages = next;
     } else {
       this.messages = [...this.messages, message];

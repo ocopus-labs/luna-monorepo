@@ -214,7 +214,7 @@ export function toolLabel(name: string): string {
   if (name === 'search_tools') return 'Search the tools';
   const words = name.toLowerCase().replace(/_/g, '-').split('-').filter(Boolean);
   if (words.length === 0) return 'Run a tool';
-  const verb = VERBS[words[0]];
+  const verb = VERBS[words[0] ?? ''];
   const rest = (verb ? words.slice(1) : words).join(' ');
   if (!verb) return rest.charAt(0).toUpperCase() + rest.slice(1);
   return rest ? `${verb} ${rest}` : verb;
@@ -240,5 +240,6 @@ export function toolProgressLabel(name: string): string {
     Preview: 'Previewing',
     Generate: 'Generating',
   };
-  return ing[verb] ? [ing[verb], ...rest].join(' ') : label;
+  const progressive = verb ? ing[verb] : undefined;
+  return progressive ? [progressive, ...rest].join(' ') : label;
 }

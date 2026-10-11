@@ -239,6 +239,8 @@ describe('approvals answered once (AI-FR-21, AI-FR-22)', () => {
     expect(result.ok).toBe(false);
     expect(result.error?.code).toBe('CONSENT_REQUIRED');
     expect(t.messages.length).toBe(before);
+    expect(t.takeRejectedText()).toBe('Hi');
+    expect(t.takeRejectedText()).toBeNull();
   });
 });
 

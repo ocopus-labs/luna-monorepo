@@ -20,6 +20,8 @@ declare global {
       shellFocus?: boolean;
       /** A wide work surface (the floor plan) asks for the icon-only rail below 1280 px. */
       shellRail?: 'compact';
+      /** A workspace page (the assistant) owns its own scrolling: no page padding. */
+      shellFlush?: boolean;
     }
     interface PageState {
       /** Shallow-routed overlays, so the back gesture closes them. */

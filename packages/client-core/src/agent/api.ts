@@ -1,4 +1,4 @@
-import { toApiError, unwrap } from '@ocopus/contract';
+import { unwrap } from '@ocopus/contract';
 import { apiUrl, type PolicyClient } from '../http/clients';
 import {
   parseAgentSession,
@@ -171,26 +171,20 @@ export function agentChatUrl(http: AgentHttp, businessId: string, sessionId: str
 
 /**
  * Acknowledge the disclosure (v1.7 `POST /consent`) with exactly the version
- * and providers the status named. A plain fetch until the contract export
- * carries the route.
+ * and providers the status named; a changed list is `409
+ * CONSENT_VERSION_MISMATCH`.
  */
 export async function acknowledgeAgentConsent(
-  http: AgentHttp,
+  client: PolicyClient,
   businessId: string,
   consent: { version: string; providers: string[] },
 ): Promise<AgentConsent> {
-  const doFetch = http.fetch ?? globalThis.fetch.bind(globalThis);
-  const response = await doFetch(
-    apiUrl(http.baseUrl, `/api/v1/business/${encodeURIComponent(businessId)}/agent/consent`),
-    {
-      method: 'POST',
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ version: consent.version, providers: consent.providers }),
-    },
+  return parseConsentResponse(
+    await unwrap(
+      client.api.POST('/api/v1/business/{businessId}/agent/consent', {
+        ...biz(businessId),
+        body: { version: consent.version, providers: [...consent.providers] },
+      }),
+    ),
   );
-  const body: unknown = await response.json().catch(() => null);
-  if (!response.ok) throw toApiError(response, body);
-  return parseConsentResponse(body);
 }

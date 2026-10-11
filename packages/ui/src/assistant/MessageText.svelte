@@ -23,6 +23,7 @@
     origin !== undefined ? origin : typeof window !== 'undefined' ? window.location.origin : null,
   );
   const blocks = $derived(parseMarkdown(text, resolvedOrigin));
+  const lastKind = $derived(blocks.at(-1)?.kind);
 </script>
 
 {#snippet inline(tokens: Inline[])}
@@ -97,7 +98,7 @@
   {:else}
     {#if streaming}<p>{@render caret()}</p>{/if}
   {/each}
-  {#if streaming && blocks.length > 0 && blocks[blocks.length - 1].kind !== 'paragraph' && blocks[blocks.length - 1].kind !== 'list'}
+  {#if streaming && lastKind && lastKind !== 'paragraph' && lastKind !== 'list'}
     <p>{@render caret()}</p>
   {/if}
 </div>

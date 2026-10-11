@@ -91,14 +91,14 @@
       />
       {#if live}
         <span class="inline-flex items-center gap-2 text-foreground">
+          <!-- Under reduced motion the label's own "…" stands in for the spinner. -->
           <Spinner label={null} class="text-muted-foreground motion-reduce:hidden" />
-          <span class="hidden motion-reduce:inline" aria-hidden="true">…</span>
           {live.label}…
         </span>
       {:else}
         <span>{toolStepsSummary(steps)}</span>
-        {#if waiting}<span class="text-warning-soft-foreground">· {waiting} waiting for you</span>{/if}
-        {#if failed}<span class="text-destructive">· 1 or more failed</span>{/if}
+        {#if waiting}<span class="-ml-1 text-warning-soft-foreground">· {waiting} waiting for you</span>{/if}
+        {#if failed}<span class="-ml-1 text-destructive">· Not all finished</span>{/if}
       {/if}
     </button>
 
