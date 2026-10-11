@@ -81,7 +81,7 @@
 </ul>
 {#if usage.periodStart && usage.periodEnd}
   <p class="text-xs text-muted-foreground">
-    Orders are counted per calendar month, {billingDate(usage.periodStart)} to {billingDate(
+    Bills are counted per calendar month, {billingDate(usage.periodStart)} to {billingDate(
       usage.periodEnd,
     )}, not per billing period.
   </p>

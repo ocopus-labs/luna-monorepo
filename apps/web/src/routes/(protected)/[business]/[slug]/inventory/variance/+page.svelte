@@ -37,6 +37,7 @@
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -183,15 +184,19 @@
     title="Variance"
     lead="Theoretical vs actual."
   />
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled'
-      ? 'Inventory is turned off'
-      : 'Variance is for managers'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features.'
-      : 'The variance report shows costs. Owners, managers and the accountant can open it.'}
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled'
+        ? 'Inventory is turned off'
+        : 'Variance is for managers'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features.'
+        : 'The variance report shows costs. Owners, managers and the accountant can open it.'}
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-8">
     <InventoryHeader

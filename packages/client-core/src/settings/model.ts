@@ -1,5 +1,7 @@
 import type { Schema } from '@ocopus/contract';
 import {
+  FEATURE_TIERS,
+  type FeatureTier,
   buildApiKeyCatalogue,
   type ApiKeyCatalogue,
   BUSINESS_GATEWAYS,
@@ -374,7 +376,9 @@ export interface FeatureRow {
   readonly slug: string;
   readonly label: string;
   readonly description: string;
-  readonly minimumTier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly minimumTier: FeatureTier;
+  /** One of the Free plan's module picks (only true while on FREE). */
+  readonly freePick: boolean;
   readonly dependsOn: readonly string[];
   readonly isCore: boolean;
   readonly isEnabled: boolean;
@@ -386,14 +390,14 @@ export interface FeaturesView {
   readonly available: readonly FeatureRow[];
   readonly extraSlots: number;
   readonly extraSlotsUsed: number;
-  readonly tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly tier: FeatureTier;
   readonly businessType: string;
   readonly graceActive: boolean;
   readonly graceExpiresAt: string | null;
 }
 
-const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
-  v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
+const tier = (v: unknown): FeatureTier =>
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
 
 export function parseFeaturesView(raw: unknown): FeaturesView {
   const r = isRecord(raw) ? raw : {};
@@ -409,6 +413,7 @@ export function parseFeaturesView(raw: unknown): FeaturesView {
               label: str(f.label, f.slug),
               description: str(f.description),
               minimumTier: tier(f.minimumTier),
+              freePick: f.freePick === true,
               dependsOn: strings(f.dependsOn),
               isCore: f.isCore === true,
               isEnabled: f.isEnabled === true,

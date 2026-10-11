@@ -10,8 +10,9 @@ import {
   type Plan,
 } from '@ocopus/client-core';
 import { accountRowView, trialLine } from './account-rows';
-import { gstSuffix } from './copy';
-import { planChoice, summaryFacts, summaryPrice } from './summary';
+import { gstSuffix, planPrice, priceView } from './copy';
+import { pickList, tierFeatures } from './plan-features';
+import { planChoice, plansNotice, summaryFacts, summaryPrice } from './summary';
 
 const NOW = new Date('2026-10-20T10:00:00Z');
 
@@ -122,8 +123,8 @@ describe('pa22 plan summary, every §4 state', () => {
   it('Free: what it includes and what Pro adds', () => {
     expect(summaryPrice(b(), PLANS)).toBeNull();
     expect(facts(b())).toEqual({
-      Includes: '2 team members, 100 orders a month',
-      'Pro adds': 'Kitchen display, for ₹2,499.00 a month',
+      Includes: '2 team members, 100 bills a month',
+      'Pro adds': 'Email campaigns, the assistant, for ₹2,499 a month',
     });
   });
 
@@ -150,7 +151,7 @@ describe('pa22 plan summary, every §4 state', () => {
   });
 
   it('Active: renews, the period, billed by Dodo', () => {
-    expect(summaryPrice(paid(), PLANS)).toBe('₹2,499.00');
+    expect(summaryPrice(paid(), PLANS)).toBe('₹2,499');
     expect(facts(paid())).toEqual({
       'Renews on': '12 Nov 2026',
       'This period': '12 Oct 2026 – 12 Nov 2026',
@@ -277,15 +278,218 @@ describe('pa22 plan cards: businessPlanAction per business', () => {
     });
   });
 
-  it('a plan without a payment product is "Talk to us"', () => {
+  it('a paid plan without a payment product opens soon; contact sales is "Talk to us"', () => {
     const ent = { ...ENT, purchasable: false };
-    expect(planChoice(b(), ent, [FREE, PRO, ent]).action.kind).toBe('contact');
+    expect(planChoice(b(), ent, [FREE, PRO, ent])).toMatchObject({
+      action: { kind: 'soon' },
+      label: 'Upgrades open soon',
+      note: null,
+    });
+    const sales = { ...ENT, purchasable: false, contactSales: true, priceMonthly: '0.00' };
+    expect(planChoice(b(), sales, [FREE, PRO, sales])).toMatchObject({
+      action: { kind: 'contact' },
+      label: 'Talk to us',
+    });
+    // A paid business choosing it is never a cancel to Free.
+    expect(planChoice(paid(), sales, [FREE, PRO, sales]).action.kind).toBe('contact');
   });
 
   it('shows "+ 18% GST" only when prices are tax-exclusive', () => {
     expect(gstSuffix({ pricesTaxExclusive: true, gstRatePercent: 18 })).toBe('+ 18% GST');
     expect(gstSuffix({ pricesTaxExclusive: false, gstRatePercent: 18 })).toBeNull();
     expect(gstSuffix(null)).toBeNull();
+  });
+});
+
+// ── Plans v2: the five-plan ladder as the API sends it ──────────────────
+const paidRow = (
+  slug: string,
+  tier: string,
+  monthly: string,
+  yearly: string,
+  ai: number,
+  aiTrial: number,
+  sortOrder: number,
+) => ({
+  id: `v-${slug}`,
+  slug,
+  tier,
+  displayName: slug[0]!.toUpperCase() + slug.slice(1),
+  priceMonthly: monthly,
+  priceYearly: null,
+  listPriceYearly: yearly,
+  contactSales: false,
+  currency: 'INR',
+  purchasable: false,
+  maxTeamMembers: null,
+  maxOrdersPerMonth: null,
+  aiMessagesPerPeriod: ai,
+  aiTrialMessages: aiTrial,
+  features: {},
+  sortOrder,
+});
+const V2: Plan[] = parsePlans({
+  plans: [
+    {
+      ...paidRow('free', 'FREE', '0.00', '', 0, 0, 0),
+      displayName: 'Free',
+      listPriceYearly: null,
+      maxTeamMembers: 2,
+      maxOrdersPerMonth: 300,
+    },
+    { ...paidRow('starter', 'STARTER', '299.00', '2990.00', 0, 0, 1), description: 'QR ordering at the table' },
+    paidRow('growth', 'GROWTH', '699.00', '6990.00', 0, 0, 2),
+    paidRow('pro', 'PRO', '1199.00', '11990.00', 1000, 150, 3),
+    {
+      ...paidRow('enterprise', 'ENTERPRISE', '0.00', '', 5000, 150, 4),
+      listPriceYearly: null,
+      contactSales: true,
+    },
+  ],
+});
+const [V_FREE, V_STARTER, V_GROWTH, V_PRO, V_ENT] = V2 as [Plan, Plan, Plan, Plan, Plan];
+const GST = { pricesTaxExclusive: true, gstRatePercent: 18 };
+
+describe('plans v2: prices by interval', () => {
+  it('yearly shows the list price as whole rupees a month, plus the yearly total and GST', () => {
+    expect(priceView(V_STARTER, 'yearly', GST)).toEqual({
+      amount: '₹249',
+      perMonth: true,
+      detail: 'billed yearly, ₹2,990 a year',
+      gst: '+ 18% GST',
+    });
+    expect(priceView(V_GROWTH, 'yearly', GST).amount).toBe('₹582');
+    expect(priceView(V_PRO, 'yearly', GST)).toMatchObject({
+      amount: '₹999',
+      detail: 'billed yearly, ₹11,990 a year',
+    });
+  });
+
+  it('monthly shows the monthly price', () => {
+    expect(priceView(V_STARTER, 'monthly', GST)).toEqual({
+      amount: '₹299',
+      perMonth: true,
+      detail: 'billed monthly',
+      gst: '+ 18% GST',
+    });
+    expect(priceView(V_PRO, 'monthly', null).gst).toBeNull();
+  });
+
+  it('Free is free and Enterprise is custom in either interval, never "₹0"', () => {
+    for (const interval of ['yearly', 'monthly'] as const) {
+      expect(priceView(V_FREE, interval, GST)).toMatchObject({ amount: 'Free', gst: null });
+      expect(priceView(V_ENT, interval, GST)).toMatchObject({ amount: 'Custom', gst: null });
+    }
+    expect(planPrice(V_ENT)).toBe('Custom');
+    expect(planPrice(V_FREE)).toBe('Free');
+  });
+});
+
+describe('plans v2: what each card offers a Free business', () => {
+  it('Free is current; Starter to Pro open soon; Enterprise is "Talk to us"; nothing checks out', () => {
+    expect(V2.map((p) => [p.slug, planChoice(b(), p, V2).action.kind])).toEqual([
+      ['free', 'current'],
+      ['starter', 'soon'],
+      ['growth', 'soon'],
+      ['pro', 'soon'],
+      ['enterprise', 'contact'],
+    ]);
+  });
+
+  it('the Pro trial is marked and says when it ends', () => {
+    const trial = b({
+      entitled: 'trial',
+      status: 'trialing',
+      source: 'trial',
+      plan: ref('pro'),
+      tier: 'PRO',
+      trialEndsAt: '2026-10-29T10:00:00Z',
+    });
+    expect(planChoice(trial, V_PRO, V2)).toMatchObject({
+      marked: true,
+      badge: 'On trial',
+      action: { kind: 'soon' },
+      note: 'Your trial runs until 29 Oct 2026, then Free.',
+    });
+    expect(planChoice(trial, V_FREE, V2).marked).toBe(false);
+  });
+
+  it('says once why nothing is on sale, and that yearly opens later', () => {
+    expect(plansNotice(V2, b(), 'monthly')).toBe(
+      'Paid plans go on sale soon, with our new payment provider. Nothing is charged until then.',
+    );
+    expect(plansNotice(V2, b(), 'yearly')).toContain('yearly billing opens then too');
+    // A paying business is not told "nothing is charged".
+    expect(plansNotice(V2, paid(), 'monthly')).not.toContain('Nothing is charged');
+    // Everything on sale monthly: only the yearly view needs a word.
+    const onSale = V2.map((p) => ({ ...p, purchasable: !p.contactSales }));
+    expect(plansNotice(onSale, b(), 'monthly')).toBeNull();
+    expect(plansNotice(onSale, b(), 'yearly')).toBe(
+      'Yearly billing opens with our new payment provider. Until then every plan is billed monthly.',
+    );
+  });
+
+  it('the summary names what Starter adds at its monthly price', () => {
+    expect(
+      Object.fromEntries(summaryFacts(b(), V2, GST).map((f) => [f.label, f.value])),
+    ).toMatchObject({
+      Includes: '2 team members, 300 bills a month',
+      'Starter adds': 'QR ordering at the table, for ₹299 a month + 18% GST',
+    });
+  });
+});
+
+describe('plans v2: tier feature lists from the registry', () => {
+  it('Free lists what it runs on and the two picks', () => {
+    expect(tierFeatures('FREE', 'restaurant')).toEqual({
+      lead: null,
+      lines: [
+        'POS with GST bills',
+        'Kitchen tickets (KOT)',
+        'Tables and menu',
+        'Email receipts',
+        '2 of coupons, reservations, expenses',
+      ],
+    });
+    expect(pickList('cafe')).toBe('coupons, bookings, expenses');
+  });
+
+  it('each paid tier says what it adds over the one below', () => {
+    expect(tierFeatures('STARTER', 'restaurant')).toEqual({
+      lead: 'Everything in Free, plus',
+      lines: [
+        'QR ordering at the table',
+        'Coupons',
+        'Reservations and waitlist',
+        'Expenses, with the GST return',
+        'Staff scheduling',
+      ],
+    });
+    expect(tierFeatures('GROWTH', 'restaurant').lines).toEqual([
+      'Inventory',
+      'Loyalty',
+      'Full analytics, reports and exports',
+      'Kitchen display',
+    ]);
+    expect(tierFeatures('PRO', 'restaurant')).toEqual({
+      lead: 'Everything in Growth, plus',
+      lines: ['Email campaigns', 'The assistant'],
+    });
+    expect(tierFeatures('ENTERPRISE', 'restaurant').lines).toEqual([
+      'API keys and MCP',
+      'White label',
+      'Franchise and multi-outlet tools',
+    ]);
+  });
+
+  it('never lists delivery (D5)', () => {
+    expect(JSON.stringify(tierFeatures('GROWTH', 'restaurant'))).not.toMatch(/delivery/i);
+  });
+
+  it('reads the Pro assistant allowance', () => {
+    expect(V_PRO.assistantMessages).toEqual({ kind: 'limited', max: 1000 });
+    expect(V_PRO.aiTrialMessages).toEqual({ kind: 'limited', max: 150 });
+    expect(V_STARTER.assistantMessages).toEqual({ kind: 'not-included' });
   });
 });
 

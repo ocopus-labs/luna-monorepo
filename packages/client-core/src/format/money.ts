@@ -16,6 +16,11 @@ export interface MoneyFormatOptions {
   onError?: (error: Error) => void;
   /** `accounting` renders negatives in parentheses. */
   signDisplay?: Intl.NumberFormatOptions['signDisplay'];
+  /**
+   * Drop a zero fraction: "₹299" for `299.00`, but "₹249.50" stays. For
+   * list prices; never for amounts on a bill.
+   */
+  trimZeroFraction?: boolean;
 }
 
 const DECIMAL = /^-?\d+(?:\.\d+)?$/;
@@ -58,6 +63,9 @@ export function formatMoney(
       style: 'currency',
       currency: code,
       ...(options.signDisplay ? { signDisplay: options.signDisplay } : {}),
+      ...(options.trimZeroFraction && /^-?\d+(?:\.0+)?$/.test(value)
+        ? { minimumFractionDigits: 0, maximumFractionDigits: 0 }
+        : {}),
     });
     // A decimal string is formatted exactly (Intl.NumberFormat v3), with no
     // float rounding on the way.

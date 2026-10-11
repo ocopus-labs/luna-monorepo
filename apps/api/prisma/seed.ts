@@ -108,91 +108,130 @@ async function seedSuperAdmin() {
 }
 
 
-// Subscription plan seed data
+// Subscription plan seed data: the plans v2 ladder
+// (pricing-research/RECOMMENDATION.md). Prices exclude 18% GST; yearly is
+// 10 x monthly and display-only until yearly checkout ships (D10). The
+// `20261101100000_plans_v2` migration creates the same rows on an existing
+// database and retires the v1 rows; this keeps a fresh database in step.
+//
+// Gateway products stay unset: no Dodo product exists for these plans
+// (Razorpay is next), so paid plans are not purchasable yet and the billing
+// page says upgrades open soon. The seed never overwrites a product id an
+// admin set later.
 async function seedSubscriptionPlans() {
   console.log('🌱 Starting subscription plan seeding...');
+
+  const legacy = (o: Record<string, boolean | string>) => ({
+    kitchenDisplay: false,
+    analytics: 'basic',
+    inventory: false,
+    expenses: false,
+    api: false,
+    whiteLabel: false,
+    ...o,
+  });
 
   const plans = [
     {
       name: 'FREE',
       slug: 'free',
       displayName: 'Free',
-      description: 'Get started with basic POS features',
+      description: 'Billing, KOT, tables and menu for one outlet',
       priceMonthly: 0,
-      priceYearly: 0,
-      currency: 'INR',
-      dodoProductId: null, // Free plan doesn't need a Dodo product
+      priceYearly: null,
       maxLocations: 1,
       maxTeamMembers: 2,
-      maxOrdersPerMonth: 100,
+      maxOrdersPerMonth: 300,
       aiMessagesPerPeriod: 0,
       aiTrialMessages: 0,
-      features: {
-        kitchenDisplay: false,
-        analytics: 'basic',
-        inventory: false,
-        expenses: false,
-        api: false,
-        whiteLabel: false,
-      },
-      isPublic: true,
+      features: legacy({}),
       sortOrder: 0,
-      status: 'active',
+    },
+    {
+      name: 'STARTER',
+      slug: 'starter',
+      displayName: 'Starter',
+      description: 'QR ordering, coupons, expenses and reservations',
+      priceMonthly: 299,
+      priceYearly: 2990,
+      maxLocations: -1,
+      maxTeamMembers: -1,
+      maxOrdersPerMonth: -1,
+      aiMessagesPerPeriod: 0,
+      aiTrialMessages: 0,
+      features: legacy({ expenses: true }),
+      sortOrder: 1,
+    },
+    {
+      name: 'GROWTH',
+      slug: 'growth',
+      displayName: 'Growth',
+      description: 'Kitchen display, inventory, loyalty and full analytics',
+      priceMonthly: 699,
+      priceYearly: 6990,
+      maxLocations: -1,
+      maxTeamMembers: -1,
+      maxOrdersPerMonth: -1,
+      aiMessagesPerPeriod: 0,
+      aiTrialMessages: 0,
+      features: legacy({
+        kitchenDisplay: true,
+        analytics: 'advanced',
+        inventory: true,
+        expenses: true,
+      }),
+      sortOrder: 2,
     },
     {
       name: 'PRO',
       slug: 'pro',
       displayName: 'Pro',
-      description: 'For growing businesses with advanced needs',
-      priceMonthly: 2499,
-      priceYearly: 24990, // 2 months free
-      currency: 'INR',
-      dodoProductId: process.env.DODO_PRODUCT_PRO || null,
-      maxLocations: 5,
-      maxTeamMembers: 15,
-      maxOrdersPerMonth: -1, // unlimited
-      // Assistant allowance (BE-AI-05, D6): planning defaults, not pricing.
+      description: 'Email campaigns and the assistant',
+      priceMonthly: 1199,
+      priceYearly: 11990,
+      maxLocations: -1,
+      maxTeamMembers: -1,
+      maxOrdersPerMonth: -1,
+      // Small-model allowance (RECOMMENDATION §4.5); the Pro trial gets 150.
       aiMessagesPerPeriod: 1000,
       aiTrialMessages: 150,
-      features: {
+      features: legacy({
         kitchenDisplay: true,
         analytics: 'advanced',
         inventory: true,
         expenses: true,
-        api: false,
-        whiteLabel: false,
-      },
-      isPublic: true,
-      sortOrder: 1,
-      status: 'active',
+      }),
+      sortOrder: 3,
     },
     {
       name: 'ENTERPRISE',
       slug: 'enterprise',
       displayName: 'Enterprise',
-      description: 'For large businesses and franchises',
-      priceMonthly: 8499,
-      priceYearly: 84990, // 2 months free
-      currency: 'INR',
-      dodoProductId: process.env.DODO_PRODUCT_ENTERPRISE || null,
-      maxLocations: -1, // unlimited
-      maxTeamMembers: -1, // unlimited
-      maxOrdersPerMonth: -1, // unlimited
+      description: 'API access, white label and franchises',
+      // Custom pricing: no self-serve price, the card says "Contact us".
+      priceMonthly: 0,
+      priceYearly: null,
+      maxLocations: -1,
+      maxTeamMembers: -1,
+      maxOrdersPerMonth: -1,
       aiMessagesPerPeriod: 5000,
       aiTrialMessages: 150,
-      features: {
+      features: legacy({
         kitchenDisplay: true,
         analytics: 'advanced',
         inventory: true,
         expenses: true,
         api: true,
         whiteLabel: true,
-      },
-      isPublic: true,
-      sortOrder: 2,
-      status: 'active',
+      }),
+      sortOrder: 4,
     },
-  ];
+  ].map((p) => ({
+    ...p,
+    currency: 'INR',
+    isPublic: true,
+    status: 'active',
+  }));
 
   for (const plan of plans) {
     const existing = await prisma.subscriptionPlan.findUnique({
@@ -207,7 +246,7 @@ async function seedSubscriptionPlans() {
       });
     } else {
       await prisma.subscriptionPlan.create({
-        data: plan,
+        data: { ...plan, dodoProductId: null },
       });
       console.log(`   ✅ Created plan: ${plan.name}`);
     }

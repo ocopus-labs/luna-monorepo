@@ -58,6 +58,7 @@
     type TrendDatum,
   } from '@ocopus/ui/charts';
   import SectionView from '$lib/section/SectionView.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { METHOD_TONES } from '$lib/finance/format';
   import { publicEnv } from '$lib/env';
@@ -621,6 +622,18 @@
         {/snippet}
       </SectionView>
     </div>
+
+    {#if access.planLocked}
+      <!-- plans v2: everything below the strip is full analytics (Growth). -->
+      <section aria-label="Full analytics" class="border-t pt-2" data-section="plan-locked">
+        <PlanLockedNotice
+          feature="full-analytics"
+          tenant={base}
+          owner={access.owner}
+          body="Sales trends with comparisons, breakdowns by item, category and payment, the busy-hours heatmap, staff, reports, the report builder and exports."
+        />
+      </section>
+    {/if}
 
     <!-- an10: the trend with the comparison period as its ghost. -->
     {#if access.sections.trend}

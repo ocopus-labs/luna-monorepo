@@ -2815,9 +2815,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2912,9 +2912,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3091,9 +3091,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3120,9 +3120,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3148,9 +3148,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3176,9 +3176,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3204,9 +3204,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3232,9 +3232,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3260,9 +3260,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3288,9 +3288,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3316,9 +3316,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3344,9 +3344,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3400,9 +3400,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3428,9 +3428,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3456,9 +3456,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4191,7 +4191,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4219,7 +4219,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4247,7 +4247,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4275,7 +4275,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4303,7 +4303,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4331,7 +4331,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4359,7 +4359,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4387,7 +4387,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4415,7 +4415,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4443,7 +4443,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": {
@@ -4476,7 +4476,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4504,7 +4504,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4532,7 +4532,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4560,7 +4560,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4588,7 +4588,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4828,7 +4828,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4856,7 +4856,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4884,7 +4884,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4912,7 +4912,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4940,7 +4940,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4968,7 +4968,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4997,7 +4997,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5522,7 +5522,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5550,7 +5550,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5578,7 +5578,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5606,7 +5606,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5634,7 +5634,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5662,7 +5662,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5719,7 +5719,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5748,7 +5748,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5776,7 +5776,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5805,7 +5805,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5833,7 +5833,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5861,7 +5861,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5890,7 +5890,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5918,7 +5918,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5946,7 +5946,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5969,7 +5969,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5998,7 +5998,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6025,7 +6025,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6048,7 +6048,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6076,7 +6076,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6104,7 +6104,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6131,7 +6131,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6159,7 +6159,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6187,7 +6187,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6210,7 +6210,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6238,7 +6238,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6265,7 +6265,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6288,7 +6288,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6316,7 +6316,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6345,7 +6345,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6373,7 +6373,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6402,7 +6402,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6802,7 +6802,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6830,7 +6830,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6857,7 +6857,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6880,7 +6880,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6908,7 +6908,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6931,7 +6931,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6960,7 +6960,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6989,7 +6989,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7012,7 +7012,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7040,7 +7040,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7069,7 +7069,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7092,7 +7092,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7115,7 +7115,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7145,7 +7145,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7173,7 +7173,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7203,7 +7203,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7231,7 +7231,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7260,7 +7260,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7288,7 +7288,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7317,7 +7317,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7340,7 +7340,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7369,7 +7369,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7392,7 +7392,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7415,7 +7415,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7443,7 +7443,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7466,7 +7466,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7489,7 +7489,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7517,7 +7517,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7546,7 +7546,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7569,7 +7569,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7597,7 +7597,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7620,7 +7620,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7643,7 +7643,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7666,7 +7666,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7695,7 +7695,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7725,7 +7725,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7937,7 +7937,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7966,7 +7966,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7994,7 +7994,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8023,7 +8023,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8052,7 +8052,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8081,7 +8081,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8109,7 +8109,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8138,7 +8138,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8168,7 +8168,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8196,7 +8196,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8224,7 +8224,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8252,7 +8252,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8280,7 +8280,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8308,7 +8308,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8336,7 +8336,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8366,7 +8366,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8394,7 +8394,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9095,7 +9095,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9229,7 +9229,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9257,7 +9257,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9528,7 +9528,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9556,7 +9556,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9579,7 +9579,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9681,7 +9681,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10810,8 +10810,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10837,8 +10839,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10858,8 +10862,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11598,7 +11604,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11626,7 +11632,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11649,7 +11655,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11677,7 +11683,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11705,7 +11711,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11734,7 +11740,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11762,7 +11768,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11790,7 +11796,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11818,7 +11824,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11920,7 +11926,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11948,7 +11954,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11976,7 +11982,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12004,7 +12010,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12081,7 +12087,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12109,7 +12115,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12136,7 +12142,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12159,7 +12165,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12187,7 +12193,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12215,7 +12221,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12243,7 +12249,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12271,7 +12277,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12299,7 +12305,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12327,7 +12333,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12350,7 +12356,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12571,7 +12577,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12599,7 +12605,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12627,7 +12633,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12654,7 +12660,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12682,7 +12688,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12709,7 +12715,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12736,7 +12742,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12764,7 +12770,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12791,7 +12797,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12818,7 +12824,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12845,7 +12851,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12872,7 +12878,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12900,7 +12906,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12927,7 +12933,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12954,7 +12960,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12981,7 +12987,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13051,7 +13057,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13079,7 +13085,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13107,7 +13113,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13130,7 +13136,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13158,7 +13164,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14422,7 +14428,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14450,7 +14456,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14478,7 +14484,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14506,7 +14512,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14534,7 +14540,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14562,7 +14568,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

@@ -11,6 +11,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import type { FeatureTier } from '@ocopus/domain';
 import { PlatformInvoiceSummaryDto } from 'src/modules/platform-invoice';
 
 export const ENTITLEMENT_KINDS = [
@@ -51,7 +52,7 @@ export class BillingPlanRefDto {
   displayName: string;
   /** null = unlimited. */
   maxTeamMembers: number | null;
-  /** Per IST calendar month. null = unlimited. */
+  /** Bills per business-local calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
   /** Assistant messages per business-local month. null = unlimited, 0 = none. */
   aiMessagesPerPeriod: number | null;
@@ -64,8 +65,8 @@ export class BusinessBillingStateDto {
   plan: BillingPlanRefDto;
   /** The plan the row is for (differs from `plan` once it has lapsed). */
   billedPlan: BillingPlanRefDto;
-  @ApiProperty({ enum: ['FREE', 'PRO', 'ENTERPRISE'] })
-  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  @ApiProperty({ enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'] })
+  tier: FeatureTier;
   @ApiProperty({ enum: ENTITLEMENT_KINDS })
   entitled: (typeof ENTITLEMENT_KINDS)[number];
   @ApiProperty({ enum: BILLING_STATUSES })
@@ -114,7 +115,7 @@ export class BusinessUsageItemDto {
 }
 
 export class BusinessUsageResponseDto {
-  /** IST calendar month, `[periodStart, periodEnd)`. */
+  /** Business-local calendar month (IST when unset), `[periodStart, periodEnd)`. */
   periodStart: Date;
   periodEnd: Date;
   usage: BusinessUsageItemDto[];

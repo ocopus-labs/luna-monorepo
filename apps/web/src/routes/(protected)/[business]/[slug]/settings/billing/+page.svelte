@@ -83,6 +83,8 @@
   const owner = $derived(b?.canManage === true);
   const plans = $derived(catalog.data?.plans ?? []);
   const freePlan = $derived(plans.find((p) => isFreePlan(p)) ?? null);
+  /** Any paid plan with a payment product: the upgrade/downgrade rules apply. */
+  const onSale = $derived(plans.some((p) => !isFreePlan(p) && p.purchasable === true));
   const endDate = $derived(b?.currentPeriodEnd ? billingDate(b.currentPeriodEnd) : null);
 
   // A checkout still being confirmed (BIL-FR-07): cleared once this business
@@ -298,7 +300,12 @@
             : ''}.
         </Alert>
       {/if}
-      <PlanSummary billing={current} plans={catalog.data?.plans ?? null} catalog={catalog.data}>
+      <PlanSummary
+        billing={current}
+        plans={catalog.data?.plans ?? null}
+        catalog={catalog.data}
+        businessType={ws.type}
+      >
         {#snippet actions()}
           {#if !owner}
             <p class="flex items-start gap-2 text-sm text-accent-panel-foreground/85">
@@ -328,8 +335,10 @@
               <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
             </Button>
             <Button variant="ghost" class={onPanel} href="#plans">Compare plans</Button>
-          {:else if current.entitled === 'trial' || current.entitled === 'comp'}
+          {:else if (current.entitled === 'trial' || current.entitled === 'comp') && onSale}
             <Button class={raised} href="#plans">Choose a plan</Button>
+          {:else if current.entitled === 'trial' || current.entitled === 'comp'}
+            <Button class={raised} href="#plans">Compare plans</Button>
           {:else if !current.hasPaidSubscription}
             <Button class={raised} href="#plans">Compare plans</Button>
           {:else}
@@ -366,22 +375,28 @@
       {@render sectionHead(
         'plans',
         'Plans',
-        'Upgrades start now and the difference is charged right away. A cheaper plan starts on the next billing date.',
+        onSale
+          ? 'Upgrades start now and the difference is charged right away. A cheaper plan starts on the next billing date.'
+          : 'What each plan adds for this business. Every plan includes GST billing and kitchen tickets.',
       )}
       {#if plansSection.current.status === 'loading'}
         <div
-          class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+          class="@container flex flex-col gap-5"
           aria-busy="true"
           aria-label="Loading plans"
         >
-          {#each [0, 1, 2] as i (i)}
+          <Skeleton class="h-10 w-64 rounded-lg" />
+          <div class="grid gap-3 @xl:grid-cols-2 @[60rem]:grid-cols-4">
+          {#each [0, 1, 2, 3] as i (i)}
             <div class="flex flex-col gap-4 rounded-xl border p-5">
               <Skeleton class="h-5 w-24" /><Skeleton class="h-8 w-32" />
+              <Skeleton class="h-11 w-full" />
               <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-4/5" /><Skeleton
-                class="h-11 w-full"
+                class="h-4 w-3/5"
               />
             </div>
           {/each}
+          </div>
         </div>
       {:else if plansSection.current.status === 'error'}
         <ErrorState
@@ -403,6 +418,7 @@
         <PlanCards
           plans={catalog.data.plans}
           billing={b}
+          businessType={ws.type}
           usage={usage.data ?? null}
           catalog={catalog.data}
           {busySlug}

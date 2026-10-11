@@ -1,4 +1,8 @@
-export type FeatureTier = 'FREE' | 'PRO' | 'ENTERPRISE';
+/**
+ * Plan tiers, lowest first: FREE < STARTER < GROWTH < PRO < ENTERPRISE
+ * (plans v2, `pricing-research/RECOMMENDATION.md`).
+ */
+export type FeatureTier = 'FREE' | 'STARTER' | 'GROWTH' | 'PRO' | 'ENTERPRISE';
 
 export interface FeatureDefinition {
   slug: string;
@@ -9,6 +13,18 @@ export interface FeatureDefinition {
   sidebarGroup: string;
   minimumTier: FeatureTier;
   dependsOn?: string[];
+  /**
+   * One of the Free plan's module picks (plans v2): the feature's own tier is
+   * STARTER, but a business on FREE may switch on up to `FREE_PICK_LIMIT` of
+   * these. The first picks in `enabledFeatures` order are the granted ones.
+   */
+  freePick?: boolean;
+  /**
+   * Granted by the plan alone, with no toggle (plans v2: full analytics on
+   * GROWTH). Never in a type's `availableFeatures`, never in
+   * `enabledFeatures`; the guard checks the tier only.
+   */
+  planOnly?: boolean;
 }
 
 export const FEATURE_REGISTRY: FeatureDefinition[] = [
@@ -108,7 +124,10 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     minimumTier: 'FREE',
   },
 
-  // Available extras (FREE tier, slot-limited)
+  // Extras. Tiers follow the plans v2 ladder: STARTER (QR ordering, the
+  // three Free picks, scheduling), GROWTH (inventory, loyalty, KDS, delivery),
+  // PRO (campaigns, the assistant). Free-tier extras (tables, menu, team) are
+  // unlimited on every plan; only the `freePick` ones count against Free's 2.
   {
     slug: 'reservations',
     labels: { default: 'Reservations', cafe: 'Bookings' },
@@ -116,7 +135,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'CalendarCheck',
     routes: ['/tables/reservations'],
     sidebarGroup: 'operations',
-    minimumTier: 'FREE',
+    minimumTier: 'STARTER',
+    freePick: true,
     dependsOn: ['tables'],
   },
   {
@@ -126,7 +146,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'QrCode',
     routes: ['/qr-ordering'],
     sidebarGroup: 'operations',
-    minimumTier: 'FREE',
+    minimumTier: 'STARTER',
     dependsOn: ['tables'],
   },
   {
@@ -136,7 +156,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'Package',
     routes: ['/inventory', '/inventory/stock', '/inventory/suppliers', '/settings/inventory'],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'GROWTH',
   },
   {
     slug: 'expenses',
@@ -155,7 +175,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
       '/expenses/reports',
     ],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'STARTER',
+    freePick: true,
   },
   {
     slug: 'loyalty',
@@ -164,7 +185,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'Heart',
     routes: ['/loyalty', '/settings/loyalty'],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'GROWTH',
   },
   {
     slug: 'coupons',
@@ -173,7 +194,8 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'TicketPercent',
     routes: ['/coupons'],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'STARTER',
+    freePick: true,
   },
   {
     slug: 'campaigns',
@@ -182,7 +204,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'Megaphone',
     routes: ['/campaigns'],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'PRO',
   },
   {
     slug: 'team',
@@ -198,11 +220,24 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     labels: { default: 'Analytics' },
     // Core for every type (analytics-brief Q35, BE-ANA-17): it can't be
     // switched off; what it shows follows the other features.
-    description: 'Basic analytics and reports',
+    description: 'Home dashboard and today’s sales',
     icon: 'BarChart3',
     routes: ['/dashboard/analytics', '/dashboard/reports'],
     sidebarGroup: 'management',
     minimumTier: 'FREE',
+  },
+  {
+    // Full analytics (plans v2): trends, breakdowns, heatmap, staff and item
+    // reports, exports and the report builder. Plan-only: there is no toggle,
+    // the GROWTH tier grants it. The home dashboard (`analytics`) stays Free.
+    slug: 'full-analytics',
+    labels: { default: 'Full analytics' },
+    description: 'Trends, breakdowns, heatmap, report builder and exports',
+    icon: 'BarChart3',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'GROWTH',
+    planOnly: true,
   },
   {
     slug: 'delivery',
@@ -211,7 +246,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'Truck',
     routes: ['/delivery'],
     sidebarGroup: 'operations',
-    minimumTier: 'FREE',
+    minimumTier: 'GROWTH',
   },
   {
     slug: 'scheduling',
@@ -220,11 +255,12 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     icon: 'CalendarClock',
     routes: ['/team/schedule', '/team/leave'],
     sidebarGroup: 'management',
-    minimumTier: 'FREE',
+    minimumTier: 'STARTER',
     dependsOn: ['team'],
   },
 
-  // PRO tier
+  // GROWTH tier. KOT (kitchen tickets) is part of the POS and stays on Free;
+  // only the screen-based kitchen display is GROWTH.
   {
     slug: 'kds',
     labels: { default: 'Kitchen Display' },
@@ -236,7 +272,7 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
       '/kitchen-display/status',
     ],
     sidebarGroup: 'operations',
-    minimumTier: 'PRO',
+    minimumTier: 'GROWTH',
   },
 
   {
@@ -282,6 +318,11 @@ export interface BusinessTypeConfig {
   coreFeatures: string[];
   availableFeatures: string[];
   defaultExtras: string[];
+  /**
+   * Free-plan module picks (plans v2): how many `freePick` features a FREE
+   * business may switch on. 2 for every type (`FREE_PICK_LIMIT`; a test
+   * keeps them equal). Free-tier extras (tables, menu, team) don't count.
+   */
   freeExtraSlots: number;
 }
 
@@ -321,7 +362,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['tables', 'menu'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   cafe: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -370,7 +411,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['tables', 'menu'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   salon: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -387,7 +428,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['appointments', 'services'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   spa: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -404,7 +445,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['appointments', 'services'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   gym: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -427,7 +468,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['memberships', 'classes'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   clinic: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -443,7 +484,7 @@ export const BUSINESS_TYPE_CONFIGS: Record<string, BusinessTypeConfig> = {
       'campaigns',
     ],
     defaultExtras: ['appointments', 'services'],
-    freeExtraSlots: 3,
+    freeExtraSlots: 2,
   },
   food_truck: {
     coreFeatures: ['pos', 'orders', 'customers', 'analytics'],
@@ -536,21 +577,109 @@ const DEFAULT_CONFIG: BusinessTypeConfig = {
 // ── Tiers and plans ────────────────────────────────────────────────────
 
 /** Plan tiers, lowest first. */
-export const FEATURE_TIERS = ['FREE', 'PRO', 'ENTERPRISE'] as const;
+export const FEATURE_TIERS = [
+  'FREE',
+  'STARTER',
+  'GROWTH',
+  'PRO',
+  'ENTERPRISE',
+] as const;
 
-/** Rank of each tier; an unknown tier ranks as FREE. */
+/** Rank of each tier. Use `tierRank` for an untrusted string. */
 export const TIER_ORDER: Readonly<Record<FeatureTier, number>> = {
   FREE: 0,
-  PRO: 1,
-  ENTERPRISE: 2,
+  STARTER: 1,
+  GROWTH: 2,
+  PRO: 3,
+  ENTERPRISE: 4,
 };
 
+/** Display names of the tiers ("Growth"). */
+export const TIER_LABELS: Readonly<Record<FeatureTier, string>> = {
+  FREE: 'Free',
+  STARTER: 'Starter',
+  GROWTH: 'Growth',
+  PRO: 'Pro',
+  ENTERPRISE: 'Enterprise',
+};
+
+/** Rank of a tier string; unknown (or missing) ranks as FREE (fail closed). */
+export function tierRank(tier: string | null | undefined): number {
+  if (!tier) return 0;
+  return TIER_ORDER[tier.toUpperCase() as FeatureTier] ?? 0;
+}
+
+/** True when `tier` is `minimum` or above. */
+export function tierAtLeast(
+  tier: string | null | undefined,
+  minimum: FeatureTier,
+): boolean {
+  return tierRank(tier) >= TIER_ORDER[minimum];
+}
+
 /**
- * `SubscriptionPlan.slug` → tier. An unknown slug is FREE (fail closed), the
- * same rule `BusinessService.getBusinessTier` applies.
+ * How many `freePick` modules a business on FREE may switch on (plans v2:
+ * 2 of coupons, reservations, expenses).
+ */
+export const FREE_PICK_LIMIT = 2;
+
+/** The registry's Free-plan picks, in registry order. */
+export const FREE_PICK_SLUGS: readonly string[] = FEATURE_REGISTRY.filter(
+  (f) => f.freePick,
+).map((f) => f.slug);
+
+/**
+ * The picks a FREE business is granted: the first `FREE_PICK_LIMIT` pick
+ * slugs in `enabledFeatures` order (append order, so the oldest choices win
+ * after a downgrade leaves more than two on).
+ */
+export function grantedFreePicks(
+  enabledFeatures: readonly string[],
+  limit: number = FREE_PICK_LIMIT,
+): string[] {
+  const out: string[] = [];
+  for (const slug of enabledFeatures) {
+    if (out.length >= limit) break;
+    if (FREE_PICK_SLUGS.includes(slug) && !out.includes(slug)) out.push(slug);
+  }
+  return out;
+}
+
+/**
+ * Whether the plan grants a registry feature: **a plan grants, a toggle
+ * enables** (D7). The tier must reach the feature's `minimumTier`, except
+ * that on FREE an enabled `freePick` feature within the first
+ * `FREE_PICK_LIMIT` picks is granted. Pass `enabledFeatures` to evaluate
+ * picks; without it a pick on FREE is not granted. Unknown slug: false.
+ *
+ * The API's FeatureAccessGuard, the feature toggles, the expiry trim and the
+ * web's `can()` all answer through this, so they can't disagree.
+ */
+export function featureGranted(
+  tier: string | null | undefined,
+  slug: string,
+  enabledFeatures?: readonly string[],
+): boolean {
+  const def = FEATURE_REGISTRY.find((f) => f.slug === slug);
+  if (!def) return false;
+  if (tierAtLeast(tier, def.minimumTier)) return true;
+  return (
+    !!def.freePick &&
+    tierRank(tier) === 0 &&
+    !!enabledFeatures &&
+    grantedFreePicks(enabledFeatures).includes(slug)
+  );
+}
+
+/**
+ * `SubscriptionPlan.slug` → tier. A plan version (`pro-v2`, D22) or a
+ * retired row (`pro-v1`) has its family's tier. An unknown slug is FREE
+ * (fail closed), the same rule `BusinessService.getBusinessTier` applies.
  */
 export const PLAN_SLUG_TIERS: Readonly<Record<string, FeatureTier>> = {
   free: 'FREE',
+  starter: 'STARTER',
+  growth: 'GROWTH',
   pro: 'PRO',
   enterprise: 'ENTERPRISE',
 };
@@ -579,8 +708,14 @@ export function planFeatureLabel(key: string, value: boolean | string): string |
   return label;
 }
 
+/** A plan slug's family: `pro-v2` → `pro`. */
+export function planSlugFamily(planSlug: string): string {
+  return planSlug.replace(/-v\d+$/, '');
+}
+
 export function planSlugToTier(planSlug: string | null | undefined): FeatureTier {
-  return (planSlug && PLAN_SLUG_TIERS[planSlug]) || 'FREE';
+  if (!planSlug) return 'FREE';
+  return PLAN_SLUG_TIERS[planSlug] ?? PLAN_SLUG_TIERS[planSlugFamily(planSlug)] ?? 'FREE';
 }
 
 // ── Helper Functions ───────────────────────────────────────────────────
@@ -602,16 +737,18 @@ export function getAvailableFeatures(
   tier: string,
   businessType: string,
 ): FeatureDefinition[] {
-  const tierOrder: Record<string, number> = { FREE: 0, PRO: 1, ENTERPRISE: 2 };
-  const tierLevel = tierOrder[tier.toUpperCase()] ?? 0;
   const config = getFeatureTypeConfig(businessType);
   const allSlugs = new Set([
     ...config.coreFeatures,
     ...config.availableFeatures,
   ]);
+  const free = tierRank(tier) === 0;
 
+  // What the tier can switch on: its own features, plus the picks on FREE.
   return FEATURE_REGISTRY.filter(
-    (f) => allSlugs.has(f.slug) && tierLevel >= (tierOrder[f.minimumTier] ?? 0),
+    (f) =>
+      allSlugs.has(f.slug) &&
+      (tierAtLeast(tier, f.minimumTier) || (free && !!f.freePick)),
   );
 }
 

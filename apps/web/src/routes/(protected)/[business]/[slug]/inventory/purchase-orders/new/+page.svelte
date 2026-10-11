@@ -4,6 +4,7 @@
   import { inventoryPage } from '$lib/inventory/access';
   import PoForm from '$lib/inventory/PoForm.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -51,15 +52,19 @@
       </div>
     </header>
     {#if !access.managePurchasing}
-      <StateNotice
-        icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-        title={access.reason === 'feature_disabled'
-          ? 'Inventory is turned off'
-          : 'Only a manager can raise a purchase order'}
-        body={access.reason === 'feature_disabled'
-          ? 'Turn on Inventory in Settings → Features to order stock.'
-          : 'Ask a manager or the owner to order it.'}
-      />
+      {#if access.reason === 'plan'}
+        <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+      {:else}
+        <StateNotice
+          icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+          title={access.reason === 'feature_disabled'
+            ? 'Inventory is turned off'
+            : 'Only a manager can raise a purchase order'}
+          body={access.reason === 'feature_disabled'
+            ? 'Turn on Inventory in Settings → Features to order stock.'
+            : 'Ask a manager or the owner to order it.'}
+        />
+      {/if}
     {:else}
       <PoForm page={p} {access} {client} prefillItemIds={items} prefillSupplierId={supplier} />
     {/if}

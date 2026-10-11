@@ -110,9 +110,12 @@ describe('can() (PRD 00 §4.2)', () => {
       can({ ...base, role: 'staff' }, { route: coupons.route }),
     ).toMatchObject({ reason: 'role' });
     // The route is gated on the opt-in `coupons` feature (BE-CUS-25).
+    // Coupons is a STARTER feature that Free may take as one of its two
+    // picks (plans v2): the plan data says it's granted.
     const withCoupons = {
       ...base,
       enabledFeatures: [...(base.enabledFeatures ?? []), 'coupons'],
+      planFeatures: { coupons: true },
     };
     expect(can({ ...withCoupons, role: 'manager' }, { route: coupons.route })).toEqual(
       { allowed: true },

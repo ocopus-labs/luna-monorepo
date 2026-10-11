@@ -53,7 +53,7 @@ export const FREE_PLAN_FALLBACK = {
   slug: 'free',
   displayName: 'Free',
   maxTeamMembers: 2,
-  maxOrdersPerMonth: 100,
+  maxOrdersPerMonth: 300,
   aiMessagesPerPeriod: 0,
   aiTrialMessages: 0,
 } as const;

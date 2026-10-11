@@ -10548,7 +10548,7 @@ export interface components {
             displayName: string;
             /** @description null only when the database has no Free plan row (built-in limits). */
             id: string | null;
-            /** @description Per IST calendar month. null = unlimited. */
+            /** @description Bills per business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description null = unlimited. */
             maxTeamMembers: number | null;
@@ -10705,7 +10705,7 @@ export interface components {
             status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
             subscriptionId: string | null;
             /** @enum {string} */
-            tier: "FREE" | "PRO" | "ENTERPRISE";
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
             /** Format: date-time */
             trialEndsAt: string | null;
             /**
@@ -10867,7 +10867,7 @@ export interface components {
             /** @description Row status, or `none` when the business has no row (Free rules). */
             status: string;
             /** @enum {string} */
-            tier: "FREE" | "PRO" | "ENTERPRISE";
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
             /** Format: date-time */
             trialEndsAt: string | null;
         };
@@ -10944,7 +10944,7 @@ export interface components {
             periodEnd: string;
             /**
              * Format: date-time
-             * @description IST calendar month, `[periodStart, periodEnd)`.
+             * @description Business-local calendar month (IST when unset), `[periodStart, periodEnd)`.
              */
             periodStart: string;
             usage: components["schemas"]["BusinessUsageItemDto"][];
@@ -16846,36 +16846,60 @@ export interface components {
              *     cards. null = unlimited, 0 = not included.
              */
             aiMessagesPerPeriod: number | null;
+            /** @description The same allowance for the whole app-side trial on this plan. */
+            aiTrialMessages: number | null;
+            /**
+             * @description No self-serve price: the card says "Contact us" (Enterprise). A paid
+             *     tier whose monthly price is zero.
+             */
+            contactSales: boolean;
             /** @description ISO 4217. */
             currency: string;
             description: string | null;
             displayName: string;
             features: components["schemas"]["PlanFeaturesDto"];
             id: string;
+            /**
+             * @description The published yearly price, for display only ("₹249/mo billed yearly"):
+             *     shown even while yearly checkout is closed. Never a checkout amount.
+             */
+            listPriceYearly: string | null;
             /** @description Deprecated (D6): there is no location limit; always ignored. */
             maxLocations: number | null;
-            /** @description Per business and IST calendar month. null = unlimited. */
+            /** @description Bills per business and business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description Per business. null = unlimited, 0 = not included. */
             maxTeamMembers: number | null;
-            /** @description `FREE` | `PRO` | `ENTERPRISE`. */
+            /** @description `FREE` | `STARTER` | `GROWTH` | `PRO` | `ENTERPRISE` (a version: `PRO_V3`). */
             name: string;
             /** @description Decimal as a string with two places (`"2499.00"`), in `currency`. */
             priceMonthly: string;
-            /** @description Decimal as a string; null when there is no yearly price. */
+            /**
+             * @description The yearly checkout price. null while yearly billing isn't on sale (D10,
+             *     `YEARLY_BILLING_ENABLED`) or the plan has none.
+             */
             priceYearly: string | null;
-            /** @description True when checkout can sell this plan (it has a payment product). */
+            /**
+             * @description True when checkout can sell this plan (it has a payment product). False
+             *     for the plans v2 paid plans until their gateway products exist: the page
+             *     says upgrades open soon.
+             */
             purchasable: boolean;
-            /** @description `free` | `pro` | `enterprise`. */
+            /** @description `free` | `starter` | `growth` | `pro` | `enterprise` (a version: `pro-v3`). */
             slug: string;
             sortOrder: number;
+            /**
+             * @description The tier this plan grants (plans v2 ladder, lowest first).
+             * @enum {string}
+             */
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
         };
         SubscriptionPlansResponseDto: {
             gstRatePercent: number;
             plans: components["schemas"]["SubscriptionPlanDto"][];
             /**
-             * @description The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):
-             *     show "₹2,499 + 18% GST". False until confirmed: say nothing about GST.
+             * @description Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since
+             *     plans v2): show "₹1,199 + 18% GST".
              */
             pricesTaxExclusive: boolean;
         };

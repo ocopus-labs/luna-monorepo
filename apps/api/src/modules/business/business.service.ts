@@ -45,6 +45,9 @@ import {
   getDependents,
   getDependencies,
   planSlugToTier,
+  tierAtLeast,
+  tierRank,
+  FREE_PICK_SLUGS,
 } from './config/feature-registry';
 import {
   BUSINESS_SETTINGS_FIELD_SECTIONS,
@@ -948,9 +951,12 @@ export class BusinessService {
     const typeConfig = getFeatureTypeConfig(business.type);
     const coreFeatures = typeConfig.coreFeatures;
     const availableFeatures = getAvailableFeatures(tier, business.type);
-    const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
-    const enabledExtras = business.enabledFeatures.filter(
-      (f) => !coreFeatures.includes(f),
+    // Slots are the Free plan's module picks (plans v2): only `freePick`
+    // features count, and only on FREE. Paid plans have no slot limit.
+    const free = tierRank(tier) === 0;
+    const extraSlots = free ? typeConfig.freeExtraSlots : 999;
+    const enabledExtras = business.enabledFeatures.filter((f) =>
+      free ? FREE_PICK_SLUGS.includes(f) : !coreFeatures.includes(f),
     );
 
     const graceActive = business.featureGraceExpiresAt
@@ -968,6 +974,7 @@ export class BusinessService {
         description: f.description,
         icon: f.icon,
         minimumTier: f.minimumTier,
+        freePick: !!f.freePick && free,
         dependsOn: f.dependsOn || [],
         isCore: coreFeatures.includes(f.slug),
         isEnabled: business.enabledFeatures.includes(f.slug),
@@ -1190,15 +1197,12 @@ export class BusinessService {
     for (const dep of getDependencies(featureSlug)) {
       if (!business.enabledFeatures.includes(dep)) toEnable.push(dep);
     }
-    // A dependency can need a higher plan than the feature itself.
-    const tierOrder: Record<string, number> = {
-      FREE: 0,
-      PRO: 1,
-      ENTERPRISE: 2,
-    };
+    // A dependency can need a higher plan than the feature itself. On FREE a
+    // pick is allowed by tier; the pick count is checked below.
+    const free = tierRank(tier) === 0;
     for (const slug of toEnable) {
       const f = getFeatureBySlug(slug);
-      if ((tierOrder[tier] || 0) < (tierOrder[f.minimumTier] || 0)) {
+      if (!tierAtLeast(tier, f.minimumTier) && !(free && f.freePick)) {
         throw new ForbiddenException({
           code: 'PLAN_FEATURE_REQUIRED',
           message: `Feature "${f.labels.default}" requires ${f.minimumTier} plan`,
@@ -1207,17 +1211,18 @@ export class BusinessService {
       }
     }
 
-    // Extra slots (core features don't consume slots).
-    const coreFeatures = typeConfig.coreFeatures;
-    const enabledExtras = business.enabledFeatures.filter(
-      (f) => !coreFeatures.includes(f),
-    );
-    const newExtras = toEnable.filter((f) => !coreFeatures.includes(f));
-    const extraSlots = tier === 'FREE' ? typeConfig.freeExtraSlots : 999;
+    // Free picks (plans v2): on FREE at most `freeExtraSlots` (2) of the
+    // `freePick` modules. Free-tier extras (tables, menu, team) and every
+    // paid plan are unlimited.
+    if (!free) return toEnable;
+    const isPick = (f: string) => FREE_PICK_SLUGS.includes(f);
+    const enabledExtras = business.enabledFeatures.filter(isPick);
+    const newExtras = toEnable.filter(isPick);
+    const extraSlots = typeConfig.freeExtraSlots;
     if (enabledExtras.length + newExtras.length > extraSlots) {
       throw new ForbiddenException({
         code: 'FEATURE_SLOTS_EXHAUSTED',
-        message: `Not enough feature slots (${enabledExtras.length + newExtras.length}/${extraSlots} needed). Upgrade your plan or disable another feature.`,
+        message: `The Free plan includes ${extraSlots} of coupons, reservations and expenses. Switch one off, or upgrade to Starter for all three.`,
         details: {
           needed: enabledExtras.length + newExtras.length,
           available: extraSlots,
@@ -1340,10 +1345,16 @@ export class BusinessService {
       }
     }
 
-    // Respect slot limit — keep as many extras as slots allow
+    // Respect the Free picks: on FREE keep the first `freeExtraSlots` picks
+    // (oldest first); other extras the type offers stay.
     const { tier } = await this.getBusinessTier(businessId);
-    const maxExtras = tier === 'FREE' ? newConfig.freeExtraSlots : 999;
-    for (const slug of keptExtras.slice(0, maxExtras)) {
+    const free = tierRank(tier) === 0;
+    let picks = 0;
+    for (const slug of keptExtras) {
+      if (free && FREE_PICK_SLUGS.includes(slug)) {
+        if (picks >= newConfig.freeExtraSlots) continue;
+        picks++;
+      }
       newEnabled.add(slug);
     }
 
