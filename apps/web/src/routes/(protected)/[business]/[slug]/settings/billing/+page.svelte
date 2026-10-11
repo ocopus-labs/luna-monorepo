@@ -255,6 +255,27 @@
   </section>
 {/snippet}
 
+{#snippet invoicesBlock(portal: boolean)}
+  <section aria-labelledby="invoices" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8">
+    {@render sectionHead(
+      'invoices',
+      'Invoices',
+      'Every charge for this business with its GST tax invoice, including GST. Charges from before the move to our own billing link to the invoice Dodo Payments issued.',
+    )}
+    <InvoiceList client={ws.client} businessId={ws.businessId} />
+    {#if portal}
+      <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
+        <p class="text-sm text-muted-foreground">
+          Change the card or UPI this business pays with in the billing portal.
+        </p>
+        <Button variant="outline" loading={openingPortal} onclick={openPortal}>
+          Open billing portal <Icon name="arrow-up-right" size={16} />
+        </Button>
+      </div>
+    {/if}
+  </section>
+{/snippet}
+
 <div class="flex flex-col">
   <PageHeader
     title="Plan and billing"
@@ -355,6 +376,7 @@
 
   {#if b && !owner}
     {@render usageBlock(true)}
+    {#if ws.access.billingInvoices}{@render invoicesBlock(false)}{/if}
   {:else if b}
     {@render usageBlock(false)}
 
@@ -412,24 +434,7 @@
       {/if}
     </section>
 
-    <section aria-labelledby="invoices" class="mt-12 flex scroll-mt-6 flex-col gap-5 border-t pt-8">
-      {@render sectionHead(
-        'invoices',
-        'Invoices',
-        'Every charge for this business. Dodo Payments issues the GST invoice for each.',
-      )}
-      <InvoiceList client={ws.client} businessId={ws.businessId} />
-      {#if b.hasBillingAccount}
-        <div class="flex flex-wrap items-center justify-between gap-4 border-b pb-4">
-          <p class="text-sm text-muted-foreground">
-            Change the card or UPI this business pays with in the billing portal.
-          </p>
-          <Button variant="outline" loading={openingPortal} onclick={openPortal}>
-            Open billing portal <Icon name="arrow-up-right" size={16} />
-          </Button>
-        </div>
-      {/if}
-    </section>
+    {@render invoicesBlock(b.hasBillingAccount)}
 
     <section
       aria-labelledby="billing-details"
@@ -438,7 +443,7 @@
       {@render sectionHead(
         'billing-details',
         'Billing details',
-        'Printed on this business’s invoices. With a GSTIN you can claim the GST as input credit.',
+        'Who the tax invoice is made out to. With a GSTIN you can claim the GST as input credit. Changes apply to future invoices.',
       )}
       <BillingDetailsForm client={ws.client} businessId={ws.businessId} />
     </section>

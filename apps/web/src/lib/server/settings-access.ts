@@ -94,6 +94,8 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     graceReadOnly,
     readiness: check(b('payment-credentials/readiness')).allowed,
     taxRead: sections.tax.read,
+    // Our GST invoices (BE-INV-09): owners and the accountant, read-only.
+    billingInvoices: check(b('billing/invoices')).allowed,
     enabledFeatures: context.business.enabledFeatures,
   };
 }
