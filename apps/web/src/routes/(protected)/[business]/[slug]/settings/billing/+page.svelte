@@ -7,6 +7,7 @@
     browserStorage,
     cancelBusinessPlan,
     changeBusinessPlan,
+    confirmBusinessCheckout,
     exceededLimits,
     fetchBusinessBilling,
     fetchBusinessUsage,
@@ -20,8 +21,12 @@
     startBusinessCheckout,
     toPresentedError,
     writeStored,
+    ApiError,
+    type AutopayGateway,
     type BusinessPlanAction,
     type Plan,
+    type RazorpayCheckoutSession,
+    type RazorpaySubscriptionResponse,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import { Alert, Button, ErrorState, Icon, Skeleton, toast } from '@ocopus/ui';
@@ -29,6 +34,7 @@
   import { page } from '$app/state';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import AutopayCheckoutDialog from '$lib/billing/AutopayCheckoutDialog.svelte';
   import BillingDetailsForm from '$lib/billing/BillingDetailsForm.svelte';
   import InvoiceList from '$lib/billing/InvoiceList.svelte';
   import PlanCards from '$lib/billing/PlanCards.svelte';
@@ -110,6 +116,13 @@
   let resuming = $state(false);
   let keeping = $state(false);
   let openingPortal = $state(false);
+  /** A Razorpay AutoPay checkout waiting for the owner (WEB-RZP-01). */
+  let autopay = $state<{
+    gateway: AutopayGateway;
+    session: RazorpayCheckoutSession;
+  } | null>(null);
+  let autopayOpen = $state(false);
+  const autopayCheckout = $derived(b?.razorpay?.checkout ?? null);
 
   async function refresh() {
     await Promise.all([
@@ -141,14 +154,40 @@
     if (action.kind !== 'checkout') return;
     busySlug = plan.slug;
     try {
-      const url = await startBusinessCheckout(ws.client, ws.businessId, plan.slug);
-      rememberTarget(plan.slug);
-      window.location.assign(url);
+      const checkout = await startBusinessCheckout(ws.client, ws.businessId, plan.slug);
+      if (checkout.gateway === 'dodo') {
+        rememberTarget(plan.slug);
+        window.location.assign(checkout.url);
+        return;
+      }
+      autopay = { gateway: checkout.gateway, session: checkout.session };
+      autopayOpen = true;
     } catch (error) {
       actionError = toPresentedError(error).message;
+    } finally {
       busySlug = null;
     }
   }
+
+  /** The owner approved in Razorpay: verify, then wait for Razorpay's word. */
+  async function autopayApproved(response: RazorpaySubscriptionResponse) {
+    const slug = autopay?.session.planSlug ?? '';
+    try {
+      await confirmBusinessCheckout(ws.client, ws.businessId, response);
+    } catch (error) {
+      // A definitive refusal (forged or foreign response) is shown; anything
+      // transient goes on to the result page, which waits for Razorpay.
+      const status = error instanceof ApiError ? error.status : 0;
+      if (status >= 400 && status < 500 && ![408, 425, 429].includes(status)) throw error;
+    }
+    rememberTarget(slug);
+    await goto(resultUrl(slug, 'checkout'));
+  }
+  const approvedPlanName = $derived(
+    autopayCheckout
+      ? (plans.find((p) => p.slug === autopayCheckout.planSlug)?.name ?? 'The plan')
+      : null,
+  );
 
   async function confirmChange() {
     const t = target;
@@ -333,7 +372,7 @@
               <Icon name="lock" size={16} class="mt-0.5 shrink-0" />
               Ask {current.ownerName || 'the owner'} to change the plan.
             </p>
-          {:else if current.status === 'past_due'}
+          {:else if current.status === 'past_due' && current.gateway !== 'razorpay'}
             <Button class={raised} loading={openingPortal} onclick={openPortal}>
               Update payment method <Icon name="arrow-up-right" size={16} />
             </Button>
@@ -344,7 +383,7 @@
                 >Update payment method</Button
               >
             {/if}
-          {:else if current.cancelAtPeriodEnd && current.hasPaidSubscription}
+          {:else if current.cancelAtPeriodEnd && current.hasPaidSubscription && current.gateway !== 'razorpay'}
             <Button class={raised} loading={resuming} onclick={() => run('resume')}>
               <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
             </Button>
@@ -356,11 +395,15 @@
               <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
             </Button>
             <Button variant="ghost" class={onPanel} href="#plans">Compare plans</Button>
+          {:else if autopayCheckout?.state === 'authorized'}
+            <Button class={raised} href="#plans">Compare plans</Button>
           {:else if (current.entitled === 'trial' || current.entitled === 'comp') && onSale}
             <Button class={raised} href="#plans">Choose a plan</Button>
           {:else if current.entitled === 'trial' || current.entitled === 'comp'}
             <Button class={raised} href="#plans">Compare plans</Button>
           {:else if !current.hasPaidSubscription}
+            <Button class={raised} href="#plans">Compare plans</Button>
+          {:else if current.gateway === 'razorpay'}
             <Button class={raised} href="#plans">Compare plans</Button>
           {:else}
             <Button class={raised} href="#plans">Change plan</Button>
@@ -370,7 +413,31 @@
           {/if}
         {/snippet}
       </PlanSummary>
-      {#if pendingTarget && owner}
+      {#if autopayCheckout?.state === 'authorized'}
+        <Alert tone="success" title="AutoPay approved">
+          {approvedPlanName} starts when the trial ends{autopayCheckout.firstChargeAt
+            ? `, on ${billingDate(autopayCheckout.firstChargeAt)}`
+            : ''}. That’s the first debit; nothing is charged before it. To cancel before then, stop
+          it from your UPI app or bank{#if env.PUBLIC_SUPPORT_EMAIL}, or email
+            <a
+              class="font-medium text-primary underline-offset-4 hover:underline"
+              href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+            >{/if}.
+        </Alert>
+      {:else if current.gateway === 'razorpay' && owner && current.hasPaidSubscription && !current.cancelAtPeriodEnd}
+        <p class="flex items-start gap-2 text-sm text-muted-foreground">
+          <Icon name="mail" size={16} class="mt-0.5 shrink-0" />
+          <span>
+            To change or cancel this AutoPay plan{#if env.PUBLIC_SUPPORT_EMAIL}, email
+              <a
+                class="font-medium text-primary underline-offset-4 hover:underline"
+                href="mailto:{env.PUBLIC_SUPPORT_EMAIL}">{env.PUBLIC_SUPPORT_EMAIL}</a
+              >. You can also stop it{:else}, stop it{/if} from your UPI app or bank; the plan then runs
+            to the end of the paid month.
+          </span>
+        </p>
+      {/if}
+      {#if pendingTarget && owner && autopayCheckout?.state !== 'authorized'}
         <Alert tone="info" title="Confirming the new plan">
           We’re waiting for the payment provider to confirm. This page updates when it does.
           {#snippet actions()}
@@ -397,9 +464,11 @@
       {@render sectionHead(
         'plans',
         'Plans',
-        onSale
-          ? 'Upgrades start now and the difference is charged right away. A cheaper plan starts on the next billing date.'
-          : 'What each plan adds for this business. Every plan includes GST billing and kitchen tickets.',
+        onSale && b.gateway !== 'razorpay' && !b.hasPaidSubscription
+          ? 'Pay monthly with UPI AutoPay or a card. You approve it once in your UPI app or with your card’s OTP, and get a GST invoice after every debit.'
+          : onSale && b.gateway === 'dodo'
+            ? 'Upgrades start now and the difference is charged right away. A cheaper plan starts on the next billing date.'
+            : 'What each plan adds for this business. Every plan includes GST billing and kitchen tickets.',
       )}
       {#if plansSection.current.status === 'loading'}
         <div class="@container flex flex-col gap-5" aria-busy="true" aria-label="Loading plans">
@@ -465,6 +534,18 @@
     </section>
   {/if}
 </div>
+
+{#if autopay}
+  <AutopayCheckoutDialog
+    bind:open={autopayOpen}
+    gateway={autopay.gateway}
+    session={autopay.session}
+    businessName={ws.name}
+    appName={env.PUBLIC_APP_NAME}
+    gstRatePercent={catalog.data?.gstRatePercent ?? 18}
+    onApproved={autopayApproved}
+  />
+{/if}
 
 <ConfirmDialog
   bind:open={changeOpen}
