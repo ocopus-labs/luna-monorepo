@@ -31,7 +31,16 @@ export type RefusalCode =
 
 export type RoomRef =
   | { readonly kind: 'business'; readonly id: string }
-  | { readonly kind: 'display'; readonly slug: string };
+  | {
+      readonly kind: 'display';
+      readonly slug: string;
+      /**
+       * `public`: a public screen, judged by the server as a passer-by
+       * whatever cookie the browser holds (BE-PUB-01). The staff hall board
+       * leaves it out and is served as a member.
+       */
+      readonly audience?: 'public';
+    };
 
 export interface RoomState {
   /** The connection is up AND this room's join was acknowledged. */
@@ -39,6 +48,11 @@ export interface RoomState {
   readonly connection: ConnectionState;
   /** Set when the server refused the join; the page renders the matching state. */
   readonly refusal: RefusalCode | null;
+  /**
+   * Why the last connection attempt failed, when the server said
+   * (`MAINTENANCE` from the handshake middleware, D17); null otherwise.
+   */
+  readonly connectError: string | null;
 }
 
 /** The slice of a socket.io client the manager uses. */
@@ -70,6 +84,12 @@ export interface SocketManager {
   listenerCount(): number;
   /** Logout / identity switch: drop every room and close the socket. */
   dispose(): void;
+  /**
+   * Try to connect again now. socket.io doesn't retry by itself after a
+   * handshake refusal (maintenance), so a page that knows it is over calls
+   * this. A no-op while connected.
+   */
+  reconnect(): void;
 }
 
 export interface SocketManagerOptions {
@@ -82,10 +102,12 @@ export interface SocketManagerOptions {
 
 const roomKey = (room: RoomRef) =>
   room.kind === 'business' ? `business:${room.id}` : `display:${room.slug}`;
-const joinEvent = (room: RoomRef): [string, string] =>
-  room.kind === 'business' ? ['join:business', room.id] : ['join:display', room.slug];
-const leaveEvent = (room: RoomRef): [string, string] =>
-  room.kind === 'business' ? ['leave:business', room.id] : ['leave:display', room.slug];
+const displayArg = (room: { slug: string; audience?: 'public' }) =>
+  room.audience === 'public' ? { slug: room.slug, audience: 'public' } : room.slug;
+const joinEvent = (room: RoomRef): [string, unknown] =>
+  room.kind === 'business' ? ['join:business', room.id] : ['join:display', displayArg(room)];
+const leaveEvent = (room: RoomRef): [string, unknown] =>
+  room.kind === 'business' ? ['leave:business', room.id] : ['leave:display', displayArg(room)];
 
 /** Read a refusal code out of whatever the server acked (`{event:'error', data:{code}}` or `{code}`). */
 export function ackRefusal(ack: unknown): RefusalCode | null {
@@ -126,6 +148,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
   let socket: SocketLike | null = null;
   let connection: ConnectionState = 'idle';
   let everConnected = false;
+  let connectError: string | null = null;
   let idleTimer: unknown = null;
   const lifecycle: [string, (...args: unknown[]) => void][] = [];
 
@@ -133,6 +156,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     live: connection === 'live' && entry.joined && entry.refusal === null,
     connection: entry.refusal ? 'refused' : connection,
     refusal: entry.refusal,
+    connectError,
   });
   const notify = (entry: RoomEntry) => {
     const st = stateOf(entry);
@@ -163,6 +187,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     };
     on('connect', () => {
       everConnected = true;
+      connectError = null;
       connection = 'live';
       for (const entry of rooms.values()) {
         entry.joined = false;
@@ -176,8 +201,10 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
       for (const entry of rooms.values()) entry.joined = false;
       notifyAll();
     });
-    on('connect_error', () => {
+    on('connect_error', (err) => {
       connection = everConnected ? 'reconnecting' : 'offline';
+      const message = (err as { message?: unknown } | undefined)?.message;
+      connectError = message === 'MAINTENANCE' ? 'MAINTENANCE' : null;
       notifyAll();
     });
     // NestJS answers a join with an event (`joined`, `joined:display`, or
@@ -254,6 +281,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     socket = null;
     connection = 'idle';
     everConnected = false;
+    connectError = null;
   }
 
   function scheduleIdle() {
@@ -316,6 +344,9 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     },
     rooms: () => new Map([...rooms].map(([k, e]) => [k, e.count])),
     listenerCount: () => lifecycle.length + dispatchers.size,
+    reconnect() {
+      if (socket && !socket.connected) socket.connect();
+    },
     dispose() {
       if (idleTimer !== null) {
         clearTimer(idleTimer);

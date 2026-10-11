@@ -27,7 +27,9 @@ describe('rateInEffect (SET-FR-23)', () => {
   });
 
   it('falls back to the flat rate when tax is off', () => {
-    expect(rateInEffect({ enabled: false, regime: 'gst_india', defaultTaxRate: 5 }, '12.5')).toEqual({
+    expect(
+      rateInEffect({ enabled: false, regime: 'gst_india', defaultTaxRate: 5 }, '12.5'),
+    ).toEqual({
       kind: 'flat',
       rate: 12.5,
       label: 'Flat rate 12.5%',
@@ -49,7 +51,9 @@ describe('rateInEffect (SET-FR-23)', () => {
 describe('regimes offered at launch', () => {
   it('only GST is offered, whatever the API lists', () => {
     expect(
-      offeredRegimes([{ id: 'gst_india' }, { id: 'vat_eu' }, { id: 'sales_tax_us' }]).map((r) => r.id),
+      offeredRegimes([{ id: 'gst_india' }, { id: 'vat_eu' }, { id: 'sales_tax_us' }]).map(
+        (r) => r.id,
+      ),
     ).toEqual(['gst_india']);
   });
 
@@ -113,7 +117,9 @@ describe('launchEssentials (SET-FR-67)', () => {
   });
 
   it('tax switched off counts as decided', () => {
-    const [tax] = launchEssentials({ tax: { enabled: false, regime: 'custom', defaultTaxRate: 0 } });
+    const [tax] = launchEssentials({
+      tax: { enabled: false, regime: 'custom', defaultTaxRate: 0 },
+    });
     expect(tax).toMatchObject({ ready: true, detail: 'Not collecting tax' });
   });
 
@@ -179,6 +185,23 @@ describe('settings parsers', () => {
     expect(b.website).toBe('https://acme.in');
   });
 
+  it('reads the order board settings with their defaults (BE-PUB-01)', () => {
+    const off = parseSettingsBusiness({ business: { id: 'b-1', settings: {} } });
+    expect(off.display).toEqual({ publicBoard: false, readyWindowMinutes: 5 });
+    expect(off.versions.display).toBe(0);
+    const on = parseSettingsBusiness({
+      business: {
+        id: 'b-1',
+        settings: {
+          display: { publicBoard: true, readyWindowMinutes: 10 },
+          versions: { display: 2 },
+        },
+      },
+    });
+    expect(on.display).toEqual({ publicBoard: true, readyWindowMinutes: 10 });
+    expect(on.versions.display).toBe(2);
+  });
+
   it('QR ordering defaults: seated gate on, PIN off, prepay off', () => {
     expect(parseQrOrderingSettings({ settings: {} })).toMatchObject({
       qrRequireSeated: true,
@@ -194,7 +217,12 @@ describe('settings parsers', () => {
 
   it('tax view carries its version and the GST block', () => {
     const t = parseTaxSettingsView({
-      settings: { enabled: true, regime: 'gst_india', version: 2, gstConfig: { placeOfSupply: '27' } },
+      settings: {
+        enabled: true,
+        regime: 'gst_india',
+        version: 2,
+        gstConfig: { placeOfSupply: '27' },
+      },
     });
     expect(t.version).toBe(2);
     expect(t.gstConfig.placeOfSupply).toBe('27');

@@ -61,6 +61,9 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     tax: section(b('tax/settings'), b('tax/settings', 'PUT')),
     'online-ordering': section(b('online-ordering/settings'), b('online-ordering/settings', 'PUT')),
     'kitchen-stations': kitchen,
+    // The public order board (BE-PUB-01): settings.display through the same
+    // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).
+    'order-board': general,
     loyalty: section(b('loyalty/settings'), b('loyalty/settings', 'PUT')),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
     inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),

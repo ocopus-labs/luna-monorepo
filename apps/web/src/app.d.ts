@@ -9,6 +9,11 @@ declare global {
     interface Locals {
       /** The palette for this response's <html data-palette> (the business's, else the default). */
       palette?: import('@ocopus/domain').BusinessPalette;
+      /**
+       * A kiosk surface's first-paint theme (the public order board): set on
+       * <html data-surface-theme> so a TV never flashes the OS theme.
+       */
+      surfaceTheme?: 'dark' | 'light';
     }
     interface PageData {
       /** A work surface (the POS) asks the tenant shell for the whole plane. */

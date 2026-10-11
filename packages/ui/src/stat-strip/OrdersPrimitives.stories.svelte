@@ -92,6 +92,47 @@
   {/snippet}
 </Story>
 
+<Story name="Public order board (TV)">
+  {#snippet template()}
+    <div class="dark flex h-[36rem] bg-background">
+      <NumberBoard
+        scale="kiosk"
+        preparing={[
+          { id: '1', label: '42' },
+          { id: '2', label: '43' },
+          { id: '3', label: '47' },
+        ]}
+        ready={[
+          { id: '4', label: '38' },
+          { id: '5', label: '41', fresh: true },
+        ]}
+        callout="41"
+        emptyPreparing="Nothing preparing"
+        emptyReady="Nothing ready yet"
+      />
+    </div>
+  {/snippet}
+</Story>
+
+<Story name="Public order board (phone, stale)">
+  {#snippet template()}
+    <div class="flex w-[23.4375rem] flex-col bg-background">
+      <NumberBoard
+        scale="phone"
+        orientation="stacked"
+        dimmed
+        preparing={[
+          { id: '1', label: '42' },
+          { id: '2', label: '43' },
+        ]}
+        ready={[]}
+        emptyPreparing="Nothing preparing"
+        emptyReady="Nothing ready yet"
+      />
+    </div>
+  {/snippet}
+</Story>
+
 <Story name="Sound and confirm">
   {#snippet template()}
     <div class="flex flex-col items-start gap-4">

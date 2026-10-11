@@ -17,6 +17,7 @@ export type SettingsSectionId =
   | 'tax'
   | 'online-ordering'
   | 'kitchen-stations'
+  | 'order-board'
   | 'loyalty'
   | 'inventory'
   | 'features'
@@ -152,6 +153,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/kitchen-stations',
         icon: 'kitchen',
         description: 'Which station gets which KOT',
+      },
+      {
+        id: 'order-board',
+        label: 'Order board',
+        path: '/order-board',
+        icon: 'order-board',
+        description: 'Order numbers on a screen for customers',
       },
       {
         id: 'loyalty',

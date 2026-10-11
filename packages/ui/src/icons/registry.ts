@@ -173,6 +173,8 @@ export const ICON_REGISTRY = {
   late: 'alarm',
   stopwatch: 'stopwatch',
   'exit-fullscreen': 'minimize-square',
+  /** The public order board (`/display/:slug`) and its settings section. */
+  'order-board': 'monitor',
   refund: 'reply',
   light: 'sun-2',
   'text-size': 'text-field',
