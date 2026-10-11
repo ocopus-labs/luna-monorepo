@@ -193,25 +193,24 @@ export function parseUpiSettingsView(raw: unknown): UpiSettingsView {
 
 export interface QrOrderingSettings {
   readonly selfOrderEnabled: boolean;
-  readonly requirePrepayment: boolean;
   /** BE-OO-25, default off (2026-10-11). */
   readonly qrRequireSeated: boolean;
   /** BE-OO-26, default off. */
   readonly qrTablePin: boolean;
-  /** BE-OO-30: null = off, 0 = every order. */
-  readonly qrPrepayAbove: number | null;
   readonly version: number;
 }
 
+/**
+ * `GET/PUT …/ordering/settings`. The QR prepay keys (`requirePrepayment`,
+ * `qrPrepayAbove`) were removed with BE-OO-30 (qr-ordering-simple-brief):
+ * table QR is paid at the end.
+ */
 export function parseQrOrderingSettings(raw: unknown): QrOrderingSettings {
   const s = settingsOf(raw);
-  const above = s.qrPrepayAbove;
   return {
     selfOrderEnabled: bool(s.selfOrderEnabled, true),
-    requirePrepayment: bool(s.requirePrepayment),
     qrRequireSeated: bool(s.qrRequireSeated),
     qrTablePin: bool(s.qrTablePin),
-    qrPrepayAbove: typeof above === 'number' && Number.isFinite(above) ? above : null,
     version: version(s.version),
   };
 }

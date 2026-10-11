@@ -67,9 +67,10 @@ describe('BE-OO-06: which orders expire', () => {
     expect(isExpirableOnlineOrder(row({ orderSource: 'customer_qr' }))).toBe(
       false,
     );
+    // BE-QR-01: not even a legacy QR row still stamped prepayRequired.
     expect(
       isExpirableOnlineOrder(
-        row({ orderSource: 'customer_qr', prepayRequired: false }),
+        row({ orderSource: 'customer_qr', prepayRequired: true } as never),
       ),
     ).toBe(false);
     expect(isExpirableOnlineOrder(row({ status: 'active' }))).toBe(false);
@@ -88,17 +89,16 @@ describe('BE-OO-06: which orders expire', () => {
     expect(
       unpaidOrderExpiresAt(row({ customerInfo: { paymentMethod: 'cash' } })),
     ).toBeNull();
-    // BE-OO-30: the tracker shows the deadline on a prepay QR order.
+    // BE-QR-01: a QR order never has a deadline.
     expect(
       unpaidOrderExpiresAt(
         row({
           orderSource: 'customer_qr',
           prepayRequired: true,
           customerInfo: {},
-          updatedAt: new Date('2026-10-07T11:10:00Z'),
-        }),
-      )?.toISOString(),
-    ).toBe('2026-10-07T11:40:00.000Z');
+        } as never),
+      ),
+    ).toBeNull();
   });
 });
 
@@ -115,17 +115,16 @@ describe('BE-OO-06: the sweep', () => {
     });
     // The gateway filter is in the query, so stale cash orders that are never
     // accepted can't fill every batch ahead of the ones that expire.
-    expect(where.OR).toEqual([
-      ...['razorpay', 'stripe', 'dodo'].map((method) => ({
+    // BE-QR-01: no QR branch any more; table-QR orders are paid at the end.
+    expect(where.OR).toEqual(
+      ['razorpay', 'stripe', 'dodo'].map((method) => ({
         orderSource: 'online',
         customerInfo: { path: ['paymentMethod'], equals: method },
       })),
-      // BE-OO-30: QR orders that must be prepaid expire too.
-      { orderSource: 'customer_qr', prepayRequired: true },
-    ]);
+    );
   });
 
-  it('BE-OO-30: expires an unpaid prepay-required QR order, never a plain QR one', async () => {
+  it('BE-QR-01: the sweep never expires a QR order, legacy prepay flag or not', async () => {
     const { service, expire } = harness([
       row({
         id: 'o-qr-prepay',
@@ -141,12 +140,8 @@ describe('BE-OO-06: the sweep', () => {
       }),
     ]);
     const done = await service.expireUnpaidOrders(NOW);
-    expect(done).toEqual(['o-qr-prepay']);
-    expect(expire).toHaveBeenCalledWith(
-      'r-1',
-      'o-qr-prepay',
-      new Date('2026-10-07T11:30:00Z'),
-    );
+    expect(done).toEqual([]);
+    expect(expire).not.toHaveBeenCalled();
   });
 
   it('expires gateway orders with the cutoff and skips cash ones', async () => {

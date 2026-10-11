@@ -255,7 +255,53 @@ describe('BE-44 reject a prepaid order', () => {
     expect(result).not.toHaveProperty('refunds');
   });
 
-  it('STAFF (or no role) is refused before anything moves', async () => {
+  it('BE-QR-04: STAFF rejects a table-QR dine-in order (unpaid, incl. spam)', async () => {
+    const { service, payments, order } = setup({
+      orders: [
+        seedOrder({
+          orderSource: 'customer_qr',
+          orderType: 'dine_in',
+          paymentStatus: 'pending',
+          balanceDue: 500,
+        }),
+      ],
+    });
+    await service.reject('r-1', 'o-1', 'u-1', 'spam', STAFF);
+    expect(payments.processRefund).not.toHaveBeenCalled();
+    expect(order().status).toBe('cancelled');
+    expect(order().timestamps.rejectedAsSpam).toBe(true);
+  });
+
+  it('BE-QR-04: ACCOUNTANT is refused on a QR order before anything moves', async () => {
+    const { service, payments, order } = setup({
+      orders: [seedOrder({ orderSource: 'customer_qr', orderType: 'dine_in' })],
+      payments: [gatewayPayment()],
+    });
+    const err = await service
+      .reject('r-1', 'o-1', 'u-1', 'spam', { role: 'accountant' })
+      .catch((e) => e);
+    expect(err.getStatus()).toBe(403);
+    expect(codeOf(err)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+    expect(payments.processRefund).not.toHaveBeenCalled();
+    expect(order().status).toBe('pending_approval');
+    expect(order().timestamps.rejectingAt).toBeUndefined();
+  });
+
+  it('BE-QR-04: STAFF is refused on an online order under the lock: nothing claimed or refunded', async () => {
+    const { service, payments, order } = setup({
+      orders: [seedOrder({ orderSource: 'online', orderType: 'takeaway' })],
+      payments: [gatewayPayment()],
+    });
+    const err = await service
+      .reject('r-1', 'o-1', 'u-1', undefined, STAFF)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+    expect(payments.processRefund).not.toHaveBeenCalled();
+    expect(order().status).toBe('pending_approval');
+    expect(order().timestamps.rejectingAt).toBeUndefined();
+  });
+
+  it('STAFF (or no role) is refused before anything moves on a non-QR order', async () => {
     const { service, payments } = setup({ payments: [gatewayPayment()] });
     for (const actor of [STAFF, undefined]) {
       const err = await service

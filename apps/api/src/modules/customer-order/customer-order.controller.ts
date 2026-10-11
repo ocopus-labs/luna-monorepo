@@ -136,7 +136,8 @@ export class CustomerOrderController {
    * `TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409
    * `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`
    * (BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).
-   * `order.prepayRequired` (BE-OO-30): pay before the restaurant accepts.
+   * The order waits for staff to accept it; the guest pays at the end
+   * (qr-ordering-simple-brief).
    */
   @Post('public/order/:slug/place')
   @AllowAnonymous()
@@ -186,6 +187,11 @@ export class CustomerOrderController {
     return this.customerOrderService.cancelByCustomer(trackingToken);
   }
 
+  /**
+   * "I've paid" on an online order: a pending payment staff confirm. 409
+   * `SELF_REPORT_NOT_AVAILABLE` for a table-QR order, which is paid to staff
+   * at the end (BE-QR-03).
+   */
   @Post('public/order/track/:trackingToken/payment')
   @AllowAnonymous()
   @Throttle({

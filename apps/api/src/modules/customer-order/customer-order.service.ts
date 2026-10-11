@@ -30,7 +30,10 @@ import type { Prisma } from '@prisma/client';
 import { assertTableQrToken } from 'src/lib/tables';
 import { v4 as uuidv4 } from 'uuid';
 import type { OrderingSettings } from './interfaces';
-import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
+import {
+  DEFAULT_ORDERING_SETTINGS,
+  withoutLegacyOrderingKeys,
+} from './interfaces';
 import type {
   CustomerPlaceOrderDto,
   CustomerQuoteDto,
@@ -92,12 +95,12 @@ import {
 import {
   assertNotBlockedOrPaused,
   assertQrLimits,
+  assertQrOrderPayable,
   assertTablePin,
   computeQrRiskFlags,
   countQrOrder,
   isTableSeated,
   pinStillRequired,
-  qrPrepayRequired,
   tableNotSeated,
 } from './qr-order-guard';
 
@@ -241,7 +244,10 @@ export class CustomerOrderService {
     const settings = restaurant.settings as Record<string, unknown>;
     return {
       ...DEFAULT_ORDERING_SETTINGS,
-      ...(settings?.ordering as Partial<OrderingSettings>),
+      // BE-QR-02: a stored prepay key is inert and never echoed back.
+      ...withoutLegacyOrderingKeys(
+        settings?.ordering as Partial<OrderingSettings>,
+      ),
       version: settingsVersionOf(settings, 'qrOrdering'),
     };
   }
@@ -251,29 +257,23 @@ export class CustomerOrderService {
     input: UpdateOrderingSettingsDto,
     userId: string,
   ): Promise<OrderingSettings & { version: number }> {
-    const { expectedVersion, ...dto } = input;
-    // Turning prepayment on (always, or above a total) needs a way for QR
-    // customers to pay (SET-FR-16, BE-SET-04).
-    const asksPrepayment =
-      dto.requirePrepayment === true ||
-      (dto.qrPrepayAbove !== undefined && dto.qrPrepayAbove !== null);
+    // The whitelist pipe already strips the removed prepay keys (BE-QR-02);
+    // dropping them here too covers a caller that skips the pipe.
+    const { expectedVersion, ...sent } = input;
+    const dto = withoutLegacyOrderingKeys(sent);
     // Read-modify-write under the business row lock (business-settings.util):
     // the online-ordering screen writes the same `ordering` key.
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
       assertSettingsVersion(existingSettings, 'qrOrdering', expectedVersion);
-      if (asksPrepayment) {
-        // Checked on the locked row, so a UPI change can't slip in between.
-        assertQrPaymentPath(
-          existingSettings.upi as { enabled?: boolean; vpa?: string } | null,
-          this.dodoService.isOrderPaymentConfigured(),
-        );
-      }
       // Only what is stored plus what was sent is written: persisting the
       // defaults would pin them, so a later default change (BE-OO-25's
       // `qrRequireSeated`, now off) would never reach this business.
+      // A save also drops any stored legacy prepay key (inert since BE-QR-02).
       const storedOrdering = {
-        ...(existingSettings?.ordering as Partial<OrderingSettings>),
+        ...withoutLegacyOrderingKeys(
+          existingSettings?.ordering as Partial<OrderingSettings>,
+        ),
         ...dto,
       };
       const newOrdering: OrderingSettings = {
@@ -419,12 +419,6 @@ export class CustomerOrderService {
         description: restaurant.description,
         currency,
         palette: resolveBusinessPalette(settings?.palette),
-        ordering: {
-          requirePrepayment: ordering.requirePrepayment,
-          // BE-OO-30: QR orders above this total are paid before staff
-          // accept them (null = never, 0 = always).
-          qrPrepayAbove: ordering.qrPrepayAbove ?? null,
-        },
         paymentMethods: {
           dodo: this.dodoService.isOrderPaymentConfigured(),
           upi: !!(upi?.enabled && upi.vpa),
@@ -740,7 +734,8 @@ export class CustomerOrderService {
       tax: taxContext,
     });
 
-    // BE-OO-28 hints for staff (never block) and BE-OO-30 prepay.
+    // BE-OO-28 hints for staff (never block). Table QR is pay-at-the-end:
+    // nothing gates placing or accepting on payment (qr-ordering-simple-brief).
     const riskFlags = await computeQrRiskFlags(this.prisma, {
       restaurantId: restaurant.id,
       table,
@@ -750,7 +745,6 @@ export class CustomerOrderService {
       businessAddress: restaurant.address,
       seated,
     });
-    const prepayRequired = qrPrepayRequired(ordering, pricing.total);
 
     const timestamps: OrderTimestamps = { placedAt: now };
     const auditTrail: OrderAuditEntry[] = [
@@ -806,7 +800,8 @@ export class CustomerOrderService {
             auditTrail: auditTrail as unknown as object[],
             qrDeviceHash: deviceHash,
             riskFlags,
-            prepayRequired,
+            // BE-QR-01: the column stays until a later drop; never true now.
+            prepayRequired: false,
           },
           include: { table: true },
         });
@@ -868,7 +863,6 @@ export class CustomerOrderService {
         pricing: publicOrderPricing(order.pricing),
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
-        prepayRequired: order.prepayRequired === true,
       },
       trackingToken,
     };
@@ -902,7 +896,6 @@ export class CustomerOrderService {
         pricing: publicOrderPricing(order.pricing),
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
-        prepayRequired: order.prepayRequired === true,
       },
       // The column the track routes resolve; the JSON copy only for an order
       // placed before the column existed and not yet backfilled.
@@ -1067,6 +1060,12 @@ export class CustomerOrderService {
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const isReady = order.status === 'ready' || order.status === 'serving';
+    const isQr = order.orderSource === 'customer_qr';
+    const upiSettings = settings.upi as { enabled?: unknown; vpa?: unknown } | null;
+    const upiReady =
+      upiSettings?.enabled === true &&
+      typeof upiSettings.vpa === 'string' &&
+      !!upiSettings.vpa.trim();
     // While ready / serving: when it last became ready (order.service stamps
     // it on every move into ready), the same rule as the board; else null.
     const readyAt = isReady
@@ -1112,8 +1111,6 @@ export class CustomerOrderService {
           order.status === 'completed' && order.actualCompletionTime
             ? order.actualCompletionTime.toISOString()
             : null,
-        // BE-OO-30: the restaurant accepts this order only once it is paid.
-        prepayRequired: order.prepayRequired === true,
         cancelledBy:
           order.status === 'cancelled'
             ? timestamps.cancelledBy === 'customer'
@@ -1124,17 +1121,35 @@ export class CustomerOrderService {
             : null,
         feedbackSubmitted: !!order.feedback,
         canCancel: CustomerOrderService.customerCancellable(order, awaiting),
+        // BE-QR-03: a table-QR order pays at the end, so only once the
+        // restaurant accepted it (nothing to pay on an order it may reject).
         canPayOnline:
           this.dodoService.isOrderPaymentConfigured() &&
           unpaid &&
           !terminal &&
           !awaiting &&
+          !(isQr && order.status === 'pending_approval') &&
           balanceDue > 0,
-        canSelfReport: unpaid && !terminal && !awaiting && balanceDue > 0,
+        // BE-QR-03 / WEB-QR-02: "Pay by UPI" on a table-QR tracker, once
+        // accepted, when the business has UPI with an id. The QR is drawn
+        // for the server-side balance (payment-qr by tracking token).
+        canPayUpi:
+          isQr &&
+          upiReady &&
+          unpaid &&
+          !terminal &&
+          !awaiting &&
+          order.status !== 'pending_approval' &&
+          balanceDue > 0,
+        // Online orders only: QR guests pay staff at the end (BE-QR-03).
+        canSelfReport:
+          !isQr && unpaid && !terminal && !awaiting && balanceDue > 0,
         // BE-OO-06: an unpaid gateway order the sweep cancelled, and when an
-        // open one will be if nothing happens.
+        // open one will be if nothing happens (never for QR, BE-QR-05).
         expired: order.status === 'cancelled' && !!timestamps.expiredAt,
-        expiresAt: unpaidOrderExpiresAt(order)?.toISOString() ?? null,
+        expiresAt: isQr
+          ? null
+          : (unpaidOrderExpiresAt(order)?.toISOString() ?? null),
         isTerminal: terminal,
         deliveryTrackingToken: delivery?.trackingToken ?? null,
         // The tracker map (brief §3.1, U01): the drop area rounded to 3
@@ -1215,6 +1230,19 @@ export class CustomerOrderService {
     trackingToken: string,
     dto: { amount: number; method: string; transactionReference?: string },
   ) {
+    const order = await this.orderForToken(trackingToken);
+
+    // BE-QR-03: a table-QR order is paid at the end; staff record that
+    // payment, so the guest's "I've paid" claim isn't offered there. Reports
+    // already open on QR orders stay confirmable by staff.
+    if (order.orderSource === 'customer_qr') {
+      throw new ConflictException({
+        code: 'SELF_REPORT_NOT_AVAILABLE',
+        message:
+          'Pay by UPI or at the counter. The restaurant marks your bill paid.',
+      });
+    }
+
     const raw = String(dto.method || '').toLowerCase();
     const method = SELF_REPORT_ALIASES[raw] ?? raw;
     if (!SELF_REPORT_METHODS.includes(method)) {
@@ -1222,8 +1250,6 @@ export class CustomerOrderService {
         'Payment method must be UPI or bank transfer',
       );
     }
-
-    const order = await this.orderForToken(trackingToken);
 
     if (order.paymentStatus === 'paid') {
       throw new BadRequestException('Order is already paid');
@@ -1315,7 +1341,8 @@ export class CustomerOrderService {
           status: 'pending',
           idempotencyKey,
           customerInfo: {
-            source: 'customer_qr',
+            // Online orders only now (BE-QR-03); was always 'customer_qr'.
+            source: order.orderSource ?? 'online',
             selfReported: true,
             trackingToken,
           },
@@ -1392,6 +1419,7 @@ export class CustomerOrderService {
       if (order.status === 'cancelled') {
         throw new BadRequestException('This order was cancelled');
       }
+      assertQrOrderPayable(order);
       qrAmount = Math.round(Number(order.balanceDue) * 100) / 100;
       if (!(qrAmount > 0)) {
         throw new BadRequestException('Nothing is due on this order');
@@ -1437,6 +1465,7 @@ export class CustomerOrderService {
     if (order.status === 'cancelled') {
       throw new BadRequestException('This order was cancelled');
     }
+    assertQrOrderPayable(order);
 
     const customerInfo = order.customerInfo as Record<string, string>;
     // Charge what is still due — not the order total, which would overcharge
@@ -1530,25 +1559,4 @@ export class CustomerOrderService {
 
     return { message: 'Thank you for your feedback!' };
   }
-}
-
-/**
- * QR customers pay by UPI (self-reported, staff-confirmed) or through the
- * platform order checkout (Dodo); the business's own Razorpay/Stripe isn't
- * offered on the QR surface. Prepayment without either would leave every
- * prepay-required QR order unpayable until the unpaid sweep cancels it.
- */
-export function assertQrPaymentPath(
-  upi: { enabled?: boolean; vpa?: string } | null | undefined,
-  qrCheckout: boolean,
-): void {
-  const upiReady =
-    upi?.enabled === true && typeof upi.vpa === 'string' && !!upi.vpa.trim();
-  if (upiReady || qrCheckout) return;
-  throw new ConflictException({
-    code: 'PAYMENT_PATH_REQUIRED',
-    message:
-      'Prepayment needs a way for QR customers to pay: turn on UPI with your VPA first.',
-    details: { upiReady, qrCheckout },
-  });
 }

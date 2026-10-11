@@ -1,6 +1,5 @@
 <script lang="ts">
   import {
-    ApiError,
     fetchQrOrdering,
     fetchUpiSettingsView,
     fetchUpiTestQr,
@@ -12,14 +11,14 @@
   } from '@ocopus/client-core';
   import { UPI_VPA_PATTERN } from '@ocopus/domain';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, Field, Icon, Input, MoneyInput, Switch } from '@ocopus/ui';
+  import { Button, Field, Icon, Input, Switch } from '@ocopus/ui';
   import type { Snippet } from 'svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
   import { publicEnv } from '$lib/env';
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
-  import { readinessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
+  import { settingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import { PageForms, SectionForm } from '$lib/settings/form.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
@@ -35,7 +34,6 @@
   const ws = settingsWorkspace();
   const env = publicEnv();
   const access = $derived(ws.access);
-  const readiness = readinessQuery(ws);
   const forms = new PageForms();
 
   const upiQuery = createQuery(() => ({
@@ -94,40 +92,27 @@
     selfOrderEnabled: boolean;
     qrRequireSeated: boolean;
     qrTablePin: boolean;
-    /** '' = off. */
-    prepayAbove: string;
-    requirePrepayment: boolean;
   }
+  // Table QR is paid at the end (qr-ordering-simple-brief): the two prepay
+  // controls and their payment-path check are gone (WEB-QR-05).
   const qr = forms.add(
     new SectionForm<Qr>({
-      label: 'QR ordering',
+      label: 'Table QR ordering',
       seed: () =>
         qrQuery.data
           ? {
               selfOrderEnabled: qrQuery.data.selfOrderEnabled,
               qrRequireSeated: qrQuery.data.qrRequireSeated,
               qrTablePin: qrQuery.data.qrTablePin,
-              prepayAbove: qrQuery.data.qrPrepayAbove === null ? '' : String(qrQuery.data.qrPrepayAbove),
-              requirePrepayment: qrQuery.data.requirePrepayment,
             }
           : null,
       editable: () => access.qrOrdering.write,
-      validate: (d) => {
-        const e: Record<string, string> = {};
-        if (d.prepayAbove.trim()) {
-          const n = Number(d.prepayAbove);
-          if (!Number.isFinite(n) || n < 0 || n > 1000000) e.prepayAbove = 'Enter an amount up to 10,00,000.';
-        }
-        return e;
-      },
+      validate: () => ({}),
       save: async (d) => {
-        const above = d.prepayAbove.trim() ? Number(d.prepayAbove) : null;
         const saved = await saveQrOrdering(ws.client, ws.businessId, {
           selfOrderEnabled: d.selfOrderEnabled,
           qrRequireSeated: d.qrRequireSeated,
           qrTablePin: d.qrTablePin,
-          qrPrepayAbove: above,
-          requirePrepayment: d.requirePrepayment,
           expectedVersion: qrQuery.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(settingsKeys.qrOrdering(ws.businessId), saved);
@@ -135,19 +120,11 @@
           selfOrderEnabled: saved.selfOrderEnabled,
           qrRequireSeated: saved.qrRequireSeated,
           qrTablePin: saved.qrTablePin,
-          prepayAbove: saved.qrPrepayAbove === null ? '' : String(saved.qrPrepayAbove),
-          requirePrepayment: saved.requirePrepayment,
         };
       },
       refetch: () => qrQuery.refetch(),
-      fieldFor: (error: ApiError) => (error.code === 'PAYMENT_PATH_REQUIRED' ? 'requirePrepayment' : null),
     }),
   );
-
-  // The QR payment path (BE-SET-04): UPI with an id, or the platform checkout.
-  const path = $derived(readiness.data?.qrPaymentPath ?? upiQuery.data?.enabled === true);
-  const upiOnlyPath = $derived(!!readiness.data?.upi.ready && !readiness.data?.qrCheckout);
-  const asksPrepayment = $derived(!!qr.draft && (qr.draft.requirePrepayment || !!qr.draft.prepayAbove.trim()));
 
   let testQr = $state<string | null>(null);
   let testBusy = $state(false);
@@ -166,7 +143,6 @@
   }
 
   const ue = $derived(upi.visibleErrors);
-  const qe = $derived(qr.visibleErrors);
 </script>
 
 <svelte:head><title>UPI and QR ordering · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -255,7 +231,7 @@
 
 <SettingsBlock
   id="qr-ordering"
-  title="QR ordering"
+  title="Table QR ordering"
   description="Rules for orders placed by scanning a table's QR code. QR orders carry no service charge."
 >
   {#if !access.qrOrdering.read}
@@ -278,19 +254,6 @@
     <FormSkeleton rows={4} toggles />
   {:else}
     <ConflictAlert form={qr} />
-    {#snippet prepayNote()}
-      {#if !path}
-        <p class="mt-1 text-sm text-warning-soft-foreground" data-testid="prepay-blocked">
-          Prepayment needs UPI with your UPI ID, so customers can pay from their phone.
-          <a href="#upi" class="text-primary underline underline-offset-4">Set up UPI</a>
-        </p>
-      {:else if upiOnlyPath && asksPrepayment}
-        <p class="mt-1 text-sm text-muted-foreground">
-          Customers self-report UPI payments; staff confirm or reject them on the order.
-        </p>
-      {/if}
-      {#if qe.requirePrepayment}<p class="mt-1 text-sm text-destructive" role="alert">{qe.requirePrepayment}</p>{/if}
-    {/snippet}
     <ul class="flex flex-col divide-y border-y">
       {@render toggle(
         'Take orders from table QRs',
@@ -315,28 +278,10 @@
         (v) => (qr.draft!.qrTablePin = v),
         !qr.editable,
       )}
-      {@render toggle(
-        'Pay before the kitchen starts',
-        'Every QR order is paid first. Off: guests pay at the end, unless the order is over the amount below.',
-        qr.draft.requirePrepayment,
-        (v) => (qr.draft!.requirePrepayment = v),
-        !qr.editable || (!path && !qr.draft.requirePrepayment),
-        prepayNote,
-      )}
     </ul>
-    <Field.Root invalid={!!qe.prepayAbove} disabled={!qr.editable || (!path && !qr.draft.prepayAbove)}>
-      <Field.Label>Prepay orders above</Field.Label>
-      <MoneyInput
-        bind:value={qr.draft.prepayAbove}
-        currency={ws.currency}
-        class="max-w-48"
-        disabled={!qr.editable || (!path && !qr.draft.prepayAbove)}
-      />
-      <Field.Description>
-        Leave empty to turn this off; 0 means every QR order. Staff can’t accept these until they’re paid.
-      </Field.Description>
-      <Field.Error message={qe.prepayAbove} />
-    </Field.Root>
+    <p class="text-sm text-muted-foreground">
+      Staff accept each QR order before it reaches the kitchen. Guests pay at the end, like any table: UPI on the bill, card, or at the counter.
+    </p>
     {#if !qr.editable}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
   {/if}
 </SettingsBlock>

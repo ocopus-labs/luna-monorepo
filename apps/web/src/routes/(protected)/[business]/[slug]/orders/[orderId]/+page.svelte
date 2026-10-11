@@ -498,7 +498,7 @@
     {#if order.status === 'pending_approval'}
       <p class="flex items-center gap-2 rounded-lg bg-warning-soft px-4 py-3 text-sm text-warning-soft-foreground">
         <Icon name="approval" class="size-5" />
-        This order is waiting for a manager. {#if access.approve}<a class="font-medium underline" href="{o.tenant}/orders/pending-approval">Review it in Approval</a>{/if}
+        {order.orderSource === 'customer_qr' ? 'This QR order is waiting to be accepted.' : 'This order is waiting for a manager.'} {#if access.approve}<a class="font-medium underline" href="{o.tenant}/orders/pending-approval">Review it in Approval</a>{/if}
       </p>
     {/if}
 

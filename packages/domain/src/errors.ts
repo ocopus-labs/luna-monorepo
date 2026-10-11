@@ -721,7 +721,7 @@ export const ERROR_CODES = {
     httpStatus: 403,
     area: 'orders',
     description:
-      'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs a manager or above (BE-29).',
+      'Accepting or rejecting a pending_approval order (accept/reject, or PATCH …/status from pending_approval) needs STAFF or above for a table-QR dine-in order and a manager or above for an online one (BE-29, BE-QR-04, `canDecidePendingOrder`). ACCOUNTANT never decides. The name is historical.',
   },
   ORDER_CHANGED: {
     httpStatus: 409,
@@ -958,11 +958,20 @@ export const ERROR_CODES = {
     description:
       'QR ordering is paused for this table (three spam rejects within an hour, BE-OO-29) until staff resume it. Generic message; ask staff.',
   },
-  PREPAYMENT_PENDING: {
+  // `PREPAYMENT_PENDING` is retired with BE-OO-30 (qr-ordering-simple-brief
+  // BE-QR-01): a table-QR order is paid at the end, and payment never gates
+  // an accept.
+  QR_ORDER_NOT_ACCEPTED: {
     httpStatus: 409,
     area: 'orders',
     description:
-      'The QR order must be paid before it can be accepted (`ordering.qrPrepayAbove`, BE-OO-30). Confirm the customer payment first.',
+      'No payment starts on a table-QR order before staff accept it (UPI QR by tracking token, Dodo, Razorpay or Stripe): it is paid at the end, and money on a rejected order would need a refund (BE-QR-03). Show the message; the tracker offers pay buttons once it is accepted.',
+  },
+  SELF_REPORT_NOT_AVAILABLE: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'A table-QR order is paid at the end, to staff (UPI on the bill, card or the counter), so the guest’s “I’ve paid” self-report is not offered on it (BE-QR-03). Online orders keep it. Show the message.',
   },
 
   FLOOR_LAYOUT_CONFLICT: {
@@ -1060,12 +1069,8 @@ export const ERROR_CODES = {
     description:
       'The selected mode disagrees with the keys (test keys saved as live or the reverse). The mode is taken from the key prefix. `details` = {provider, keyMode, mode}.',
   },
-  PAYMENT_PATH_REQUIRED: {
-    httpStatus: 409,
-    area: 'payments',
-    description:
-      'Prepayment for QR orders (`requirePrepayment`, or `qrPrepayAbove` set) needs a way for QR customers to pay: UPI enabled with a VPA, or the platform order checkout. `details` = {upiReady, qrCheckout}.',
-  },
+  // `PAYMENT_PATH_REQUIRED` is retired (BE-QR-02): it guarded the QR prepay
+  // settings, which were removed.
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,
     area: 'payments',

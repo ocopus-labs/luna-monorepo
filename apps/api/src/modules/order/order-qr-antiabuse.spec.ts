@@ -1,5 +1,6 @@
 // QR anti-abuse on the staff side, OrderService on the in-memory money db:
-// BE-OO-30 accept refused until a prepay-required order is paid; BE-OO-29
+// BE-QR-01 payment never gates an accept; BE-QR-04 STAFF+ decide QR dine-in
+// orders, MANAGER+ online ones, never ACCOUNTANT; BE-OO-29
 // reject as spam blocks the device and phone (hashed) and pauses the table on
 // the third spam reject within an hour; BE-OO-26 the KOT carries the PIN.
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
@@ -48,6 +49,7 @@ import {
 } from '../../../test/helpers/fake-money-db';
 
 const MANAGER = { role: 'manager' };
+const STAFF = { role: 'staff' };
 const DEVICE_HASH = qrAbuseHash('device', 'device-aaaaaaaaaaaaaaaa');
 
 const qrOrder = (overrides: Record<string, unknown> = {}) => ({
@@ -162,51 +164,98 @@ beforeEach(() => {
 });
 afterEach(() => jest.restoreAllMocks());
 
-describe('BE-OO-30: a prepay-required QR order is accepted only once paid', () => {
-  it('accept is refused with 409 PREPAYMENT_PENDING while unpaid; nothing changes', async () => {
-    const { service, order } = setup([qrOrder({ prepayRequired: true })]);
-    const err = await service
-      .acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER)
-      .catch((e) => e);
-    expect(err.getStatus()).toBe(409);
-    expect(codeOf(err)).toBe('PREPAYMENT_PENDING');
-    expect(order().status).toBe('pending_approval');
+describe('BE-QR-01: payment never gates accepting a QR order (BE-OO-30 removed)', () => {
+  it('a ₹10,000 QR order is accepted unpaid: no PREPAYMENT_PENDING', async () => {
+    const { service, order } = setup([
+      qrOrder({
+        balanceDue: 10000,
+        pricing: { subtotal: 10000, taxAmount: 0, discountAmount: 0, total: 10000 },
+      }),
+    ]);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(order().status).toBe('active');
+    expect(order().paymentStatus).toBe('pending');
   });
 
-  it('PATCH …/status to active is refused the same way (no side door)', async () => {
-    const { service } = setup([
-      qrOrder({ prepayRequired: true, paymentStatus: 'partial' }),
-    ]);
-    const err = await service
-      .updateOrderStatus(
+  it('a legacy row still stamped prepayRequired is accepted unpaid, by STAFF too', async () => {
+    for (const actor of [MANAGER, STAFF]) {
+      const { service, order } = setup([qrOrder({ prepayRequired: true })]);
+      await service.acceptQrOrder('r-1', 'o-1', 'u-1', actor);
+      expect(order().status).toBe('active');
+    }
+  });
+
+  it('every not-fully-paid state is accepted, through accept and PATCH …/status alike', async () => {
+    for (const paymentStatus of ['pending', 'partial', 'partially_refunded', 'refunded']) {
+      const viaAccept = setup([qrOrder({ prepayRequired: true, paymentStatus })]);
+      await viaAccept.service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+      expect(viaAccept.order().status).toBe('active');
+
+      const viaStatus = setup([qrOrder({ prepayRequired: true, paymentStatus })]);
+      await viaStatus.service.updateOrderStatus(
         'r-1',
         'o-1',
         'u-1',
         { status: 'active' } as never,
-        MANAGER,
-      )
-      .catch((e) => e);
-    expect(codeOf(err)).toBe('PREPAYMENT_PENDING');
-  });
-
-  it('once paid, it is accepted', async () => {
-    const { service, order } = setup([
-      qrOrder({ prepayRequired: true, paymentStatus: 'paid', balanceDue: 0 }),
-    ]);
-    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
-    expect(order().status).toBe('active');
-  });
-
-  it('an order without the flag is accepted unpaid, as before', async () => {
-    const { service, order } = setup([qrOrder()]);
-    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
-    expect(order().status).toBe('active');
+        STAFF,
+      );
+      expect(viaStatus.order().status).toBe('active');
+    }
   });
 
   it('it can still be rejected unpaid', async () => {
     const { service, order } = setup([qrOrder({ prepayRequired: true })]);
-    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'Out of stock', MANAGER);
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'Out of stock', STAFF);
     expect(order().status).toBe('cancelled');
+  });
+});
+
+describe('BE-QR-04: who decides a QR dine-in order', () => {
+  it('STAFF accepts and rejects (incl. spam) a table-QR order', async () => {
+    const accepted = setup([qrOrder()]);
+    await accepted.service.acceptQrOrder('r-1', 'o-1', 'u-1', STAFF);
+    expect(accepted.order().status).toBe('active');
+
+    const rejected = setup([qrOrder()]);
+    await rejected.service.rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', STAFF);
+    expect(rejected.order().status).toBe('cancelled');
+    expect(rejected.order().timestamps.rejectedAsSpam).toBe(true);
+    expect(rejected.blocks.map((b) => b.kind).sort()).toEqual(['device', 'phone']);
+  });
+
+  it('ACCOUNTANT, a missing role and an unknown role are refused: 403, nothing changes', async () => {
+    for (const actor of [{ role: 'accountant' }, undefined, { role: 'viewer' }]) {
+      const { service, order } = setup([qrOrder()]);
+      const accept = await service
+        .acceptQrOrder('r-1', 'o-1', 'u-1', actor as never)
+        .catch((e) => e);
+      expect(accept.getStatus()).toBe(403);
+      expect(codeOf(accept)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+      const reject = await service
+        .rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', actor as never)
+        .catch((e) => e);
+      expect(codeOf(reject)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+      expect(order().status).toBe('pending_approval');
+    }
+  });
+
+  it('an online order still needs a manager: STAFF gets 403', async () => {
+    for (const orderType of ['takeaway', 'delivery']) {
+      const { service, order } = setup([
+        qrOrder({ orderSource: 'online', orderType, tableId: null }),
+      ]);
+      const err = await service
+        .acceptQrOrder('r-1', 'o-1', 'u-1', STAFF)
+        .catch((e) => e);
+      expect(codeOf(err)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+      const rej = await service
+        .rejectQrOrder('r-1', 'o-1', 'u-1', 'No', STAFF)
+        .catch((e) => e);
+      expect(codeOf(rej)).toBe('ORDER_APPROVAL_REQUIRES_MANAGER');
+      expect(order().status).toBe('pending_approval');
+      await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+      expect(order().status).toBe('active');
+    }
   });
 });
 
@@ -361,97 +410,6 @@ describe('BE-OO-25 (review B1): a cancelled QR order leaves the host-seated tabl
   });
 });
 
-describe('BE-OO-30 (review B2): the unpaid sweep on a prepay-required QR order, under the lock', () => {
-  const OLD = new Date('2026-10-07T10:00:00Z');
-  const CUTOFF = new Date('2026-10-07T10:30:00Z');
-  const prepay = (o: Record<string, unknown> = {}) =>
-    qrOrder({ prepayRequired: true, updatedAt: OLD, ...o });
-
-  it('expires it as system, and the seated table keeps its session', async () => {
-    const { service, order, db } = setup([prepay()]);
-    await service.expireUnpaidOrder('r-1', 'o-1', CUTOFF);
-    expect(order().status).toBe('cancelled');
-    expect(order().timestamps).toMatchObject({ cancelledBy: 'system' });
-    expect(order().timestamps.expiredAt).toEqual(expect.any(String));
-    expect(db.tables[0]).toMatchObject({
-      status: 'occupied',
-      currentSession: SESSION,
-    });
-    // A second sweep finds nothing to do.
-    const again = await service
-      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
-      .catch((e) => e);
-    expect(codeOf(again)).toBe('ORDER_NOT_CANCELLABLE');
-  });
-
-  it('a UPI self-report waiting for staff keeps it alive', async () => {
-    const { service, order } = setup([prepay()], {}, [
-      {
-        id: 'p-self',
-        restaurantId: 'r-1',
-        orderId: 'o-1',
-        amount: 900,
-        method: 'upi',
-        status: 'pending',
-        idempotencyKey: 'self-report:o-1',
-        deletedAt: null,
-      },
-    ]);
-    const err = await service
-      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
-      .catch((e) => e);
-    expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
-    expect(order().status).toBe('pending_approval');
-  });
-
-  it('an open gateway attempt keeps it alive', async () => {
-    const { service, order, db } = setup([prepay()]);
-    db.gatewayAttempts.push({
-      id: 'ga-1',
-      restaurantId: 'r-1',
-      orderId: 'o-1',
-      gateway: 'razorpay',
-      reference: 'order_rzp',
-      amount: 900,
-      state: 'created',
-    });
-    const err = await service
-      .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
-      .catch((e) => e);
-    expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
-    expect(order().status).toBe('pending_approval');
-  });
-
-  it('touched since the cutoff (a payment started), or partly paid: not expired', async () => {
-    for (const o of [
-      { updatedAt: new Date('2026-10-07T10:31:00Z') },
-      { paymentStatus: 'partial' },
-    ]) {
-      const { service, order } = setup([prepay(o)]);
-      const err = await service
-        .expireUnpaidOrder('r-1', 'o-1', CUTOFF)
-        .catch((e) => e);
-      expect(codeOf(err)).toBe('ORDER_NOT_CANCELLABLE');
-      expect(order().status).toBe('pending_approval');
-    }
-  });
-});
-
-describe('BE-OO-30: accept refuses every not-fully-paid state', () => {
-  it('partial, partially_refunded and refunded are all PREPAYMENT_PENDING', async () => {
-    for (const paymentStatus of ['partial', 'partially_refunded', 'refunded']) {
-      const { service, order } = setup([
-        qrOrder({ prepayRequired: true, paymentStatus }),
-      ]);
-      const err = await service
-        .acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER)
-        .catch((e) => e);
-      expect(codeOf(err)).toBe('PREPAYMENT_PENDING');
-      expect(order().status).toBe('pending_approval');
-    }
-  });
-});
-
 describe('BE-OO-29: spam reject is a QR measure', () => {
   it('an online order rejected as spam blocks nothing', async () => {
     const { service, blocks } = setup([
@@ -544,10 +502,24 @@ describe('BE-OO-25 (2026-10-11): accepting a QR order seats its table', () => {
     expect(db.tables[0].status).toBe('available');
   });
 
-  it('a refused accept (prepay pending) seats nothing', async () => {
-    const { service, db } = setup([qrOrder({ prepayRequired: true })]);
+  it('a STAFF accept seats the table too (#135 kept)', async () => {
+    const { service, db, order } = setup([qrOrder({ prepayRequired: true })]);
     freeTable(db);
-    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER).catch(() => null);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', STAFF);
+    expect(order().status).toBe('active');
+    expect(db.tables[0].status).toBe('occupied');
+    expect(db.tables[0].currentSession).toMatchObject({
+      orderId: 'o-1',
+      qrSeated: true,
+    });
+  });
+
+  it('a refused accept (ACCOUNTANT) seats nothing', async () => {
+    const { service, db } = setup([qrOrder()]);
+    freeTable(db);
+    await service
+      .acceptQrOrder('r-1', 'o-1', 'u-1', { role: 'accountant' })
+      .catch(() => null);
     expect(db.tables[0].status).toBe('available');
   });
 });

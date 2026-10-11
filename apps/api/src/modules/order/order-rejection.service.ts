@@ -1,7 +1,6 @@
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   HttpException,
   Injectable,
   Logger,
@@ -12,7 +11,6 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { PaymentService } from 'src/modules/payment';
-import { getRoleRank, USER_ROLES } from 'src/lib/auth/roles.constants';
 import {
   MONEY_EPSILON,
   SETTLED_PAYMENT_STATUSES,
@@ -20,8 +18,15 @@ import {
   roundMoney,
 } from 'src/lib/payments';
 import { OrderService } from './order.service';
+import {
+  approvalRequiresManager,
+  canDecidePendingOrder,
+} from './order-approval-access';
 
 type Actor = { role?: string; userId?: string };
+
+/** The lowest bar any order has: a table-QR dine-in one (STAFF+). */
+const QR_DINE_IN = { orderSource: 'customer_qr', orderType: 'dine_in' };
 
 /** One automatic refund made (or found) while rejecting an order. */
 export interface RejectionRefund {
@@ -42,7 +47,8 @@ export const REJECTION_REFUND_REASON = 'Order rejected';
 /**
  * BE-44: rejecting a prepaid `pending_approval` order (QR or online, paid
  * through the gateway) refunds it automatically through the original gateway,
- * then cancels it. MANAGER+ (BE-29).
+ * then cancels it. STAFF+ for a table-QR dine-in order, MANAGER+ for an
+ * online one (BE-29, BE-QR-04).
  *
  * 1. Under the order lock, the order must still be `pending_approval` (else
  *    409 `ORDER_ALREADY_DECIDED`). Money held outside a gateway (a confirmed
@@ -78,14 +84,13 @@ export class OrderRejectionService {
     reason: string | undefined,
     actor?: Actor,
   ) {
-    if (getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)) {
-      throw new ForbiddenException({
-        code: 'ORDER_APPROVAL_REQUIRES_MANAGER',
-        message: 'Only a manager can accept or reject this order.',
-      });
+    // Nobody below STAFF (nor ACCOUNTANT) decides any order; whether STAFF
+    // may decide this one depends on its source, checked under the lock.
+    if (!canDecidePendingOrder(actor?.role, QR_DINE_IN)) {
+      throw approvalRequiresManager();
     }
 
-    const plan = await this.claim(businessId, orderId, staffId);
+    const plan = await this.claim(businessId, orderId, staffId, actor);
     const refunds: RejectionRefund[] = [];
     for (const p of plan) {
       // The body is fixed per (order, payment), so any reject of this order —
@@ -145,7 +150,12 @@ export class OrderRejectionService {
    * Decide what to refund and claim the order, under its lock. Returns the
    * gateway payments to refund (empty for an unpaid order).
    */
-  private async claim(businessId: string, orderId: string, staffId: string) {
+  private async claim(
+    businessId: string,
+    orderId: string,
+    staffId: string,
+    actor?: Actor,
+  ) {
     return this.prisma.$transaction(async (tx) => {
       if (!(await lockOrderForPayment(tx, orderId, businessId))) {
         throw new NotFoundException('Order not found');
@@ -154,6 +164,10 @@ export class OrderRejectionService {
         where: { id: orderId, restaurantId: businessId, deletedAt: null },
       });
       if (!order) throw new NotFoundException('Order not found');
+      // BE-QR-04: STAFF+ for a table-QR dine-in order, MANAGER+ otherwise.
+      if (!canDecidePendingOrder(actor?.role, order)) {
+        throw approvalRequiresManager();
+      }
       if (order.status !== 'pending_approval') {
         throw new ConflictException({
           code: 'ORDER_ALREADY_DECIDED',

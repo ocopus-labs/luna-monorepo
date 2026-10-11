@@ -9,9 +9,8 @@ import { OrderService } from 'src/modules/order/order.service';
  * BE-OO-06 (PRD 06 ONL-FR-68, Q3; decided 2026-10-07): an online order the
  * customer chose to pay through a gateway, and never paid, is cancelled after
  * 30 minutes so the restaurant isn't left holding it. Cash and pay-at-counter
- * orders never expire. QR orders never expire either, except one that must be
- * prepaid (BE-OO-30, `prepayRequired`): unpaid and untouched for 30 minutes,
- * it is cancelled the same way.
+ * orders never expire. Table-QR orders never expire: they are paid at the end
+ * (BE-OO-30 was removed, qr-ordering-simple-brief BE-QR-01).
  *
  * "Untouched for 30 minutes" is the order row's `updatedAt`: starting a
  * payment (Razorpay order, Stripe intent, Dodo checkout) touches the row, so a
@@ -38,8 +37,6 @@ const BATCH = 200;
 
 interface ExpiryCandidate {
   orderSource: string | null;
-  /** BE-OO-30: a QR order over the prepay threshold. */
-  prepayRequired?: boolean | null;
   status: string;
   paymentStatus: string;
   customerInfo: unknown;
@@ -51,13 +48,6 @@ interface ExpiryCandidate {
 export function isExpirableOnlineOrder(order: ExpiryCandidate): boolean {
   const method = (order.customerInfo as { paymentMethod?: unknown } | null)
     ?.paymentMethod;
-  if (order.orderSource === 'customer_qr') {
-    return (
-      order.prepayRequired === true &&
-      order.status === 'pending_approval' &&
-      order.paymentStatus === 'pending'
-    );
-  }
   return (
     order.orderSource === 'online' &&
     order.status === 'pending_approval' &&
@@ -105,14 +95,10 @@ export class OnlineOrderExpiryService {
         updatedAt: { lt: cutoff },
         // In the query, not after it: unaccepted cash orders never expire,
         // and must not fill every batch ahead of the ones that do.
-        OR: [
-          ...GATEWAY_PREPAID_METHODS.map((method) => ({
-            orderSource: 'online',
-            customerInfo: { path: ['paymentMethod'], equals: method },
-          })),
-          // BE-OO-30: QR orders that must be paid before staff accept them.
-          { orderSource: 'customer_qr', prepayRequired: true },
-        ],
+        OR: GATEWAY_PREPAID_METHODS.map((method) => ({
+          orderSource: 'online',
+          customerInfo: { path: ['paymentMethod'], equals: method },
+        })),
       },
       orderBy: { updatedAt: 'asc' },
       take: BATCH,
@@ -120,7 +106,6 @@ export class OnlineOrderExpiryService {
         id: true,
         restaurantId: true,
         orderSource: true,
-        prepayRequired: true,
         status: true,
         paymentStatus: true,
         customerInfo: true,

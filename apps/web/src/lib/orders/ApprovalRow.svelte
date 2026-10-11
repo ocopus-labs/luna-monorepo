@@ -1,7 +1,7 @@
 <script lang="ts">
   import { acceptOrder, rejectOrder, type OrderView, type PolicyClient } from '@ocopus/client-core';
   import { APPROVAL_THRESHOLDS } from '@ocopus/domain';
-  import { Badge, Button, ConfirmDialog, Icon, IconButton, cn, toast } from '@ocopus/ui';
+  import { Badge, Button, Checkbox, ConfirmDialog, Field, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { money } from '$lib/pos/money';
   import AgeText from './AgeText.svelte';
@@ -17,12 +17,15 @@
   import ReasonField from './ReasonField.svelte';
 
   /**
-   * A customer order waiting for a manager (orders-kds-brief §6; ORD-FR-46..48).
-   * The row expands inline to show every line, its picks and notes, and the
-   * server's total before Accept, so nothing is accepted unseen. Accept and
-   * Reject are MANAGER+ (BE-29); others see "Waiting for a manager". A
-   * second manager deciding first returns 409 `ORDER_ALREADY_DECIDED`: the
-   * row leaves and says so.
+   * A customer order waiting to be accepted (orders-kds-brief §6; ORD-FR-46..48;
+   * qr-ordering-simple-brief S1/S2). The row expands inline to show every
+   * line, its picks and notes, and the server's total before Accept, so
+   * nothing is accepted unseen. A table-QR order is decided by STAFF and up,
+   * an online one by MANAGER and up (BE-29, BE-QR-04; `canDecide` is worked
+   * out per order by the caller). A table-QR order shows no payment label:
+   * it's paid at the end, so "unpaid" is normal. Reject can mark a QR order
+   * as spam (BE-OO-29). Someone deciding first returns 409
+   * `ORDER_ALREADY_DECIDED`: the row leaves and says so.
    */
   interface Props {
     order: OrderView;
@@ -57,9 +60,12 @@
   const risks = $derived(riskFlagLabels(order));
   const pay = $derived(paymentStatus(order.paymentStatus));
   const prepaid = $derived(order.paymentStatus === 'paid' || order.paymentStatus === 'partial');
+  /** A table-QR order: pay at the end, spam reject, decided on the floor. */
+  const tableQr = $derived(order.orderSource === 'customer_qr');
   let busy = $state<'accept' | 'reject' | null>(null);
   let rejectOpen = $state(false);
   let reason = $state('');
+  let spam = $state(false);
 
   async function accept() {
     busy = 'accept';
@@ -82,11 +88,12 @@
   async function reject() {
     busy = 'reject';
     try {
+      // BE-OO-29: the reason "spam" blocks the phone and device for 30 days.
       const { refunded } = await rejectOrder(
         client,
         businessId,
         order.id,
-        reason.trim() || undefined,
+        tableQr && spam ? 'spam' : reason.trim() || undefined,
       );
       rejectOpen = false;
       onDecided(order.id);
@@ -165,7 +172,7 @@
       <span class="text-sm font-semibold text-foreground tabular-nums"
         >{money(order.pricing.totalMinor, order.currency)}</span
       >
-      <span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>
+      {#if !tableQr}<span class="text-[0.8125rem] text-muted-foreground">{pay.label}</span>{/if}
     </span>
     {#if !compact}
       <AgeText from={order.createdAt} {now} thresholds={APPROVAL_THRESHOLDS} suffix=" waiting" />
@@ -190,6 +197,7 @@
           disabled={busy !== null}
           onclick={() => {
             reason = '';
+            spam = false;
             rejectOpen = true;
           }}>Reject</Button
         >
@@ -216,7 +224,7 @@
             thresholds={APPROVAL_THRESHOLDS}
             suffix=" waiting"
           />{/if}
-        Waiting for a manager
+        {tableQr ? 'Waiting for staff to accept' : 'Waiting for a manager'}
       </span>
     {/if}
   </div>
@@ -270,17 +278,25 @@
   title="Reject order {shortNumber(order)}?"
   description={prepaid
     ? `${money(order.pricing.totalMinor, order.currency)} was paid online. Rejecting refunds it to the customer through the same gateway, then tells them the order wasn't accepted.`
-    : 'The customer is told their order was not accepted.'}
+    : 'The guest is told the restaurant couldn’t take this order.'}
   confirmLabel="Reject order"
   cancelLabel="Keep order"
   tone="destructive"
   busy={busy === 'reject'}
   onConfirm={reject}
 >
-  <ReasonField
-    bind:value={reason}
-    chips={['Item unavailable', 'Kitchen closing', 'Too busy right now']}
-    max={500}
-    disabled={busy === 'reject'}
-  />
+  {#if !spam}
+    <ReasonField
+      bind:value={reason}
+      chips={['Item unavailable', 'Kitchen closing', 'Too busy right now']}
+      max={500}
+      disabled={busy === 'reject'}
+    />
+  {/if}
+  {#if tableQr}
+    <Field.Root orientation="horizontal" disabled={busy === 'reject'}>
+      <Checkbox bind:checked={spam} />
+      <Field.Label>This is spam: block this phone and device for 30 days</Field.Label>
+    </Field.Root>
+  {/if}
 </ConfirmDialog>

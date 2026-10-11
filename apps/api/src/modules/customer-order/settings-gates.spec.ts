@@ -63,11 +63,18 @@ jest.mock('src/lib/common', () => ({
   requestFingerprint: () => 'fp',
 }));
 
-import { BadRequestException, ConflictException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ValidationPipe,
+} from '@nestjs/common';
+import { UpdateOrderingSettingsDto } from './dto/customer-order.dto';
 import { assertOnlineOrderingConfig } from './online-order.service';
 import { CustomerOrderService } from './customer-order.service';
 import {
   DEFAULT_ONLINE_ORDERING_CONFIG,
+  legacyOrderingKeysOf,
+  withoutLegacyOrderingKeys,
   type OnlineOrderingConfig,
 } from './interfaces';
 
@@ -75,7 +82,8 @@ import {
  * Settings gates on the two ordering surfaces (PRD 16 SET-FR-16/41,
  * BE-SET-04/06). A store must never open in a state where orders cannot be
  * paid for: no order type, no payment method, "Pay online" with a gateway
- * that never settles, or QR prepayment with no way to pay.
+ * that never settles. (QR prepayment and its payment-path check were removed,
+ * BE-QR-02.)
  */
 
 const responseOf = (fn: () => unknown) => {
@@ -236,69 +244,69 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
 
   it.each([
     ['requirePrepayment: true', { requirePrepayment: true }],
-    ['qrPrepayAbove: 0 (every QR order)', { qrPrepayAbove: 0 }],
+    ['qrPrepayAbove: 0', { qrPrepayAbove: 0 }],
     ['qrPrepayAbove: 1500', { qrPrepayAbove: 1500 }],
   ])(
-    'refuses %s with no UPI and no platform checkout: 409 PAYMENT_PATH_REQUIRED, nothing written',
-    async (_label, dto) => {
-      const { service, tx } = makeMocks({});
-      const err = await service
-        .updateOrderingSettings('r-1', dto as any, 'u-1')
-        .catch((e) => e);
-      expect(err).toBeInstanceOf(ConflictException);
-      expect(err.getResponse()).toMatchObject({
-        code: 'PAYMENT_PATH_REQUIRED',
-        details: { upiReady: false, qrCheckout: false },
-      });
-      expect(tx.restaurant.update).not.toHaveBeenCalled();
-      expect(tx.auditLog.create).not.toHaveBeenCalled();
+    'BE-QR-02: a stale client sending %s with no payment path saves, the key ignored (no PAYMENT_PATH_REQUIRED)',
+    async (_label, legacy) => {
+      const { service, tx, dodo } = makeMocks({});
+      const result = await service.updateOrderingSettings(
+        'r-1',
+        { selfOrderEnabled: true, ...legacy } as any,
+        'u-1',
+      );
+      const settings = writtenSettings(tx);
+      expect(settings.ordering).toEqual({ selfOrderEnabled: true });
+      expect(result).not.toHaveProperty('qrPrepayAbove');
+      expect(result).not.toHaveProperty('requirePrepayment');
+      expect(
+        tx.auditLog.create.mock.calls[0][0].data.details.changes,
+      ).toEqual({ selfOrderEnabled: true });
+      expect(dodo.isOrderPaymentConfigured).not.toHaveBeenCalled();
     },
   );
 
-  it('a ready Razorpay/Stripe gateway is not a QR payment path (only UPI or the platform checkout)', async () => {
-    // Gateway credentials in the blob don't count: QR customers never see them.
-    const { service, tx } = makeMocks({
-      paymentCredentials: { razorpay: { enabled: true } },
-      upi: { enabled: false, vpa: 'shop@okhdfc' },
-    });
-    const err = await service
-      .updateOrderingSettings('r-1', { requirePrepayment: true } as any, 'u-1')
-      .catch((e) => e);
-    expect(err.getResponse()).toMatchObject({ code: 'PAYMENT_PATH_REQUIRED' });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
-  });
-
-  it('UPI enabled without a VPA is not a payment path', async () => {
-    const { service, tx } = makeMocks({ upi: { enabled: true, vpa: '  ' } });
-    const err = await service
-      .updateOrderingSettings('r-1', { qrPrepayAbove: 0 } as any, 'u-1')
-      .catch((e) => e);
-    expect(err.getResponse()).toMatchObject({
-      code: 'PAYMENT_PATH_REQUIRED',
-    });
-    expect(tx.restaurant.update).not.toHaveBeenCalled();
-  });
-
-  it('accepts prepayment when the platform order checkout is configured, without UPI', async () => {
-    const { service, tx } = makeMocks({}, true);
-    await service.updateOrderingSettings(
-      'r-1',
-      { qrPrepayAbove: 0 } as any,
-      'u-1',
+  it('BE-QR-02: the global whitelist pipe strips the removed keys instead of a 400', async () => {
+    const pipe = new ValidationPipe({ whitelist: true, transform: true });
+    const out = await pipe.transform(
+      {
+        qrTablePin: true,
+        qrPrepayAbove: 'not even a number',
+        requirePrepayment: 'yes',
+      },
+      { type: 'body', metatype: UpdateOrderingSettingsDto },
     );
-    expect(writtenSettings(tx).ordering.qrPrepayAbove).toBe(0);
+    expect(out).toBeInstanceOf(UpdateOrderingSettingsDto);
+    expect({ ...out }).toEqual({ qrTablePin: true });
   });
 
-  it('writes under the row lock and bumps versions.qrOrdering when UPI is ready', async () => {
+  it('BE-QR-02: a save drops a stored legacy prepay key, and reads never echo one', async () => {
+    const { service, tx, prisma } = makeMocks({
+      ordering: { selfOrderEnabled: true, qrPrepayAbove: 200, requirePrepayment: true },
+    });
+    await service.updateOrderingSettings('r-1', { qrTablePin: true }, 'u-1');
+    expect(writtenSettings(tx).ordering).toEqual({
+      selfOrderEnabled: true,
+      qrTablePin: true,
+    });
+    prisma.restaurant.findUnique.mockResolvedValueOnce({
+      settings: { ordering: { qrPrepayAbove: 200, requirePrepayment: true } },
+    });
+    const read = await service.getOrderingSettings('r-1');
+    expect(read).not.toHaveProperty('qrPrepayAbove');
+    expect(read).not.toHaveProperty('requirePrepayment');
+    expect(read).toMatchObject({ selfOrderEnabled: false, qrTablePin: false });
+  });
+
+  it('writes under the row lock and bumps versions.qrOrdering', async () => {
     const { service, tx } = makeMocks({
-      ...UPI_READY,
       currency: 'INR',
       versions: { qrOrdering: 2, tax: 4 },
-      ordering: { selfOrderEnabled: true },
+      ordering: { qrTablePin: true },
     });
     const result = await service.updateOrderingSettings(
       'r-1',
-      { requirePrepayment: true },
+      { selfOrderEnabled: true },
       'u-1',
     );
 
@@ -309,9 +317,9 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
     const settings = writtenSettings(tx);
     expect(settings.versions).toEqual({ qrOrdering: 3, tax: 4 });
     expect(settings.currency).toBe('INR');
-    expect(settings.ordering).toMatchObject({
+    expect(settings.ordering).toEqual({
+      qrTablePin: true,
       selfOrderEnabled: true,
-      requirePrepayment: true,
     });
     expect(tx.restaurant.update.mock.calls[0][0].where).toEqual({ id: 'r-1' });
     expect(tx.auditLog.create).toHaveBeenCalledWith({
@@ -321,18 +329,7 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
       }),
     });
     expect(result.version).toBe(3);
-    expect(result.requirePrepayment).toBe(true);
-  });
-
-  it('turning prepayment off (qrPrepayAbove: null) needs no payment path', async () => {
-    const { service, tx, dodo } = makeMocks({});
-    await service.updateOrderingSettings(
-      'r-1',
-      { selfOrderEnabled: true, requirePrepayment: false, qrPrepayAbove: null },
-      'u-1',
-    );
-    expect(dodo.isOrderPaymentConfigured).not.toHaveBeenCalled();
-    expect(writtenSettings(tx).versions).toEqual({ qrOrdering: 1 });
+    expect(result.selfOrderEnabled).toBe(true);
   });
 
   it('refuses a stale expectedVersion with SETTINGS_CONFLICT and writes nothing', async () => {
@@ -367,7 +364,7 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
     });
     // The response still carries every key, defaults filled in.
     expect(result.qrRequireSeated).toBe(false);
-    expect(result.requirePrepayment).toBe(false);
+    expect(result.onlineOrdering).toEqual(DEFAULT_ONLINE_ORDERING_CONFIG);
   });
 
   it('an owner-saved qrRequireSeated: true is kept and read back', async () => {
@@ -400,5 +397,38 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
     ).not.toHaveProperty('expectedVersion');
     expect(result).not.toHaveProperty('expectedVersion');
     expect(result.version).toBe(6);
+  });
+});
+
+describe('BE-QR-06: the legacy prepay key helpers (strip-qr-prepay script)', () => {
+  it('lists exactly the legacy keys present, whatever their value', () => {
+    expect(
+      legacyOrderingKeysOf({
+        selfOrderEnabled: true,
+        qrPrepayAbove: 200,
+        requirePrepayment: false,
+      }),
+    ).toEqual({ qrPrepayAbove: 200, requirePrepayment: false });
+    expect(legacyOrderingKeysOf({ qrPrepayAbove: null })).toEqual({
+      qrPrepayAbove: null,
+    });
+    expect(legacyOrderingKeysOf({ qrTablePin: true })).toEqual({});
+    expect(legacyOrderingKeysOf(null)).toEqual({});
+  });
+
+  it('strips them and keeps everything else, without touching the input', () => {
+    const stored = {
+      selfOrderEnabled: true,
+      qrTablePin: true,
+      qrPrepayAbove: 0,
+      requirePrepayment: true,
+      onlineOrdering: { enabled: true },
+    };
+    expect(withoutLegacyOrderingKeys(stored)).toEqual({
+      selfOrderEnabled: true,
+      qrTablePin: true,
+      onlineOrdering: { enabled: true },
+    });
+    expect(stored.qrPrepayAbove).toBe(0);
   });
 });

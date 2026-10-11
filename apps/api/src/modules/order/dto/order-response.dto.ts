@@ -162,11 +162,6 @@ export class OrderDto {
    * [] on other orders.
    */
   riskFlags: string[];
-  /**
-   * BE-OO-30: the QR order crossed the prepay threshold: accept is refused
-   * (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
-   */
-  prepayRequired: boolean;
   createdAt: Date;
   updatedAt: Date;
 }

@@ -250,7 +250,6 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
 /** QR self-order business info (`GET /public/order/:slug`). */
 export interface TableInfo {
   readonly business: StoreConfig['business'];
-  readonly requirePrepayment: boolean;
   readonly upi: boolean;
   readonly dodo: boolean;
   /** `null` when no table was asked about. */
@@ -264,8 +263,6 @@ export interface TableInfo {
     /** QR ordering paused on this table after spam (BE-OO-29). */
     readonly paused: boolean;
   } | null;
-  /** Orders above this total are prepaid before the restaurant accepts them (BE-OO-30); null = off. */
-  readonly prepayAbove: number | null;
 }
 
 export function parseTableInfo(raw: unknown): TableInfo {
@@ -284,7 +281,6 @@ export function parseTableInfo(raw: unknown): TableInfo {
       timezone: 'Asia/Kolkata',
       palette: str(b.palette, 'ledger'),
     },
-    requirePrepayment: bool(obj(b.ordering).requirePrepayment),
     upi: bool(pm.upi),
     dodo: bool(pm.dodo),
     table: t
@@ -296,10 +292,6 @@ export function parseTableInfo(raw: unknown): TableInfo {
           paused: t.paused === true,
         }
       : null,
-    prepayAbove: (() => {
-      const o = obj(b.ordering);
-      return o.qrPrepayAbove === null || o.qrPrepayAbove === undefined ? null : num(o.qrPrepayAbove);
-    })(),
   };
 }
 
@@ -447,6 +439,8 @@ export interface TrackedOrder {
   readonly currency: string;
   readonly balanceDue: number;
   readonly orderType: string;
+  /** `customer_qr` for a table-QR order (paid at the end), `online`, … */
+  readonly orderSource: string;
   readonly paymentMethod: string | null;
   readonly tableNumber: string | null;
   readonly createdAt: string;
@@ -455,6 +449,8 @@ export interface TrackedOrder {
   readonly feedbackSubmitted: boolean;
   readonly canCancel: boolean;
   readonly canPayOnline: boolean;
+  /** Table QR, once accepted, with the business's UPI set up (WEB-QR-02). */
+  readonly canPayUpi: boolean;
   readonly canSelfReport: boolean;
   readonly expired: boolean;
   readonly expiresAt: string | null;
@@ -511,6 +507,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     currency: str(o.currency, 'INR'),
     balanceDue: num(o.balanceDue),
     orderType: str(o.orderType),
+    orderSource: str(o.orderSource),
     paymentMethod: strOrNull(o.paymentMethod),
     tableNumber: strOrNull(o.tableNumber),
     createdAt: str(o.createdAt),
@@ -519,6 +516,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     feedbackSubmitted: bool(o.feedbackSubmitted),
     canCancel: bool(o.canCancel),
     canPayOnline: bool(o.canPayOnline),
+    canPayUpi: bool(o.canPayUpi),
     canSelfReport: bool(o.canSelfReport),
     expired: bool(o.expired),
     expiresAt: strOrNull(o.expiresAt),

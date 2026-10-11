@@ -187,14 +187,15 @@ export class CustomerPaymentDto {
   transactionReference?: string;
 }
 
+/**
+ * `PUT …/ordering/settings`. `qrPrepayAbove` and `requirePrepayment` were
+ * removed (BE-QR-02); a stale client that still sends them has them stripped
+ * by the global whitelist pipe, not refused.
+ */
 export class UpdateOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   selfOrderEnabled?: boolean;
-
-  @IsOptional()
-  @IsBoolean()
-  requirePrepayment?: boolean;
 
   /** BE-OO-25: QR place only while the table is seated. Default false. */
   @IsOptional()
@@ -205,16 +206,6 @@ export class UpdateOrderingSettingsDto {
   @IsOptional()
   @IsBoolean()
   qrTablePin?: boolean;
-
-  /**
-   * BE-OO-30: QR orders above this total must be paid before staff accept
-   * them; `null` turns it off, `0` means every QR order. Default null.
-   */
-  @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(1000000)
-  qrPrepayAbove?: number | null;
 
   /**
    * The section version the form loaded (BE-SET-02); a stale one is 409

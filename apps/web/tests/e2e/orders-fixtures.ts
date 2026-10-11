@@ -132,7 +132,7 @@ export class QrLimitError extends Error {
 export async function enableQrOrdering(host: Owner): Promise<void> {
   // Self-order needs the `qr-ordering` feature as well as the toggle (CUS-34).
   await setFeature(host, 'qr-ordering', true).catch(() => grantFeatures(host.business.id, ['qr-ordering']));
-  await host.call('PUT', `${base(host)}/ordering/settings`, { selfOrderEnabled: true, requirePrepayment: false });
+  await host.call('PUT', `${base(host)}/ordering/settings`, { selfOrderEnabled: true });
 }
 
 /** A customer's QR order at a table: lands as `pending_approval`. Public, so no session. */
@@ -167,7 +167,44 @@ export async function qrOrder(
   }
 }
 
-/** The customer says they paid (UPI) from the tracker: an open self-report on the order. */
+/**
+ * Test-only: an open UPI self-report on a table-QR order, as the tracker's
+ * "I've already paid" left it before BE-QR-03 refused self-report on table
+ * QR (409 `SELF_REPORT_NOT_AVAILABLE`). Reports made then stay confirmable,
+ * so the row is written straight to the database, shaped as the API wrote it.
+ */
+export async function legacySelfReport(
+  host: Owner,
+  order: { id: string; orderNumber: string; trackingToken: string },
+  amount: number,
+  reference = '4021 8876 1123',
+): Promise<void> {
+  const db = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL });
+  await db.connect();
+  try {
+    await db.query(
+      `insert into payments
+         (id, restaurant_id, order_id, order_number, payment_number, amount, currency, method, status,
+          gateway_transaction_id, customer_info, tax_details, idempotency_key, created_at, updated_at)
+       values ($1, $2, $3, $4, $5, $6, 'INR', 'upi', 'pending', $7, $8, '{}', $9, now(), now())`,
+      [
+        crypto.randomUUID(),
+        host.business.id,
+        order.id,
+        order.orderNumber,
+        `PAY-E2E-${crypto.randomUUID().slice(0, 8)}`,
+        amount,
+        reference,
+        JSON.stringify({ source: 'customer_qr', selfReported: true, trackingToken: order.trackingToken }),
+        `self-report:${order.id}`,
+      ],
+    );
+  } finally {
+    await db.end();
+  }
+}
+
+/** The customer says they paid (UPI) from an online order's tracker: an open self-report. */
 export async function selfReport(trackingToken: string, amount: number, reference = '4021 8876 1123'): Promise<void> {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(`${API_URL}/api/v1/public/order/track/${trackingToken}/payment`, {
@@ -278,7 +315,7 @@ export async function seedOrdersScenario(host: Owner): Promise<OrdersScenario> {
       { ...qr, menuItemId: menu.chai, name: 'Masala chai', basePrice: 40, quantity: 2 },
     ]);
     await accept(host, placed.id);
-    await selfReport(placed.trackingToken, await orderTotal(host, placed.id));
+    await legacySelfReport(host, placed, await orderTotal(host, placed.id));
     reportedOrder = placed;
     waiting = await qrOrder(host, 'T1', 'Priya Sharma', '9876500022', [
     { ...qr, quantity: 2 },

@@ -26,7 +26,6 @@ import {
   type QrRiskFlag,
 } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
-import type { OrderingSettings } from './interfaces';
 
 /**
  * QR anti-abuse checks for `placeCustomerOrder` (BE-OO-25..30). A table QR
@@ -377,15 +376,22 @@ export async function computeQrRiskFlags(
   return flags;
 }
 
-/** BE-OO-30: whether a QR order of this total must be paid before accept. */
-export function qrPrepayRequired(
-  ordering: Pick<OrderingSettings, 'qrPrepayAbove'>,
-  total: number,
-): boolean {
-  const above = ordering.qrPrepayAbove;
-  if (above === null || above === undefined) return false;
-  const limit = Number(above);
-  if (!Number.isFinite(limit) || limit < 0) return false;
-  // A free order has nothing to pay, so it can't wait on a payment.
-  return total > 0 && (limit === 0 || total > limit);
+
+/**
+ * BE-QR-03: a table-QR order is paid at the end, so no payment starts on it
+ * before staff accept it (nothing to refund if they reject it). The tracker
+ * hides the pay buttons until then; this is the server-side rule for every
+ * public route that starts a payment (UPI QR, Dodo, Razorpay, Stripe).
+ */
+export function assertQrOrderPayable(order: {
+  orderSource?: string | null;
+  status: string;
+}): void {
+  if (order.orderSource === 'customer_qr' && order.status === 'pending_approval') {
+    throw new ConflictException({
+      code: 'QR_ORDER_NOT_ACCEPTED',
+      message:
+        'The restaurant hasn’t accepted this order yet. You can pay once it’s accepted, or at the end.',
+    });
+  }
 }

@@ -37,7 +37,10 @@ export function ordersAccess(context: BusinessContext): OrdersAccess {
     // sends them (BE-ORD-09 strips them for STAFF).
     revenue: canSeeRevenue(role),
     changeStatus: allowed(order('PATCH', '/status')),
-    approve: allowed(order('POST', '/accept')) && MANAGER_PLUS.has(role),
+    // STAFF and up may accept (the route's roles, so never ACCOUNTANT); which
+    // orders a role decides is per order: `canDecidePendingOrder` (BE-QR-04,
+    // table-QR dine-in STAFF+, online MANAGER+).
+    approve: allowed(order('POST', '/accept')),
     editItems: allowed(order('POST', '/items')),
     itemStatus: allowed(order('PATCH', '/items/:itemId/status')),
     cancelItem: allowed(order('PATCH', '/items/:itemId/cancel')),

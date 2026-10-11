@@ -48,6 +48,9 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   id: 'o-1',
   restaurantId: 'r-1',
   orderNumber: 'ORD-1',
+  // Self-report is an online-order path; table QR refuses it (BE-QR-03).
+  orderSource: 'online',
+  orderType: 'takeaway',
   paymentStatus: 'pending',
   status: 'pending',
   currency: 'INR',
@@ -59,13 +62,22 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
   ...overrides,
 });
 
-function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
+function setup(
+  seed: { orders?: any[]; payments?: any[]; settings?: Record<string, unknown> } = {},
+  qrCheckout = false,
+) {
   const db = createFakeMoneyDb({
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
     // The tracker reads the business (suspended check, BE-PUB-07).
     restaurants: [
-      { id: 'r-1', name: 'Cafe', slug: 'cafe', status: 'active', settings: {} },
+      {
+        id: 'r-1',
+        name: 'Cafe',
+        slug: 'cafe',
+        status: 'active',
+        settings: seed.settings ?? {},
+      },
     ],
   });
   // The service resolves the token on the unique `trackingToken` column.
@@ -81,7 +93,7 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
     none,
     none,
     none,
-    { isOrderPaymentConfigured: () => false } as never,
+    { isOrderPaymentConfigured: () => qrCheckout } as never,
     none,
   );
   return { db, service };
@@ -416,5 +428,137 @@ describe('CustomerOrderService.getOrderByToken — awaiting verification flag', 
     const { service } = withReport({ paymentStatus: 'paid' });
     const { order } = await service.getOrderByToken('tok');
     expect(order.paymentAwaitingVerification).toBe(false);
+  });
+});
+
+describe('BE-QR-03: table-QR orders are paid at the end, not self-reported', () => {
+  const qr = (o: Record<string, unknown> = {}) =>
+    seedOrder({
+      orderSource: 'customer_qr',
+      orderType: 'dine_in',
+      tableNumber: '4',
+      status: 'pending_approval',
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ...o,
+    });
+
+  it.each(['pending_approval', 'active', 'preparing', 'serving'])(
+    'refuses self-report on a %s QR order: 409 SELF_REPORT_NOT_AVAILABLE, nothing recorded',
+    async (status) => {
+      const { db, service } = setup({ orders: [qr({ status })] });
+      const err = await service
+        .createCustomerPayment('tok', { amount: 300, method: 'upi' })
+        .catch((e) => e);
+      expect(err.getStatus()).toBe(409);
+      expect(err.getResponse()).toMatchObject({
+        code: 'SELF_REPORT_NOT_AVAILABLE',
+      });
+      expect(reports(db)).toHaveLength(0);
+      expect(theOrder(db)).toMatchObject({
+        paymentStatus: 'pending',
+        balanceDue: 300,
+      });
+    },
+  );
+
+  it('an online order still self-reports (kept until that flow is reviewed)', async () => {
+    const { db, service } = setup({
+      orders: [seedOrder({ status: 'pending_approval' })],
+    });
+    const result = await service.createCustomerPayment('tok', {
+      amount: 300,
+      method: 'upi',
+    });
+    expect(result.status).toBe('pending_verification');
+    expect(reports(db)).toHaveLength(1);
+  });
+
+  it('the QR tracker never offers self-report, nor a deadline', async () => {
+    for (const status of ['pending_approval', 'active', 'ready']) {
+      const { service } = setup({ orders: [qr({ status })] }, true);
+      const { order } = await service.getOrderByToken('tok');
+      expect(order.canSelfReport).toBe(false);
+      expect(order.expiresAt).toBeNull();
+      expect(order).not.toHaveProperty('prepayRequired');
+    }
+  });
+
+  it('pay online shows on a QR order only once accepted', async () => {
+    const waiting = setup({ orders: [qr()] }, true);
+    expect((await waiting.service.getOrderByToken('tok')).order).toMatchObject({
+      canPayOnline: false,
+      canCancel: true,
+    });
+    for (const status of ['active', 'preparing', 'ready', 'serving']) {
+      const accepted = setup({ orders: [qr({ status })] }, true);
+      const { order } = await accepted.service.getOrderByToken('tok');
+      expect(order.canPayOnline).toBe(true);
+      expect(order.canCancel).toBe(false);
+    }
+    // Online orders keep pay-online while waiting (unchanged).
+    const online = setup(
+      { orders: [seedOrder({ status: 'pending_approval' })] },
+      true,
+    );
+    expect((await online.service.getOrderByToken('tok')).order.canPayOnline).toBe(
+      true,
+    );
+  });
+
+  it('Pay by UPI shows on a QR order from Accepted, only with UPI set up', async () => {
+    const UPI = { upi: { enabled: true, vpa: 'cafe@okhdfc' } };
+    const waiting = setup({ orders: [qr()], settings: UPI });
+    expect((await waiting.service.getOrderByToken('tok')).order.canPayUpi).toBe(
+      false,
+    );
+    const accepted = setup({ orders: [qr({ status: 'active' })], settings: UPI });
+    expect(
+      (await accepted.service.getOrderByToken('tok')).order.canPayUpi,
+    ).toBe(true);
+    const noVpa = setup({
+      orders: [qr({ status: 'active' })],
+      settings: { upi: { enabled: true, vpa: ' ' } },
+    });
+    expect((await noVpa.service.getOrderByToken('tok')).order.canPayUpi).toBe(
+      false,
+    );
+    const paid = setup({
+      orders: [qr({ status: 'active', paymentStatus: 'paid', balanceDue: 0 })],
+      settings: UPI,
+    });
+    expect((await paid.service.getOrderByToken('tok')).order.canPayUpi).toBe(
+      false,
+    );
+    const online = setup({
+      orders: [seedOrder({ status: 'active' })],
+      settings: UPI,
+    });
+    expect(
+      (await online.service.getOrderByToken('tok')).order.canPayUpi,
+    ).toBe(false);
+  });
+
+  it('a legacy open self-report on a QR order is still shown as awaiting staff', async () => {
+    const { service } = setup({
+      orders: [qr()],
+      payments: [
+        {
+          id: 'p-self',
+          restaurantId: 'r-1',
+          orderId: 'o-1',
+          amount: 300,
+          method: 'upi',
+          status: 'pending',
+          idempotencyKey: KEY,
+          deletedAt: null,
+          createdAt: new Date(),
+        },
+      ],
+    });
+    const { order } = await service.getOrderByToken('tok');
+    expect(order.paymentAwaitingVerification).toBe(true);
+    // Nothing is known to be paid, so the guest can't cancel under it.
+    expect(order.canCancel).toBe(false);
   });
 });

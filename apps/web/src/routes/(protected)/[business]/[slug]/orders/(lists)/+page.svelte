@@ -10,6 +10,7 @@
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
   import { ErrorState, Icon, Skeleton, StatStrip, type Stat } from '@ocopus/ui';
   import { goto } from '$app/navigation';
+  import { canDecidePendingOrder } from '@ocopus/domain';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
   import { activeQuery, approvalsQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';
@@ -215,7 +216,7 @@
                   now={now.current}
                   businessId={o.businessId}
                   client={w.client}
-                  canDecide={o.access.approve}
+                  canDecide={o.access.approve && canDecidePendingOrder(o.access.role, order)}
                   expanded={expanded === order.id}
                   onToggle={() => (expanded = expanded === order.id ? null : order.id)}
                   onDecided={() => {}}

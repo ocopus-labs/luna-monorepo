@@ -824,8 +824,8 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
     // The restaurant's accent paints the tracker page.
     expect(business?.palette).toBe('graphite');
     expect(business?.palette).toBe(resolveBusinessPalette('graphite'));
+    expect(order).not.toHaveProperty('prepayRequired');
     expect(order).toMatchObject({
-      prepayRequired: false,
       deliveryArea: { lat: 12.972, lng: 77.595 },
       deliveryStatus: 'in_transit',
       deliveryEstimatedMinutes: 25,

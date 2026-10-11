@@ -119,13 +119,15 @@ test('a list that fails shows an error with Retry, not the empty state (ORD-FR-1
   await expect(page.getByText('No open orders')).toHaveCount(0);
 });
 
-test('a QR order arrives in Approval live; STAFF see it read-only', async ({ browser }) => {
+test('a QR order arrives in Approval live; STAFF can accept or reject it (BE-QR-04)', async ({ browser }) => {
   test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const page = await open(browser, staff.email, '/orders/pending-approval');
   const waitingShort = callOf(s.waiting!);
-  await expect(page.getByText(waitingShort, { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Accept' })).toHaveCount(0);
-  await expect(page.getByText('Waiting for a manager').first()).toBeVisible();
+  const row = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(waitingShort, { exact: true }) });
+  await expect(row).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Accept' })).toBeVisible();
+  await expect(row.getByRole('button', { name: 'Reject' })).toBeVisible();
+  await expect(page.getByText('Waiting for a manager')).toHaveCount(0);
 });
 
 test('a manager accepts; a second decision says it was already handled (ORD-FR-48)', async ({ browser }) => {

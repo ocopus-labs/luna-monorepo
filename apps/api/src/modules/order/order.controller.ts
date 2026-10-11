@@ -760,7 +760,9 @@ export class OrderController {
   }
 
   /**
-   * Accept a `pending_approval` order (MANAGER+, BE-29). 409
+   * Accept a `pending_approval` order (BE-29, BE-QR-04): STAFF+ for a table-QR
+   * dine-in order, MANAGER+ for an online one (403
+   * `ORDER_APPROVAL_REQUIRES_MANAGER`). Payment never gates it. 409
    * `ORDER_ALREADY_DECIDED` when it was already accepted or rejected.
    */
   @Post(':orderId/accept')
@@ -769,6 +771,7 @@ export class OrderController {
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
   )
   async acceptQrOrder(
     @Param('businessId') businessId: string,
@@ -785,8 +788,11 @@ export class OrderController {
   }
 
   /**
-   * Reject a `pending_approval` order (MANAGER+, BE-29). 409
-   * `ORDER_ALREADY_DECIDED` when another manager got there first. A prepaid
+   * Reject a `pending_approval` order (BE-29, BE-QR-04): STAFF+ for a
+   * table-QR dine-in order, MANAGER+ for an online one (403
+   * `ORDER_APPROVAL_REQUIRES_MANAGER`). Reason `spam` blocks the phone and
+   * device (BE-OO-29). 409 `ORDER_ALREADY_DECIDED` when someone else got
+   * there first. A prepaid
    * order is refunded through its gateway first, idempotently (BE-44):
    * `refunds` lists them. 503 `GATEWAY_REFUND_PENDING` = the gateway hasn't
    * confirmed yet (order stays waiting; reject again later), 422
@@ -801,6 +807,7 @@ export class OrderController {
     USER_ROLES.FRANCHISE_OWNER,
     USER_ROLES.RESTAURANT_OWNER,
     USER_ROLES.MANAGER,
+    USER_ROLES.STAFF,
   )
   async rejectQrOrder(
     @Param('businessId') businessId: string,

@@ -6,6 +6,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { canDecidePendingOrder } from '@ocopus/domain';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
   import { approvalsQuery, getWorkspace, refreshLive } from '$lib/orders/workspace';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -49,9 +50,9 @@
   <div class="flex flex-wrap items-baseline justify-between gap-3">
     <p class="text-sm text-muted-foreground">
       {#if o.access.approve}
-        QR and online orders wait here until you accept them. Accepted orders go straight to the kitchen.
+        QR and online orders wait here until they’re accepted. Accepted orders go straight to the kitchen.
       {:else}
-        QR and online orders wait here until a manager accepts them.
+        QR and online orders wait here until staff accept them.
       {/if}
     </p>
     {#if o.access.approve}
@@ -104,7 +105,7 @@
             now={now.current}
             businessId={o.businessId}
             client={w.client}
-            canDecide={o.access.approve}
+            canDecide={o.access.approve && canDecidePendingOrder(o.access.role, order)}
             expanded={expandedId === order.id}
             onToggle={() => {
               touched = true;
