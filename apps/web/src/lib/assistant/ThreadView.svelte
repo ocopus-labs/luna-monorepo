@@ -8,6 +8,7 @@
   import MessageView from './MessageView.svelte';
   import BlockedState from './BlockedState.svelte';
   import { stateForCode } from './states';
+  import { stoppedCountsNote } from './allowance';
   import { assistantWorkspace } from './workspace.svelte';
 
   /**
@@ -18,9 +19,11 @@
    */
   interface Props {
     sessionId: string;
+    /** Inside the docked panel: the panel owns the header (§5.6). */
+    embedded?: boolean;
   }
 
-  let { sessionId }: Props = $props();
+  let { sessionId, embedded = false }: Props = $props();
 
   const ws = assistantWorkspace();
   // The component is keyed by session, so the thread is fixed for its life.
@@ -111,25 +114,32 @@
     view.session?.title ?? (view.loadError ? 'Conversation' : loading ? '' : 'New conversation'),
   );
   const timezone = $derived(ws.timezone);
+  const stoppedCounts = $derived(
+    stoppedCountsNote(ws.status?.ready === true ? ws.status.quota : null),
+  );
   const currency = $derived(ws.currency);
+  // TURN_TOO_LARGE (BE-AI-07) is explained by the turn itself: its persisted
+  // part renders "Stopped here…" in the message, so no generic error here.
   const otherStreamError = $derived(
-    view.streamError && !interrupted ? stateForCode(view.streamError.code, ws) : null,
+    view.streamError && !interrupted && view.streamError.code !== 'TURN_TOO_LARGE'
+      ? stateForCode(view.streamError.code, ws)
+      : null,
   );
 </script>
 
 <div class="flex min-h-0 flex-1 flex-col" data-testid="assistant-thread">
-  <header class="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
-    <Button
-      variant="ghost"
-      size="icon"
-      class="lg:hidden"
-      href={`${ws.tenant}/assistant`}
-      aria-label="Back to conversations"
-    >
-      <Icon name="arrow-left" size={20} />
-    </Button>
-    <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h1>
-  </header>
+  {#if !embedded}<header class="flex h-14 shrink-0 items-center gap-2 border-b px-3 sm:px-5">
+      <Button
+        variant="ghost"
+        size="icon"
+        class="lg:hidden"
+        href={`${ws.tenant}/assistant`}
+        aria-label="Back to conversations"
+      >
+        <Icon name="arrow-left" size={20} />
+      </Button>
+      <h1 class="min-w-0 flex-1 truncate text-base font-semibold text-foreground">{title}</h1>
+    </header>{/if}
 
   {#if notFound}
     <div class="px-4 py-6 sm:px-8">
@@ -151,7 +161,11 @@
       class="relative min-h-0 flex-1 overflow-y-auto"
       data-testid="thread-scroller"
     >
-      <div class="mx-auto flex w-full max-w-[47.5rem] flex-col gap-6 px-4 pt-6 pb-8 sm:px-6">
+      <div
+        class={embedded
+          ? 'flex w-full flex-col gap-6 px-4 pt-5 pb-6'
+          : 'mx-auto flex w-full max-w-[47.5rem] flex-col gap-6 px-4 pt-6 pb-8 sm:px-6'}
+      >
         {#if view.prevCursor}
           <Button
             variant="ghost"
@@ -183,6 +197,7 @@
             {currency}
             interrupted={interrupted && message.id === lastId && message.role === 'assistant'}
             focusApproval={message.id === lastId}
+            {stoppedCounts}
             onRegenerate={message.role === 'assistant'
               ? () => void thread.regenerate(message.id)
               : undefined}
@@ -228,8 +243,12 @@
         >
       </div>
     {/if}
-    <div class="shrink-0 border-t bg-background px-4 pt-3 pb-3 sm:px-6">
-      <div class="mx-auto w-full max-w-[47.5rem]">
+    <div
+      class={embedded
+        ? 'shrink-0 border-t bg-background px-3 pt-3 pb-3'
+        : 'shrink-0 border-t bg-background px-4 pt-3 pb-3 sm:px-6'}
+    >
+      <div class={embedded ? 'w-full' : 'mx-auto w-full max-w-[47.5rem]'}>
         <ComposerArea
           bind:value={draft}
           bind:ref={composerRef}

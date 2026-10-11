@@ -42,6 +42,7 @@
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import { FEATURES_OWNERS, TIER_LABELS as TIER } from '$lib/settings/access';
   import SectionError from '$lib/settings/SectionError.svelte';
+  import AssistantSettings from '$lib/settings/AssistantSettings.svelte';
 
   /**
    * Settings › Features (PRD 16 §5.13, settings-brief §4.11). Each switch is
@@ -331,6 +332,11 @@
       </p>
     {/if}
   </SettingsBlock>
+
+  {#if access.isOwner && enabled.has('ai-assistant')}
+    <!-- ai16: owner controls for the assistant (assistant brief §5.11). -->
+    <AssistantSettings />
+  {/if}
 
   {#if access.typeChange}
     <SettingsBlock

@@ -1,7 +1,7 @@
 # Agent API Contract
 
 **Frozen for:** B1 – B4 of [`../AGENT-BUILD-BATCHES.md`](../AGENT-BUILD-BATCHES.md)
-**Version:** 1.7 · **Date:** 2026-10-11
+**Version:** 1.8 · **Date:** 2026-10-11
 
 This is the single interface between the backend and frontend tracks. Both build against
 this file, not against each other.
@@ -95,8 +95,9 @@ interface ApiError {
 
 > `message` is an **array** in practice: the global `AllExceptionsFilter` wraps
 > every message, single or not, so validation output and one-line errors have the
-> same shape. Clients must accept both. `details` is documented in v1–v1.2 but was
-> never emitted; it is dropped rather than left as a promise nothing keeps.
+> same shape. Clients must accept both. A coded error may also carry a small
+> `details` object (v1.8: `QUOTA_EXCEEDED` sends `{ scope, resetsAt }`); uncoded
+> errors never do.
 
 | Code | Status | Meaning |
 |------|--------|---------|
@@ -114,7 +115,9 @@ interface ApiError {
 | `BUSINESS_SUSPENDED` / `BUSINESS_DELETED` | 403 | From the business access guard, on any route |
 | `ROLE_REQUIRED` | 403 | The caller's role is not in `AGENT_ROLES` (from the roles guard) |
 | `INVALID_CURSOR` | 400 | A `cursor` / `before` value this server did not mint |
-| `QUOTA_EXCEEDED` | 429 | Daily message or token budget spent (B2+) |
+| `QUOTA_EXCEEDED` | 429 | Allowance spent (v1.8). `details.scope` is `'business'` (this period's business allowance) or `'person'` (the caller's daily limit); `details.resetsAt` is when sending works again |
+| `TURN_TOO_LARGE` | 422 | A turn reached the 60,000-token ceiling and was ended (v1.8). Arrives **mid-stream** as an `error` part with this code, plus a persisted `data-turn-error` part; the partial answer stays and the turn counts once |
+| `SETTINGS_CONFLICT` | 409 | `PUT /settings` sent a stale `expectedVersion` (v1.8) |
 | `RATE_LIMITED` | 429 | Too many requests; honour `Retry-After` |
 | `SESSION_NOT_FOUND` | 404 | Unknown session, or one belonging to another user |
 | `MESSAGE_NOT_FOUND` | 404 | Unknown message, or one in a session belonging to another user (B4) |
@@ -133,7 +136,7 @@ type AgentStatus =
       providers: { slug: string; label: string }[];
       defaultProviderSlug: string;
       locale: { currency: string; timezone: string };                  // B3+
-      quota?: { messagesUsed: number; messagesLimit: number | null };  // B2+
+      quota: AgentQuota;                                               // v1.8
       writes: 'allowed' | 'grace_readonly';                            // v1.7
       planTier: 'FREE' | 'PRO' | 'ENTERPRISE';                         // v1.7
       canManage: boolean;                                              // v1.7
@@ -177,8 +180,41 @@ disclosure (the provider list changed between reading status and acknowledging):
 one row and updates `acknowledgedAt`. `503 NO_PROVIDER` when no provider is enabled
 (there is nothing to disclose yet).
 
-`quota.messagesLimit` of `null` means unlimited on this plan. Absent `quota` means quota is
-not enforced for this business.
+### Allowance — `quota` (v1.8, BE-AI-05/06)
+
+```ts
+interface AgentQuota {
+  /** The business allowance for the current period. */
+  business: {
+    state: 'ok' | 'warning' | 'exhausted';   // warning from `warnAt` of the total
+    trial: boolean;                          // the period is a trial (ends with it)
+    periodStart: Timestamp;
+    periodEnd: Timestamp;                    // = when it resets
+    warnAt: number;                          // 0.8
+    percent?: number | null;                 // owners and managers; null = unlimited
+    used?: number;                           // owners only
+    limit?: number | null;                   // owners only; null = unlimited
+    bonus?: number;                          // owners only: pack/comp messages this period
+  };
+  /** The caller's own daily limit, when one applies (owner setting or platform ceiling). */
+  person?: { used: number; limit: number; resetsAt: Timestamp };
+}
+```
+
+- One **message** is one user turn: a send, a regeneration or an edit-and-resend. An approval
+  continuation is free; a stopped turn still counts. The message is reserved atomically before
+  the model runs, so concurrent sends cannot overshoot; a turn refused before the first provider
+  call (a regeneration target that vanished) is given back.
+- The period is the **business-local calendar month** (IST when the business has no zone of its
+  own); a trial is one period for the whole trial. The allowance comes from the plan
+  (`aiMessagesPerPeriod`, `aiTrialMessages`; Pro 1,000, Enterprise 5,000, Pro trial 150 as
+  planning defaults).
+- What each role sees is trimmed **by the server** (D6): owners (`canManage`) get `used`,
+  `limit`, `bonus` and `percent`; managers `percent` only; staff only `state` and the dates.
+  Never money (D12).
+- `person` resets at the next business-local midnight. The owner sets it (default 100, `null`
+  for none); the platform's `AGENT_DAILY_MESSAGE_LIMIT` is a ceiling above it.
+- Owners are emailed once per period at 80 % and at 100 %.
 
 `locale` is how the business writes numbers and dates, and it is here rather than on the
 page's business context because the floating panel mounts outside any route that loads one.
@@ -190,6 +226,35 @@ Every amount a tool returns is formatted with it.
 `ready: false` carries the same `code` values as the error table, so one client-side mapping
 covers both. B2 added `NO_TOOLS` for a role with no usable tools; `NO_API_KEY`, which B1
 could return, no longer exists.
+
+---
+
+### `GET /settings`, `PUT /settings` (v1.8, owners)
+
+`AGENT_MANAGE_ROLES` only (super admin, franchise owner, owner). Features › Assistant.
+
+```ts
+interface AgentSettings {
+  dailyLimitPerPerson: number | null;        // 1..10,000; null = no extra limit
+  roles: ('manager' | 'staff')[];            // who besides owners may use it
+  disabledProviders: string[];               // D19 opt-outs (slugs)
+  version: number;                           // send back as expectedVersion
+  providers: { slug: string; label: string; enabled: boolean }[];  // platform-usable ones
+  allowance: { limit: number | null; trial: boolean; planName: string;
+               periodStart: Timestamp; periodEnd: Timestamp };
+  consent: { acknowledged: number; people: number };  // counts only, never who
+}
+```
+
+`PUT` body: any of `dailyLimitPerPerson`, `roles`, `disabledProviders`, plus `expectedVersion`
+(stale → `409 SETTINGS_CONFLICT`). A slug the provider registry does not know is a `400`. An
+opt-out for a provider the platform has paused (not in `providers` right now) is kept when a
+save omits it. Audited. Responds with `AgentSettings`.
+
+A manager or staff member whose role the owner switched off gets `403 ROLE_REQUIRED` on every
+agent route, including `/status`. Opting out of a provider removes it from `/status`
+`providers`, from the model fallback and from the disclosure, so consent is asked again for the
+new list (D18).
 
 ---
 
@@ -433,9 +498,12 @@ interface UsageResponse {
   scope: 'me' | 'business';       // echoed, so a client cannot mislabel the chart
   from: string;                   // the range actually applied, after defaults
   to: string;
-  totals: { messages: number; tokens: number; costMinor: number; currency: string };
+  totals: {
+    messages: number; tokens: number; costMinor: number; currency: string;
+    activePeople?: number;        // v1.8, scope=business only: a count, never who
+  };
   daily: { date: string; messages: number; tokens: number; costMinor: number }[];
-  quota?: { messagesLimit: number | null; resetsAt: Timestamp };
+  quota: AgentQuota;              // v1.8: same shape and trimming as /status
 }
 ```
 
@@ -443,8 +511,9 @@ interface UsageResponse {
 with no activity are **omitted**, not zero-filled — a client drawing a chart should fill its
 own axis rather than have the server guess the granularity it wants.
 
-`quota` appears on the same terms as on `/status`: only when a cap is configured, and always
-about the caller regardless of `scope`. `resetsAt` is the next business-local midnight.
+`quota` is the same block as on `/status` (v1.8), trimmed to the caller's role whatever the
+`scope`. With `scope=business`, `totals.activePeople` counts the people who sent a message in
+the range (a count, never who). Days are business-local, IST when the business has none.
 
 `costMinor` is in the currency's minor unit (paise for INR) as an integer — never a float.
 
@@ -538,6 +607,20 @@ so reopening a thread still explains what was approved.
 `text` never quotes personal data back — a phone number in a transcript would be plaintext
 PII in a table that, unlike `Customer`, is not encrypted at rest.
 
+### Turn too large (v1.8)
+
+A turn that spends 60,000 tokens across its steps stops before the next step. The stream then
+carries a `data-turn-error` part `{ code: 'TURN_TOO_LARGE', message }` (persisted with the
+assistant message, so a reopened thread shows it) followed by an `error` part whose
+`errorText` is the same JSON. The partial answer stays; the turn counted once.
+
+### Retention (v1.8, BE-AI-16)
+
+A deleted conversation is purged 30 days after deletion; one with no new message for 180 days
+is purged too (`ASSISTANT_RETENTION` in `@ocopus/domain`). Its tool-call audit rows stay with
+their payload cleared, and `AuditLog` is untouched. The disclosure says so, and its version was
+bumped, so everyone is asked once more.
+
 ### Encryption at rest (v1.7)
 
 Tool-part `input`, `output` **and `errorText`** (BE-AI-11, AI-24) are encrypted in
@@ -572,6 +655,7 @@ against the real backend, then run the `api-contract-checker` agent.
 | 1.5 | 2026-07-28 | **§2 / §6 — B3 freeze.** `/status` gains `locale: { currency, timezone }` (additive). The envelope is corrected against what the backend actually emits: `total` → `meta`, `label` → `title`, `align` dropped, `title`/`data` added, `ValueFormat` gains `boolean` and `text`, and `column.key` may be a dotted path. **Breaking correction:** money is in **major** units, not integer minor units as v1 specified — no service returns minor units, so a v1 client would have shown every amount at 1% of its value. Consequences arrive as a `data-consequence` part rather than `ToolApproval.consequence`, which was removed: the SDK's approval chunk has no free-text field. |
 | 1.6 | 2026-07-28 | **§3 / §4 / §5 — B4 freeze.** `POST /sessions/:id/branch` forks a thread at a message. `ChatRequest.regenerateFromMessageId` returns, now implemented: `message` becomes optional and exactly one of the two is required, with both together meaning edit-and-resend. Regeneration **supersedes** rather than deletes, so the `AgentToolCall` audit trail survives a retry; `messageCount` is documented as monotonic for the same reason. `GET /usage` gains `scope` (owner-only `business`), echoes the range it applied, and omits empty days. New codes `MESSAGE_NOT_FOUND` (404) and `NOTHING_TO_REGENERATE` (409). `costMinor` is documented as structurally `0` until per-model prices are persisted — the field was specified in v1 and no code path has ever written a non-zero value into it. |
 | 1.7 | 2026-10-11 | **Assistant phase A (safe thread).** **Breaking:** an approval continuation is `{ approvals: [{ toolCallId, approved }] }`; `message.role: 'assistant'` is refused, and a user message carries `text` parts only (at most 8,000 chars): `400 INVALID_MESSAGE_PARTS`. Each approved call is claimed once in a transaction before the model runs; a second continuation is `409 NOTHING_TO_RESUME`, an incomplete one `400 APPROVAL_INCOMPLETE`. New `data-approval` part. `/status` gains `writes`, `planTier`, `canManage` and `consent`; new `POST /consent`; `/chat` refuses with `403 CONSENT_REQUIRED` until acknowledged. Mid-stream `errorText` is JSON with a `code`. Tool `errorText` is encrypted at rest. `create-order` / `add-order-items` are no longer in the tool set (AI-20). §4: both `message` and `regenerateFromMessageId` together is edit-and-resend. The fake provider replaces `PUBLIC_AGENT_MOCK`. |
+| 1.8 | 2026-10-11 | **Assistant phase B (allowance).** **Breaking:** `quota` on `/status` and `/usage` is always present and is the `AgentQuota` shape (business allowance trimmed by role, optional person limit); `messagesUsed`/`messagesLimit`/`resetsAt` are gone. `QUOTA_EXCEEDED` carries `details.scope` and `details.resetsAt`. New code `TURN_TOO_LARGE` (mid-stream, plus a `data-turn-error` part). New `GET`/`PUT /settings` (owners). A switched-off role gets `ROLE_REQUIRED` everywhere. `/usage?scope=business` adds `totals.activePeople`. Providers are per business after opt-outs. Retention (30/180 days) and a new disclosure version. |
 | 1.3 | 2026-07-28 | **Error shape / table / §4** — documents what was already true rather than changing behaviour. `message` is `string \| string[]`; `details` never existed and is removed. Two codes the backend already emitted are now listed: `FEATURE_GRACE_READONLY` (403) and `NOTHING_TO_RESUME`, which moved from 503 to **409** — the server is healthy, the client is replaying a stale turn, and a 503 invites a retry that cannot succeed. `ChatRequest.regenerateFromMessageId` is **removed** until B4 implements it; it was accepted by the DTO and silently discarded. |
 
 ### Implementation notes (B1)

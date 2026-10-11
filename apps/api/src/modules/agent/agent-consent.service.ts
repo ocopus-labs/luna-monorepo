@@ -126,6 +126,29 @@ export class AgentConsentService {
     };
   }
 
+  /**
+   * How many of the business's assistant users have acknowledged the current
+   * disclosure for exactly these providers (Features › Assistant, brief
+   * §5.11). Counts only, never who.
+   */
+  async acknowledgedCount(
+    restaurantId: string,
+    providerSlugs: readonly string[],
+    userIds: readonly string[],
+  ): Promise<number> {
+    if (!userIds.length) return 0;
+    const providers = normalizeProviders(providerSlugs);
+    const rows = await this.prisma.agentConsent.findMany({
+      where: {
+        restaurantId,
+        version: ASSISTANT_DISCLOSURE_VERSION,
+        userId: { in: [...userIds] },
+      },
+      select: { providers: true },
+    });
+    return rows.filter((r) => sameProviders(r.providers, providers)).length;
+  }
+
   /** Refuse a chat turn until the current disclosure is acknowledged. */
   async assertConsented(
     restaurantId: string,

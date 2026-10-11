@@ -54,6 +54,8 @@ export const FREE_PLAN_FALLBACK = {
   displayName: 'Free',
   maxTeamMembers: 2,
   maxOrdersPerMonth: 100,
+  aiMessagesPerPeriod: 0,
+  aiTrialMessages: 0,
 } as const;
 
 export interface PlanRef {
@@ -62,6 +64,10 @@ export interface PlanRef {
   displayName: string;
   maxTeamMembers: number;
   maxOrdersPerMonth: number;
+  /** Assistant messages per business-local month (-1 unlimited, BE-AI-05). */
+  aiMessagesPerPeriod: number;
+  /** Assistant messages for the whole app-side trial on this plan. */
+  aiTrialMessages: number;
 }
 
 export interface Entitlement {
@@ -87,8 +93,12 @@ export interface Entitlement {
   hasDodoSubscription: boolean;
   dodoCustomerId: string | null;
   billingUserId: string | null;
-  /** `-1` = unlimited (storage sentinel); the API maps it to `null`. */
-  limits: { teamMembers: number; ordersPerMonth: number };
+  /**
+   * `-1` = unlimited (storage sentinel); the API maps it to `null`.
+   * `aiMessages` is the assistant allowance for the current period: the
+   * plan's trial allowance while trialling, its monthly one otherwise.
+   */
+  limits: { teamMembers: number; ordersPerMonth: number; aiMessages: number };
 }
 
 export type SubscriptionWithPlans = Subscription & {
@@ -99,7 +109,13 @@ export type SubscriptionWithPlans = Subscription & {
 export function toPlanRef(
   plan: Pick<
     SubscriptionPlan,
-    'id' | 'slug' | 'displayName' | 'maxTeamMembers' | 'maxOrdersPerMonth'
+    | 'id'
+    | 'slug'
+    | 'displayName'
+    | 'maxTeamMembers'
+    | 'maxOrdersPerMonth'
+    | 'aiMessagesPerPeriod'
+    | 'aiTrialMessages'
   >,
 ): PlanRef {
   return {
@@ -108,6 +124,10 @@ export function toPlanRef(
     displayName: plan.displayName,
     maxTeamMembers: plan.maxTeamMembers,
     maxOrdersPerMonth: plan.maxOrdersPerMonth,
+    // `?? 0` for rows read through a narrower select or a stub: no
+    // allowance is the fail-closed answer.
+    aiMessagesPerPeriod: plan.aiMessagesPerPeriod ?? 0,
+    aiTrialMessages: plan.aiTrialMessages ?? 0,
   };
 }
 
@@ -202,6 +222,7 @@ export function entitlementFromRow(
       limits: {
         teamMembers: freePlan.maxTeamMembers,
         ordersPerMonth: freePlan.maxOrdersPerMonth,
+        aiMessages: freePlan.aiMessagesPerPeriod,
       },
     };
   }
@@ -231,6 +252,8 @@ export function entitlementFromRow(
     limits: {
       teamMembers: plan.maxTeamMembers,
       ordersPerMonth: plan.maxOrdersPerMonth,
+      aiMessages:
+        entitled === 'trial' ? plan.aiTrialMessages : plan.aiMessagesPerPeriod,
     },
   };
 }

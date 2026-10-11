@@ -1,6 +1,10 @@
 import { EventEmitter } from 'events';
 import type { ServerResponse } from 'http';
-import { ConflictException, ForbiddenException } from '@nestjs/common';
+import {
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+} from '@nestjs/common';
 import { tool, zodSchema } from 'ai';
 import { z } from 'zod';
 import { AgentChatService, type AgentChatRequest } from './agent-chat.service';
@@ -21,6 +25,12 @@ import {
  *  - BE-AI-02: the continuation carries `{toolCallId, approved}` only and the
  *    answered part is built from the server's copy;
  *  - BE-AI-03: no consent, no send.
+ *
+ * Phase B (BE-AI-05/07/10): one message is reserved per user turn and none
+ * for an approval continuation; a refused reservation persists nothing; a
+ * failure before the first provider call releases it; the per-turn token
+ * ceiling ends a runaway turn with TURN_TOO_LARGE; the provider list is the
+ * business's own (after opt-outs).
  */
 
 const SECRET = 'x'.repeat(48);
@@ -175,6 +185,12 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
         return Promise.resolve({ kind: 'text', text: 'Order cancelled' });
       },
     }),
+    'get-active-orders': tool({
+      description: 'Active orders',
+      inputSchema: zodSchema(z.object({})),
+      execute: () =>
+        Promise.resolve({ kind: 'table', columns: [], rows: [{ id: 1 }] }),
+    }),
     'get-low-stock-alerts': tool({
       description: 'Low stock',
       inputSchema: zodSchema(z.object({})),
@@ -187,8 +203,19 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
     assertConsented: jest.fn(() => Promise.resolve()),
   };
   const usage = {
-    assertWithinQuota: jest.fn(() => Promise.resolve()),
-    record: jest.fn(() => Promise.resolve()),
+    recordTokens: jest.fn(() => Promise.resolve()),
+  };
+  const allowance = {
+    reserve: jest.fn((input: { sessionId: string }) =>
+      Promise.resolve({
+        restaurantId: 'r-1',
+        userId: 'u-1',
+        sessionId: input.sessionId,
+        periodKey: '2026-10',
+        day: '2026-10-11',
+      }),
+    ),
+    release: jest.fn(() => Promise.resolve()),
   };
   const prisma = {
     restaurant: {
@@ -235,6 +262,9 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
   const toolsService = {
     build: jest.fn(() => ({ tools, toolCount: 2 })),
   };
+  const settings = {
+    usableProviders: jest.fn(() => Promise.resolve([FAKE_PROVIDER])),
+  };
 
   const service = new AgentChatService(
     prisma as never,
@@ -244,6 +274,8 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
     usage as never,
     sessions as never,
     consent as never,
+    allowance as never,
+    settings as never,
   );
 
   const base: Omit<AgentChatRequest, 'message' | 'approvals'> = {
@@ -260,7 +292,17 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
     return body();
   }
 
-  return { service, sessions, executions, consent, usage, send, base };
+  return {
+    service,
+    sessions,
+    executions,
+    consent,
+    usage,
+    allowance,
+    settings,
+    send,
+    base,
+  };
 }
 
 function pendingCallIds(parts: unknown[]): string[] {
@@ -289,7 +331,9 @@ describe('AgentChatService with the fake provider', () => {
       'user',
       'assistant',
     ]);
-    expect(t.usage.record).toHaveBeenCalledTimes(1);
+    expect(t.usage.recordTokens).toHaveBeenCalled();
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+    expect(t.allowance.release).not.toHaveBeenCalled();
   });
 
   it('pauses a write for approval without running it', async () => {
@@ -543,6 +587,113 @@ describe('AgentChatService with the fake provider', () => {
     expect(t.consent.assertConsented).toHaveBeenCalledWith('r-1', 'u-1', [
       'fake',
     ]);
+  });
+
+  it('BE-AI-05: an approval continuation reserves nothing', async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-1043' }],
+      },
+    });
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+    const [callId] = pendingCallIds(t.sessions.messages[1].parts);
+    await t.send({ approvals: [{ toolCallId: callId, approved: true }] });
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it('BE-AI-05: a refused reservation persists nothing and runs no model', async () => {
+    const t = setup();
+    t.allowance.reserve.mockRejectedValueOnce(
+      new HttpException(
+        { code: 'QUOTA_EXCEEDED', details: { scope: 'business' } },
+        429,
+      ),
+    );
+    await expect(
+      t.send({
+        message: { role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'QUOTA_EXCEEDED' } });
+    expect(t.sessions.messages).toHaveLength(0);
+    expect(t.usage.recordTokens).not.toHaveBeenCalled();
+  });
+
+  it('BE-AI-05: a turn refused before the provider call is released', async () => {
+    const t = setup();
+    // A regeneration naming a message that is not there fails after the
+    // reservation and before any model step.
+    t.sessions.requireMessage.mockRejectedValueOnce(
+      new ConflictException({ code: 'MESSAGE_NOT_FOUND' }),
+    );
+    await expect(
+      t.send({ regenerateFromMessageId: 'gone' }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+    expect(t.allowance.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('BE-AI-05: a stopped turn still counts (no release)', async () => {
+    const t = setup();
+    const { res, done } = mockResponse();
+    const p = t.service.stream(
+      {
+        ...t.base,
+        message: { role: 'user', parts: [{ type: 'text', text: 'slow' }] },
+      },
+      res,
+    );
+    await p;
+    // The operator leaves mid-answer.
+    (res as unknown as EventEmitter).emit('close');
+    res.end();
+    await done;
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+    expect(t.allowance.release).not.toHaveBeenCalled();
+  });
+
+  it('BE-AI-07: a turn past the token ceiling ends with TURN_TOO_LARGE, persisted', async () => {
+    const t = setup();
+    const body = await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'check everything' }],
+      },
+    });
+    expect(body).toContain('TURN_TOO_LARGE');
+    const assistant = t.sessions.messages[1];
+    expect(JSON.stringify(assistant.parts)).toContain('data-turn-error');
+    // Three heavy steps at 25k each pass 60k: the loop stopped there, not
+    // at the 12-step cap.
+    const toolSteps = (assistant.parts as { type: string }[]).filter(
+      (p) => p.type === 'tool-get-active-orders',
+    );
+    expect(toolSteps.length).toBe(3);
+    expect(t.allowance.reserve).toHaveBeenCalledTimes(1);
+  });
+
+  it('BE-AI-10: uses the business provider list for consent and the model', async () => {
+    const t = setup();
+    t.settings.usableProviders.mockResolvedValueOnce([]);
+    await expect(
+      t.send({
+        message: { role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+      }),
+    ).rejects.toMatchObject({ response: { code: 'NO_PROVIDER' } });
+    expect(t.settings.usableProviders).toHaveBeenCalledWith('r-1');
+    expect(t.allowance.reserve).not.toHaveBeenCalled();
+  });
+
+  it('BE-AI-05: a partial answer before a provider drop still counts', async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'provider error please' }],
+      },
+    });
+    expect(t.allowance.release).not.toHaveBeenCalled();
   });
 
   it('a provider failure mid-stream arrives as a coded error part', async () => {

@@ -39,6 +39,9 @@ export class ModelCatalogService {
             contextWindow: m.contextWindow ?? null,
             supportsTools: m.supportsTools,
             isDefault: m.isDefault ?? false,
+            // New models arrive disabled (BE-AI-10, AI-11): a platform admin
+            // switches each one on in Admin › AI.
+            enabled: false,
           },
           // `enabled` is operator-owned — never clobber it on resync.
           update: {
@@ -116,6 +119,9 @@ export class ModelCatalogService {
           isFree: true,
           contextWindow: m.context_length ?? null,
           supportsTools: true,
+          // Disabled until an admin vets it (BE-AI-10, AI-11): a model a
+          // provider just listed must not become the live model unasked.
+          enabled: false,
         },
         update: {
           label: m.name ?? m.id,

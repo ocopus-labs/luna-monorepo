@@ -1618,6 +1618,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/agent/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_getSettings"];
+        put: operations["AgentController_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/agent/status": {
         parameters: {
             query?: never;
@@ -9551,6 +9567,10 @@ export interface components {
             name: string | null;
         };
         AdminPlanDetailDto: {
+            /** @description Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05). */
+            aiMessagesPerPeriod: number;
+            /** @description Assistant messages for the whole trial. */
+            aiTrialMessages: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -9588,6 +9608,10 @@ export interface components {
             plan: components["schemas"]["AdminPlanDetailDto"];
         };
         AdminPlanDto: {
+            /** @description Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05). */
+            aiMessagesPerPeriod: number;
+            /** @description Assistant messages for the whole trial. */
+            aiTrialMessages: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -10406,6 +10430,8 @@ export interface components {
             nextCursor: string | null;
         };
         BillingPlanRefDto: {
+            /** @description Assistant messages per business-local month. null = unlimited, 0 = none. */
+            aiMessagesPerPeriod: number | null;
             displayName: string;
             /** @description null only when the database has no Free plan row (built-in limits). */
             id: string | null;
@@ -11881,6 +11907,14 @@ export interface components {
             remainingBalance: number;
         };
         CreatePlanDto: {
+            /**
+             * @description Assistant messages per business per month (BE-AI-05); -1 = unlimited,
+             *     0 = none. Not frozen on subscribed plans: a planning number, tuned after
+             *     launch. Defaults to 0.
+             */
+            aiMessagesPerPeriod?: number;
+            /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
+            aiTrialMessages?: number;
             /**
              * @description ISO 4217, upper case.
              * @default INR
@@ -16672,6 +16706,11 @@ export interface components {
             rating: number;
         };
         SubscriptionPlanDto: {
+            /**
+             * @description Assistant messages per business-local month (BE-AI-05), for the plan
+             *     cards. null = unlimited, 0 = not included.
+             */
+            aiMessagesPerPeriod: number | null;
             /** @description ISO 4217. */
             currency: string;
             description: string | null;
@@ -17171,6 +17210,16 @@ export interface components {
             longitude?: number;
             pincode?: string;
             state?: string;
+        };
+        UpdateAgentSettingsDto: {
+            /** @description Messages per person per business-local day; `null` = no extra limit. */
+            dailyLimitPerPerson?: number | null;
+            /** @description Provider slugs this business opts out of (D19). */
+            disabledProviders?: string[];
+            /** @description `version` from the last read; a stale one is 409 SETTINGS_CONFLICT. */
+            expectedVersion?: number;
+            /** @description Which of manager and staff may use the assistant (owners always can). */
+            roles?: string[];
         };
         UpdateAnnouncementDto: {
             content?: string;
@@ -17673,6 +17722,14 @@ export interface components {
             selfOrderEnabled?: boolean;
         };
         UpdatePlanDto: {
+            /**
+             * @description Assistant messages per business per month (BE-AI-05); -1 = unlimited,
+             *     0 = none. Not frozen on subscribed plans: a planning number, tuned after
+             *     launch. Defaults to 0.
+             */
+            aiMessagesPerPeriod?: number;
+            /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
+            aiTrialMessages?: number;
             /**
              * @description ISO 4217, upper case.
              * @default INR
@@ -20686,6 +20743,48 @@ export interface operations {
             };
         };
     };
+    AgentController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgentController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgentSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AgentController_status: {
         parameters: {
             query?: never;
@@ -20732,9 +20831,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };

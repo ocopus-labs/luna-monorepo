@@ -1289,7 +1289,14 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     area: 'assistant',
-    description: 'Daily assistant message allowance used up.',
+    description:
+      "Assistant allowance used up: details.scope 'business' (this period's business allowance) or 'person' (the caller's daily limit), with details.resetsAt.",
+  },
+  TURN_TOO_LARGE: {
+    httpStatus: 422,
+    area: 'assistant',
+    description:
+      'A turn reached the per-turn token ceiling (BE-AI-07) and was ended; arrives as a mid-stream error part and is counted once.',
   },
   SESSION_NOT_FOUND: {
     httpStatus: 404,

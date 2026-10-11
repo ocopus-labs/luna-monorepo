@@ -2,19 +2,23 @@ import { unwrap } from '@ocopus/contract';
 import { apiUrl, type PolicyClient } from '../http/clients';
 import {
   parseAgentSession,
+  parseAgentSettings,
   parseAgentStatus,
+  parseAgentUsage,
   parseConsentResponse,
   parseSessionList,
   parseSessionPage,
   type AgentConsent,
   type AgentSession,
+  type AgentSettings,
   type AgentStatus,
+  type AgentUsage,
   type SessionList,
   type SessionPage,
 } from './model';
 
 /**
- * Typed calls for the assistant (agent contract v1.7). Every read is
+ * Typed calls for the assistant (agent contract v1.8). Every read is
  * uncached (AI-FR-02, AI-FR-08): the queries that hold them use
  * `staleTime: 0`, and the service worker, when one lands, must treat
  * `/agent/**` as NetworkOnly (AI-FR-29).
@@ -31,7 +35,65 @@ export const agentKeys = {
   status: (businessId: string) => ['biz', businessId, 'agent', 'status'] as const,
   sessions: (businessId: string, q: string, archived: boolean) =>
     ['biz', businessId, 'agent', 'sessions', { q, archived }] as const,
+  usage: (businessId: string, scope: 'me' | 'business', from: string, to: string) =>
+    ['biz', businessId, 'agent', 'usage', { scope, from, to }] as const,
+  settings: (businessId: string) => ['biz', businessId, 'agent', 'settings'] as const,
 } as const;
+
+/** `GET /usage` (v1.8): the caller's own, or the business's for owners. No money. */
+export async function fetchAgentUsage(
+  client: PolicyClient,
+  businessId: string,
+  query: { scope?: 'me' | 'business'; from?: string; to?: string } = {},
+): Promise<AgentUsage> {
+  return parseAgentUsage(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/agent/usage', {
+        params: {
+          path: { businessId },
+          query: {
+            ...(query.scope ? { scope: query.scope } : {}),
+            ...(query.from ? { from: query.from } : {}),
+            ...(query.to ? { to: query.to } : {}),
+          },
+        },
+      }),
+    ),
+  );
+}
+
+/** `GET /settings` (owners, v1.8): Features › Assistant. */
+export async function fetchAgentSettings(
+  client: PolicyClient,
+  businessId: string,
+): Promise<AgentSettings> {
+  return parseAgentSettings(
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/agent/settings', biz(businessId))),
+  );
+}
+
+export interface AgentSettingsPatch {
+  dailyLimitPerPerson?: number | null;
+  roles?: ('manager' | 'staff')[];
+  disabledProviders?: string[];
+  /** The `version` the form loaded; stale = 409 SETTINGS_CONFLICT. */
+  expectedVersion?: number;
+}
+
+export async function updateAgentSettings(
+  client: PolicyClient,
+  businessId: string,
+  patch: AgentSettingsPatch,
+): Promise<AgentSettings> {
+  return parseAgentSettings(
+    await unwrap(
+      client.api.PUT('/api/v1/business/{businessId}/agent/settings', {
+        ...biz(businessId),
+        body: patch,
+      }),
+    ),
+  );
+}
 
 export async function fetchAgentStatus(client: PolicyClient, businessId: string): Promise<AgentStatus> {
   return parseAgentStatus(
