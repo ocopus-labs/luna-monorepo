@@ -185,6 +185,26 @@ export function formatUserTime(value: Instant, style: UserDateStyle): string {
     : `${get('hour')}:${get('minute')}`;
 }
 
+/**
+ * `9:14 pm`, or `9:14:05 pm` with `seconds`, in the zone (default IST): the
+ * customer-facing 12-hour clock of the trackers and the maintenance page.
+ */
+export function formatClockTime(
+  value: Instant,
+  options: { timeZone?: string; seconds?: boolean } = {},
+): string {
+  const parts = new Intl.DateTimeFormat('en-IN', {
+    timeZone: options.timeZone ?? LAUNCH_CONFIG.defaultTimezone,
+    hour: 'numeric',
+    minute: '2-digit',
+    ...(options.seconds && { second: '2-digit' }),
+    hourCycle: 'h12',
+  }).formatToParts(toDate(value));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? '';
+  const sec = options.seconds ? `:${get('second')}` : '';
+  return `${get('hour')}:${get('minute')}${sec} ${get('dayPeriod').toLowerCase()}`;
+}
+
 export function formatUserDateTime(value: Instant, style: UserDateStyle): string {
   return `${formatUserDate(value, style)}, ${formatUserTime(value, style)}`;
 }

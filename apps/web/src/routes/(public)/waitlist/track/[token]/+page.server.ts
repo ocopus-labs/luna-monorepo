@@ -1,6 +1,6 @@
 import { ApiError, fetchWaitlistTracker, type WaitlistTracker } from '@ocopus/client-core';
 import { serverPublicClient } from '$lib/server/display';
-import { adoptPalette } from '$lib/server/store';
+import { adoptPalette, redirectOnMaintenance } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 
 /** Why the page can't show a spot. */
@@ -21,6 +21,7 @@ export const load: PageServerLoad = async (event) => {
     adoptPalette(event.locals, tracker.business.palette);
     return { tracker, block: null, expiredName: null };
   } catch (err) {
+    redirectOnMaintenance(err, event);
     return { tracker: null as WaitlistTracker | null, ...blockOf(err) };
   }
 };

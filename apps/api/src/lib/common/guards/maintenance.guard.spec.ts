@@ -23,11 +23,12 @@ function ctx(url: string, headers: Record<string, string> = {}) {
 
 type Rows = Array<{ key: string; value: string }>;
 
-function settings(on: boolean, message = '', until = ''): Rows {
+function settings(on: boolean, message = '', until = '', startsAt = ''): Rows {
   return [
     { key: 'platform.maintenance_mode', value: on ? 'true' : 'false' },
     { key: 'platform.maintenance_message', value: message },
     { key: 'platform.maintenance_until', value: until },
+    { key: 'platform.maintenance_starts_at', value: startsAt },
   ];
 }
 
@@ -208,11 +209,54 @@ describe('MaintenanceService cache', () => {
     await a.svc.getState(0);
     const b = service(settings(false), cache);
     const state = await b.svc.getState(0);
-    expect(state).toEqual({ on: true, message: 'Back soon', until: null });
+    expect(state).toEqual({
+      on: true,
+      message: 'Back soon',
+      until: null,
+      startsAt: null,
+    });
     expect(b.findMany).not.toHaveBeenCalled();
   });
 
-  it('setState writes the three settings and a platform audit row in one transaction', async () => {
+  it('reads the planned start (BE-PUB-11) and ignores an unparseable one', async () => {
+    const at = '2026-10-11T20:30:00.000Z';
+    const { svc } = service(settings(false, '', '', at));
+    expect((await svc.getState(0)).startsAt).toEqual(new Date(at));
+    const bad = service(settings(false, '', '', 'tonight'));
+    expect((await bad.svc.getState(0)).startsAt).toBeNull();
+  });
+
+  it('carries the planned start through the shared cache, and tolerates an older entry without it', async () => {
+    const at = '2026-10-11T20:30:00.000Z';
+    const cache = memoryCache();
+    await service(settings(false, '', '', at), cache).svc.getState(0);
+    const b = service(settings(false), cache);
+    expect((await b.svc.getState(0)).startsAt).toEqual(new Date(at));
+    // An entry an instance without BE-PUB-11 wrote has no startsAt key.
+    const old = memoryCache();
+    old.store.set('platform:maintenance:v1', {
+      on: false,
+      message: null,
+      until: null,
+    });
+    const c = service(settings(false), old);
+    expect((await c.svc.getState(0)).startsAt).toBeNull();
+  });
+
+  it('refuses a planned start that is not before the expected end', async () => {
+    const prisma = { $transaction: jest.fn() } as unknown as PrismaService;
+    const svc = new MaintenanceService(prisma, memoryCache() as never);
+    const at = new Date('2026-10-11T20:30:00.000Z');
+    await expect(
+      svc.setState(
+        { on: false, message: null, until: at, startsAt: at },
+        { adminId: 'admin-1' },
+      ),
+    ).rejects.toThrow('The expected end must be after the planned start.');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('setState writes the four settings and a platform audit row in one transaction', async () => {
     const tx = {
       platformSetting: {
         findMany: jest.fn().mockResolvedValue(settings(false)),
@@ -229,11 +273,18 @@ describe('MaintenanceService cache', () => {
     } as unknown as PrismaService;
     const svc = new MaintenanceService(prisma, cache as never);
     const until = new Date('2026-10-11T06:30:00.000Z');
+    const startsAt = new Date('2026-10-11T06:00:00.000Z');
     const state = await svc.setState(
-      { on: true, message: '  Upgrade  ', until },
+      { on: true, message: '  Upgrade  ', until, startsAt },
       { adminId: 'admin-1', ipAddress: '10.0.0.1' },
     );
-    expect(tx.platformSetting.upsert).toHaveBeenCalledTimes(3);
+    expect(tx.platformSetting.upsert).toHaveBeenCalledTimes(4);
+    expect(tx.platformSetting.upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { key: 'platform.maintenance_starts_at' },
+        update: { value: startsAt.toISOString(), updatedBy: 'admin-1' },
+      }),
+    );
     expect(tx.platformSetting.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { key: 'platform.maintenance_message' },
@@ -245,7 +296,12 @@ describe('MaintenanceService cache', () => {
         actorUserId: 'admin-1',
         action: 'admin.maintenance.on',
         before: { on: false },
-        after: { on: true, hasMessage: true, until: until.toISOString() },
+        after: {
+          on: true,
+          hasMessage: true,
+          until: until.toISOString(),
+          startsAt: startsAt.toISOString(),
+        },
       }),
     });
     expect(cache.del).toHaveBeenCalledWith('platform:maintenance:v1');
@@ -261,9 +317,12 @@ describe('maintenanceSocketMiddleware', () => {
   ) =>
     new Promise<Error | undefined>((resolve) => {
       const state = {
-        getState: jest
-          .fn()
-          .mockResolvedValue({ on, message: 'Back at 2', until: null }),
+        getState: jest.fn().mockResolvedValue({
+          on,
+          message: 'Back at 2',
+          until: null,
+          startsAt: null,
+        }),
       };
       maintenanceSocketMiddleware(
         state,

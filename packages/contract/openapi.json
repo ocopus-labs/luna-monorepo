@@ -16707,6 +16707,12 @@
           "on": {
             "type": "boolean"
           },
+          "startsAt": {
+            "description": "Planned start (BE-PUB-11), set ahead while maintenance is off; drives the\nstaff-only \"planned maintenance\" banner. Informational: it never turns\nmaintenance on by itself.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "until": {
             "description": "Expected end (informational: maintenance stays on until turned off).",
             "format": "date-time",
@@ -16717,7 +16723,8 @@
         "required": [
           "on",
           "message",
-          "until"
+          "until",
+          "startsAt"
         ],
         "type": "object"
       },
@@ -29157,6 +29164,12 @@
           },
           "on": {
             "type": "boolean"
+          },
+          "startsAt": {
+            "description": "Planned start (BE-PUB-11); omitted or null clears it.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
           },
           "until": {
             "format": "date-time",
@@ -53541,7 +53554,7 @@
             "description": ""
           }
         },
-        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).\n\nThose limits count per client IP **and** slug, not per IP alone, so a\nfood court's boards for different restaurants behind one NAT address\ndon't trip each other's limit. The global `long` tier (300/min per IP)\nstill applies as the outer bound.",
+        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).\n\nThose limits count per client IP, slug **and** board device (the\n`x-board-device` header), not per IP alone: a food court's boards for\ndifferent restaurants behind one NAT address don't trip each other's\nlimit, and neither do two TVs of the same restaurant. A missing or\nmalformed device id counts per IP + slug. The global `long` tier\n(300/min per IP) still applies as the outer bound.",
         "tags": [
           "Display"
         ]

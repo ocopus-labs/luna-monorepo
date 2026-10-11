@@ -32,6 +32,7 @@ import {
   MaintenanceService,
   MaintenanceStatusDto,
   UpdateMaintenanceDto,
+  maintenanceStatusOf,
 } from 'src/modules/maintenance';
 import { UpdateBusinessStatusDto } from './dto/update-business-status.dto';
 import { CreatePlanDto } from './dto/create-plan.dto';
@@ -1246,8 +1247,7 @@ export class AdminController {
   @Get('maintenance')
   @ApiOkResponse({ type: MaintenanceStatusDto })
   async getMaintenance(): Promise<MaintenanceStatusDto> {
-    const s = await this.maintenance.getState();
-    return { on: s.on, message: s.message, until: s.until };
+    return maintenanceStatusOf(await this.maintenance.getState());
   }
 
   /** Turning maintenance on needs step-up; off doesn't. Audited. */
@@ -1263,10 +1263,15 @@ export class AdminController {
       await this.stepUp.require(session.session?.id, 'maintenance.on');
     }
     const s = await this.maintenance.setState(
-      { on: dto.on, message: dto.message ?? null, until: dto.until ?? null },
+      {
+        on: dto.on,
+        message: dto.message ?? null,
+        until: dto.until ?? null,
+        startsAt: dto.startsAt ?? null,
+      },
       this.ctx(session, req),
     );
-    return { on: s.on, message: s.message, until: s.until };
+    return maintenanceStatusOf(s);
   }
 
   // ==================== SYSTEM ====================

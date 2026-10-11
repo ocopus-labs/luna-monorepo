@@ -37,7 +37,7 @@
     pickedUp?: readonly BoardNumber[];
     scale?: BoardScale;
     orientation?: BoardOrientation;
-    /** The data is stale: numbers drop to 60 % (≥ 3:1 on dark) so they don't read as current. */
+    /** The data is stale: numbers drop to 75 % on light and 60 % on dark (both ≥ 3:1) so they don’t read as current. */
     dimmed?: boolean;
     /** A number that just became ready, shown large across the Ready column. */
     callout?: string | null;
@@ -194,7 +194,7 @@
           minPreparing[scale],
           css &&
             'max-md:flex-none max-md:grid-cols-[repeat(auto-fill,minmax(6.5rem,1fr))] max-md:overflow-visible',
-          dimmed && 'opacity-60',
+          dimmed && 'opacity-75 dark:opacity-60',
         )}
       >
         {#each preparing as n (n.id)}
@@ -239,8 +239,9 @@
           minReady[scale],
           css &&
             'max-md:flex-none max-md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] max-md:overflow-visible',
-          dimmed && 'opacity-60',
-          callout && 'opacity-15',
+          // A callout fades the list fully, stale or not (tailwind-merge keeps
+          // a `dark:` opacity next to a plain one, so pick one here).
+          callout ? 'opacity-15' : dimmed && 'opacity-75 dark:opacity-60',
         )}
       >
         {#each ready as n (n.id)}
@@ -285,7 +286,7 @@
       >
         Picked up
       </h2>
-      <ul class={cn('flex flex-col gap-3', dimmed && 'opacity-60')}>
+      <ul class={cn('flex flex-col gap-3', dimmed && 'opacity-75 dark:opacity-60')}>
         {#each pickedUp as n (n.id)}
           <li
             class={cn(

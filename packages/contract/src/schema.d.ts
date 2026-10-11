@@ -7719,10 +7719,12 @@ export interface paths {
          *     then with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board
          *     makes at most one call per coalesced ping plus its poll (BE-PUB-05).
          *
-         *     Those limits count per client IP **and** slug, not per IP alone, so a
-         *     food court's boards for different restaurants behind one NAT address
-         *     don't trip each other's limit. The global `long` tier (300/min per IP)
-         *     still applies as the outer bound.
+         *     Those limits count per client IP, slug **and** board device (the
+         *     `x-board-device` header), not per IP alone: a food court's boards for
+         *     different restaurants behind one NAT address don't trip each other's
+         *     limit, and neither do two TVs of the same restaurant. A missing or
+         *     malformed device id counts per IP + slug. The global `long` tier
+         *     (300/min per IP) still applies as the outer bound.
          */
         get: operations["DisplayController_getDisplayQueue"];
         put?: never;
@@ -13758,6 +13760,13 @@ export interface components {
             on: boolean;
             /**
              * Format: date-time
+             * @description Planned start (BE-PUB-11), set ahead while maintenance is off; drives the
+             *     staff-only "planned maintenance" banner. Informational: it never turns
+             *     maintenance on by itself.
+             */
+            startsAt: string | null;
+            /**
+             * Format: date-time
              * @description Expected end (informational: maintenance stays on until turned off).
              */
             until: string | null;
@@ -17408,6 +17417,11 @@ export interface components {
         UpdateMaintenanceDto: {
             message?: string | null;
             on: boolean;
+            /**
+             * Format: date-time
+             * @description Planned start (BE-PUB-11); omitted or null clears it.
+             */
+            startsAt?: string | null;
             /** Format: date-time */
             until?: string | null;
         };

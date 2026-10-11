@@ -73,6 +73,7 @@ import {
   applyCartTax,
   assertCartStock,
   publicOrderItems,
+  publicOrderPricing,
   loadCustomerMenu,
   publicStockOf,
   withPublicStock,
@@ -853,7 +854,7 @@ export class CustomerOrderService {
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: publicOrderItems(order.items),
-        pricing: order.pricing,
+        pricing: publicOrderPricing(order.pricing),
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
         prepayRequired: order.prepayRequired === true,
@@ -887,7 +888,7 @@ export class CustomerOrderService {
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: publicOrderItems(order.items),
-        pricing: order.pricing,
+        pricing: publicOrderPricing(order.pricing),
         tableNumber: order.tableNumber,
         createdAt: order.createdAt,
         prepayRequired: order.prepayRequired === true,
@@ -900,13 +901,19 @@ export class CustomerOrderService {
   }
 
   /**
-   * The order behind a tracker token, for every token route (cancel,
-   * payment, checkout, feedback, payment QR). 404 for an unknown or deleted
-   * order; 410 `TRACKING_EXPIRED` once the order ended over
-   * {@link ORDER_TRACKING_TTL_DAYS} days ago (BE-PUB-08).
+   * The order behind a tracker token, for the token write routes (cancel,
+   * self-report, checkout, feedback). 404 for an unknown or deleted order;
+   * the business's blocked code when it is suspended or deleted, as the
+   * tracker read answers (brief §7.9); 410 `TRACKING_EXPIRED` once the order
+   * ended over {@link ORDER_TRACKING_TTL_DAYS} days ago (BE-PUB-08).
    */
   private async orderForToken(trackingToken: string, now: Date = new Date()) {
     const order = await this.findOrderForToken(trackingToken);
+    const owner = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: { status: true },
+    });
+    assertBusinessPubliclyUsable(owner?.status);
     await this.assertTrackingLive(order, now);
     return order;
   }
@@ -1076,7 +1083,7 @@ export class CustomerOrderService {
         paymentStatus: order.paymentStatus,
         paymentAwaitingVerification: awaiting,
         items: publicOrderItems(order.items),
-        pricing,
+        pricing: publicOrderPricing(order.pricing),
         currency: order.currency || 'INR',
         balanceDue: Math.round(balanceDue * 100) / 100,
         orderType: order.orderType,
@@ -1161,12 +1168,8 @@ export class CustomerOrderService {
     if (!this.orderService) {
       throw new ConflictException('Cancelling is not available');
     }
+    // Suspended / deleted businesses are refused in orderForToken.
     const order = await this.orderForToken(trackingToken);
-    const owner = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
-      select: { status: true },
-    });
-    assertBusinessPubliclyUsable(owner?.status);
     const report = await this.openSelfReport(order);
     if (!CustomerOrderService.customerCancellable(order, !!report)) {
       throw new ConflictException({

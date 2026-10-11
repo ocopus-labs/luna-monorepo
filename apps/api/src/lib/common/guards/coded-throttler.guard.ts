@@ -184,6 +184,33 @@ export function ipAndParamTracker(param: string) {
   };
 }
 
+/** A device id a public screen may send: a uuid-like token, nothing else. */
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * Like {@link ipAndParamTracker}, plus a per-device id from a request header,
+ * as `<ip>|<param>:<value>|device:<id>`. For the public order board: several
+ * TVs for one restaurant behind one NAT address each get their own budget, so
+ * a third screen doesn't push the first two into 429s. A missing or malformed
+ * id falls back to `<ip>|<param>:<value>`. A caller can mint ids to get more
+ * buckets, so the global per-IP tiers (300/min) a route doesn't override stay
+ * the backstop.
+ *
+ * @manifestValue "ip+route-param+device"
+ */
+export function ipParamAndDeviceTracker(param: string, header: string) {
+  const base = ipAndParamTracker(param);
+  const name = header.toLowerCase();
+  return async (req: Record<string, any>): Promise<string> => {
+    const key = await base(req);
+    const raw = (req.headers as Record<string, unknown> | undefined)?.[name];
+    const id = Array.isArray(raw) ? raw[0] : raw;
+    return typeof id === 'string' && DEVICE_ID_RE.test(id)
+      ? `${key}|device:${id}`
+      : key;
+  };
+}
+
 /** The HTTP caller's IP, or `null` when the request carries no address at all. */
 function httpTracker(req: IpBearingRequest): string | null {
   return resolveClientIp(req) ?? req.ip ?? req.socket?.remoteAddress ?? null;
