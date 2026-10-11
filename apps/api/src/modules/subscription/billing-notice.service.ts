@@ -208,7 +208,6 @@ export class BillingNoticeService {
             billingUserId: userId,
             status: 'active',
             source: { in: ['dodo', 'comp'] },
-            restaurantId: { not: null },
           },
           include: {
             plan: { select: { displayName: true } },
@@ -275,7 +274,6 @@ export class BillingNoticeService {
           status: stage.status,
           source: 'comp',
           compUntil: { gt: stage.from, lte: stage.to },
-          restaurantId: { not: null },
         },
         include: {
           plan: { select: { displayName: true } },
@@ -332,7 +330,6 @@ export class BillingNoticeService {
       where: {
         status: 'trialing',
         trialEnd: { gt: now, lte: new Date(now.getTime() + 3 * DAY_MS) },
-        restaurantId: { not: null },
       },
       include: {
         plan: { select: { displayName: true } },
