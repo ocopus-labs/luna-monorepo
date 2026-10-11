@@ -239,8 +239,9 @@
           minReady[scale],
           css &&
             'max-md:flex-none max-md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] max-md:overflow-visible',
-          dimmed && 'opacity-75 dark:opacity-60',
-          callout && 'opacity-15',
+          // A callout fades the list fully, stale or not (tailwind-merge keeps
+          // a `dark:` opacity next to a plain one, so pick one here).
+          callout ? 'opacity-15' : dimmed && 'opacity-75 dark:opacity-60',
         )}
       >
         {#each ready as n (n.id)}

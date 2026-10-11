@@ -7,6 +7,7 @@ import {
   returnToFromUrl,
   type PolicyClient,
 } from '@ocopus/client-core';
+import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
 
 let board: PolicyClient | undefined;
@@ -21,6 +22,9 @@ let tracker: PolicyClient | undefined;
  * TV, not per shared address.
  */
 export function boardClient(): PolicyClient {
+  // Only a browser has a device: during SSR the component builds a client
+  // too (unused there), and a server-wide singleton must not carry an id.
+  if (!browser) return createPublicClient({ baseUrl: publicEnv().PUBLIC_API_BASE });
   board ??= createPublicClient({
     baseUrl: publicEnv().PUBLIC_API_BASE,
     headers: { [BOARD_DEVICE_HEADER]: boardDeviceId(browserStorage()) },

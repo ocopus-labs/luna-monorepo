@@ -62,6 +62,13 @@ describe('NumberBoard', () => {
     }
   });
 
+  it('a callout fades the Ready list fully, even when dimmed', () => {
+    render(NumberBoard, { props: { preparing, ready, dimmed: true, callout: ready[0]!.label } });
+    const list = screen.getByRole('region', { name: 'Ready' }).querySelector('ul')!;
+    expect(list).toHaveClass('opacity-15');
+    expect(list).not.toHaveClass('dark:opacity-60');
+  });
+
   it('puts Ready first when stacked or portrait, and drops Picked up there', () => {
     for (const orientation of ['stacked', 'portrait'] as const) {
       const { unmount } = render(NumberBoard, {

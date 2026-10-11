@@ -91,6 +91,8 @@
 
   function dismiss(n: ShellNotice): void {
     dismissed = new Set([...dismissed, n.key]);
+    // The button leaves with the notice: keep keyboard focus in the page.
+    document.getElementById('main')?.focus();
     if (n.kind === 'maintenance') {
       if (storage) rememberDismissedPlanned(storage, n.key);
     } else {
@@ -122,7 +124,7 @@
       name={notice.kind === 'maintenance' ? 'time' : notice.tone === 'neutral' ? 'info' : 'warning'}
       size={16}
       class={cn(
-        'mt-3 shrink-0',
+        'mt-2.5 shrink-0',
         notice.kind === 'announcement' && notice.tone === 'neutral' && 'text-muted-foreground',
       )}
     />

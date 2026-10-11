@@ -122,26 +122,33 @@
   title={over ? 'We’re back' : 'We’ll be right back'}
   message={over ? null : (status?.message ?? DEFAULT_MESSAGE)}
 >
-  <div class="flex flex-col items-center gap-2" aria-live="polite">
-    {#if over}
-      <p class="text-muted-foreground">
-        Taking you back in <span class="font-medium text-foreground tabular-nums"
-          >{Math.max(secondsLeft, 0)}</span
-        >…
-      </p>
-    {:else if overrun}
-      <p class="text-sm text-pretty text-foreground">
-        Taking a little longer than expected. This page checks by itself.
-      </p>
-    {:else if status?.until}
-      <p class="text-sm text-muted-foreground">
-        Expected back around <span class="font-medium text-foreground tabular-nums"
-          >{expectedBack(status.until)}</span
-        > (IST)
-      </p>
-    {:else}
-      <p class="text-sm text-muted-foreground">This page checks by itself.</p>
-    {/if}
+  <div class="flex flex-col items-center gap-2">
+    <!-- Only state changes are announced: not the ticking countdown or the
+         "Last checked" time. -->
+    <div aria-live="polite" class="contents">
+      {#if over}
+        <p class="text-muted-foreground">
+          <span class="sr-only">Maintenance is over. Taking you back.</span>
+          <span aria-hidden="true"
+            >Taking you back in <span class="font-medium text-foreground tabular-nums"
+              >{Math.max(secondsLeft, 0)}</span
+            >…</span
+          >
+        </p>
+      {:else if overrun}
+        <p class="text-sm text-pretty text-foreground">
+          Taking a little longer than expected. This page checks by itself.
+        </p>
+      {:else if status?.until}
+        <p class="text-sm text-muted-foreground">
+          Expected back around <span class="font-medium text-foreground tabular-nums"
+            >{expectedBack(status.until)}</span
+          > (IST)
+        </p>
+      {:else}
+        <p class="text-sm text-muted-foreground">This page checks by itself.</p>
+      {/if}
+    </div>
     {#if checkedAt && !over}
       <p class="text-[0.8125rem] text-muted-foreground tabular-nums" data-testid="last-checked">
         Last checked {formatClockTime(checkedAt, { timeZone: IST, seconds: true })}

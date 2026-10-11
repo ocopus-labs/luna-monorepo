@@ -169,13 +169,13 @@
                 by itself.</Field.Description
               >
             </Field.Root>
-            <Field.Root class="max-w-64" invalid={!!windowError}>
+            <Field.Root class="max-w-64">
               <Field.Label>Expected back (IST)</Field.Label>
               <Input type="datetime-local" bind:value={until} />
               <Field.Description
                 >Shown to people; maintenance stays on until you turn it off.</Field.Description
               >
-              {#if windowError}<Field.Error>{windowError}</Field.Error>{/if}
+              <Field.Error message={windowError} />
             </Field.Root>
           </div>
         </div>
@@ -190,12 +190,16 @@
         ? 'Turn maintenance on?'
         : setting.data.on
           ? 'Turn maintenance off?'
-          : 'Save the message?'}
+          : startsAt
+            ? 'Save the maintenance plan?'
+            : 'Save the message?'}
       description={on
         ? `Within about 5 seconds every API answers "maintenance" to everyone except super admins, open live connections are refused on reconnect, and people see the maintenance page${until ? ` until about ${formatDateTime(fromLocalInput(until)!)}` : ''}.`
         : setting.data.on
           ? 'Everyone can use the product again within about 5 seconds.'
-          : 'Maintenance stays off.'}
+          : startsAt
+            ? `Maintenance stays off. Staff see a notice in the app from 24 hours before ${formatDateTime(fromLocalInput(startsAt)!)} (IST).`
+            : 'Maintenance stays off.'}
       confirmLabel={on ? 'Turn on' : setting.data.on ? 'Turn off' : 'Save'}
       tone={on ? 'destructive' : 'primary'}
       onConfirm={save}

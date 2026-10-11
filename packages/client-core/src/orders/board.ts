@@ -271,6 +271,24 @@ export function shouldReloadKiosk(opts: {
 
 // ── Per-device throttle id ────────────────────────────────────────────────
 
+/**
+ * A random id. `crypto.randomUUID` exists only in secure contexts, and a TV
+ * may open the board over plain `http://<LAN address>`: fall back to
+ * `getRandomValues` (always there), else `Math.random`. Never throws.
+ */
+function mintDeviceId(): string {
+  const c = globalThis.crypto as Crypto | undefined;
+  try {
+    if (c?.randomUUID) return c.randomUUID();
+  } catch {
+    // Not a secure context.
+  }
+  const bytes = new Uint8Array(16);
+  if (c?.getRandomValues) c.getRandomValues(bytes);
+  else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 /** The header the board sends; the API keys its board limits on IP + slug + this. */
 export const BOARD_DEVICE_HEADER = 'x-board-device';
 
@@ -279,10 +297,7 @@ export const BOARD_DEVICE_HEADER = 'x-board-device';
  * of one restaurant behind one address each get their own rate-limit budget
  * (the API falls back to IP + slug without it). Not a credential.
  */
-export function boardDeviceId(
-  areas: StorageAreas,
-  mint: () => string = () => globalThis.crypto.randomUUID(),
-): string {
+export function boardDeviceId(areas: StorageAreas, mint: () => string = mintDeviceId): string {
   const existing = readStored<string>(areas, STORAGE_KEYS.boardDevice);
   if (existing) return existing;
   const id = mint();
