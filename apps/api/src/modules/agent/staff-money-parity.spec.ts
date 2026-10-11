@@ -37,6 +37,8 @@ function toolsFor(
     userId: 'u-1',
     userName: 'U',
     role,
+    // The assistant's own tool set: no MCP write policy (it has approvals).
+    source: 'agent',
     scopes: access.scopes,
     permissions: access.permissions,
     hasScope: (s: string) => access.scopes.includes(s),

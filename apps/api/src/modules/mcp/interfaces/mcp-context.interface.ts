@@ -70,9 +70,10 @@ export interface McpContext {
   readOnlyScopes?: readonly string[];
 
   /**
-   * Where the call comes from. `mcp` (an API key, nobody watching) turns on
-   * the write-scope policy and per-call audit in `registerAllTools`
-   * (BE-KEY-01/09); the assistant has its own approval gate and audit.
+   * Where the call comes from. Anything but `agent` (the in-app assistant,
+   * which has its own approval gate and audit) gets the MCP write-scope
+   * policy and per-call audit in `registerAllTools` (BE-KEY-01/09). Fails
+   * closed: a context that forgets to say gets the policy.
    */
   source?: 'mcp' | 'agent';
   /**

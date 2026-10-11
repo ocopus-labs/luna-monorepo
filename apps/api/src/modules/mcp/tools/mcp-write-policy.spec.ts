@@ -92,8 +92,9 @@ describe('MCP write policy (BE-KEY-09)', () => {
         ['catalog:read', 'catalog:create', 'catalog:update'],
       ).keys(),
     ];
-    expect(names).toContain('create-menu-item');
     expect(names).toContain('toggle-item-availability');
+    // A new item sets a price, so it is a money write too.
+    expect(names).not.toContain('create-menu-item');
     // Price changes are money writes.
     expect(names).not.toContain('update-item-price');
     expect(names).not.toContain('update-menu-item');
@@ -131,6 +132,104 @@ describe('MCP write policy (BE-KEY-09)', () => {
       }).keys(),
     ];
     expect(agent).toContain('update-order-status');
+  });
+});
+
+/**
+ * Every write an MCP key can reach without `destructive`, reviewed by hand:
+ * none takes or moves money, voids a sale, or changes what a customer pays.
+ * A new state-changing tool fails this test until someone classifies it —
+ * here (reviewed, not money), in `MCP_MONEY_TOOL_NAMES`, or behind
+ * `canDestruct()` — so nothing is reachable by omission.
+ */
+const MCP_NON_MONEY_WRITES = [
+  'add-business-to-franchise',
+  'add-to-waitlist',
+  'assign-delivery',
+  'bulk-create-shifts',
+  'complete-reservation',
+  'confirm-reservation',
+  'create-accounting-export',
+  'create-campaign',
+  'create-customer',
+  'create-customer-segment',
+  'create-delivery-driver',
+  'create-kitchen-station',
+  'create-leave-request',
+  'create-reservation',
+  'create-shift',
+  'create-shift-template',
+  'dismiss-announcement',
+  'generate-loyalty-referral-code',
+  'generate-payment-qr',
+  'generate-table-qr',
+  'invite-franchise-staff',
+  'mark-purchase-order-sent',
+  'refresh-customer-segment',
+  'seat-reservation',
+  'seat-waitlist-customer',
+  'toggle-item-availability',
+  'update-customer',
+  'update-delivery-driver',
+  'update-delivery-status',
+  'update-franchise',
+  'update-franchise-menu-template',
+  'update-franchise-settings',
+  'update-franchise-staff',
+  'update-kitchen-station',
+  'update-onboarding-state',
+  'update-reservation',
+  'upsert-auto-reorder-rule',
+];
+
+describe('MCP write policy — closed world (BE-KEY-09)', () => {
+  it('without destructive, a key with every permission reaches exactly the reviewed writes', () => {
+    const names = [...register(ALL_SCOPES, ALL_PERMS).keys()]
+      .filter((n) => !isReadOnlyToolName(n))
+      .sort();
+    expect(names).toEqual([...MCP_NON_MONEY_WRITES].sort());
+  });
+
+  it('a context that does not say where it came from gets the policy (fails closed)', () => {
+    const tools = new Map<string, unknown>();
+    const scopes = ['menu'];
+    const permissions = ['catalog:read'];
+    registerAllTools(
+      {
+        tool: (name: string) => tools.set(name, true),
+      } as never,
+      {
+        businessId: 'b-1',
+        userId: 'u-1',
+        userName: 'U',
+        scopes,
+        permissions,
+        readOnlyScopes: [],
+        hasScope: (s: string) => scopes.includes(s),
+        hasPermission: (p: string) => permissions.includes(p),
+        canDestruct: () => false,
+        audit: jest.fn(),
+      } as unknown as McpContext,
+    );
+    expect([...tools.keys()].every((n) => isReadOnlyToolName(n))).toBe(true);
+  });
+
+  it('delivery fees and new menu prices need destructive', () => {
+    const names = [...register(ALL_SCOPES, ALL_PERMS).keys()];
+    for (const t of [
+      'create-delivery-zone',
+      'update-delivery-zone',
+      'create-menu-item',
+      'create-purchase-order',
+      'receive-purchase-order-items',
+    ]) {
+      expect(names).not.toContain(t);
+    }
+    const withIt = [
+      ...register([...ALL_SCOPES, 'destructive'], ALL_PERMS).keys(),
+    ];
+    expect(withIt).toContain('update-delivery-zone');
+    expect(withIt).toContain('create-menu-item');
   });
 });
 

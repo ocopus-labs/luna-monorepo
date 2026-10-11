@@ -256,9 +256,13 @@ export const MCP_MONEY_TOOL_NAMES: ReadonlySet<string> = new Set([
   'record-cash-drawer-transaction',
   // Voids and order outcomes (cancel is a void; complete closes the bill)
   'update-order-status',
-  // Prices, discounts, tax
+  // Prices, discounts, tax (a new item sets a price; a delivery zone sets
+  // the fee and minimum every order in it pays)
   'update-item-price',
   'update-menu-item',
+  'create-menu-item',
+  'create-delivery-zone',
+  'update-delivery-zone',
   'create-coupon',
   'update-coupon',
   'update-tax-settings',
@@ -266,8 +270,10 @@ export const MCP_MONEY_TOOL_NAMES: ReadonlySet<string> = new Set([
   'create-loyalty-promotion',
   'update-loyalty-settings',
   'process-loyalty-referral',
-  // Spend
+  // Spend, payables and stock value
   'create-expense',
+  'create-purchase-order',
+  'receive-purchase-order-items',
 ]);
 
 /** True for tools an MCP key may run only with `destructive` (BE-KEY-09). */

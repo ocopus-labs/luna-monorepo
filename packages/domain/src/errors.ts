@@ -630,7 +630,7 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'access',
     description:
-      'The key expiry is in the past or more than a year away (BE-KEY-14). `details` = {reason: past | too_far, maxDays}.',
+      'The key expiry is in the past, more than a year away, or (when changing an existing key) later than its current expiry (BE-KEY-14). `details` = {reason: past | too_far | later_than_current, maxDays}.',
   },
   API_KEY_NOT_FOUND: {
     httpStatus: 404,

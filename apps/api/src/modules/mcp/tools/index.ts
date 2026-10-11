@@ -124,8 +124,12 @@ function audited(
   audit: NonNullable<McpContext['toolAudit']>,
 ): (...a: unknown[]) => Promise<unknown> {
   return async (...args: unknown[]) => {
-    // Fail closed: no audit row, no write.
-    const auditId = await audit.start(name, args[0]);
+    // Fail closed: no audit row, no write. A tool with an input schema gets
+    // `(params, extra)`; one without gets only `extra`, which isn't input.
+    const auditId = await audit.start(
+      name,
+      args.length >= 2 ? args[0] : undefined,
+    );
     const started = Date.now();
     try {
       const result = await handler(...args);
@@ -207,15 +211,17 @@ function mcpWritePolicyView(
  * — the MCP and assistant equivalent of the HTTP feature grace period, where
  * extras stay readable but writes 403 `FEATURE_GRACE_READONLY` (L3).
  *
- * On MCP (`ctx.source === 'mcp'`) every group also goes through
+ * Outside the assistant (`ctx.source !== 'agent'`) every group also goes through
  * `mcpWritePolicyView`: writes need a write permission in the scope, money
  * writes need `destructive`, and each write is audited (BE-KEY-01/09).
  */
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   const readOnly = new Set(ctx.readOnlyScopes ?? []);
   for (const [scope, register] of TOOL_GROUPS) {
+    // Fails closed: anything that isn't the in-app assistant (which has its
+    // own approval gate) gets the MCP write policy.
     const base =
-      ctx.source === 'mcp' ? mcpWritePolicyView(server, scope, ctx) : server;
+      ctx.source === 'agent' ? server : mcpWritePolicyView(server, scope, ctx);
     register(readOnly.has(scope) ? readOnlyView(base) : base, ctx);
   }
 }

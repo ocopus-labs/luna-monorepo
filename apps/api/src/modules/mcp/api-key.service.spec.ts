@@ -903,6 +903,55 @@ describe('ApiKeyService.setExpiry (BE-KEY-14)', () => {
   });
 });
 
+describe('ApiKeyService.setExpiry — forward only', () => {
+  it('refuses to push an existing expiry later', async () => {
+    const { service, prisma } = makeService({
+      keyRow: keyRow({ expiresAt: inDays(10) }),
+    });
+    await expect(
+      service.setExpiry('k-1', OWNER, 'b-1', {
+        expiresAt: inDays(60).toISOString(),
+      }),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'API_KEY_EXPIRY_INVALID',
+        details: { reason: 'later_than_current' },
+      },
+    });
+    expect(prisma.apiKey.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('brings an expiry forward', async () => {
+    const { service } = makeService({
+      keyRow: keyRow({ expiresAt: inDays(60) }),
+    });
+    const at = inDays(5);
+    await expect(
+      service.setExpiry('k-1', OWNER, 'b-1', { expiresAt: at.toISOString() }),
+    ).resolves.toEqual(at);
+  });
+});
+
+describe('ApiKeyService — audit rows never hold legacy secret bits', () => {
+  it('a pre-BE-KEY-06 prefix is written as the bare marker', async () => {
+    const { service, prisma } = makeService({
+      keyRow: keyRow({ keyPrefix: 'pos_k_a1b2c3' }),
+    });
+    await service.revoke('k-1', OWNER, 'b-1');
+    expect(prisma.auditLog.create.mock.calls[0][0].data.details.keyPrefix).toBe(
+      'pos_k_',
+    );
+  });
+
+  it('a new display prefix is kept', async () => {
+    const { service, prisma } = makeService({});
+    const { key } = await service.generate(OWNER, 'b-1', dto());
+    expect(prisma.auditLog.create.mock.calls[0][0].data.details.keyPrefix).toBe(
+      key.slice(0, 14),
+    );
+  });
+});
+
 describe('ApiKeyService.activity (BE-KEY-12)', () => {
   it('owners see the business’s last 20 key rows', async () => {
     const { service, prisma } = makeService({});

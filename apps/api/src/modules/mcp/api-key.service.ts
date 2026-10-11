@@ -169,6 +169,15 @@ function hasWriteAccess(key: {
   );
 }
 
+/**
+ * The prefix as it may be written down. Keys minted before BE-KEY-06 stored
+ * the first 6 hex of their secret as the prefix; audit rows keep only the
+ * `pos_k_` marker for those, so no live secret bits land in the log.
+ */
+export function safeDisplayPrefix(prefix: string): string {
+  return /^pos_k_[a-z2-9]{8}$/.test(prefix) ? prefix : 'pos_k_';
+}
+
 function notFound(): NotFoundException {
   return new NotFoundException({
     code: 'API_KEY_NOT_FOUND',
@@ -324,7 +333,7 @@ export class ApiKeyService {
       details: {
         keyId: key.id,
         name: key.name,
-        keyPrefix: key.keyPrefix,
+        keyPrefix: safeDisplayPrefix(key.keyPrefix),
         scopes: [...key.scopes],
         permissions: [...key.permissions],
         expiresAt: key.expiresAt ? key.expiresAt.toISOString() : null,
@@ -755,7 +764,10 @@ export class ApiKeyService {
           restaurantId,
           API_KEY_AUDIT_ACTIONS.rotated,
           created,
-          { rotatedFromId: existing.id, rotatedFromPrefix: existing.keyPrefix },
+          {
+            rotatedFromId: existing.id,
+            rotatedFromPrefix: safeDisplayPrefix(existing.keyPrefix),
+          },
         ),
       });
       return created;
@@ -769,7 +781,8 @@ export class ApiKeyService {
   /**
    * Give a working key an expiry, or bring it forward (BE-KEY-14). For keys
    * minted before expiry was required: they keep working, and owners are
-   * asked to set one. Owners for any key, managers for their own.
+   * asked to set one. Owners for any key, managers for their own. Never
+   * later than the current expiry.
    */
   async setExpiry(
     keyId: string,
@@ -790,6 +803,16 @@ export class ApiKeyService {
       select: KEY_SELECT,
     });
     if (!existing) throw notFound();
+    // Only ever shortens a key's life: extending it is what rotation is for,
+    // where the grants are re-checked against the caller's ceiling.
+    if (existing.expiresAt && expiresAt > existing.expiresAt) {
+      throw new BadRequestException({
+        code: 'API_KEY_EXPIRY_INVALID',
+        message:
+          'A key’s expiry can only be brought forward. Rotate it for a new lifetime.',
+        details: { reason: 'later_than_current', maxDays: 365 },
+      });
+    }
 
     await this.prisma.$transaction(async (tx) => {
       const { count } = await tx.apiKey.updateMany({
