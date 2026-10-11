@@ -42,13 +42,3 @@ export interface PaymentIntentSnapshot {
   paymentMethodType: string | null;
   latestChargeId: string | null;
 }
-
-export interface PaymentGateway {
-  readonly name: string;
-  createPaymentIntent(
-    input: CreatePaymentIntentInput,
-  ): Promise<PaymentIntentResult>;
-  confirmPayment(intentId: string): Promise<{ status: string }>;
-  refund(input: RefundInput): Promise<RefundResult>;
-  verifyWebhookSignature(payload: string | Buffer, signature: string): boolean;
-}

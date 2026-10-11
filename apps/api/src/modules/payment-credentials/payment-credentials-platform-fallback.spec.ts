@@ -8,10 +8,10 @@ jest.mock('src/lib/common', () => ({
 import { PaymentCredentialsService } from './payment-credentials.service';
 
 /**
- * ORD-15: a business without its own Stripe/Razorpay keys must not take
- * customer payments on the platform's merchant account. Only an explicit
- * platform-collect deployment (PAYMENTS_ALLOW_PLATFORM_COLLECT=true) opts back
- * in. Dodo (platform billing) keeps its env fallback.
+ * BE-RZP-20 (ORD-15, D3): a business without its own Stripe/Razorpay keys must
+ * never take customer payments on the platform's merchant account. There is
+ * no opt-in any more: the old PAYMENTS_ALLOW_PLATFORM_COLLECT is ignored.
+ * Dodo (platform billing) keeps its env fallback.
  */
 
 const ENV: Record<string, string> = {
@@ -40,7 +40,7 @@ function serviceWith(env: Record<string, string>) {
   );
 }
 
-describe('PaymentCredentialsService platform fallback (ORD-15)', () => {
+describe('PaymentCredentialsService has no platform fallback (BE-RZP-20)', () => {
   it('returns no Stripe / Razorpay credentials for a business without its own keys', async () => {
     const service = serviceWith(ENV);
     await expect(service.getCredential('r-1', 'stripe')).resolves.toBeNull();
@@ -59,16 +59,14 @@ describe('PaymentCredentialsService platform fallback (ORD-15)', () => {
     });
   });
 
-  it('an explicit platform-collect deployment opts back in', async () => {
+  it('ignores the old PAYMENTS_ALLOW_PLATFORM_COLLECT opt-in', async () => {
     const service = serviceWith({
       ...ENV,
       PAYMENTS_ALLOW_PLATFORM_COLLECT: 'true',
     });
-    await expect(service.getCredential('r-1', 'stripe')).resolves.toMatchObject(
-      {
-        source: 'platform',
-        secretKey: 'sk_test_platform',
-      },
-    );
+    await expect(service.getCredential('r-1', 'stripe')).resolves.toBeNull();
+    await expect(service.getCredential('r-1', 'razorpay')).resolves.toBeNull();
+    const masked = await service.getMaskedCredentials('r-1');
+    expect(masked.every((c) => c.source === 'none' && !c.enabled)).toBe(true);
   });
 });

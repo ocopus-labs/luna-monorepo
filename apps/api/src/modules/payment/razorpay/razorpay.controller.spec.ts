@@ -44,7 +44,7 @@ const makeCtl = () => {
     },
   };
   const razorpayService = {
-    verifyWebhookSignature: jest.fn().mockReturnValue(true),
+    verifyLegacyPlatformWebhookSignature: jest.fn().mockReturnValue(true),
     verifyWebhookSignatureForBusiness: jest.fn().mockResolvedValue(true),
   };
   const controller = new RazorpayWebhookController(
@@ -64,7 +64,7 @@ const event = {
 const eventId = 'rzp_payment.captured_pay_123';
 const req = (rawBody: unknown) => ({ rawBody }) as any;
 
-describe('RazorpayWebhookController.handleWebhook — signature gate', () => {
+describe('RazorpayWebhookController.handleWebhook (legacy platform endpoint) — signature gate', () => {
   it('rejects a missing raw body', async () => {
     const { controller } = makeCtl();
     await expect(
@@ -74,7 +74,7 @@ describe('RazorpayWebhookController.handleWebhook — signature gate', () => {
 
   it('rejects an invalid signature', async () => {
     const { controller, razorpayService } = makeCtl();
-    razorpayService.verifyWebhookSignature.mockReturnValue(false);
+    razorpayService.verifyLegacyPlatformWebhookSignature.mockReturnValue(false);
     await expect(
       controller.handleWebhook('sig', req(JSON.stringify(event)), makeRes()),
     ).rejects.toThrow(UnauthorizedException);

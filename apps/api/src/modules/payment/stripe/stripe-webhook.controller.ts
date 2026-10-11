@@ -9,7 +9,6 @@ import {
   HttpStatus,
   Logger,
   BadRequestException,
-  UnauthorizedException,
   HttpException,
   Optional,
 } from '@nestjs/common';
@@ -40,29 +39,11 @@ export class StripeWebhookController {
     @Optional() private readonly attempts?: GatewayAttemptService,
   ) {}
 
-  @Post('stripe')
-  @HttpCode(HttpStatus.OK)
-  async handleWebhook(
-    @Headers('stripe-signature') signature: string,
-    @Req() req: Request,
-    @Res() res: Response,
-  ) {
-    const rawBody = (req as any).rawBody as string;
-    if (!rawBody) {
-      throw new UnauthorizedException('Raw body not available');
-    }
-
-    if (!this.stripeGateway.verifyWebhookSignature(rawBody, signature)) {
-      throw new UnauthorizedException('Invalid webhook signature');
-    }
-
-    const payload = JSON.parse(rawBody);
-    return this.processEvent(payload, res);
-  }
-
   /**
    * Per-business webhook endpoint — uses business-specific credentials.
-   * Each business configures their Stripe webhook to point at this URL
+   * There is no platform endpoint: businesses collect on their own Stripe
+   * accounts (BE-RZP-20, ORD-15), so there is no platform secret to verify
+   * with. Each business configures their Stripe webhook to point at this URL
    * (e.g. https://api.example.com/webhook/stripe/<businessId>) so the
    * correct webhook secret is loaded for signature verification.
    */
@@ -92,13 +73,11 @@ export class StripeWebhookController {
     return this.processEvent(payload, res, businessId);
   }
 
-  private async processEvent(payload: any, res: Response, businessId?: string) {
+  private async processEvent(payload: any, res: Response, businessId: string) {
     const eventType: string = String(payload?.type ?? '');
     const eventObject = payload?.data?.object;
 
-    this.logger.log(
-      `Stripe webhook: ${eventType}${businessId ? ` (business=${businessId})` : ''}`,
-    );
+    this.logger.log(`Stripe webhook: ${eventType} (business=${businessId})`);
 
     // Idempotency: Stripe event ids are stable across redeliveries.
     const eventId = String(payload?.id ?? '');
@@ -113,12 +92,10 @@ export class StripeWebhookController {
     let status = 'processed';
     let errorMessage: string | null = null;
 
-    // Settle succeeded intents, only on the per-business endpoint: order
-    // payments are created on the business's own Stripe account (ORD-15), and
-    // the settlement re-fetches the intent with those keys. The platform
-    // endpoint records and ACKs.
+    // Settle succeeded intents: order payments are created on the business's
+    // own Stripe account (ORD-15), and the settlement re-fetches the intent
+    // with those keys.
     if (
-      businessId &&
       eventType === 'payment_intent.succeeded' &&
       typeof eventObject?.id === 'string'
     ) {
@@ -178,8 +155,7 @@ export class StripeWebhookController {
         case 'payment_intent.canceled':
           this.logger.log(`Payment cancelled: ${eventObject?.id}`);
           // A canceled intent can never be charged: its guard goes.
-          // Per-business endpoint only, like settlement.
-          if (businessId && typeof eventObject?.id === 'string') {
+          if (typeof eventObject?.id === 'string') {
             await this.attempts?.clearNotTaken(businessId, null, {
               stripeIntentId: eventObject.id,
             });

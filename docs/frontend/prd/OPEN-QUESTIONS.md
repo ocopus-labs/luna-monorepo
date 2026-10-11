@@ -104,5 +104,5 @@ Collected from every PRD, each with a recommended answer. Questions marked **(yo
 | Q72 | Offline capture of cash payments at launch | No (consistent with Q44). | default |
 | Q73 | Number formatting locale | `en-<business country>` (e.g. `en-IN` lakh grouping for India). | default |
 | Q74 | API-key permission-to-scope mapping/labels endpoint | Yes. The server exposes labels and grouping for permissions and scopes (one source, no client copy). | default (BE) |
-| Q75 | Do platform-collect deployments count as "gateway ready"? | Yes, but only when `PAYMENTS_ALLOW_PLATFORM_COLLECT=true` and the platform keys are configured. | default |
+| Q75 | Do platform-collect deployments count as "gateway ready"? | Superseded: platform collect was removed (BE-RZP-20). Only the business's own keys count. | user decision (2026-10-11) |
 | Q76 | 2FA "trust this device" period | 30 days, revocable from the sessions list. | default |
