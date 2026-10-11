@@ -148,7 +148,7 @@
 
 <PageHeader
   title="Kitchen routing"
-  lead="Which kitchen station prints each order ticket. Every category should reach one."
+  lead="Which kitchen station prints each order ticket. Every category the kitchen makes should reach one."
 >
   {#snippet actions()}
     {#if canEdit && stations.data && active.length > 0}
@@ -206,7 +206,7 @@
       icon="kitchen"
       align="start"
       title="No kitchen stations yet"
-      description="Add one per counter, like Tandoor, Bar or Desserts, and pick the categories it prints."
+      description="Add one per counter and pick the categories it prints: a Tea counter for chai and coffee, a Bar, a Tandoor. The main kitchen never sees items sent to another station."
     >
       {#snippet actions()}
         {#if canEdit}<Button onclick={() => openSheet(null)}>Add station</Button>{/if}
@@ -285,6 +285,23 @@
       </ul>
     </section>
   {/if}
+
+  <!-- Where the two kitchen settings live, so nobody builds a station for bottled water. -->
+  <div class="mt-8 flex max-w-2xl flex-col gap-2 text-sm text-muted-foreground">
+    <p>
+      <span class="font-medium text-foreground">Made at another counter?</span> Chai, coffee or juice:
+      give that counter a station and its category, and those items print there instead of the
+      main kitchen. You can also pick the station on the category itself in
+      <a href="{ws.tenant}/menu/categories" class="font-medium text-foreground underline underline-offset-2"
+        >Menu › Categories</a
+      >.
+    </p>
+    <p>
+      <span class="font-medium text-foreground">Handed over as it is?</span> Bottled water, a cola,
+      packaged snacks: mark the category <span class="text-foreground">Ready to serve</span>. Those
+      items skip every station and the kitchen ticket, and are ready the moment they're ordered.
+    </p>
+  </div>
 
   {#if !writable}
     <div class="pt-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>

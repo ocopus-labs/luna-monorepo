@@ -30,6 +30,7 @@
   import {
     POLL_INTERVALS,
     SETTLED_ORDER_PAYMENT_STATUSES,
+    canAddItems,
     canMoveOrder,
     lateByMinutes,
     nextOrderVerb,
@@ -512,7 +513,7 @@
                 >· {readyCount} of {liveCount} ready</span
               >
             </h2>
-            {#if access.editItems && ['active'].includes(order.status) && !lockedForStaff}
+            {#if access.editItems && canAddItems({ status: order.status, items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })) }) && !lockedForStaff}
               <Button variant="ghost" size="sm" href="{o.tenant}/pos?addTo={order.id}"><Icon name="plus" />Add items</Button>
             {/if}
           </div>

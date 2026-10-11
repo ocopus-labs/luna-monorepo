@@ -1,4 +1,5 @@
 import type { Schema } from '@ocopus/contract';
+import { kitchenOverrideOf, requiresKitchenOf } from '@ocopus/domain';
 import type {
   CategoryDraft,
   FoodType,
@@ -57,6 +58,7 @@ export function emptyItemDraft(categoryId = ''): MenuItemDraft {
     isVegan: false,
     isGlutenFree: false,
     isAvailable: true,
+    kitchen: 'inherit',
     preparationTime: '',
     image: null,
     taxCode: '',
@@ -87,6 +89,7 @@ export function itemDraft(
     isVegan: item.isVegan,
     isGlutenFree: item.isGlutenFree,
     isAvailable: item.isAvailable,
+    kitchen: kitchenOverrideOf(item.requiresKitchen),
     preparationTime: item.preparationTime === null ? '' : String(item.preparationTime),
     image: item.image,
     taxCode: item.taxCode ?? '',
@@ -194,6 +197,9 @@ function fields(draft: MenuItemDraft, options: { modifierGroups: boolean }) {
     isVegan: draft.isVegan,
     isGlutenFree: draft.isGlutenFree,
     isAvailable: draft.isAvailable,
+    // `inherit` sends nothing on create and `null` on an edit (the diff turns
+    // undefined into null), which clears the override on the server.
+    requiresKitchen: requiresKitchenOf(draft.kitchen) ?? undefined,
     preparationTime:
       draft.preparationTime.trim() === '' ? undefined : Number(draft.preparationTime),
     image: draft.image ?? undefined,
@@ -281,6 +287,7 @@ export function droppedFields(sent: UpdateMenuItemRequest, saved: CatalogItem): 
   check('isVegan', 'vegan', saved.isVegan === sent.isVegan);
   check('isGlutenFree', 'gluten-free', saved.isGlutenFree === sent.isGlutenFree);
   check('preparationTime', 'preparation time', saved.preparationTime === sent.preparationTime);
+  check('requiresKitchen', 'kitchen setting', saved.requiresKitchen === sent.requiresKitchen);
   check(
     'isVegetarian',
     'veg / non-veg',

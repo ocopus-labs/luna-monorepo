@@ -495,6 +495,24 @@ export async function updateStation(
   );
 }
 
+/**
+ * Route a category to one station, or to none (`null`): the category form's
+ * station picker. The server moves it off any other station in the same write.
+ */
+export async function routeCategoryToStation(
+  client: PolicyClient,
+  businessId: string,
+  categoryId: string,
+  stationId: string | null,
+): Promise<void> {
+  await unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}', {
+      params: { path: { businessId, categoryId } },
+      body: { stationId },
+    }),
+  );
+}
+
 export async function deactivateStation(
   client: PolicyClient,
   businessId: string,

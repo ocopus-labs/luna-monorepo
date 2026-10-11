@@ -3,8 +3,10 @@
     catalogKeys,
     deleteCatalogCategory,
     fetchCatalogCategories,
+    fetchStationRows,
     invalidateCatalog,
     reorderCatalogCategories,
+    settingsKeys,
     toPresentedError,
     toSectionState,
     type CatalogCategory,
@@ -25,6 +27,7 @@
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { catalogPage } from '$lib/catalog/access';
   import CategorySheet from '$lib/catalog/CategorySheet.svelte';
+  import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -48,6 +51,21 @@
     queryFn: () => fetchCatalogCategories(client, businessId),
   }));
   const section = $derived(toSectionState(categories));
+
+  // Each category's kitchen station, when the kitchen display is on. A
+  // failed read only drops the station names; the list still works.
+  const stations = createQuery(() => ({
+    queryKey: settingsKeys.stations(businessId),
+    queryFn: () => fetchStationRows(client, businessId),
+    enabled: access.stations,
+  }));
+  const stationOf = $derived(
+    new Map(
+      (stations.data ?? [])
+        .filter((s) => s.isActive)
+        .flatMap((s) => s.categoryIds.map((id) => [id, s] as const)),
+    ),
+  );
 
   // The order on screen; it follows the server until the user moves a row.
   let order = $derived((categories.data ?? []).map((c) => c.id));
@@ -192,10 +210,23 @@
                     <span class="truncate font-medium">{category.name}</span>
                   {/if}
                   {#if !category.isActive}<Badge>Hidden</Badge>{/if}
-                  {#if !category.requiresKitchen}<Badge tone="outline">Counter</Badge>{/if}
                 </span>
-                {#if category.description}
-                  <span class="truncate text-sm text-muted-foreground">{category.description}</span>
+                {#if !category.requiresKitchen || stationOf.has(category.id) || category.description}
+                  {@const st = stationOf.get(category.id)}
+                  <span class="flex min-w-0 items-center gap-x-3 text-sm text-muted-foreground">
+                    {#if !category.requiresKitchen}
+                      <ReadyToServeMark class="shrink-0 text-sm" />
+                    {:else if st}
+                      <span class="inline-flex shrink-0 items-center gap-1.5">
+                        <span
+                          class="size-2 rounded-full ring-1 ring-border"
+                          style="background-color: {st.displayColor}"
+                          aria-hidden="true"
+                        ></span><span class="sr-only">Station: </span>{st.name}
+                      </span>
+                    {/if}
+                    {#if category.description}<span class="truncate">{category.description}</span>{/if}
+                  </span>
                 {/if}
               </div>
               {#if category.itemCount !== null}

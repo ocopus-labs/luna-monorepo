@@ -4,14 +4,17 @@
     categoryDraft,
     categoryPatch,
     createCatalogCategory,
+    fetchStationRows,
     invalidateCatalog,
+    routeCategoryToStation,
+    settingsKeys,
     toPresentedError,
     updateCatalogCategory,
     type CatalogCategory,
   } from '@ocopus/client-core';
-  import { useQueryClient } from '@ocopus/client-core/svelte';
+  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { categoryDraftSchema, type CategoryDraft } from '@ocopus/validation';
-  import { Button, Field, Input, Sheet, Switch, Textarea, toast } from '@ocopus/ui';
+  import { Button, Field, Input, Select, Sheet, Switch, Textarea, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { CatalogPage } from './access';
@@ -21,6 +24,12 @@
    * Create or edit a category in a side sheet (CAT-FR-30): the list stays in
    * view behind it. One schema for both paths; the sheet stays open with the
    * input intact when the server refuses (CAT-FR-39).
+   *
+   * Two kitchen settings sit together: "Ready to serve" (bottled water,
+   * packaged snacks: handed over as sold, never on a kitchen ticket) and,
+   * with the kitchen display on, the station its items print at (a tea
+   * counter for chai and coffee, so the main kitchen never sees them). Ready
+   * to serve wins: those items reach no station.
    */
   interface Props {
     catalog: CatalogPage;
@@ -34,10 +43,34 @@
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
+  /** `''` in the picker = no station (the all-stations kitchen screen). */
+  const NO_STATION = '';
+
+  const stations = createQuery(() => ({
+    queryKey: settingsKeys.stations(catalog.businessId),
+    queryFn: () => fetchStationRows(client, catalog.businessId),
+    enabled: open && catalog.access.routeStations,
+  }));
+  const activeStations = $derived((stations.data ?? []).filter((s) => s.isActive));
+  const currentStation = $derived(
+    category ? (activeStations.find((s) => s.categoryIds.includes(category.id))?.id ?? NO_STATION) : NO_STATION,
+  );
+  const stationOptions = $derived([
+    { value: NO_STATION, label: 'No station', hint: 'The all-stations kitchen screen' },
+    ...activeStations.map((s) => ({ value: s.id, label: s.name })),
+  ]);
+  const settingsHref = $derived(`${catalog.tenant}/settings/kitchen-stations`);
+
   // A fresh form each time the sheet opens on a record.
   const form = $derived(
     open ? new DraftForm<CategoryDraft>(categoryDraft(category), categoryDraftSchema) : null,
   );
+  // The picker's choice; `null` = untouched (follows the server).
+  let pickedStation = $state<string | null>(null);
+  $effect(() => {
+    if (open) pickedStation = null;
+  });
+  const station = $derived(pickedStation ?? currentStation);
   let formRef = $state<HTMLFormElement | null>(null);
 
   async function save() {
@@ -56,6 +89,19 @@
             categoryPatch(f.original, draft),
           )
         : await createCatalogCategory(client, catalog.businessId, categoryBody(draft));
+      const routeTo = pickedStation;
+      if (catalog.access.routeStations && routeTo !== null && routeTo !== currentStation) {
+        try {
+          await routeCategoryToStation(client, catalog.businessId, saved.id, routeTo || null);
+          await queryClient.invalidateQueries({
+            queryKey: settingsKeys.stations(catalog.businessId),
+          });
+        } catch (failure) {
+          toast.error(`${saved.name} saved, but its station didn't change`, {
+            description: toPresentedError(failure).message,
+          });
+        }
+      }
       await invalidateCatalog(queryClient, catalog.businessId);
       toast.success(category ? `${saved.name} saved` : `${saved.name} added`);
       f.rebase(draft);
@@ -117,16 +163,57 @@
                 <Field.Description>Turn off to hide every item in it for now.</Field.Description>
               </div>
             </Field.Root>
-            <Field.Root orientation="horizontal" class="py-3">
-              <Switch bind:checked={form.draft.requiresKitchen} />
+            <Field.Root orientation="horizontal" class="py-3" data-field="readyToServe">
+              <Switch
+                bind:checked={
+                  () => !form.draft.requiresKitchen, (v) => (form.draft.requiresKitchen = !v)
+                }
+              />
               <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-                <Field.Label>Send to the kitchen</Field.Label>
+                <Field.Label>Ready to serve</Field.Label>
                 <Field.Description
-                  >Off for things served at the counter, such as bottled drinks.</Field.Description
+                  >Skips the kitchen (e.g. bottled water, packaged snacks). Items are ready as soon
+                  as they're ordered. An item can override this.</Field.Description
                 >
               </div>
             </Field.Root>
           </div>
+          {#if catalog.access.routeStations}
+            <Field.Root data-field="station">
+              <Field.Label>Kitchen station</Field.Label>
+              {#if stations.isError}
+                <Field.Description
+                  >Couldn't load the stations. {toPresentedError(stations.error).message}</Field.Description
+                >
+              {:else}
+                <Select
+                  options={stationOptions}
+                  value={station}
+                  disabled={!stations.isSuccess}
+                  placeholder={stations.isSuccess ? 'No station' : 'Loading stations…'}
+                  onValueChange={(v) => (pickedStation = v)}
+                />
+                <Field.Description>
+                  {#if !form.draft.requiresKitchen}
+                    Ready-to-serve items skip every station, so this only applies if you turn that
+                    off.
+                  {:else if stations.isSuccess && activeStations.length === 0}
+                    Made at another counter, like chai or coffee? <a
+                      href={settingsHref}
+                      class="font-medium text-foreground underline underline-offset-2">Add a station</a
+                    >, such as a Tea counter, and its items print there instead of the main kitchen.
+                  {:else}
+                    Where this category's tickets print. The main kitchen never sees items sent to
+                    another station. <a
+                      href={settingsHref}
+                      class="font-medium text-foreground underline underline-offset-2"
+                      >Manage stations</a
+                    >
+                  {/if}
+                </Field.Description>
+              {/if}
+            </Field.Root>
+          {/if}
         </div>
         <Sheet.Footer class="border-t px-6 py-4">
           <Sheet.Close>

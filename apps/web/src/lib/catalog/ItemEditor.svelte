@@ -99,6 +99,33 @@
   let recipeSection = $state<RecipeSection | null>(null);
   const recipeDirty = () => recipeSection?.isDirty() ?? false;
 
+  // Ready to serve (no kitchen): the item follows its category unless it
+  // overrides it either way. The inherit option says what it inherits.
+  const categoryReady = $derived(
+    categories.find((c) => c.id === d.categoryId)?.requiresKitchen === false,
+  );
+  const kitchenOptions = $derived([
+    {
+      value: 'inherit',
+      label: 'Same as its category',
+      description: d.categoryId
+        ? categoryReady
+          ? 'Ready to serve, like the rest of the category.'
+          : 'Goes to the kitchen, like the rest of the category.'
+        : 'Follows the category you choose.',
+    },
+    {
+      value: 'ready',
+      label: 'Ready to serve',
+      description: 'Skips the kitchen (e.g. bottled water, packaged snacks).',
+    },
+    {
+      value: 'prep',
+      label: 'Needs the kitchen',
+      description: 'Always on the kitchen ticket and screen.',
+    },
+  ]);
+
   const categoryOptions = $derived(
     categories.map((c) => ({
       value: c.id,
@@ -637,6 +664,16 @@
       title="Kitchen and stock"
       description="Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods."
     >
+      <Field.Root data-field="kitchen">
+        <Field.Label>Ready to serve</Field.Label>
+        <RadioGroup
+          aria-label="Ready to serve"
+          options={kitchenOptions}
+          value={d.kitchen}
+          onValueChange={(v) =>
+            (d.kitchen = v === 'ready' || v === 'prep' ? v : 'inherit')}
+        />
+      </Field.Root>
       <div class="grid gap-5 sm:grid-cols-2">
         <Field.Root invalid={!!errors.preparationTime} data-field="preparationTime">
           <Field.Label
