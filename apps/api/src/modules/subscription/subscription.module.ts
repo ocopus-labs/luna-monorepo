@@ -89,9 +89,10 @@ import {
             'BILLING_GATEWAY=fake is refused when NODE_ENV=production. Start the API with NODE_ENV=development for e2e.',
           );
         }
-        // Dodo rows only (`isDodoRow`): in e2e the Dodo-shaped fake, so no
-        // test reaches Dodo even for a legacy row.
-        return cfg.gateway === 'fake' ? new FakeBillingGateway() : dodo;
+        // Dodo rows only (`isDodoRow`): the Dodo-shaped fake in e2e, or with
+        // BILLING_DODO_FAKE=1 next to real Razorpay, so nothing reaches Dodo
+        // even for a legacy row or the reconcile read.
+        return cfg.dodoFake ? new FakeBillingGateway() : dodo;
       },
       inject: [DodoService],
     },
