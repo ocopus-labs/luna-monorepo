@@ -54,6 +54,8 @@ const TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 } as const;
 /** The business half of `quota` (contract v1.8 §2). */
 export interface BusinessQuota {
   state: AllowanceState;
+  /** The period is a trial (it ends with the trial, not the month). */
+  trial: boolean;
   /** When the allowance resets (exclusive end of the period). */
   periodStart: string;
   periodEnd: string;
@@ -368,6 +370,7 @@ export class AgentAllowanceService {
 
     const business: BusinessQuota = {
       state: allowanceStateOf(used, total),
+      trial: period.key.startsWith('trial:'),
       periodStart: period.start.toISOString(),
       periodEnd: period.end.toISOString(),
       warnAt: ASSISTANT_WARN_AT,

@@ -38,6 +38,8 @@ import {
   type FeatureTier,
 } from '@ocopus/domain';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import { PROVIDERS_BY_SLUG } from 'src/modules/ai/provider-registry';
+import { FAKE_PROVIDER_SLUG } from 'src/modules/ai/testing/fake-provider';
 import { graceReadOnlyScopes } from 'src/modules/mcp/scopes';
 import { AgentConsentService } from './agent-consent.service';
 import { validateUserParts } from './agent-history';
@@ -476,21 +478,35 @@ export class AgentController {
     @Body() dto: UpdateAgentSettingsDto,
     @Session() session: UserSession,
   ) {
-    if (dto.disabledProviders) {
-      // Only providers the platform offers can be opted out of; a slug the
-      // registry never heard of would sit in settings meaning nothing.
-      const known = new Set(
-        (await this.providers.getUsableProviders()).map((p) => p.slug),
-      );
-      const unknown = dto.disabledProviders.filter((s) => !known.has(s));
+    let disabledProviders = dto.disabledProviders;
+    if (disabledProviders) {
+      // A slug the registry never heard of would sit in settings meaning
+      // nothing. Validated against the registry, not the usable list: a
+      // provider the platform has switched off for now is still a real one.
+      const unknown = disabledProviders.filter((s) => !isKnownProvider(s));
       if (unknown.length) {
         throw new BadRequestException({
           code: 'BAD_REQUEST',
           message: `Unknown AI provider: ${unknown.join(', ')}.`,
         });
       }
+      // The form only shows the providers usable now; an opt-out from one
+      // the platform has paused is kept, so it holds when that one returns.
+      const usable = new Set(
+        (await this.providers.getUsableProviders()).map((p) => p.slug),
+      );
+      const current = await this.settings.get(businessId);
+      disabledProviders = [
+        ...new Set([
+          ...disabledProviders,
+          ...current.disabledProviders.filter((s) => !usable.has(s)),
+        ]),
+      ];
     }
-    await this.settings.update(businessId, session.user.id, dto);
+    await this.settings.update(businessId, session.user.id, {
+      ...dto,
+      ...(disabledProviders ? { disabledProviders } : {}),
+    });
     return this.settingsView(businessId);
   }
 
@@ -603,6 +619,11 @@ export function writesOf(
   return graceReadOnlyScopes(['loyalty'], graceExpiry, now).length
     ? 'grace_readonly'
     : 'allowed';
+}
+
+/** A provider slug the platform knows (the registry, or the dev fake). */
+export function isKnownProvider(slug: string): boolean {
+  return PROVIDERS_BY_SLUG.has(slug) || slug === FAKE_PROVIDER_SLUG;
 }
 
 /** Whether a plan tier includes the assistant (`ai-assistant` minimumTier). */

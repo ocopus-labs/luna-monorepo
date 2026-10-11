@@ -213,6 +213,26 @@ describe('AgentController', () => {
     );
   });
 
+  it('BE-AI-10: keeps an opt-out for a provider the platform has paused', async () => {
+    const t = setup({ role: USER_ROLES.RESTAURANT_OWNER });
+    t.settings.get.mockResolvedValueOnce({
+      dailyLimitPerPerson: 100,
+      roles: ['manager'],
+      disabledProviders: ['cerebras'],
+      version: 2,
+    });
+    // Only groq is usable right now; the stored cerebras opt-out survives a
+    // save that does not show it.
+    await t.controller.updateSettings(
+      'r-1',
+      { disabledProviders: [] },
+      t.session,
+    );
+    expect(t.settings.update).toHaveBeenCalledWith('r-1', 'u-1', {
+      disabledProviders: ['cerebras'],
+    });
+  });
+
   it('BE-AI-10: refuses to opt out of a provider the platform does not offer', async () => {
     const t = setup({ role: USER_ROLES.RESTAURANT_OWNER });
     await expect(

@@ -95,8 +95,9 @@ interface ApiError {
 
 > `message` is an **array** in practice: the global `AllExceptionsFilter` wraps
 > every message, single or not, so validation output and one-line errors have the
-> same shape. Clients must accept both. `details` is documented in v1–v1.2 but was
-> never emitted; it is dropped rather than left as a promise nothing keeps.
+> same shape. Clients must accept both. A coded error may also carry a small
+> `details` object (v1.8: `QUOTA_EXCEEDED` sends `{ scope, resetsAt }`); uncoded
+> errors never do.
 
 | Code | Status | Meaning |
 |------|--------|---------|
@@ -186,6 +187,7 @@ interface AgentQuota {
   /** The business allowance for the current period. */
   business: {
     state: 'ok' | 'warning' | 'exhausted';   // warning from `warnAt` of the total
+    trial: boolean;                          // the period is a trial (ends with it)
     periodStart: Timestamp;
     periodEnd: Timestamp;                    // = when it resets
     warnAt: number;                          // 0.8
@@ -245,8 +247,9 @@ interface AgentSettings {
 ```
 
 `PUT` body: any of `dailyLimitPerPerson`, `roles`, `disabledProviders`, plus `expectedVersion`
-(stale → `409 SETTINGS_CONFLICT`). An unknown provider slug is a `400`. Audited. Responds with
-`AgentSettings`.
+(stale → `409 SETTINGS_CONFLICT`). A slug the provider registry does not know is a `400`. An
+opt-out for a provider the platform has paused (not in `providers` right now) is kept when a
+save omits it. Audited. Responds with `AgentSettings`.
 
 A manager or staff member whose role the owner switched off gets `403 ROLE_REQUIRED` on every
 agent route, including `/status`. Opting out of a provider removes it from `/status`
@@ -495,7 +498,10 @@ interface UsageResponse {
   scope: 'me' | 'business';       // echoed, so a client cannot mislabel the chart
   from: string;                   // the range actually applied, after defaults
   to: string;
-  totals: { messages: number; tokens: number; costMinor: number; currency: string };
+  totals: {
+    messages: number; tokens: number; costMinor: number; currency: string;
+    activePeople?: number;        // v1.8, scope=business only: a count, never who
+  };
   daily: { date: string; messages: number; tokens: number; costMinor: number }[];
   quota: AgentQuota;              // v1.8: same shape and trimming as /status
 }

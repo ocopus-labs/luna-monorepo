@@ -316,6 +316,8 @@ describe('AgentAllowanceService', () => {
         periodKey: 'trial:sub-trial',
         planLimit: 150,
       });
+      const q = await t.service.quota(RID, 'u-1', 'staff');
+      expect(q.business.trial).toBe(true);
     });
   });
 
