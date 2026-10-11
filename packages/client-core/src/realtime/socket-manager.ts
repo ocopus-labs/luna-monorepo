@@ -31,7 +31,16 @@ export type RefusalCode =
 
 export type RoomRef =
   | { readonly kind: 'business'; readonly id: string }
-  | { readonly kind: 'display'; readonly slug: string };
+  | {
+      readonly kind: 'display';
+      readonly slug: string;
+      /**
+       * `public`: a public screen, judged by the server as a passer-by
+       * whatever cookie the browser holds (BE-PUB-01). The staff hall board
+       * leaves it out and is served as a member.
+       */
+      readonly audience?: 'public';
+    };
 
 export interface RoomState {
   /** The connection is up AND this room's join was acknowledged. */
@@ -93,10 +102,12 @@ export interface SocketManagerOptions {
 
 const roomKey = (room: RoomRef) =>
   room.kind === 'business' ? `business:${room.id}` : `display:${room.slug}`;
-const joinEvent = (room: RoomRef): [string, string] =>
-  room.kind === 'business' ? ['join:business', room.id] : ['join:display', room.slug];
-const leaveEvent = (room: RoomRef): [string, string] =>
-  room.kind === 'business' ? ['leave:business', room.id] : ['leave:display', room.slug];
+const displayArg = (room: { slug: string; audience?: 'public' }) =>
+  room.audience === 'public' ? { slug: room.slug, audience: 'public' } : room.slug;
+const joinEvent = (room: RoomRef): [string, unknown] =>
+  room.kind === 'business' ? ['join:business', room.id] : ['join:display', displayArg(room)];
+const leaveEvent = (room: RoomRef): [string, unknown] =>
+  room.kind === 'business' ? ['leave:business', room.id] : ['leave:display', displayArg(room)];
 
 /** Read a refusal code out of whatever the server acked (`{event:'error', data:{code}}` or `{code}`). */
 export function ackRefusal(ack: unknown): RefusalCode | null {

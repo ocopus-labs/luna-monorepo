@@ -240,6 +240,7 @@
           css &&
             'max-md:flex-none max-md:grid-cols-[repeat(auto-fill,minmax(8.5rem,1fr))] max-md:overflow-visible',
           dimmed && 'opacity-40',
+          callout && 'opacity-15',
         )}
       >
         {#each ready as n (n.id)}
@@ -260,6 +261,7 @@
       <!-- The ready moment (D8): a band across the Ready column. -->
       <div
         class="absolute inset-x-0 top-1/2 flex -translate-y-1/2 items-baseline justify-center gap-8 bg-primary px-8 py-10 text-primary-foreground motion-safe:animate-rise"
+        aria-hidden="true"
         data-board-callout
       >
         <span class="text-[3.5rem] leading-[4rem] font-semibold tracking-tight">Ready</span>

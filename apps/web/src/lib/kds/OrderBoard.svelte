@@ -41,7 +41,6 @@
   import { untrack } from 'svelte';
   import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { browser } from '$app/environment';
-  import { goto } from '$app/navigation';
   import { useKioskReload, useWakeLock } from '$lib/display/kiosk.svelte';
   import { publicClient } from '$lib/display/public-client';
   import { publicEnv } from '$lib/env';
@@ -151,7 +150,12 @@
   let roomEpoch = $state(0);
   const room = useRoom(
     manager,
-    () => (roomEpoch >= 0 ? { kind: 'display', slug } : null),
+    () =>
+      roomEpoch >= 0
+        ? isPublic
+          ? { kind: 'display', slug, audience: 'public' }
+          : { kind: 'display', slug }
+        : null,
     () => ({ 'display:changed': () => coalescer.call() }),
   );
   const queue = createQuery(() => ({
@@ -629,18 +633,23 @@
         ? "Your number is on your receipt and order page. We'll show it here when it's ready."
         : "Order numbers match your receipt. We'll call yours when it's ready."}
     </p>
-    {#if block === null && online}
-      {#if status === 'polling'}
-        <span class="flex items-center gap-2" role="status">
+    <!-- One live region that stays mounted; only its words change. -->
+    <span
+      role="status"
+      class={cn(
+        'flex items-center empty:hidden',
+        status === 'stale' ? 'gap-3 text-warning-soft-foreground' : 'gap-2',
+      )}
+    >
+      {#if block === null && online}
+        {#if status === 'polling'}
           <Icon name="refresh" size={phoneLayout ? 16 : 24} />Updating every 10 s
-        </span>
-      {:else if status === 'stale'}
-        <span class="flex items-center gap-3 text-warning-soft-foreground" role="status">
+        {:else if status === 'stale'}
           <span class="size-3 shrink-0 rounded-full bg-warning" aria-hidden="true"></span>
           Reconnecting{lastUpdate ? ` · last update ${lastUpdate}` : ''}
-        </span>
+        {/if}
       {/if}
-    {/if}
+    </span>
   </footer>
 
   {#if !phoneLayout}
@@ -677,11 +686,7 @@
         onclick={fullscreen}
       />
       {#if !isPublic}
-        <Button
-          variant="ghost"
-          size="touch"
-          onclick={() => goto(`${tenant}/kitchen-display/orders`)}
-        >
+        <Button variant="ghost" size="touch" href={`${tenant}/kitchen-display/orders`}>
           <Icon name="arrow-left" />Kitchen
         </Button>
       {/if}

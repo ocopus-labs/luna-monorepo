@@ -107,6 +107,15 @@ describe('socket manager: maintenance refusals (public board, D16)', () => {
     expect(sub.state).toMatchObject({ connectError: null });
   });
 
+  it('a public screen joins with its audience; the staff board with the slug', () => {
+    const { socket, manager } = setup();
+    manager.acquire({ kind: 'display', slug: 'chai', audience: 'public' }, {});
+    manager.acquire({ kind: 'display', slug: 'cafe' }, {});
+    socket.open();
+    const joins = socket.emitted.filter((e) => e.event === 'join:display').map((e) => e.args[0]);
+    expect(joins).toEqual([{ slug: 'chai', audience: 'public' }, 'cafe']);
+  });
+
   it('reconnect() connects again only while disconnected', () => {
     const { socket, manager } = setup();
     manager.acquire(display, { 'display:changed': () => {} });

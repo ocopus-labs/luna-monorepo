@@ -32,6 +32,7 @@ describe('NumberBoard', () => {
     expect(region).toHaveAttribute('aria-live', 'polite');
     const band = region.querySelector('[data-board-callout]');
     expect(band).not.toBeNull();
+    expect(band).toHaveAttribute('aria-hidden', 'true');
     expect(band?.textContent?.replace(/\s+/g, ' ').trim()).toBe('Ready 41');
   });
 
