@@ -355,6 +355,27 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
     });
   });
 
+  it('an open grace window never opens full analytics below Growth', async () => {
+    const r = {
+      method: 'GET',
+      businessUser: {
+        restaurant: {
+          enabledFeatures: ['pos', 'inventory'],
+          featureGraceExpiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+          tier: 'FREE',
+        },
+      },
+    };
+    expect(await refusal('full-analytics', r as any)).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'GROWTH',
+    });
+    // ...while a toggled feature the plan dropped stays readable in grace.
+    await expect(
+      guardRequiring('inventory').canActivate(makeCtx(r)),
+    ).resolves.toBe(true);
+  });
+
   it('a toggle is still required for a granted feature', async () => {
     expect(await refusal('inventory', req('ENTERPRISE', ['pos']))).toMatchObject({
       code: 'FEATURE_DISABLED',

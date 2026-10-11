@@ -86,7 +86,10 @@ export class FeatureAccessGuard implements CanActivate {
     if (!granted(requiredFeature)) {
       const requiredTier =
         getFeatureBySlug(requiredFeature)?.minimumTier ?? 'ENTERPRISE';
-      if (inGrace) {
+      // A plan-only feature has no toggle to keep read-only: grace never
+      // opens it below its tier (it would hand a Free business full
+      // analytics for the whole window).
+      if (inGrace && !getFeatureBySlug(requiredFeature)?.planOnly) {
         if (!isWrite) return true;
         throw new ForbiddenException({
           code: 'FEATURE_GRACE_READONLY',
