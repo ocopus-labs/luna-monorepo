@@ -665,13 +665,12 @@
       description="Prep time sets the kitchen's timer. A barcode lets the POS scan packaged goods."
     >
       <Field.Root data-field="kitchen">
-        <Field.Label>Ready to serve</Field.Label>
+        <Field.Label>Kitchen</Field.Label>
         <RadioGroup
-          aria-label="Ready to serve"
           options={kitchenOptions}
           value={d.kitchen}
-          onValueChange={(v) =>
-            (d.kitchen = v === 'ready' || v === 'prep' ? v : 'inherit')}
+          disabled={readOnly}
+          onValueChange={(v) => (d.kitchen = v === 'ready' || v === 'prep' ? v : 'inherit')}
         />
       </Field.Root>
       <div class="grid gap-5 sm:grid-cols-2">

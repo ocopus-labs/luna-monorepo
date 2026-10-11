@@ -186,11 +186,13 @@
                   >Couldn't load the stations. {toPresentedError(stations.error).message}</Field.Description
                 >
               {:else}
+                <!-- No options until the stations load, so the placeholder shows
+                     instead of a wrong "No station". -->
                 <Select
-                  options={stationOptions}
+                  options={stations.isSuccess ? stationOptions : []}
                   value={station}
                   disabled={!stations.isSuccess}
-                  placeholder={stations.isSuccess ? 'No station' : 'Loading stations…'}
+                  placeholder="Loading stations…"
                   onValueChange={(v) => (pickedStation = v)}
                 />
                 <Field.Description>

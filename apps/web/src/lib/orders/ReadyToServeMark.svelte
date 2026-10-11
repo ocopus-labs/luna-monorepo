@@ -7,12 +7,7 @@
    * and only the waiter moves it (Mark served). Words and a glyph, never
    * colour alone.
    */
-  interface Props {
-    /** `compact` drops the words to a tooltip-free label for tight rows. */
-    compact?: boolean;
-    class?: string;
-  }
-  let { compact = false, class: className }: Props = $props();
+  let { class: className }: { class?: string } = $props();
 </script>
 
 <span
@@ -20,8 +15,6 @@
     'inline-flex items-center gap-1 text-[0.8125rem] leading-5 text-muted-foreground',
     className,
   )}
-  title={compact ? 'Ready to serve: skips the kitchen' : undefined}
 >
-  <Icon name="bottle" size={16} />
-  {#if compact}<span class="sr-only">Ready to serve</span>{:else}Ready to serve{/if}
+  <Icon name="bottle" size={16} />Ready to serve
 </span>

@@ -370,6 +370,15 @@
     }
   }
 
+  // Add items: while active, or when the kitchen has nothing on the order
+  // (only ready-to-serve lines so far); the server's own rule.
+  const addable = $derived(
+    !!order &&
+      canAddItems({
+        status: order.status,
+        items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })),
+      }),
+  );
   const liveCount = $derived(order ? order.lines.filter((l) => l.status !== 'cancelled').length : 0);
   const readyCount = $derived(order ? order.lines.filter((l) => l.status === 'ready' || l.status === 'served').length : 0);
   const VERB_LABEL = { start: 'Start', serve: 'Mark served', complete: 'Complete' } as const;
@@ -513,7 +522,7 @@
                 >· {readyCount} of {liveCount} ready</span
               >
             </h2>
-            {#if access.editItems && canAddItems({ status: order.status, items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })) }) && !lockedForStaff}
+            {#if access.editItems && addable && !lockedForStaff}
               <Button variant="ghost" size="sm" href="{o.tenant}/pos?addTo={order.id}"><Icon name="plus" />Add items</Button>
             {/if}
           </div>
