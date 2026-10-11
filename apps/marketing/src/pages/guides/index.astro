@@ -1,0 +1,42 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { brand, formatDate, pathOf } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+
+const guides = (await getCollection('guides')).sort((a, b) => a.data.title.localeCompare(b.data.title));
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Guides', path: '/guides' },
+];
+---
+
+<Base
+  title={`Guides for restaurant owners in India · ${BRAND.name}`}
+  description="Plain answers to the questions restaurant owners in India ask: KOTs, GST on bills, QR table ordering, UPI, food cost, e-invoicing and choosing a POS."
+  og="guides"
+  crumbs={crumbs}
+>
+  <section aria-labelledby="guides-title">
+    <div class="wrap pt-10 pb-20 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="guides-title" class="h1 mt-8 max-w-4xl">Guides for running a restaurant in India</h1>
+      <p class="lede mt-6 max-w-3xl">
+        Each guide answers one question first, then explains. Guides that touch tax law cite CBIC and GSTN directly and show the date we last checked them. They are general information, not tax advice.
+      </p>
+      <p class="mt-4"><a class="link" href="/guides/rss.xml">RSS feed</a> · <a class="link" href="/glossary">Glossary</a> · <a class="link" href="/faq">All questions</a></p>
+      <ul class="hub hub-2 mt-12" role="list">
+        {
+          guides.map((g) => (
+            <li>
+              <a class="hub-title" href={pathOf('guides', g.id)}>{brand(g.data.title)}</a>
+              <p class="muted">{brand(g.data.description)}</p>
+              <p class="byline">Updated {formatDate(g.data.updated)}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</Base>

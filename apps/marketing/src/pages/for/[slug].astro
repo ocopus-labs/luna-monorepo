@@ -1,0 +1,51 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Article from '../../layouts/Article.astro';
+import Shot from '../../components/Shot.astro';
+import { brand, byOrder, pathOf } from '../../lib/content';
+import { typeFacts } from '../../lib/business-types';
+import { BRAND } from '../../lib/config';
+
+export async function getStaticPaths() {
+  const all = (await getCollection('useCases')).sort(byOrder);
+  return all.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props as { entry: CollectionEntry<'useCases'> };
+const d = entry.data;
+const { Content, headings } = await render(entry);
+const facts = typeFacts(d.businessType);
+const list = (xs: readonly string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}` : (xs[0] ?? ''));
+---
+
+<Article
+  title={`${brand(d.title)} · ${BRAND.name}`}
+  description={brand(d.description)}
+  h1={brand(d.h1)}
+  eyebrow={d.label}
+  summary={brand(d.summary)}
+  updated={d.updated}
+  author={brand(d.author)}
+  reviewer={brand(d.reviewer)}
+  sources={d.sources}
+  faqs={d.faqs}
+  related={d.related}
+  crumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Business types', path: '/for' },
+    { name: d.label, path: pathOf('useCases', entry.id) },
+  ]}
+  og={`for-${entry.id}`}
+  placement="use_case"
+  toc={[{ slug: 'set-up', text: 'What’s set up for you' }, ...headings.filter((h) => h.depth === 2)]}
+>
+  <Shot slot="hero" name={d.shot} alt={d.shotAlt} frame={d.shotFrame} priority sizes="(min-width: 80rem) 77.5rem, 94vw" />
+  <h2 id="set-up">What’s set up for you</h2>
+  <p>When you choose this business type at sign-up, the app sets these up. You can change any of it later in settings.</p>
+  <ul>
+    <li><strong>On from the start:</strong> {list(facts.onByDefault)}.</li>
+    <li><strong>Switch on when you need them:</strong> {list(facts.canSwitchOn)}.</li>
+    {facts.notOffered.length > 0 && <li><strong>Not offered for this type:</strong> {list(facts.notOffered)}.</li>}
+    <li><strong>Menu templates to start from:</strong> {list(facts.templates)}. Or import your own items from a CSV.</li>
+  </ul>
+  <Content />
+</Article>

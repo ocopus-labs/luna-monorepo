@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { APIRoute, GetStaticPaths } from 'astro';
+import { getCollection } from 'astro:content';
+import { brand } from '../../lib/content';
 import { BRAND } from '../../lib/config';
 import { MEDIUM_TTF, REGULAR_TTF, readFont, wordmark } from '../../lib/wordmark';
 
@@ -18,9 +20,25 @@ const PAGES = {
   contact: { kicker: 'Contact', line: 'Talk to a person.' },
   privacy: { kicker: 'Privacy', line: 'What we keep, and your rights over it.' },
   terms: { kicker: 'Terms', line: 'The terms for using the service.' },
-} as const;
+  features: { kicker: 'Features', line: 'What the app does, one module at a time' },
+  for: { kicker: 'Business types', line: 'Set up for the way your place runs' },
+  compare: { kicker: 'Compare', line: 'Comparisons, with dates and sources' },
+  guides: { kicker: 'Guides', line: 'Guides for running a restaurant in India' },
+  glossary: { kicker: 'Glossary', line: 'Restaurant glossary' },
+  faq: { kicker: 'FAQ', line: 'Questions and answers' },
+} as const satisfies Record<string, { kicker: string; line: string }>;
 
-export const getStaticPaths: GetStaticPaths = () => Object.keys(PAGES).map((page) => ({ params: { page } }));
+type Card = { kicker: string; line: string };
+
+/** The fixed pages plus one card per content entry (features-<id>, guides-<id>…). */
+export const getStaticPaths: GetStaticPaths = async () => {
+  const cards: Record<string, Card> = { ...PAGES };
+  for (const e of await getCollection('features')) cards[`features-${e.id}`] = { kicker: e.data.label, line: brand(e.data.h1) };
+  for (const e of await getCollection('useCases')) cards[`for-${e.id}`] = { kicker: e.data.label, line: brand(e.data.h1) };
+  for (const e of await getCollection('compare')) cards[`compare-${e.id}`] = { kicker: 'Compare', line: brand(e.data.h1) };
+  for (const e of await getCollection('guides')) cards[`guides-${e.id}`] = { kicker: 'Guide', line: brand(e.data.title) };
+  return Object.entries(cards).map(([page, card]) => ({ params: { page }, props: { card } }));
+};
 
 const PAPER = '#ffffff';
 const INK = '#181716';
@@ -33,9 +51,10 @@ const h = (type: string, style: Record<string, unknown>, children?: unknown, ext
   props: { style, children, ...extra },
 });
 
-async function render(page: keyof typeof PAGES): Promise<Uint8Array> {
+async function render(card: Card): Promise<Uint8Array> {
   const [{ default: satori }, { Resvg }] = await Promise.all([import('satori'), import('@resvg/resvg-js')]);
-  const { kicker, line } = PAGES[page];
+  const { kicker, line } = card;
+  const size = line.length > 64 ? 52 : line.length > 44 ? 60 : 68;
   const w = wordmark(BRAND.name, 64);
   const mark = h(
     'svg',
@@ -51,7 +70,7 @@ async function render(page: keyof typeof PAGES): Promise<Uint8Array> {
         mark,
         h('div', { display: 'flex', flexDirection: 'column', gap: 20 }, [
           h('span', { fontSize: 26, color: ACCENT }, kicker),
-          h('span', { fontFamily: 'Display', fontSize: 68, lineHeight: 1.05, letterSpacing: -2 }, line),
+          h('span', { fontFamily: 'Display', fontSize: size, lineHeight: 1.08, letterSpacing: -2 }, line),
         ]),
         h('span', { fontSize: 22, color: MUTED }, 'For restaurants, cafés, bars and food trucks in India'),
       ]),
@@ -68,12 +87,13 @@ async function render(page: keyof typeof PAGES): Promise<Uint8Array> {
   return new Resvg(svg, { fitTo: { mode: 'width', value: 1200 } }).render().asPng();
 }
 
-export const GET: APIRoute = async ({ params }) => {
-  const page = (params.page ?? 'home') as keyof typeof PAGES;
+export const GET: APIRoute = async ({ params, props }) => {
+  const page = params.page ?? 'home';
+  const card = (props as { card?: Card }).card ?? PAGES.home;
   let png: Uint8Array;
   try {
     if (process.env.OG_STATIC === '1') throw new Error('OG_STATIC=1');
-    png = await render(page);
+    png = await render(card);
   } catch (e) {
     console.warn(`[og] ${page}: static fallback (${e instanceof Error ? e.message : String(e)})`);
     png = readFileSync(join(process.cwd(), 'src/assets/og/fallback.png'));

@@ -1,0 +1,105 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Cta from '../components/Cta.astro';
+import Faq from '../components/Faq.astro';
+import { objections, pricingFaq, type FaqItem } from '../content/faq';
+import { BRAND, CONFIG } from '../lib/config';
+import { brand, pathOf, type Section } from '../lib/content';
+import { faqLd } from '../lib/ld';
+import { plansForBuild } from '../lib/plans';
+import { planName, trialOf } from '../lib/trial';
+
+/**
+ * Every FAQ on the site in one place (brief §3.1), grouped by the page it
+ * comes from, each group linking back. The answers are the same text as on
+ * the source page (one source of truth), so FAQPage here stays truthful.
+ */
+const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
+const trial = trialOf(snap, CONFIG.trialDaysFallback);
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const trialPlan = trial ? planName(trial.planSlug, catalog) : undefined;
+
+interface Group {
+  id: string;
+  title: string;
+  href: string;
+  items: FaqItem[];
+}
+const groups: Group[] = [
+  { id: 'general', title: 'Questions owners ask first', href: '/#faq', items: objections({ trialDays: trial?.days ?? null, trialPlan }) },
+  { id: 'pricing', title: 'Pricing', href: '/pricing', items: pricingFaq(trial ? { days: trial.days, plan: trialPlan! } : null) },
+];
+const fromCollection = async (c: 'features' | 'useCases' | 'guides' | 'compare', section: Section) => {
+  for (const e of await getCollection(c)) {
+    if (e.data.faqs.length === 0) continue;
+    const label = 'label' in e.data ? e.data.label : 'h1' in e.data ? brand(e.data.h1) : brand(e.data.title);
+    groups.push({
+      id: `${section}-${e.id}`,
+      title: label,
+      href: pathOf(section, e.id),
+      items: e.data.faqs.map((f, i) => ({ id: `${e.id}-${i + 1}`, q: brand(f.q), a: [brand(f.a)] })),
+    });
+  }
+};
+await fromCollection('features', 'features');
+await fromCollection('useCases', 'useCases');
+await fromCollection('guides', 'guides');
+await fromCollection('compare', 'compare');
+
+const all = groups.flatMap((g) => g.items);
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'FAQ', path: '/faq' },
+];
+---
+
+<Base
+  title={`Restaurant POS questions and answers · ${BRAND.name}`}
+  description="Every question on the site in one place: GST on bills, UPI, switching, the internet, staff, pricing, the kitchen display, QR ordering and more."
+  og="faq"
+  crumbs={crumbs}
+  jsonLd={[faqLd(all.map((f) => ({ q: f.q, a: f.a.join(' ') })))]}
+>
+  <section aria-labelledby="faq-title">
+    <div class="wrap pt-10 pb-12 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="faq-title" class="h1 mt-8 max-w-4xl">Questions and answers</h1>
+      <p class="lede mt-6 max-w-3xl">
+        Plain answers, including the things the app doesn’t do yet. Each group links to the page it comes from. {all.length} questions in all.
+      </p>
+      <nav aria-label="Groups" class="mt-8">
+        <ul class="flex flex-wrap gap-x-5 gap-y-1" role="list">
+          {groups.map((g) => <li><a class="link inline-flex min-h-11 items-center" href={`#${g.id}`}>{g.title}</a></li>)}
+        </ul>
+      </nav>
+    </div>
+  </section>
+  {
+    groups.map((g) => (
+      <section class="section !py-14" aria-labelledby={`${g.id}-title`} id={g.id}>
+        <div class="wrap grid gap-8 md:grid-cols-12">
+          <div class="md:col-span-4">
+            <h2 id={`${g.id}-title`} class="h3">{g.title}</h2>
+            <p class="mt-2">
+              <a class="quiet" href={g.href}>
+                Go to the page <span aria-hidden="true">→</span>
+              </a>
+            </p>
+          </div>
+          <div class="md:col-span-8">
+            <Faq items={g.items} />
+          </div>
+        </div>
+      </section>
+    ))
+  }
+  <section data-tone="dark" aria-labelledby="faq-final">
+    <div class="wrap py-20 md:py-24">
+      <h2 id="faq-final" class="h2">Still have a question?</h2>
+      <p class="muted mt-3">Email <a class="link" href={`mailto:${BRAND.supportEmail}`}>{BRAND.supportEmail}</a>.</p>
+      <div class="mt-8"><Cta placement="faq" size="lg" /></div>
+    </div>
+  </section>
+</Base>

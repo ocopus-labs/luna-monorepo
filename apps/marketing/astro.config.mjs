@@ -5,11 +5,13 @@ import tailwindcss from '@tailwindcss/vite';
 import { resolveBrand } from '@ocopus/brand';
 import { fileURLToPath } from 'node:url';
 import { siteFiles } from './scripts/site-files.mjs';
+import { contentLastmod } from './scripts/lastmod.mjs';
 
 // Build env only (never a .env file in this app): brand overrides, the API
 // origin for the build-time plans fetch, analytics. Validated again, with
 // zod, in src/lib/config.ts.
 const brand = resolveBrand(process.env);
+const lastmod = contentLastmod(fileURLToPath(new URL('.', import.meta.url)));
 
 export default defineConfig({
   site: brand.siteUrl,
@@ -26,6 +28,12 @@ export default defineConfig({
   integrations: [
     sitemap({
       filter: (page) => !/\/404\/?$/.test(page),
+      // lastmod from each entry's `updated` (scripts/lastmod.mjs); none where there's no real date.
+      serialize(item) {
+        const path = new URL(item.url).pathname.replace(/\/$/, '') || '/';
+        const day = lastmod.get(path);
+        return day ? { ...item, lastmod: day } : item;
+      },
     }),
     siteFiles(),
   ],

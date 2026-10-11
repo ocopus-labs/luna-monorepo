@@ -1,0 +1,59 @@
+---
+import { getCollection, render } from 'astro:content';
+import Article from '../../layouts/Article.astro';
+import { brand, pathOf, type Guide } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+import { articleLd, howToLd } from '../../lib/ld';
+import { ORG } from '../../lib/seo';
+
+export async function getStaticPaths() {
+  const all = await getCollection('guides');
+  return all.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props as { entry: Guide };
+const d = entry.data;
+const { Content, headings } = await render(entry);
+const path = pathOf('guides', entry.id);
+const article = articleLd(
+  {
+    kind: d.kind,
+    title: brand(d.title),
+    description: brand(d.description),
+    path,
+    published: d.published,
+    updated: d.updated,
+    author: brand(d.author),
+    reviewer: brand(d.reviewer),
+    image: `/og/guides-${entry.id}.png`,
+    sources: d.sources,
+  },
+  ORG,
+);
+const howTo = d.steps ? howToLd(brand(d.title), brand(d.summary), d.steps, path, BRAND.siteUrl) : null;
+---
+
+<Article
+  title={`${brand(d.title)} · ${BRAND.name}`}
+  description={brand(d.description)}
+  h1={brand(d.title)}
+  eyebrow="Guide"
+  summary={brand(d.summary)}
+  updated={d.updated}
+  author={brand(d.author)}
+  reviewer={brand(d.reviewer)}
+  sources={d.sources}
+  faqs={d.faqs}
+  related={d.related}
+  crumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Guides', path: '/guides' },
+    { name: brand(d.title), path },
+  ]}
+  og={`guides-${entry.id}`}
+  placement="guide"
+  toc={headings.filter((h) => h.depth === 2)}
+  jsonLd={[article, howTo]}
+  article
+>
+  <Content />
+</Article>

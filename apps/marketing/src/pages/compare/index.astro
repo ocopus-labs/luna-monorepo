@@ -1,0 +1,50 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { brand, pathOf } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+
+const all = await getCollection('compare');
+const guides = await getCollection('guides');
+const switching = guides.find((g) => g.id === 'switching-restaurant-pos');
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Compare', path: '/compare' },
+];
+---
+
+<Base
+  title={`Compare restaurant POS software in India · ${BRAND.name}`}
+  description="Factual, dated comparisons with other restaurant POS products in India, with sources, and a guide to switching without stopping service."
+  og="compare"
+  crumbs={crumbs}
+>
+  <section aria-labelledby="cmp-title">
+    <div class="wrap pt-10 pb-20 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="cmp-title" class="h1 mt-8 max-w-4xl">Comparisons, with dates and sources</h1>
+      <p class="lede mt-6 max-w-3xl">
+        Each comparison states facts about other products only from their own published pages, with the date we read them. Where another product does something we don’t, the page says so.
+      </p>
+      <ul class="hub mt-12" role="list">
+        {
+          all.map((e) => (
+            <li>
+              <a class="hub-title" href={pathOf('compare', e.id)}>{brand(e.data.h1)}</a>
+              <p class="muted">{brand(e.data.description)}</p>
+            </li>
+          ))
+        }
+        {
+          switching && (
+            <li>
+              <a class="hub-title" href={pathOf('guides', switching.id)}>{brand(switching.data.title)}</a>
+              <p class="muted">{brand(switching.data.description)}</p>
+            </li>
+          )
+        }
+      </ul>
+    </div>
+  </section>
+</Base>

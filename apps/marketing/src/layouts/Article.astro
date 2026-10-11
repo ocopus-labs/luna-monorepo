@@ -1,0 +1,131 @@
+---
+import Base from './Base.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Cta from '../components/Cta.astro';
+import Faq from '../components/Faq.astro';
+import Related from '../components/Related.astro';
+import Sources from '../components/Sources.astro';
+import { brand, formatDate, isoDay, relatedLinks } from '../lib/content';
+import { faqLd, type Crumb, type Ld } from '../lib/ld';
+import type { Placement } from '../lib/cta';
+
+/**
+ * One template for features, use cases, comparisons and guides (brief §3.1):
+ * breadcrumbs, an eyebrow, the H1, the answer-first summary, a dated
+ * byline, the body, sources, the visible FAQ (and its FAQPage), related links
+ * and the one ink band. The `hero` slot sits under the byline (a screenshot);
+ * `aside` is the "On this page" list on wide screens.
+ */
+interface Props {
+  title: string;
+  description: string;
+  h1: string;
+  eyebrow: string;
+  summary: string;
+  updated: Date;
+  author: string;
+  reviewer: string;
+  sources: { title: string; url: string; publisher: string; kind: 'primary' | 'secondary'; accessed: Date }[];
+  faqs: { q: string; a: string }[];
+  related: { features: string[]; guides: string[]; terms: string[] };
+  crumbs: Crumb[];
+  og: string;
+  placement: Placement;
+  jsonLd?: (Ld | null)[];
+  /** "On this page" (h2s of the body). */
+  toc?: { slug: string; text: string }[];
+  /** A line under the byline, e.g. the plan tier or "as of" for comparisons. */
+  note?: string;
+  article?: boolean;
+}
+const p = Astro.props;
+const faqs = p.faqs.map((f, i) => ({ id: `faq-${i + 1}`, q: brand(f.q), a: [brand(f.a)] }));
+const links = await relatedLinks(p.related);
+const toc = (p.toc ?? []).filter((h) => h.text !== 'Sources').map((h) => ({ ...h, text: brand(h.text) }));
+// Markdown bodies may say {name}; the brand guard forbids hardcoding it, and
+// Astro 7's Markdown processor takes no remark plugins, so fill it here.
+const body = brand(await Astro.slots.render('default'));
+---
+
+<Base
+  title={p.title}
+  description={p.description}
+  og={p.og}
+  crumbs={p.crumbs}
+  ogType={p.article ? 'article' : 'website'}
+  modified={isoDay(p.updated)}
+  jsonLd={[...(p.jsonLd ?? []), faqLd(faqs.map((f) => ({ q: f.q, a: f.a[0]! })))]}
+>
+  <article aria-labelledby="page-title">
+    <header class="wrap pt-10 md:pt-14">
+      <Breadcrumbs crumbs={p.crumbs} />
+      <p class="eyebrow mt-8">{p.eyebrow}</p>
+      <h1 id="page-title" class="h1 mt-4 max-w-4xl">{p.h1}</h1>
+      <p class="lede mt-6 max-w-3xl">{p.summary}</p>
+      <p class="byline mt-6">
+        Updated <time datetime={isoDay(p.updated)}>{formatDate(p.updated)}</time> · By {p.author} · {p.reviewer}
+      </p>
+      {p.note && <p class="byline mt-1">{p.note}</p>}
+      <div class="mt-8 flex flex-wrap items-center gap-x-6 gap-y-3">
+        <Cta placement={p.placement} />
+        <a class="quiet" href="/pricing">See pricing <span aria-hidden="true">→</span></a>
+      </div>
+    </header>
+    {
+      Astro.slots.has('hero') && (
+        <div class="wrap mt-12">
+          <slot name="hero" />
+        </div>
+      )
+    }
+    <div class="wrap article-grid mt-14 pb-6">
+      {
+        toc.length > 2 && (
+          <nav class="toc" aria-label="On this page">
+            <p class="toc-title">On this page</p>
+            <ul role="list">
+              {toc.map((h) => (
+                <li>
+                  <a href={`#${h.slug}`}>{h.text}</a>
+                </li>
+              ))}
+            </ul>
+          </nav>
+        )
+      }
+      <div class="prose">
+        <Fragment set:html={body} />
+        <Sources sources={p.sources} />
+      </div>
+    </div>
+  </article>
+
+  {
+    faqs.length > 0 && (
+      <section class="section" aria-labelledby="page-faq-title">
+        <div class="wrap grid gap-10 md:grid-cols-12">
+          <h2 id="page-faq-title" class="h2 md:col-span-4">Questions</h2>
+          <div class="md:col-span-8">
+            <Faq items={faqs} />
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  <Related
+    groups={[
+      { label: 'Features', items: links.features },
+      { label: 'Guides', items: links.guides },
+      { label: 'Glossary', items: links.terms },
+    ]}
+  />
+
+  <section data-tone="dark" aria-labelledby="page-final">
+    <div class="wrap py-20 md:py-24">
+      <h2 id="page-final" class="h2">Try it on your next service.</h2>
+      <p class="muted mt-3">Start free, with no card. Run it next to your current system first if you like.</p>
+      <div class="mt-8"><Cta placement={p.placement} size="lg" /></div>
+    </div>
+  </section>
+</Base>

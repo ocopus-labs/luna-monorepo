@@ -40,7 +40,7 @@ export const MODULE_CLAIMS: readonly ModuleClaim[] = [
   },
   { slug: 'tables', shippedIn: [`${T}/tables`, `${T}/tables/layout`], line: 'A floor plan with seat-accurate tables, coloured by status; merge and transfer.' },
   { slug: 'reservations', shippedIn: [`${T}/tables/reservations`], line: 'Bookings on a timeline, seated straight onto a table.' },
-  { slug: 'qr-ordering', shippedIn: ['(store)/order/[slug]', `${T}/tables/qr`], line: 'A QR per table; only a seated table can order.' },
+  { slug: 'qr-ordering', shippedIn: ['(store)/order/[slug]', `${T}/tables/qr`], line: 'A QR per table; staff accept every order, and you can let only seated tables order.' },
   { slug: 'menu', shippedIn: [`${T}/menu`], line: 'Items, categories and modifiers, with bulk import.' },
   { slug: 'inventory', shippedIn: [`${T}/inventory`], line: 'Stock comes off by recipe as you sell.' },
   { slug: 'customers', shippedIn: [`${T}/customers`], line: 'Customer phone numbers and emails are encrypted and masked in staff lists.' },
@@ -69,7 +69,26 @@ export const CAPABILITY_CLAIMS: readonly CapabilityClaim[] = [
   { id: 'gst', label: 'GST returns', shippedIn: [`${T}/gst`], line: "The month's GST return: B2B, B2CL, B2CS and the HSN/SAC summary." },
   { id: 'exports', label: 'Exports', shippedIn: [`${T}/exports`], line: 'Export to CSV or Tally.' },
   { id: 'payments', label: 'Payments', shippedIn: [`${T}/payments`, `${T}/settings`], line: 'Cash, card, UPI or split; connect your own Razorpay or Stripe account.' },
+  { id: 'kot', label: 'Kitchen tickets', shippedIn: [`${T}/pos`], line: 'Kitchen order tickets (KOT) print from the browser, sized for 80 mm rolls, on every plan.' },
+  { id: 'manager-approval', label: 'Manager approval', shippedIn: [`${T}/pos`], line: 'A discount above 20% needs a manager’s PIN on the cashier’s device; every step is logged.' },
+  { id: 'kitchen-stations', label: 'Kitchen stations', shippedIn: [`${T}/settings/kitchen-stations`], line: 'Each menu category goes to one station, such as a tandoor, a dosa counter or the bar.' },
+  { id: 'ready-to-serve', label: 'Ready to serve', shippedIn: [`${T}/settings/kitchen-stations`, `${T}/menu`], line: 'Items marked ready to serve skip the kitchen ticket and never hold up the order.' },
+  { id: 'qr-approval', label: 'QR approvals', shippedIn: [`${T}/orders/(lists)/pending-approval`], line: 'A guest’s QR order waits for staff to accept it before it reaches the kitchen.' },
+  { id: 'online-ordering', label: 'Online ordering', shippedIn: ['(store)/order-online/[slug]', `${T}/settings/online-ordering`], line: 'Your own takeaway ordering page: pickup only, paid at the counter or online through your gateway.' },
+  { id: 'order-board', label: 'Order board', shippedIn: ['(public)/display/[slug]', `${T}/settings/order-board`], line: 'A screen that shows order numbers as they’re ready for pickup.' },
+  { id: 'menu-import', label: 'Menu import', shippedIn: ['(protected)/business/setup'], line: 'Import up to 500 items from a CSV during setup, or start from a menu template.' },
+  { id: 'multi-outlet', label: 'Several outlets', shippedIn: ['(protected)/business/setup', `${T}/dashboard`], line: 'One account for several outlets, a switcher between them, and your other outlets’ sales today on the dashboard.' },
+  { id: 'attendance', label: 'Attendance', shippedIn: [`${T}/team/attendance`], line: 'Clock in and out, with shifts a manager can correct.' },
+  { id: 'purchasing', label: 'Purchasing', shippedIn: [`${T}/inventory/purchase-orders`, `${T}/inventory/suppliers`, `${T}/inventory/wastage`], line: 'Suppliers, purchase orders, receiving and wastage with reasons.' },
+  { id: 'credit-notes', label: 'Credit notes', shippedIn: [`${T}/gst`], line: 'Every refund issues a credit note against the original invoice.' },
 ];
+
+/**
+ * Words only a comparison or a guide may use, because they name another
+ * product to compare with, or say plainly that we don't integrate with it.
+ * Everywhere else they stay denied.
+ */
+export const COMPARISON_ONLY_PHRASES = ['Petpooja', 'Swiggy', 'Zomato', 'works offline', 'offline mode'] as const;
 
 /**
  * Never rendered (§4.5): parked, unbuilt or out-of-scope features. The
@@ -90,7 +109,6 @@ export const DENIED_SLUGS = [
 /** Phrases that would claim something not built (case-insensitive). */
 export const DENIED_PHRASES = [
   'AI-powered',
-  'AI assistant',
   'franchise',
   'white label',
   'white-label',

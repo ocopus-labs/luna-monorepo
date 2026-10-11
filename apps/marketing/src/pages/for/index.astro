@@ -1,0 +1,40 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import { brand, byOrder, pathOf } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+
+const all = (await getCollection('useCases')).sort(byOrder);
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Business types', path: '/for' },
+];
+---
+
+<Base
+  title={`POS for restaurants, cafés, bars and food trucks · ${BRAND.name}`}
+  description="How the app is set up for each kind of food business in India: what's on by default, what you can switch on, and what isn't offered."
+  og="for"
+  crumbs={crumbs}
+>
+  <section aria-labelledby="for-title">
+    <div class="wrap pt-10 pb-20 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="for-title" class="h1 mt-8 max-w-4xl">Set up for the way your place runs</h1>
+      <p class="lede mt-6 max-w-3xl">
+        The same app runs a full-service restaurant, a café counter, a bar and a food truck. What changes is what's switched on at the start, a few labels, and the menu templates you can begin from.
+      </p>
+      <ul class="hub hub-2 mt-12" role="list">
+        {
+          all.map((e) => (
+            <li>
+              <a class="hub-title" href={pathOf('useCases', e.id)}>{e.data.label}</a>
+              <p class="muted">{brand(e.data.description)}</p>
+            </li>
+          ))
+        }
+      </ul>
+    </div>
+  </section>
+</Base>

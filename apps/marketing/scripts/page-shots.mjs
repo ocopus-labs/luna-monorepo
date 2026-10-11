@@ -11,15 +11,38 @@
 import { chromium } from '@playwright/test';
 
 const OUT = '../../docs/frontend/design/screens/marketing';
-const PAGES = { home: '/', pricing: '/pricing', contact: '/contact', privacy: '/privacy', terms: '/terms', '404': '/404' };
-const WIDTHS = [375, 768, 1280];
+const PAGES = {
+  home: '/',
+  pricing: '/pricing',
+  contact: '/contact',
+  privacy: '/privacy',
+  terms: '/terms',
+  '404': '/404',
+  // Content templates (brief §3.1): one of each, plus the hubs.
+  features: '/features',
+  'feature-pos-billing': '/features/pos-billing',
+  'feature-qr-table-ordering': '/features/qr-table-ordering',
+  for: '/for',
+  'for-cafes': '/for/cafes',
+  compare: '/compare',
+  'compare-petpooja': '/compare/petpooja',
+  guides: '/guides',
+  'guide-gst-on-restaurant-bills': '/guides/gst-on-restaurant-bills',
+  glossary: '/glossary',
+  faq: '/faq',
+};
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',');
+const WIDTHS = process.argv.includes('--wide-only') ? [1280] : [375, 768, 1280];
 const dark = process.argv.includes('--dark');
 
 const browser = await chromium.launch();
 for (const scheme of dark ? ['light', 'dark'] : ['light']) {
   for (const [name, path] of Object.entries(PAGES)) {
+    if (only && !only.includes(name)) continue;
     if (scheme === 'dark' && name !== 'home') continue;
-    for (const width of WIDTHS) {
+    // New templates are recorded at 375 and 1280 only.
+    const widths = Object.keys(PAGES).indexOf(name) > 5 ? WIDTHS.filter((w) => w !== 768) : WIDTHS;
+    for (const width of widths) {
       const page = await browser.newPage({ viewport: { width, height: 900 }, colorScheme: scheme, reducedMotion: 'reduce' });
       await page.goto(`http://localhost:4321${path}`, { waitUntil: 'networkidle' });
       // Load every lazy screenshot before the full-page capture.

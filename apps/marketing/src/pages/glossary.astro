@@ -1,0 +1,82 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../layouts/Base.astro';
+import Breadcrumbs from '../components/Breadcrumbs.astro';
+import Cta from '../components/Cta.astro';
+import { BRAND } from '../lib/config';
+import { definedTermSetLd } from '../lib/ld';
+
+/**
+ * One glossary page with anchors (brief §3.1): each term's first sentence is
+ * the definition, with a link to the feature or guide that uses it. One page
+ * rather than a page per term, so no entry is a thin page.
+ */
+const terms = (await getCollection('glossary')).sort((a, b) => a.data.term.localeCompare(b.data.term, 'en-IN'));
+const letters = [...new Set(terms.map((t) => t.data.term[0]!.toUpperCase()))];
+const firstOf = (l: string) => terms.find((t) => t.data.term[0]!.toUpperCase() === l)!.id;
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Glossary', path: '/glossary' },
+];
+const ld = definedTermSetLd(
+  terms.map((t) => ({ id: t.id, term: t.data.term, definition: t.data.definition })),
+  '/glossary',
+  BRAND.siteUrl,
+  'Restaurant billing and operations glossary (India)',
+);
+---
+
+<Base
+  title={`Restaurant glossary: KOT, KDS, GSTIN, SAC, food cost % · ${BRAND.name}`}
+  description="Plain definitions of the words used in Indian restaurant billing and operations: KOT, KDS, BOT, covers, table turn, food cost %, GSTIN, HSN/SAC, ITC, e-invoice."
+  og="glossary"
+  crumbs={crumbs}
+  jsonLd={[ld]}
+>
+  <section aria-labelledby="glossary-title">
+    <div class="wrap pt-10 pb-20 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="glossary-title" class="h1 mt-8 max-w-4xl">Restaurant glossary</h1>
+      <p class="lede mt-6 max-w-3xl">
+        The words you’ll meet running billing, the kitchen and GST in an Indian restaurant, each defined in its first sentence. Tax terms link to the CBIC or GSTN source.
+      </p>
+      <nav aria-label="Letters" class="mt-8">
+        <ul class="letters" role="list">
+          {letters.map((l) => <li><a href={`#${firstOf(l)}`}>{l}</a></li>)}
+        </ul>
+      </nav>
+      <dl class="terms mt-8 border-t border-rule">
+        {
+          terms.map((t) => (
+            <div id={t.id}>
+              <dt>
+                {t.data.term}
+                {t.data.alt && <span class="term-alt">{t.data.alt}</span>}
+              </dt>
+              <dd>
+                <p>{t.data.definition}</p>
+                {t.data.detail && <p class="muted mt-2">{t.data.detail}</p>}
+                {(t.data.see || t.data.source) && (
+                  <p class="mt-2 text-[0.9375rem]">
+                    {t.data.see && (
+                      <a class="link" href={t.data.see.href}>
+                        {t.data.see.label}
+                      </a>
+                    )}
+                    {t.data.see && t.data.source && <span class="muted"> · </span>}
+                    {t.data.source && (
+                      <a class="link" href={t.data.source.url} rel="noopener">
+                        Source: {t.data.source.publisher}
+                      </a>
+                    )}
+                  </p>
+                )}
+              </dd>
+            </div>
+          ))
+        }
+      </dl>
+      <div class="mt-12"><Cta placement="glossary" /></div>
+    </div>
+  </section>
+</Base>

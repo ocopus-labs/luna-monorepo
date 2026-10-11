@@ -1,4 +1,14 @@
 {
+  "assistant": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
   "customer-profile": {
     "width": 1280,
     "height": 800,
@@ -20,6 +30,16 @@
     ]
   },
   "drawer-close": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "expenses-month": {
     "width": 1280,
     "height": 800,
     "widths": [
@@ -57,6 +77,24 @@
       780,
       1200,
       1600
+    ]
+  },
+  "kitchen-stations": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "online-store": {
+    "width": 390,
+    "height": 844,
+    "widths": [
+      390,
+      780
     ]
   },
   "pos-dine-in": {
@@ -107,6 +145,16 @@
       1600
     ]
   },
+  "reports": {
+    "width": 1280,
+    "height": 800,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
   "store-cart": {
     "width": 390,
     "height": 844,
@@ -134,6 +182,16 @@
   "tables-floor": {
     "width": 1440,
     "height": 900,
+    "widths": [
+      390,
+      780,
+      1200,
+      1600
+    ]
+  },
+  "team-schedule": {
+    "width": 1280,
+    "height": 800,
     "widths": [
       390,
       780,

@@ -21,7 +21,7 @@ export function objections(opts: { trialDays: number | null; trialPlan?: string 
       id: 'gst',
       q: 'Will the GST be right?',
       a: [
-        'GST is worked out per item: CGST and SGST, or IGST for an out-of-state customer. Every refund issues a credit note, and invoice numbers run per outlet.',
+        'Each line is taxed at its own rate, split into CGST and SGST. A restaurant bill is taxed where the meal is served, so it is CGST and SGST even for a guest from another state. Every refund issues a credit note, and invoice numbers run per outlet.',
         "The GST page shows the month's return (B2B, B2CL, B2CS and the HSN/SAC summary) from your invoices. Export it to CSV or Tally.",
       ],
     },
@@ -94,5 +94,24 @@ export function objections(opts: { trialDays: number | null; trialPlan?: string 
         'For a group or a chain, the Enterprise plan is priced with you. Email us.',
       ],
     },
+  ];
+}
+
+/** The pricing page's questions; also collected on /faq. */
+export function pricingFaq(trial: { days: number; plan: string } | null): FaqItem[] {
+  return [
+    {
+      id: 'trial',
+      q: 'Who gets the free trial?',
+      a: trial
+        ? [`${trial.plan} is free for ${trial.days} days on your first outlet, with no card. It’s one trial per owner; a returning owner starts on Free.`]
+        : ['Trials are off right now. Start on the Free plan, with no card.'],
+    },
+    { id: 'after-trial', q: 'What happens when the trial ends?', a: ['You move to Free, with its limits, unless you choose a plan.'] },
+    { id: 'gst-invoice', q: 'Do I get a GST invoice?', a: ['Yes. Add your GSTIN in billing and the invoice carries it.'] },
+    { id: 'change-plan', q: 'Can I change plans?', a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'] },
+    { id: 'failed-payment', q: 'What if a payment fails?', a: ['You get 7 days of grace to update your payment method before the plan changes.'] },
+    { id: 'outlets', q: 'I have more than one outlet.', a: ['Each outlet is its own business with its own plan. Switch between them in one account.'] },
+    { id: 'cut', q: 'Do you take a cut of my sales?', a: ['No. Online payments go through your own Razorpay or Stripe account, straight to you.'] },
   ];
 }

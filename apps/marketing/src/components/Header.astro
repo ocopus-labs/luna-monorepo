@@ -8,11 +8,13 @@ import { signInHref } from '../lib/cta';
 // `build.format: 'file'` gives `/pricing.html`; compare clean paths.
 const path = Astro.url.pathname.replace(/\.html$/, '').replace(/(.)\/$/, '$1') || '/';
 const links = [
-  { href: '/#product', label: 'Product' },
+  { href: '/features', label: 'Features' },
   { href: '/pricing', label: 'Pricing' },
-  { href: '/#faq', label: 'FAQ' },
+  { href: '/guides', label: 'Guides' },
+  { href: '/faq', label: 'FAQ' },
 ];
-const current = (href: string) => (path === href ? 'page' : undefined);
+// The section is current on its hub and on every page under it.
+const current = (href: string) => (path === href ? 'page' : path.startsWith(`${href}/`) ? 'true' : undefined);
 ---
 
 <header class="sticky top-0 z-40 border-b border-rule bg-bg/90 backdrop-blur-md">
