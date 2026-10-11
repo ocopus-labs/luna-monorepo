@@ -1,4 +1,4 @@
-import { businessRoute, can, getResourceLabel } from '@ocopus/domain';
+import { OWNER_ROLES, businessRoute, can, getResourceLabel, type UserRole } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { PageServerLoad } from './$types';
 
@@ -21,9 +21,14 @@ export const load: PageServerLoad = async ({ parent }) => {
   const allowed = (path: string, features?: string[]) =>
     can(ctx, { route: businessRoute(path), ...(features ? { features } : {}) }).allowed;
   const type = data.context.business.type;
+  // Trends, breakdowns, the heatmap, staff and reports are full analytics
+  // (GROWTH, plans v2): on a lower plan the page says so once, calmly.
+  const trend = can(ctx, { route: businessRoute('analytics/trend') });
   return {
     analytics: {
       allowed: allowed('analytics/sales'),
+      planLocked: !trend.allowed && trend.reason === 'plan',
+      owner: OWNER_ROLES.includes(data.context.role as UserRole),
       sections: {
         trend: allowed('analytics/trend'),
         breakdown: allowed('analytics/breakdown'),

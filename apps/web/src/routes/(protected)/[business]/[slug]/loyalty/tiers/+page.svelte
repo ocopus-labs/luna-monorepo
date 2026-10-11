@@ -20,6 +20,7 @@
   import LoyaltyHeader from '$lib/loyalty/LoyaltyHeader.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -197,6 +198,16 @@
 
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
+{:else if access.planLocked}
+  <div class="flex flex-col gap-8">
+    <LoyaltyHeader page={p} {access} current="tiers" lead="Points, tiers and promotions." />
+    <PlanLockedNotice
+      feature="loyalty"
+      tenant={p.tenant}
+      owner={access.canEnableFeature}
+      body="Reward repeat customers with points, tiers and promotions."
+    />
+  </div>
 {:else if !access.featureOn || !access.tiers}
   <div class="flex flex-col gap-8">
     <LoyaltyHeader

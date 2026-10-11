@@ -1,6 +1,7 @@
 import { ORDERS_API, POS_API, type BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, canSeeRevenue, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
+import { denialReason } from './plan-gate';
 import type { KdsAccess, OrdersAccess } from '$lib/orders/access';
 
 /**
@@ -84,7 +85,7 @@ function kitchenEntry(context: BusinessContext): OrdersAccess['kitchen'] {
   if (k.reason === 'deferred' || k.reason === 'unbacked') return null;
   if (k.reason === 'plan') return { state: 'plan' };
   if (k.reason === 'feature_disabled') {
-    // The KDS is a Pro feature (`minimumTier: 'PRO'`): turning it on from a
+    // The KDS is a Growth feature (`minimumTier: 'GROWTH'`): turning it on from a
     // plan without it would only 403, so point to the plans instead.
     const planHasIt = context.subscription?.planFeatures?.kds;
     if (planHasIt === false) return { state: 'plan' };
@@ -103,7 +104,7 @@ export function kdsAccess(context: BusinessContext): KdsAccess {
   });
   return {
     view: view.allowed,
-    reason: view.allowed ? null : view.reason,
+    reason: denialReason(context, view),
     act: act.allowed,
     complete: can(ctx, {
       route: businessRoute('orders/:orderId/status', 'PATCH'),

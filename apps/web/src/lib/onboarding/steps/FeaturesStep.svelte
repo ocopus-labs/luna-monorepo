@@ -2,6 +2,8 @@
   import { Icon } from '@ocopus/ui';
   import {
     FEATURE_REGISTRY,
+    FREE_PICK_SLUGS,
+    TIER_LABELS,
     TIER_ORDER,
     getFeatureLabel,
     getFeatureTypeConfig,
@@ -16,14 +18,16 @@
   } from '@ocopus/client-core';
   import { Alert, Badge, Button, Checkbox, ErrorState, Field, Skeleton } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import { pickList } from '$lib/billing/plan-features';
   import { featureCopy } from '../feature-copy';
   import type { Wizard } from '../wizard.svelte';
 
   /**
    * Step 2 (PRD 02 §5.3, ONB-FR-09..12). The list comes only from
    * `GET …/features`; features above the owner's plan (which that endpoint
-   * leaves out) are shown locked from the domain registry, so an owner can
-   * see what an upgrade adds.
+   * leaves out) are shown locked from the domain registry with their tier,
+   * so an owner can see what an upgrade adds. On Free only the picks
+   * (2 of coupons, reservations, expenses, plans v2) are counted.
    */
   interface Props {
     wizard: Wizard;
@@ -92,7 +96,9 @@
   });
 
   const showSlots = $derived(data?.tier === 'FREE');
-  const slotsUsed = $derived(selected.length);
+  /** On Free only the picks count; tables, menu and team are unlimited. */
+  const isPick = (slug: string) => showSlots && FREE_PICK_SLUGS.includes(slug);
+  const slotsUsed = $derived(selected.filter(isPick).length);
 
   function dependenciesOf(slug: string): string[] {
     return [...(extras.find((f) => f.slug === slug)?.dependsOn ?? [])];
@@ -112,8 +118,9 @@
           (d) => !selected.includes(d) && !data.coreFeatures.includes(d),
         ),
       ];
-      if (showSlots && selected.length + adding.length > data.extraSlots) {
-        slotWarning = `No free slots: the free plan includes ${data.extraSlots} extras. Upgrade, or turn another one off.`;
+      const picks = adding.filter(isPick).length;
+      if (showSlots && picks > 0 && slotsUsed + picks > data.extraSlots) {
+        slotWarning = `Free includes ${data.extraSlots} of ${pickList(businessType)}. Turn one off first, or choose Starter for all three.`;
         return;
       }
       selected = [...selected, ...adding.filter((a) => !selected.includes(a))];
@@ -263,8 +270,8 @@
       </div>
       {#if showSlots}
         <p class="text-sm text-muted-foreground tabular-nums" aria-live="polite">
-          <span class="font-medium text-foreground">{slotsUsed} of {data.extraSlots}</span> free extras
-          used
+          <span class="font-medium text-foreground">{slotsUsed} of {data.extraSlots} picks</span> used:
+          {pickList(businessType)}
         </p>
       {/if}
     </div>
@@ -272,7 +279,10 @@
     {#if slotWarning}
       <Alert tone="warning">
         {slotWarning}
-        <a href="/dashboard/billing">See plans</a>
+        <a
+          href="/dashboard/billing"
+          class="font-medium text-primary underline-offset-4 hover:underline">See plans</a
+        >
       </Alert>
     {:else if notice}
       <Alert tone="info">{notice}</Alert>
@@ -293,7 +303,10 @@
               onCheckedChange={(v) => toggle(feature.slug, v === true)}
             />
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-              <Field.Label>{feature.label}</Field.Label>
+              <span class="flex flex-wrap items-center gap-2">
+                <Field.Label>{feature.label}</Field.Label>
+                {#if isPick(feature.slug)}<Badge tone="neutral">Free pick</Badge>{/if}
+              </span>
               <Field.Description>
                 {featureCopy(feature.slug, feature.description)}{#if feature.dependsOn.length}<span
                     class="px-1"
@@ -319,14 +332,12 @@
             >
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">
-            <Badge tone="primary"
-              >Requires {feature.minimumTier === 'PRO' ? 'Pro' : 'Enterprise'}</Badge
-            >
+            <Badge tone="outline">{TIER_LABELS[feature.minimumTier]}</Badge>
             <a
               href="/dashboard/billing"
               class="text-xs font-medium text-primary underline-offset-4 hover:underline"
             >
-              Upgrade
+              See plans
             </a>
           </div>
         </li>

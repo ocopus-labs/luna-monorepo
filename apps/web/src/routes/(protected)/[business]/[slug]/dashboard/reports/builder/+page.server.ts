@@ -1,4 +1,4 @@
-import { businessRoute, can } from '@ocopus/domain';
+import { OWNER_ROLES, businessRoute, can, type UserRole } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
 import type { PageServerLoad } from './$types';
 
@@ -16,9 +16,14 @@ export const load: PageServerLoad = async ({ parent }) => {
   const ctx = capabilityContext(data.context);
   const allowed = (path: string, method: 'GET' | 'POST' | 'DELETE' = 'GET', features?: string[]) =>
     can(ctx, { route: businessRoute(path, method), ...(features ? { features } : {}) }).allowed;
+  // The builder is full analytics (GROWTH, plans v2): a plan denial gets
+  // its own notice, not the role one.
+  const query = can(ctx, { route: businessRoute('analytics/reports/query', 'POST') });
   return {
     builder: {
-      allowed: allowed('analytics/reports/query', 'POST'),
+      allowed: query.allowed,
+      planLocked: !query.allowed && query.reason === 'plan',
+      owner: OWNER_ROLES.includes(data.context.role as UserRole),
       // An impersonating support session is read-only (an18): run, never save.
       save: allowed('analytics/reports/saved', 'POST') && !data.impersonatedBy,
       deleteSaved: allowed('analytics/reports/saved/:reportId', 'DELETE') && !data.impersonatedBy,

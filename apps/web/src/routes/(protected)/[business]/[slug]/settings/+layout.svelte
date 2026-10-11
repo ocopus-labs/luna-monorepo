@@ -93,7 +93,7 @@
         icon: 'lock' as const,
         title: `${label} isn't on your plan`,
         body: access.isOwner
-          ? 'Upgrade to Pro to use it.'
+          ? 'Compare the plans to see which one adds it.'
           : "The owner's plan doesn't include it. Ask them to upgrade.",
         href: access.isOwner ? `${ws.base}/billing` : null,
         action: 'See plans',

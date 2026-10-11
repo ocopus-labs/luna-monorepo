@@ -8,6 +8,7 @@ import {
   type RouteRef,
 } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
+import { denialReason } from './plan-gate';
 import type { InventoryAccess } from '$lib/inventory/access';
 
 /**
@@ -25,7 +26,7 @@ export function inventoryAccess(context: BusinessContext): InventoryAccess {
   const move = check(businessRoute('inventory/:id/movements', 'POST'));
   return {
     read: read.allowed,
-    reason: read.allowed ? null : read.reason,
+    reason: denialReason(context, read),
     graceReadOnly: read.allowed && !move.allowed && move.reason === 'grace_readonly',
     manage: create.allowed,
     archive: check(businessRoute('inventory/:id', 'DELETE')).allowed,

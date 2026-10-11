@@ -1,6 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
+import { denialReason } from './plan-gate';
 import type { CampaignsAccess } from '$lib/campaigns/access';
 
 /**
@@ -16,7 +17,7 @@ export function campaignsAccess(context: BusinessContext): CampaignsAccess {
   const create = check(businessRoute('campaigns', 'POST'));
   return {
     read: read.allowed,
-    reason: read.allowed ? null : read.reason,
+    reason: denialReason(context, read),
     graceReadOnly: read.allowed && !create.allowed && create.reason === 'grace_readonly',
     create: create.allowed,
     send: check(businessRoute('campaigns/:id/send', 'POST')).allowed,

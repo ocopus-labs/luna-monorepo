@@ -13,7 +13,13 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import {
+    FEATURE_REGISTRY,
+    FEATURE_TIERS,
+    FREE_PICK_LIMIT,
+    FREE_PICK_SLUGS,
     LAUNCH_CONFIG,
+    TIER_LABELS as TIER,
+    featureGranted,
     getBusinessTypeConfig,
     getDependencies,
     getDependents,
@@ -27,6 +33,7 @@
     Button,
     ConfirmDialog,
     Field,
+    Icon,
     Input,
     RadioGroup,
     Select,
@@ -40,15 +47,18 @@
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import FormSkeleton from '$lib/settings/FormSkeleton.svelte';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
-  import { FEATURES_OWNERS, TIER_LABELS as TIER } from '$lib/settings/access';
+  import { FEATURES_OWNERS } from '$lib/settings/access';
+  import { PICK_SLUGS, pickList } from '$lib/billing/plan-features';
   import SectionError from '$lib/settings/SectionError.svelte';
 
   /**
-   * Settings › Features (PRD 16 §5.13, settings-brief §4.11). Each switch is
-   * its own confirmed action (D13): the dialog lists the cascade first, a
-   * full FREE plan offers an atomic swap (BE-25), and the nav and route gates
-   * follow without a reload. Launch-deferred features and delivery (D5) are
-   * never listed.
+   * Settings › Features (PRD 16 §5.13, settings-brief §4.11, plans v2). Each
+   * switch is its own confirmed action (D13): the dialog lists the cascade
+   * first, and the nav and route gates follow without a reload. On Free the
+   * picks (2 of coupons, reservations, expenses) are counted and a third
+   * offers an atomic swap (BE-25); features above the plan are listed locked
+   * with their tier ("Starter", "Growth", "Pro") and, for owners, a link to
+   * the plans. Launch-deferred features and delivery (D5) are never listed.
    */
   const ws = settingsWorkspace();
   const env = publicEnv();
@@ -69,28 +79,42 @@
   const enabled = $derived(new Set(view?.enabledFeatures ?? []));
   const core = $derived((view?.coreFeatures ?? []).filter((s) => !HIDDEN.has(s)));
   const optional = $derived((view?.available ?? []).filter((f) => !f.isCore && !HIDDEN.has(f.slug)));
+  // Plan-only features (full analytics) have no switch: the plan grants them.
+  const planOnly = FEATURE_REGISTRY.filter((f) => f.planOnly && !HIDDEN.has(f.slug));
+  const included = $derived(
+    view ? planOnly.filter((f) => featureGranted(view.tier, f.slug)).map((f) => f.slug) : [],
+  );
   const locked = $derived.by(() => {
     if (!view) return [];
     const offered = new Set(view.available.map((f) => f.slug));
-    return getFeatureTypeConfig(ws.type)
-      .availableFeatures.filter((s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s))
+    return [
+      ...getFeatureTypeConfig(ws.type).availableFeatures.filter(
+        (s) => !offered.has(s) && !HIDDEN.has(s) && !core.includes(s),
+      ),
+      ...planOnly.map((f) => f.slug).filter((s) => !included.includes(s)),
+    ]
       .flatMap((s) => {
         const f = getFeatureBySlug(s);
         return f ? [{ slug: s, label: label(s), description: f.description, tier: f.minimumTier }] : [];
-      });
+      })
+      .sort((a, b) => FEATURE_TIERS.indexOf(a.tier) - FEATURE_TIERS.indexOf(b.tier));
   });
   const free = $derived(view?.tier === 'FREE');
-  const slotsFull = $derived(!!view && free && view.extraSlotsUsed >= view.extraSlots);
-  const isExtra = (slug: string) => !(view?.coreFeatures ?? []).includes(slug);
+  /** On Free only the picks count (plans v2); paid plans have no limit. */
+  const isPick = (slug: string) => free && FREE_PICK_SLUGS.includes(slug);
+  const picksOn = $derived(PICK_SLUGS.filter((s) => enabled.has(s)));
+  const pickLimit = $derived(view?.extraSlots && view.extraSlots < 999 ? view.extraSlots : FREE_PICK_LIMIT);
+  const picksUsed = $derived(view?.extraSlotsUsed ?? picksOn.length);
+  const slotsFull = $derived(!!view && free && picksUsed >= pickLimit);
+  const billingHref = $derived(`${ws.base}/billing`);
 
   const sentence = (d: string) => (d.trim() && !/[.!?]$/.test(d.trim()) ? `${d.trim()}.` : d.trim());
 
-  function describe(f: { description: string; dependsOn: readonly string[]; minimumTier: string }) {
+  function describe(f: { description: string; dependsOn: readonly string[] }) {
     const d = f.description.trim();
     const bits = [d && !/[.!?]$/.test(d) ? `${d}.` : d];
     const deps = f.dependsOn.filter((d) => !HIDDEN.has(d));
     if (deps.length) bits.push(`Needs ${list(deps)}.`);
-    if (f.minimumTier !== 'FREE') bits.push(`Requires the ${TIER[f.minimumTier]} plan.`);
     return bits.filter(Boolean).join(' ');
   }
 
@@ -114,12 +138,12 @@
     pending && !pending.enable ? getDependents(pending.slug).filter((d) => enabled.has(d)) : [],
   );
   const slotsNeeded = $derived(
-    pending?.enable ? [pending.slug, ...turnsOn].filter(isExtra).length : 0,
+    pending?.enable ? [pending.slug, ...turnsOn].filter(isPick).length : 0,
   );
   const swapOptions = $derived(
     pending
       ? (view?.enabledFeatures ?? [])
-          .filter((s) => isExtra(s) && s !== pending!.slug && !getDependencies(pending!.slug).includes(s))
+          .filter((s) => isPick(s) && s !== pending!.slug && !getDependencies(pending!.slug).includes(s))
           .map((s) => {
             const dependents = getDependents(s).filter((d) => enabled.has(d));
             return {
@@ -133,8 +157,8 @@
 
   function ask(slug: string, enable: boolean) {
     if (!canToggle) return;
-    const needed = enable ? [slug, ...getDependencies(slug).filter((d) => !enabled.has(d))].filter(isExtra).length : 0;
-    const mode = enable && free && view && view.extraSlotsUsed + needed > view.extraSlots ? 'swap' : 'confirm';
+    const needed = enable ? [slug, ...getDependencies(slug).filter((d) => !enabled.has(d))].filter(isPick).length : 0;
+    const mode = enable && free && needed > 0 && picksUsed + needed > pickLimit ? 'swap' : 'confirm';
     pending = { slug, enable, swapFor: '', mode, message: null };
     dialogOpen = true;
   }
@@ -163,10 +187,11 @@
       const code = error instanceof ApiError ? error.code : undefined;
       if (code === 'FEATURE_SLOTS_EXHAUSTED' && pending.enable && pending.mode !== 'swap') {
         pending.mode = 'swap';
-        pending.message = 'Every extra slot on your plan is in use. Choose one to replace.';
-      } else if (code === 'PLAN_FEATURE_REQUIRED') {
+        pending.message = `Both Free picks are in use. Choose one to replace.`;
+      } else if (code === 'PLAN_FEATURE_REQUIRED' || code === 'FEATURE_NOT_IN_PLAN') {
         pending.mode = 'plan';
-        pending.message = toPresentedError(error).message;
+        pending.message = planMessage(pending.slug);
+        await features.refetch();
       } else {
         pending.message = toPresentedError(error).message;
         if (code === 'FEATURE_ALREADY_ENABLED' || code === 'FEATURE_NOT_ENABLED') {
@@ -176,6 +201,15 @@
     } finally {
       busy = false;
     }
+  }
+
+  /** Why a feature can't be switched on here: the tier that has it. */
+  function planMessage(slug: string): string {
+    const def = getFeatureBySlug(slug);
+    const tierName = def ? TIER[def.minimumTier] : 'a higher plan';
+    return access.isOwner
+      ? `${label(slug)} is part of ${tierName} and above. Compare the plans to add it.`
+      : `${label(slug)} is part of ${tierName} and above. Ask the owner to upgrade.`;
   }
 
   const dialogTitle = $derived.by(() => {
@@ -258,10 +292,11 @@
 {:else}
   {#if view.graceActive}
     <div class="mb-8">
-      <Alert tone="warning" title="Extras are read-only">
-        Extras are read-only until {graceDate} and will be turned off unless you upgrade.
+      <Alert tone="warning" title="Some features are read-only">
+        Features your plan no longer includes are read-only until {graceDate}, then they turn off.
+        {access.isOwner ? 'Choose a plan to keep them.' : 'Ask the owner to choose a plan to keep them.'}
         {#snippet actions()}
-          {#if access.isOwner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
+          {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}>See plans</Button>{/if}
         {/snippet}
       </Alert>
     </div>
@@ -270,21 +305,33 @@
   <SettingsBlock
     id="plan"
     title="Your plan"
-    description="Core features are always on. Extras use a slot on the Free plan."
+    description={free
+      ? `Core features are always on. Free includes ${pickLimit} of ${pickList(ws.type)}: your picks.`
+      : 'Core features are always on, and every extra on your plan has no limit.'}
   >
-    <div class="flex flex-wrap items-center gap-3">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <Badge tone="primary">{TIER[view.tier]}</Badge>
       {#if free}
-        <p class="text-sm text-foreground" data-testid="feature-slots">
-          {view.extraSlotsUsed} of {view.extraSlots} extra slots used
+        <p class="text-sm text-foreground tabular-nums" data-testid="feature-slots">
+          <span class="font-medium">{picksUsed} of {pickLimit} picks used</span><span
+            class="text-muted-foreground"
+            >{picksOn.length ? `: ${list(picksOn).toLowerCase()}` : ''}</span
+          >
         </p>
+        {#if access.isOwner}
+          <a
+            href={billingHref}
+            class="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
+            >Starter has all three</a
+          >
+        {/if}
       {:else}
         <p class="text-sm text-muted-foreground">No limit on extras.</p>
       {/if}
     </div>
     <div class="flex flex-col gap-1">
       <p class="text-sm font-medium text-foreground">Always on</p>
-      <p class="text-sm text-muted-foreground">{list(core)}</p>
+      <p class="text-sm text-muted-foreground">{list([...core, ...included])}</p>
     </div>
     {#if !canToggle}<ReadOnlyNote text={FEATURES_OWNERS} />{/if}
   </SettingsBlock>
@@ -295,7 +342,10 @@
         {@const on = enabled.has(f.slug)}
         <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug}>
           <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="text-sm font-medium text-foreground" id="feature-{f.slug}">{label(f.slug)}</span>
+            <span class="flex flex-wrap items-center gap-2">
+              <span class="text-sm font-medium text-foreground" id="feature-{f.slug}">{label(f.slug)}</span>
+              {#if isPick(f.slug)}<Badge tone={on ? 'primary' : 'neutral'}>{on ? 'Your pick' : 'Free pick'}</Badge>{/if}
+            </span>
             <span class="text-sm leading-6 text-pretty text-muted-foreground">{describe(f)}</span>
           </div>
           {#if canToggle}
@@ -310,24 +360,30 @@
         </li>
       {/each}
       {#each locked as f (f.slug)}
-        <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug}>
+        <li class="flex items-start justify-between gap-6 py-4" data-feature={f.slug} data-locked>
           <div class="flex min-w-0 flex-col gap-0.5">
-            <span class="text-sm font-medium text-muted-foreground">{f.label}</span>
+            <span class="flex flex-wrap items-center gap-2">
+              <Icon name="lock" size={16} class="shrink-0 text-muted-foreground" />
+              <span class="text-sm font-medium text-foreground">{f.label}</span>
+              <Badge tone="outline">{TIER[f.tier]}</Badge>
+            </span>
             <span class="text-sm leading-6 text-pretty text-muted-foreground"
-              >{sentence(f.description)} Requires the {TIER[f.tier]} plan.</span
+              >{sentence(f.description)} {access.isOwner
+                ? `Part of ${TIER[f.tier]} and above.`
+                : `Part of ${TIER[f.tier]} and above. Ask the owner to upgrade.`}</span
             >
           </div>
           {#if access.isOwner}
-            <Button variant="ghost" size="sm" href="/dashboard/billing">See plans</Button>
-          {:else}
-            <Badge tone="neutral">{TIER[f.tier]}</Badge>
+            <Button variant="ghost" size="sm" href={billingHref} class="shrink-0"
+              >See plans</Button
+            >
           {/if}
         </li>
       {/each}
     </ul>
     {#if slotsFull && canToggle}
       <p class="text-sm text-muted-foreground">
-        All extra slots are in use. Turning on another one lets you swap it for one you have.
+        Both Free picks are in use. Turning on the third lets you swap it for one you have.
       </p>
     {/if}
   </SettingsBlock>
@@ -373,8 +429,8 @@
     <div class="flex flex-col gap-3 text-sm leading-6 text-foreground">
       {#if pending.mode === 'swap'}
         <p class="text-muted-foreground">
-          The Free plan has {view?.extraSlots} extra slots and they're all in use. Choose one to turn off; both
-          changes happen together.
+          Free includes {pickLimit} of {pickList(ws.type)}, and both picks are in use. Choose one to turn
+          off; both changes happen together. Starter has all three.
         </p>
         {#if swapOptions.length}
           <RadioGroup
@@ -387,15 +443,15 @@
         {/if}
       {:else if pending.mode === 'plan'}
         <p>{pending.message}</p>
-        {#if access.isOwner}<Button variant="outline" size="sm" href="/dashboard/billing">See plans</Button>{/if}
+        {#if access.isOwner}<Button variant="outline" size="sm" href={billingHref}>See plans</Button>{/if}
       {:else if pending.enable}
         {#if turnsOn.length}
           <p>This also turns on <strong>{list(turnsOn)}</strong>.</p>
         {/if}
         {#if free && slotsNeeded > 0}
           <p class="text-muted-foreground">
-            Uses {slotsNeeded} extra {slotsNeeded === 1 ? 'slot' : 'slots'} ({(view?.extraSlotsUsed ?? 0) +
-              slotsNeeded} of {view?.extraSlots}).
+            Uses {slotsNeeded === 1 ? 'one' : slotsNeeded} of your Free picks ({picksUsed + slotsNeeded} of
+            {pickLimit}).
           </p>
         {/if}
         {#if !turnsOn.length && !(free && slotsNeeded > 0)}
@@ -436,7 +492,7 @@
       {#if !preview.willBeDisabled.length && !preview.willBeAdded.length}
         <p class="text-muted-foreground">No features change.</p>
       {/if}
-      <p class="text-muted-foreground">Free plan extra slots for this type: {preview.newSlotLimit}.</p>
+      <p class="text-muted-foreground">Free picks for this type: {preview.newSlotLimit}.</p>
       <Field.Root>
         <Field.Label>Type “{typePhrase}” to confirm</Field.Label>
         <Input bind:value={typed} autocomplete="off" />

@@ -6,6 +6,7 @@ import {
   exceededLimits,
   fitWithin,
   groupSecret,
+  isFreePlan,
   limitText,
   meterView,
   orderDeviceSessions,
@@ -23,6 +24,8 @@ import {
   toEffectiveConsent,
   toPlanLimit,
   validateImageFile,
+  yearlyPerMonth,
+  yearlySavingMonths,
   type Plan,
 } from '../src';
 
@@ -163,6 +166,89 @@ describe('plans (BIL-FR-17)', () => {
 
   it('has no location limit (D6)', () => {
     expect(Object.keys(PRO.limits)).toEqual(['maxTeamMembers', 'maxOrdersPerMonth']);
+  });
+});
+
+describe('plans v2 (tiers, yearly list price, contact sales)', () => {
+  const V2 = parsePlans({
+    plans: [
+      planRow({ tier: 'FREE', maxOrdersPerMonth: 300, aiMessagesPerPeriod: 0 }),
+      planRow({
+        id: 'p-starter',
+        slug: 'starter',
+        tier: 'STARTER',
+        displayName: 'Starter',
+        priceMonthly: '299.00',
+        priceYearly: null,
+        listPriceYearly: '2990.00',
+        purchasable: false,
+        maxTeamMembers: null,
+        maxOrdersPerMonth: null,
+        sortOrder: 1,
+      }),
+      planRow({
+        id: 'p-pro',
+        slug: 'pro-v3',
+        displayName: 'Pro',
+        priceMonthly: '1199.00',
+        listPriceYearly: '11990.00',
+        aiMessagesPerPeriod: 1000,
+        aiTrialMessages: 150,
+        sortOrder: 3,
+      }),
+      planRow({
+        id: 'p-ent',
+        slug: 'enterprise',
+        tier: 'ENTERPRISE',
+        displayName: 'Enterprise',
+        priceMonthly: '0.00',
+        contactSales: true,
+        sortOrder: 4,
+      }),
+    ],
+  });
+  const [free, starter, pro, ent] = V2 as [Plan, Plan, Plan, Plan];
+
+  it('reads the tier, or derives it from a versioned slug', () => {
+    expect(V2.map((p) => p.tier)).toEqual(['FREE', 'STARTER', 'PRO', 'ENTERPRISE']);
+  });
+
+  it('keeps the yearly list price apart from the (closed) yearly checkout price', () => {
+    expect(starter.listPriceYearly).toBe('2990.00');
+    expect(starter.priceYearly).toBeNull();
+    expect(free.listPriceYearly).toBeNull();
+  });
+
+  it('reads the assistant allowance; a missing one is not included', () => {
+    expect(pro.aiMessages).toEqual({ kind: 'limited', max: 1000 });
+    expect(pro.aiTrialMessages).toEqual({ kind: 'limited', max: 150 });
+    expect(free.aiMessages).toEqual({ kind: 'not-included' });
+    expect(starter.aiMessages).toEqual({ kind: 'not-included' });
+  });
+
+  it('a contact-sales plan priced 0.00 is not the Free plan', () => {
+    expect(ent.contactSales).toBe(true);
+    expect(isFreePlan(ent)).toBe(false);
+    expect(isFreePlan(free)).toBe(true);
+    expect(isFreePlan(starter)).toBe(false);
+  });
+
+  it('shows a yearly price as whole rupees a month, rounded down', () => {
+    expect(yearlyPerMonth('2990.00')).toBe('249.00');
+    expect(yearlyPerMonth('6990.00')).toBe('582.00');
+    expect(yearlyPerMonth('11990.00')).toBe('999.00');
+    expect(yearlyPerMonth('12')).toBe('1.00');
+    expect(yearlyPerMonth(null)).toBeNull();
+    expect(yearlyPerMonth('abc')).toBeNull();
+  });
+
+  it('claims a yearly saving only in whole months', () => {
+    expect(yearlySavingMonths('299.00', '2990.00')).toBe(2);
+    expect(yearlySavingMonths('1199.00', '11990.00')).toBe(2);
+    expect(yearlySavingMonths('299.00', '3000.00')).toBeNull();
+    expect(yearlySavingMonths('299.00', '3588.00')).toBeNull();
+    expect(yearlySavingMonths('0.00', '0.00')).toBeNull();
+    expect(yearlySavingMonths('299.00', null)).toBeNull();
   });
 });
 
