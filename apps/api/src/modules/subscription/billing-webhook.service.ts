@@ -30,6 +30,10 @@ import {
   PlatformInvoiceService,
 } from '../platform-invoice';
 import { CreditNoteError } from 'src/lib/billing';
+import {
+  RZP_BILLING_PROVIDER,
+  RzpBillingWebhookService,
+} from './razorpay/rzp-billing-webhook.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -175,6 +179,7 @@ export class BillingWebhookService implements OnModuleInit {
     @Inject(BILLING_GATEWAY)
     private readonly gateway?: BillingGateway,
     @Optional() private readonly invoices?: PlatformInvoiceService,
+    @Optional() private readonly rzp?: RzpBillingWebhookService,
   ) {}
 
   /**
@@ -229,12 +234,13 @@ export class BillingWebhookService implements OnModuleInit {
       INSERT INTO "webhook_events"
         ("id", "provider", "event_type", "event_id", "payload", "status",
          "attempts", "event_timestamp", "dodo_subscription_id",
-         "created_at", "updated_at")
+         "gateway_subscription_id", "created_at", "updated_at")
       VALUES
         (gen_random_uuid()::text, 'dodo', ${payload.type}, ${eventId},
          ${JSON.stringify(payload)}::jsonb, 'processing', 1,
-         ${eventAt}::timestamp, ${subId}, ${now}::timestamp, ${now}::timestamp)
-      ON CONFLICT ("event_id") DO UPDATE
+         ${eventAt}::timestamp, ${subId}, ${subId}, ${now}::timestamp,
+         ${now}::timestamp)
+      ON CONFLICT ("provider", "event_id") DO UPDATE
         SET "status" = 'processing',
             "attempts" = "webhook_events"."attempts" + 1,
             "updated_at" = ${now}::timestamp
@@ -245,7 +251,7 @@ export class BillingWebhookService implements OnModuleInit {
     if (rows.length > 0) return { kind: 'claimed', id: rows[0].id };
 
     const existing = await this.prisma.webhookEvent.findUnique({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'dodo', eventId } },
       select: { status: true },
     });
     if (!existing || existing.status === 'processing') {
@@ -291,6 +297,12 @@ export class BillingWebhookService implements OnModuleInit {
   async process(id: string, now = new Date()): Promise<WebhookOutcome> {
     const event = await this.prisma.webhookEvent.findUnique({ where: { id } });
     if (!event) throw new Error(`webhook event ${id} not found`);
+    // One retry path for the admin queue (pa14): a Razorpay billing event
+    // runs its own pipeline, never Dodo's handler.
+    if (event.provider === RZP_BILLING_PROVIDER) {
+      if (!this.rzp) throw new Error('Razorpay billing pipeline unavailable');
+      return this.rzp.process(id, now);
+    }
     const payload = event.payload as unknown as DodoEventPayload;
     let result: ApplyResult;
 
@@ -665,7 +677,7 @@ export class BillingWebhookService implements OnModuleInit {
           str(meta.billing_user_id) ?? live?.billingUserId ?? business.ownerId,
         planId: plan.id,
         status: 'active',
-        source: 'dodo',
+        source: 'dodo', // dodo-only: the Dodo pipeline opens Dodo rows
         dodoSubscriptionId: subId,
         ...carryBillingDetails(live),
         ...(this.snapshotFields(

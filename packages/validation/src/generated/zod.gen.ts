@@ -1122,6 +1122,7 @@ export const zAccountBillingRowDto = z.object({
         'free',
         'trial',
         'dodo',
+        'razorpay',
         'comp',
         'admin'
     ]),
@@ -1256,72 +1257,9 @@ export const zBusinessAlertDto = z.object({
     severity: z.enum(['warning', 'destructive'])
 });
 
-export const zBusinessBillingStateDto = z.object({
-    billedPlan: zBillingPlanRefDto,
-    businessId: z.string(),
-    canManage: z.boolean(),
-    cancelAtPeriodEnd: z.boolean(),
-    compUntil: z.iso.datetime().nullable(),
-    currency: z.string(),
-    currentPeriodEnd: z.iso.datetime().nullable(),
-    currentPeriodStart: z.iso.datetime().nullable(),
-    entitled: z.enum([
-        'paid',
-        'comp',
-        'trial',
-        'grace',
-        'free'
-    ]),
-    graceExpiresAt: z.iso.datetime().nullable(),
-    hasBillingAccount: z.boolean(),
-    hasPaidSubscription: z.boolean(),
-    ownInvoicesRequired: z.boolean(),
-    ownerName: z.string().nullable(),
-    pastDueEndsAt: z.iso.datetime().nullable(),
-    pendingPlan: zBillingPlanRefDto.nullable(),
-    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
-    plan: zBillingPlanRefDto,
-    recurringAmountPaise: z.number().nullable(),
-    source: z.enum([
-        'none',
-        'free',
-        'trial',
-        'dodo',
-        'comp',
-        'admin'
-    ]),
-    status: z.enum([
-        'none',
-        'trialing',
-        'active',
-        'past_due',
-        'on_hold',
-        'canceled',
-        'expired',
-        'failed'
-    ]),
-    subscriptionId: z.string().nullable(),
-    tier: z.enum([
-        'FREE',
-        'STARTER',
-        'GROWTH',
-        'PRO',
-        'ENTERPRISE'
-    ]),
-    trialEndsAt: z.iso.datetime().nullable(),
-    trialIneligibleReason: z.enum([
-        'trial_used',
-        'gstin_used',
-        'unverified_new_account'
-    ])
-});
-
-export const zBusinessBillingStateResponseDto = z.object({
-    subscription: zBusinessBillingStateDto
-});
-
-export const zBusinessCheckoutResponseDto = z.object({
-    checkoutUrl: z.string()
+export const zBusinessCheckoutDto = z.object({
+    interval: z.enum(['month', 'year']).optional(),
+    planSlug: z.string().max(64)
 });
 
 export const zBusinessPerformanceDto = z.object({
@@ -1849,6 +1787,20 @@ export const zAgentChatDto = z.object({
     regenerateFromMessageId: z.string().optional()
 });
 
+export const zCheckoutConfirmDto = z.object({
+    razorpayPaymentId: z.string().regex(/^pay_[A-Za-z0-9]{6,32}$/),
+    razorpaySignature: z.string().regex(/^[0-9a-fA-F]{64}$/),
+    razorpaySubscriptionId: z.string().regex(/^sub_[A-Za-z0-9]{6,32}$/)
+});
+
+export const zCheckoutConfirmResponseDto = z.object({
+    status: z.enum([
+        'confirming',
+        'active',
+        'authorized'
+    ])
+});
+
 export const zChurnedBusinessDto = z.object({
     businessId: z.string().nullable(),
     businessName: z.string().nullable(),
@@ -2212,8 +2164,8 @@ export const zCreateExpenseDto = z.object({
     paymentMethod: z.enum([
         'other',
         'upi',
-        'cash',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -2221,9 +2173,9 @@ export const zCreateExpenseDto = z.object({
     receiptUrl: z.url().max(2048).optional(),
     recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
+        'monthly',
         'yearly',
         'daily',
-        'monthly',
         'weekly'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
@@ -3030,8 +2982,8 @@ export const zExpenseRowDto = z.object({
     paymentMethod: z.enum([
         'other',
         'upi',
-        'cash',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]),
@@ -3040,9 +2992,9 @@ export const zExpenseRowDto = z.object({
     receiptUrl: z.string().nullable(),
     recurringEndDate: z.string().nullable(),
     recurringFrequency: z.enum([
+        'monthly',
         'yearly',
         'daily',
-        'monthly',
         'weekly'
     ]),
     recurringSourceId: z.string().nullable(),
@@ -3111,6 +3063,23 @@ export const zExpenseSummaryDto = z.object({
 
 export const zExpenseSummaryResponseDto = z.object({
     summary: zExpenseSummaryDto
+});
+
+export const zFakeAdvanceDto = z.object({
+    to: z.enum([
+        'renewal',
+        'start',
+        'payment_failed',
+        'halted',
+        'recovered',
+        'customer_cancelled',
+        'customer_paused'
+    ])
+});
+
+export const zFakeCheckoutAuthorizationDto = z.object({
+    paymentId: z.string(),
+    signature: z.string()
 });
 
 export const zFavoriteAddResponseDto = z.object({
@@ -4938,8 +4907,8 @@ export const zOrderDetailDto = z.object({
         'active',
         'cancelled',
         'ready',
-        'refunded',
         'completed',
+        'refunded',
         'pending_approval',
         'preparing',
         'serving'
@@ -5004,8 +4973,8 @@ export const zOrderDto = z.object({
         'active',
         'cancelled',
         'ready',
-        'refunded',
         'completed',
+        'refunded',
         'pending_approval',
         'preparing',
         'serving'
@@ -5201,12 +5170,12 @@ export const zCreatePaymentDto = z.object({
     idempotencyKey: z.string(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -5223,12 +5192,12 @@ export const zPaymentDto = z.object({
     id: z.string(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -5242,9 +5211,9 @@ export const zPaymentDto = z.object({
         'failed',
         'pending',
         'cancelled',
+        'completed',
         'partially_refunded',
-        'refunded',
-        'completed'
+        'refunded'
     ]),
     updatedAt: z.iso.datetime()
 });
@@ -5315,9 +5284,9 @@ export const zPaymentListRowDto = z.object({
         'failed',
         'pending',
         'cancelled',
+        'completed',
         'partially_refunded',
-        'refunded',
-        'completed'
+        'refunded'
     ]),
     transactionReference: z.string().nullable()
 });
@@ -5846,6 +5815,123 @@ export const zQuoteOrderDto = z.object({
     ]).optional()
 });
 
+export const zRazorpayCheckoutStateDto = z.object({
+    firstChargeAt: z.iso.datetime().nullable(),
+    interval: z.enum(['month', 'year']),
+    planSlug: z.string(),
+    startedAt: z.iso.datetime(),
+    state: z.enum([
+        'awaiting_payment',
+        'confirming',
+        'authorized'
+    ])
+});
+
+export const zRazorpayBillingStateDto = z.object({
+    checkout: zRazorpayCheckoutStateDto.nullable(),
+    mandateMasked: z.string().nullable(),
+    mandateMethod: z.string().nullable(),
+    nextChargeAt: z.iso.datetime().nullable()
+});
+
+export const zBusinessBillingStateDto = z.object({
+    billedPlan: zBillingPlanRefDto,
+    businessId: z.string(),
+    canManage: z.boolean(),
+    cancelAtPeriodEnd: z.boolean(),
+    compUntil: z.iso.datetime().nullable(),
+    currency: z.string(),
+    currentPeriodEnd: z.iso.datetime().nullable(),
+    currentPeriodStart: z.iso.datetime().nullable(),
+    entitled: z.enum([
+        'paid',
+        'comp',
+        'trial',
+        'grace',
+        'free'
+    ]),
+    gateway: z.enum(['dodo', 'razorpay']),
+    graceExpiresAt: z.iso.datetime().nullable(),
+    hasBillingAccount: z.boolean(),
+    hasPaidSubscription: z.boolean(),
+    ownInvoicesRequired: z.boolean(),
+    ownerName: z.string().nullable(),
+    pastDueEndsAt: z.iso.datetime().nullable(),
+    pendingPlan: zBillingPlanRefDto.nullable(),
+    pendingPlanEffectiveAt: z.iso.datetime().nullable(),
+    plan: zBillingPlanRefDto,
+    razorpay: zRazorpayBillingStateDto.nullable(),
+    recurringAmountPaise: z.number().nullable(),
+    source: z.enum([
+        'none',
+        'free',
+        'trial',
+        'dodo',
+        'razorpay',
+        'comp',
+        'admin'
+    ]),
+    status: z.enum([
+        'none',
+        'trialing',
+        'active',
+        'past_due',
+        'on_hold',
+        'canceled',
+        'expired',
+        'failed'
+    ]),
+    subscriptionId: z.string().nullable(),
+    tier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ]),
+    trialEndsAt: z.iso.datetime().nullable(),
+    trialIneligibleReason: z.enum([
+        'trial_used',
+        'gstin_used',
+        'unverified_new_account'
+    ])
+});
+
+export const zBusinessBillingStateResponseDto = z.object({
+    subscription: zBusinessBillingStateDto
+});
+
+export const zRazorpayPrefillDto = z.object({
+    email: z.string(),
+    name: z.string()
+});
+
+export const zRazorpayCheckoutSessionDto = z.object({
+    amountPaise: z.number(),
+    expiresAt: z.iso.datetime(),
+    fakeAuthorization: zFakeCheckoutAuthorizationDto.nullable(),
+    firstChargeAt: z.iso.datetime().nullable(),
+    interval: z.enum(['month', 'year']),
+    keyId: z.string(),
+    planName: z.string(),
+    planSlug: z.string(),
+    prefill: zRazorpayPrefillDto,
+    pricePaise: z.number(),
+    shortUrl: z.string().nullable(),
+    subscriptionId: z.string(),
+    taxPaise: z.number()
+});
+
+export const zBusinessCheckoutResponseDto = z.object({
+    checkoutUrl: z.string().nullable(),
+    gateway: z.enum([
+        'dodo',
+        'razorpay',
+        'fake'
+    ]),
+    razorpay: zRazorpayCheckoutSessionDto.nullable()
+});
+
 export const zRecallOrderDto = z.object({
     reason: z.string().max(500).optional(),
     source: z.enum(['orders', 'kds']).optional()
@@ -6021,12 +6107,12 @@ export const zProcessRefundDto = z.object({
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -6317,6 +6403,16 @@ export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
     revenue: z.number()
+});
+
+export const zRzpPlanListDto = z.object({
+    mode: z.enum(['test', 'live'])
+});
+
+export const zRzpPlanSyncRequestDto = z.record(z.string(), z.unknown());
+
+export const zRzpPlanSyncResultDto = z.object({
+    mode: z.enum(['test', 'live'])
 });
 
 export const zSalesCancellationDto = z.object({
@@ -6784,12 +6880,12 @@ export const zSplitPaymentItemDto = z.object({
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -7837,8 +7933,8 @@ export const zUpdateBusinessSettingsDto = z.object({
     ]).optional(),
     paymentMethods: z.array(z.enum([
         'upi',
-        'cash',
         'card',
+        'cash',
         'digital'
     ])).min(1).optional(),
     serviceCharge: z.number().gte(0).lte(100).nullish(),
@@ -7948,8 +8044,8 @@ export const zUpdateExpenseDto = z.object({
     paymentMethod: z.enum([
         'other',
         'upi',
-        'cash',
         'card',
+        'cash',
         'bank_transfer',
         'cheque'
     ]).optional(),
@@ -7957,9 +8053,9 @@ export const zUpdateExpenseDto = z.object({
     receiptUrl: z.url().max(2048).optional(),
     recurringEndDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     recurringFrequency: z.enum([
+        'monthly',
         'yearly',
         'daily',
-        'monthly',
         'weekly'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
@@ -8208,8 +8304,8 @@ export const zUpdateOnboardingStateDto = z.object({
 export const zUpdateOnlineOrderingSettingsDto = z.object({
     acceptedPaymentMethods: z.array(z.enum([
         'online',
-        'cash',
-        'card'
+        'card',
+        'cash'
     ])).max(10).optional(),
     acceptsDelivery: z.boolean().optional(),
     acceptsTakeaway: z.boolean().optional(),
@@ -8227,8 +8323,8 @@ export const zUpdateOrderStatusDto = z.object({
         'active',
         'cancelled',
         'ready',
-        'refunded',
         'completed',
+        'refunded',
         'preparing',
         'serving'
     ])
@@ -8771,6 +8867,8 @@ export const zWastageReportDto = z.object({
     totalValue: z.string().optional()
 });
 
+export const zRzpPlanSyncRequestDtoWritable = z.record(z.string(), z.unknown());
+
 export const zUpdateBusinessDtoWritable = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
@@ -8795,6 +8893,8 @@ export const zUpdateBusinessDtoWritable = z.object({
 });
 
 export const zAppControllerGetHelloResponse = z.string();
+
+export const zRzpFakeAdvanceControllerAdvanceBody = zFakeAdvanceDto;
 
 export const zAccountControllerGetBusinessesSummaryResponse = zBusinessSummariesResponseDto;
 
@@ -8964,6 +9064,12 @@ export const zPlatformInvoiceAdminControllerPdfPath = z.object({
  * The tax invoice or credit note as a PDF (audited).
  */
 export const zPlatformInvoiceAdminControllerPdfResponse = z.string();
+
+export const zRzpBillingAdminControllerListResponse = zRzpPlanListDto;
+
+export const zRzpBillingAdminControllerSyncBody = zRzpPlanSyncRequestDtoWritable;
+
+export const zRzpBillingAdminControllerSyncResponse = zRzpPlanSyncResultDto;
 
 export const zAdminControllerListAllBusinessesQuery = z.object({
     page: z.number(),
@@ -9827,13 +9933,21 @@ export const zBusinessBillingControllerCancelScheduledPath = z.object({
 
 export const zBusinessBillingControllerCancelScheduledResponse = z.void();
 
-export const zBusinessBillingControllerCheckoutBody = zBusinessPlanSlugDto;
+export const zBusinessBillingControllerCheckoutBody = zBusinessCheckoutDto;
 
 export const zBusinessBillingControllerCheckoutPath = z.object({
     businessId: z.string()
 });
 
 export const zBusinessBillingControllerCheckoutResponse = zBusinessCheckoutResponseDto;
+
+export const zBusinessBillingControllerConfirmCheckoutBody = zCheckoutConfirmDto;
+
+export const zBusinessBillingControllerConfirmCheckoutPath = z.object({
+    businessId: z.string()
+});
+
+export const zBusinessBillingControllerConfirmCheckoutResponse = zCheckoutConfirmResponseDto;
 
 export const zBusinessBillingControllerInvoicesPath = z.object({
     businessId: z.string()
@@ -11711,8 +11825,8 @@ export const zOrderControllerGetOrdersQuery = z.object({
         'active',
         'cancelled',
         'ready',
-        'refunded',
         'completed',
+        'refunded',
         'pending_approval',
         'preparing',
         'serving'
@@ -11838,8 +11952,8 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
         'active',
         'cancelled',
         'ready',
-        'refunded',
         'completed',
+        'refunded',
         'pending_approval',
         'preparing',
         'serving'
@@ -12102,21 +12216,21 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]).optional(),
     status: z.enum([
         'failed',
         'pending',
         'cancelled',
+        'completed',
         'partially_refunded',
-        'refunded',
-        'completed'
+        'refunded'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
@@ -12142,21 +12256,21 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
         'other',
-        'upi',
         'razorpay',
+        'upi',
+        'card',
         'stripe',
         'wallet',
         'cash',
-        'card',
         'net_banking'
     ]).optional(),
     status: z.enum([
         'failed',
         'pending',
         'cancelled',
+        'completed',
         'partially_refunded',
-        'refunded',
-        'completed'
+        'refunded'
     ]).optional(),
     from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
     to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),

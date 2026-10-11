@@ -290,7 +290,7 @@ export class BillingNoticeService {
           where: {
             billingUserId: userId,
             status: 'active',
-            source: { in: ['dodo', 'comp'] },
+            source: { in: ['dodo', 'comp'] }, // dodo-only: the 2026-10-23 account-era migration notice
           },
           include: {
             plan: { select: { displayName: true } },
@@ -299,7 +299,7 @@ export class BillingNoticeService {
           orderBy: { createdAt: 'asc' },
         }),
       ]);
-      const primary = rows.find((r) => r.source === 'dodo');
+      const primary = rows.find((r) => r.source === 'dodo'); // dodo-only (migration notice)
       const comps = rows.filter((r) => r.source === 'comp');
       if (!user || !primary?.restaurant) return null;
       const until = comps[0]?.compUntil;

@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/__test__/billing/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RzpFakeAdvanceController_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/businesses/summary": {
         parameters: {
             query?: never;
@@ -438,6 +454,38 @@ export interface paths {
         get: operations["PlatformInvoiceAdminController_pdf"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/razorpay/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RzpBillingAdminController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/razorpay/plans/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RzpBillingAdminController_sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2432,6 +2480,30 @@ export interface paths {
          *     (409) while another checkout is open. The return URL is the server's.
          */
         post: operations["BusinessBillingController_checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/checkout/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Checkout.js handler response (BE-RZP-06). The signature is verified
+         *     (timing-safe) and recorded for the "Confirming…" screen only; the plan
+         *     changes when Razorpay's webhook (or our own fetch) says so, so a forged
+         *     success never activates anything. `CHECKOUT_NOT_FOUND` (404) for a
+         *     subscription this business didn't start, `CHECKOUT_SIGNATURE_INVALID`
+         *     (400) for a bad signature.
+         */
+        post: operations["BusinessBillingController_confirmCheckout"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9102,6 +9174,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhook/rzp-billing": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RzpBillingWebhookController_handle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/webhook/stripe/{businessId}": {
         parameters: {
             query?: never;
@@ -9161,7 +9249,7 @@ export interface components {
             plan: components["schemas"]["BillingPlanRefDto"];
             slug: string;
             /** @enum {string} */
-            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            source: "none" | "free" | "trial" | "dodo" | "razorpay" | "comp" | "admin";
             /** @enum {string} */
             status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
             /** Format: date-time */
@@ -10677,6 +10765,11 @@ export interface components {
             /** @enum {string} */
             entitled: "paid" | "comp" | "trial" | "grace" | "free";
             /**
+             * @description The gateway that bills this row (null: Free, trial, comp, admin).
+             * @enum {string|null}
+             */
+            gateway: "dodo" | "razorpay" | null;
+            /**
              * Format: date-time
              * @description Read-only window for extras after a downgrade, on hold or trial end.
              */
@@ -10697,10 +10790,12 @@ export interface components {
             pendingPlanEffectiveAt: string | null;
             /** @description The plan the business may use now. */
             plan: components["schemas"]["BillingPlanRefDto"];
+            /** @description Razorpay (AutoPay) details: the mandate and any checkout in flight. */
+            razorpay: components["schemas"]["RazorpayBillingStateDto"] | null;
             /** @description Ex-GST recurring amount per month, in paise; null when not paying. */
             recurringAmountPaise: number | null;
             /** @enum {string} */
-            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            source: "none" | "free" | "trial" | "dodo" | "razorpay" | "comp" | "admin";
             /** @enum {string} */
             status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
             subscriptionId: string | null;
@@ -10717,9 +10812,21 @@ export interface components {
         BusinessBillingStateResponseDto: {
             subscription: components["schemas"]["BusinessBillingStateDto"];
         };
+        BusinessCheckoutDto: {
+            /**
+             * @description Default `month`. `year` only while yearly billing is open.
+             * @enum {string}
+             */
+            interval?: "month" | "year";
+            planSlug: string;
+        };
         BusinessCheckoutResponseDto: {
-            /** @description Hosted checkout; send the browser there. */
-            checkoutUrl: string;
+            /** @description Dodo: the hosted checkout; send the browser there. Null for Razorpay. */
+            checkoutUrl: string | null;
+            /** @enum {string} */
+            gateway: "dodo" | "razorpay" | "fake";
+            /** @description Razorpay (or the fake): open Checkout.js with this. */
+            razorpay: components["schemas"]["RazorpayCheckoutSessionDto"] | null;
         };
         BusinessContextResponseDto: {
             /** @description This business's plan (per business, never the caller's account). */
@@ -11297,6 +11404,20 @@ export interface components {
             /** @description Always `user` from v1.7. */
             role: string;
         };
+        CheckoutConfirmDto: {
+            razorpayPaymentId: string;
+            razorpaySignature: string;
+            razorpaySubscriptionId: string;
+        };
+        CheckoutConfirmResponseDto: {
+            /**
+             * @description `confirming`: verified, waiting for Razorpay (never a state change on
+             *     its own); `active`: the plan is already on; `authorized`: AutoPay is
+             *     approved for a later first debit.
+             * @enum {string}
+             */
+            status: "confirming" | "active" | "authorized";
+        };
         ChurnedBusinessDto: {
             businessId: string | null;
             businessName: string | null;
@@ -11723,7 +11844,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -11736,7 +11857,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "monthly" | "weekly";
+            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -11998,7 +12119,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -12905,7 +13026,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -12916,7 +13037,7 @@ export interface components {
             receiptUrl: string | null;
             recurringEndDate: string | null;
             /** @enum {string|null} */
-            recurringFrequency: "yearly" | "daily" | "monthly" | "weekly" | null;
+            recurringFrequency: "monthly" | "yearly" | "daily" | "weekly" | null;
             /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
             recurringSourceId: string | null;
             rejectionReason: string | null;
@@ -12961,6 +13082,14 @@ export interface components {
         };
         ExpenseSummaryResponseDto: {
             summary: components["schemas"]["ExpenseSummaryDto"];
+        };
+        FakeAdvanceDto: {
+            /** @enum {string} */
+            to: "renewal" | "start" | "payment_failed" | "halted" | "recovered" | "customer_cancelled" | "customer_paused";
+        };
+        FakeCheckoutAuthorizationDto: {
+            paymentId: string;
+            signature: string;
         };
         FavoriteAddResponseDto: {
             favorite: components["schemas"]["CatalogFavorite"];
@@ -14639,7 +14768,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -14709,7 +14838,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -15145,7 +15274,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -15156,7 +15285,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -15197,7 +15326,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -15484,7 +15613,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -15695,6 +15824,71 @@ export interface components {
             managerApprovalToken?: string;
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
+        };
+        RazorpayBillingStateDto: {
+            checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
+            /** @description e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card. */
+            mandateMasked: string | null;
+            /** @description upi | card | emandate | ... from the last debit. */
+            mandateMethod: string | null;
+            /**
+             * Format: date-time
+             * @description Next debit (the period end) on an active AutoPay.
+             */
+            nextChargeAt: string | null;
+        };
+        RazorpayCheckoutSessionDto: {
+            /** @description What AutoPay debits per interval (price + GST), paise. */
+            amountPaise: number;
+            /**
+             * Format: date-time
+             * @description The owner must approve before this.
+             */
+            expiresAt: string;
+            /** @description `BILLING_GATEWAY=fake` only: the fake modal posts this to confirm. */
+            fakeAuthorization: components["schemas"]["FakeCheckoutAuthorizationDto"] | null;
+            /**
+             * Format: date-time
+             * @description A later first debit (the trial end, D5); null = the first debit is now.
+             */
+            firstChargeAt: string | null;
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @description Public key id (never the secret). */
+            keyId: string;
+            planName: string;
+            planSlug: string;
+            prefill: components["schemas"]["RazorpayPrefillDto"];
+            /** @description Ex-GST plan price per interval, paise. */
+            pricePaise: number;
+            /** @description Hosted authorisation page: the fallback when Checkout.js won't load. */
+            shortUrl: string | null;
+            subscriptionId: string;
+            /** @description GST on it, paise. */
+            taxPaise: number;
+        };
+        RazorpayCheckoutStateDto: {
+            /**
+             * Format: date-time
+             * @description First debit, when it is later than now (the trial end).
+             */
+            firstChargeAt: string | null;
+            /** @enum {string} */
+            interval: "month" | "year";
+            planSlug: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * @description `awaiting_payment`: opened, not approved yet; `confirming`: the owner
+             *     approved, we wait for Razorpay; `authorized`: AutoPay approved for a
+             *     later first debit (trial conversion, D5).
+             * @enum {string}
+             */
+            state: "awaiting_payment" | "confirming" | "authorized";
+        };
+        RazorpayPrefillDto: {
+            email: string;
+            name: string;
         };
         RecallOrderDto: {
             reason?: string;
@@ -16180,6 +16374,15 @@ export interface components {
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
         };
+        RzpPlanListDto: {
+            /** @enum {string|null} */
+            mode: "test" | "live" | null;
+        };
+        RzpPlanSyncRequestDto: Record<string, never>;
+        RzpPlanSyncResultDto: {
+            /** @enum {string} */
+            mode: "test" | "live";
+        };
         SalesCancellationDto: {
             cancelled: number;
             /** @description In percentage points; null when either side has no orders. */
@@ -16581,7 +16784,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -17458,7 +17661,7 @@ export interface components {
              */
             palette?: "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
-            paymentMethods?: ("upi" | "cash" | "card" | "digital")[];
+            paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
              *     0 or null = none). Taxed like the food it is charged on (decision
@@ -17575,7 +17778,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -17588,7 +17791,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "monthly" | "weekly";
+            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -17846,7 +18049,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("online" | "cash" | "card")[];
+            acceptedPaymentMethods?: ("online" | "card" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -17864,7 +18067,7 @@ export interface components {
         UpdateOrderStatusDto: {
             reason?: string;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving";
+            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -18438,6 +18641,27 @@ export interface operations {
                 content: {
                     "application/json": string;
                 };
+            };
+        };
+    };
+    RzpFakeAdvanceController_advance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FakeAdvanceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -19036,6 +19260,48 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+        };
+    };
+    RzpBillingAdminController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RzpPlanListDto"];
+                };
+            };
+        };
+    };
+    RzpBillingAdminController_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RzpPlanSyncRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RzpPlanSyncResultDto"];
                 };
             };
         };
@@ -22119,7 +22385,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BusinessPlanSlugDto"];
+                "application/json": components["schemas"]["BusinessCheckoutDto"];
             };
         };
         responses: {
@@ -22129,6 +22395,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessCheckoutResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_confirmCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutConfirmDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutConfirmResponseDto"];
                 };
             };
         };
@@ -27361,7 +27652,7 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
@@ -27638,7 +27929,7 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
@@ -28437,8 +28728,8 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -28498,8 +28789,8 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */
@@ -33646,6 +33937,23 @@ export interface operations {
             path: {
                 businessId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    RzpBillingWebhookController_handle: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;

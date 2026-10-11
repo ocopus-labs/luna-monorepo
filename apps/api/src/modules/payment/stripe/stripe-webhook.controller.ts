@@ -86,7 +86,7 @@ export class StripeWebhookController {
     if (!stripeEventId) throw new BadRequestException('Event id missing');
     const eventId = tenantWebhookEventId('stripe', businessId, stripeEventId);
     const existing = await this.prisma.webhookEvent.findUnique({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'stripe', eventId } },
     });
     if (existing?.status === 'processed' || existing?.status === 'ignored') {
       return res.json({ received: true, status: 'already_processed' });
@@ -130,7 +130,7 @@ export class StripeWebhookController {
         } else {
           // Transient — record and fail so Stripe redelivers.
           await this.prisma.webhookEvent.upsert({
-            where: { eventId },
+            where: { provider_eventId: { provider: 'stripe', eventId } },
             create: {
               provider: 'stripe',
               eventType,
@@ -177,7 +177,7 @@ export class StripeWebhookController {
     }
 
     await this.prisma.webhookEvent.upsert({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'stripe', eventId } },
       create: {
         provider: 'stripe',
         eventType,

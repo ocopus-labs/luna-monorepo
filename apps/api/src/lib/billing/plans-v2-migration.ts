@@ -34,10 +34,8 @@ export function retiredToV2(plans: PlanRow[]): Map<string, PlanRow> {
   return out;
 }
 
-/** Gateway-billed rows keep their plan until the gateway moves (see header). */
-export function isGatewayBilled(row: {
-  source: string;
-  dodoSubscriptionId: string | null;
-}): boolean {
-  return !!row.dodoSubscriptionId;
-}
+/**
+ * Gateway-billed rows keep their plan until the gateway moves (see header).
+ * The one helper (`gateway-billed.ts`), re-exported for the script.
+ */
+export { hasGatewaySubscription as isGatewayBilled } from './gateway-billed';

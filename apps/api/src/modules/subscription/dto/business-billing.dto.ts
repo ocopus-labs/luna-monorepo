@@ -5,6 +5,7 @@
  */
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsIn,
   IsOptional,
   IsString,
   Matches,
@@ -36,8 +37,17 @@ export const BILLING_SOURCES = [
   'free',
   'trial',
   'dodo',
+  'razorpay',
   'comp',
   'admin',
+] as const;
+export const BILLING_GATEWAYS = ['dodo', 'razorpay'] as const;
+export const CHECKOUT_GATEWAYS = ['dodo', 'razorpay', 'fake'] as const;
+export const BILLING_INTERVALS = ['month', 'year'] as const;
+export const RZP_CHECKOUT_STATES = [
+  'awaiting_payment',
+  'confirming',
+  'authorized',
 ] as const;
 export const TRIAL_INELIGIBLE_REASONS = [
   'trial_used',
@@ -100,6 +110,38 @@ export class BusinessBillingStateDto {
   trialIneligibleReason: (typeof TRIAL_INELIGIBLE_REASONS)[number] | null;
   /** `DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices. */
   ownInvoicesRequired: boolean;
+  /** The gateway that bills this row (null: Free, trial, comp, admin). */
+  @ApiProperty({ enum: BILLING_GATEWAYS, nullable: true })
+  gateway: (typeof BILLING_GATEWAYS)[number] | null;
+  /** Razorpay (AutoPay) details: the mandate and any checkout in flight. */
+  razorpay: RazorpayBillingStateDto | null;
+}
+
+/** A Razorpay checkout in flight for this business (BE-RZP-05/-06). */
+export class RazorpayCheckoutStateDto {
+  /**
+   * `awaiting_payment`: opened, not approved yet; `confirming`: the owner
+   * approved, we wait for Razorpay; `authorized`: AutoPay approved for a
+   * later first debit (trial conversion, D5).
+   */
+  @ApiProperty({ enum: RZP_CHECKOUT_STATES })
+  state: (typeof RZP_CHECKOUT_STATES)[number];
+  planSlug: string;
+  @ApiProperty({ enum: BILLING_INTERVALS })
+  interval: (typeof BILLING_INTERVALS)[number];
+  /** First debit, when it is later than now (the trial end). */
+  firstChargeAt: Date | null;
+  startedAt: Date;
+}
+
+export class RazorpayBillingStateDto {
+  /** upi | card | emandate | ... from the last debit. */
+  mandateMethod: string | null;
+  /** e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card. */
+  mandateMasked: string | null;
+  /** Next debit (the period end) on an active AutoPay. */
+  nextChargeAt: Date | null;
+  checkout: RazorpayCheckoutStateDto | null;
 }
 
 export class BusinessBillingStateResponseDto {
@@ -214,9 +256,86 @@ export class BusinessPlanSlugDto {
   planSlug: string;
 }
 
+export class BusinessCheckoutDto extends BusinessPlanSlugDto {
+  /** Default `month`. `year` only while yearly billing is open. */
+  @ApiProperty({ enum: BILLING_INTERVALS, required: false })
+  @IsOptional()
+  @IsIn(BILLING_INTERVALS)
+  interval?: (typeof BILLING_INTERVALS)[number];
+}
+
+export class RazorpayPrefillDto {
+  name: string;
+  email: string;
+}
+
+/** The fake gateway's pre-signed approval (BILLING_GATEWAY=fake only). */
+export class FakeCheckoutAuthorizationDto {
+  paymentId: string;
+  signature: string;
+}
+
+/**
+ * What Checkout.js needs (WEB-RZP-01). Every amount is the server's: the
+ * client only shows them and passes `subscriptionId` to Razorpay.
+ */
+export class RazorpayCheckoutSessionDto {
+  /** Public key id (never the secret). */
+  keyId: string;
+  subscriptionId: string;
+  /** Hosted authorisation page: the fallback when Checkout.js won't load. */
+  shortUrl: string | null;
+  prefill: RazorpayPrefillDto;
+  planSlug: string;
+  planName: string;
+  @ApiProperty({ enum: BILLING_INTERVALS })
+  interval: (typeof BILLING_INTERVALS)[number];
+  /** Ex-GST plan price per interval, paise. */
+  pricePaise: number;
+  /** GST on it, paise. */
+  taxPaise: number;
+  /** What AutoPay debits per interval (price + GST), paise. */
+  amountPaise: number;
+  /** A later first debit (the trial end, D5); null = the first debit is now. */
+  firstChargeAt: Date | null;
+  /** The owner must approve before this. */
+  expiresAt: Date;
+  /** `BILLING_GATEWAY=fake` only: the fake modal posts this to confirm. */
+  fakeAuthorization: FakeCheckoutAuthorizationDto | null;
+}
+
 export class BusinessCheckoutResponseDto {
-  /** Hosted checkout; send the browser there. */
-  checkoutUrl: string;
+  @ApiProperty({ enum: CHECKOUT_GATEWAYS })
+  gateway: (typeof CHECKOUT_GATEWAYS)[number];
+  /** Dodo: the hosted checkout; send the browser there. Null for Razorpay. */
+  checkoutUrl: string | null;
+  /** Razorpay (or the fake): open Checkout.js with this. */
+  razorpay: RazorpayCheckoutSessionDto | null;
+}
+
+/** The Checkout.js handler response, posted back as is (BE-RZP-06). */
+export class CheckoutConfirmDto {
+  @IsString()
+  @Matches(/^pay_[A-Za-z0-9]{6,32}$/)
+  razorpayPaymentId: string;
+
+  @IsString()
+  @Matches(/^sub_[A-Za-z0-9]{6,32}$/)
+  razorpaySubscriptionId: string;
+
+  @IsString()
+  @Matches(/^[0-9a-fA-F]{64}$/)
+  razorpaySignature: string;
+}
+
+export class CheckoutConfirmResponseDto {
+  /**
+   * `confirming`: verified, waiting for Razorpay (never a state change on
+   * its own); `active`: the plan is already on; `authorized`: AutoPay is
+   * approved for a later first debit.
+   */
+  @ApiProperty({ enum: ['confirming', 'active', 'authorized'] })
+  status: 'confirming' | 'active' | 'authorized';
 }
 
 export class ChangePlanResultDto {

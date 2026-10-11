@@ -1771,6 +1771,14 @@ Table subscription_plans {
   priceYearly Decimal
   currency String [not null, default: 'INR']
   dodoProductId String [unique]
+  rzpPlanIdMonthly String [unique, note: 'Razorpay plans for this plan version (billing-razorpay brief §11,
+BE-RZP-04): one per billing interval, amount = price × (1 + GST).
+Razorpay plans are immutable, so a price change is a new plan version.
+Set by the plan sync step; frozen once anyone is subscribed.']
+  rzpPlanIdYearly String [unique]
+  rzpPlanOriginMonthly String [note: '`created` (the sync step made it) | `adopted` (an existing Razorpay
+plan, matched by amount/period or named explicitly) (CHECK).']
+  rzpPlanOriginYearly String
   maxLocations Int [not null]
   maxTeamMembers Int [not null]
   maxOrdersPerMonth Int [not null]
@@ -1802,7 +1810,9 @@ Table subscriptions {
   status String [not null, default: 'active', note: 'trialing | active | past_due | on_hold | canceled | expired | failed
 (CHECK). Live = trialing, active, past_due, on_hold: one live row per
 business (partial unique index subscriptions_one_live_per_business).']
-  source String [not null, default: 'free', note: 'free | trial | dodo | comp | admin']
+  source String [not null, default: 'free', note: 'free | trial | dodo | razorpay | comp | admin (CHECK). Gateway-billed
+= dodo | razorpay: read it through `isGatewayBilled` (src/lib/billing),
+never `source === \'dodo\'` (BE-RZP-03).']
   billingInterval String [not null, default: 'month']
   currentPeriodStart DateTime
   currentPeriodEnd DateTime
@@ -1828,6 +1838,14 @@ required with a GSTIN (B2B). Business data; never logged in full.']
   billingCity String
   dodoSubscriptionId String [unique]
   dodoCustomerId String
+  razorpaySubscriptionId String [unique]
+  razorpayCustomerId String [note: 'Razorpay fills the customer in on the authorisation payment.']
+  pendingRzpSubscriptionId String [unique, note: 'A Razorpay subscription made for this row but not yet billing it: an
+open checkout, or a trial conversion authorised to start at trial end.']
+  supersededBy String [note: 'The Razorpay subscription that replaced this one (phase C switches).']
+  cancelRequestedAt DateTime [note: 'Deferred cancel requested on our side (phase C).']
+  mandateMethod String [note: 'upi | card | emandate | ... and a masked display (`Visa ·· 4242`).']
+  mandateMasked String
   metadata Json
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -2091,7 +2109,8 @@ Table webhook_events {
   id String [pk]
   provider String [not null, default: 'dodo']
   eventType String [not null]
-  eventId String [unique, not null]
+  eventId String [not null, note: 'Unique per provider (BE-RZP-07): `x-razorpay-event-id`, Dodo\'s
+`webhook-id`, or a tenant-scoped key.']
   payload Json [not null]
   status String [not null, default: 'processing', note: 'processing | processed | ignored | stale | failed | needs_attention']
   processedAt DateTime
@@ -2099,10 +2118,16 @@ Table webhook_events {
   attempts Int [not null, default: 0, note: 'Handler runs (deliveries and retries), counted once per claim.']
   eventTimestamp DateTime [note: 'Dodo\'s payload `timestamp`: the ordering key (§5 step 3).']
   dodoSubscriptionId String
+  gatewaySubscriptionId String [note: 'The gateway\'s subscription id for any provider (Razorpay `sub_…`;
+Dodo rows are backfilled). `dodo_subscription_id` stays one release.']
   restaurantId String
   nextAttemptAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
+
+  indexes {
+    (provider, eventId) [unique]
+  }
 }
 
 Table outbox_events {

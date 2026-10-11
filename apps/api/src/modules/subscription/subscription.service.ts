@@ -31,6 +31,8 @@ import {
   LIVE_STATUSES,
   resolveEntitlement,
   type Entitlement,
+  GATEWAY_BILLED_WHERE,
+  isDodoRow,
 } from 'src/lib/billing';
 import { blindIndex } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
@@ -448,11 +450,11 @@ export class SubscriptionService implements OnModuleInit {
       take: 500,
     });
 
-    // Cancelled Dodo rows past their period, with no live row yet.
+    // Cancelled gateway-billed rows past their period, with no live row yet.
     const cancelled = await this.prisma.subscription.findMany({
       where: {
         status: 'canceled',
-        dodoSubscriptionId: { not: null },
+        source: GATEWAY_BILLED_WHERE,
         currentPeriodEnd: { lte: now },
         endedAt: null,
       },
@@ -581,7 +583,7 @@ export class SubscriptionService implements OnModuleInit {
         });
       });
     } else if (
-      live.dodoSubscriptionId &&
+      isDodoRow(live) &&
       live.billingUserId !== newOwnerId &&
       !live.cancelAtPeriodEnd &&
       this.gateway

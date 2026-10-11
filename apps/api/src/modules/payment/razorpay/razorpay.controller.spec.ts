@@ -91,7 +91,7 @@ describe('RazorpayWebhookController — idempotency', () => {
     await controller.handleWebhook('sig', req(JSON.stringify(event)), res);
 
     expect(prisma.webhookEvent.findUnique).toHaveBeenCalledWith({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
     });
     expect(res.json).toHaveBeenCalledWith({
       received: true,
@@ -108,7 +108,7 @@ describe('RazorpayWebhookController — idempotency', () => {
 
     expect(prisma.webhookEvent.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { eventId },
+        where: { provider_eventId: { provider: 'razorpay', eventId } },
         create: expect.objectContaining({
           provider: 'razorpay',
           eventId,

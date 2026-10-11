@@ -2270,6 +2270,17 @@ model SubscriptionPlan {
   // Dodo Integration
   dodoProductId String? @unique @map("dodo_product_id")
 
+  /// Razorpay plans for this plan version (billing-razorpay brief §11,
+  /// BE-RZP-04): one per billing interval, amount = price × (1 + GST).
+  /// Razorpay plans are immutable, so a price change is a new plan version.
+  /// Set by the plan sync step; frozen once anyone is subscribed.
+  rzpPlanIdMonthly String? @unique @map("rzp_plan_id_monthly")
+  rzpPlanIdYearly  String? @unique @map("rzp_plan_id_yearly")
+  /// `created` (the sync step made it) | `adopted` (an existing Razorpay
+  /// plan, matched by amount/period or named explicitly) (CHECK).
+  rzpPlanOriginMonthly String? @map("rzp_plan_origin_monthly")
+  rzpPlanOriginYearly  String? @map("rzp_plan_origin_yearly")
+
   // Per-business limits (-1 = unlimited). maxLocations is deprecated (D6):
   // read by nothing, kept one release.
   maxLocations      Int @map("max_locations")
@@ -2323,7 +2334,9 @@ model Subscription {
   /// (CHECK). Live = trialing, active, past_due, on_hold: one live row per
   /// business (partial unique index subscriptions_one_live_per_business).
   status          String @default("active")
-  /// free | trial | dodo | comp | admin
+  /// free | trial | dodo | razorpay | comp | admin (CHECK). Gateway-billed
+  /// = dodo | razorpay: read it through `isGatewayBilled` (src/lib/billing),
+  /// never `source === 'dodo'` (BE-RZP-03).
   source          String @default("free")
   billingInterval String @default("month") @map("billing_interval")
 
@@ -2367,6 +2380,21 @@ model Subscription {
   // Dodo Integration
   dodoSubscriptionId String? @unique @map("dodo_subscription_id")
   dodoCustomerId     String? @map("dodo_customer_id")
+
+  // Razorpay Integration (billing-razorpay brief §3, BE-RZP-03)
+  razorpaySubscriptionId    String?   @unique @map("razorpay_subscription_id")
+  /// Razorpay fills the customer in on the authorisation payment.
+  razorpayCustomerId        String?   @map("razorpay_customer_id")
+  /// A Razorpay subscription made for this row but not yet billing it: an
+  /// open checkout, or a trial conversion authorised to start at trial end.
+  pendingRzpSubscriptionId  String?   @unique @map("pending_rzp_subscription_id")
+  /// The Razorpay subscription that replaced this one (phase C switches).
+  supersededBy              String?   @map("superseded_by")
+  /// Deferred cancel requested on our side (phase C).
+  cancelRequestedAt         DateTime? @map("cancel_requested_at")
+  /// upi | card | emandate | ... and a masked display (`Visa ·· 4242`).
+  mandateMethod             String?   @map("mandate_method")
+  mandateMasked             String?   @map("mandate_masked")
 
   // Metadata
   metadata Json?
@@ -2705,7 +2733,9 @@ model WebhookEvent {
   id                 String    @id @default(uuid())
   provider           String    @default("dodo") // dodo, razorpay, stripe
   eventType          String    @map("event_type")
-  eventId            String    @unique @map("event_id") // webhook-id header for idempotency
+  /// Unique per provider (BE-RZP-07): `x-razorpay-event-id`, Dodo's
+  /// `webhook-id`, or a tenant-scoped key.
+  eventId            String    @map("event_id")
   payload            Json
   /// processing | processed | ignored | stale | failed | needs_attention
   status             String    @default("processing")
@@ -2716,15 +2746,20 @@ model WebhookEvent {
   /// Dodo's payload `timestamp`: the ordering key (§5 step 3).
   eventTimestamp     DateTime? @map("event_timestamp")
   dodoSubscriptionId String?   @map("dodo_subscription_id")
+  /// The gateway's subscription id for any provider (Razorpay `sub_…`;
+  /// Dodo rows are backfilled). `dodo_subscription_id` stays one release.
+  gatewaySubscriptionId String? @map("gateway_subscription_id")
   restaurantId       String?   @map("restaurant_id")
   nextAttemptAt      DateTime? @map("next_attempt_at")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
+  @@unique([provider, eventId])
   @@index([provider, eventType])
   @@index([status, nextAttemptAt])
   @@index([dodoSubscriptionId])
+  @@index([gatewaySubscriptionId])
   @@index([restaurantId])
   @@index([createdAt])
   @@map("webhook_events")

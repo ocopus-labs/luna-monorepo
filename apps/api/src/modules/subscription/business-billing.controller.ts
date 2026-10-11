@@ -29,8 +29,11 @@ import {
   BillingActionResultDto,
   BillingDetailsResponseDto,
   BillingInvoicesResponseDto,
+  BusinessCheckoutDto,
   BusinessCheckoutResponseDto,
   BusinessPlanSlugDto,
+  CheckoutConfirmDto,
+  CheckoutConfirmResponseDto,
   BusinessPortalResponseDto,
   BusinessBillingStateResponseDto,
   BusinessUsageResponseDto,
@@ -166,10 +169,35 @@ export class BusinessBillingController {
   @HttpCode(HttpStatus.OK)
   checkout(
     @Param('businessId') businessId: string,
-    @Body() dto: BusinessPlanSlugDto,
+    @Body() dto: BusinessCheckoutDto,
     @Session() session: UserSession,
   ): Promise<BusinessCheckoutResponseDto> {
-    return this.billing.checkout(businessId, this.actor(session), dto.planSlug);
+    return this.billing.checkout(
+      businessId,
+      this.actor(session),
+      dto.planSlug,
+      dto.interval ?? 'month',
+    );
+  }
+
+  /**
+   * The Checkout.js handler response (BE-RZP-06). The signature is verified
+   * (timing-safe) and recorded for the "Confirming…" screen only; the plan
+   * changes when Razorpay's webhook (or our own fetch) says so, so a forged
+   * success never activates anything. `CHECKOUT_NOT_FOUND` (404) for a
+   * subscription this business didn't start, `CHECKOUT_SIGNATURE_INVALID`
+   * (400) for a bad signature.
+   */
+  @Post('checkout/confirm')
+  @BusinessRoles(...BILLING_MANAGERS)
+  @ApiOkResponse({ type: CheckoutConfirmResponseDto })
+  @HttpCode(HttpStatus.OK)
+  confirmCheckout(
+    @Param('businessId') businessId: string,
+    @Body() dto: CheckoutConfirmDto,
+    @Session() session: UserSession,
+  ): Promise<CheckoutConfirmResponseDto> {
+    return this.billing.confirmCheckout(businessId, this.actor(session), dto);
   }
 
   /** Upgrade now (prorated) or downgrade at the next billing date. Never a checkout. */
