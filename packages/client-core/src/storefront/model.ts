@@ -7,6 +7,8 @@
  * server quote.
  */
 
+import { orderCallNumber } from '@ocopus/domain';
+
 type Json = Record<string, unknown>;
 
 const obj = (v: unknown): Json => (v && typeof v === 'object' ? (v as Json) : {});
@@ -431,6 +433,14 @@ export interface TrackedOrder {
   readonly id: string;
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
+  /** The number on the receipt and the order board (D7, BE-PUB-07). */
+  readonly callNumber: string;
+  /** When it last became ready, else null. */
+  readonly readyAt: string | null;
+  /** "Ready by" for a counter order still being made (BE-PUB-07), else null. */
+  readonly estimatedReadyAt: string | null;
+  /** When a completed order was completed, else null. */
+  readonly completedAt: string | null;
   readonly status: string;
   readonly paymentStatus: string;
   readonly awaitingConfirmation: boolean;
@@ -461,6 +471,10 @@ export interface TrackedOrder {
     readonly slug: string;
     readonly logo: string | null;
     readonly palette: string;
+    /** IANA zone for clock times (Asia/Kolkata when unset, D19). */
+    readonly timezone: string;
+    /** The business shows a public order board ("It's on the screen too"). */
+    readonly hasPublicBoard: boolean;
   } | null;
 }
 
@@ -485,6 +499,12 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
     id: str(o.id),
     orderNumber: str(o.orderNumber),
     dailyNumber: typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+    callNumber:
+      str(o.callNumber) ||
+      orderCallNumber(str(o.orderNumber), typeof o.dailyNumber === 'number' ? o.dailyNumber : null),
+    readyAt: strOrNull(o.readyAt),
+    estimatedReadyAt: strOrNull(o.estimatedReadyAt),
+    completedAt: strOrNull(o.completedAt),
     status: str(o.status),
     paymentStatus: str(o.paymentStatus, 'pending'),
     awaitingConfirmation: bool(o.paymentAwaitingVerification),
@@ -526,7 +546,14 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
       };
     }),
     business: b
-      ? { name: str(b.name), slug: str(b.slug), logo: strOrNull(b.logo), palette: str(b.palette, 'ledger') }
+      ? {
+          name: str(b.name),
+          slug: str(b.slug),
+          logo: strOrNull(b.logo),
+          palette: str(b.palette, 'ledger'),
+          timezone: str(b.timezone) || 'Asia/Kolkata',
+          hasPublicBoard: bool(b.hasPublicBoard),
+        }
       : null,
   };
 }
