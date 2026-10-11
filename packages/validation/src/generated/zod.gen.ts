@@ -2740,7 +2740,7 @@ export const zDisplayQueueDto = z.object({
 
 export const zDisplaySettingsDto = z.object({
     publicBoard: z.boolean().optional(),
-    readyWindowMinutes: z.number().optional()
+    readyWindowMinutes: z.int().gte(1).lte(30).optional()
 });
 
 export const zDrawerTotalsDto = z.object({

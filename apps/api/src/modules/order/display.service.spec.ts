@@ -152,6 +152,18 @@ describe('DisplayService — visibility (BE-PUB-01)', () => {
     expect(q.orders.map((o) => o.id)).toEqual(['o-1']);
   });
 
+  it('answers an off board 404 before revealing a suspension (no existence oracle)', async () => {
+    const { service } = setup({
+      biz: business({ status: 'suspended', settings: {} }),
+    });
+    await expect(
+      service.getDisplayQueue('chai', null, NOW),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'BUSINESS_NOT_FOUND' },
+    });
+  });
+
   it('403s a suspended business and 404s a deleted one, for everyone', async () => {
     const suspended = setup({
       biz: business({ status: 'suspended' }),

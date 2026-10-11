@@ -11745,7 +11745,9 @@
           },
           "readyWindowMinutes": {
             "description": "Minutes a ready order stays on the public board (D4; default 5).",
-            "type": "number"
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
           }
         },
         "type": "object"

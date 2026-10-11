@@ -18,6 +18,7 @@ import {
   ArrayUnique,
 } from 'class-validator';
 import { Type } from 'class-transformer';
+import { ApiProperty } from '@nestjs/swagger';
 import {
   BUSINESS_PALETTES,
   MAX_READY_WINDOW_MINUTES,
@@ -53,6 +54,12 @@ export class DisplaySettingsDto {
   publicBoard?: boolean;
 
   /** Minutes a ready order stays on the public board (D4; default 5). */
+  @ApiProperty({
+    required: false,
+    type: 'integer',
+    minimum: MIN_READY_WINDOW_MINUTES,
+    maximum: MAX_READY_WINDOW_MINUTES,
+  })
   @IsOptional()
   @IsInt()
   @Min(MIN_READY_WINDOW_MINUTES)

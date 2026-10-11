@@ -178,11 +178,13 @@ export class DisplayService {
     now: Date = new Date(),
   ): Promise<DisplayQueue> {
     const board = await this.resolveBoard(slug);
-    // Suspended / deleted businesses are closed to the public (M4).
-    assertBusinessPubliclyUsable(board?.status);
     if (!board) throw boardNotFound();
     const audience = await this.audienceOf(board, userId);
+    // A board that is off answers like an unknown slug, before any status
+    // is revealed (BE-PUB-01: indistinguishable on purpose).
     if (audience === 'public' && !board.publicBoard) throw boardNotFound();
+    // Suspended / deleted businesses are closed to the public (M4).
+    assertBusinessPubliclyUsable(board.status);
 
     const version = await this.versionOf(board.id);
     const orders = await this.memoised(board, audience, version, now);
