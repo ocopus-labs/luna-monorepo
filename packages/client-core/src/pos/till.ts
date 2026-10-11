@@ -1,3 +1,4 @@
+import { orderCallNumber } from '@ocopus/domain';
 import {
   STORAGE_KEYS,
   businessScoped,
@@ -154,7 +155,7 @@ export function dailyOf(v: unknown): number | null {
  * short number ("27"), or for older orders the last part of the order number.
  */
 export function callNumber(o: { orderNumber: string; dailyNumber?: number | null }): string {
-  return o.dailyNumber ? String(o.dailyNumber) : shortOrderNumber(o.orderNumber);
+  return orderCallNumber(o.orderNumber, o.dailyNumber);
 }
 
 // ── Keypad entry (brief §8) ─────────────────────────────────────────────

@@ -514,7 +514,8 @@ export const ERROR_CODES = {
   MAINTENANCE: {
     httpStatus: 503,
     area: 'request',
-    description: 'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass.',
+    description:
+      'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass. Sockets are refused at the handshake with `connect_error` message `MAINTENANCE`.',
   },
   PLAN_FROZEN: {
     httpStatus: 409,
@@ -621,7 +622,8 @@ export const ERROR_CODES = {
   RATE_LIMITED: {
     httpStatus: 429,
     area: 'rate-limit',
-    description: 'Throttled; honour Retry-After (HTTP throttler and MCP limiter).',
+    description:
+      'Throttled; honour Retry-After (HTTP throttler and MCP limiter). Also a socket ack: socket message limits, and more than 10 `join:display` attempts a minute from one socket (BE-PUB-04).',
   },
   OTP_RATE_LIMITED: {
     httpStatus: 429,
@@ -1789,7 +1791,8 @@ export const ERROR_CODES = {
   NOT_FOUND: {
     httpStatus: null,
     area: 'socket',
-    description: 'Display-board join for a business that does not exist.',
+    description:
+      'Display-board join for a business that does not exist, or whose public board is off for a caller who is not a member (BE-PUB-01: indistinguishable on purpose).',
   },
 } as const satisfies Record<string, ErrorCodeInfo>;
 

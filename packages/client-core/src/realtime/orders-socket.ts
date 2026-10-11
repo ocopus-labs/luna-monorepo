@@ -27,6 +27,31 @@ export function ordersSocketManager(apiBase: string): SocketManager {
   return manager;
 }
 
+const publicManagers = new Map<string, SocketManager>();
+
+/**
+ * The `/orders` namespace for an anonymous public screen (the order board):
+ * no cookies, so the room join is judged as any passer-by's would be
+ * (BE-PUB-01), and its own connection, separate from a staff tab's.
+ */
+export function publicOrdersSocketManager(apiBase: string): SocketManager {
+  const origin = apiBase || (typeof location === 'undefined' ? '' : location.origin);
+  let manager = publicManagers.get(origin);
+  if (!manager) {
+    manager = createSocketManager({
+      create: () =>
+        io(`${origin}/orders`, {
+          withCredentials: false,
+          autoConnect: false,
+          transports: ['websocket', 'polling'],
+          reconnectionDelayMax: 10_000,
+        }) as unknown as SocketLike,
+    });
+    publicManagers.set(origin, manager);
+  }
+  return manager;
+}
+
 /** Sign-out / identity switch: close every orders socket (FND-FR-57). */
 export function disposeOrdersSockets(): void {
   for (const m of managers.values()) m.dispose();

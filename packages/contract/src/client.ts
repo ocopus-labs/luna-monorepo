@@ -82,6 +82,11 @@ export interface ApiClientOptions {
   /** Custom fetch (SvelteKit's `fetch` in load functions, or a test double). */
   fetch?: (input: Request) => Promise<Response>;
   headers?: ClientOptions['headers'];
+  /**
+   * Cookie policy. Default `include` (staff and customer sessions); a public
+   * kiosk screen passes `omit` so it is always anonymous (brief §4.1.1).
+   */
+  credentials?: RequestCredentials;
 }
 
 /**
@@ -103,7 +108,7 @@ export interface ApiClientOptions {
 export function createApiClient(options: ApiClientOptions): ApiClient {
   return createClient<paths>({
     baseUrl: options.baseUrl.replace(/\/+$/, ''),
-    credentials: 'include',
+    credentials: options.credentials ?? 'include',
     cache: 'no-store',
     headers: options.headers,
     ...(options.fetch ? { fetch: options.fetch } : {}),

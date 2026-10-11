@@ -2711,6 +2711,38 @@ export const zDiscountDto = z.object({
     value: z.number().gte(0)
 });
 
+export const zDisplayQueueOrderDto = z.object({
+    callNumber: z.string(),
+    completedAt: z.string().nullable(),
+    createdAt: z.string(),
+    dailyNumber: z.number().nullable(),
+    id: z.string(),
+    orderNumber: z.string(),
+    orderType: z.string(),
+    readyAt: z.string().nullable(),
+    status: z.string(),
+    updatedAt: z.string()
+});
+
+export const zDisplayQueueDto = z.object({
+    businessLogo: z.string().nullable(),
+    businessName: z.string(),
+    orders: z.array(zDisplayQueueOrderDto),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    readyWindowMinutes: z.number(),
+    serverTime: z.string(),
+    timezone: z.string()
+});
+
+export const zDisplaySettingsDto = z.object({
+    publicBoard: z.boolean().optional(),
+    readyWindowMinutes: z.int().gte(1).lte(30).optional()
+});
+
 export const zDrawerTotalsDto = z.object({
     adjustmentsCount: z.number(),
     adjustmentsTotal: z.number(),
@@ -2855,6 +2887,7 @@ export const zEraseResultResponseDto = z.object({
 export const zExpectedSettingsVersionsDto = z.object({
     appearance: z.number().gte(0).optional(),
     defaults: z.number().gte(0).optional(),
+    display: z.number().gte(0).optional(),
     hours: z.number().gte(0).optional(),
     paymentMethods: z.number().gte(0).optional(),
     serviceCharge: z.number().gte(0).optional()
@@ -7683,6 +7716,7 @@ export const zUpdateBusinessLogoDto = z.object({
 export const zUpdateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
+    display: zDisplaySettingsDto.optional(),
     expectedVersions: zExpectedSettingsVersionsDto.optional(),
     palette: z.enum([
         'ledger',
@@ -12904,6 +12938,8 @@ export const zDeliveryTrackingControllerTrackDeliveryPath = z.object({
 export const zDisplayControllerGetDisplayQueuePath = z.object({
     slug: z.string()
 });
+
+export const zDisplayControllerGetDisplayQueueResponse = zDisplayQueueDto;
 
 export const zFranchiseControllerCreateBody = zCreateFranchiseDto;
 

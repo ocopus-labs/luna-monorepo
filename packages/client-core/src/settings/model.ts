@@ -5,6 +5,8 @@ import {
   ONLINE_PAYMENT_METHODS,
   PAYMENTS_READINESS_STATUSES,
   SETTINGS_SECTIONS,
+  resolveDisplaySettings,
+  type DisplaySettings,
   type BusinessGateway,
   type GatewayIssue,
   type OnlinePaymentMethod,
@@ -71,6 +73,8 @@ export interface SettingsBusiness {
   /** `null` = never decided; 0 is a decision. */
   readonly serviceCharge: number | null;
   readonly palette: string;
+  /** The public order board (`settings.display`, BE-PUB-01): off, 5 min, by default. */
+  readonly display: DisplaySettings;
   readonly versions: Readonly<Record<SettingsSection, number>>;
 }
 
@@ -115,6 +119,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     paymentMethods: Array.isArray(s.paymentMethods) ? strings(s.paymentMethods) : null,
     serviceCharge: typeof sc === 'number' && Number.isFinite(sc) ? sc : null,
     palette: str(s.palette, 'ledger'),
+    display: resolveDisplaySettings(s),
     versions: parseSectionVersions(s),
   };
 }
@@ -357,8 +362,7 @@ export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
       hasSecretKey: bool(c.hasSecretKey),
       hasWebhookSecret: bool(c.hasWebhookSecret),
       lastVerifiedAt: typeof c.lastVerifiedAt === 'string' ? c.lastVerifiedAt : null,
-      source:
-        c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+      source: c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
     };
   });
 }

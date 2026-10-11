@@ -7712,6 +7712,13 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The order board feed (`/display/:slug`, the staff hall board). Optional
+         *     session: a member of the business always gets the staff feed; anyone
+         *     else only when the business turned the public board on (BE-PUB-01), and
+         *     then with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board
+         *     makes at most one call per coalesced ping plus its poll (BE-PUB-05).
+         */
         get: operations["DisplayController_getDisplayQueue"];
         put?: never;
         post?: never;
@@ -12334,6 +12341,41 @@ export interface components {
             type: "fixed" | "percentage";
             value: number;
         };
+        DisplayQueueDto: {
+            businessLogo: string | null;
+            businessName: string;
+            orders: components["schemas"]["DisplayQueueOrderDto"][];
+            /** @enum {string} */
+            palette: "ledger" | "graphite" | "stone";
+            /** @description Minutes a ready order stays on the public board (1–30, default 5). */
+            readyWindowMinutes: number;
+            /** @description Server clock (ISO), so a screen can correct its own clock skew. */
+            serverTime: string;
+            /** @description IANA zone for the board clock; Asia/Kolkata when the stored zone is UTC or empty (D19). */
+            timezone: string;
+        };
+        DisplayQueueOrderDto: {
+            /** @description The number called at the counter: daily number, else last 4 (D7). */
+            callNumber: string;
+            /** @description When it was collected (`completed`, members only, last 30 min). */
+            completedAt: string | null;
+            createdAt: string;
+            dailyNumber: number | null;
+            id: string;
+            orderNumber: string;
+            orderType: string;
+            /** @description When it last became ready (`ready` / `serving`), else null. */
+            readyAt: string | null;
+            /** @description active | preparing | ready | serving | completed (members only) */
+            status: string;
+            updatedAt: string;
+        };
+        DisplaySettingsDto: {
+            /** @description Serve `/display/:slug` to anonymous screens (D1; default off). */
+            publicBoard?: boolean;
+            /** @description Minutes a ready order stays on the public board (D4; default 5). */
+            readyWindowMinutes?: number;
+        };
         DrawerHistoryResponseDto: {
             sessions: components["schemas"]["DrawerSessionDto"][];
             total: number;
@@ -12480,6 +12522,7 @@ export interface components {
         ExpectedSettingsVersionsDto: {
             appearance?: number;
             defaults?: number;
+            display?: number;
             hours?: number;
             paymentMethods?: number;
             serviceCharge?: number;
@@ -17058,6 +17101,8 @@ export interface components {
             };
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
+            /** @description Public order board switch and ready window (MANAGER+, BE-PUB-01). */
+            display?: components["schemas"]["DisplaySettingsDto"];
             /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
             expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
             /**
@@ -31068,7 +31113,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DisplayQueueDto"];
+                };
             };
         };
     };

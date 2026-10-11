@@ -25,7 +25,12 @@ type Opts = {
   businessUser?: { id: string; role: string; permissions: string[] } | null;
   franchiseIdOfBusiness?: string | null;
   franchiseUser?: { role: string; permissions: string[] } | null;
-  restaurantBySlug?: { id: string } | null;
+  restaurantBySlug?: {
+    id: string;
+    name?: string;
+    status?: string;
+    settings?: unknown;
+  } | null;
   status?: string;
 };
 
@@ -52,6 +57,7 @@ const makeGateway = (opts: Opts = {}) => {
               : {
                   franchiseId: opts.franchiseIdOfBusiness ?? null,
                   status: opts.status ?? 'active',
+                  slug: 'cafe',
                 },
           ),
       ),
@@ -66,8 +72,10 @@ const makeGateway = (opts: Opts = {}) => {
   );
   const roomEmit = jest.fn();
   const to = jest.fn(() => ({ emit: roomEmit }));
-  gateway.server = { to } as unknown as Server;
-  return { gateway, prisma, getSession, to, roomEmit };
+  const socketsLeave = jest.fn();
+  const inRoom = jest.fn(() => ({ socketsLeave }));
+  gateway.server = { to, in: inRoom } as unknown as Server;
+  return { gateway, prisma, getSession, to, roomEmit, inRoom, socketsLeave };
 };
 
 const makeClient = () => ({
@@ -254,15 +262,25 @@ describe('OrderGateway', () => {
   });
 
   describe('display rooms (anonymous order board)', () => {
-    it('lets an anonymous socket join the display room by slug', async () => {
+    const board = (over: Record<string, unknown> = {}) => ({
+      id: 'biz-1',
+      name: 'Cafe',
+      status: 'active',
+      settings: { display: { publicBoard: true } },
+      ...over,
+    });
+    const flush = () => new Promise((r) => setImmediate(r));
+
+    it('lets an anonymous socket join a public board by slug, in the public room', async () => {
       const { gateway } = makeGateway({
         user: null,
-        restaurantBySlug: { id: 'biz-1' },
+        restaurantBySlug: board(),
       });
       const client = makeClient();
       await gateway.handleConnection(asSocket(client));
       const res = await gateway.handleJoinDisplay(asSocket(client), 'cafe');
-      expect(client.join).toHaveBeenCalledWith('display:biz-1');
+      expect(client.join).toHaveBeenCalledWith('display-public:biz-1');
+      expect(client.join).not.toHaveBeenCalledWith('display:biz-1');
       expect(res).toEqual({ event: 'joined:display', data: { slug: 'cafe' } });
     });
 
@@ -278,27 +296,225 @@ describe('OrderGateway', () => {
       expect(client.join).not.toHaveBeenCalled();
     });
 
-    it('sends the display room only orderId + status, never the order object', () => {
+    it('sends the display room only numbers and status, never the order object', async () => {
       const { gateway, to, roomEmit } = makeGateway();
       const order = {
         id: 'o1',
         status: 'ready',
+        orderNumber: 'ORD-AB12-9F21',
+        dailyNumber: 41,
+        timestamps: { readyAt: '2026-10-11T10:00:00.000Z' },
         customerPhone: '+15550001',
+        customerInfo: { name: 'Priya' },
         deliveryAddress: '1 Main St',
         trackingToken: 'secret',
       };
       gateway.emitOrderUpdated('biz-1', order);
+      await flush();
       expect(to).toHaveBeenCalledWith('business:biz-1');
       expect(to).toHaveBeenCalledWith('display:biz-1');
       // trackingToken is the guest's bearer capability: stripped like PII.
-      expect(roomEmit).toHaveBeenCalledWith('order:updated', {
-        id: 'o1',
-        status: 'ready',
-      });
-      expect(roomEmit).toHaveBeenCalledWith('display:changed', {
+      expect(roomEmit).toHaveBeenCalledWith(
+        'order:updated',
+        expect.objectContaining({ id: 'o1', status: 'ready' }),
+      );
+      // BE-PUB-06: the ping adds only the call number and readyAt.
+      const calls = roomEmit.mock.calls as unknown as [string, unknown][];
+      const ping = calls.find(([e]) => e === 'display:changed')?.[1];
+      expect(ping).toEqual({
         orderId: 'o1',
         status: 'ready',
+        callNumber: '41',
+        readyAt: '2026-10-11T10:00:00.000Z',
       });
+      expect(JSON.stringify(ping)).not.toMatch(/Priya|5550001|Main St|secret/);
+    });
+
+    it('drops the queue memo before the ping goes out (BE-PUB-05)', async () => {
+      const { gateway, roomEmit } = makeGateway();
+      const order: string[] = [];
+      const display = (gateway as unknown as { display: { changed: unknown } })
+        .display;
+      jest
+        .spyOn(display as { changed: (id: string) => Promise<void> }, 'changed')
+        .mockImplementation((id: string) => {
+          order.push(`changed:${id}`);
+          return Promise.resolve();
+        });
+      roomEmit.mockImplementation((e: string) => order.push(e));
+      gateway.emitOrderCompleted('biz-1', 'o1');
+      await flush();
+      expect(order.slice(0, 3)).toEqual([
+        'order:completed',
+        'changed:biz-1',
+        'display:changed',
+      ]);
+    });
+
+    it('answers NOT_FOUND to an anonymous socket when the board is off (BE-PUB-01)', async () => {
+      const { gateway } = makeGateway({
+        user: null,
+        restaurantBySlug: board({ settings: {} }),
+      });
+      const client = makeClient();
+      const res = await gateway.handleJoinDisplay(asSocket(client), 'cafe');
+      expect(res).toMatchObject({
+        event: 'error',
+        data: { code: 'NOT_FOUND' },
+      });
+      expect(client.join).not.toHaveBeenCalled();
+    });
+
+    it('lets a member join with the board off (staff hall board)', async () => {
+      const { gateway } = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu-1', role: 'staff', permissions: [] },
+        restaurantBySlug: board({ settings: {} }),
+      });
+      const client = makeClient();
+      const res = await gateway.handleJoinDisplay(asSocket(client), 'cafe');
+      expect(client.join).toHaveBeenCalledWith('display:biz-1');
+      expect(res).toEqual({ event: 'joined:display', data: { slug: 'cafe' } });
+    });
+
+    it('judges a public screen as a passer-by, whatever cookie it carries', async () => {
+      // A TV a manager once signed in on: the session is a member, but the
+      // screen says it is public, so a board that is off stays closed.
+      const off = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu-1', role: 'manager', permissions: [] },
+        restaurantBySlug: board({ settings: {} }),
+      });
+      const tv = makeClient();
+      expect(
+        await off.gateway.handleJoinDisplay(asSocket(tv), {
+          slug: 'cafe',
+          audience: 'public',
+        }),
+      ).toMatchObject({ data: { code: 'NOT_FOUND' } });
+      expect(tv.join).not.toHaveBeenCalled();
+
+      const on = makeGateway({
+        user: { id: 'u1' },
+        businessUser: { id: 'bu-1', role: 'manager', permissions: [] },
+        restaurantBySlug: board(),
+      });
+      const tv2 = makeClient();
+      await on.gateway.handleJoinDisplay(asSocket(tv2), {
+        slug: 'cafe',
+        audience: 'public',
+      });
+      expect(tv2.join).toHaveBeenCalledWith('display-public:biz-1');
+    });
+
+    it('answers an off board NOT_FOUND before revealing a suspension', async () => {
+      const { gateway } = makeGateway({
+        user: null,
+        restaurantBySlug: board({ status: 'suspended', settings: {} }),
+      });
+      expect(
+        await gateway.handleJoinDisplay(asSocket(makeClient()), 'cafe'),
+      ).toMatchObject({ data: { code: 'NOT_FOUND' } });
+    });
+
+    it('pings public screens like the public feed: no delivery, nothing awaiting approval', async () => {
+      const { gateway, to, roomEmit } = makeGateway({
+        restaurantBySlug: board(),
+      });
+      const sentTo = () =>
+        (to.mock.calls as unknown as [string][]).map(([room]) => room);
+      gateway.emitOrderUpdated('biz-1', {
+        id: 'd1',
+        status: 'preparing',
+        orderType: 'delivery',
+      });
+      gateway.emitOrderCreated('biz-1', {
+        id: 'p1',
+        status: 'pending_approval',
+        orderType: 'takeaway',
+      });
+      await flush();
+      await flush();
+      expect(sentTo()).toContain('display:biz-1');
+      expect(sentTo()).not.toContain('display-public:biz-1');
+
+      to.mockClear();
+      roomEmit.mockClear();
+      gateway.emitOrderUpdated('biz-1', {
+        id: 't1',
+        status: 'ready',
+        orderType: 'takeaway',
+      });
+      await flush();
+      await flush();
+      expect(sentTo()).toEqual(
+        expect.arrayContaining(['display:biz-1', 'display-public:biz-1']),
+      );
+    });
+
+    it('empties the public room instead of pinging once the board is off (BE-PUB-01)', async () => {
+      const { gateway, to, inRoom, socketsLeave } = makeGateway({
+        restaurantBySlug: board({ settings: {} }),
+      });
+      gateway.emitOrderUpdated('biz-1', {
+        id: 't1',
+        status: 'ready',
+        orderType: 'takeaway',
+      });
+      await flush();
+      await flush();
+      expect(inRoom).toHaveBeenCalledWith('display-public:biz-1');
+      expect(socketsLeave).toHaveBeenCalledWith('display-public:biz-1');
+      expect(
+        (to.mock.calls as unknown as [string][]).map(([room]) => room),
+      ).not.toContain('display-public:biz-1');
+    });
+
+    it('refuses a signed-in non-member with the board off', async () => {
+      const { gateway } = makeGateway({
+        user: { id: 'u2' },
+        businessUser: null,
+        restaurantBySlug: board({ settings: {} }),
+      });
+      const client = makeClient();
+      expect(
+        await gateway.handleJoinDisplay(asSocket(client), 'cafe'),
+      ).toMatchObject({ data: { code: 'NOT_FOUND' } });
+    });
+
+    it.each([
+      ['suspended', 'BUSINESS_SUSPENDED'],
+      ['deleted', 'BUSINESS_DELETED'],
+    ])('refuses a %s business with %s (BE-PUB-04)', async (status, code) => {
+      const { gateway } = makeGateway({
+        user: null,
+        restaurantBySlug: board({ status }),
+      });
+      const client = makeClient();
+      expect(
+        await gateway.handleJoinDisplay(asSocket(client), 'cafe'),
+      ).toMatchObject({ event: 'error', data: { code } });
+      expect(client.join).not.toHaveBeenCalled();
+    });
+
+    it('limits a socket to 10 joins a minute (BE-PUB-04)', async () => {
+      const { gateway } = makeGateway({
+        user: null,
+        restaurantBySlug: board(),
+      });
+      const client = makeClient();
+      for (let i = 0; i < 10; i++) {
+        expect(
+          await gateway.handleJoinDisplay(asSocket(client), 'cafe'),
+        ).toMatchObject({ event: 'joined:display' });
+      }
+      expect(
+        await gateway.handleJoinDisplay(asSocket(client), 'cafe'),
+      ).toMatchObject({ event: 'error', data: { code: 'RATE_LIMITED' } });
+      // Another socket has its own budget.
+      expect(
+        await gateway.handleJoinDisplay(asSocket(makeClient()), 'cafe'),
+      ).toMatchObject({ event: 'joined:display' });
     });
   });
 

@@ -31,8 +31,68 @@ describe('call number', () => {
       ],
     });
     expect(q.orders).toEqual([
-      { id: 'a', orderNumber: 'ORD-1-AB12', dailyNumber: 4, status: 'completed', completedAt: '2026-10-07T10:00:00.000Z' },
-      { id: 'b', orderNumber: 'ORD-1-CD34', dailyNumber: null, status: 'ready', completedAt: null },
+      {
+        id: 'a',
+        orderNumber: 'ORD-1-AB12',
+        dailyNumber: 4,
+        callNumber: '4',
+        status: 'completed',
+        orderType: '',
+        createdAt: null,
+        updatedAt: null,
+        readyAt: null,
+        completedAt: '2026-10-07T10:00:00.000Z',
+      },
+      {
+        id: 'b',
+        orderNumber: 'ORD-1-CD34',
+        dailyNumber: null,
+        callNumber: 'CD34',
+        status: 'ready',
+        orderType: '',
+        createdAt: null,
+        updatedAt: null,
+        readyAt: null,
+        completedAt: null,
+      },
     ]);
+    // An old API: defaults for the board fields (BE-PUB-02).
+    expect(q).toMatchObject({
+      timezone: 'Asia/Kolkata',
+      palette: 'ledger',
+      readyWindowMinutes: 5,
+      serverTime: null,
+    });
+  });
+
+  it('reads the BE-PUB-02 board fields and prefers the server callNumber', () => {
+    const q = parseDisplayQueue({
+      businessName: 'B',
+      timezone: 'Asia/Dubai',
+      palette: 'stone',
+      readyWindowMinutes: 10,
+      serverTime: '2026-10-11T10:00:00.000Z',
+      orders: [
+        {
+          id: 'a',
+          orderNumber: 'ORD-1-AB12',
+          callNumber: '17',
+          status: 'ready',
+          orderType: 'takeaway',
+          readyAt: '2026-10-11T09:58:00.000Z',
+        },
+      ],
+    });
+    expect(q).toMatchObject({
+      timezone: 'Asia/Dubai',
+      palette: 'stone',
+      readyWindowMinutes: 10,
+      serverTime: '2026-10-11T10:00:00.000Z',
+    });
+    expect(q.orders[0]).toMatchObject({
+      callNumber: '17',
+      orderType: 'takeaway',
+      readyAt: '2026-10-11T09:58:00.000Z',
+    });
   });
 });

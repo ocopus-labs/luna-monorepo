@@ -60,6 +60,12 @@ export const accessCacheKeys = {
   // v3: business VIEWER removed; franchise viewers' locations are not listed.
   userBusinesses: (userId: string) => `user-businesses:v3:${userId}`,
   contextVersion: (slug: string) => `biz-ctx-ver:${slug}`,
+  /**
+   * The public order board's slug lookup, `{id, name, logo, status, settings,
+   * timezone}` (BE-PUB-04, 30 s). Dropped with the context version, so a
+   * settings save, a suspension or a restore reaches the board at once.
+   */
+  displayBoard: (slug: string) => `display-board:v1:${slug}`,
 };
 
 export type AccessCache = Pick<Cache, 'get' | 'set' | 'del'>;
@@ -98,6 +104,9 @@ export async function bumpBusinessContextVersion(
     const current = (await cache.get<number>(key)) ?? 0;
     await cache.set(key, current + 1, CONTEXT_VERSION_TTL_MS);
   });
+  await safely(`display-board:${slug}`, () =>
+    cache.del(accessCacheKeys.displayBoard(slug)),
+  );
 }
 
 /** Drop the guard's per-business feature + status entry. */
