@@ -176,7 +176,8 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(order().invoiceNumber).toMatch(/^INV\//);
     expect(db.lockLog).toEqual(['orders']);
     expect(db.webhookEvents[0]).toMatchObject({
-      eventId: 'evt_1',
+      eventId: 'stripe:r-1:evt_1',
+      restaurantId: 'r-1',
       status: 'processed',
     });
   });
@@ -334,9 +335,67 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
         makeRes(),
       ),
     ).rejects.toThrow('ECONNRESET');
-    expect(db.webhookEvents.find((e) => e.eventId === 'evt_9')).toMatchObject({
+    expect(
+      db.webhookEvents.find((e) => e.eventId === 'stripe:r-1:evt_9'),
+    ).toMatchObject({
       status: 'failed',
     });
+  });
+
+  it("cross-tenant replay: another business's signed event can't shadow the real delivery", async () => {
+    const { db, gateway, webhook, order, rows } = setup();
+    // Tenant B signs an event carrying the same Stripe event id and A's
+    // intent. B's account doesn't have the intent: ignored, on B's key.
+    gateway.retrievePaymentIntentForBusiness.mockImplementation(
+      (businessId: string) =>
+        businessId === 'r-2'
+          ? Promise.reject({
+              statusCode: 404,
+              message: 'No such payment_intent',
+            })
+          : Promise.resolve(intent()),
+    );
+    await webhook.handleBusinessWebhook(
+      'r-2',
+      'sig',
+      req(succeededEvent()),
+      makeRes(),
+    );
+    expect(db.webhookEvents).toEqual([
+      expect.objectContaining({
+        eventId: 'stripe:r-2:evt_1',
+        restaurantId: 'r-2',
+        status: 'ignored',
+      }),
+    ]);
+
+    const res = makeRes();
+    await webhook.handleBusinessWebhook(
+      'r-1',
+      'sig',
+      req(succeededEvent()),
+      res,
+    );
+    expect(res.json).toHaveBeenCalledWith({ received: true });
+    expect(rows()).toHaveLength(1);
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    expect(
+      db.webhookEvents.find((e) => e.restaurantId === 'r-1'),
+    ).toMatchObject({ eventId: 'stripe:r-1:evt_1', status: 'processed' });
+
+    // And a redelivery to A's endpoint is deduplicated on A's key.
+    const again = makeRes();
+    await webhook.handleBusinessWebhook(
+      'r-1',
+      'sig',
+      req(succeededEvent()),
+      again,
+    );
+    expect(again.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'already_processed',
+    });
+    expect(rows()).toHaveLength(1);
   });
 
   it('7c: captured money for a deleted order raises a persisted alert and a contact-the-restaurant error', async () => {
