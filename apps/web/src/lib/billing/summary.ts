@@ -39,6 +39,7 @@ export function planIncludes(plan: Plan): string {
 
 /** What a tier adds, from the registry ("QR ordering at the table, Coupons, …"). */
 function planAdds(plan: Plan, businessType: string): string {
+  if (plan.description) return plan.description;
   const lines = tierFeatures(plan.tier, businessType).lines;
   if (!lines.length) return planIncludes(plan);
   const [first, ...rest] = lines;

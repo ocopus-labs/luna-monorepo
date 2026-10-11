@@ -336,7 +336,7 @@ const V2: Plan[] = parsePlans({
       maxTeamMembers: 2,
       maxOrdersPerMonth: 300,
     },
-    paidRow('starter', 'STARTER', '299.00', '2990.00', 0, 0, 1),
+    { ...paidRow('starter', 'STARTER', '299.00', '2990.00', 0, 0, 1), description: 'QR ordering at the table' },
     paidRow('growth', 'GROWTH', '699.00', '6990.00', 0, 0, 2),
     paidRow('pro', 'PRO', '1199.00', '11990.00', 1000, 150, 3),
     {
@@ -433,8 +433,7 @@ describe('plans v2: what each card offers a Free business', () => {
       Object.fromEntries(summaryFacts(b(), V2, GST).map((f) => [f.label, f.value])),
     ).toMatchObject({
       Includes: '2 team members, 300 bills a month',
-      'Starter adds':
-        'QR ordering at the table, coupons, reservations and waitlist, expenses, with the GST return, staff scheduling, for ₹299 a month + 18% GST',
+      'Starter adds': 'QR ordering at the table, for ₹299 a month + 18% GST',
     });
   });
 });

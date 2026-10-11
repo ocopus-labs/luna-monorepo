@@ -335,8 +335,10 @@
               <Icon name="undo" size={16} /> Keep {current.billedPlan.displayName}
             </Button>
             <Button variant="ghost" class={onPanel} href="#plans">Compare plans</Button>
-          {:else if current.entitled === 'trial' || current.entitled === 'comp'}
+          {:else if (current.entitled === 'trial' || current.entitled === 'comp') && onSale}
             <Button class={raised} href="#plans">Choose a plan</Button>
+          {:else if current.entitled === 'trial' || current.entitled === 'comp'}
+            <Button class={raised} href="#plans">Compare plans</Button>
           {:else if !current.hasPaidSubscription}
             <Button class={raised} href="#plans">Compare plans</Button>
           {:else}

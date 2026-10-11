@@ -205,11 +205,8 @@
                 ><span aria-hidden="true">/mo</span><span class="sr-only">a month</span></span
               >{/if}
           </p>
-          <p class="text-xs leading-5 text-muted-foreground">
-            {price.detail}{#if price.gst}<span aria-hidden="true"> · </span><span
-                class="whitespace-nowrap">{price.gst}</span
-              >{/if}
-          </p>
+          <p class="text-xs leading-5 text-muted-foreground">{price.detail}</p>
+          {#if price.gst}<p class="text-xs leading-5 text-muted-foreground">{price.gst}</p>{/if}
         </div>
 
         {@render action(plan, choice)}
