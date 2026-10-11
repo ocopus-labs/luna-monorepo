@@ -192,7 +192,7 @@ Follows the system theme, not dark-by-default. Header 56 (logo 32, name 20/28, c
 | Live | room `live` | Footer status slot empty: a healthy board says nothing | — |
 | Polling | socket down or join refused (not `NOT_FOUND`) | Footer right: `Icon refresh` + "Updating every 10 s" in 20 muted. Poll 10 s uncached. | 14 muted |
 | Stale | no successful fetch for 30 s | Footer right: `warning` dot + "Reconnecting · last update 8:31 pm" in `warning-foreground` | same |
-| Stale > 2 min | | Numbers drop to 40 % opacity; a full-width `warning-soft` band under the header: "Order updates are delayed. Please check with the counter." | same |
+| Stale > 2 min | | Numbers drop to 60 % opacity (keeps ≥ 3:1 on dark; was 40 %, changed in phase B); a full-width `warning-soft` band under the header: "Order updates are delayed. Please check with the counter." | same |
 | Offline | `navigator.onLine === false` | Band: "This screen is offline. It will update when it's back." Numbers dimmed. | same |
 | Not found | 404 or ack `NOT_FOUND` | `EmptyState` `not-found`, "Board not found", "Check the address on this screen, or turn the board on in Settings." Retries every 60 s (the owner may be turning it on). | same |
 | Board off | BE-PUB-01 returns `NOT_FOUND` to anonymous callers | identical to Not found (don't reveal that the business exists) | same |

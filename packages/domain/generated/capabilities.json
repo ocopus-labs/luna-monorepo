@@ -14800,11 +14800,13 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 60
+          "limit": 60,
+          "getTracker": "ip+route-param"
         }
       },
       "skipThrottle": false,

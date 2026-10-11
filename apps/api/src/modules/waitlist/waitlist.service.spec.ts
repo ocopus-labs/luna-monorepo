@@ -302,6 +302,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
       timezone: 'UTC',
       status: 'active',
       ownerId: 'u-1',
+      enabledFeatures: ['pos', 'reservations'],
     },
     ...overrides,
   });
@@ -392,6 +393,37 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
   it('404s an unknown token with a code', async () => {
     const { service } = trackerSetup(null);
     await expect(service.trackPosition('nope', NOW)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'WAITLIST_ENTRY_NOT_FOUND' },
+    });
+  });
+
+  it('404s like an unknown link when the business turned the waitlist off', async () => {
+    for (const enabledFeatures of [['pos', 'tables'], [], undefined]) {
+      const row = fullRow();
+      (row.restaurant as Row).enabledFeatures = enabledFeatures;
+      const err = (await trackerSetup(row)
+        .service.trackPosition('tok', NOW)
+        .catch((e: unknown) => e)) as HttpException;
+      expect(err.getStatus()).toBe(404);
+      expect(err.getResponse()).toEqual({
+        code: 'WAITLIST_ENTRY_NOT_FOUND',
+        message: 'Waitlist entry not found',
+      });
+      // Nothing about the business either: same body as a mistyped token.
+      expect(JSON.stringify(err.getResponse())).not.toContain('Chai');
+    }
+  });
+
+  it('a suspended business with the waitlist off still answers 404, not its status', async () => {
+    const row = fullRow();
+    Object.assign(row.restaurant as Row, {
+      status: 'suspended',
+      enabledFeatures: [],
+    });
+    await expect(
+      trackerSetup(row).service.trackPosition('tok', NOW),
+    ).rejects.toMatchObject({
       status: 404,
       response: { code: 'WAITLIST_ENTRY_NOT_FOUND' },
     });

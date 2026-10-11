@@ -30902,6 +30902,94 @@
         },
         "type": "object"
       },
+      "WaitlistTrackBusinessDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "palette": {
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone for clock times; Asia/Kolkata when the stored zone is UTC or empty (D19).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "logo",
+          "palette",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "WaitlistTrackDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/WaitlistTrackBusinessDto"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/WaitlistTrackEntryDto"
+          }
+        },
+        "required": [
+          "entry",
+          "business"
+        ],
+        "type": "object"
+      },
+      "WaitlistTrackEntryDto": {
+        "properties": {
+          "estimatedWaitMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "joinedAt": {
+            "type": "string"
+          },
+          "notifiedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "position": {
+            "type": "number"
+          },
+          "seatedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "waiting | notified | seated | cancelled | no_show",
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "position",
+          "partySize",
+          "estimatedWaitMinutes",
+          "joinedAt",
+          "notifiedAt",
+          "seatedAt"
+        ],
+        "type": "object"
+      },
       "WastageReasonDto": {
         "properties": {
           "count": {
@@ -53447,7 +53535,7 @@
             "description": ""
           }
         },
-        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).",
+        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).\n\nThose limits count per client IP **and** slug, not per IP alone, so a\nfood court's boards for different restaurants behind one NAT address\ndon't trip each other's limit. The global `long` tier (300/min per IP)\nstill applies as the outer bound.",
         "tags": [
           "Display"
         ]
@@ -55462,6 +55550,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistTrackDto"
+                }
+              }
+            },
             "description": ""
           }
         },

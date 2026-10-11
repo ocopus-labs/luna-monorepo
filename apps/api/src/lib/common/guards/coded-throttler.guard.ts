@@ -162,6 +162,28 @@ export class CodedThrottlerGuard extends ThrottlerGuard {
   }
 }
 
+/**
+ * A route-level `getTracker` for `@Throttle({ name: { …, getTracker } })`:
+ * counts the client IP **and** one route param together, as
+ * `<ip>|<param>:<value>`. For anonymous screens that share an IP but each
+ * watch one business (the public order board, keyed on `:slug`): one
+ * restaurant's board can't use up another's budget on the same network.
+ * The value is folded to lower case and bounded so a caller can't mint
+ * buckets by changing case; the global tiers a route doesn't override stay
+ * keyed on the IP alone, so they remain the outer bound.
+ *
+ * @manifestValue "ip+route-param"
+ */
+export function ipAndParamTracker(param: string) {
+  return (req: Record<string, any>): Promise<string> => {
+    const ip = httpTracker(req as IpBearingRequest) ?? 'unresolved';
+    const raw = (req.params as Record<string, unknown> | undefined)?.[param];
+    const value =
+      typeof raw === 'string' ? raw.toLowerCase().slice(0, 120) : '-';
+    return Promise.resolve(`${ip}|${param}:${value}`);
+  };
+}
+
 /** The HTTP caller's IP, or `null` when the request carries no address at all. */
 function httpTracker(req: IpBearingRequest): string | null {
   return resolveClientIp(req) ?? req.ip ?? req.socket?.remoteAddress ?? null;

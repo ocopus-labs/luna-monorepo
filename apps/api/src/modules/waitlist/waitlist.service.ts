@@ -42,6 +42,13 @@ function waitlistRaced() {
   });
 }
 
+/**
+ * The business feature behind the waitlist (the staff routes are
+ * `@RequireBusinessFeature('reservations')`); the public tracker refuses too
+ * when it is off.
+ */
+export const WAITLIST_FEATURE_SLUG = 'reservations';
+
 /** D11: a waitlist link stops answering this long after the spot ends. */
 export const WAITLIST_TRACKING_TTL_HOURS = 24;
 
@@ -310,12 +317,18 @@ export class WaitlistService {
             settings: true,
             timezone: true,
             status: true,
+            enabledFeatures: true,
           },
         },
       },
     });
 
-    if (!entry) {
+    // A business that turned the waitlist off (the `reservations` feature)
+    // answers like an unknown link, the same as the staff routes it gates.
+    if (
+      !entry ||
+      !entry.restaurant?.enabledFeatures?.includes(WAITLIST_FEATURE_SLUG)
+    ) {
       throw new NotFoundException({
         code: 'WAITLIST_ENTRY_NOT_FOUND',
         message: 'Waitlist entry not found',
