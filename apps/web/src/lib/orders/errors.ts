@@ -18,6 +18,9 @@ export type WriteFailure =
   | { kind: 'read-only'; message: string }
   | { kind: 'other'; message: string };
 
+/** 409 codes that mean "the order moved under you": refetch, nothing else to say. */
+const CONFLICT_CODES: ReadonlySet<string> = new Set(['ORDER_CHANGED']);
+
 export function classifyWrite(failure: unknown): WriteFailure {
   const presented = toPresentedError(failure);
   if (failure instanceof ApiError) {
@@ -28,8 +31,8 @@ export function classifyWrite(failure: unknown): WriteFailure {
       return {
         kind: 'decided',
         message: rejecting
-          ? 'Another manager is rejecting this order and refunding it.'
-          : 'Already handled by another manager.',
+          ? 'Someone else is rejecting this order and refunding it.'
+          : 'Already handled by someone else.',
       };
     }
     if (code === 'REFUND_REQUIRED') return { kind: 'refund-required', message: presented.message };
@@ -55,8 +58,12 @@ export function classifyWrite(failure: unknown): WriteFailure {
       };
     }
     if (code === 'FEATURE_GRACE_READONLY') return { kind: 'read-only', message: presented.message };
-    if (failure.status === 409) {
-      return { kind: 'changed', message: 'Changed by someone else — updated.' };
+    // Only the real race reads as "changed": the order service's
+    // optimistic-lock 409, or a 409 with no code. Every other coded 409
+    // (ORDER_NOT_CANCELLABLE, ORDER_RECALL_NOT_ALLOWED, …) says what the
+    // server said (qr-ordering-simple-brief §5).
+    if (failure.status === 409 && (!code || CONFLICT_CODES.has(code))) {
+      return { kind: 'changed', message: 'Someone else just changed this order. It’s updated now.' };
     }
   }
   return { kind: 'other', message: presented.message };

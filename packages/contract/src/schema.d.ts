@@ -5507,7 +5507,9 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Accept a `pending_approval` order (MANAGER+, BE-29). 409
+         * Accept a `pending_approval` order (BE-29, BE-QR-04): STAFF+ for a table-QR
+         *     dine-in order, MANAGER+ for an online one (403
+         *     `ORDER_APPROVAL_REQUIRES_MANAGER`). Payment never gates it. 409
          *     `ORDER_ALREADY_DECIDED` when it was already accepted or rejected.
          */
         post: operations["OrderController_acceptQrOrder"];
@@ -5842,8 +5844,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Reject a `pending_approval` order (MANAGER+, BE-29). 409
-         *     `ORDER_ALREADY_DECIDED` when another manager got there first. A prepaid
+         * Reject a `pending_approval` order (BE-29, BE-QR-04): STAFF+ for a
+         *     table-QR dine-in order, MANAGER+ for an online one (403
+         *     `ORDER_APPROVAL_REQUIRES_MANAGER`). Reason `spam` blocks the phone and
+         *     device (BE-OO-29). 409 `ORDER_ALREADY_DECIDED` when someone else got
+         *     there first. A prepaid
          *     order is refunded through its gateway first, idempotently (BE-44):
          *     `refunds` lists them. 503 `GATEWAY_REFUND_PENDING` = the gateway hasn't
          *     confirmed yet (order stays waiting; reject again later), 422
@@ -8589,6 +8594,11 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * "I've paid" on an online order: a pending payment staff confirm. 409
+         *     `SELF_REPORT_NOT_AVAILABLE` for a table-QR order, which is paid to staff
+         *     at the end (BE-QR-03).
+         */
         post: operations["CustomerOrderController_createCustomerPayment"];
         delete?: never;
         options?: never;
@@ -8660,7 +8670,8 @@ export interface paths {
          *     `TABLE_PIN_INVALID` / 429 `TABLE_PIN_LOCKED` (BE-OO-26), 409
          *     `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT`
          *     (BE-OO-27), 403 `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` (BE-OO-29).
-         *     `order.prepayRequired` (BE-OO-30): pay before the restaurant accepts.
+         *     The order waits for staff to accept it; the guest pays at the end
+         *     (qr-ordering-simple-brief).
          */
         post: operations["CustomerOrderController_placeCustomerOrder"];
         delete?: never;
@@ -14826,11 +14837,6 @@ export interface components {
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
-            /**
-             * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
-             *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
-             */
-            prepayRequired: boolean;
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
@@ -14901,11 +14907,6 @@ export interface components {
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
             paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
-            /**
-             * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
-             *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
-             */
-            prepayRequired: boolean;
             pricing: components["schemas"]["OrderPricingDto"];
             /** @enum {string} */
             priority: "normal" | "low" | "high" | "urgent";
@@ -15192,11 +15193,8 @@ export interface components {
         };
         OrderingSettingsViewDto: {
             onlineOrdering?: components["schemas"]["OnlineOrderingConfigDto"];
-            /** @description QR orders above this total are prepaid; null = off, 0 = every order. */
-            qrPrepayAbove: number | null;
             qrRequireSeated: boolean;
             qrTablePin: boolean;
-            requirePrepayment: boolean;
             selfOrderEnabled: boolean;
             /**
              * @description Save version of this section (BE-SET-02). Send it back as
@@ -15512,8 +15510,9 @@ export interface components {
             /** @description The platform order checkout QR customers can pay through is configured. */
             qrCheckout: boolean;
             /**
-             * @description QR prepayment can be paid: UPI is ready or the platform order checkout is
-             *     configured (the business's own gateway isn't offered on QR).
+             * @description Table-QR guests can pay from their phone at the end: UPI is ready or the
+             *     platform order checkout is configured (the business's own gateway isn't
+             *     offered on QR). Otherwise they pay at the counter.
              */
             qrPaymentPath: boolean;
             /** @description A gateway is ready: online payment can be offered. */
@@ -18210,16 +18209,10 @@ export interface components {
              *     SETTINGS_CONFLICT. Omit to save unconditionally.
              */
             expectedVersion?: number;
-            /**
-             * @description BE-OO-30: QR orders above this total must be paid before staff accept
-             *     them; `null` turns it off, `0` means every QR order. Default null.
-             */
-            qrPrepayAbove?: number | null;
             /** @description BE-OO-25: QR place only while the table is seated. Default false. */
             qrRequireSeated?: boolean;
             /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
             qrTablePin?: boolean;
-            requirePrepayment?: boolean;
             selfOrderEnabled?: boolean;
         };
         UpdatePlanDto: {

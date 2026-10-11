@@ -67,7 +67,6 @@ import {
   type QrDevice,
 } from 'src/lib/qr-abuse';
 import { CustomerOrderService } from './customer-order.service';
-import { qrPrepayRequired } from './qr-order-guard';
 import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 
 type Row = Record<string, any>;
@@ -965,45 +964,37 @@ describe('BE-OO-28: risk flags (hints, never block)', () => {
   });
 });
 
-describe('BE-OO-30: the prepay threshold', () => {
-  it('off by default: prepayRequired false', async () => {
+describe('BE-QR-01: no prepay on table QR (BE-OO-30 removed)', () => {
+  it('a QR order is placed with prepayRequired false, and the place response no longer carries it', async () => {
     const { service, created } = world();
     const res = await service.placeCustomerOrder(
       'cafe',
       body() as never,
       DEVICE,
     );
-    expect(created[0].prepayRequired).toBe(false);
-    expect(res.order.prepayRequired).toBe(false);
-  });
-
-  it('a total over the threshold is placed with prepayRequired; at or under it is not', async () => {
-    const over = world({ ordering: { qrPrepayAbove: 250 } });
-    const res = await over.service.placeCustomerOrder(
-      'cafe',
-      body() as never,
-      DEVICE,
-    );
-    expect(over.created[0]).toMatchObject({
-      prepayRequired: true,
+    expect(created[0]).toMatchObject({
+      prepayRequired: false,
       status: 'pending_approval',
     });
-    expect(res.order.prepayRequired).toBe(true);
-
-    const under = world({ ordering: { qrPrepayAbove: 300 } });
-    await under.service.placeCustomerOrder('cafe', body() as never, DEVICE);
-    expect(under.created[0].prepayRequired).toBe(false);
+    expect(res.order).not.toHaveProperty('prepayRequired');
   });
 
-  it('0 means every QR order', async () => {
-    const { service, created } = world({ ordering: { qrPrepayAbove: 0 } });
-    await service.placeCustomerOrder('cafe', body() as never, DEVICE);
-    expect(created[0].prepayRequired).toBe(true);
+  it('a stored legacy threshold (even 0) is inert: the order still just waits for staff', async () => {
+    for (const legacy of [
+      { qrPrepayAbove: 0 },
+      { qrPrepayAbove: 250 },
+      { requirePrepayment: true },
+    ]) {
+      const { service, created } = world({ ordering: legacy as never });
+      await service.placeCustomerOrder('cafe', body() as never, DEVICE);
+      expect(created[0].prepayRequired).toBe(false);
+      expect(created[0].status).toBe('pending_approval');
+    }
   });
 
-  it('the tracker exposes prepayRequired', async () => {
+  it('the QR tracker drops prepayRequired, expiresAt and self-report; pay online waits for Accept', async () => {
     const { service, prisma } = world();
-    (prisma.order as any).findUnique = jest.fn(async () => ({
+    const row = {
       id: 'o-1',
       orderNumber: 'ORD-1',
       restaurantId: 'r-1',
@@ -1011,6 +1002,7 @@ describe('BE-OO-30: the prepay threshold', () => {
       paymentStatus: 'pending',
       orderType: 'dine_in',
       orderSource: 'customer_qr',
+      // A legacy row stamped before BE-QR-01.
       prepayRequired: true,
       balanceDue: 900,
       pricing: { total: 900 },
@@ -1021,11 +1013,15 @@ describe('BE-OO-30: the prepay threshold', () => {
       items: [],
       createdAt: new Date(),
       updatedAt: new Date(),
-    }));
+    };
+    (prisma.order as any).findUnique = jest.fn(async () => row);
     (prisma as any).payment = { findFirst: jest.fn(async () => null) };
-    const { order } = await service.getOrderByToken('tok');
-    expect(order.prepayRequired).toBe(true);
-    expect(order.expiresAt).toEqual(expect.any(String));
+    const waiting = (await service.getOrderByToken('tok')).order;
+    expect(waiting).not.toHaveProperty('prepayRequired');
+    expect(waiting.expiresAt).toBeNull();
+    expect(waiting.canSelfReport).toBe(false);
+    expect(waiting.canPayOnline).toBe(false);
+    expect(waiting.canCancel).toBe(true);
   });
 });
 
@@ -1048,12 +1044,6 @@ describe('review follow-ups', () => {
       })
       .catch((x) => x);
     expect(codeOf(fresh)).toBe('TABLE_PIN_LOCKED');
-  });
-
-  it('a free order is never prepay-required, even at threshold 0', () => {
-    expect(qrPrepayRequired({ qrPrepayAbove: 0 }, 0)).toBe(false);
-    expect(qrPrepayRequired({ qrPrepayAbove: 0 }, 0.01)).toBe(true);
-    expect(qrPrepayRequired({ qrPrepayAbove: null }, 5000)).toBe(false);
   });
 
   it('a retry with a re-read location or the PIN is still the same request (fingerprint is the cart)', async () => {

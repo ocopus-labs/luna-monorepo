@@ -147,7 +147,7 @@ test('a closed store can be browsed but not checked out', async ({ page }) => {
   await expect(page.getByRole('button', { name: /Closed · opens/ }).filter({ visible: true })).toBeVisible();
 });
 
-test('QR: order from the table, pay at the counter, then cancel it from the tracker', async ({ page }) => {
+test('QR: order from the table, straight to the tracker, then cancel it while it waits', async ({ page }) => {
   await open(page, `/order/${seed.slug}/${tableAt(seed).tableNumber}`);
   await expect(page.getByText(`Table ${tableAt(seed).tableNumber} · Dine in`)).toBeVisible();
   await page.getByRole('button', { name: 'Add Masala dosa' }).first().click();
@@ -156,23 +156,32 @@ test('QR: order from the table, pay at the counter, then cancel it from the trac
 
   await page.getByLabel('Name').fill('Meera');
   await page.getByLabel('Mobile number').fill('9876500022');
-  await page.getByRole('button', { name: /Send order to the kitchen/ }).click();
-  await expect(page.getByText(/is with the restaurant/)).toBeVisible();
-  await page.getByRole('button', { name: 'Pay at the counter' }).click();
+  await expect(page.getByText('You’ll pay at the end.')).toBeVisible();
+  await page.getByRole('button', { name: /Send order to the restaurant/ }).click();
 
-  await expect(page).toHaveURL(/\/order\/track\//);
-  await expect(page.getByRole('heading', { name: 'Waiting for the restaurant to accept' })).toBeVisible();
+  // No pay step at checkout: straight to the tracker (qr-ordering-simple-brief G4).
+  await expect(page).toHaveURL(/\/order\/track\/[^/?]+\?placed=1/);
+  await expect(page.getByRole('heading', { name: 'Sent to the restaurant' })).toBeVisible();
+  await expect(page.getByText('Nothing to pay yet. You’ll pay at the end.')).toBeVisible();
+  await expect(page.getByRole('button', { name: /already paid/ })).toHaveCount(0);
   await page.getByRole('button', { name: 'Cancel order' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel order' }).click();
   await expect(page.getByRole('heading', { name: 'You cancelled this order' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Cancel order' })).toHaveCount(0);
 });
 
-test('QR: an unseated table can browse but is asked to see the staff (BE-OO-25)', async ({ page }) => {
-  await open(page, `/order/${seed.slug}/${tableAt(seed, 1).tableNumber}`);
-  await expect(page.getByText(/Ask a staff member to seat you/)).toBeVisible();
-  await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
-  await expect(page.getByRole('button', { name: /Ask staff to order/ })).toBeVisible();
+test('QR: with the owner’s seated gate on, an unseated table can browse but is asked to see the staff (BE-OO-25)', async ({ page }) => {
+  // The gate is off by default since 2026-10-11; this checks it when it's on.
+  const settings = `/api/v1/business/${seed.host.business.id}/ordering/settings`;
+  await seed.host.call('PUT', settings, { qrRequireSeated: true });
+  try {
+    await open(page, `/order/${seed.slug}/${tableAt(seed, 1).tableNumber}`);
+    await expect(page.getByText(/Ask a staff member to seat you/)).toBeVisible();
+    await page.getByRole('button', { name: 'Add Masala chai' }).first().click();
+    await expect(page.getByRole('button', { name: /Ask staff to order/ })).toBeVisible();
+  } finally {
+    await seed.host.call('PUT', settings, { qrRequireSeated: false });
+  }
 });
 
 // FIXME: with the stubbed session the account's profile section stays in its

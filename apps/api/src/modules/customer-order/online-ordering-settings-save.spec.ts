@@ -202,7 +202,7 @@ describe('OnlineOrderService.updateOnlineOrderingSettings', () => {
       {
         currency: 'INR',
         versions: { onlineOrdering: 2, qrOrdering: 7 },
-        ordering: { selfOrderEnabled: true, requirePrepayment: true },
+        ordering: { selfOrderEnabled: true, qrTablePin: true },
       },
       READY,
     );
@@ -222,7 +222,7 @@ describe('OnlineOrderService.updateOnlineOrderingSettings', () => {
     // The QR keys sharing `ordering` survive.
     expect(s.ordering).toMatchObject({
       selfOrderEnabled: true,
-      requirePrepayment: true,
+      qrTablePin: true,
       onlineOrdering: {
         enabled: true,
         acceptedPaymentMethods: ['cash', 'online'],

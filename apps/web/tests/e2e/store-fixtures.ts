@@ -65,11 +65,13 @@ export async function storeOwner(tag: string, name = 'The Kitchen'): Promise<Sto
     acceptsTakeaway: true,
     acceptsDelivery: true,
     minOrderAmount: 0,
-    acceptedPaymentMethods: ['cash', 'razorpay'],
+    // 'online' needs a ready gateway (PAYMENT_GATEWAY_NOT_READY); the Razorpay
+    // test stubs the store config instead.
+    acceptedPaymentMethods: ['cash'],
     estimatedPrepTime: 25,
     authEnabled: false,
   });
-  await host.call('PUT', `${biz}/ordering/settings`, { selfOrderEnabled: true, requirePrepayment: false });
+  await host.call('PUT', `${biz}/ordering/settings`, { selfOrderEnabled: true });
   // Tables through Settings (it fits the free plan); QR ordering directly,
   // past the free plan's extra-feature slots.
   await setFeature(host, 'tables', true);

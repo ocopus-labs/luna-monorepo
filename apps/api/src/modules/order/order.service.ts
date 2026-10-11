@@ -84,6 +84,10 @@ import { priceSubmittedLines, type PricedLine } from './order-line-pricing';
 import { defaultTargetMinutes } from './order-target-time';
 import { buildOrderReceipt } from './order-receipt';
 import { seatOrderAtTable, type TableSeatOutcome } from './order-table-session';
+import {
+  approvalRequiresManager,
+  canDecidePendingOrder,
+} from './order-approval-access';
 import { isSpamReason, recordQrSpamReject } from 'src/lib/qr-abuse';
 import { ensureTableQrPin } from 'src/lib/tables/table-qr-pin';
 import { UsageTrackingService } from 'src/modules/subscription/usage-tracking.service';
@@ -2881,9 +2885,11 @@ export class OrderService {
 
   /**
    * `actor` is the caller's business role. Deciding a `pending_approval`
-   * order (→ active / cancelled) needs MANAGER or above (BE-29): STAFF, and
-   * callers with no role (MCP / assistant tools), get 403
-   * `ORDER_APPROVAL_REQUIRES_MANAGER`. `opts.decision` is set by
+   * order (→ active / cancelled) needs STAFF or above for a table-QR dine-in
+   * order and MANAGER or above for an online one (BE-29, BE-QR-04,
+   * `canDecidePendingOrder`): anyone below, ACCOUNTANT, and callers with no
+   * role (MCP / assistant tools) get 403 `ORDER_APPROVAL_REQUIRES_MANAGER`.
+   * `opts.decision` is set by
    * accept/reject: the order must still be `pending_approval` when its lock
    * is taken, else 409 `ORDER_ALREADY_DECIDED` (a second manager lost).
    */
@@ -3021,31 +3027,15 @@ export class OrderService {
             details: { status: existing.status, rejecting: true },
           });
         }
+        // BE-29 / BE-QR-04: a table-QR dine-in order is decided by STAFF and
+        // above, an online order by MANAGER and above; never ACCOUNTANT.
+        // Payment never gates an accept (qr-ordering-simple-brief, BE-QR-01).
         if (
           existing.status === 'pending_approval' &&
           !publicCancel &&
-          getRoleRank(actor?.role ?? '') < getRoleRank(USER_ROLES.MANAGER)
+          !canDecidePendingOrder(actor?.role, existing)
         ) {
-          throw new ForbiddenException({
-            code: 'ORDER_APPROVAL_REQUIRES_MANAGER',
-            message: 'Only a manager can accept or reject this order.',
-          });
-        }
-        // BE-OO-30: a QR order over the business's prepay threshold is
-        // accepted only once it is paid (a confirmed UPI self-report or a
-        // gateway payment settles it).
-        if (
-          existing.status === 'pending_approval' &&
-          dto.status === 'active' &&
-          existing.prepayRequired === true &&
-          existing.paymentStatus !== 'paid'
-        ) {
-          throw new ConflictException({
-            code: 'PREPAYMENT_PENDING',
-            message:
-              'This order must be paid before it can be accepted. Confirm the customer payment first.',
-            details: { paymentStatus: existing.paymentStatus },
-          });
+          throw approvalRequiresManager();
         }
         const allowed = validTransitions[existing.status];
         if (allowed && !allowed.includes(dto.status)) {
@@ -5498,8 +5488,10 @@ export class OrderService {
   }
 
   /**
-   * Reject a `pending_approval` order. MANAGER+ (BE-29). A prepaid order
-   * still answers `REFUND_REQUIRED` (refund first; BE-44 automation is open).
+   * Reject a `pending_approval` order: STAFF+ for a table-QR dine-in order,
+   * MANAGER+ for an online one (BE-29, BE-QR-04). Money held outside a
+   * gateway still answers `REFUND_REQUIRED` (OrderRejectionService refunds
+   * gateway payments first, BE-44).
    */
   async rejectQrOrder(
     businessId: string,

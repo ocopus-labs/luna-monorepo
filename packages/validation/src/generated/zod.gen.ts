@@ -4911,7 +4911,6 @@ export const zOrderDetailDto = z.object({
         'partial'
     ]),
     payments: z.array(z.record(z.string(), z.unknown())),
-    prepayRequired: z.boolean(),
     pricing: zOrderPricingDto,
     priority: z.enum([
         'normal',
@@ -4982,7 +4981,6 @@ export const zOrderDto = z.object({
         'refunded',
         'partial'
     ]),
-    prepayRequired: z.boolean(),
     pricing: zOrderPricingDto,
     priority: z.enum([
         'normal',
@@ -5034,10 +5032,8 @@ export const zOrderQuoteResponseDto = z.object({
 
 export const zOrderingSettingsViewDto = z.object({
     onlineOrdering: zOnlineOrderingConfigDto.optional(),
-    qrPrepayAbove: z.number().nullable(),
     qrRequireSeated: z.boolean(),
     qrTablePin: z.boolean(),
-    requirePrepayment: z.boolean(),
     selfOrderEnabled: z.boolean(),
     version: z.number()
 });
@@ -8407,10 +8403,8 @@ export const zUpdateOrderStatusDto = z.object({
 
 export const zUpdateOrderingSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
-    qrPrepayAbove: z.number().gte(0).lte(1000000).nullish(),
     qrRequireSeated: z.boolean().optional(),
     qrTablePin: z.boolean().optional(),
-    requirePrepayment: z.boolean().optional(),
     selfOrderEnabled: z.boolean().optional()
 });
 

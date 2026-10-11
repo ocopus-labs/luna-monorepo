@@ -23,9 +23,13 @@
     cancelTrackedOrder,
     createAlertSounds,
     fetchTrackedOrder,
+    fetchUpiQr,
     isCounterOrder,
+    isTableQrOrder,
     paymentLine,
     pollIntervalMs,
+    qrPayOpen,
+    qrTrackerSteps,
     readyToCollect,
     reportPayment,
     sendFeedback,
@@ -39,6 +43,7 @@
     trackerTitle,
     trackingExpiredOf,
     type ExpiredTracker,
+    type QrStepId,
     type SoundState,
     type TrackedOrder,
   } from '@ocopus/client-core';
@@ -54,6 +59,12 @@
    * and the receipt, D7) and the four icon steps, then payment (Pay now,
    * I've already paid), the order, cancel while it's allowed, and feedback
    * once it's done.
+   *
+   * A table-QR order (qr-ordering-simple-brief G5/G6) has its own four steps
+   * (Sent, Accepted, Preparing, Served) and copy, and is paid at the end:
+   * from Accepted on, a pay section offers Pay by UPI (the business's UPI QR
+   * for the server-side balance), Pay online when a gateway is set up, and
+   * the counter. No "I've already paid" and no expiry on table QR.
    *
    * A counter order that becomes ready while the page is open gets its ready
    * moment (D13): the number large on a primary disc, a vibration, the tab
@@ -94,6 +105,10 @@
   // Delivery orders put the drop-area map beside the sheet on desktop; every
   // other order is one centred column (brief §5.1, as the waitlist tracker).
   const hasMap = $derived(order?.orderType === 'delivery' && !!order.deliveryArea);
+  /** A table-QR order: paid at the end, its own steps and pay section. */
+  const tableQr = $derived(!!order && isTableQrOrder(order));
+  /** The menu this QR order came from (set by checkout), for "Order more". */
+  let menuHref = $state<string | null>(null);
 
   // ── The ready alert (D13): vibrate, title and live region always; the
   // chime only once the guest tapped "Alert me" (the tap unlocks audio).
@@ -145,6 +160,11 @@
 
   onMount(() => {
     online = navigator.onLine;
+    try {
+      menuHref = sessionStorage.getItem(`qr-menu:${token}`);
+    } catch {
+      // Storage blocked (private mode): no "Order more" link, nothing else changes.
+    }
     soundState = sounds.state;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
@@ -186,8 +206,17 @@
 
   // Steps for the dark sheet (U01): placed → cooking → on the way → done.
   type Step = { id: string; label: string; icon: IconName; state: 'done' | 'current' | 'upcoming' };
+  const QR_STEP_ICONS: Record<QrStepId, IconName> = {
+    sent: 'order-placed',
+    accepted: 'approval',
+    preparing: 'cooking',
+    served: 'served',
+  };
   const steps = $derived.by((): Step[] => {
     if (!order) return [];
+    if (isTableQrOrder(order)) {
+      return qrTrackerSteps(order).map((s) => ({ ...s, icon: QR_STEP_ICONS[s.id] }));
+    }
     const flow = trackerSteps(order);
     const at = (ids: string[]) => {
       const s = flow.filter((f) => ids.includes(f.id));
@@ -220,7 +249,7 @@
     return trackerClock(new Date(new Date(order.createdAt).getTime() + mins * 60_000).toISOString(), zone);
   });
   const expiresIn = $derived.by(() => {
-    if (!order?.expiresAt || order.isTerminal) return null;
+    if (!order?.expiresAt || order.isTerminal || isTableQrOrder(order)) return null;
     const mins = Math.max(0, Math.round((Date.parse(order.expiresAt) - Date.now()) / 60_000));
     return mins;
   });
@@ -241,6 +270,38 @@
   let rating = $state(0);
   let comment = $state('');
   let feedbackState = $state<'idle' | 'sending' | 'sent' | 'error'>('idle');
+
+  // Table QR: Pay by UPI (WEB-QR-02). The QR and the intent link are drawn
+  // for the order's balance on the server; nothing changes here until staff
+  // record the payment ("The restaurant will mark it paid").
+  const payOpen = $derived(!!order && qrPayOpen(order));
+  let upi = $state<{ dataUrl: string; upiUrl: string | null; amount: number } | null>(null);
+  let upiBusy = $state(false);
+  let upiError = $state<string | null>(null);
+  async function showUpi() {
+    if (!order?.business) return;
+    upiBusy = true;
+    upiError = null;
+    try {
+      // The server draws it for the balance due now; remember which one.
+      const balance = order.balanceDue;
+      const r = await fetchUpiQr(storeClient(), order.business.slug, token);
+      upi = { ...r, amount: r.amount > 0 ? r.amount : balance };
+      if (!upi.dataUrl && !upi.upiUrl) upiError = 'UPI isn’t available right now. Pay at the counter.';
+    } catch (err) {
+      upi = null;
+      upiError =
+        err instanceof ApiError && err.status > 0 && err.status < 500
+          ? err.message
+          : 'UPI isn’t available right now. Pay at the counter.';
+    } finally {
+      upiBusy = false;
+    }
+  }
+  // A QR drawn for an older balance is never left on screen.
+  $effect(() => {
+    if (upi && order && (!payOpen || Math.abs(upi.amount - order.balanceDue) > 0.005)) upi = null;
+  });
 
   async function payNow() {
     if (!order) return;
@@ -511,7 +572,13 @@
           <p class="py-3 text-sm text-muted-foreground" role="status">Can’t refresh right now. Retrying…</p>
         {/if}
         {#if justPlaced && order.status === 'pending_approval'}
-          <div class="py-5"><Alert tone="success" title="Order sent">The restaurant has your order. We’ll update this page as it moves.</Alert></div>
+          <div class="py-5">
+            <Alert tone="success" title="Order sent">
+              {tableQr
+                ? 'Staff will accept it in a moment. Keep this page open to follow it.'
+                : 'The restaurant has your order. We’ll update this page as it moves.'}
+            </Alert>
+          </div>
         {/if}
         {#if paymentFailed}
           <div class="py-5"><Alert tone="warning" title="Payment didn’t start">Pay now, or pay at the restaurant.</Alert></div>
@@ -544,7 +611,73 @@
           </section>
         {/if}
 
-        {#if pay}
+        {#if pay && tableQr}
+          <section class="flex flex-col gap-4 py-5" aria-labelledby="pay-title" data-qr-pay>
+            <div class="flex items-center justify-between gap-3">
+              <h2 id="pay-title" class="text-base font-semibold">
+                Bill <span class="tabular-nums">{fmt(order.pricing.total)}</span>
+              </h2>
+              <span
+                class={cn(
+                  'rounded-full px-3 py-1 text-sm font-medium',
+                  pay.tone === 'success' && 'bg-success-soft text-success-soft-foreground',
+                  pay.tone === 'warning' && 'bg-warning-soft text-warning-soft-foreground',
+                  pay.tone === 'muted' && 'bg-muted text-muted-foreground',
+                )}
+              >
+                {pay.label}
+              </span>
+            </div>
+            {#if payOpen}
+              {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
+              {#if upi}
+                <div class="flex flex-col items-center gap-3 py-2 text-center">
+                  {#if upi.dataUrl}
+                    <img
+                      src={upi.dataUrl}
+                      alt={`UPI QR code for ${fmt(upi.amount)}`}
+                      class="size-56 rounded-2xl border border-border bg-background p-3"
+                    />
+                  {/if}
+                  <p class="max-w-[22rem] text-sm text-pretty text-muted-foreground">
+                    Scan with any UPI app to pay {fmt(upi.amount)}. The restaurant will mark it paid.
+                  </p>
+                  {#if upi.upiUrl}
+                    <Button size="touch" class="w-full rounded-full" href={upi.upiUrl}>
+                      <Icon name="arrow-up-right" size={20} /> Open a UPI app
+                    </Button>
+                  {/if}
+                </div>
+              {:else if order.canPayUpi || order.canPayOnline}
+                <div class="flex flex-col gap-2 sm:flex-row">
+                  {#if order.canPayUpi}
+                    <Button size="touch" class="rounded-full sm:flex-1" onclick={showUpi} loading={upiBusy} disabled={!online}>
+                      <Icon name="qr" size={20} />
+                      {upiBusy ? 'Getting the UPI code…' : `Pay ${fmt(order.balanceDue)} by UPI`}
+                    </Button>
+                  {/if}
+                  {#if order.canPayOnline}
+                    <Button
+                      size="touch"
+                      variant={order.canPayUpi ? 'outline' : 'primary'}
+                      class="rounded-full sm:flex-1"
+                      onclick={payNow}
+                      disabled={busy || !online}
+                    >
+                      <Icon name="card" size={20} /> Pay online
+                    </Button>
+                  {/if}
+                </div>
+              {/if}
+              {#if upiError}<Alert tone="destructive">{upiError}</Alert>{/if}
+              <p class="text-sm text-muted-foreground">
+                {order.canPayUpi || order.canPayOnline ? 'Or pay at the counter when you leave.' : 'Pay at the counter when you leave.'}
+              </p>
+            {:else if order.status === 'pending_approval'}
+              <p class="text-sm text-muted-foreground">Nothing to pay yet. You’ll pay at the end.</p>
+            {/if}
+          </section>
+        {:else if pay}
           <section class="flex flex-col gap-3 py-5" aria-labelledby="pay-title">
             <div class="flex items-center justify-between gap-3">
               <h2 id="pay-title" class="text-base font-semibold">Payment</h2>
@@ -618,7 +751,10 @@
           {:else if !order.isTerminal}
             <p class="text-muted-foreground">To change this order, contact the restaurant.</p>
           {/if}
-          {#if order.isTerminal && order.business}
+          {#if tableQr && menuHref && !order.isTerminal && order.status !== 'pending_approval'}
+            <Button variant="link" class="h-11 px-0" href={menuHref}>Order more</Button>
+          {/if}
+          {#if order.isTerminal && order.business && !tableQr}
             <Button variant="link" class="h-11 px-0" href={`/order-online/${order.business.slug}`}>Order again</Button>
           {/if}
           <Button variant="link" class="h-11 px-0 text-muted-foreground" onclick={refresh}>Refresh</Button>

@@ -1,3 +1,5 @@
+import { USER_ROLES, getRoleRank } from './roles';
+
 /**
  * Order vocabularies. Every `Order` column below is a `String` in Prisma; the
  * allowed values live here and the API's DTOs validate against these lists.
@@ -96,3 +98,22 @@ export const INVOICED_PAYMENT_STATUSES = [
   'partially_refunded',
   'refunded',
 ] as const;
+
+/**
+ * Who may accept or reject a `pending_approval` order (BE-29, BE-QR-04).
+ * A table-QR dine-in order is decided by the people on the floor: STAFF and
+ * above. Online (pickup / delivery) orders stay MANAGER and above. ACCOUNTANT
+ * (read-only on operations) never decides, and an unknown or missing role is
+ * refused (fail closed).
+ */
+export function canDecidePendingOrder(
+  role: string | null | undefined,
+  order: { readonly orderSource?: string | null; readonly orderType?: string | null },
+): boolean {
+  if (!role || role === USER_ROLES.ACCOUNTANT) return false;
+  const floor =
+    order.orderSource === 'customer_qr' && order.orderType === 'dine_in'
+      ? USER_ROLES.STAFF
+      : USER_ROLES.MANAGER;
+  return getRoleRank(role) >= getRoleRank(floor);
+}

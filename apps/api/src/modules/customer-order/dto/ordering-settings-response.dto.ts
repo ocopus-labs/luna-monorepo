@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ONLINE_PAYMENT_METHODS, type OnlinePaymentMethod } from '@ocopus/domain';
+import {
+  ONLINE_PAYMENT_METHODS,
+  type OnlinePaymentMethod,
+} from '@ocopus/domain';
 
 /** `settings.ordering.onlineOrdering` (the storefront). */
 export class OnlineOrderingConfigDto {
@@ -31,11 +34,8 @@ export class OnlineOrderingSettingsResponseDto {
 /** `settings.ordering` QR self-ordering keys (`GET/PUT …/ordering/settings`). */
 export class OrderingSettingsViewDto {
   selfOrderEnabled: boolean;
-  requirePrepayment: boolean;
   qrRequireSeated: boolean;
   qrTablePin: boolean;
-  /** QR orders above this total are prepaid; null = off, 0 = every order. */
-  qrPrepayAbove: number | null;
   onlineOrdering?: OnlineOrderingConfigDto;
   /**
    * Save version of this section (BE-SET-02). Send it back as

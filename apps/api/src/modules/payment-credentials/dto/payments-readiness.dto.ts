@@ -63,8 +63,9 @@ export class PaymentsReadinessDto {
   /** The platform order checkout QR customers can pay through is configured. */
   qrCheckout: boolean;
   /**
-   * QR prepayment can be paid: UPI is ready or the platform order checkout is
-   * configured (the business's own gateway isn't offered on QR).
+   * Table-QR guests can pay from their phone at the end: UPI is ready or the
+   * platform order checkout is configured (the business's own gateway isn't
+   * offered on QR). Otherwise they pay at the counter.
    */
   qrPaymentPath: boolean;
 }

@@ -1,5 +1,6 @@
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
+import { assertQrOrderPayable } from './qr-order-guard';
 import {
   Injectable,
   Logger,
@@ -486,6 +487,7 @@ export class OnlineOrderService {
     if (order.status === 'cancelled') {
       throw new BadRequestException('This order was cancelled');
     }
+    assertQrOrderPayable(order);
     const amount = Math.round(Number(order.balanceDue) * 100) / 100;
     if (!(amount > 0)) {
       throw new BadRequestException('Order has no payable amount');
@@ -538,6 +540,7 @@ export class OnlineOrderService {
     if (order.status === 'cancelled') {
       throw new BadRequestException('This order was cancelled');
     }
+    assertQrOrderPayable(order);
 
     // The server total is what gets charged. dto.amount is only checked so a
     // client showing a stale price gets an error instead of a surprise.

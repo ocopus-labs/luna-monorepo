@@ -202,17 +202,20 @@ describe('settings parsers', () => {
     expect(on.versions.display).toBe(2);
   });
 
-  it('QR ordering defaults: seated gate off, PIN off, prepay off', () => {
-    expect(parseQrOrderingSettings({ settings: {} })).toMatchObject({
+  it('QR ordering defaults: seated gate off, PIN off; no prepay keys (BE-QR-02)', () => {
+    expect(parseQrOrderingSettings({ settings: {} })).toEqual({
+      selfOrderEnabled: true,
       qrRequireSeated: false,
       qrTablePin: false,
-      qrPrepayAbove: null,
       version: 0,
     });
-    expect(parseQrOrderingSettings({ settings: { qrPrepayAbove: 0, version: 4 } })).toMatchObject({
-      qrPrepayAbove: 0,
-      version: 4,
+    // A stale server that still sends the removed keys: they're dropped.
+    const legacy = parseQrOrderingSettings({
+      settings: { qrPrepayAbove: 0, requirePrepayment: true, qrTablePin: true, version: 4 },
     });
+    expect(legacy).toMatchObject({ qrTablePin: true, version: 4 });
+    expect(legacy).not.toHaveProperty('qrPrepayAbove');
+    expect(legacy).not.toHaveProperty('requirePrepayment');
   });
 
   it('tax view carries its version and the GST block', () => {

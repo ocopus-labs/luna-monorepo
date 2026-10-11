@@ -46,6 +46,49 @@ export function trackerSteps(order: Pick<TrackedOrder, 'status' | 'orderType'>):
   }));
 }
 
+/**
+ * A table-QR dine-in order (qr-ordering-simple-brief): staff accept it, the
+ * kitchen cooks, the table pays at the end. Its tracker has its own copy,
+ * four steps and a pay section from Accepted on.
+ */
+export function isTableQrOrder(order: Pick<TrackedOrder, 'orderSource'>): boolean {
+  return order.orderSource === 'customer_qr';
+}
+
+export type QrStepId = 'sent' | 'accepted' | 'preparing' | 'served';
+
+const QR_STEPS: readonly { readonly id: QrStepId; readonly label: string; readonly statuses: readonly string[] }[] = [
+  { id: 'sent', label: 'Sent', statuses: ['pending_approval'] },
+  { id: 'accepted', label: 'Accepted', statuses: ['active'] },
+  { id: 'preparing', label: 'Preparing', statuses: ['preparing'] },
+  { id: 'served', label: 'Served', statuses: ['ready', 'serving'] },
+];
+
+/** Sent · Accepted · Preparing · Served for a table-QR order (brief §3.1 G5). */
+export function qrTrackerSteps(order: Pick<TrackedOrder, 'status'>): { id: QrStepId; label: string; state: TrackerStepState }[] {
+  const at = order.status === 'completed' ? QR_STEPS.length : QR_STEPS.findIndex((s) => s.statuses.includes(order.status));
+  return QR_STEPS.map((s, i) => ({
+    id: s.id,
+    label: s.label,
+    state: at < 0 ? 'upcoming' : i < at ? 'done' : i === at ? 'current' : 'upcoming',
+  }));
+}
+
+/**
+ * Whether the tracker's pay section is offered on a table-QR order (brief
+ * §3.1 G6, §8 item 2): from Accepted until the order is closed, while
+ * something is still due. Before that there is nothing to pay for (it may
+ * be rejected); a closed order only shows its payment line.
+ */
+export function qrPayOpen(order: Pick<TrackedOrder, 'orderSource' | 'status' | 'paymentStatus' | 'balanceDue'>): boolean {
+  return (
+    isTableQrOrder(order) &&
+    ['active', 'preparing', 'ready', 'serving'].includes(order.status) &&
+    ['pending', 'partial'].includes(order.paymentStatus) &&
+    order.balanceDue > 0
+  );
+}
+
 /** Collected at the counter (takeaway, pickup): not dine-in, not delivery. */
 export function isCounterOrder(order: Pick<TrackedOrder, 'orderType'>): boolean {
   return order.orderType !== 'dine_in' && order.orderType !== 'delivery';
@@ -72,8 +115,52 @@ export function trackerTitle(order: TrackedOrder | null): string {
   return order.business ? `${base} · ${order.business.name}` : base;
 }
 
+/** The H1 for a table-QR order (brief §3.1 status table). */
+function qrHeadline(order: TrackedOrder): string {
+  switch (order.status) {
+    case 'cancelled':
+      return order.cancelledBy === 'customer' ? 'You cancelled this order' : 'The restaurant couldn’t take this order';
+    case 'pending_approval':
+      return 'Sent to the restaurant';
+    case 'active':
+      return 'Accepted';
+    case 'preparing':
+      return 'Preparing your order';
+    case 'ready':
+    case 'serving':
+      return order.tableNumber ? `On its way to Table ${order.tableNumber}` : 'On its way to your table';
+    case 'completed':
+      return 'Enjoy your meal';
+    case 'refunded':
+      return 'This order was refunded';
+    default:
+      return 'Your order';
+  }
+}
+
+/** The line under a table-QR order's H1. */
+function qrDetail(order: TrackedOrder): string {
+  switch (order.status) {
+    case 'cancelled':
+      if (['refunded', 'partially_refunded'].includes(order.paymentStatus)) return 'Your online payment was refunded.';
+      if (['paid', 'partial'].includes(order.paymentStatus)) return 'Please ask the staff about your refund.';
+      return order.cancelledBy === 'customer' ? 'Nothing was charged.' : 'Nothing was charged. Please ask the staff.';
+    case 'pending_approval':
+      return 'Waiting for staff to accept it. This usually takes a minute.';
+    case 'active':
+      return order.estimatedReadyAt
+        ? `The kitchen has it. Ready by ${trackerClock(order.estimatedReadyAt, order.business?.timezone)}`
+        : 'The kitchen has it.';
+    case 'preparing':
+      return order.estimatedReadyAt ? `Ready by ${trackerClock(order.estimatedReadyAt, order.business?.timezone)}` : '';
+    default:
+      return '';
+  }
+}
+
 /** The H1: one sentence about where the order is. */
 export function statusHeadline(order: TrackedOrder): string {
+  if (isTableQrOrder(order)) return qrHeadline(order);
   if (order.status === 'cancelled') {
     if (order.expired) return 'This order expired';
     return order.cancelledBy === 'customer' ? 'You cancelled this order' : 'This order was cancelled';
@@ -107,6 +194,7 @@ export function statusHeadline(order: TrackedOrder): string {
 
 /** The line under the headline. */
 export function statusDetail(order: TrackedOrder): string {
+  if (isTableQrOrder(order)) return qrDetail(order);
   if (order.status === 'cancelled') {
     if (order.expired) return "It wasn't paid within 30 minutes, so the restaurant didn't start it.";
     if (order.cancelledBy === 'customer') return 'Nothing was charged.';
@@ -181,6 +269,8 @@ export function paymentLine(order: TrackedOrder, money: (n: number) => string): 
       return { label: 'Refunded', tone: 'muted' };
     default:
       if (order.status === 'cancelled') return { label: 'Not charged', tone: 'muted' };
+      // Table QR pays at the end, like any table (brief §4.2): not a warning.
+      if (isTableQrOrder(order)) return { label: 'Pay at the end', tone: 'muted' };
       if (order.paymentMethod === 'cash') {
         return {
           label: order.orderType === 'delivery' ? 'Pay on delivery' : 'Pay at pickup',

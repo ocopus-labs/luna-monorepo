@@ -7,10 +7,7 @@
     attemptFor,
     attemptStore,
     browserStorage,
-    fetchUpiQr,
     placeTableOrder,
-    reportPayment,
-    startDodoCheckout,
     toOrderItems,
     trackerPath,
     type CheckoutAttempt,
@@ -23,10 +20,11 @@
   import { afterRateLimit, money, storeClient } from '$lib/store/customer.svelte';
 
   /**
-   * QR checkout (PRD 06 §5.8): name and phone, Place (one key per attempt),
-   * then pay for the **placed** order's balance: UPI (QR + "I've paid"), card
-   * (Dodo), or at the counter. Prepay is required when the restaurant says so
-   * (`requirePrepayment`, or the order is above its prepay threshold).
+   * QR checkout (PRD 06 §5.8, qr-ordering-simple-brief G3/G4): name and phone
+   * (+ the table PIN when the owner turned it on), then "Send order to the
+   * restaurant" with one idempotency key per attempt. On success the guest
+   * goes straight to the tracker (`?placed=1`). Nothing is paid here: the
+   * table pays at the end, from the tracker or at the counter.
    */
   const store = tableStore();
   const { cart, slug, table, tableToken } = store;
@@ -44,17 +42,7 @@
   let placeError = $state<{ title: string; body?: string; notSeated?: boolean } | null>(null);
   let checking = $state(false);
   let recheckNote = $state<string | null>(null);
-  let placed = $state<CheckoutAttempt | null>(null);
-  let due = $state(0);
-  let upi = $state<{ dataUrl: string; upiUrl: string | null } | null>(null);
-  let upiLoading = $state(false);
-  let reported = $state(false);
   let online = $state(true);
-
-  const total = $derived(cart.quote?.pricing.total ?? 0);
-  const mustPrepay = $derived(
-    info.requirePrepayment || (info.prepayAbove !== null && (info.prepayAbove === 0 || total > info.prepayAbove)),
-  );
   const tableBlock = $derived(
     !info.table?.valid
       ? 'This table’s QR code has changed. Ask the staff for the current one.'
@@ -98,14 +86,26 @@
     const down = () => (online = false);
     window.addEventListener('online', up);
     window.addEventListener('offline', down);
-    // An order placed in this tab but not paid yet (a reload on the pay step).
+    // A reload after the order went through but before we left: it exists,
+    // so show its tracker rather than a second checkout.
     const a = attempts.read();
-    if (a?.trackingToken) placed = a;
+    if (a?.trackingToken) void openTracker(a.trackingToken);
     return () => {
       window.removeEventListener('online', up);
       window.removeEventListener('offline', down);
     };
   });
+
+  async function openTracker(trackingToken: string) {
+    attempts.clear();
+    try {
+      // "Order more" on the tracker goes back to this table's menu.
+      sessionStorage.setItem(`qr-menu:${trackingToken}`, menuHref);
+    } catch {
+      // Storage blocked: the tracker just doesn't offer "Order more".
+    }
+    await goto(`${trackerPath(trackingToken)}?placed=1`, { replaceState: true });
+  }
 
   async function place() {
     placeError = null;
@@ -138,10 +138,10 @@
         trackingToken: result.trackingToken,
         orderNumber: String(result.dailyNumber ?? result.orderNumber),
       };
+      // Kept until we've left, so a reload in between can't place it twice.
       attempts.write(bound);
-      due = result.total;
-      placed = bound;
       cart.clear();
+      await openTracker(result.trackingToken);
     } catch (err) {
       handleError(err);
     } finally {
@@ -201,53 +201,6 @@
         placeError = { title: 'We couldn’t send your order', body: err.message };
     }
   }
-
-  async function showUpi() {
-    if (!placed?.trackingToken) return;
-    upiLoading = true;
-    try {
-      const r = await fetchUpiQr(storeClient(), slug, placed.trackingToken);
-      upi = { dataUrl: r.dataUrl, upiUrl: r.upiUrl };
-      if (r.amount) due = r.amount;
-    } catch {
-      placeError = { title: 'UPI isn’t available right now', body: 'Pay at the counter instead.' };
-    } finally {
-      upiLoading = false;
-    }
-  }
-
-  async function iPaid() {
-    if (!placed?.trackingToken) return;
-    try {
-      await reportPayment(storeClient(), placed.trackingToken, { amount: due, method: 'upi' });
-      reported = true;
-      attempts.clear();
-      await goto(`${trackerPath(placed.trackingToken)}?placed=1`);
-    } catch (err) {
-      placeError = { title: 'We couldn’t tell the restaurant', body: err instanceof ApiError ? err.message : 'Try again.' };
-    }
-  }
-
-  async function payCard() {
-    if (!placed?.trackingToken) return;
-    try {
-      const url = await startDodoCheckout(
-        storeClient(),
-        placed.trackingToken,
-        `${window.location.origin}${trackerPath(placed.trackingToken)}?return=dodo`,
-      );
-      if (url) window.location.assign(url);
-      else await goto(`${trackerPath(placed.trackingToken)}?payment=failed`);
-    } catch {
-      await goto(`${trackerPath(placed.trackingToken)}?payment=failed`);
-    }
-  }
-
-  async function counter() {
-    if (!placed?.trackingToken) return;
-    attempts.clear();
-    await goto(`${trackerPath(placed.trackingToken)}?placed=1`);
-  }
 </script>
 
 <svelte:head><title>Checkout · {info.business.name}</title></svelte:head>
@@ -257,59 +210,12 @@
     name={info.business.name}
     logo={info.business.logo}
     status={`Table ${table} · Dine in`}
-    back={placed ? undefined : { href: menuHref, label: 'Back to the menu' }}
-    subtitle={placed ? 'Order sent' : 'Your order'}
+    back={{ href: menuHref, label: 'Back to the menu' }}
+    subtitle="Your order"
   />
 
   <main class="mx-auto flex w-full max-w-[40rem] flex-col divide-y divide-border px-5 pt-6 pb-40">
-    {#if placed}
-      <section class="pb-6" aria-live="polite">
-        <p class="text-lg font-semibold">Order {placed.orderNumber} is with the restaurant</p>
-        <p class="mt-1 text-muted-foreground">
-          {mustPrepay
-            ? 'Pay now and the restaurant will start on it.'
-            : 'They’ll accept it in a moment. Pay now, or at the counter when you’re done.'}
-        </p>
-      </section>
-
-      <section class="flex flex-col gap-3 py-6" aria-labelledby="pay-title">
-        <h2 id="pay-title" class="text-lg font-semibold">Pay {due > 0 ? money(due, currency) : ''}</h2>
-        {#if placeError}<Alert tone="destructive" title={placeError.title}>{placeError.body}</Alert>{/if}
-        {#if info.upi}
-          {#if upi}
-            <div class="flex flex-col items-center gap-3 rounded-[1.75rem] bg-muted p-6">
-              {#if upi.dataUrl}
-                <img src={upi.dataUrl} alt={`UPI QR code for ${money(due, currency)}`} class="size-56 rounded-2xl bg-background p-3" />
-              {/if}
-              <p class="text-sm text-muted-foreground">Scan with any UPI app, or open one on this phone.</p>
-              {#if upi.upiUrl}
-                <Button size="touch" class="w-full rounded-full" href={upi.upiUrl}>Open a UPI app</Button>
-              {/if}
-            </div>
-            <Button size="touch" variant="outline" class="h-14 rounded-full" onclick={iPaid} disabled={reported}>
-              I’ve paid {money(due, currency)}
-            </Button>
-          {:else}
-            <Button size="touch" class="h-14 rounded-full" onclick={showUpi} disabled={upiLoading}>
-              {upiLoading ? 'Getting the UPI code…' : 'Pay now by UPI'}
-            </Button>
-          {/if}
-        {/if}
-        {#if info.dodo}
-          <Button size="touch" variant={info.upi ? 'outline' : 'primary'} class="h-14 rounded-full" onclick={payCard}>
-            Pay by card
-          </Button>
-        {/if}
-        {#if !mustPrepay}
-          <Button size="touch" variant="ghost" class="h-14 rounded-full" onclick={counter}>
-            Pay at the counter
-          </Button>
-        {:else if !info.upi && !info.dodo}
-          <Alert tone="warning">Please pay at the counter; the staff will confirm your order.</Alert>
-          <Button size="touch" variant="outline" class="h-14 rounded-full" onclick={counter}>Track my order</Button>
-        {/if}
-      </section>
-    {:else if cart.count === 0}
+    {#if cart.count === 0}
       <section class="flex flex-col items-center gap-4 py-16 text-center">
         <h2 class="text-xl font-semibold">Your cart is empty</h2>
         <Button href={menuHref} size="touch" class="rounded-full">Browse the menu</Button>
@@ -350,14 +256,11 @@
 
       <section class="py-6">
         <BillRows quote={cart.quote} status={cart.quoteStatus} error={cart.quoteError} {currency} onRetry={() => cart.requestQuote(0)} />
-        {#if mustPrepay && cart.quote}
-          <p class="mt-3 text-sm text-muted-foreground">This order is paid before the kitchen starts it.</p>
-        {/if}
       </section>
     {/if}
   </main>
 
-  {#if !placed && cart.count > 0}
+  {#if cart.count > 0}
     <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
       <div class="mx-auto max-w-[40rem]">
         {#snippet seatActions()}
@@ -391,10 +294,11 @@
           onclick={place}
         >
           <span class="font-semibold">
-            {#if placing}<Spinner class="mr-2 inline" />{/if}{placing ? 'Sending…' : 'Send order to the kitchen'}
+            {#if placing}<Spinner class="mr-2 inline" />{/if}{placing ? 'Sending…' : 'Send order to the restaurant'}
           </span>
           <span class="tabular-nums">{cart.quote ? money(cart.quote.pricing.total, currency) : 'Total unavailable'}</span>
         </Button>
+        <p class="mt-2 text-center text-sm text-muted-foreground">You’ll pay at the end.</p>
       </div>
     </div>
   {/if}

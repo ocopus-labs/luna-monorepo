@@ -16,6 +16,9 @@ import {
 import { parseStoreMenu, parseTrackedOrder } from '../src/storefront/model';
 import { ApiError } from '@ocopus/contract';
 import {
+  isTableQrOrder,
+  qrPayOpen,
+  qrTrackerSteps,
   paymentLine,
   pollIntervalMs,
   readyToCollect,
@@ -257,5 +260,94 @@ describe('tracker', () => {
     expect(pollIntervalMs(order({}), null, now)).toBe(10_000);
     expect(pollIntervalMs(order({}), now - 30_000, now)).toBe(3_000);
     expect(pollIntervalMs(order({ isTerminal: true }), null, now)).toBeNull();
+  });
+});
+
+describe('table-QR tracker (qr-ordering-simple-brief §3.1)', () => {
+  const qr = (o: Record<string, unknown> = {}) =>
+    parseTrackedOrder({
+      order: {
+        id: 'o',
+        orderNumber: 'ORD-1',
+        status: 'pending_approval',
+        paymentStatus: 'pending',
+        orderType: 'dine_in',
+        orderSource: 'customer_qr',
+        tableNumber: '4',
+        balanceDue: 450,
+        pricing: { total: 450 },
+        ...o,
+      },
+      business: { name: 'Apla Adda', slug: 'a', timezone: 'Asia/Kolkata' },
+    });
+  const money = (n: number) => `₹${n}`;
+
+  it('is recognised by its source, and parses canPayUpi', () => {
+    expect(qr({ canPayUpi: true }).canPayUpi).toBe(true);
+    expect(qr().canPayUpi).toBe(false);
+    expect(isTableQrOrder(qr())).toBe(true);
+    expect(isTableQrOrder(qr({ orderSource: 'online' }))).toBe(false);
+  });
+
+  it.each([
+    ['pending_approval', {}, 'Sent to the restaurant', 'Waiting for staff to accept it. This usually takes a minute.'],
+    ['active', {}, 'Accepted', 'The kitchen has it.'],
+    ['active', { estimatedReadyAt: '2026-10-11T15:10:00.000Z' }, 'Accepted', 'The kitchen has it. Ready by 8:40 pm'],
+    ['preparing', {}, 'Preparing your order', ''],
+    ['preparing', { estimatedReadyAt: '2026-10-11T15:10:00.000Z' }, 'Preparing your order', 'Ready by 8:40 pm'],
+    ['ready', {}, 'On its way to Table 4', ''],
+    ['serving', {}, 'On its way to Table 4', ''],
+    ['serving', { tableNumber: null }, 'On its way to your table', ''],
+    ['completed', { isTerminal: true }, 'Enjoy your meal', ''],
+    ['cancelled', { cancelledBy: 'restaurant' }, 'The restaurant couldn’t take this order', 'Nothing was charged. Please ask the staff.'],
+    ['cancelled', { cancelledBy: 'customer' }, 'You cancelled this order', 'Nothing was charged.'],
+    ['cancelled', { paymentStatus: 'refunded' }, 'The restaurant couldn’t take this order', 'Your online payment was refunded.'],
+  ])('%s %o: headline and line', (status, extra, headline, detail) => {
+    const o = qr({ status, ...extra });
+    expect(statusHeadline(o)).toBe(headline);
+    expect(statusDetail(o)).toBe(detail);
+  });
+
+  it('four steps: Sent · Accepted · Preparing · Served', () => {
+    const states = (status: string) => qrTrackerSteps({ status }).map((s) => s.state);
+    expect(qrTrackerSteps({ status: 'pending_approval' }).map((s) => s.label)).toEqual([
+      'Sent',
+      'Accepted',
+      'Preparing',
+      'Served',
+    ]);
+    expect(states('pending_approval')).toEqual(['current', 'upcoming', 'upcoming', 'upcoming']);
+    expect(states('active')).toEqual(['done', 'current', 'upcoming', 'upcoming']);
+    expect(states('preparing')).toEqual(['done', 'done', 'current', 'upcoming']);
+    expect(states('ready')).toEqual(['done', 'done', 'done', 'current']);
+    expect(states('serving')).toEqual(['done', 'done', 'done', 'current']);
+    expect(states('completed')).toEqual(['done', 'done', 'done', 'done']);
+    expect(states('cancelled')).toEqual(['upcoming', 'upcoming', 'upcoming', 'upcoming']);
+  });
+
+  it('the pay section opens from Accepted, never while waiting or once settled', () => {
+    expect(qrPayOpen(qr())).toBe(false);
+    for (const status of ['active', 'preparing', 'ready', 'serving']) {
+      expect(qrPayOpen(qr({ status }))).toBe(true);
+    }
+    expect(qrPayOpen(qr({ status: 'cancelled' }))).toBe(false);
+    expect(qrPayOpen(qr({ status: 'completed', isTerminal: true }))).toBe(false);
+    expect(qrPayOpen(qr({ status: 'active', paymentStatus: 'paid', balanceDue: 0 }))).toBe(false);
+    expect(qrPayOpen(qr({ status: 'active', paymentStatus: 'partial', balanceDue: 100 }))).toBe(true);
+    expect(qrPayOpen(qr({ status: 'active', orderSource: 'online' }))).toBe(false);
+  });
+
+  it('payment line: "Pay at the end" (muted) while unpaid; paid and partial as before', () => {
+    expect(paymentLine(qr(), money)).toEqual({ label: 'Pay at the end', tone: 'muted' });
+    expect(paymentLine(qr({ status: 'active' }), money)).toEqual({ label: 'Pay at the end', tone: 'muted' });
+    expect(paymentLine(qr({ paymentStatus: 'paid', balanceDue: 0 }), money).label).toBe('Paid');
+    expect(paymentLine(qr({ paymentStatus: 'partial', balanceDue: 150 }), money).label).toBe('₹300 paid · ₹150 due');
+    expect(paymentLine(qr({ status: 'cancelled' }), money).label).toBe('Not charged');
+  });
+
+  it('online orders keep their copy', () => {
+    const online = qr({ orderSource: 'online', orderType: 'takeaway' });
+    expect(statusHeadline(online)).toBe('Waiting for the restaurant to accept your order');
+    expect(paymentLine(online, money).label).toBe('₹450 to pay');
   });
 });
