@@ -463,3 +463,179 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
     ).toBe(false);
   });
 });
+
+describe('order tracker bill: an allowlist, not a denylist (phase B hardening)', () => {
+  const storedLine = {
+    id: 'line-1',
+    menuItemId: 'mi-1',
+    name: 'Masala chai',
+    quantity: 2,
+    basePrice: 40,
+    totalPrice: 100,
+    status: 'preparing',
+    categoryId: 'cat-1',
+    taxCode: '996331',
+    taxCategory: 'food',
+    taxRate: 5,
+    cancellationNote: 'staff-only note',
+    cancelledBy: 'staff-1',
+    stock: { ingredients: [{ id: 'ing-1', qty: 0.2 }] },
+    stockOverride: true,
+    cancelledAfterPrep: false,
+    prepStartedAt: '2026-10-11T11:59:00.000Z',
+    futureInternalField: 'secret',
+    modifiers: {
+      size: { id: 'opt-1', name: 'Large', price: 10, costPrice: 4 },
+      addOns: [{ id: 'opt-2', name: 'Ginger', price: 0, sku: 'X' }],
+      removals: ['sugar'],
+      preparation: ['strong'],
+      specialInstructions: 'extra hot',
+      internal: 'nope',
+    },
+  };
+  const storedPricing = {
+    subtotal: 200,
+    taxRate: 5,
+    taxAmount: 10,
+    discountAmount: 20,
+    pointsDiscount: 5,
+    serviceCharge: 8,
+    serviceChargeRate: 4,
+    total: 203,
+    taxContext: { mode: 'regime', regime: 'gst', regionCode: 'KA' },
+    taxBreakdown: { regime: 'gst', items: [], componentTotals: {} },
+    coupon: {
+      couponId: 'cpn-1',
+      code: 'CHAI10',
+      type: 'percent',
+      value: 10,
+      maxDiscount: 50,
+      minOrderValue: 100,
+    },
+    loyaltyRedemption: { customerId: 'cus-1', points: 50 },
+    futureInternalField: 'secret',
+  };
+
+  it('returns only the receipt fields of each line and of the bill', async () => {
+    const { service } = setup(
+      orderRow({ items: [storedLine], pricing: storedPricing }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.items).toEqual([
+      {
+        id: 'line-1',
+        name: 'Masala chai',
+        quantity: 2,
+        basePrice: 40,
+        totalPrice: 100,
+        status: 'preparing',
+        modifiers: {
+          size: { name: 'Large', price: 10 },
+          addOns: [{ name: 'Ginger', price: 0 }],
+          removals: ['sugar'],
+          preparation: ['strong'],
+          specialInstructions: 'extra hot',
+        },
+      },
+    ]);
+    expect(order.pricing).toEqual({
+      subtotal: 200,
+      discountAmount: 20,
+      pointsDiscount: 5,
+      serviceCharge: 8,
+      serviceChargeRate: 4,
+      taxRate: 5,
+      taxAmount: 10,
+      total: 203,
+      coupon: { code: 'CHAI10' },
+    });
+    const json = JSON.stringify(order);
+    for (const leak of [
+      'secret',
+      'cus-1',
+      'cpn-1',
+      'ing-1',
+      'staff-only note',
+      'menuItemId',
+      'costPrice',
+      'taxContext',
+    ]) {
+      expect(json).not.toContain(leak);
+    }
+  });
+
+  it('drops malformed values instead of passing them through', async () => {
+    const { service } = setup(
+      orderRow({
+        items: [null, 'x', { name: 'Tea', quantity: 'two', totalPrice: 50 }],
+        pricing: { total: '210', subtotal: { evil: true } },
+      }),
+    );
+    const { order } = await service.getOrderByToken('tok', NOW);
+    expect(order.items).toEqual([{ name: 'Tea', totalPrice: 50 }]);
+    expect(order.pricing).toEqual({ total: 210 });
+  });
+});
+
+describe('order tracker write routes refuse suspended / deleted businesses (phase B hardening)', () => {
+  const unpaid = () =>
+    orderRow({
+      status: 'pending_approval',
+      paymentStatus: 'pending',
+      balanceDue: 210,
+    });
+
+  it.each([
+    ['suspended', 403, 'BUSINESS_SUSPENDED'],
+    ['deleted', 404, 'BUSINESS_NOT_FOUND'],
+  ] as const)(
+    'a %s business: self-report, checkout, feedback and cancel answer %i before acting',
+    async (status, http, code) => {
+      const report = setup(unpaid(), business({ status }));
+      const r = await errorOf(
+        report.service.createCustomerPayment('tok', {
+          amount: 210,
+          method: 'upi',
+        }),
+      );
+      expect([
+        r.getStatus(),
+        (r.getResponse() as { code?: string }).code,
+      ]).toEqual([http, code]);
+      expect(report.prisma.payment.findFirst).not.toHaveBeenCalled();
+
+      const checkout = setup(unpaid(), business({ status }));
+      const c = await errorOf(
+        checkout.service.createDodoPaymentSession(
+          'tok',
+          'http://localhost:5173/order/track/tok',
+        ),
+      );
+      expect(c.getStatus()).toBe(http);
+
+      const feedback = setup(
+        orderRow({ status: 'completed' }),
+        business({ status }),
+      );
+      (feedback.prisma.order as Record<string, unknown>).updateMany = jest.fn();
+      const f = await errorOf(
+        feedback.service.submitFeedback('tok', { rating: 5 }),
+      );
+      expect(f.getStatus()).toBe(http);
+      expect(
+        (feedback.prisma.order as Record<string, jest.Mock>).updateMany,
+      ).not.toHaveBeenCalled();
+
+      const cancel = setup(unpaid(), business({ status }));
+      const x = await errorOf(cancel.service.cancelByCustomer('tok'));
+      expect(x.getStatus()).toBe(http);
+      expect(cancel.orderService.cancelByCustomer).not.toHaveBeenCalled();
+    },
+  );
+
+  it('a missing business row reads as deleted', async () => {
+    const { service } = setup(unpaid(), null);
+    const err = await errorOf(service.submitFeedback('tok', { rating: 5 }));
+    expect(err.getStatus()).toBe(404);
+  });
+});

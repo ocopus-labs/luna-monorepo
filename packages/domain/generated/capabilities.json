@@ -14801,12 +14801,12 @@
         "short": {
           "ttl": 2000,
           "limit": 5,
-          "getTracker": "ip+route-param"
+          "getTracker": "ip+route-param+device"
         },
         "medium": {
           "ttl": 60000,
           "limit": 60,
-          "getTracker": "ip+route-param"
+          "getTracker": "ip+route-param+device"
         }
       },
       "skipThrottle": false,

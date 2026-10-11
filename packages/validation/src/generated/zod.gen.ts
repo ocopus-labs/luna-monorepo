@@ -4024,6 +4024,7 @@ export const zLoyaltyOverviewResponseDto = z.object({
 export const zMaintenanceStatusDto = z.object({
     message: z.string().nullable(),
     on: z.boolean(),
+    startsAt: z.iso.datetime().nullable(),
     until: z.iso.datetime().nullable()
 });
 
@@ -8025,6 +8026,7 @@ export const zUpdateLoyaltySettingsDto = z.object({
 export const zUpdateMaintenanceDto = z.object({
     message: z.string().max(200).nullish(),
     on: z.boolean(),
+    startsAt: z.iso.datetime().nullish(),
     until: z.iso.datetime().nullish()
 });
 
