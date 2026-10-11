@@ -17,6 +17,7 @@
     attemptStore,
     browserStorage,
     checkoutOnline,
+    checkoutPaymentOptions,
     createAddress,
     createRazorpayOrder,
     fetchAddresses,
@@ -79,28 +80,7 @@
   const gateRequired = $derived(config.authEnabled && customer.resolved && !customer.user);
   const phoneBlocked = $derived(config.requirePhoneVerification);
 
-  const paymentOptions = $derived.by(() => {
-    const opts: RadioOption[] = [];
-    const accepted = config.acceptedPaymentMethods;
-    if (config.gateways.razorpay.enabled && accepted.includes('razorpay')) {
-      opts.push({
-        value: 'razorpay',
-        label: 'Pay online',
-        description: `UPI, cards and netbanking${config.gateways.razorpay.test ? ' · test mode' : ''}`,
-      });
-    }
-    if (config.gateways.dodo.enabled && accepted.includes('dodo')) {
-      opts.push({ value: 'dodo', label: 'Pay with card', description: 'Secure hosted checkout' });
-    }
-    if (accepted.includes('cash')) {
-      opts.push({
-        value: 'cash',
-        label: isDelivery ? 'Pay on delivery' : 'Pay at pickup',
-        description: 'Cash or UPI to the restaurant',
-      });
-    }
-    return opts;
-  });
+  const paymentOptions = $derived<RadioOption[]>(checkoutPaymentOptions(config, isDelivery));
   let paymentMethod = $state('');
   $effect(() => {
     if (!paymentOptions.some((o) => o.value === paymentMethod)) {

@@ -67,6 +67,8 @@ async function go(path: string) {
 }
 
 const chai = (q = 1): Line => ({ menuItemId: menu.chai, name: 'Masala chai', quantity: q, basePrice: 40 });
+// Kitchen food: the KDS never shows ready-to-serve drinks (seedPosMenu's Drinks).
+const paneer = (q = 1): Line => ({ menuItemId: menu.paneer, name: 'Paneer tikka', quantity: q, basePrice: 260 });
 
 test('orders get the day’s call number, shown on the order page (BE-ORD-11)', async () => {
   const a = await createOrder(host, { orderType: 'takeaway', items: [chai()] });
@@ -126,7 +128,7 @@ test('at 1280 an open order opens in a peek panel without leaving the list (ORD-
 
 test('Recall puts a just-completed order back on the KDS as ready (BE-ORD-08)', async () => {
   test.skip(!pro, 'The KDS needs the Pro plan (set E2E_SUPER_ADMIN_EMAIL / _PASSWORD).');
-  const order = await createOrder(host, { orderType: 'takeaway', items: [chai(1)] });
+  const order = await createOrder(host, { orderType: 'takeaway', items: [paneer(1)] });
   await allItems(host, order, 'ready');
   await orderStatus(host, order.id, 'completed');
   await go('/kitchen-display/orders');
@@ -145,14 +147,9 @@ test('Recall puts a just-completed order back on the KDS as ready (BE-ORD-08)', 
 
 test('a long ticket continues in the next block with a "continued" header', async () => {
   test.skip(!pro, 'The KDS needs the Pro plan (set E2E_SUPER_ADMIN_EMAIL / _PASSWORD).');
-  const names = ['Masala chai', 'Lime soda', 'Paneer tikka'] as const;
-  const ids = [menu.chai, menu.soda, menu.paneer];
-  const prices = [40, 90, 260];
+  // Kitchen lines only: ready-to-serve drinks are not on the ticket at all.
   const items: Line[] = Array.from({ length: 14 }, (_, i) => ({
-    menuItemId: ids[i % 3]!,
-    name: names[i % 3]!,
-    quantity: 1,
-    basePrice: prices[i % 3]!,
+    ...paneer(1),
     modifiers: { specialInstructions: `Seat ${i + 1}` },
   }));
   const order = await createOrder(host, { orderType: 'takeaway', items });
@@ -186,14 +183,20 @@ test('the hall board lists recent pickups and can switch this screen to light (B
   await page.setViewportSize({ width: 1280, height: 800 });
   await go('/kitchen-display/status');
   await expect(page.getByRole('region', { name: 'Picked up' }).getByText(callOf(order), { exact: true })).toBeVisible();
-  await expect(page.locator('html')).toHaveClass(/dark/);
+  // The staff board follows the app's theme until this screen picks its own
+  // (OrderBoard `useSurfaceTheme`, since the public board shared it); the
+  // public board is the one that is dark by default.
+  const html = page.locator('html');
+  const startedDark = ((await html.getAttribute('class')) ?? '').split(/\s+/).includes('dark');
+  const [flip, back] = startedDark ? ['Light screen', 'Dark screen'] : ['Dark screen', 'Light screen'];
+  const flipped = (h: typeof html) => (startedDark ? expect(h).not.toHaveClass(/dark/) : expect(h).toHaveClass(/dark/));
   await page.mouse.move(400, 400);
-  await page.getByRole('button', { name: 'Light screen' }).click();
-  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await page.getByRole('button', { name: flip }).click();
+  await flipped(html);
   await page.reload();
   await settle(page);
-  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  await flipped(html);
   await expectNoA11yViolations(page);
   await page.mouse.move(420, 420);
-  await page.getByRole('button', { name: 'Dark screen' }).click();
+  await page.getByRole('button', { name: back }).click();
 });
