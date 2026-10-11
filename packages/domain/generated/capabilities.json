@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 660,
+  "routeCount": 663,
   "routes": [
     {
       "method": "GET",
@@ -612,6 +612,52 @@
           "ttl": 60000
         }
       },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing/invoices",
+      "routePath": "/admin/billing/invoices",
+      "controller": "PlatformInvoiceAdminController",
+      "handler": "list",
+      "file": "src/modules/platform-invoice/platform-invoice-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing/invoices/:id/pdf",
+      "routePath": "/admin/billing/invoices/:id/pdf",
+      "controller": "PlatformInvoiceAdminController",
+      "handler": "pdf",
+      "file": "src/modules/platform-invoice/platform-invoice-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -3986,7 +4032,33 @@
       "optionalAuth": false,
       "roles": [
         "restaurant_owner",
-        "franchise_owner"
+        "franchise_owner",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/invoices/:invoiceId/pdf",
+      "routePath": "/business/:businessId/billing/invoices/:invoiceId/pdf",
+      "controller": "PlatformInvoiceController",
+      "handler": "pdf",
+      "file": "src/modules/platform-invoice/platform-invoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4059,7 +4131,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4084,7 +4157,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
