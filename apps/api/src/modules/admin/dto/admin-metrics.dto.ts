@@ -15,6 +15,8 @@ import {
  * null ("—") when the denominator is zero. Months and days are IST.
  */
 
+import { AdminOffsetListQueryDto } from 'src/lib/admin-list';
+
 const MONTH = /^\d{4}-(0[1-9]|1[0-2])$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -71,10 +73,40 @@ export class AcknowledgeDriftDto {
   reason: string;
 }
 
-export class BillingDriftQueryDto {
+/** Reconcile finding fields (`billing_drifts.field`). */
+export const BILLING_DRIFT_FIELDS = [
+  'status',
+  'plan',
+  'amount',
+  'cancel_at_period_end',
+  'period_end',
+  'scheduled_change',
+  'ledger_mrr',
+  'missing_at_dodo',
+] as const;
+export const BILLING_DRIFT_SORT_KEYS = [
+  'lastSeenAt',
+  'firstSeenAt',
+  'resolvedAt',
+] as const;
+
+/**
+ * Findings, newest sighting first. `from`/`to` are IST days on the last
+ * sighting; search is the business name or an exact Dodo subscription id.
+ */
+export class BillingDriftQueryDto extends AdminOffsetListQueryDto {
   @IsOptional()
   @IsIn(['open', 'resolved'])
   status?: 'open' | 'resolved';
+
+  @IsOptional()
+  @IsIn(BILLING_DRIFT_FIELDS)
+  field?: (typeof BILLING_DRIFT_FIELDS)[number];
+
+  /** Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
+  @IsOptional()
+  @IsIn(BILLING_DRIFT_SORT_KEYS)
+  sortBy?: (typeof BILLING_DRIFT_SORT_KEYS)[number];
 }
 
 // ── Shared ───────────────────────────────────────────────────────────────
@@ -368,6 +400,12 @@ export class BillingDriftRowDto {
 export class BillingDriftListDto {
   data: BillingDriftRowDto[];
   lastRunAt: Date | null;
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  /** Snapshot this page was read at; send it back for the next page. */
+  asOf: Date;
 }
 
 export class BillingReconcileResultDto {

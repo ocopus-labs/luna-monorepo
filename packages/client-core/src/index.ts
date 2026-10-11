@@ -127,6 +127,7 @@ export * from './admin/subscriptions';
 export * from './admin/console';
 export * from './admin/revenue';
 export * from './admin/invoices';
+export * from './admin/list';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';

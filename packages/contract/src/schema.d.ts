@@ -269,7 +269,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All announcements (paginated, includes inactive/expired). */
+        /** All announcements (paginated, includes inactive/expired), newest first. */
         get: operations["AdminAnnouncementController_getAll"];
         put?: never;
         post: operations["AdminAnnouncementController_create"];
@@ -351,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Platform audit, newest first, cursor-paged (pa15). */
+        /** Platform audit, newest first, cursor-paged (pa15). Days are IST. */
         get: operations["AdminController_listPlatformAudit"];
         put?: never;
         post?: never;
@@ -9494,6 +9494,11 @@ export interface components {
             business: components["schemas"]["AdminBusinessDetailDto"];
         };
         AdminBusinessListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessRowDto"][];
             limit: number;
             page: number;
@@ -9525,6 +9530,11 @@ export interface components {
             total: string | null;
         };
         AdminBusinessOrderListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessOrderDto"][];
             limit: number;
             page: number;
@@ -9547,6 +9557,11 @@ export interface components {
             status: string;
         };
         AdminBusinessPaymentListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessPaymentDto"][];
             limit: number;
             page: number;
@@ -9909,6 +9924,11 @@ export interface components {
             timeline: components["schemas"]["AdminSubscriptionTimelineItemDto"][];
         };
         AdminSubscriptionListResponseDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminSubscriptionRowDto"][];
             limit: number;
             page: number;
@@ -9980,6 +10000,11 @@ export interface components {
             taxPaise?: number;
         };
         AdminTenantAuditListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminTenantAuditRowDto"][];
             limit: number;
             page: number;
@@ -10069,6 +10094,11 @@ export interface components {
             user: components["schemas"]["AdminUserDetailDto"];
         };
         AdminUserListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminUserRowDto"][];
             limit: number;
             page: number;
@@ -10138,6 +10168,11 @@ export interface components {
             event: components["schemas"]["AdminWebhookDetailDto"];
         };
         AdminWebhookListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminWebhookRowDto"][];
             limit: number;
             /** @description Failed + needs-attention events platform-wide. */
@@ -10446,6 +10481,11 @@ export interface components {
             updatedAt: string;
         };
         AnnouncementListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AnnouncementDto"][];
             limit: number;
             page: number;
@@ -10578,9 +10618,18 @@ export interface components {
             details: components["schemas"]["BillingDetailsDto"];
         };
         BillingDriftListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["BillingDriftRowDto"][];
             /** Format: date-time */
             lastRunAt: string | null;
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
         };
         BillingDriftRowDto: {
             businessId: string | null;
@@ -15463,8 +15512,15 @@ export interface components {
             whiteLabel: boolean;
         };
         PlatformAuditListDto: {
+            /**
+             * Format: date-time
+             * @description When this page was read.
+             */
+            asOf: string;
             data: components["schemas"]["PlatformAuditRowDto"][];
             nextCursor: string | null;
+            /** @description Rows matching the whole filter (every page). */
+            total: number;
         };
         PlatformAuditRowDto: {
             action: string;
@@ -18937,7 +18993,23 @@ export interface operations {
     AdminAnnouncementController_getAll: {
         parameters: {
             query?: {
+                sortBy?: "createdAt" | "expiresAt" | "publishAt";
+                type?: "info" | "warning" | "maintenance" | "critical";
+                target?: "staff" | "all" | "business_owners" | "specific_plan";
+                state?: "off" | "expired" | "live" | "scheduled";
                 page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
                 limit?: number;
             };
             header?: never;
@@ -19095,16 +19167,22 @@ export interface operations {
     };
     AdminController_listPlatformAudit: {
         parameters: {
-            query: {
+            query?: {
                 actor?: string;
+                /** @description Prefix (`admin.billing`); `admin.read` shows the read rows. */
                 action?: string;
                 targetType?: string;
                 target?: string;
                 businessId?: string;
-                from?: string;
-                to?: string;
                 cursor?: string;
-                limit: number;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19124,14 +19202,22 @@ export interface operations {
     };
     AdminController_exportPlatformAudit: {
         parameters: {
-            query: {
-                actor: string;
-                action: string;
-                targetType: string;
-                target: string;
-                businessId: string;
-                from: string;
-                to: string;
+            query?: {
+                actor?: string;
+                /** @description Prefix (`admin.billing`); `admin.read` shows the read rows. */
+                action?: string;
+                targetType?: string;
+                target?: string;
+                businessId?: string;
+                cursor?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19151,6 +19237,23 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "resolved";
+                field?: "status" | "amount" | "plan" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
+                /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
+                sortBy?: "firstSeenAt" | "lastSeenAt" | "resolvedAt";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19215,15 +19318,23 @@ export interface operations {
     PlatformInvoiceAdminController_list: {
         parameters: {
             query?: {
+                sortBy?: "number" | "issuedAt" | "totalPaise";
                 kind?: "invoice" | "credit_note";
                 businessId?: string;
                 /** @description Exact or leading part of a document number. */
                 number?: string;
-                /** @description Issued on or after (ISO date or instant). */
-                from?: string;
-                /** @description Issued before (exclusive). */
-                to?: string;
+                einvoiceStatus?: "failed" | "pending" | "cancelled" | "registered" | "not_required";
+                supplyType?: "intra" | "inter";
+                /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
+                b2b?: "true" | "false";
                 cursor?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
                 limit?: number;
             };
             header?: never;
@@ -19308,16 +19419,29 @@ export interface operations {
     };
     AdminController_listAllBusinesses: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: string;
-                type?: string;
-                search?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
+                /** @description Live plan slug. */
                 plan?: string;
-                billingStatus?: string;
-                sortBy?: string;
-                sortOrder?: string;
+                /** @description Live billing status. */
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19358,12 +19482,29 @@ export interface operations {
     };
     AdminController_exportBusinesses: {
         parameters: {
-            query: {
-                status: string;
-                type: string;
-                search: string;
-                plan: string;
-                billingStatus: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
+                /** @description Live plan slug. */
+                plan?: string;
+                /** @description Live billing status. */
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19444,9 +19585,23 @@ export interface operations {
     };
     AdminController_getBusinessAuditLogs: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -19468,10 +19623,23 @@ export interface operations {
     };
     AdminController_getBusinessOrders: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: unknown;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -19519,9 +19687,23 @@ export interface operations {
     };
     AdminController_getBusinessPayments: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -20069,14 +20251,28 @@ export interface operations {
     };
     AdminController_getAllSubscriptions: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
+                /** @description Absent = live rows only; a status shows that state, history included. */
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: string;
-                search?: string;
+                source?: "admin" | "free" | "trial" | "dodo" | "comp";
                 businessId?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -20113,11 +20309,28 @@ export interface operations {
     };
     AdminController_exportSubscriptions: {
         parameters: {
-            query: {
-                status: string;
-                planId: string;
-                source: string;
-                search: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
+                /** @description Absent = live rows only; a status shows that state, history included. */
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
+                planId?: string;
+                source?: "admin" | "free" | "trial" | "dodo" | "comp";
+                businessId?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -20307,15 +20520,27 @@ export interface operations {
     };
     AdminController_listAllUsers: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                banned?: string;
-                twoFactor?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "createdAt" | "updatedAt" | "email";
+                role?: "user" | "super_admin";
+                banned?: "true" | "false";
+                twoFactor?: "true" | "false";
+                emailVerified?: "true" | "false";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
                 search?: string;
-                role?: string;
-                sortBy?: string;
-                sortOrder?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -20356,11 +20581,27 @@ export interface operations {
     };
     AdminController_exportUsers: {
         parameters: {
-            query: {
-                banned: string;
-                twoFactor: string;
-                search: string;
-                role: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "createdAt" | "updatedAt" | "email";
+                role?: "user" | "super_admin";
+                banned?: "true" | "false";
+                twoFactor?: "true" | "false";
+                emailVerified?: "true" | "false";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -20667,15 +20908,28 @@ export interface operations {
     };
     AdminController_getWebhookEvents: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                provider?: string;
-                status?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "processedAt" | "attempts";
+                provider?: "dodo" | "razorpay" | "stripe";
+                status?: "failed" | "processing" | "processed" | "ignored" | "stale" | "needs_attention";
+                /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
-                startDate?: string;
-                endDate?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;

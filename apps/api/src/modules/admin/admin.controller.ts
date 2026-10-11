@@ -20,7 +20,7 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import { AdminService, type AdminContext } from './admin.service';
@@ -65,6 +65,14 @@ import {
   TransferOwnershipDto,
 } from './dto/admin-console.dto';
 import { BanUserDto } from './dto/ban-user.dto';
+import {
+  AdminBusinessListQueryDto,
+  AdminBusinessTabQueryDto,
+  AdminSubscriptionListQueryDto,
+  AdminUserListQueryDto,
+  AdminWebhookListQueryDto,
+  PlatformAuditListQueryDto,
+} from './dto/admin-list-queries.dto';
 import {
   AdminBusinessDetailResponseDto,
   AdminBusinessListDto,
@@ -191,35 +199,14 @@ export class AdminController {
 
   // ==================== BUSINESSES (pa02, pa03) ====================
 
+  /**
+   * pa02. Newest first by default (`sortBy` allowlist, `id` tie-breaker);
+   * every filter is validated by the DTO and applied server-side.
+   */
   @Get('businesses')
   @ApiOkResponse({ type: AdminBusinessListDto })
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'type', required: false })
-  @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'sortBy', required: false })
-  @ApiQuery({ name: 'sortOrder', required: false })
-  @ApiQuery({ name: 'plan', required: false })
-  @ApiQuery({ name: 'billingStatus', required: false })
-  async listAllBusinesses(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status?: string,
-    @Query('type') type?: string,
-    @Query('search') search?: string,
-    @Query('plan') plan?: string,
-    @Query('billingStatus') billingStatus?: string,
-    @Query('sortBy') sortBy?: string,
-    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
-  ) {
-    return this.adminService.listAllBusinesses(page, limit, {
-      status,
-      type,
-      search,
-      plan,
-      billingStatus,
-      sortBy,
-      sortOrder,
-    });
+  async listAllBusinesses(@Query() q: AdminBusinessListQueryDto) {
+    return this.adminService.listAllBusinesses(q);
   }
 
   /** Streamed CSV of the filtered businesses (BE-PA-30). */
@@ -228,13 +215,17 @@ export class AdminController {
     @Res() res: Response,
     @Session() session: UserSession,
     @Req() req: Request,
-    @Query('status') status?: string,
-    @Query('type') type?: string,
-    @Query('search') search?: string,
-    @Query('plan') plan?: string,
-    @Query('billingStatus') billingStatus?: string,
+    @Query() q: AdminBusinessListQueryDto,
   ) {
-    const filters = { status, type, search, plan, billingStatus };
+    const filters = {
+      status: q.status,
+      type: q.type,
+      search: q.search,
+      plan: q.plan,
+      billingStatus: q.billingStatus,
+      from: q.from,
+      to: q.to,
+    };
     await this.adminService.auditExport(
       this.ctx(session, req),
       'businesses',
@@ -338,21 +329,16 @@ export class AdminController {
   /** Orders tab (masked customer, D19). One read audit per page view. */
   @Get('businesses/:id/orders')
   @ApiOkResponse({ type: AdminBusinessOrderListDto })
-  @ApiQuery({ name: 'status', required: false })
   async getBusinessOrders(
     @Param('id') businessId: string,
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status: string | undefined,
+    @Query() q: AdminBusinessTabQueryDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
     return this.adminService.adminGetBusinessOrders(
       businessId,
       this.ctx(session, req),
-      page,
-      limit,
-      status,
+      q,
     );
   }
 
@@ -381,16 +367,14 @@ export class AdminController {
   @ApiOkResponse({ type: AdminBusinessPaymentListDto })
   async getBusinessPayments(
     @Param('id') businessId: string,
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query() q: AdminBusinessTabQueryDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
     return this.adminService.adminGetBusinessPayments(
       businessId,
       this.ctx(session, req),
-      page,
-      limit,
+      { page: q.page, limit: q.limit, asOf: q.asOf },
     );
   }
 
@@ -398,16 +382,14 @@ export class AdminController {
   @ApiOkResponse({ type: AdminTenantAuditListDto })
   async getBusinessAuditLogs(
     @Param('id') businessId: string,
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Query() q: AdminBusinessTabQueryDto,
     @Session() session: UserSession,
     @Req() req: Request,
   ) {
     return this.adminService.adminGetBusinessAuditLogs(
       businessId,
       this.ctx(session, req),
-      page,
-      limit,
+      { page: q.page, limit: q.limit, asOf: q.asOf },
     );
   }
 
@@ -431,33 +413,11 @@ export class AdminController {
 
   // ==================== USERS (pa04, pa05) ====================
 
+  /** pa04. Newest first by default; filters validated and server-side. */
   @Get('users')
   @ApiOkResponse({ type: AdminUserListDto })
-  @ApiQuery({ name: 'banned', required: false })
-  @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'role', required: false })
-  @ApiQuery({ name: 'sortBy', required: false })
-  @ApiQuery({ name: 'sortOrder', required: false })
-  @ApiQuery({ name: 'twoFactor', required: false })
-  async listAllUsers(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('banned') banned?: string,
-    @Query('twoFactor') twoFactor?: string,
-    @Query('search') search?: string,
-    @Query('role') role?: string,
-    @Query('sortBy') sortBy?: string,
-    @Query('sortOrder') sortOrder?: 'asc' | 'desc',
-  ) {
-    return this.adminService.listAllUsers(page, limit, {
-      banned: banned === 'true' ? true : banned === 'false' ? false : undefined,
-      twoFactor:
-        twoFactor === 'true' ? true : twoFactor === 'false' ? false : undefined,
-      search,
-      role,
-      sortBy,
-      sortOrder,
-    });
+  async listAllUsers(@Query() q: AdminUserListQueryDto) {
+    return this.adminService.listAllUsers(q);
   }
 
   /** Streamed CSV of the filtered users (BE-PA-30). */
@@ -466,17 +426,16 @@ export class AdminController {
     @Res() res: Response,
     @Session() session: UserSession,
     @Req() req: Request,
-    @Query('banned') banned?: string,
-    @Query('twoFactor') twoFactor?: string,
-    @Query('search') search?: string,
-    @Query('role') role?: string,
+    @Query() q: AdminUserListQueryDto,
   ) {
     const filters = {
-      banned: banned === 'true' ? true : banned === 'false' ? false : undefined,
-      twoFactor:
-        twoFactor === 'true' ? true : twoFactor === 'false' ? false : undefined,
-      search,
-      role,
+      banned: q.banned,
+      twoFactor: q.twoFactor,
+      emailVerified: q.emailVerified,
+      search: q.search,
+      role: q.role,
+      from: q.from,
+      to: q.to,
     };
     await this.adminService.auditExport(
       this.ctx(session, req),
@@ -743,29 +702,13 @@ export class AdminController {
 
   // ==================== SUBSCRIPTIONS (pa06, pa07) ====================
 
+  /** pa06. Newest first by default; live rows unless a status is chosen. */
   @Get('subscriptions')
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'planId', required: false })
-  @ApiQuery({ name: 'source', required: false })
-  @ApiQuery({ name: 'search', required: false })
-  @ApiQuery({ name: 'businessId', required: false })
   @ApiOkResponse({ type: AdminSubscriptionListResponseDto })
   async getAllSubscriptions(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
-    @Query('status') status?: string,
-    @Query('planId') planId?: string,
-    @Query('source') source?: string,
-    @Query('search') search?: string,
-    @Query('businessId') businessId?: string,
+    @Query() q: AdminSubscriptionListQueryDto,
   ): Promise<AdminSubscriptionListResponseDto> {
-    return this.adminService.getAllSubscriptions(page, limit, {
-      status,
-      planId,
-      source,
-      search,
-      businessId,
-    });
+    return this.adminService.getAllSubscriptions(q);
   }
 
   /** Streamed CSV (payer masked, MRR in rupees) (BE-PA-30). */
@@ -774,12 +717,17 @@ export class AdminController {
     @Res() res: Response,
     @Session() session: UserSession,
     @Req() req: Request,
-    @Query('status') status?: string,
-    @Query('planId') planId?: string,
-    @Query('source') source?: string,
-    @Query('search') search?: string,
+    @Query() q: AdminSubscriptionListQueryDto,
   ) {
-    const filters = { status, planId, source, search };
+    const filters = {
+      status: q.status,
+      planId: q.planId,
+      source: q.source,
+      search: q.search,
+      businessId: q.businessId,
+      from: q.from,
+      to: q.to,
+    };
     await this.adminService.auditExport(
       this.ctx(session, req),
       'subscriptions',
@@ -935,32 +883,11 @@ export class AdminController {
 
   // ==================== WEBHOOKS (pa13, pa14) ====================
 
+  /** pa13. Newest first by default; filters validated and server-side. */
   @Get('webhooks')
   @ApiOkResponse({ type: AdminWebhookListDto })
-  @ApiQuery({ name: 'provider', required: false })
-  @ApiQuery({ name: 'status', required: false })
-  @ApiQuery({ name: 'eventType', required: false })
-  @ApiQuery({ name: 'startDate', required: false })
-  @ApiQuery({ name: 'endDate', required: false })
-  @ApiQuery({ name: 'businessId', required: false })
-  async getWebhookEvents(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
-    @Query('provider') provider?: string,
-    @Query('status') status?: string,
-    @Query('eventType') eventType?: string,
-    @Query('businessId') businessId?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-  ) {
-    return this.adminService.getWebhookEvents(page, limit, {
-      provider,
-      status,
-      eventType,
-      businessId,
-      startDate: optionalDate(startDate),
-      endDate: optionalDate(endDate),
-    });
+  async getWebhookEvents(@Query() q: AdminWebhookListQueryDto) {
+    return this.adminService.getWebhookEvents(q);
   }
 
   @Get('webhooks/:id')
@@ -1051,41 +978,13 @@ export class AdminController {
     });
   }
 
-  /** Platform audit, newest first, cursor-paged (pa15). */
+  /** Platform audit, newest first, cursor-paged (pa15). Days are IST. */
   @Get('audit/platform')
-  @ApiQuery({ name: 'actor', required: false })
-  @ApiQuery({ name: 'action', required: false })
-  @ApiQuery({ name: 'targetType', required: false })
-  @ApiQuery({ name: 'target', required: false })
-  @ApiQuery({ name: 'businessId', required: false })
-  @ApiQuery({ name: 'from', required: false })
-  @ApiQuery({ name: 'to', required: false })
-  @ApiQuery({ name: 'cursor', required: false })
   @ApiOkResponse({ type: PlatformAuditListDto })
   listPlatformAudit(
-    @Query('actor') actor?: string,
-    @Query('action') action?: string,
-    @Query('targetType') targetType?: string,
-    @Query('target') target?: string,
-    @Query('businessId') businessId?: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-    @Query('cursor') cursor?: string,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 50,
+    @Query() q: PlatformAuditListQueryDto,
   ): Promise<PlatformAuditListDto> {
-    return this.adminService.listPlatformAudit(
-      {
-        actor,
-        action,
-        targetType,
-        target,
-        businessId,
-        from: optionalDate(from),
-        to: optionalDate(to),
-      },
-      cursor,
-      limit,
-    );
+    return this.adminService.listPlatformAudit(q);
   }
 
   /** Streamed CSV of the filtered platform audit (filters before export). */
@@ -1094,22 +993,16 @@ export class AdminController {
     @Res() res: Response,
     @Session() session: UserSession,
     @Req() req: Request,
-    @Query('actor') actor?: string,
-    @Query('action') action?: string,
-    @Query('targetType') targetType?: string,
-    @Query('target') target?: string,
-    @Query('businessId') businessId?: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
+    @Query() q: PlatformAuditListQueryDto,
   ) {
     const filters = {
-      actor,
-      action,
-      targetType,
-      target,
-      businessId,
-      from: optionalDate(from),
-      to: optionalDate(to),
+      actor: q.actor,
+      action: q.action,
+      targetType: q.targetType,
+      target: q.target,
+      businessId: q.businessId,
+      from: q.from,
+      to: q.to,
     };
     await this.adminService.auditExport(
       this.ctx(session, req),

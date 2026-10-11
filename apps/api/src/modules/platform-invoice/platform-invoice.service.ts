@@ -33,6 +33,13 @@ import {
   type TaxInvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
 import { startOfDayInTz } from 'src/lib/common/utils/date.util';
+import {
+  column,
+  flag,
+  istDateRange,
+  searchText,
+  sortOrderBy,
+} from 'src/lib/admin-list';
 import { isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
 import {
@@ -646,16 +653,31 @@ export class PlatformInvoiceService implements OnModuleInit {
   private adminWhere(
     q: AdminPlatformInvoiceQueryDto,
   ): Prisma.PlatformInvoiceWhereInput {
-    const issuedAt: Prisma.DateTimeFilter = {};
-    if (q.from) issuedAt.gte = new Date(q.from);
-    if (q.to) issuedAt.lt = new Date(q.to);
+    const issuedAt = istDateRange(q.from, q.to);
+    const search = searchText(q.search);
+    const b2b = flag(q.b2b);
     return {
       ...(q.kind ? { kind: q.kind } : {}),
       ...(q.businessId ? { restaurantId: q.businessId } : {}),
       ...(q.number
         ? { number: { startsWith: q.number.trim().toUpperCase() } }
         : {}),
-      ...(q.from || q.to ? { issuedAt } : {}),
+      ...(q.einvoiceStatus ? { einvoiceStatus: q.einvoiceStatus } : {}),
+      ...(q.supplyType ? { supplyType: q.supplyType } : {}),
+      ...(b2b !== undefined ? { b2b } : {}),
+      ...(issuedAt ? { issuedAt } : {}),
+      ...(search
+        ? {
+            OR: [
+              { number: { startsWith: search.toUpperCase() } },
+              {
+                restaurant: {
+                  name: { contains: search, mode: 'insensitive' },
+                },
+              },
+            ],
+          }
+        : {}),
     };
   }
 
@@ -677,7 +699,16 @@ export class PlatformInvoiceService implements OnModuleInit {
     const [rows, invoices, credits] = await Promise.all([
       this.prisma.platformInvoice.findMany({
         where,
-        orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
+        orderBy: sortOrderBy(
+          q.sortBy,
+          q.sortOrder,
+          {
+            issuedAt: column('issuedAt'),
+            totalPaise: column('totalPaise'),
+            number: column('number'),
+          },
+          'issuedAt',
+        ),
         take: limit + 1,
         ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
         include: {

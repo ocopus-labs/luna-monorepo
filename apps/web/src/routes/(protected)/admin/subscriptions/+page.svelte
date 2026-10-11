@@ -2,7 +2,6 @@
   import {
     ADMIN_SOURCE_LABELS,
     ADMIN_STATUS_OPTIONS,
-    ADMIN_SUBSCRIPTION_PAGE_SIZE,
     adminKeys,
     adminRenewal,
     adminStatusView,
@@ -14,66 +13,69 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain';
-  import {
-    Badge,
-    Button,
-    EmptyState,
-    ErrorState,
-    Field,
-    Icon,
-    Input,
-    Select,
-    Skeleton,
-    StatusBadge,
-    Table,
-  } from '@ocopus/ui';
-  import { goto } from '$app/navigation';
+  import { Badge, Button, ErrorState, Field, Select, StatusBadge, Table } from '@ocopus/ui';
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import Pager from '$lib/admin/Pager.svelte';
   import SubscriptionDrawer from '$lib/admin/SubscriptionDrawer.svelte';
+  import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
+  import { dateOrDash } from '$lib/admin/format';
+  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import SortHead from '$lib/admin/list/SortHead.svelte';
+  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { billingDate, paise } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
-   * Admin › Subscriptions (platform-admin §15.1 pa06, phase A, read only):
-   * one row per business subscription, filtered by status, plan and source,
-   * searchable by business or payer, 25 a page. The filters live in the URL
-   * so a view can be shared. A row opens the pa07 drawer, where the
-   * phase B billing actions are.
+   * Admin › Subscriptions (platform-admin §15.1 pa06): one row per business
+   * subscription, newest first. The server sorts, filters and pages: status
+   * (live rows unless one is chosen), plan, source, started in an IST range,
+   * and a search over business, payer email or an id. The view is in the
+   * URL. A row opens the pa07 drawer, where the billing actions are.
    */
   const env = publicEnv();
   const client = browserStaffClient();
 
-  const query = $derived.by((): AdminSubscriptionQuery => {
-    const p = page.url.searchParams;
-    return {
-      page: Number(p.get('page') ?? '1') || 1,
-      limit: ADMIN_SUBSCRIPTION_PAGE_SIZE,
-      status: p.get('status'),
-      planId: p.get('plan'),
-      source: p.get('source'),
-      search: p.get('q'),
-    };
+  const list = new AdminList({
+    facets: {
+      status: ADMIN_STATUS_OPTIONS.map((o) => o.value),
+      planId: null,
+      source: Object.keys(ADMIN_SOURCE_LABELS),
+    },
+    sortKeys: ['createdAt', 'updatedAt', 'currentPeriodEnd'],
+    defaultSort: 'createdAt',
+    dates: true,
+    search: true,
   });
+  const query = $derived(list.params as AdminSubscriptionQuery);
 
-  const list = createQuery(() => ({
+  const result = createQuery(() => ({
     queryKey: adminKeys.subscriptions(query),
     queryFn: () => fetchAdminSubscriptions(client, query),
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
+  $effect(() => {
+    if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
+  });
   const section = sectionState(
-    () => list,
+    () => result,
     () => ({ isEmpty: (r) => r.data.length === 0 }),
   );
   const plans = createQuery(() => ({
     queryKey: queryKeys.account.plans(),
     queryFn: () => fetchPlans(client),
   }));
+  function refresh() {
+    list.release();
+    void result.refetch();
+  }
 
   const ALL = '';
-  const statusOptions = [{ value: ALL, label: 'Any status' }, ...ADMIN_STATUS_OPTIONS];
+  const statusOptions = [{ value: ALL, label: 'Live (any)' }, ...ADMIN_STATUS_OPTIONS];
   const sourceOptions = [
     { value: ALL, label: 'Any source' },
     ...Object.entries(ADMIN_SOURCE_LABELS).map(([value, label]) => ({ value, label })),
@@ -82,30 +84,8 @@
     { value: ALL, label: 'Any plan' },
     ...(plans.data ?? []).map((p) => ({ value: p.id, label: p.name })),
   ]);
+  const facet = (k: string) => list.view.facets[k] ?? ALL;
 
-  function setParams(next: Record<string, string | null>, resetPage = true) {
-    const url = new URL(page.url);
-    for (const [k, v] of Object.entries(next)) {
-      if (v) url.searchParams.set(k, v);
-      else url.searchParams.delete(k);
-    }
-    if (resetPage) url.searchParams.delete('page');
-    void goto(`${url.pathname}${url.search}`, {
-      replaceState: true,
-      keepFocus: true,
-      noScroll: true,
-    });
-  }
-
-  let search = $state(page.url.searchParams.get('q') ?? '');
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(value: string) {
-    search = value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => setParams({ q: value.trim() || null }), 300);
-  }
-
-  const filtered = $derived(!!(query.status || query.planId || query.source || query.search));
   const typeLabel = (type: string) =>
     BUSINESS_TYPE_CONFIG[type as BusinessType]?.label ?? type.replace(/_/g, ' ');
 
@@ -130,104 +110,80 @@
     lead="One row per business. MRR is each subscription’s own monthly amount before GST; nothing here is totalled."
   />
 
-  <div class="flex flex-wrap items-end gap-3 pb-5" role="search" aria-label="Filter subscriptions">
-    <Field.Root class="w-full max-w-xs">
-      <Field.Label>Search</Field.Label>
-      <Input
-        type="search"
-        value={search}
-        placeholder="Business or payer email"
-        oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
-      />
-    </Field.Root>
-    <Field.Root class="w-44">
-      <Field.Label>Status</Field.Label>
-      <Select
-        options={statusOptions}
-        value={query.status ?? ALL}
-        onValueChange={(v) => setParams({ status: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Plan</Field.Label>
-      <Select
-        options={planOptions}
-        value={query.planId ?? ALL}
-        onValueChange={(v) => setParams({ plan: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Source</Field.Label>
-      <Select
-        options={sourceOptions}
-        value={query.source ?? ALL}
-        onValueChange={(v) => setParams({ source: v || null })}
-      />
-    </Field.Root>
-    {#if filtered}
-      <Button
-        variant="ghost"
-        onclick={() => {
-          search = '';
-          setParams({ q: null, status: null, plan: null, source: null });
-        }}>Clear filters</Button
-      >
-    {/if}
-  </div>
+  <ListToolbar
+    {list}
+    label="Filter subscriptions"
+    searchPlaceholder="Business, payer email or id"
+    dateLabel="Started"
+    total={result.data?.total}
+    noun={['subscription', 'subscriptions']}
+    updatedAt={result.dataUpdatedAt}
+    fetching={result.isFetching}
+    onRefresh={refresh}
+  >
+    {#snippet filters()}
+      <Field.Root class="w-40">
+        <Field.Label>Status</Field.Label>
+        <Select
+          options={statusOptions}
+          value={facet('status')}
+          onValueChange={(v) => list.set({ status: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-40">
+        <Field.Label>Plan</Field.Label>
+        <Select
+          options={planOptions}
+          value={facet('planId')}
+          onValueChange={(v) => list.set({ planId: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Source</Field.Label>
+        <Select
+          options={sourceOptions}
+          value={facet('source')}
+          onValueChange={(v) => list.set({ source: v || null })}
+        />
+      </Field.Root>
+    {/snippet}
+  </ListToolbar>
 
   {#if section.current.status === 'loading'}
-    <div aria-busy="true" aria-label="Loading subscriptions">
-      <Table.Root label="Loading subscriptions">
-        <Table.Header>
-          <tr class="border-b">
-            {#each ['Business', 'Payer', 'Plan', 'Status', 'Source', 'MRR', 'Renews or ends'] as h (h)}
-              <Table.Head>{h}</Table.Head>
-            {/each}
-          </tr>
-        </Table.Header>
-        <Table.Body>
-          {#each Array.from({ length: 8 }, (_, i) => i) as i (i)}
-            <Table.Row>
-              <Table.Cell class="h-14"
-                ><div class="flex flex-col gap-1.5">
-                  <Skeleton class="h-4 w-36" /><Skeleton class="h-3 w-16" />
-                </div></Table.Cell
-              >
-              <Table.Cell><Skeleton class="h-4 w-32" /></Table.Cell>
-              <Table.Cell><Skeleton class="h-4 w-14" /></Table.Cell>
-              <Table.Cell><Skeleton class="h-6 w-24 rounded-full" /></Table.Cell>
-              <Table.Cell><Skeleton class="h-4 w-16" /></Table.Cell>
-              <Table.Cell><Skeleton class="ml-auto h-4 w-16" /></Table.Cell>
-              <Table.Cell><Skeleton class="h-4 w-24" /></Table.Cell>
-            </Table.Row>
-          {/each}
-        </Table.Body>
-      </Table.Root>
-    </div>
+    <TableSkeleton
+      label="Loading subscriptions"
+      headers={[
+        'Business',
+        'Payer',
+        'Plan',
+        'Status',
+        'Source',
+        'MRR',
+        'Renews or ends',
+        'Started',
+      ]}
+    />
   {:else if section.current.status === 'error'}
     <ErrorState
       level={2}
       title="Couldn’t load the subscriptions"
       message={section.current.error.message}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+      onRetry={() => result.refetch()}
+      retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
+    <ListEmpty
+      {list}
       icon="billing"
-      title={filtered ? 'No subscriptions match' : 'No subscriptions yet'}
-      description={filtered
-        ? 'Try another status, plan or source, or clear the search.'
-        : 'Each business gets a row here when it is created.'}
+      title="No subscriptions yet"
+      description="Each business gets a row here when it is created."
     />
-  {:else if list.data}
-    {@const result = list.data}
+  {:else if result.data}
+    {@const data = result.data}
     <Table.Root
-      label="Subscriptions, page {result.page} of {Math.max(1, result.totalPages)}"
+      label="Subscriptions, page {data.page} of {Math.max(1, data.totalPages)}"
       rowNavigation
-      class={list.isFetching ? 'opacity-70 transition-opacity' : ''}
+      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
     >
       <Table.Header>
         <tr class="border-b">
@@ -237,11 +193,12 @@
           <Table.Head>Status</Table.Head>
           <Table.Head>Source</Table.Head>
           <Table.Head numeric>MRR</Table.Head>
-          <Table.Head>Renews or ends</Table.Head>
+          <SortHead {list} key="currentPeriodEnd" label="Renews or ends" first="asc" />
+          <SortHead {list} key="createdAt" label="Started" />
         </tr>
       </Table.Header>
       <Table.Body>
-        {#each result.data as row (row.id)}
+        {#each data.data as row (row.id)}
           {@const status = adminStatusView(row)}
           {@const renewal = adminRenewal(row)}
           <Table.Row interactive onclick={() => open(row.id)} class="cursor-pointer">
@@ -280,34 +237,14 @@
                 <span class="text-muted-foreground">—</span>
               {/if}
             </Table.Cell>
+            <Table.Cell class="text-sm text-muted-foreground tabular-nums"
+              >{dateOrDash(row.createdAt)}</Table.Cell
+            >
           </Table.Row>
         {/each}
       </Table.Body>
     </Table.Root>
-
-    <nav class="flex flex-wrap items-center justify-between gap-3 border-t pt-4" aria-label="Pages">
-      <p class="text-sm text-muted-foreground tabular-nums">
-        {result.total}
-        {result.total === 1 ? 'subscription' : 'subscriptions'} · page {result.page} of {Math.max(
-          1,
-          result.totalPages,
-        )}
-      </p>
-      <div class="flex gap-2">
-        <Button
-          variant="outline"
-          disabled={result.page <= 1}
-          onclick={() => setParams({ page: String(result.page - 1) }, false)}
-          ><Icon name="chevron-left" size={16} /> Previous</Button
-        >
-        <Button
-          variant="outline"
-          disabled={result.page >= result.totalPages}
-          onclick={() => setParams({ page: String(result.page + 1) }, false)}
-          >Next <Icon name="chevron-right" size={16} /></Button
-        >
-      </div>
-    </nav>
+    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
   {/if}
 </div>
 
