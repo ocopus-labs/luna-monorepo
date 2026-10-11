@@ -30,6 +30,13 @@ export const DISPLAY_RECENT_MINUTES = 30;
 /** BE-PUB-04: the slug lookup is cached this long (busted on settings write). */
 export const DISPLAY_BOARD_CACHE_MS = 30_000;
 
+/**
+ * An unknown slug is remembered this long, so a caller rotating made-up slugs
+ * (each one its own IP + slug throttle bucket) costs one lookup per slug per
+ * window, not one per request. Short, so a new business's board appears fast.
+ */
+export const DISPLAY_UNKNOWN_SLUG_CACHE_MS = 10_000;
+
 /** BE-PUB-05: N boards refetching on one ping share one query for this long. */
 export const DISPLAY_QUEUE_MEMO_MS = 1_000;
 
@@ -114,8 +121,10 @@ export class DisplayService {
    */
   async resolveBoard(slug: string): Promise<DisplayBoardRef | null> {
     const key = accessCacheKeys.displayBoard(slug);
-    const cached = await this.cacheGet<DisplayBoardRef>(key);
-    if (cached) return cached;
+    const cached = await this.cacheGet<DisplayBoardRef | { missing: true }>(
+      key,
+    );
+    if (cached) return 'missing' in cached ? null : cached;
 
     const row = await this.prisma.restaurant.findUnique({
       where: { slug },
@@ -128,7 +137,12 @@ export class DisplayService {
         settings: true,
       },
     });
-    if (!row) return null;
+    if (!row) {
+      await this.cache
+        ?.set(key, { missing: true }, DISPLAY_UNKNOWN_SLUG_CACHE_MS)
+        .catch(() => undefined);
+      return null;
+    }
     const settings = (row.settings ?? {}) as Record<string, unknown>;
     const display = resolveDisplaySettings(settings);
     const ref: DisplayBoardRef = {

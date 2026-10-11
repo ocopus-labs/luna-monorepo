@@ -942,8 +942,11 @@ export class CustomerOrderService {
     if (!orderTrackingExpired(order, now)) return;
     const business = await this.prisma.restaurant.findUnique({
       where: { id: order.restaurantId },
-      select: { name: true, slug: true },
+      select: { name: true, slug: true, status: true },
     });
+    // A suspended / deleted business answers with its blocked code first, so
+    // an old link never confirms that a deleted business exists (M4).
+    assertBusinessPubliclyUsable(business?.status);
     throw new GoneException({
       code: 'TRACKING_EXPIRED',
       message: 'This order is closed.',
@@ -1364,10 +1367,13 @@ export class CustomerOrderService {
     let qrAmount = amount;
     let qrNote = note;
     if (trackingToken) {
-      const order = await this.orderForToken(trackingToken);
+      // Ownership before retention: another business's token is a 404 here,
+      // never that business's expired-link body.
+      const order = await this.findOrderForToken(trackingToken);
       if (order.restaurantId !== restaurant.id) {
         throw new NotFoundException('Order not found');
       }
+      await this.assertTrackingLive(order, new Date());
       if (order.status === 'cancelled') {
         throw new BadRequestException('This order was cancelled');
       }

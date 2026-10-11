@@ -351,6 +351,56 @@ describe('order tracker retention (BE-PUB-08, D10)', () => {
     }
   });
 
+  it('an expired link on a deleted or suspended business answers its blocked code, not its name', async () => {
+    jest.useFakeTimers({ now: NOW });
+    try {
+      const old = orderRow({
+        status: 'completed',
+        actualCompletionTime: daysAgo(40),
+      });
+      for (const [status, code] of [
+        ['deleted', 404],
+        ['suspended', 403],
+      ] as const) {
+        const { service } = setup(old, business({ status }));
+        const err = await errorOf(service.submitFeedback('tok', { rating: 5 }));
+        expect(err.getStatus()).toBe(code);
+        expect(JSON.stringify(err.getResponse())).not.toContain('chai-point');
+      }
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("payment QR: another business's expired token is a 404 on this slug, not that business's name", async () => {
+    jest.useFakeTimers({ now: NOW });
+    try {
+      const old = orderRow({
+        restaurantId: 'r-other',
+        status: 'completed',
+        actualCompletionTime: daysAgo(40),
+      });
+      const { service, prisma } = setup(old);
+      prisma.restaurant.findUnique.mockResolvedValue({
+        id: 'r-1',
+        status: 'active',
+        name: 'Chai Point',
+        slug: 'chai-point',
+      });
+      const err = await errorOf(
+        service.generatePublicPaymentQr(
+          'chai-point',
+          undefined,
+          undefined,
+          'tok',
+        ),
+      );
+      expect(err.getStatus()).toBe(404);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it('still serves the token routes at 29 days (feedback goes through)', async () => {
     jest.useFakeTimers({ now: NOW });
     try {
