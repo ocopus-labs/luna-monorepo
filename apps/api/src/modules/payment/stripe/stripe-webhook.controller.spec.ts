@@ -118,10 +118,11 @@ describe('StripeWebhookController — idempotency', () => {
 
     expect(prisma.webhookEvent.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { eventId: 'evt_stripe_1' },
+        where: { eventId: 'stripe:b-1:evt_stripe_1' },
         create: expect.objectContaining({
           provider: 'stripe',
-          eventId: 'evt_stripe_1',
+          eventId: 'stripe:b-1:evt_stripe_1',
+          restaurantId: 'b-1',
           status: 'processed',
         }),
       }),
