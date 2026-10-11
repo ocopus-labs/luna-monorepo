@@ -22,6 +22,7 @@ import { Session } from '@thallesp/nestjs-better-auth';
 import {
   BusinessRoles,
   CurrentBusinessUser,
+  AllowGraceWrites,
   RequireBusinessFeature,
   UserSession,
   type RequestBusinessUser,
@@ -29,6 +30,8 @@ import {
 import {
   AGENT_MANAGE_ROLES,
   AGENT_ROLES,
+  TIER_ORDER,
+  getFeatureBySlug,
   type FeatureTier,
 } from '@ocopus/domain';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
@@ -99,6 +102,13 @@ function enabledFeaturesOf(
 
 @Controller('business/:businessId/agent')
 @RequireBusinessFeature('ai-assistant')
+// Feature grace makes *other* extras read-only; the assistant's own POSTs
+// (a question, consent, a rename) are not business writes. What it may change
+// is narrowed by the tool surface instead (`deriveAgentAccess` keeps reads
+// only for gated scopes, reported as `status.writes`). When the assistant
+// itself has dropped off the plan the guard still refuses every write, and
+// `/status` says so up front (`FEATURE_GRACE_READONLY`).
+@AllowGraceWrites()
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AgentController {
   private readonly logger = new Logger(AgentController.name);
@@ -158,6 +168,22 @@ export class AgentController {
     // query at all. Until B2 this opened a full MCP session: an HTTP loopback,
     // a transport and a tool discovery round trip, purely to learn a number.
     const graceExpiry = graceExpiryOf(membership);
+    // Downgraded below the assistant's tier, still in grace: history stays
+    // readable but nothing can be sent (the feature guard 403s every write).
+    // Said here so the composer is disabled before the first refused send
+    // (PRD 15 AI-FR-04).
+    if (
+      writesOf(graceExpiry) === 'grace_readonly' &&
+      !tierGrantsAssistant(planTierOf(membership))
+    ) {
+      return {
+        ready: false,
+        code: 'FEATURE_GRACE_READONLY',
+        message:
+          "The business's plan no longer includes the assistant. Conversations stay readable until the grace period ends.",
+        canManage,
+      };
+    }
     const surface = this.tools.describe(
       membership.role,
       membership.permissions,
@@ -469,6 +495,12 @@ export function writesOf(
   return graceReadOnlyScopes(['loyalty'], graceExpiry, now).length
     ? 'grace_readonly'
     : 'allowed';
+}
+
+/** Whether a plan tier includes the assistant (`ai-assistant` minimumTier). */
+export function tierGrantsAssistant(tier: FeatureTier): boolean {
+  const minimum = getFeatureBySlug('ai-assistant')?.minimumTier ?? 'PRO';
+  return (TIER_ORDER[tier] ?? 0) >= (TIER_ORDER[minimum] ?? 0);
 }
 
 /** Validate a user turn, or refuse it with `INVALID_MESSAGE_PARTS`. */

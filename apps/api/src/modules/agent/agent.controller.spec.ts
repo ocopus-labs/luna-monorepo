@@ -4,7 +4,7 @@ import {
   ASSISTANT_DISCLOSURE_VERSION,
   USER_ROLES,
 } from '@ocopus/domain';
-import { BUSINESS_ROLES_KEY } from 'src/lib/common';
+import { ALLOW_GRACE_WRITES_KEY, BUSINESS_ROLES_KEY } from 'src/lib/common';
 import {
   AgentController,
   checkUserMessage,
@@ -118,6 +118,28 @@ describe('AgentController', () => {
       canManage: true,
       planTier: 'ENTERPRISE',
     });
+  });
+
+  it('allows its own writes during feature grace (questions, consent)', () => {
+    expect(Reflect.getMetadata(ALLOW_GRACE_WRITES_KEY, AgentController)).toBe(
+      true,
+    );
+  });
+
+  it('downgraded below Pro in grace: not ready, FEATURE_GRACE_READONLY', async () => {
+    const t = setup({
+      grace: new Date(Date.now() + 86_400_000),
+      tier: 'FREE',
+      role: USER_ROLES.RESTAURANT_OWNER,
+    });
+    const status = await t.controller.status('r-1', t.session, t.membership);
+    expect(status).toEqual(
+      expect.objectContaining({
+        ready: false,
+        code: 'FEATURE_GRACE_READONLY',
+        canManage: true,
+      }),
+    );
   });
 
   it('a not-ready status still says whether the caller can manage', async () => {

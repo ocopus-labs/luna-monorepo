@@ -104,13 +104,14 @@ interface ApiError {
 | `NO_APPROVAL_SECRET` | 503 | `AI_TOOL_APPROVAL_SECRET` unset — deployment fault |
 | `FEATURE_DISABLED` | 403 | Business has not enabled `ai-assistant` (B2+) |
 | `NO_TOOLS` | 403 | The caller's role grants no usable tools (B2+) |
-| `FEATURE_GRACE_READONLY` | 403 | Subscription in grace: reads allowed, writes refused |
+| `FEATURE_GRACE_READONLY` | 403 | The plan no longer includes the assistant and the grace period is running: history readable, nothing can be sent. From v1.7 also a `ready:false` status code. (Grace for *other* features does not block the assistant's own writes; it only narrows the tools, reported as `status.writes`.) |
 | `NOTHING_TO_RESUME` | 409 | Approval continuation for a turn with nothing pending: already answered (on this or another device), lost the claim to a concurrent continuation, superseded, or a branched copy (v1.7) |
 | `APPROVAL_INCOMPLETE` | 400 | A continuation must answer every pending action in the turn, once each (v1.7) |
 | `INVALID_MESSAGE_PARTS` | 400 | A user message may carry only `text` parts, at most 8,000 characters in total; `role: 'assistant'` is refused (v1.7) |
 | `CONSENT_REQUIRED` | 403 | The caller has not acknowledged the current disclosure for this business (v1.7) |
 | `CONSENT_VERSION_MISMATCH` | 409 | `POST /consent` named a version or provider list that is no longer current (v1.7) |
-| `PLAN_FEATURE_REQUIRED` | 403 | The business's plan is below the `ai-assistant` tier (from the feature guard) |
+| `FEATURE_NOT_IN_PLAN` | 403 | The business's plan is below the `ai-assistant` tier (from the feature guard). `PLAN_FEATURE_REQUIRED` means the same where a feature is being switched on; treat both alike |
+| `BUSINESS_SUSPENDED` / `BUSINESS_DELETED` | 403 | From the business access guard, on any route |
 | `ROLE_REQUIRED` | 403 | The caller's role is not in `AGENT_ROLES` (from the roles guard) |
 | `INVALID_CURSOR` | 400 | A `cursor` / `before` value this server did not mint |
 | `QUOTA_EXCEEDED` | 429 | Daily message or token budget spent (B2+) |
@@ -388,8 +389,10 @@ and fall back to `UNKNOWN` when it is not JSON. The partial turn is saved.
 > the model toward a tool call it never legitimately reached. Do not reintroduce a
 > client-supplied transcript.
 
-**Response:** `200` with `Content-Type: text/event-stream`, an AI SDK v7 UI message stream.
-Consume it with `@ai-sdk/svelte`'s `Chat` + `DefaultChatTransport`; do not hand-parse.
+**Response:** `200` with `Content-Type: text/event-stream`, an AI SDK v7 UI message stream
+(`data: <chunk JSON>` frames ending in `data: [DONE]`). v1.7: the web reads it with its own
+transport in `packages/client-core/src/agent` (so it can send `{ approvals }` and switch on
+codes before and during the stream); any reader of the SDK's UI message chunk format works.
 
 Errors before the stream opens use the standard `ApiError` body. Once the stream has
 started, failures arrive as an `error` part inside the stream — the status code is already

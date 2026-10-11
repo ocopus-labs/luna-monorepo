@@ -2401,7 +2401,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2430,7 +2430,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2459,7 +2459,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2488,7 +2488,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2517,7 +2517,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2546,7 +2546,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2575,7 +2575,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2604,7 +2604,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2633,7 +2633,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2662,7 +2662,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2691,7 +2691,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
