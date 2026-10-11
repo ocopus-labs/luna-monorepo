@@ -8,7 +8,14 @@ import type { OrderItemStatus, OrderPaymentStatus, OrderPriority, OrderStatus } 
  * moves these tables allow, so a transition 400 is a bug, not a UX state.
  */
 
-/** Order status → statuses `PATCH …/status` accepts from it. */
+/**
+ * Order status → statuses `PATCH …/status` accepts from it. The server also
+ * makes moves no client can ask for, never offered as a verb: deriving from
+ * item states (`deriveOrderStatus`), accepting an order of only ready-to-
+ * serve lines (`pending_approval` → `ready`), and kitchen lines joining a
+ * `ready`/`serving` order through add-items or a merge (→ `active` or
+ * `preparing`; ready-to-serve lines alone: `serving` → `ready`).
+ */
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   // Approval goes through `/accept` and `/reject` (MANAGER+, BE-29), not
   // `PATCH …/status`; the table still records the server's move.

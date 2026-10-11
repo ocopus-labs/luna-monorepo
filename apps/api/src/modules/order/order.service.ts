@@ -927,9 +927,13 @@ export class OrderService {
   }
 
   /**
-   * The order status after add-items, or null for no change. New kitchen
-   * lines on a `ready`/`serving` order (it had only ready-to-serve lines)
-   * send it back to `active`; otherwise the usual derivation applies.
+   * The order status after lines join it (add-items, a merge), or null for
+   * no change. Only a `ready`/`serving` order moves: that one had only
+   * ready-to-serve lines left for the waiter. New kitchen lines send it back
+   * to the kitchen (`active`, or `preparing` when the kitchen already started
+   * one of its lines) and clear the stale `readyAt`/`servingAt`; ready-to-
+   * serve lines alone re-derive (served water + a new cola → `ready`). An
+   * `active` or `preparing` order keeps its status, as before.
    */
   static statusAfterAddingItems(
     order: { status: string; timestamps: unknown },
@@ -937,18 +941,23 @@ export class OrderService {
     allItems: OrderItem[],
     derive: (items: OrderItem[], current: string) => string | null,
   ): { status: string; timestamps: OrderTimestamps } | null {
+    if (order.status !== 'ready' && order.status !== 'serving') return null;
     const timestamps = {
       ...((order.timestamps ?? {}) as OrderTimestamps),
     };
     const now = new Date().toISOString();
-    if (order.status !== 'active' && newItems.some(isKitchenLine)) {
-      return { status: 'active', timestamps };
+    if (newItems.some(isKitchenLine)) {
+      delete timestamps.readyAt;
+      delete timestamps.servingAt;
+      const started = allItems.some(
+        (i) => isKitchenLine(i) && i.status !== 'pending',
+      );
+      return { status: started ? 'preparing' : 'active', timestamps };
     }
     const derived = derive(allItems, order.status);
     if (!derived) return null;
     if (derived === 'ready') timestamps.readyAt = now;
     else if (derived === 'serving') timestamps.servingAt = now;
-    else if (derived === 'preparing') timestamps.preparingAt = now;
     return { status: derived, timestamps };
   }
 
@@ -4397,10 +4406,28 @@ export class OrderService {
         },
       });
 
+      // A `ready` target (only ready-to-serve lines) taking kitchen lines
+      // goes back to the kitchen, as add-items does.
+      const moved = OrderService.statusAfterAddingItems(
+        targetOrder,
+        sourceItems.filter((i) => i.status !== 'cancelled'),
+        mergedItems,
+        (items, current) => this.deriveOrderStatus(items, current),
+      );
+      if (moved) {
+        targetAudit.push({
+          action: `order.auto_status_${moved.status}`,
+          performedBy: 'system',
+          performedAt: now,
+          details: { trigger: 'merge', previousStatus: targetOrder.status },
+        });
+      }
+
       const written = await this.writeRepricedOrder(tx, targetOrder, staffId, {
         items: mergedItems,
         pricing: newPricing,
         auditTrail: targetAudit,
+        ...(moved && { status: moved.status, timestamps: moved.timestamps }),
       });
       // The moved lines' stock rows follow them (phase A follow-up): the
       // ledger, wastage log and refund restock read them by order.
@@ -4451,7 +4478,13 @@ export class OrderService {
         },
       });
 
-      return { updated: written.order, sourceOrder };
+      return {
+        updated: written.order,
+        sourceOrder,
+        targetMoved: moved
+          ? { from: targetOrder.status, to: moved.status }
+          : null,
+      };
     });
 
     // End source table session
@@ -4479,6 +4512,18 @@ export class OrderService {
         { ...result.sourceOrder, status: 'cancelled' },
       ),
     );
+    if (result.targetMoved && result.updated) {
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          result.updated.id,
+          result.targetMoved.from,
+          result.targetMoved.to,
+          result.updated,
+        ),
+      );
+    }
     this.orderGateway.emitOrderUpdated(businessId, result.updated);
 
     return { message: 'Orders merged', order: result.updated };
@@ -5193,6 +5238,13 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        // Only ready-to-serve lines (a water bottle): there is no ticket to
+        // print, so nothing is logged either.
+        if (!(existing.items as unknown as OrderItem[]).some(isKitchenLine)) {
+          throw new BadRequestException(
+            'Nothing on this order goes to the kitchen.',
+          );
+        }
         const auditTrail = (existing.auditTrail ??
           []) as unknown as OrderAuditEntry[];
         const printedBefore = auditTrail.some(

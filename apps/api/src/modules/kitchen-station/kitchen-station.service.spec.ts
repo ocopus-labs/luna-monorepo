@@ -57,9 +57,11 @@ function setup(stations: Station[]) {
       },
     ),
   };
+  const $queryRaw = jest.fn().mockResolvedValue([]);
   const prisma = {
     kitchenStation,
-    $transaction: (fn: (tx: unknown) => unknown) => fn({ kitchenStation }),
+    $transaction: (fn: (tx: unknown) => unknown) =>
+      fn({ kitchenStation, $queryRaw }),
   };
   const audit = { create: jest.fn() };
   const menu = {
@@ -72,7 +74,7 @@ function setup(stations: Station[]) {
     audit as never,
     menu as never,
   );
-  return { service, rows, kitchenStation, audit };
+  return { service, rows, kitchenStation, audit, $queryRaw };
 }
 
 const kitchen = (): Station => ({
@@ -108,6 +110,8 @@ describe('KitchenStationService.routeCategory', () => {
       expect(call[0].where.restaurantId).toBe('r-1');
     }
     expect(t.audit.create).toHaveBeenCalled();
+    // The business's station rows were locked for the read-modify-write.
+    expect(t.$queryRaw).toHaveBeenCalledTimes(1);
   });
 
   it('null takes the category off every station', async () => {

@@ -37,7 +37,8 @@ jest.mock('src/lib/events', () => ({
   emitTableUpdated: jest.fn(),
   OrderCreatedEvent: class OrderCreatedEvent {},
   OrderCompletedEvent: class OrderCompletedEvent {},
-  OrderStatusChangedEvent: class OrderStatusChangedEvent {},
+  OrderStatusChangedEvent: jest.requireActual('src/lib/events/order.events')
+    .OrderStatusChangedEvent,
 }));
 
 import { Logger } from '@nestjs/common';
@@ -111,6 +112,8 @@ const menu = {
   ],
   modifierGroups: [],
 };
+
+import type { OrderStatusChangedEvent } from 'src/lib/events/order.events';
 
 const recipesSeed = (): FakeRecipe[] => [
   {
@@ -344,6 +347,15 @@ function withStation(
 const orderOf = (t: ReturnType<typeof setup>, id: string) =>
   t.db.orders.find((o) => o.id === id)!;
 
+/** The `order.status_changed` events emitted, as [previous, new] pairs. */
+const statusEvents = (t: ReturnType<typeof setup>) =>
+  t.events.emit.mock.calls
+    .filter(([name]) => name === 'order.status_changed')
+    .map(([, e]) => {
+      const ev = e as OrderStatusChangedEvent;
+      return [ev.previousStatus, ev.newStatus];
+    });
+
 describe('flag resolution (category, item override, inherit)', () => {
   it('resolves the item override first, then the category, else needs prep', () => {
     const of = (id: string) =>
@@ -509,10 +521,48 @@ describe('add items', () => {
     expect(row.auditTrail.map((e: any) => e.action)).toContain(
       'order.auto_status_active',
     );
-    expect(t.events.emit).toHaveBeenCalledWith(
-      'order.status_changed',
-      expect.anything(),
-    );
+    // Back in the kitchen: the stale ready time goes.
+    expect(row.timestamps.readyAt).toBeUndefined();
+    expect(statusEvents(t)).toEqual([['ready', 'active']]);
+  });
+
+  it('only an order the waiter holds moves: active and preparing keep their status', () => {
+    const derive = (items: any[], current: string) =>
+      // The real derivation, through the service.
+      (OrderService.prototype as any).deriveOrderStatus.call(
+        {},
+        items,
+        current,
+      );
+    const kitchen = { status: 'pending' } as never;
+    const rts = { status: 'ready', readyToServe: true } as never;
+    const started = { status: 'ready' } as never;
+    expect(
+      OrderService.statusAfterAddingItems(
+        { status: 'active', timestamps: {} },
+        [kitchen],
+        [kitchen],
+        derive,
+      ),
+    ).toBeNull();
+    expect(
+      OrderService.statusAfterAddingItems(
+        { status: 'preparing', timestamps: {} },
+        [kitchen],
+        [started, kitchen],
+        derive,
+      ),
+    ).toBeNull();
+    // A merge of fresh kitchen lines into a ready order whose own kitchen
+    // line is done: the kitchen has started, so `preparing`.
+    expect(
+      OrderService.statusAfterAddingItems(
+        { status: 'ready', timestamps: { placedAt: 'x', readyAt: 'y' } },
+        [kitchen],
+        [started, rts, kitchen],
+        derive,
+      ),
+    ).toEqual({ status: 'preparing', timestamps: { placedAt: 'x' } });
   });
 
   it('served water plus another cola stays with the waiter (ready)', async () => {
@@ -565,6 +615,20 @@ describe('KOT and kitchen screens', () => {
     const again = await t.service.reprintKot('r-1', order.id, 'u-1');
     expect(again.kot.isReprint).toBe(true);
     expect(again.kot.items.map((i) => i.menuItemId)).toEqual(['m-tikka']);
+  });
+
+  it('an order of only ready-to-serve lines has no KOT, and logs none', async () => {
+    const t = setup();
+    const { order } = await t.create([t.line('m-coke'), t.line('m-water')]);
+    await expect(t.service.printKot('r-1', order.id, 'u-1')).rejects.toThrow(
+      'Nothing on this order goes to the kitchen.',
+    );
+    await expect(t.service.reprintKot('r-1', order.id, 'u-1')).rejects.toThrow(
+      'Nothing on this order goes to the kitchen.',
+    );
+    expect(
+      orderOf(t, order.id).auditTrail.map((e: any) => e.action),
+    ).not.toContain('order.kot_printed');
   });
 
   it('the KDS feed drops ready-to-serve lines, and orders with nothing else', async () => {
@@ -682,9 +746,14 @@ describe('QR accept', () => {
     expect(row.status).toBe('ready');
     expect(row.timestamps.confirmedAt).toEqual(expect.any(String));
     expect(row.timestamps.readyAt).toEqual(expect.any(String));
-    const changed = t.events.emit.mock.calls.find(
-      ([name]) => name === 'order.status_changed',
-    );
-    expect(changed).toBeDefined();
+    // The event says what was written, not the requested `active`.
+    expect(statusEvents(t)).toEqual([['pending_approval', 'ready']]);
+  });
+
+  it('a mixed QR order is accepted as active', async () => {
+    const t = setup();
+    t.db.orders.push(qrOrder([{ ...tikka }, { ...cola }]));
+    await t.service.acceptQrOrder('r-1', 'o-qr', 'u-1', MANAGER);
+    expect(statusEvents(t)).toEqual([['pending_approval', 'active']]);
   });
 });
