@@ -418,3 +418,23 @@ export function publicOrderPricing(pricing: unknown): Record<string, unknown> {
     coupon: coupon ? { code: coupon } : undefined,
   });
 }
+
+/**
+ * Discounts on an order as its customer sees them: code, kind and amount.
+ * An allowlist, so the coupon id and a staff discount's reason and approver
+ * (`approvedBy`) stay staff-side.
+ */
+export function publicOrderDiscounts(discounts: unknown): unknown[] {
+  if (!Array.isArray(discounts)) return [];
+  return discounts
+    .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object')
+    .map((d) =>
+      defined({
+        code: text(d.code),
+        type: text(d.type),
+        amount: finite(d.amount),
+        freeDelivery:
+          typeof d.freeDelivery === 'boolean' ? d.freeDelivery : undefined,
+      }),
+    );
+}

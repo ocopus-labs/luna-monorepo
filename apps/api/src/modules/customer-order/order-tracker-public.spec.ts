@@ -32,6 +32,7 @@ import {
   orderTrackingEndedAt,
   orderTrackingExpired,
 } from './customer-order.service';
+import { publicOrderDiscounts } from './customer-cart-pricing';
 
 const NOW = new Date('2026-10-11T12:00:00.000Z');
 const daysAgo = (d: number) => new Date(NOW.getTime() - d * 86_400_000);
@@ -637,5 +638,35 @@ describe('order tracker write routes refuse suspended / deleted businesses (phas
     const { service } = setup(unpaid(), null);
     const err = await errorOf(service.submitFeedback('tok', { rating: 5 }));
     expect(err.getStatus()).toBe(404);
+  });
+});
+
+describe('place responses: discounts as an allowlist', () => {
+  it('keeps code, kind and amount; drops the coupon id and a staff approver', () => {
+    expect(
+      publicOrderDiscounts([
+        {
+          id: 'd-1',
+          code: 'CHAI10',
+          couponId: 'cpn-1',
+          type: 'percent',
+          amount: 20,
+          freeDelivery: false,
+        },
+        {
+          id: 'd-2',
+          type: 'fixed',
+          value: 50,
+          amount: 50,
+          reason: 'regular',
+          approvedBy: 'user-mgr-1',
+        },
+        null,
+      ]),
+    ).toEqual([
+      { code: 'CHAI10', type: 'percent', amount: 20, freeDelivery: false },
+      { type: 'fixed', amount: 50 },
+    ]);
+    expect(publicOrderDiscounts(undefined)).toEqual([]);
   });
 });
