@@ -174,6 +174,7 @@ function seeded(
         id: 'pay-1',
         dodoPaymentId: 'fake_pay_1',
         gateway: opts.gateway ?? 'fake',
+        invoicedBy: (opts.gateway ?? 'fake') === 'dodo' ? 'gateway' : 'ocopus',
         gatewayPaymentId: 'fake_pay_1',
         restaurantId: 'biz-1',
         subscriptionId: 'sub-1',
@@ -280,10 +281,20 @@ describe('issueInvoiceForPayment (BE-INV-06)', () => {
       service.issueInvoiceForPayment(db as never, 'pay-1'),
     ).resolves.toBeNull();
     expect(t.platformInvoice).toHaveLength(0);
+    // Decided at capture: flipping the env later never re-invoices it.
     process.env.DODO_MERCHANT_OF_RECORD = 'false';
     await expect(
       service.issueInvoiceForPayment(db as never, 'pay-1'),
-    ).resolves.not.toBeNull();
+    ).resolves.toBeNull();
+  });
+
+  it('refuses a non-INR charge before using a number', async () => {
+    const { db, service, t } = seeded();
+    t.subscriptionPayment[0].currency = 'USD';
+    await expect(
+      service.issueInvoiceForPayment(db as never, 'pay-1'),
+    ).rejects.toThrow('only INR is invoiced');
+    expect(db.$queryRaw).not.toHaveBeenCalled();
   });
 
   it('skips failed and ₹0 payments', async () => {
@@ -317,6 +328,42 @@ describe('issueInvoiceForPayment (BE-INV-06)', () => {
     expect(err).toBeInstanceOf(PlatformInvoiceIssueError);
     expect(String(err.message)).not.toContain('27AAPFU0939F1ZV');
     expect(db.$queryRaw).not.toHaveBeenCalled();
+  });
+});
+
+describe('fail closed on unreadable billing details (PII review)', () => {
+  it.each(['production', 'development'])(
+    'a GSTIN sealed under another key refuses to issue (%s), never a B2C invoice',
+    async (nodeEnv) => {
+      const prevEnv = process.env.NODE_ENV;
+      process.env.FIELD_ENCRYPTION_KEY = 'b'.repeat(64);
+      const { encryptField } = jest.requireActual(
+        'src/lib/crypto/field-encryption',
+      ) as typeof import('src/lib/crypto/field-encryption');
+      const sealedElsewhere = encryptField('27AAPFU0939F1ZV');
+      process.env.FIELD_ENCRYPTION_KEY = 'a'.repeat(64);
+      process.env.NODE_ENV = nodeEnv;
+      jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+      try {
+        const { db, service, t } = seeded();
+        t.subscription[0].taxId = sealedElsewhere;
+        await expect(
+          service.issueInvoiceForPayment(db as never, 'pay-1'),
+        ).rejects.toThrow('billing GSTIN could not be decrypted');
+        expect(db.$queryRaw).not.toHaveBeenCalled();
+        expect(t.platformInvoice).toHaveLength(0);
+      } finally {
+        process.env.NODE_ENV = prevEnv;
+      }
+    },
+  );
+
+  it('a stored B2B document whose GSTIN no longer opens is never rendered', async () => {
+    const { db, service } = seeded();
+    const inv = await service.issueInvoiceForPayment(db as never, 'pay-1');
+    process.env.FIELD_ENCRYPTION_KEY = 'c'.repeat(64);
+    jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
+    expect(() => taxInvoiceView(inv!, null)).toThrow(PlatformInvoiceIssueError);
   });
 });
 

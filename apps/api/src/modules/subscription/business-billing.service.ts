@@ -292,7 +292,9 @@ export class BusinessBillingService {
           taxPaise: p.taxPaise,
           refundedPaise: p.refundedPaise,
           currency: p.currency,
-          issuer: doc || p.gateway !== 'dodo' ? 'ocopus' : 'dodo',
+          // Fixed at capture (`invoiced_by`); ours without a document yet
+          // is a parked issue the web shows as "being prepared".
+          issuer: doc || p.invoicedBy === 'ocopus' ? 'ocopus' : 'dodo',
           invoiceUrl: doc ? null : p.invoiceUrl,
           document: doc ? PlatformInvoiceService.summary(doc) : null,
           creditNotes: p.platformInvoices

@@ -123,7 +123,16 @@ export class BillingNoticeService {
       return 'deferred';
     }
 
-    const built = await build();
+    let built: Awaited<ReturnType<typeof build>>;
+    try {
+      built = await build();
+    } catch (err) {
+      // E.g. the invoice PDF failed to render: leave it retryable, never stuck.
+      const message = err instanceof Error ? err.name : 'Error';
+      await setStatus('failed', `deferred: build failed (${message})`);
+      this.logger.warn(`Billing notice ${noticeKey} not built: ${message}`);
+      return 'failed';
+    }
     if (!built) {
       await setStatus('suppressed', 'nothing to send');
       return 'suppressed';
@@ -212,7 +221,7 @@ export class BillingNoticeService {
     );
     // Only a real send: a suppressed notice is recorded but never stamped.
     if (result === 'sent') {
-      await invoices.markEmailed(doc.id);
+      await invoices.markEmailed(doc.id, doc.restaurantId);
     }
     return result;
   }

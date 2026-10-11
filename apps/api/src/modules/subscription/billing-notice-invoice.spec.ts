@@ -61,7 +61,7 @@ describe('notifyInvoice', () => {
         },
       ],
     );
-    expect(t.invoices.markEmailed).toHaveBeenCalledWith('inv-1');
+    expect(t.invoices.markEmailed).toHaveBeenCalledWith('inv-1', 'biz-1');
     await expect(t.service.notifyInvoice('inv-1')).resolves.toBe('duplicate');
     expect(t.mail.sendBillingNotice).toHaveBeenCalledTimes(1);
   });

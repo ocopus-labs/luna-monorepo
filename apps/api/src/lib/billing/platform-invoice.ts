@@ -289,7 +289,8 @@ export function isValidDocumentPrefix(prefix: string): boolean {
 /**
  * The last moment a credit note may be issued against an invoice (CGST
  * s.34(2), D11): 30 November after the end of the invoice's financial year,
- * end of day IST. An invoice of FY 2026-27 can be credited until
+ * end of day IST. s.34(2) also ends it on the annual-return filing date if
+ * that is earlier; we don't know it, so the CA handles that edge (D11). An invoice of FY 2026-27 can be credited until
  * 30 Nov 2027 23:59:59.999 IST.
  */
 export function creditNoteDeadline(invoiceIssuedAt: Date): Date {

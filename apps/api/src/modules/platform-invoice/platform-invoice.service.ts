@@ -33,6 +33,7 @@ import {
   type TaxInvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
 import { startOfDayInTz } from 'src/lib/common/utils/date.util';
+import { isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   EINVOICE_PROVIDER,
@@ -59,6 +60,24 @@ export class PlatformInvoiceIssueError extends Error {
     super(message);
     this.name = 'PlatformInvoiceIssueError';
   }
+}
+
+/**
+ * Open a sealed billing field for a tax document, failing closed: a value
+ * that is set but won't decrypt (wrong or missing key) must never become a
+ * missing GSTIN on an immutable invoice. In production `decryptField` gives
+ * '' on failure; elsewhere it hands back the ciphertext, so both are caught.
+ */
+function openStrict(
+  value: string | null | undefined,
+  what: string,
+): string | null {
+  if (!value) return null;
+  const out = openBillingField(value);
+  if (!out || isCiphertextEnvelope(out)) {
+    throw new PlatformInvoiceIssueError(`${what} could not be decrypted`);
+  }
+  return out;
 }
 
 /** What the payment event knows that the row may not yet (§8.3). */
@@ -135,9 +154,13 @@ export function taxInvoiceView(
 ): TaxInvoicePdfData {
   const seller = doc.seller as unknown as PlatformSellerSnapshot;
   const buyer = doc.buyer as unknown as StoredBuyer;
-  const legalName = openBillingField(buyer.legalName) ?? buyer.businessName;
-  const gstin = openBillingField(buyer.gstin);
-  const address = openBillingField(buyer.addressLine1);
+  const legalName =
+    openStrict(buyer.legalName, 'buyer legal name') ?? buyer.businessName;
+  const gstin = openStrict(buyer.gstin, 'buyer GSTIN');
+  const address = openStrict(buyer.addressLine1, 'buyer address');
+  if (doc.b2b && !gstin) {
+    throw new PlatformInvoiceIssueError('B2B document without a buyer GSTIN');
+  }
   const cityLine = [buyer.city, buyer.pincode].filter(Boolean).join(' ');
   const half = rateLabel(doc.rateBp / 2);
   const taxes =
@@ -255,6 +278,23 @@ export class PlatformInvoiceService implements OnModuleInit {
     }
   }
 
+  /** A full series (or a bad prefix) parks the payment with a clear reason. */
+  private async allocate(
+    tx: Tx,
+    series: 'invoice' | 'credit_note',
+    prefix: string,
+    issuedAt: Date,
+  ) {
+    try {
+      return await allocatePlatformNumber(tx, series, prefix, issuedAt);
+    } catch (err) {
+      if (err instanceof RangeError) {
+        throw new PlatformInvoiceIssueError(`${series} series: ${err.message}`);
+      }
+      throw err;
+    }
+  }
+
   // ── Issue (BE-INV-06) ──────────────────────────────────────────────────
 
   /**
@@ -272,8 +312,13 @@ export class PlatformInvoiceService implements OnModuleInit {
     });
     if (!payment || !payment.restaurantId) return null;
     if (payment.status !== 'succeeded' || payment.amountPaise <= 0) return null;
-    if (payment.gateway === 'dodo' && billingConfig().merchantOfRecord) {
-      return null; // Dodo invoiced it as merchant of record.
+    // Decided at capture: the gateway (Dodo as merchant of record) invoiced it.
+    if (payment.invoicedBy !== 'ocopus') return null;
+    if (payment.currency !== 'INR') {
+      // Exports (LUT, OIDAR) aren't modelled; never print rupees for them.
+      throw new PlatformInvoiceIssueError(
+        `charge in ${payment.currency}; only INR is invoiced`,
+      );
     }
     const restaurantId = payment.restaurantId;
     const existing = await tx.platformInvoice.findFirst({
@@ -308,7 +353,13 @@ export class PlatformInvoiceService implements OnModuleInit {
         include: { plan: { select: { displayName: true } } },
       }));
 
-    const gstin = openBillingField(row?.taxId);
+    // Fail closed on an unreadable GSTIN, name or address (rolls back, no number).
+    const gstin = openStrict(row?.taxId, 'billing GSTIN');
+    const legalName = openStrict(row?.billingLegalName, 'billing legal name');
+    const addressLine1 = openStrict(
+      row?.billingAddressLine1,
+      'billing address',
+    );
     let pos: PlatformPlaceOfSupply;
     try {
       pos = platformPlaceOfSupply({
@@ -350,7 +401,7 @@ export class PlatformInvoiceService implements OnModuleInit {
       cfg.rateBp,
       pos.supplyType,
     );
-    const allocated = await allocatePlatformNumber(
+    const allocated = await this.allocate(
       tx,
       'invoice',
       cfg.invoicePrefix,
@@ -358,11 +409,9 @@ export class PlatformInvoiceService implements OnModuleInit {
     );
     const buyer: StoredBuyer = {
       businessName: business.name,
-      legalName: sealBillingField(
-        openBillingField(row?.billingLegalName) ?? business.name,
-      ),
+      legalName: sealBillingField(legalName ?? business.name),
       gstin: sealBillingField(gstin),
-      addressLine1: sealBillingField(row?.billingAddressLine1),
+      addressLine1: sealBillingField(addressLine1),
       city: row?.billingCity ?? null,
       pincode: row?.billingPincode ?? null,
       stateCode: row?.billingStateCode ?? (gstin ? gstin.slice(0, 2) : null),
@@ -463,7 +512,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     });
 
     const cfg = platformInvoiceConfig();
-    const allocated = await allocatePlatformNumber(
+    const allocated = await this.allocate(
       tx,
       'credit_note',
       cfg.creditNotePrefix,
@@ -551,6 +600,8 @@ export class PlatformInvoiceService implements OnModuleInit {
 
   /** For the invoice email: the document and who pays for it. */
   async forEmail(invoiceId: string) {
+    // Internal (the webhook's own new document id); everything after this is
+    // scoped by the document's business.
     const doc = await this.prisma.platformInvoice.findUnique({
       where: { id: invoiceId },
       include: {
@@ -579,9 +630,9 @@ export class PlatformInvoiceService implements OnModuleInit {
     return { doc, billingUserId };
   }
 
-  async markEmailed(invoiceId: string, at = new Date()) {
+  async markEmailed(invoiceId: string, restaurantId: string, at = new Date()) {
     await this.prisma.platformInvoice.updateMany({
-      where: { id: invoiceId, emailedAt: null },
+      where: { id: invoiceId, restaurantId, emailedAt: null },
       data: { emailedAt: at },
     });
   }

@@ -9,6 +9,7 @@ import type {
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
+import { billingConfig, chargeForPrice, rateBpOf } from 'src/lib/billing';
 
 type Sink = (eventId: string, payload: DodoEventPayload) => Promise<unknown>;
 
@@ -96,12 +97,14 @@ export class FakeBillingGateway implements BillingGateway {
       customerId: input.customer.customerId || `fake_cus_${randomUUID()}`,
     };
     this.subs.set(sub.id, sub);
+    const rateBp = rateBpOf(billingConfig().gstRatePercent);
     this.emit('subscription.active', sub);
     this.emit('payment.succeeded', sub, {
       payload_type: 'Payment',
       payment_id: `fake_pay_${randomUUID()}`,
-      total_amount: Math.round(sub.amount * 1.18),
-      tax: Math.round(sub.amount * 0.18),
+      // Tax-exclusive price × (1 + rate), the paisa-exact rule (D2).
+      total_amount: chargeForPrice(sub.amount, rateBp),
+      tax: chargeForPrice(sub.amount, rateBp) - sub.amount,
       created_at: now.toISOString(),
       invoice_url: `${primaryFrontendUrl()}/credits`,
     });

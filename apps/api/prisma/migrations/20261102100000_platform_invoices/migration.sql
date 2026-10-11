@@ -16,7 +16,8 @@ ALTER TABLE "subscription_payments"
   ADD COLUMN "method" TEXT,
   ADD COLUMN "fee_paise" INTEGER,
   ADD COLUMN "fee_tax_paise" INTEGER,
-  ADD COLUMN "settlement_id" TEXT;
+  ADD COLUMN "settlement_id" TEXT,
+  ADD COLUMN "invoiced_by" TEXT NOT NULL DEFAULT 'gateway';
 
 -- Every existing row came through the Dodo webhook (the fake gateway only
 -- runs in dev/e2e and uses `fake_pay_` ids).
@@ -27,6 +28,8 @@ UPDATE "subscription_payments"
 ALTER TABLE "subscription_payments"
   ADD CONSTRAINT "subscription_payments_gateway_check"
     CHECK ("gateway" IN ('dodo', 'fake', 'razorpay')),
+  ADD CONSTRAINT "subscription_payments_invoiced_by_check"
+    CHECK ("invoiced_by" IN ('gateway', 'ocopus')),
   ADD CONSTRAINT "subscription_payments_fee_check"
     CHECK (("fee_paise" IS NULL OR "fee_paise" >= 0)
        AND ("fee_tax_paise" IS NULL OR "fee_tax_paise" >= 0));

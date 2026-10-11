@@ -4131,7 +4131,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -4156,7 +4157,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,

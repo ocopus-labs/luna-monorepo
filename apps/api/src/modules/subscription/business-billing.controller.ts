@@ -38,12 +38,20 @@ import {
   UpdateBillingDetailsDto,
 } from './dto/business-billing.dto';
 
-/** Owners manage; managers read the plan and status (D21). */
+/**
+ * Owners manage; managers read the plan and status (D21). The accountant
+ * reads them too, so Billing opens for it with the invoices (BE-INV-09),
+ * read-only.
+ */
 const BILLING_MANAGERS = [
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.FRANCHISE_OWNER,
 ] as const;
-const BILLING_READERS = [...BILLING_MANAGERS, USER_ROLES.MANAGER] as const;
+const BILLING_READERS = [
+  ...BILLING_MANAGERS,
+  USER_ROLES.MANAGER,
+  USER_ROLES.ACCOUNTANT,
+] as const;
 
 /**
  * Reads, cancel and the portal stay open for an inactive business

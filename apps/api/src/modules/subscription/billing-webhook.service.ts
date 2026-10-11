@@ -978,15 +978,29 @@ export class BillingWebhookService implements OnModuleInit {
     };
     const existing = await tx.subscriptionPayment.findUnique({
       where: { dodoPaymentId: paymentId },
-      select: { status: true },
+      select: { status: true, amountPaise: true, invoicedBy: true },
     });
     if (existing?.status === 'succeeded' && !succeeded) {
       // A late failure after success changes nothing.
       return { status: 'stale', restaurantId };
     }
+    if (
+      existing?.status === 'succeeded' &&
+      existing.invoicedBy === 'ocopus' &&
+      existing.amountPaise !== amount
+    ) {
+      // Our invoice is immutable: a replay with another amount is a
+      // gateway problem for a person, never a silent rewrite.
+      throw new PermanentWebhookError(
+        'replayed payment amount differs from the invoiced charge',
+      );
+    }
+    // Who invoices is decided once, at capture (BE-INV-06): a later config
+    // change (DODO_MERCHANT_OF_RECORD) never re-invoices a past charge.
+    const invoicedBy = this.issuesOwnInvoice(gateway) ? 'ocopus' : 'gateway';
     const saved = await tx.subscriptionPayment.upsert({
       where: { dodoPaymentId: paymentId },
-      create: { dodoPaymentId: paymentId, ...fields },
+      create: { dodoPaymentId: paymentId, ...fields, invoicedBy },
       update: fields,
     });
     let documentId: string | undefined;
@@ -994,7 +1008,7 @@ export class BillingWebhookService implements OnModuleInit {
       succeeded &&
       amount > 0 &&
       this.invoices &&
-      this.issuesOwnInvoice(gateway)
+      saved.invoicedBy === 'ocopus'
     ) {
       // In this transaction: a failed issue rolls the payment back too, so
       // no number is used and no payment lacks its invoice (§8.3).
@@ -1052,8 +1066,26 @@ export class BillingWebhookService implements OnModuleInit {
     const payment = await tx.subscriptionPayment.findUnique({
       where: { dodoPaymentId: paymentId },
     });
-    // Order refunds are reconciled by the refund module, not here.
-    if (!payment) return { status: 'ignored' };
+    if (!payment) {
+      // A refund of a capture we parked (its invoice couldn't be issued, so
+      // the payment rolled back) must wait for it, not vanish: retry until
+      // the payment is recorded, then credit it (money-path review S1).
+      const parked = await tx.webhookEvent.findFirst({
+        where: {
+          eventType: 'payment.succeeded',
+          status: { in: ['needs_attention', 'failed', 'processing'] },
+          payload: { path: ['data', 'payment_id'], equals: paymentId },
+        },
+        select: { id: true },
+      });
+      if (parked) {
+        throw new Error(
+          `refund waits for its payment (webhook ${parked.id} not applied yet)`,
+        );
+      }
+      // Order refunds are reconciled by the refund module, not here.
+      return { status: 'ignored' };
+    }
     const amount = Math.max(0, int(data.amount) ?? payment.amountPaise);
     const refundedAt = date(data.created_at) ?? date(payload.timestamp) ?? now;
     // One row per Dodo refund id: the same refund under two webhook ids

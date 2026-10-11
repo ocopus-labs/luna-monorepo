@@ -2470,6 +2470,9 @@ model SubscriptionPayment {
   feePaise         Int?    @map("fee_paise")
   feeTaxPaise      Int?    @map("fee_tax_paise")
   settlementId     String? @map("settlement_id")
+  /// gateway | ocopus (CHECK): who issues the GST invoice, fixed at capture
+  /// so a later DODO_MERCHANT_OF_RECORD change never re-invoices a charge.
+  invoicedBy       String  @default("gateway") @map("invoiced_by")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 

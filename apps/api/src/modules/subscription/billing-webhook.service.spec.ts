@@ -869,6 +869,62 @@ describe('our GST invoice on a captured payment (BE-INV-06/07)', () => {
     expect(t.notices.notifyInvoice).not.toHaveBeenCalled();
   });
 
+  it('records who invoices at capture: a later MoR flip never invoices a Dodo charge', async () => {
+    const prev = process.env.DODO_MERCHANT_OF_RECORD;
+    try {
+      const d = withInvoices('dodo');
+      await d.deliver(fakePayment('dodo-biz'));
+      expect(d.db.tables.subscriptionPayment[0].invoicedBy).toBe('gateway');
+      process.env.DODO_MERCHANT_OF_RECORD = 'false';
+      // A replay of the same charge under another webhook id.
+      await d.deliver(fakePayment('dodo-biz'));
+      expect(d.db.tables.subscriptionPayment[0].invoicedBy).toBe('gateway');
+      expect(d.invoices.issueInvoiceForPayment).not.toHaveBeenCalled();
+    } finally {
+      if (prev === undefined) delete process.env.DODO_MERCHANT_OF_RECORD;
+      else process.env.DODO_MERCHANT_OF_RECORD = prev;
+    }
+  });
+
+  it('a replay with another amount than the invoiced charge needs attention', async () => {
+    const t = withInvoices('fake');
+    await t.deliver(fakePayment());
+    const replay = fakePayment();
+    replay.data.total_amount = 100;
+    await expect(t.deliver(replay)).resolves.toBe('needs_attention');
+    expect(t.db.tables.subscriptionPayment[0].amountPaise).toBe(294882);
+  });
+
+  it('a refund of a parked capture waits for it instead of being ignored', async () => {
+    const t = withInvoices('fake');
+    t.invoices.issueInvoiceForPayment.mockRejectedValueOnce(
+      new PlatformInvoiceIssueError('billing details unusable'),
+    );
+    await expect(t.deliver(fakePayment())).resolves.toBe('needs_attention');
+    const parked = t.db.tables.webhookEvent.find(
+      (e: any) => e.status === 'needs_attention',
+    );
+    // The fake db can't evaluate a JSON path; answer like Postgres would.
+    const findFirst = t.db.webhookEvent.findFirst;
+    t.db.webhookEvent.findFirst = jest.fn(async (args: any) =>
+      args?.where?.payload?.equals === 'fake_pay_1'
+        ? { id: parked.id }
+        : findFirst(args),
+    );
+    await expect(
+      t.deliver({
+        type: 'refund.succeeded',
+        timestamp: at(2),
+        data: { refund_id: 'r1', payment_id: 'fake_pay_1', amount: 10000 },
+      }),
+    ).rejects.toThrow('refund waits for its payment');
+    const refundEvent = t.db.tables.webhookEvent.find(
+      (e: any) => e.eventType === 'refund.succeeded',
+    );
+    expect(refundEvent.status).toBe('failed');
+    expect(refundEvent.nextAttemptAt).not.toBeNull();
+  });
+
   it('a refund of an invoiced payment gets a credit note; a closed window still books the refund', async () => {
     const t = withInvoices('fake');
     await t.deliver(fakePayment());

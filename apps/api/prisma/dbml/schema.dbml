@@ -1899,6 +1899,8 @@ is issued for every gateway that is not a merchant of record (BE-INV-06).']
   feePaise Int [note: 'The gateway\'s fee and the GST on it (input tax credit), paise.']
   feeTaxPaise Int
   settlementId String
+  invoicedBy String [not null, default: 'gateway', note: 'gateway | ocopus (CHECK): who issues the GST invoice, fixed at capture
+so a later DODO_MERCHANT_OF_RECORD change never re-invoices a charge.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants
