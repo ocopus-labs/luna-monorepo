@@ -140,8 +140,11 @@
     return [
       { id: 'count', label: 'Documents', value: t ? String(t.count) : null },
       { id: 'taxable', label: 'Taxable value', value: money(t?.taxablePaise) },
-      { id: 'cgst-sgst', label: 'CGST + SGST', value: t ? paise(t.cgstPaise + t.sgstPaise) : null },
-      { id: 'igst', label: 'IGST', value: money(t?.igstPaise) },
+      {
+        id: 'gst',
+        label: 'GST (CGST + SGST + IGST)',
+        value: t ? paise(t.cgstPaise + t.sgstPaise + t.igstPaise) : null,
+      },
       { id: 'total', label: 'Total incl. GST', value: money(t?.totalPaise) },
     ];
   });
@@ -163,7 +166,7 @@
           </span>
         </div>
       </Table.Cell>
-      <Table.Cell class="text-sm text-muted-foreground tabular-nums"
+      <Table.Cell class="text-sm whitespace-nowrap text-muted-foreground tabular-nums"
         >{formatDate(row.issuedAt)}</Table.Cell
       >
       <Table.Cell class="text-sm">

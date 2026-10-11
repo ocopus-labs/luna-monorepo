@@ -37,7 +37,9 @@ interface State {
 
 async function shoot(page: Page, states: State[]) {
   mkdirSync(OUT, { recursive: true });
+  const only = process.env.SHOTS?.split(',').filter(Boolean);
   for (const state of states) {
+    if (only && !only.some((prefix) => state.name.startsWith(prefix))) continue;
     for (const width of WIDTHS) {
       for (const theme of THEMES) {
         await page.unrouteAll({ behavior: 'ignoreErrors' });
@@ -309,9 +311,14 @@ test('pinv owner invoices and billing details', async ({ page }) => {
       ),
       act: async (p) => {
         const form = p.locator('form').filter({ hasText: 'Save billing details' });
-        await form.getByLabel('GSTIN').fill('29AAACO1234A1Z2');
-        await form.getByRole('button', { name: 'Save billing details' }).click();
-        await form.getByText('Your GSTIN is registered in Karnataka').waitFor();
+        const save = form.getByRole('button', { name: 'Save billing details' });
+        // Hydration can drop an early fill: retry until the form is dirty.
+        for (let i = 0; i < 10 && !(await save.isEnabled()); i++) {
+          await form.getByLabel('GSTIN', { exact: true }).fill('29AAACO1234A1Z2');
+          await p.waitForTimeout(500);
+        }
+        await save.click({ timeout: 10_000 });
+        await form.getByText('Your GSTIN is registered in Karnataka').waitFor({ timeout: 10_000 });
         await form.scrollIntoViewIfNeeded();
       },
     },

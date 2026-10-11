@@ -52,7 +52,8 @@
     pincode: '',
   };
   let form = $state<BillingDetailsFormValues>({ ...EMPTY });
-  let seeded = $state<BillingDetails | null>(null);
+  // Raw: compared by identity with the query data (a proxy never equals it).
+  let seeded = $state.raw<BillingDetails | null>(null);
   let errors = $state<Partial<Record<BillingDetailsField, string>>>({});
   let failure = $state<string | null>(null);
   let saving = $state(false);
