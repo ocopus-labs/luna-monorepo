@@ -1085,6 +1085,11 @@ export class CustomerOrderService {
         estimatedCompletionTime: order.estimatedCompletionTime,
         readyAt,
         estimatedReadyAt,
+        // "Collected at 8:52 pm" on a finished order.
+        completedAt:
+          order.status === 'completed' && order.actualCompletionTime
+            ? order.actualCompletionTime.toISOString()
+            : null,
         // BE-OO-30: the restaurant accepts this order only once it is paid.
         prepayRequired: order.prepayRequired === true,
         cancelledBy:

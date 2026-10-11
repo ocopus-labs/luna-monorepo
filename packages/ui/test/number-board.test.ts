@@ -55,7 +55,10 @@ describe('NumberBoard', () => {
 
   it('dims stale numbers', () => {
     render(NumberBoard, { props: { preparing, ready, dimmed: true } });
-    for (const list of screen.getAllByRole('list')) expect(list).toHaveClass('opacity-40');
+    for (const list of screen.getAllByRole('list')) {
+      expect(list).toHaveClass('opacity-60');
+      expect(list).not.toHaveClass('opacity-40');
+    }
   });
 
   it('puts Ready first when stacked or portrait, and drops Picked up there', () => {

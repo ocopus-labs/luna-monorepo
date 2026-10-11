@@ -162,6 +162,19 @@ describe('order tracker fields (BE-PUB-07)', () => {
     expect(b.readyAt).toBe(daysAgo(0.005).toISOString());
   });
 
+  it('carries the completion time on a completed order only', async () => {
+    const done = setup(
+      orderRow({ status: 'completed', actualCompletionTime: daysAgo(0.001) }),
+    );
+    expect(
+      (await done.service.getOrderByToken('tok', NOW)).order.completedAt,
+    ).toBe(daysAgo(0.001).toISOString());
+    const open = setup(orderRow());
+    expect(
+      (await open.service.getOrderByToken('tok', NOW)).order.completedAt,
+    ).toBeNull();
+  });
+
   it('gives no ready-by estimate for delivery or a finished order', async () => {
     for (const row of [
       orderRow({ orderType: 'delivery' }),
