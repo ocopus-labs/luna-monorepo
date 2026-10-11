@@ -30975,7 +30975,13 @@
             "type": "string"
           },
           "status": {
-            "description": "waiting | notified | seated | cancelled | no_show",
+            "enum": [
+              "cancelled",
+              "seated",
+              "no_show",
+              "waiting",
+              "notified"
+            ],
             "type": "string"
           }
         },

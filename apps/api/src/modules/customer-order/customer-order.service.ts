@@ -900,15 +900,6 @@ export class CustomerOrderService {
   }
 
   /**
-   * The order a tracking token belongs to, or a 404 (unknown or deleted).
-   *
-   * A unique-index lookup on `orders.tracking_token`. The public track routes
-   * have no business context, so this is deliberately not scoped by
-   * `restaurantId`: the token is a globally unique uuid and is the capability.
-   * It used to filter `customerInfo.trackingToken` (a JSON path), which no
-   * index serves, so every guest call scanned every tenant's orders.
-   */
-  /**
    * The order behind a tracker token, for every token route (cancel,
    * payment, checkout, feedback, payment QR). 404 for an unknown or deleted
    * order; 410 `TRACKING_EXPIRED` once the order ended over
@@ -920,6 +911,15 @@ export class CustomerOrderService {
     return order;
   }
 
+  /**
+   * The order a tracking token belongs to, or a 404 (unknown or deleted).
+   *
+   * A unique-index lookup on `orders.tracking_token`. The public track routes
+   * have no business context, so this is deliberately not scoped by
+   * `restaurantId`: the token is a globally unique uuid and is the capability.
+   * It used to filter `customerInfo.trackingToken` (a JSON path), which no
+   * index serves, so every guest call scanned every tenant's orders.
+   */
   private async findOrderForToken(trackingToken: string) {
     const order = await this.prisma.order.findUnique({
       where: { trackingToken },
@@ -1049,11 +1049,12 @@ export class CustomerOrderService {
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const isReady = order.status === 'ready' || order.status === 'serving';
-    // When it last became ready (order.service stamps it on every move into
-    // ready); the board reads the same field.
-    const readyAt =
-      stampDate(timestamps.readyAt)?.toISOString() ??
-      (isReady ? order.updatedAt.toISOString() : null);
+    // While ready / serving: when it last became ready (order.service stamps
+    // it on every move into ready), the same rule as the board; else null.
+    const readyAt = isReady
+      ? (stampDate(timestamps.readyAt)?.toISOString() ??
+        order.updatedAt.toISOString())
+      : null;
     // BE-PUB-07: "Ready by 8:40 pm" for counter orders still being made;
     // delivery keeps its own estimate (deferred with delivery).
     const estimatedReadyAt =

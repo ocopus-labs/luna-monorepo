@@ -8609,7 +8609,13 @@ export const zWaitlistTrackEntryDto = z.object({
     partySize: z.number(),
     position: z.number(),
     seatedAt: z.string().nullable(),
-    status: z.string()
+    status: z.enum([
+        'cancelled',
+        'seated',
+        'no_show',
+        'waiting',
+        'notified'
+    ])
 });
 
 export const zWaitlistTrackDto = z.object({

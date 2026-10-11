@@ -354,7 +354,7 @@ export class WaitlistService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     return {
       entry: {
-        status: entry.status,
+        status: entry.status as WaitlistStatus,
         position: entry.position,
         partySize: entry.partySize,
         estimatedWaitMinutes: entry.estimatedWaitMinutes ?? null,

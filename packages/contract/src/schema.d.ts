@@ -18024,8 +18024,8 @@ export interface components {
             partySize: number;
             position: number;
             seatedAt: string | null;
-            /** @description waiting | notified | seated | cancelled | no_show */
-            status: string;
+            /** @enum {string} */
+            status: "cancelled" | "seated" | "no_show" | "waiting" | "notified";
         };
         WastageReasonDto: {
             count: number;

@@ -1,4 +1,4 @@
-import type { BusinessPalette } from '@ocopus/domain';
+import type { BusinessPalette, WaitlistStatus } from '@ocopus/domain';
 
 /**
  * `GET /waitlist/track/:token` (BE-PUB-09), for the OpenAPI document only.
@@ -6,8 +6,7 @@ import type { BusinessPalette } from '@ocopus/domain';
  * (a spec pins the key set).
  */
 export class WaitlistTrackEntryDto {
-  /** waiting | notified | seated | cancelled | no_show */
-  status: string;
+  status: WaitlistStatus;
   position: number;
   partySize: number;
   estimatedWaitMinutes: number | null;

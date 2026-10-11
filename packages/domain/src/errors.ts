@@ -832,7 +832,7 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'tables',
     description:
-      'No waitlist spot for this tracking link (wrong or mistyped token). Public waitlist tracker.',
+      'No waitlist spot for this tracking link (wrong or mistyped token), or the business has the waitlist (`reservations` feature) off. Public waitlist tracker.',
   },
   TRACKING_EXPIRED: {
     httpStatus: 410,
