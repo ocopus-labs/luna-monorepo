@@ -414,3 +414,21 @@ describe('announcements (pa16)', () => {
     });
   });
 });
+
+describe('export audit rows (BE-PA-30)', () => {
+  it('record that a search was used, never the search text', async () => {
+    const t = service({});
+    await t.svc.auditExport({ adminId: 'admin-1' }, 'users', {
+      search: 'owner@example.com',
+      role: 'user',
+      from: '2026-10-01',
+    });
+    const { data } = firstCall(t.prisma.platformAuditLog.create);
+    expect(data.after).toEqual({
+      hasSearch: true,
+      role: 'user',
+      from: '2026-10-01',
+    });
+    expect(JSON.stringify(data)).not.toContain('owner@example.com');
+  });
+});
