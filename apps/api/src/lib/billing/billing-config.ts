@@ -4,8 +4,8 @@
  *
  * | Env | Default | Meaning |
  * |---|---|---|
- * | `BILLING_GATEWAY` | `dodo` | Gateway for **new** checkouts: `razorpay`, `dodo`, or `fake` (e2e; a network-free Razorpay stand-in, refused in production). Existing rows always use their own gateway (`row.source`). |
- * | `RZP_BILLING_KEY_ID` / `RZP_BILLING_KEY_SECRET` | none | ocopus's own Razorpay account for platform billing. Never the tenants' `RAZORPAY_*`. |
+ * | `BILLING_GATEWAY` | `razorpay` | Gateway for **new** checkouts: `razorpay`, `dodo`, or `fake` (e2e; a network-free Razorpay stand-in, refused in production). Existing rows always use their own gateway (`row.source`). |
+ * | `RZP_BILLING_KEY_ID` / `RZP_BILLING_KEY_SECRET` | none | ocopus's own Razorpay account for platform billing. Never the tenants' `RAZORPAY_*`. Without them (and no explicit `BILLING_GATEWAY=razorpay`) nothing is on sale: plans say "Upgrades open soon". |
  * | `RZP_BILLING_WEBHOOK_SECRET` (+ `_PREVIOUS`) | none | HMAC secret(s) for `POST /webhook/rzp-billing`; the previous one is accepted during a rotation. |
  * | `RZP_BILLING_ALLOW_TEST_KEYS` | `false` | `rzp_test_` keys are used only with this set. `rzp_live_` keys are refused unless `NODE_ENV=production`. |
  * | `RZP_TOTAL_COUNT_MONTHLY` / `_YEARLY` | `120` / `10` | Subscription length in cycles (D21). |
@@ -166,11 +166,13 @@ export function billingConfig(): BillingConfig {
   const asked = (process.env.BILLING_GATEWAY ?? '').toLowerCase();
   const wantsFake = asked === 'fake';
   const fake = wantsFake && process.env.NODE_ENV !== 'production';
+  // Razorpay by default; `dodo` only when asked for (phase E keeps Dodo
+  // rows on Dodo either way).
   const gateway: BillingConfig['gateway'] = fake
     ? 'fake'
-    : asked === 'razorpay'
-      ? 'razorpay'
-      : 'dodo';
+    : asked === 'dodo'
+      ? 'dodo'
+      : 'razorpay';
   return {
     perSubscriptionTaxId: bool('DODO_PER_SUBSCRIPTION_TAX_ID', true),
     merchantOfRecord: bool('DODO_MERCHANT_OF_RECORD', true),

@@ -298,15 +298,15 @@ describe('Razorpay keys and mode (§10, BE-RZP-22)', () => {
     });
     process.env.NODE_ENV = 'production';
     expect(billingConfig()).toMatchObject({
-      gateway: 'dodo',
-      razorpayCheckout: false,
+      gateway: 'razorpay',
+      razorpayCheckout: true,
       fakeRefused: true,
     });
     delete process.env.BILLING_GATEWAY;
     process.env.NODE_ENV = 'test';
     expect(billingConfig()).toMatchObject({
-      gateway: 'dodo',
-      razorpayCheckout: false,
+      gateway: 'razorpay',
+      razorpayCheckout: true,
     });
   });
 });
