@@ -129,12 +129,12 @@ The header has four items, Product (`/#story` in A, `/features` in B), Pricing, 
 
 > **Superseded by §3.0** (product-led, calm). The table below is the rejected first concept.
 
-The story is **one dinner service, from opening the drawer to closing the books**. The page's colour temperature and a clock follow the day (§3.3). Each beat is one capability that's shipped.
+The story is **one dinner service, from opening the drawer to closing the books**. The page's colour temperature and a clock follow the day (§H.3). Each beat is one capability that's shipped.
 
 | # | Section | Clock | Content and visual | Draft headline / copy direction |
 |---|---|---|---|---|
 | 0 | Header | — | Wordmark (brand module), 3 links, CTA | — |
-| 1 | **Hero** | 09:00 | Left: headline, sub, CTA, a trial line. Right: the **ticket printer** (§3.4 M1) printing a real KOT for table T4. Below the fold edge: the start of the POS tablet. | **"Bills, kitchen tickets and tables. One screen, from first chai to last table."** Sub: "Restaurant software for India, with GST done per item, UPI at the counter and a kitchen display. For restaurants, cafés, bars and food trucks." CTA **Start free trial**. Under it: "Pro free for 14 days on your first outlet. No card." (days from MKT-BE-2). |
+| 1 | **Hero** | 09:00 | Left: headline, sub, CTA, a trial line. Right: the **ticket printer** (§H.4 M1) printing a real KOT for table T4. Below the fold edge: the start of the POS tablet. | **"Bills, kitchen tickets and tables. One screen, from first chai to last table."** Sub: "Restaurant software for India, with GST done per item, UPI at the counter and a kitchen display. For restaurants, cafés, bars and food trucks." CTA **Start free trial**. Under it: "Pro free for 14 days on your first outlet. No card." (days from MKT-BE-2). |
 | 2 | **The counter** (POS) | 12:30 | **Demo D1, Tap to bill**: tap dishes, see the bill with CGST/SGST, pick UPI, "Send to kitchen". Real screenshot `pos/02-dine-in-order` in a tablet frame beside it on desktop. | **"Take the order in three taps."** Points: photo tiles; dine-in, takeaway and table on one bill; split by item or method; discounts with manager approval above the limit. |
 | 3 | **The kitchen** (KDS) | 13:15 | **Demo D2, The pass**: tickets from D1 and D4 land here, timers run, one turns red at "20 min" (time compressed), tap to bump. Screenshot `kds/k01-queue-1920-dark` in a TV frame. The page goes into its dark "rush" phase here. | **"The kitchen sees it before the waiter walks back."** Points: stations; late tickets flagged at 20 minutes; bump and recall; an all-day item count. "Kitchen display is on Pro." |
 | 4 | **The floor** (tables) | 19:30 | **Demo D3, Seat a walk-in**: a seat-accurate SVG floor from the domain floor geometry; tap a free table to seat 4, watch it fill, then "ordered" when D4 fires. Screenshot `tables/t01-floor-1440-light`. | **"Your floor plan, live: who's seated, who's ordered, who wants the bill."** Points: tables coloured by status; merge and transfer; reservations and a waitlist with quoted waits. |
@@ -172,7 +172,7 @@ States: prices unavailable → the columns render without amounts, with "Prices 
 
 ### 3.0 Direction change (2026-10-11): **"Product-led, calm"**: the reference lock
 
-The first build used the "Service Ticket" concept (§3.1–3.5 below): a day arc of four surfaces, torn-paper seams, a CSS thermal printer, a scroll clock, four chained live demos and an order spike. The user rejected it as too busy, generic and wrong in tone: *"let's keep it professional and less AI slop"*. **It is replaced completely.** §3.1–3.5 and the old §2.2 table stay below only as history; none of it is built.
+The first build used the "Service Ticket" concept (§H.1–H.5 below): a day arc of four surfaces, torn-paper seams, a CSS thermal printer, a scroll clock, four chained live demos and an order spike. The user rejected it as too busy, generic and wrong in tone: *"let's keep it professional and less AI slop"*. **It is replaced completely.** §H.1–H.5 and the old §2.2 table stay below only as history; none of it is built.
 
 **References** (Refero): the styles of sunday (sundayapp.com, restaurant payments), 7shifts (restaurant SaaS) and Mews (hospitality tech); screens of Square for Restaurants and Shopify POS.
 
@@ -207,9 +207,85 @@ The first build used the "Service Ticket" concept (§3.1–3.5 below): a day arc
 
 **Removed with the old concept:** the four live demos and their shared store (the code is deleted, not hidden), the founder note, the saffron and chili state colours, and the `story_beat` and `demo_*` analytics events. D19 (day arc) and D20 (demo chaining) are void. JS is about 1 KB before interaction on every page, plus the price revalidation (≈ 3 KB) where plans show.
 
-> **History, superseded by §3.0.** §3.1–3.5 describe the rejected first concept.
+### 3.1 Content & discoverability (SEO, GEO, AEO), 2026-10-11
 
-### 3.1 Aesthetic: **"Service Ticket"**
+The site has to be found by people searching and by AI assistants answering for them. The research below is as of 2026-10-11. §3.0's design direction doesn't change. This section sets **which pages exist, how they're written, and how they're marked up**.
+
+**What the engines say (primary sources):**
+- **There is no special "AI optimisation".** Google AI Overviews and AI Mode use the normal index. Google says there are "no additional requirements", and no AI text files or special markup are needed ([Google, AI features and your website](https://developers.google.com/search/docs/appearance/ai-features), updated 2025-12-10). The fundamentals still decide it: crawlable HTML, internal links, important facts in text, and structured data that matches what's visible.
+- **Put the answer first, in chunks.** Assistants lift short, self-contained passages. Under a question-shaped heading, give a one- to two-sentence answer, then a list, table or steps ([Microsoft Advertising, Oct 2025](https://about.ads.microsoft.com/en/blog/post/october-2025/optimizing-your-content-for-inclusion-in-ai-search-answers)). The title, H1 and description should agree.
+- **People-first content and E-E-A-T** ([Google, helpful content](https://developers.google.com/search/docs/fundamentals/creating-helpful-content)):
+  - Each page says who wrote it, how and why.
+  - Bylines are accurate.
+  - Dates change only when the content does. Faking freshness is a named warning sign.
+- **No doorway or scaled pages** ([Google spam policies](https://developers.google.com/search/docs/essentials/spam-policies)). Don't build near-identical pages per city or per vertical. A business-type page exists only if it says something the others don't.
+- **Rich results.** Since 2023, FAQ rich results show only for government and health sites, and HowTo rich results are gone ([Google, Aug 2023](https://developers.google.com/search/blog/2023/08/howto-faq-changes)). We emit `FAQPage` and `HowTo` anyway. They're semantic, cost nothing, and answer engines read the visible Q&A regardless. The types that still render as rich results for us are Organization, BreadcrumbList, Article, SoftwareApplication and Product.
+- **Core Web Vitals, at the 75th percentile:** LCP ≤ 2.5 s, INP ≤ 200 ms, CLS ≤ 0.1 ([web.dev](https://web.dev/articles/vitals)). Our own budgets (§3.6) are tighter.
+- **`llms.txt`** ([llmstxt.org](https://llmstxt.org/), proposed 2024-09-03) isn't read by any major search engine today. In June 2025 Google's John Mueller said no AI system uses it. We ship it anyway: it's cheap, generated and accurate, and some agents and coding tools fetch it. We don't expect it to help rankings.
+
+**AI crawlers (robots.txt policy).** This is a marketing site that wants to be cited, so we allow every reputable search crawler and user-triggered agent. We also allow the training crawlers. That's a policy choice: nothing on the site is private, and being in the models' knowledge is the point. To opt out of training later, add a `Disallow: /` group for the training tokens only. Search visibility isn't affected.
+
+| Token | What it controls | Source |
+|---|---|---|
+| `Googlebot` | Google Search, incl. AI Overviews/AI Mode | [Google crawlers](https://developers.google.com/search/docs/crawling-indexing/google-common-crawlers) |
+| `Google-Extended` | Control token only: Gemini training and grounding. Doesn't affect Search. | same |
+| `Bingbot` | Bing and Copilot answers | [Bing guidelines](https://www.bing.com/webmasters/help/webmaster-guidelines-30fba23a) |
+| `OAI-SearchBot` · `ChatGPT-User` · `GPTBot` | ChatGPT search · user-triggered fetches · training | [OpenAI bots](https://developers.openai.com/api/docs/bots) |
+| `Claude-SearchBot` · `Claude-User` · `ClaudeBot` | Claude search · user-triggered fetches · training | [Anthropic](https://support.claude.com/en/articles/8896518) |
+| `PerplexityBot` · `Perplexity-User` | Perplexity index (not training) · user-triggered fetches | [Perplexity bots](https://docs.perplexity.ai/guides/bots) |
+| `Applebot` · `Applebot-Extended` | Siri, Spotlight and Safari answers · control token for Apple model training | [Apple](https://support.apple.com/en-us/119829) |
+
+**What the competitors publish** (Petpooja, Restroworks, DotPe, Zoho POS, Gofrugal, TMBill; seen 2026-10-11):
+- **Petpooja** runs a large blog, a glossary of about 260 entries in the form "X: meaning, formula and how", and 72 calculators ([blog.petpooja.com](https://blog.petpooja.com/)).
+- **Restroworks** has about 30 feature pages and 15 restaurant-format pages. Its comparison pages cover global POS brands only. The tables tick every row for Restroworks and mark the other product "Unreliable", with no dates or sources ([vs Toast](https://www.restroworks.com/compare/restroworks-vs-toast-pos/)).
+- **Gofrugal and TMBill** run many thin per-vertical pages. **DotPe** has no blog.
+- **Prices:** DotPe, Gofrugal and TMBill don't publish prices on their own sites. Petpooja does, on [petpooja.com/pricing](https://www.petpooja.com/pricing).
+- **Who ranks:** for "Petpooja alternatives" and "best restaurant POS India", aggregators and listicles come up, not vendors. For "GST on restaurant bill", tax sites come up, and they contradict each other.
+
+**Where an honest site can stand out:**
+- Dated, sourced comparisons, including a "where they're better" section.
+- A GST explainer that cites CBIC and the IGST Act, with a "last checked" date.
+- A tight restaurant glossary in which every entry's first sentence is the definition.
+- Feature pages that state the limits and the plan tier.
+- Prices in rupees on the page.
+
+**Page system (built in `feat/marketing-content`):**
+
+| Type | URL | Count | Rule |
+|---|---|---|---|
+| Feature | `/features/<slug>` + hub | One per shipped module | A real screenshot, facts from the claims allowlist, the plan tier from the registry, an FAQ, related guides |
+| Business type | `/for/<type>` | The four launch types, plus quick-service | Only what's different for that type: default modules, labels, free picks. No clone pages. **No cloud-kitchen page**, because delivery and aggregator integrations aren't built. |
+| Comparison | `/compare/<name>` | Petpooja, alternatives | Every competitor fact carries "as of <date>, source". No disparagement. A "where they're better" section. **Pending legal review.** |
+| Guide | `/guides/<slug>` | 8–12 | Answer first, then detail. Author and reviewer line, `updated` date, numbered sources. `Article`/`TechArticle` markup, plus `HowTo` only where the steps are real. |
+| Glossary | `/glossary` (one page, anchors) | About 20 terms | `DefinedTermSet` markup. The first sentence is the definition. Each term links to its feature or guide. |
+| FAQ hub | `/faq` | Every page's FAQ, collected | `FAQPage` markup. Each answer links back to its page. |
+
+**Writing rules (on top of §3.0's copy rules):**
+- The first paragraph answers the page's question.
+- H2s are phrased as the questions owners ask.
+- Every number names its source: the app's code, the registry, the plans API, or a cited regulator.
+- A guide that states the law cites CBIC, GSTN, RBI or NPCI first. Secondary sources are labelled as secondary.
+- No "best", no superlatives about us, and no claim about a competitor we can't link to.
+
+**Technical:**
+- **JSON-LD per page type:**
+  - Organization and WebSite. There's no SearchAction, because the site has no search.
+  - SoftwareApplication, with offers only when prices were fetched.
+  - Product/Offer on pricing.
+  - FAQPage, HowTo, Article/TechArticle, BreadcrumbList and DefinedTermSet.
+- `llms.txt` and `llms-full.txt` are generated at build from the same content and the plans snapshot.
+- The sitemap takes each `lastmod` from the entry's `updated` date. Robots as above; canonicals are en-IN.
+- Every page gets an OG image, breadcrumbs and a related-links component. Guides get an RSS feed, and the 404 links to the main hubs.
+- No client framework. The §3.6 budgets hold on every template.
+
+**Layout references** (Refero), all rendered in §3.0's monochrome, hairline style with no cards and no gradients:
+- **Guide article** with an "In this article" rail and a hairline-separated body: TravelPerk help `f59ea71f-5712-45a7-87d1-9c0f4a8b5fca`, Zapier help `49988dbd-fac5-48b2-94bc-24b303044dba`.
+- **Comparison table** plus a "how to move" steps block: Dub vs Rebrandly `3d8634b0-227f-4308-8334-94a984b2384c`.
+- **Paired "strengths on each side" text:** Fibery vs X `fc04a7d6-39bb-4a07-ad77-76974f4cece9`.
+
+> **History, superseded by §3.0.** §H.1–H.5 describe the rejected first concept.
+
+### H.1 Aesthetic: **"Service Ticket"**
 
 The visual language of an Indian restaurant at service: thermal-paper KOTs, rubber-stamped table numbers, the steel order spike, the pass under heat lamps, a dining room that darkens as the evening fills. It's warm paper by day and ink-black kitchen by night. It's tactile and printed, not glossy SaaS.
 
@@ -222,7 +298,7 @@ References and what's taken from each (refero):
 
 Rejected: purple/blue gradients, glassmorphism, 3D blobs, isometric illustrations, stock photos of smiling owners, bento grids of equal cards, emoji, floating "AI" sparkles.
 
-### 3.2 Tokens
+### H.2 Tokens
 
 **Type** (all OFL, self-hosted woff2, subset to Latin + **U+20B9 ₹** + U+2013/2014/2019/201C/201D; a build check fails if ₹ is missing from any shipped subset):
 
@@ -253,7 +329,7 @@ Accent discipline: one green CTA per viewport. `heat` and `chili` are state colo
 
 **Shape and depth:** 14 px radius on device frames and tickets, 999 px on CTAs; no drop shadows except a single "paper lift" (`0 1px 0 rule, 0 12px 24px -16px ink/12%`) on tickets. Hairlines carry structure (the repo's minimal-cards rule).
 
-### 3.3 Motion system
+### H.3 Motion system
 
 The principles:
 1. **The page is finished without JS.** Every section's resting state is its final state (the ticket printed, the clock at the beat's time, the screenshot visible). Motion only adds the journey to that state.
@@ -264,7 +340,7 @@ The principles:
 
 **The day arc (global):** one `scroll()` timeline on `<html>` drives `--daylight` (0 → 1) through four keyed stops: morning paper (beats 1–2), the lunch-rush flash to night at beat 3 (KDS), golden dusk at beat 4–5 (tables, QR: `paper` warms toward `oklch(0.93 0.03 70)`), full night at beat 6 and the final CTA. Surfaces interpolate through `color-mix(in oklch, var(--day) calc(...), var(--night))`. Text tokens flip at the midpoint so contrast never drops below 4.5:1 mid-transition (each stop is contrast-checked in CI with the computed mixes, R7).
 
-### 3.4 Signature moments (the "crazy" parts), precisely
+### H.4 Signature moments (the "crazy" parts), precisely
 
 **M1: The ticket printer (hero).** A CSS-drawn thermal printer slot. On load (motion allowed), a KOT feeds out over 1.6 s in 6 stepped "line feeds" (`steps(6)` translateY with a clip), each line appearing as it clears the slot: `KOT #0042 · T4 · 09:00`, `2 × Masala dosa`, `1 × Filter coffee — less sugar`, then a dashed rule and "Sent to: Kitchen". A saffron LED blinks twice during printing. It plays **once**. With reduced motion or without JS it's simply printed. The ticket is real DOM text (accessible, selectable), with a perforated tear edge (mask). LCP is the headline text, never the ticket.
 
@@ -278,7 +354,7 @@ The principles:
 
 **M6: Spike it (final CTA).** The hero's ticket reappears, tears along its perforation (two clip-path halves) and drops onto a steel spike drawn in SVG, under "Try it on tonight's service." It plays once on view.
 
-### 3.5 Mini-demos: how each is built
+### H.5 Mini-demos: how each is built
 
 All are Svelte 5 islands (§4.2), `client:visible` (rootMargin 200 px), hydrated **one at a time** (an idle queue, so two never hydrate in the same frame). Each renders a complete, meaningful **static SSR state** first (Astro renders the Svelte component to HTML at build), so before hydration it looks exactly like the app screenshot it stands in for. Prices are illustrative and labelled "Example". There are no network calls and no real backend.
 
@@ -309,7 +385,7 @@ Measured with Lighthouse mobile (Moto G Power profile, slow 4G, 4× CPU) in CI o
 - **Images:** Astro `<Picture>` with AVIF first and WebP fallback, explicit `width`/`height`, `sizes` per slot, `loading="lazy"` + `decoding="async"` everywhere except the first device frame (`fetchpriority="high"` only if it's in the first viewport on desktop; the LCP element stays text). Widths: 390, 780, 1200, 1600, 2400 (DPR 2 capped at 1600 on mobile). Screenshot weight targets: ≤ 70 KB per slot on mobile and ≤ 160 KB on desktop at AVIF q≈55. Crop app chrome (sidebar) where the beat doesn't need it, so text stays legible at phone widths.
 - **Fonts:** ≤ 95 KB, two preloaded.
 - **Third-party:** analytics only (§6), ≤ 1 KB, deferred. No chat widgets, no tag managers, no Google Fonts at runtime.
-- **CI gate:** `@lhci/cli` assertions on the budgets plus an `astro build` bundle-size check that fails if any island chunk exceeds its row in §3.5.
+- **CI gate:** `@lhci/cli` assertions on the budgets plus an `astro build` bundle-size check that fails if any island chunk exceeds its row in §H.5.
 
 ---
 
@@ -328,7 +404,7 @@ Rejected alternatives: **SvelteKit prerender** (one framework with `apps/web`, b
 ### 4.2 Islands framework: Svelte 5 (`@astrojs/svelte`)
 
 - It's the team's framework (`apps/web`, `packages/ui`), so the demos are written in the same idiom and can import `@ocopus/domain` (floor geometry, statuses, labels, launch config) and `@ocopus/client-core` (`formatMoney`, `parsePlanCatalog`) directly.
-- The Svelte 5 compiled runtime is small and shared across islands (§3.5 budgets).
+- The Svelte 5 compiled runtime is small and shared across islands (§H.5 budgets).
 - **Do not import `@ocopus/ui`** into marketing: it pulls in Bits UI and the app token sheet, and the site has its own visual system. The demos *imitate* the app's look with their own markup. (The repo's "no raw controls" rule is an `apps/web` rule; marketing still uses semantic `<button>`/`<a>` and is held to the same accessibility bar, §7.)
 - `@ocopus/client-core` is source-only and side-effect-free; import only from its root entry (never `/svelte`), and only the pure functions. A lint rule in `apps/marketing` forbids importing its API clients or the TanStack/socket.io code.
 
@@ -464,7 +540,7 @@ The pricing table, feature pages, "What's built" ledger and integrations page re
 ## 7. Accessibility: WCAG 2.2 AA
 
 - **Structure:** one `<h1>` per page; beats are `<section aria-labelledby>`; landmarks for header, nav, main and footer; a skip link. The DOM order equals the visual order (the sticky/wipe effects never reorder content).
-- **Motion:** everything in §3.3 sits behind `prefers-reduced-motion: no-preference`; the hero ticket plays once (2.2.2); there's no parallax under reduced motion; `data-lite` gives the same result on low-end devices.
+- **Motion:** everything in §H.3 sits behind `prefers-reduced-motion: no-preference`; the hero ticket plays once (2.2.2); there's no parallax under reduced motion; `data-lite` gives the same result on low-end devices.
 - **Contrast:** every token pair at every day-arc stop is ≥ 4.5:1 for text and ≥ 3:1 for UI and focus (computed in CI from the OKLCH mixes). Grain never sits under body text. Text over screenshots isn't allowed.
 - **Focus:** a visible 2 px `accent` ring with a 2 px offset on every interactive element. Focus is never hidden by the sticky header or the sticky device frame (2.4.11 Focus Not Obscured): use `scroll-padding-top` equal to the header height.
 - **Targets:** ≥ 44×44 px for CTAs and demo controls (above 2.5.8's 24 px minimum).
