@@ -261,9 +261,11 @@ export class KitchenStationService {
 
     const assignedIds = new Set(stations.flatMap((s) => s.categoryIds));
 
+    // A ready-to-serve category (bottled water) needs no station: its items
+    // never reach the kitchen, so it isn't "missing" one.
     return {
       categories: menu.categories
-        .filter((c) => !assignedIds.has(c.id))
+        .filter((c) => !assignedIds.has(c.id) && c.requiresKitchen !== false)
         .map((c) => ({ id: c.id, name: c.name })),
     };
   }

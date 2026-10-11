@@ -145,3 +145,22 @@ describe('KitchenStationService.routeCategory', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+describe('KitchenStationService.getUnassignedCategories', () => {
+  it('leaves out ready-to-serve categories: they need no station', async () => {
+    const t = setup([kitchen()]);
+    const menu = (
+      t.service as unknown as { menuService: { getMenu: jest.Mock } }
+    ).menuService;
+    menu.getMenu.mockResolvedValue({
+      categories: [
+        { id: 'c-mains', name: 'Mains' },
+        { id: 'c-tea', name: 'Tea' },
+        { id: 'c-dessert', name: 'Desserts', requiresKitchen: true },
+        { id: 'c-packaged', name: 'Packaged', requiresKitchen: false },
+      ],
+    });
+    const { categories } = await t.service.getUnassignedCategories('r-1');
+    expect(categories).toEqual([{ id: 'c-dessert', name: 'Desserts' }]);
+  });
+});
