@@ -92,6 +92,40 @@ describe('Toast', () => {
     expect(region).not.toHaveTextContent('Saved');
   });
 
+  it('a decision toast: a Reload button, a named close that reports dismissal, top on mobile', async () => {
+    const onClick = vi.fn();
+    const onDismiss = vi.fn();
+    render(Toaster);
+    flushSync(() => {
+      toast.info('New version available', {
+        duration: 0,
+        action: { label: 'Reload', onClick, style: 'button' },
+        dismissLabel: 'Later',
+        onDismiss,
+        placement: 'top',
+      });
+    });
+    const region = screen.getByRole('region', { name: 'Notifications' });
+    expect(region.className).toContain('max-md:top-');
+    await expectAccessible();
+    await userEvent.click(within(region).getByRole('button', { name: 'Later' }));
+    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onClick).not.toHaveBeenCalled();
+    expect(region).not.toHaveTextContent('New version available');
+    expect(region.className).not.toContain('max-md:top-');
+
+    flushSync(() => {
+      toast.info('New version available', {
+        duration: 0,
+        action: { label: 'Reload', onClick, style: 'button' },
+        onDismiss,
+      });
+    });
+    await userEvent.click(within(region).getByRole('button', { name: 'Reload' }));
+    expect(onClick).toHaveBeenCalledOnce();
+    expect(onDismiss).toHaveBeenCalledOnce();
+  });
+
   it('expires after its duration', () => {
     vi.useFakeTimers();
     render(Toaster);

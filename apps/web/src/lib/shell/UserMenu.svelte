@@ -4,6 +4,7 @@
   import { goto } from '$app/navigation';
   import { signOutEverywhere } from '$lib/session/staff';
   import { toggleTheme } from '$lib/shell/theme';
+  import { currentInstallAction, startInstall } from '$lib/pwa/install.svelte';
 
   interface Props {
     user: { name: string; email: string; image?: string | null };
@@ -19,6 +20,8 @@
   const queryClient = useQueryClient();
   const displayName = $derived(user.name || user.email);
   let signingOut = $state(false);
+  // Install (pwa-brief §5.1): hidden once installed or where the browser can't.
+  const install = $derived(currentInstallAction());
 
   async function signOut() {
     signingOut = true;
@@ -86,6 +89,15 @@
       <DropdownMenu.Item onSelect={toggleTheme}>
         <Icon name="theme" /> Switch theme (this device)
       </DropdownMenu.Item>
+      {#if install}
+        <DropdownMenu.Item onSelect={startInstall} data-testid="install-app">
+          {#if install === 'ios-sheet'}
+            <Icon name="add-square" /> Add to Home Screen
+          {:else}
+            <Icon name="download" /> Install app
+          {/if}
+        </DropdownMenu.Item>
+      {/if}
     </DropdownMenu.Group>
     <DropdownMenu.Separator />
     <DropdownMenu.Item variant="destructive" disabled={signingOut} onSelect={signOut}>

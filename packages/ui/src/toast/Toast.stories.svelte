@@ -28,6 +28,19 @@
       >
         Error
       </Button>
+      <Button
+        variant="outline"
+        onclick={() =>
+          toast.info('New version available', {
+            description: 'Reload to update. Takes a second.',
+            duration: 0,
+            action: { label: 'Reload', onClick: () => {}, style: 'button' },
+            dismissLabel: 'Later',
+            placement: 'top',
+          })}
+      >
+        Decision
+      </Button>
     </div>
     <Toaster />
   {/snippet}

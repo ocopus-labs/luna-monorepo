@@ -87,6 +87,10 @@ export const ICON_REGISTRY = {
   'wifi-off': 'wi-fi-off',
   fullscreen: 'maximize-square-minimalistic',
   share: 'share',
+  // Install the app (pwa-brief §5.3): iOS Add to Home Screen, device rows.
+  'add-square': 'add-square',
+  smartphone: 'smartphone-2',
+  monitor: 'monitor',
   cup: 'cup-hot',
   tea: 'tea-cup',
   dessert: 'donut',

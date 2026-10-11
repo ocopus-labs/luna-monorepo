@@ -1,9 +1,11 @@
 import { shouldReloadKiosk } from '@ocopus/client-core';
 import { updated } from '$app/state';
+import { pwa } from '$lib/pwa/pwa.svelte';
 
 /**
- * Kiosk upkeep for the public order board (public-display-tracking-brief
- * §4.1.7, D20). Call from a component; everything stops on unmount.
+ * Kiosk upkeep for the order boards and the kitchen display (public-display-
+ * tracking-brief §4.1.7, D20; pwa-brief §4.6). Call from a component;
+ * everything stops on unmount.
  */
 
 interface WakeLockSentinelLike {
@@ -49,8 +51,13 @@ export function useWakeLock(): void {
 
 /**
  * Reload once a day at 04:00 business time after 12 h open, and at the next
- * quiet minute after a deploy (SvelteKit's `updated`, checked every 30 min).
- * `busy` is true while a ready takeover is on screen; a reload waits for it.
+ * quiet minute after a deploy (SvelteKit's `updated`, checked every 30 min,
+ * or a new service worker waiting). `busy` is true while the screen is
+ * mid-work (a ready takeover, a ticket being bumped); a reload waits for it.
+ *
+ * Kiosks never show the update toast (pwa-brief §5.2): a waiting worker is
+ * applied here, right before the reload, so the page comes back on the new
+ * version. It waits up to 5 s for the switch, then reloads anyway.
  */
 export function useKioskReload(timeZone: () => string, busy: () => boolean): void {
   $effect(() => {
@@ -61,11 +68,12 @@ export function useKioskReload(timeZone: () => string, busy: () => boolean): voi
           openedAt,
           now: Date.now(),
           timeZone: timeZone(),
-          deployed: updated.current,
+          deployed: updated.current || pwa.state === 'update-ready',
           busy: busy(),
         })
       ) {
-        location.reload();
+        if (pwa.waiting) pwa.applyUpdate({ fallbackMs: 5_000 });
+        else location.reload();
       }
     }, 60_000);
     const deploy = setInterval(() => void updated.check().catch(() => false), 30 * 60_000);

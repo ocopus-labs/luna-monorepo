@@ -16,6 +16,7 @@ import { clockAccess } from '$lib/server/team-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
 import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
 import { assistantAccess } from '$lib/server/assistant-access';
+import { rememberWorkspace } from '$lib/server/launch';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -61,6 +62,9 @@ export const load: LayoutServerLoad = async (event) => {
       owner: isOwner(context.role),
     } as const;
   }
+
+  // The installed app's /launch reopens this workspace and surface (pwa-brief §4.2).
+  rememberWorkspace(event.cookies, context.business, url.pathname);
 
   // The switcher's list loads independently: if it fails the shell still
   // renders and the switcher shows its own error (FND-FR-34).

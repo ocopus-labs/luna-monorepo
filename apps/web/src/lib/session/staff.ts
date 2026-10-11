@@ -127,6 +127,13 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     await browserStaffAuth().signOut();
   } finally {
     await clearAllQueries(queryClient);
+    // The service worker stores no user data (pwa-brief §4.4); this is the
+    // hook for when it does. Device keys and the app shell stay.
+    try {
+      navigator.serviceWorker?.controller?.postMessage({ type: 'CLEAR_RUNTIME' });
+    } catch {
+      /* no worker */
+    }
     disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();

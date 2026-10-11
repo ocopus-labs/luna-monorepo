@@ -109,6 +109,10 @@
   import { shortName, type TicketPromotions } from './promotions';
   import RedeemPointsSheet from './RedeemPointsSheet.svelte';
   import { Register, discountKey } from './register.svelte';
+  import { posDefersUpdate } from './update-guard';
+  import InstallHint from '$lib/pwa/InstallHint.svelte';
+  import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
+  import { deferUpdatesWhile } from '$lib/pwa/update-guard.svelte';
   import { usePosStock } from './stock.svelte';
   import ShortcutsDialog from './ShortcutsDialog.svelte';
   import SuccessPanel from './SuccessPanel.svelte';
@@ -1199,6 +1203,17 @@
     { id: 'menu', label: 'Menu', icon: 'drag', onSelect: () => (navOpen = true) },
   ]);
 
+  // An update reload waits for the sale (pwa-brief §5.2): a ticket, an open
+  // payment, or (once FND §10 lands) an offline replay.
+  deferUpdatesWhile(() =>
+    posDefersUpdate({
+      cartLines: register.cart.lines.length,
+      paymentOpen: paying !== null || panel === 'payment',
+      syncing: false,
+    }),
+  );
+  const canFullscreen = useFullscreenAvailable();
+
   async function fullScreen() {
     try {
       if (document.fullscreenElement) await document.exitFullscreen();
@@ -1225,15 +1240,17 @@
       {/snippet}
     </DropdownMenu.Trigger>
     <DropdownMenu.Content align="end" class="min-w-60">
-      <DropdownMenu.GroupHeading>Tiles on this device</DropdownMenu.GroupHeading>
-      {#each [['auto', 'Automatic'], ['photo', 'Photos'], ['compact', 'Compact']] as const as [value, label] (value)}
-        <DropdownMenu.Item onSelect={() => setDensity(value)}>
-          <Icon
-            name="check"
-            class={densitySetting === value ? 'opacity-100' : 'opacity-0'}
-          />{label}
-        </DropdownMenu.Item>
-      {/each}
+      <DropdownMenu.Group>
+        <DropdownMenu.GroupHeading>Tiles on this device</DropdownMenu.GroupHeading>
+        {#each [['auto', 'Automatic'], ['photo', 'Photos'], ['compact', 'Compact']] as const as [value, label] (value)}
+          <DropdownMenu.Item onSelect={() => setDensity(value)}>
+            <Icon
+              name="check"
+              class={densitySetting === value ? 'opacity-100' : 'opacity-0'}
+            />{label}
+          </DropdownMenu.Item>
+        {/each}
+      </DropdownMenu.Group>
       {#if access.printKot}
         <DropdownMenu.Separator />
         <DropdownMenu.CheckboxItem
@@ -1246,10 +1263,12 @@
           Print KOT when a takeaway is charged
         </DropdownMenu.CheckboxItem>
       {/if}
-      <DropdownMenu.Separator />
-      <DropdownMenu.Item onSelect={fullScreen}
-        ><Icon name="fullscreen" />Full screen</DropdownMenu.Item
-      >
+      {#if canFullscreen.current}
+        <DropdownMenu.Separator />
+        <DropdownMenu.Item onSelect={fullScreen}
+          ><Icon name="fullscreen" />Full screen</DropdownMenu.Item
+        >
+      {/if}
     </DropdownMenu.Content>
   </DropdownMenu.Root>
 {/snippet}
@@ -1616,6 +1635,13 @@
         Sending and payments wait for the connection.
       </div>
     {/if}
+
+    <!-- One-time install hint (pwa-brief §5.1): never over an open sale. -->
+    <InstallHint
+      size="touch"
+      suppress={register.cart.lines.length > 0 || panel !== 'menu'}
+      class="mx-4 mt-3 shrink-0 md:mx-6"
+    />
 
     {#if wide.current && panel !== 'menu'}
       <div class="min-h-0 flex-1">{@render panelBody()}</div>

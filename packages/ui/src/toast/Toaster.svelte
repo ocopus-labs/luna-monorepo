@@ -20,6 +20,8 @@
     warning: 'warning',
     error: 'error',
   } as const;
+  // A `top` toast lifts the whole stack to the top on small screens.
+  const top = $derived(toastStore.items.some((t) => t.placement === 'top'));
   const iconTone: Record<ToastTone, string> = {
     info: 'text-info',
     success: 'text-success',
@@ -34,6 +36,7 @@
   class={cn(
     'pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-60 flex flex-col items-center gap-2 px-4',
     'md:inset-x-auto md:right-4 md:bottom-4 md:items-end',
+    top && 'max-md:top-[calc(0.75rem+env(safe-area-inset-top))] max-md:bottom-auto',
     className,
   )}
 >
@@ -49,7 +52,32 @@
             {#if item.description}<p class="text-sm text-muted-foreground">
                 {item.description}
               </p>{/if}
-            {#if item.action}
+            {#if item.action?.style === 'button'}
+              <div class="mt-1.5 flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onclick={() => {
+                    item.action?.onClick();
+                    toastStore.dismiss(item.id);
+                  }}
+                >
+                  {item.action.label}
+                </Button>
+                {#if item.dismissLabel}
+                  <!-- A named dismissal ("Later") is a visible choice, not only the X. -->
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onclick={() => {
+                      item.onDismiss?.();
+                      toastStore.dismiss(item.id);
+                    }}
+                  >
+                    {item.dismissLabel}
+                  </Button>
+                {/if}
+              </div>
+            {:else if item.action}
               <Button
                 variant="link"
                 size="sm"
@@ -68,7 +96,10 @@
             icon="close"
             size="sm"
             class="-my-1 -mr-1 shrink-0 text-muted-foreground"
-            onclick={() => toastStore.dismiss(item.id)}
+            onclick={() => {
+              item.onDismiss?.();
+              toastStore.dismiss(item.id);
+            }}
           />
         </li>
       {/each}
