@@ -17,6 +17,8 @@
     'aria-label'?: string;
     variant?: ButtonVariant;
     size?: ButtonSize;
+    /** Called after the value reached the clipboard (not on failure). */
+    oncopy?: () => void;
     class?: string;
   }
 
@@ -26,6 +28,7 @@
     'aria-label': ariaLabel,
     variant = 'outline',
     size = 'sm',
+    oncopy,
     class: className,
   }: Props = $props();
 
@@ -37,6 +40,7 @@
     try {
       await navigator.clipboard.writeText(value);
       state = 'copied';
+      oncopy?.();
     } catch {
       state = 'failed';
     }
