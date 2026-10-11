@@ -4,8 +4,10 @@ import {
   Post,
   Get,
   Delete,
+  Patch,
   Param,
   Body,
+  Req,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -16,9 +18,10 @@ import {
   Session,
   type RequestBusinessUser,
 } from 'src/lib/common';
+import { resolveClientIp } from 'src/lib/common/utils';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { ApiKeyService, type ApiKeyActor } from './api-key.service';
-import { CreateApiKeyDto } from './dto';
+import { CreateApiKeyDto, UpdateApiKeyExpiryDto } from './dto';
 
 /**
  * Same set as `API_KEY_ROLES`, spelled out because `@BusinessRoles` needs the
@@ -33,14 +36,24 @@ const KEY_MANAGER_ROLES = [
   USER_ROLES.MANAGER,
 ] as const;
 
+interface ActorRequest {
+  ip?: string;
+  headers: Record<string, string | string[] | undefined>;
+  socket?: { remoteAddress?: string };
+}
+
 function actorOf(
   session: { user: { id: string } },
   membership: RequestBusinessUser,
+  req?: ActorRequest,
 ): ApiKeyActor {
+  const ua = req?.headers['user-agent'];
   return {
     userId: session.user.id,
     role: membership.role,
     permissions: membership.permissions,
+    ip: req ? (resolveClientIp(req) ?? req.ip ?? null) : null,
+    userAgent: typeof ua === 'string' ? ua : null,
   };
 }
 
@@ -56,9 +69,10 @@ export class ApiKeyController {
     @Session() session: { user: { id: string } },
     @CurrentBusinessUser() membership: RequestBusinessUser,
     @Body() dto: CreateApiKeyDto,
+    @Req() req: ActorRequest,
   ) {
     return this.apiKeyService.generate(
-      actorOf(session, membership),
+      actorOf(session, membership, req),
       businessId,
       dto,
     );
@@ -67,7 +81,8 @@ export class ApiKeyController {
   /**
    * Owners see every key in the business; managers their own. STAFF and
    * ACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they
-   * have nothing to list.
+   * have nothing to list. `{ keys, limit, activeCount }` (BE-KEY-03); each
+   * row carries `inactiveReason` (BE-KEY-02).
    */
   @Get()
   @AllowInactiveBusiness()
@@ -100,6 +115,36 @@ export class ApiKeyController {
     );
   }
 
+  /** Labels, read/write flags and limits for the create form (BE-KEY-10). */
+  @Get('catalogue')
+  @AllowInactiveBusiness()
+  @BusinessRoles(...KEY_MANAGER_ROLES)
+  catalogue(
+    @Param('businessId') businessId: string,
+    @Session() session: { user: { id: string } },
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ) {
+    return this.apiKeyService.catalogue(
+      actorOf(session, membership),
+      businessId,
+    );
+  }
+
+  /** Recent key lifecycle rows: created, rotated, revoked (BE-KEY-12). */
+  @Get('activity')
+  @AllowInactiveBusiness()
+  @BusinessRoles(...KEY_MANAGER_ROLES)
+  activity(
+    @Param('businessId') businessId: string,
+    @Session() session: { user: { id: string } },
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+  ) {
+    return this.apiKeyService.activity(
+      actorOf(session, membership),
+      businessId,
+    );
+  }
+
   /** Allowed while the business is suspended: revoking only reduces exposure. */
   @Delete(':keyId')
   @AllowInactiveBusiness()
@@ -109,10 +154,11 @@ export class ApiKeyController {
     @Param('keyId') keyId: string,
     @Session() session: { user: { id: string } },
     @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: ActorRequest,
   ) {
     await this.apiKeyService.revoke(
       keyId,
-      actorOf(session, membership),
+      actorOf(session, membership, req),
       businessId,
     );
     return { message: 'API key revoked' };
@@ -125,11 +171,35 @@ export class ApiKeyController {
     @Param('keyId') keyId: string,
     @Session() session: { user: { id: string } },
     @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Req() req: ActorRequest,
   ) {
     return this.apiKeyService.rotate(
       keyId,
-      actorOf(session, membership),
+      actorOf(session, membership, req),
       businessId,
     );
+  }
+
+  /**
+   * Set or bring forward a key's expiry (BE-KEY-14), for keys minted before
+   * expiry was required. Owners for any key, managers for their own.
+   */
+  @Patch(':keyId/expiry')
+  @BusinessRoles(...KEY_MANAGER_ROLES)
+  async setExpiry(
+    @Param('businessId') businessId: string,
+    @Param('keyId') keyId: string,
+    @Session() session: { user: { id: string } },
+    @CurrentBusinessUser() membership: RequestBusinessUser,
+    @Body() dto: UpdateApiKeyExpiryDto,
+    @Req() req: ActorRequest,
+  ) {
+    const expiresAt = await this.apiKeyService.setExpiry(
+      keyId,
+      actorOf(session, membership, req),
+      businessId,
+      dto,
+    );
+    return { id: keyId, expiresAt };
   }
 }

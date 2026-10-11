@@ -1,1 +1,1 @@
-export { CreateApiKeyDto } from './create-api-key.dto';
+export { CreateApiKeyDto, UpdateApiKeyExpiryDto } from './create-api-key.dto';

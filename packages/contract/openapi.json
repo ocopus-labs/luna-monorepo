@@ -8365,10 +8365,12 @@
       "CreateApiKeyDto": {
         "properties": {
           "expiresAt": {
+            "description": "Required (BE-KEY-14, D13): in the future and at most a year away. The\nservice refuses anything else with `API_KEY_EXPIRY_INVALID`.",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "permissions": {
@@ -8388,7 +8390,8 @@
         "required": [
           "name",
           "scopes",
-          "permissions"
+          "permissions",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -28158,6 +28161,17 @@
         },
         "type": "object"
       },
+      "UpdateApiKeyExpiryDto": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "UpdateAppointmentStatusDto": {
         "properties": {
           "reason": {
@@ -36414,20 +36428,10 @@
         ],
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              }
-            },
             "description": ""
           }
         },
-        "summary": "Owners see every key in the business; managers their own. STAFF and\nACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they\nhave nothing to list.",
+        "summary": "Owners see every key in the business; managers their own. STAFF and\nACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they\nhave nothing to list. `{ keys, limit, activeCount }` (BE-KEY-03); each\nrow carries `inactiveReason` (BE-KEY-02).",
         "tags": [
           "ApiKey"
         ]
@@ -36459,6 +36463,61 @@
             "description": ""
           }
         },
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/activity": {
+      "get": {
+        "operationId": "ApiKeyController_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Recent key lifecycle rows: created, rotated, revoked (BE-KEY-12).",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/catalogue": {
+      "get": {
+        "operationId": "ApiKeyController_catalogue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Labels, read/write flags and limits for the create form (BE-KEY-10).",
         "tags": [
           "ApiKey"
         ]
@@ -36515,6 +36574,48 @@
           }
         },
         "summary": "Allowed while the business is suspended: revoking only reduces exposure.",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/{keyId}/expiry": {
+      "patch": {
+        "operationId": "ApiKeyController_setExpiry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "keyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApiKeyExpiryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set or bring forward a key's expiry (BE-KEY-14), for keys minted before\nexpiry was required. Owners for any key, managers for their own.",
         "tags": [
           "ApiKey"
         ]

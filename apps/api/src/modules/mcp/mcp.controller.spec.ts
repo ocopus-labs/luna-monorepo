@@ -117,4 +117,54 @@ describe('McpController — tenant scope during MCP calls (AI-09)', () => {
     expect(mcpService.handleRequest).not.toHaveBeenCalled();
     expect(res.status).toHaveBeenCalledWith(401);
   });
+
+  it('answers every refusal with the same generic text (BE-KEY-07)', async () => {
+    const { controller, apiKeyService, req, res } = makeController();
+    apiKeyService.validate.mockRejectedValue(
+      Object.assign(new Error('API key has expired'), { reason: 'expired' }),
+    );
+
+    await controller.handlePost(req, res);
+
+    expect(res.json).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: { code: -32001, message: 'Invalid API key' },
+      }),
+    );
+  });
+
+  it('after ten failures from one address, 429 without a lookup (BE-KEY-07)', async () => {
+    const { controller, apiKeyService, res } = makeController();
+    apiKeyService.validate.mockRejectedValue(new Error('unknown'));
+    const bad = {
+      ip: '203.0.113.5',
+      headers: { authorization: 'Bearer pos_k_guess' },
+      body: {},
+    };
+
+    for (let i = 0; i < 10; i++) await controller.handlePost(bad, res);
+    expect(apiKeyService.validate).toHaveBeenCalledTimes(10);
+
+    await controller.handlePost(bad, res);
+
+    expect(apiKeyService.validate).toHaveBeenCalledTimes(10);
+    expect(res.status).toHaveBeenLastCalledWith(429);
+    expect(res.set).toHaveBeenCalledWith('Retry-After', expect.any(String));
+  });
+
+  it('passes the caller address on so the key can stamp its network', async () => {
+    const { controller, apiKeyService, res } = makeController();
+    await controller.handlePost(
+      {
+        ip: '198.51.100.7',
+        headers: { authorization: 'Bearer pos_k_x' },
+        body: {},
+      },
+      res,
+    );
+    expect(apiKeyService.validate).toHaveBeenCalledWith(
+      'pos_k_x',
+      '198.51.100.7',
+    );
+  });
 });

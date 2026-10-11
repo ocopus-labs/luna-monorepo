@@ -85,6 +85,25 @@ export class McpSessionRegistry<T extends McpSessionEntry = McpSessionEntry> {
     return removed;
   }
 
+  /**
+   * Make room for one more session on `apiKeyId` (BE-KEY-08): while the key
+   * already holds `max` or more, remove its least recently used session.
+   * Returns what was removed so the caller can close each server.
+   */
+  evictOldestForKey(apiKeyId: string, max: number): T[] {
+    const owned = [...this.sessions.entries()]
+      .filter(([, e]) => e.apiKeyId === apiKeyId)
+      .sort((a, b) => a[1].lastActivity - b[1].lastActivity);
+    const removed: T[] = [];
+    while (owned.length >= max) {
+      const next = owned.shift();
+      if (!next) break;
+      this.sessions.delete(next[0]);
+      removed.push(next[1]);
+    }
+    return removed;
+  }
+
   /** Drain every session, for shutdown. */
   drain(): T[] {
     const all = [...this.sessions.values()];

@@ -102,4 +102,18 @@ describe('McpSessionRegistry ownership', () => {
     expect(registry.reap(1000, now + 500)).toHaveLength(0);
     expect(registry.reap(1000, now + 2000)).toHaveLength(1);
   });
+
+  it('keeps at most five sessions per key, closing the least recently used (BE-KEY-08)', () => {
+    const fresh = new McpSessionRegistry();
+    for (let i = 0; i < 5; i++) fresh.add(`s${i}`, entryFor(OWNER, 1000 + i));
+    fresh.add('other', entryFor(OTHER, 1));
+
+    const evicted = fresh.evictOldestForKey(OWNER, 5);
+
+    expect(evicted).toHaveLength(1);
+    expect(evicted[0].lastActivity).toBe(1000);
+    expect(fresh.has('s0')).toBe(false);
+    expect(fresh.has('other')).toBe(true);
+    expect(fresh.evictOldestForKey(OWNER, 5)).toHaveLength(0);
+  });
 });

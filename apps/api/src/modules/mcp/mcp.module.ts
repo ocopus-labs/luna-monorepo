@@ -31,6 +31,7 @@ import { AnnouncementModule } from 'src/modules/announcement';
 import { ReviewModule } from 'src/modules/review';
 import { QrModule } from 'src/modules/qr';
 import { OnboardingModule } from 'src/modules/onboarding';
+import { MailModule } from 'src/modules/mail';
 import { McpController } from './mcp.controller';
 import { McpService } from './mcp.service';
 import { ApiKeyController } from './api-key.controller';
@@ -71,6 +72,7 @@ import { McpSessionStore } from './mcp-session-store';
     ReviewModule,
     QrModule,
     OnboardingModule,
+    MailModule,
   ],
   controllers: [McpController, ApiKeyController],
   providers: [McpService, ApiKeyService, McpContextFactory, McpSessionStore],
