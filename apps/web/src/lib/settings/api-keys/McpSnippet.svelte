@@ -47,7 +47,12 @@
   />
   <p class="text-sm text-muted-foreground">{hint}</p>
   <div class="relative min-w-0 rounded-lg border bg-muted/50">
+    <!-- A scrollable region must take focus so keyboard users can scroll it (axe scrollable-region-focusable). -->
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <pre
+      tabindex="0"
+      role="region"
+      aria-label="{label} config"
       class="{compact
         ? 'max-h-40'
         : 'max-h-72'} overflow-auto p-3 pr-24 font-mono text-[0.8125rem] leading-5 text-foreground"

@@ -251,7 +251,7 @@
       {/snippet}
     </Alert>
   {:else if access.graceReadOnly}
-    <Alert tone="warning" title="Keys are read-only for now">
+    <Alert tone="warning" role="none" title="Keys are read-only for now">
       The plan is in its grace period. Keys work read-only and new keys can’t be created. Revoking
       still works.
     </Alert>
@@ -269,6 +269,7 @@
   {#if noExpiry.length > 0}
     <Alert
       tone="warning"
+      role="none"
       title={noExpiry.length === 1
         ? '1 key has no expiry'
         : `${noExpiry.length} keys have no expiry`}
@@ -390,7 +391,7 @@
                     <Button
                       variant="link"
                       size="sm"
-                      class="h-auto p-0 text-warning-soft-foreground"
+                      class="-mx-3 -my-2 text-warning-soft-foreground"
                       onclick={() => (expiryTarget = k)}>No expiry, set one</Button
                     >
                   {:else}
@@ -623,9 +624,7 @@
       <Field.Description>This key can delete, refund and cancel.</Field.Description>
     </Field.Root>
   {/if}
-  {#if actionError}<p class="text-sm font-medium text-destructive" role="alert">
-      {actionError}
-    </p>{/if}
+  {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
 </ConfirmDialog>
 
 <ConfirmDialog
@@ -637,7 +636,5 @@
   confirmDisabled={!online}
   onConfirm={rotate}
 >
-  {#if actionError}<p class="text-sm font-medium text-destructive" role="alert">
-      {actionError}
-    </p>{/if}
+  {#if actionError}<Alert tone="destructive">{actionError}</Alert>{/if}
 </ConfirmDialog>

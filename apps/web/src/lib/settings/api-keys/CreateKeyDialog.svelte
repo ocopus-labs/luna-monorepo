@@ -223,7 +223,7 @@
         <span class="sr-only">Loading…</span>
         <Skeleton class="h-11 w-full" />
         <Skeleton class="h-10 w-72 max-w-full" />
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-2">
           {#each [0, 1, 2, 3, 4, 5] as i (i)}<Skeleton class="h-6 w-28" />{/each}
         </div>
       </div>
@@ -262,7 +262,12 @@
           </Field.Description>
         </Field.Root>
 
-        <fieldset class="flex min-w-0 flex-col gap-3" aria-describedby="key-areas-help">
+        <fieldset
+          class="flex min-w-0 flex-col gap-3"
+          aria-describedby={shown.areas || shown.permissions
+            ? 'key-areas-help key-areas-error'
+            : 'key-areas-help'}
+        >
           <legend class="sr-only">Areas</legend>
           <div class="flex items-center justify-between gap-3">
             <span class="text-sm font-medium text-foreground" aria-hidden="true">Areas</span>
@@ -327,7 +332,7 @@
             {/each}
           </div>
           {#if shown.areas || shown.permissions}
-            <p class="text-sm font-medium text-destructive" role="alert">
+            <p id="key-areas-error" class="text-sm font-medium text-destructive" role="alert">
               {shown.areas || shown.permissions}
             </p>
           {/if}
