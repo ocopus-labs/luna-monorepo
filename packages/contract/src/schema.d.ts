@@ -7718,6 +7718,11 @@ export interface paths {
          *     else only when the business turned the public board on (BE-PUB-01), and
          *     then with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board
          *     makes at most one call per coalesced ping plus its poll (BE-PUB-05).
+         *
+         *     Those limits count per client IP **and** slug, not per IP alone, so a
+         *     food court's boards for different restaurants behind one NAT address
+         *     don't trip each other's limit. The global `long` tier (300/min per IP)
+         *     still applies as the outer bound.
          */
         get: operations["DisplayController_getDisplayQueue"];
         put?: never;
@@ -17998,6 +18003,29 @@ export interface components {
         VatConfigDto: {
             ossRegistered?: boolean;
             reverseChargeApplicable?: boolean;
+        };
+        WaitlistTrackBusinessDto: {
+            logo: string | null;
+            name: string;
+            /** @enum {string} */
+            palette: "ledger" | "graphite" | "stone";
+            slug: string;
+            /** @description IANA zone for clock times; Asia/Kolkata when the stored zone is UTC or empty (D19). */
+            timezone: string;
+        };
+        WaitlistTrackDto: {
+            business: components["schemas"]["WaitlistTrackBusinessDto"];
+            entry: components["schemas"]["WaitlistTrackEntryDto"];
+        };
+        WaitlistTrackEntryDto: {
+            estimatedWaitMinutes: number | null;
+            joinedAt: string;
+            notifiedAt: string | null;
+            partySize: number;
+            position: number;
+            seatedAt: string | null;
+            /** @enum {string} */
+            status: "cancelled" | "seated" | "no_show" | "waiting" | "notified";
         };
         WastageReasonDto: {
             count: number;
@@ -32694,7 +32722,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WaitlistTrackDto"];
+                };
             };
         };
     };

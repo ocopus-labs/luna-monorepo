@@ -14,7 +14,17 @@ import {
   toOrderItems,
 } from '../src/storefront/cart';
 import { parseStoreMenu, parseTrackedOrder } from '../src/storefront/model';
-import { paymentLine, pollIntervalMs, statusHeadline, trackerSteps } from '../src/storefront/tracker';
+import { ApiError } from '@ocopus/contract';
+import {
+  paymentLine,
+  pollIntervalMs,
+  readyToCollect,
+  statusDetail,
+  statusHeadline,
+  trackerSteps,
+  trackerTitle,
+  trackingExpiredOf,
+} from '../src/storefront/tracker';
 
 const MENU = parseStoreMenu({
   categories: [
@@ -184,6 +194,62 @@ describe('tracker', () => {
       '₹150 paid · ₹60 due',
     );
     expect(paymentLine(order({ paymentMethod: 'cash' }), money).label).toBe('Pay at pickup');
+  });
+
+  it('shows the board and receipt number (D7), from the server or derived', () => {
+    expect(order({ callNumber: '41', dailyNumber: 41 }).callNumber).toBe('41');
+    expect(order({ orderNumber: 'ORD-AB12-9F21', dailyNumber: null }).callNumber).toBe('9F21');
+    expect(order({ dailyNumber: 7 }).callNumber).toBe('7');
+  });
+
+  it('the ready moment is a counter order in ready; dine-in goes to the table', () => {
+    const ready = order({ status: 'ready', callNumber: '41' });
+    expect(readyToCollect(ready)).toBe(true);
+    expect(statusHeadline(ready)).toBe('Ready. Collect at the counter');
+    expect(trackerTitle(ready)).toBe('Ready · Order 41');
+    const dineIn = order({ status: 'ready', orderType: 'dine_in', tableNumber: '12' });
+    expect(readyToCollect(dineIn)).toBe(false);
+    expect(statusHeadline(dineIn)).toBe('On its way to Table 12');
+    expect(readyToCollect(order({ status: 'ready', orderType: 'delivery' }))).toBe(false);
+  });
+
+  it('says where the number also shows, ready-by and collected in the business zone', () => {
+    const withBoard = parseTrackedOrder({
+      order: { status: 'ready', orderType: 'takeaway', orderNumber: 'ORD-1' },
+      business: { name: 'Chai Point', slug: 'c', hasPublicBoard: true, timezone: 'Asia/Kolkata' },
+    });
+    expect(statusDetail(withBoard)).toContain('on the screen by the counter');
+    expect(statusDetail(order({ status: 'ready' }))).toBe('Show this number at the counter.');
+    // 15:10 UTC = 8:40 pm IST.
+    expect(statusDetail(order({ status: 'preparing', estimatedReadyAt: '2026-10-11T15:10:00.000Z' }))).toBe(
+      'Ready by 8:40 pm',
+    );
+    expect(
+      statusDetail(order({ status: 'completed', completedAt: '2026-10-11T15:22:00.000Z', isTerminal: true })),
+    ).toBe('Collected at 8:52 pm');
+    expect(statusHeadline(order({ status: 'completed' }))).toBe('Collected');
+    expect(statusHeadline(order({ status: 'completed', orderType: 'dine_in' }))).toBe('Enjoy your meal');
+  });
+
+  it('recognises an expired link (410 TRACKING_EXPIRED) and keeps only the business', () => {
+    const err = new ApiError({
+      status: 410,
+      code: 'TRACKING_EXPIRED',
+      message: 'This order is closed.',
+      details: { business: { name: 'Chai Point', slug: 'chai-point' } },
+    });
+    expect(trackingExpiredOf(err)).toEqual({ name: 'Chai Point', slug: 'chai-point' });
+    expect(trackingExpiredOf(new ApiError({ status: 404, message: 'x' }))).toBeNull();
+    expect(trackingExpiredOf(new Error('x'))).toBeNull();
+  });
+
+  it('keeps a 30 s poll in a hidden tab until ready, then waits for the tab (D12)', () => {
+    const now = 1_000_000;
+    expect(pollIntervalMs(order({ status: 'preparing' }), null, now, true)).toBe(30_000);
+    expect(pollIntervalMs(order({ status: 'pending_approval' }), now, now, true)).toBe(30_000);
+    expect(pollIntervalMs(order({ status: 'ready' }), null, now, true)).toBeNull();
+    expect(pollIntervalMs(order({ status: 'completed', isTerminal: true }), null, now, true)).toBeNull();
+    expect(pollIntervalMs(order({ status: 'ready' }), null, now, false)).toBe(10_000);
   });
 
   it('polls every 10 s, faster right after a gateway return, never once terminal', () => {

@@ -1,4 +1,8 @@
-import { DisplayService, DISPLAY_RECENT_MINUTES } from './display.service';
+import {
+  DisplayService,
+  DISPLAY_RECENT_MINUTES,
+  DISPLAY_UNKNOWN_SLUG_CACHE_MS,
+} from './display.service';
 
 /**
  * The order board feed (public-display-tracking-brief §8, BE-PUB-01..05 and
@@ -395,6 +399,22 @@ describe('DisplayService — load (BE-PUB-04, -05)', () => {
     await service.resolveBoard('chai');
     await service.resolveBoard('chai');
     expect(findUnique).toHaveBeenCalledTimes(1);
+  });
+
+  it('remembers an unknown slug briefly, so rotating made-up slugs costs one lookup each', async () => {
+    const { service, findUnique, cache } = setup({ biz: null });
+    expect(await service.resolveBoard('nope')).toBeNull();
+    expect(await service.resolveBoard('nope')).toBeNull();
+    expect(findUnique).toHaveBeenCalledTimes(1);
+    expect(cache.set).toHaveBeenCalledWith(
+      expect.stringContaining('nope'),
+      { missing: true },
+      DISPLAY_UNKNOWN_SLUG_CACHE_MS,
+    );
+    expect(DISPLAY_UNKNOWN_SLUG_CACHE_MS).toBeLessThanOrEqual(10_000);
+    await expect(
+      service.getDisplayQueue('nope', null, NOW),
+    ).rejects.toMatchObject({ status: 404 });
   });
 
   it('serves many boards inside a second from one query', async () => {

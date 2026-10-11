@@ -35,7 +35,10 @@ export const handle: Handle = async ({ event, resolve }) => {
   // The public order board sends no referrer and isn't indexed either
   // (public-display-tracking-brief §7.5).
   const isBoard = path.startsWith('/display/');
-  const isTracker = path.startsWith('/order/track/') || path.startsWith('/unsubscribe/') || isBoard;
+  // The waitlist tracker's token is a bearer secret too (§7.4, §7.5).
+  const isWaitlist = path.startsWith('/waitlist/track/');
+  const isTracker =
+    path.startsWith('/order/track/') || path.startsWith('/unsubscribe/') || isBoard || isWaitlist;
   response.headers.set(
     'referrer-policy',
     isTracker ? 'no-referrer' : 'strict-origin-when-cross-origin',
@@ -44,7 +47,8 @@ export const handle: Handle = async ({ event, resolve }) => {
     path.startsWith('/order/') ||
     path.startsWith('/order-online/') ||
     path.startsWith('/unsubscribe/') ||
-    isBoard
+    isBoard ||
+    isWaitlist
   ) {
     response.headers.set('x-robots-tag', 'noindex');
   }

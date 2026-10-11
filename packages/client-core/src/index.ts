@@ -157,6 +157,7 @@ export * from './tables/api';
 export * from './tables/seating';
 export * from './tables/prefs';
 export * from './tables/floor-layout';
+export * from './tables/waitlist-tracker';
 export * from './sound/alert-sounds';
 export * from './storefront/model';
 export * from './storefront/cart';

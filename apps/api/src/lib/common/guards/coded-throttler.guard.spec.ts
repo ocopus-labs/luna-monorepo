@@ -10,6 +10,7 @@ import {
 import {
   CodedThrottlerGuard,
   WS_THROTTLE_LIMITS,
+  ipAndParamTracker,
 } from './coded-throttler.guard';
 
 /** The tiers `app.module.ts` configures. */
@@ -50,6 +51,29 @@ class StrictGatewayLike {
 
 class ControllerLike {
   create(this: void) {}
+}
+
+/** The public order board's route limits (display.controller). */
+const perIpAndSlug = ipAndParamTracker('slug');
+class BoardLike {
+  @Throttle({
+    short: { ttl: 2000, limit: 5, getTracker: perIpAndSlug },
+    medium: { ttl: 60000, limit: 60, getTracker: perIpAndSlug },
+  })
+  queue(this: void) {}
+}
+
+function boardContext(ip: string, slug: string) {
+  const req = { ip, headers: {}, params: { slug } };
+  return {
+    getType: () => 'http',
+    getHandler: () => BoardLike.prototype.queue,
+    getClass: () => BoardLike,
+    switchToHttp: () => ({
+      getRequest: () => req,
+      getResponse: () => ({ setHeader: jest.fn(), header: jest.fn() }),
+    }),
+  } as unknown as ExecutionContext;
 }
 
 async function makeGuard() {
@@ -187,6 +211,55 @@ describe('CodedThrottlerGuard — HTTP (unchanged)', () => {
     const { context } = httpContext({ headers: {}, socket: {} });
     expect(await passes(guard, context, 50)).toBe(50);
     expect(storage.hits.size).toBe(0);
+  });
+});
+
+describe('the public board limits: per client IP + slug', () => {
+  it('ipAndParamTracker joins the resolved IP and the folded param', async () => {
+    await expect(
+      perIpAndSlug({
+        ip: '::ffff:203.0.113.5',
+        headers: {},
+        params: { slug: 'Chai' },
+      }),
+    ).resolves.toBe('203.0.113.5|slug:chai');
+    await expect(
+      perIpAndSlug({ ip: '203.0.113.5', headers: {}, params: {} }),
+    ).resolves.toBe('203.0.113.5|slug:-');
+  });
+
+  it('keeps 5 per 2 s for one board, with RATE_LIMITED', async () => {
+    const { guard } = await makeGuard();
+    const ctx = boardContext('203.0.113.5', 'chai');
+    expect(await passes(guard, ctx, 5)).toBe(5);
+    await expect(guard.canActivate(ctx)).rejects.toMatchObject({
+      response: { code: 'RATE_LIMITED' },
+    });
+  });
+
+  it("two restaurants' boards behind one NAT address don't throttle each other", async () => {
+    const { guard } = await makeGuard();
+    const nat = '203.0.113.5';
+    expect(await passes(guard, boardContext(nat, 'chai'), 6)).toBe(5);
+    expect(await passes(guard, boardContext(nat, 'dosa'), 5)).toBe(5);
+  });
+
+  it('a case variant of the slug shares the bucket', async () => {
+    const { guard } = await makeGuard();
+    expect(await passes(guard, boardContext('203.0.113.5', 'chai'), 5)).toBe(5);
+    await expect(
+      guard.canActivate(boardContext('203.0.113.5', 'CHAI')),
+    ).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it('the global long tier stays per IP, the outer bound across slugs', async () => {
+    const { guard, storage } = await makeGuard();
+    await guard.canActivate(boardContext('203.0.113.5', 'chai'));
+    await guard.canActivate(boardContext('203.0.113.5', 'dosa'));
+    const keys = storage.increment.mock.calls.map((c) => c[0]);
+    // short + medium per slug (2 × 2) plus one long key shared by both.
+    expect(new Set(keys).size).toBe(5);
+    expect(storage.hits.size).toBe(5);
   });
 });
 

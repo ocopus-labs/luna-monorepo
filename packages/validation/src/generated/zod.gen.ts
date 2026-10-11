@@ -8590,6 +8590,39 @@ export const zUpdateTaxSettingsDto = z.object({
     vatConfig: zVatConfigDto.optional()
 });
 
+export const zWaitlistTrackBusinessDto = z.object({
+    logo: z.string().nullable(),
+    name: z.string(),
+    palette: z.enum([
+        'ledger',
+        'graphite',
+        'stone'
+    ]),
+    slug: z.string(),
+    timezone: z.string()
+});
+
+export const zWaitlistTrackEntryDto = z.object({
+    estimatedWaitMinutes: z.number().nullable(),
+    joinedAt: z.string(),
+    notifiedAt: z.string().nullable(),
+    partySize: z.number(),
+    position: z.number(),
+    seatedAt: z.string().nullable(),
+    status: z.enum([
+        'cancelled',
+        'seated',
+        'no_show',
+        'waiting',
+        'notified'
+    ])
+});
+
+export const zWaitlistTrackDto = z.object({
+    business: zWaitlistTrackBusinessDto,
+    entry: zWaitlistTrackEntryDto
+});
+
 export const zWastageReasonDto = z.object({
     count: z.number(),
     reasonCode: z.string(),
@@ -13249,6 +13282,8 @@ export const zAuthControllerGetProfile1Response = zUserProfileResponseDto;
 export const zWaitlistTrackingControllerTrackPositionPath = z.object({
     token: z.string()
 });
+
+export const zWaitlistTrackingControllerTrackPositionResponse = zWaitlistTrackDto;
 
 /**
  * The Health Check is successful

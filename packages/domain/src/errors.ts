@@ -832,13 +832,13 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'tables',
     description:
-      'No waitlist spot for this tracking link (wrong or mistyped token). Public waitlist tracker.',
+      'No waitlist spot for this tracking link (wrong or mistyped token), or the business has the waitlist (`reservations` feature) off. Public waitlist tracker.',
   },
   TRACKING_EXPIRED: {
     httpStatus: 410,
     area: 'tables',
     description:
-      'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11), or (BE-PUB-08) the order ended over 30 days ago. `details.business` = {name} only; nothing about the guest or the order.',
+      'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11; `details.business` = {name}), or the order ended over 30 days ago (BE-PUB-08, D10; every order token route; `details.business` = {name, slug} for "Order again"). Nothing about the guest or the order.',
   },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,

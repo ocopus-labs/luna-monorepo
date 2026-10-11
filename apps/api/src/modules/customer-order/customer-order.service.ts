@@ -6,6 +6,7 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  GoneException,
   Optional,
 } from '@nestjs/common';
 // The file, not the barrel: the barrel loads controllers Jest can't parse.
@@ -59,8 +60,11 @@ import {
 } from 'src/lib/payments';
 import { resolveAttachedModifierGroups } from 'src/lib/common/utils/item-modifier-groups.util';
 import { isFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
+import { publicTimeZone } from 'src/lib/common/utils/public-time-zone.util';
 import {
+  orderCallNumber,
   resolveBusinessPalette,
+  resolveDisplaySettings,
   SELF_REPORT_PAYMENT_METHODS,
   settingsVersionOf,
 } from '@ocopus/domain';
@@ -128,6 +132,62 @@ const SELF_REPORT_ALIASES: Readonly<Record<string, string>> = {
 
 /** Order statuses the tracker stops polling at. */
 const TERMINAL_ORDER_STATUSES = ['completed', 'cancelled', 'refunded'];
+
+/**
+ * BE-PUB-08 (D10): a tracker link shows the order for this many days after
+ * the order ends; after that every token route answers 410
+ * `TRACKING_EXPIRED` with the business name and slug only.
+ */
+export const ORDER_TRACKING_TTL_DAYS = 30;
+
+/** An ISO string or Date from the `timestamps` JSON, else null. */
+function stampDate(value: unknown): Date | null {
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value;
+  }
+  if (typeof value !== 'string' || value === '') return null;
+  const t = Date.parse(value);
+  return Number.isNaN(t) ? null : new Date(t);
+}
+
+/** What retention needs to know about an order. */
+export interface TrackingRetentionOrder {
+  status: string;
+  actualCompletionTime?: Date | null;
+  timestamps?: unknown;
+  updatedAt: Date;
+}
+
+/**
+ * When an order ended, for tracker retention (BE-PUB-08): the completion
+ * time, else the cancel or refund stamp, else its last update. Null while the
+ * order is still open.
+ */
+export function orderTrackingEndedAt(
+  order: TrackingRetentionOrder,
+): Date | null {
+  if (!TERMINAL_ORDER_STATUSES.includes(order.status)) return null;
+  const stamps = (order.timestamps ?? {}) as Record<string, unknown>;
+  return (
+    order.actualCompletionTime ??
+    stampDate(stamps.cancelledAt) ??
+    stampDate(stamps.refundedAt) ??
+    stampDate(stamps.completedAt) ??
+    order.updatedAt
+  );
+}
+
+/** Whether a tracker link for this order has passed its retention (D10). */
+export function orderTrackingExpired(
+  order: TrackingRetentionOrder,
+  now: Date = new Date(),
+): boolean {
+  const endedAt = orderTrackingEndedAt(order);
+  return (
+    !!endedAt &&
+    now.getTime() - endedAt.getTime() > ORDER_TRACKING_TTL_DAYS * 86_400_000
+  );
+}
 
 /**
  * Self-order needs the business toggle and the `qr-ordering` feature (CUS-34).
@@ -840,6 +900,18 @@ export class CustomerOrderService {
   }
 
   /**
+   * The order behind a tracker token, for every token route (cancel,
+   * payment, checkout, feedback, payment QR). 404 for an unknown or deleted
+   * order; 410 `TRACKING_EXPIRED` once the order ended over
+   * {@link ORDER_TRACKING_TTL_DAYS} days ago (BE-PUB-08).
+   */
+  private async orderForToken(trackingToken: string, now: Date = new Date()) {
+    const order = await this.findOrderForToken(trackingToken);
+    await this.assertTrackingLive(order, now);
+    return order;
+  }
+
+  /**
    * The order a tracking token belongs to, or a 404 (unknown or deleted).
    *
    * A unique-index lookup on `orders.tracking_token`. The public track routes
@@ -848,7 +920,7 @@ export class CustomerOrderService {
    * It used to filter `customerInfo.trackingToken` (a JSON path), which no
    * index serves, so every guest call scanned every tenant's orders.
    */
-  private async orderForToken(trackingToken: string) {
+  private async findOrderForToken(trackingToken: string) {
     const order = await this.prisma.order.findUnique({
       where: { trackingToken },
       include: { table: true },
@@ -857,6 +929,33 @@ export class CustomerOrderService {
       throw new NotFoundException('Order not found');
     }
     return order;
+  }
+
+  /**
+   * BE-PUB-08: an expired link answers with the business's name and slug
+   * (for "Order again") and nothing about the order or the guest.
+   */
+  private async assertTrackingLive(
+    order: TrackingRetentionOrder & { restaurantId: string },
+    now: Date,
+  ): Promise<void> {
+    if (!orderTrackingExpired(order, now)) return;
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: { name: true, slug: true, status: true },
+    });
+    // A suspended / deleted business answers with its blocked code first, so
+    // an old link never confirms that a deleted business exists (M4).
+    assertBusinessPubliclyUsable(business?.status);
+    throw new GoneException({
+      code: 'TRACKING_EXPIRED',
+      message: 'This order is closed.',
+      details: {
+        business: business
+          ? { name: business.name, slug: business.slug }
+          : null,
+      },
+    });
   }
 
   /** The open (pending) self-report on an order, if any. */
@@ -900,8 +999,23 @@ export class CustomerOrderService {
     );
   }
 
-  async getOrderByToken(trackingToken: string) {
-    const order = await this.orderForToken(trackingToken);
+  async getOrderByToken(trackingToken: string, now: Date = new Date()) {
+    const order = await this.findOrderForToken(trackingToken);
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: order.restaurantId },
+      select: {
+        name: true,
+        slug: true,
+        logo: true,
+        settings: true,
+        status: true,
+        timezone: true,
+      },
+    });
+    // Suspended / deleted businesses answer every public feed with their
+    // blocked code (brief §7.9), before retention is considered.
+    assertBusinessPubliclyUsable(business?.status);
+    await this.assertTrackingLive(order, now);
     const pricing = order.pricing as Record<string, unknown>;
 
     // A customer self-report that staff haven't confirmed yet — lets the
@@ -910,11 +1024,6 @@ export class CustomerOrderService {
       order.paymentStatus === 'paid' || order.status === 'cancelled'
         ? null
         : await this.openSelfReport(order);
-
-    const business = await this.prisma.restaurant.findUnique({
-      where: { id: order.restaurantId },
-      select: { name: true, slug: true, logo: true, settings: true },
-    });
 
     // Delivery orders link to the delivery tracker (BE-45).
     const delivery =
@@ -938,12 +1047,31 @@ export class CustomerOrderService {
     const awaiting = !!pendingSelfReport;
     const terminal = TERMINAL_ORDER_STATUSES.includes(order.status);
     const unpaid = ['pending', 'partial'].includes(order.paymentStatus);
+    const settings = (business.settings ?? {}) as Record<string, unknown>;
+    const isReady = order.status === 'ready' || order.status === 'serving';
+    // While ready / serving: when it last became ready (order.service stamps
+    // it on every move into ready), the same rule as the board; else null.
+    const readyAt = isReady
+      ? (stampDate(timestamps.readyAt)?.toISOString() ??
+        order.updatedAt.toISOString())
+      : null;
+    // BE-PUB-07: "Ready by 8:40 pm" for counter orders still being made;
+    // delivery keeps its own estimate (deferred with delivery).
+    const estimatedReadyAt =
+      order.orderType !== 'delivery' &&
+      !terminal &&
+      !isReady &&
+      order.estimatedCompletionTime
+        ? order.estimatedCompletionTime.toISOString()
+        : null;
 
     return {
       order: {
         id: order.id,
         orderNumber: order.orderNumber,
         dailyNumber: order.dailyNumber ?? null,
+        // The number on the receipt and the board (D7); the server owns it.
+        callNumber: orderCallNumber(order.orderNumber, order.dailyNumber),
         status: order.status,
         paymentStatus: order.paymentStatus,
         paymentAwaitingVerification: awaiting,
@@ -959,6 +1087,13 @@ export class CustomerOrderService {
         createdAt: order.createdAt,
         updatedAt: order.updatedAt,
         estimatedCompletionTime: order.estimatedCompletionTime,
+        readyAt,
+        estimatedReadyAt,
+        // "Collected at 8:52 pm" on a finished order.
+        completedAt:
+          order.status === 'completed' && order.actualCompletionTime
+            ? order.actualCompletionTime.toISOString()
+            : null,
         // BE-OO-30: the restaurant accepts this order only once it is paid.
         prepayRequired: order.prepayRequired === true,
         cancelledBy:
@@ -1001,17 +1136,17 @@ export class CustomerOrderService {
           ? { name: delivery.driver.name, phone: delivery.driver.phone }
           : null,
       },
-      business: business
-        ? {
-            name: business.name,
-            slug: business.slug,
-            logo: business.logo,
-            // The restaurant's accent for the tracker page.
-            palette: resolveBusinessPalette(
-              (business.settings as Record<string, unknown> | null)?.palette,
-            ),
-          }
-        : null,
+      business: {
+        name: business.name,
+        slug: business.slug,
+        logo: business.logo,
+        // The restaurant's accent for the tracker page.
+        palette: resolveBusinessPalette(settings.palette),
+        // IANA zone for the tracker's clock times (Asia/Kolkata when unset).
+        timezone: publicTimeZone(business.timezone),
+        // "It's on the screen by the counter too" (brief §5.1.2).
+        hasPublicBoard: resolveDisplaySettings(settings).publicBoard,
+      },
     };
   }
 
@@ -1233,10 +1368,13 @@ export class CustomerOrderService {
     let qrAmount = amount;
     let qrNote = note;
     if (trackingToken) {
-      const order = await this.orderForToken(trackingToken);
+      // Ownership before retention: another business's token is a 404 here,
+      // never that business's expired-link body.
+      const order = await this.findOrderForToken(trackingToken);
       if (order.restaurantId !== restaurant.id) {
         throw new NotFoundException('Order not found');
       }
+      await this.assertTrackingLive(order, new Date());
       if (order.status === 'cancelled') {
         throw new BadRequestException('This order was cancelled');
       }

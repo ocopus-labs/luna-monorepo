@@ -18,7 +18,11 @@ import {
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { WaitlistService } from './waitlist.service';
-import { AddToWaitlistDto, SeatWaitlistEntryDto } from './dto';
+import {
+  AddToWaitlistDto,
+  SeatWaitlistEntryDto,
+  WaitlistTrackDto,
+} from './dto';
 
 @Controller('business/:businessId/waitlist')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -131,7 +135,9 @@ export class WaitlistTrackingController {
     short: { ttl: 2000, limit: 3 },
     medium: { ttl: 60000, limit: 60 },
   })
-  async trackPosition(@Param('token') token: string) {
+  async trackPosition(
+    @Param('token') token: string,
+  ): Promise<WaitlistTrackDto> {
     return this.waitlistService.trackPosition(token);
   }
 }
