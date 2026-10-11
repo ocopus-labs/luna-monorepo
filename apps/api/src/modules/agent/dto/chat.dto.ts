@@ -1,6 +1,9 @@
 import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsIn,
   IsISO8601,
   IsNotEmpty,
@@ -14,28 +17,38 @@ import {
 import { MAX_TITLE_LENGTH } from './session.dto';
 
 /**
- * The one message the client is allowed to contribute to a turn.
+ * The one message the client is allowed to contribute to a turn: a user
+ * question (contract v1.7).
  *
- * `parts` is left untyped: the AI SDK owns the UIMessage part shape and
- * `convertToModelMessages` validates it, so mirroring it here would create a
- * second definition to keep in sync with every SDK release.
+ * `parts` is checked by `validateUserParts` (text only, size-capped) rather
+ * than by decorators, so the refusal carries `INVALID_MESSAGE_PARTS` instead of
+ * a codeless validation 400. `role` stays a free string here for the same
+ * reason: `assistant` was the v1.6 approval channel and is now refused with
+ * that code.
  */
 export class ChatMessageDto {
-  /** Client-generated id. Ignored for user turns — the server mints its own. */
+  /** Client-generated id. Ignored — the server mints its own. */
   @IsOptional()
   @IsString()
   id?: string;
 
-  /**
-   * `assistant` is accepted only as an approval continuation: the SDK re-sends
-   * the pending assistant message once the operator has answered. Everything in
-   * it except the approval responses is discarded server-side.
-   */
-  @IsIn(['user', 'assistant'])
-  role: 'user' | 'assistant';
+  /** Always `user` from v1.7. */
+  @IsString()
+  role: string;
 
   @IsArray()
   parts: unknown[];
+}
+
+/** One answer to a pending approval (BE-AI-02). */
+export class ChatApprovalDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(200)
+  toolCallId: string;
+
+  @IsBoolean()
+  approved: boolean;
 }
 
 export class AgentChatDto {
@@ -63,6 +76,19 @@ export class AgentChatDto {
   @IsOptional()
   @IsString()
   regenerateFromMessageId?: string;
+
+  /**
+   * Answers to the trailing turn's pending approvals (v1.7). Sent alone: the
+   * server builds the answered tool parts from its own stored copy, so nothing
+   * else about the turn is read from the client.
+   */
+  @IsOptional()
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(20)
+  @ValidateNested({ each: true })
+  @Type(() => ChatApprovalDto)
+  approvals?: ChatApprovalDto[];
 
   /** Provider override from the model picker, for this turn only. */
   @IsOptional()
@@ -123,4 +149,18 @@ export class UsageQueryDto {
   @IsOptional()
   @IsIn(['me', 'business'])
   scope?: 'me' | 'business';
+}
+
+/** `POST /consent` — acknowledge exactly the disclosure that was shown. */
+export class AgentConsentDto {
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(100)
+  version: string;
+
+  @IsArray()
+  @ArrayMaxSize(20)
+  @IsString({ each: true })
+  @MaxLength(100, { each: true })
+  providers: string[];
 }

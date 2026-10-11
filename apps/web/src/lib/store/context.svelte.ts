@@ -1,6 +1,7 @@
 import { getContext, setContext } from 'svelte';
 import {
   browserStorage,
+  fetchTableInfo,
   onlineCartStore,
   tableCartStore,
   type StoreConfig,
@@ -8,6 +9,7 @@ import {
   type TableInfo,
 } from '@ocopus/client-core';
 import { CartState } from './cart-state.svelte';
+import { storeClient } from './customer.svelte';
 
 /**
  * One cart per store page tree: the layout creates it, the menu, checkout and
@@ -30,9 +32,16 @@ export interface TableStore {
   readonly slug: string;
   readonly table: string;
   readonly tableToken: string | null;
+  /** Server-rendered, then re-read by `recheckTable` (reactive). */
   readonly info: TableInfo;
   readonly menu: StoreMenu;
   readonly cart: CartState;
+  /**
+   * Re-read the table check in the browser ("Try again" after "Ask a staff
+   * member to seat you", BE-OO-25). The cart is untouched. Throws when the
+   * restaurant can't be reached; `info` then stays as it was.
+   */
+  recheckTable(): Promise<TableInfo>;
 }
 
 export function provideOnlineStore(
@@ -75,7 +84,25 @@ export function provideTableStore(
     slug,
     store: tableCartStore(browserStorage(), slug, table),
   });
-  const store: TableStore = { mode: 'table', slug, table, tableToken, info, menu, cart };
+  let current = $state.raw(info);
+  const store: TableStore = {
+    mode: 'table',
+    slug,
+    table,
+    tableToken,
+    get info() {
+      return current;
+    },
+    menu,
+    cart,
+    async recheckTable() {
+      current = await fetchTableInfo(storeClient(), slug, {
+        tableNumber: table,
+        ...(tableToken && { token: tableToken }),
+      });
+      return current;
+    },
+  };
   setContext(KEY, store);
   return store;
 }

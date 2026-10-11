@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AskPrompt from '$lib/assistant/AskPrompt.svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -470,13 +471,8 @@
     {/if}
 
     {#if access.assistant && !firstDay}
-      <a
-        href="{base}/assistant"
-        class="-my-3 inline-flex min-h-11 items-center gap-2 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-      >
-        <Icon name="assistant" size={16} /> Ask about your business
-        <Icon name="arrow-right" size={16} />
-      </a>
+      <!-- ANL-FR-43: the question goes to the assistant panel, never the URL. -->
+      <AskPrompt placeholder="Ask about your business" />
     {/if}
 
     {#if isToday}

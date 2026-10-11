@@ -26,6 +26,7 @@ import {
 } from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
+import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 import { configureKeepAlive } from './lib/common/utils/http-server.util';
 
@@ -88,6 +89,10 @@ function validateEnv() {
   if (indexKey && indexKey.length < 32) {
     throw new Error('BLIND_INDEX_KEY must be at least 32 characters.');
   }
+
+  // The fake AI provider never in production; a real one never under
+  // NODE_ENV=test (src/lib/ai/ai-provider-mode.ts).
+  assertAiProviderEnv(process.env);
 
   // Both PII keys or neither, in every environment (BE-CUS-14): one without
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.
@@ -226,6 +231,24 @@ async function bootstrap() {
   app.use('/webhook/dodo', captureRawBody);
   app.use('/webhook/razorpay', captureRawBody);
   app.use('/webhook/stripe', captureRawBody);
+  // Platform billing on Razorpay (BE-RZP-08): its own route, a 1 MB cap.
+  // `type: '*/*'` so a wrong content type still reaches the signature check
+  // (and fails it) instead of skipping the capture.
+  app.use(
+    '/webhook/rzp-billing',
+    bodyParser.raw({ type: '*/*', limit: '1mb' }),
+    (
+      req: { body?: unknown; rawBody?: string },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8');
+        req.body = {};
+      }
+      next();
+    },
+  );
 
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());

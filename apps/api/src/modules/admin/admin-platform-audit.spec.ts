@@ -265,7 +265,7 @@ describe('getAllSubscriptions (pa06)', () => {
       },
     );
 
-    const result = await service.getAllSubscriptions(1, 20, {});
+    const result = await service.getAllSubscriptions({ page: 1, limit: 20 });
 
     expect(result.total).toBe(1);
     const [out] = result.data;
@@ -275,8 +275,10 @@ describe('getAllSubscriptions (pa06)', () => {
     expect(out.mrrPaise).toBe(249900);
     expect(out.needsBusiness).toBe(false);
     // Live rows by default.
-    const [[query]] = findMany.mock.calls as [[{ where: { status: unknown } }]];
-    expect(query.where.status).toEqual({
+    const [[query]] = findMany.mock.calls as [
+      [{ where: { AND: [{ status: unknown }] } }],
+    ];
+    expect(query.where.AND[0].status).toEqual({
       in: ['trialing', 'active', 'past_due', 'on_hold'],
     });
   });

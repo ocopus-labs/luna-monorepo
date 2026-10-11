@@ -22,6 +22,8 @@ import {
   type SocketUser,
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { orderCallNumber } from '@ocopus/domain';
+import { DisplayService } from './display.service';
 import { MaintenanceService } from 'src/modules/maintenance/maintenance.service';
 import {
   maintenanceSocketMiddleware,
@@ -51,11 +53,78 @@ type WsErrorAck = {
   data: { code: string; message: string };
 };
 
-/** Pull just the two PII-free fields the display room may see. */
-const displayFields = (order: unknown): [unknown, unknown] => {
-  const o = (order ?? {}) as { id?: unknown; status?: unknown };
-  return [o.id, o.status];
+/** What a `display:changed` ping may carry: numbers and status, no PII (BE-PUB-06). */
+export interface DisplayPing {
+  orderId: string | null;
+  status: string | null;
+  /** The number on the board (D7), when the order object was at hand. */
+  callNumber: string | null;
+  /** When it became ready (`ready` / `serving`), else null. */
+  readyAt: string | null;
+}
+
+/** Pull just the PII-free fields the display room may see from an order. */
+export const displayPing = (order: unknown): DisplayPing => {
+  const o = (order ?? {}) as {
+    id?: unknown;
+    status?: unknown;
+    orderNumber?: unknown;
+    dailyNumber?: unknown;
+    timestamps?: unknown;
+  };
+  const status = typeof o.status === 'string' ? o.status : null;
+  const stamps =
+    o.timestamps && typeof o.timestamps === 'object'
+      ? (o.timestamps as { readyAt?: unknown })
+      : {};
+  return {
+    orderId: typeof o.id === 'string' ? o.id : null,
+    status,
+    callNumber:
+      typeof o.orderNumber === 'string'
+        ? orderCallNumber(
+            o.orderNumber,
+            typeof o.dailyNumber === 'number' ? o.dailyNumber : null,
+          )
+        : null,
+    readyAt:
+      (status === 'ready' || status === 'serving') &&
+      typeof stamps.readyAt === 'string'
+        ? stamps.readyAt
+        : null,
+  };
 };
+
+/** BE-PUB-04: `join:display` attempts allowed per socket per minute. */
+export const DISPLAY_JOINS_PER_MINUTE = 10;
+
+/** Every board ping: the staff hall board (members of the business). */
+export const memberDisplayRoom = (businessId: string) =>
+  `display:${businessId}`;
+/** Pings filtered like the public feed: anonymous and non-member screens. */
+export const publicDisplayRoom = (businessId: string) =>
+  `display-public:${businessId}`;
+
+/** What decides whether a public screen hears about an order. */
+const displayMeta = (order: unknown): { orderType?: unknown } => ({
+  orderType: (order as { orderType?: unknown } | null)?.orderType,
+});
+
+/** `join:display` takes the slug, or `{slug, audience: 'public'}`. */
+export function parseDisplayJoin(
+  body: unknown,
+): { slug: string; publicOnly: boolean } | null {
+  if (typeof body === 'string') {
+    return body.trim() ? { slug: body, publicOnly: false } : null;
+  }
+  if (body && typeof body === 'object') {
+    const b = body as { slug?: unknown; audience?: unknown };
+    if (typeof b.slug === 'string' && b.slug.trim()) {
+      return { slug: b.slug, publicOnly: b.audience === 'public' };
+    }
+  }
+  return null;
+}
 
 /**
  * Order fields never sent over a socket: customer PII (BE-CUS-18), and the
@@ -117,10 +186,12 @@ const wsError = (code: string, message: string): WsErrorAck => ({
  *   (BusinessUser, or the franchise fallback) — the same rule
  *   `BusinessAccessGuard` applies over HTTP, which never runs for sockets.
  *
- * - `display:<id>` — for the anonymous customer-facing order board at
- *   `/display/<slug>`. Joined by slug, no session needed, and it only ever
- *   receives `{ orderId, status }` change pings; the board re-fetches its
- *   (already public, PII-free) queue over HTTP.
+ * - `display:<id>` / `display-public:<id>` — the order boards (the staff hall
+ *   board and the public `/display/<slug>`). Joined by slug; members get
+ *   every ping, everyone else only what the public feed shows, and only
+ *   while the business's public board is on. Pings are
+ *   `{ orderId, status, callNumber, readyAt }`, never the order; the board
+ *   re-fetches its (PII-free) queue over HTTP.
  *
  * Anonymous connections are therefore allowed, but can only join display rooms.
  */
@@ -139,11 +210,36 @@ export class OrderGateway
 
   private readonly logger = new Logger(OrderGateway.name);
 
+  private fallbackDisplay?: DisplayService;
+
   constructor(
     private readonly betterAuth: BetterAuthService,
     private readonly prisma: PrismaService,
     @Optional() private readonly maintenance?: MaintenanceService,
+    @Optional() private readonly displayService?: DisplayService,
   ) {}
+
+  /** The board lookup and memo (shared with the HTTP feed, BE-PUB-04/05). */
+  private get display(): DisplayService {
+    return (
+      this.displayService ??
+      (this.fallbackDisplay ??= new DisplayService(this.prisma))
+    );
+  }
+
+  /** BE-PUB-04: a sliding per-socket window of join attempts. */
+  private allowDisplayJoin(client: Socket, now = Date.now()): boolean {
+    const data = (client.data ?? {}) as { displayJoins?: number[] };
+    const recent = (data.displayJoins ?? []).filter((t) => now - t < 60_000);
+    if (recent.length >= DISPLAY_JOINS_PER_MINUTE) {
+      data.displayJoins = recent;
+      return false;
+    }
+    recent.push(now);
+    data.displayJoins = recent;
+    if (!client.data) (client as { data: unknown }).data = data;
+    return true;
+  }
 
   /** Maintenance refuses non-admin sockets at the handshake (D17). */
   afterInit(server: Server) {
@@ -231,55 +327,149 @@ export class OrderGateway
     return { event: 'left', data: { businessId } };
   }
 
-  /** Anonymous: subscribe the public order board for `slug`. */
+  /**
+   * Subscribe an order board (the public `/display/:slug` and the staff hall
+   * board). The body is the slug, or `{slug, audience: 'public'}` from a
+   * public screen, which is then judged as a passer-by whatever cookie the
+   * browser holds (a TV a manager once signed in on).
+   *
+   * Same rules as the HTTP feed (BE-PUB-01, -04): a public caller of a board
+   * that is off gets `NOT_FOUND`, the same as an unknown slug, before any
+   * status is revealed; suspended / deleted businesses are refused with
+   * their code. Members join `display:<id>` (every ping); everyone else joins
+   * `display-public:<id>`, whose pings follow the public feed's rules. At most
+   * {@link DISPLAY_JOINS_PER_MINUTE} attempts per socket per minute.
+   */
   @SubscribeMessage('join:display')
   async handleJoinDisplay(
     @ConnectedSocket() client: Socket,
-    @MessageBody() slug: unknown,
+    @MessageBody() body: unknown,
   ) {
-    if (typeof slug !== 'string' || slug.trim() === '') {
+    const join = parseDisplayJoin(body);
+    if (!join) {
       return wsError('INVALID_SLUG', 'A display slug is required.');
     }
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { slug },
-      select: { id: true },
-    });
-    if (!restaurant) {
+    if (!this.allowDisplayJoin(client)) {
+      return wsError(
+        'RATE_LIMITED',
+        'Too many board subscriptions. Try again in a minute.',
+      );
+    }
+    const board = await this.display.resolveBoard(join.slug);
+    if (!board) {
       return wsError('NOT_FOUND', 'Business not found');
     }
-    await client.join(`display:${restaurant.id}`);
-    return { event: 'joined:display', data: { slug } };
+    const audience = join.publicOnly
+      ? 'public'
+      : await this.display.audienceOf(
+          board,
+          (await currentSocketUser(client, this.betterAuth.api))?.id,
+        );
+    if (audience === 'public' && !board.publicBoard) {
+      return wsError('NOT_FOUND', 'Business not found');
+    }
+    if (isBusinessBlocked(board.status)) {
+      return wsError(
+        board.status === 'suspended'
+          ? 'BUSINESS_SUSPENDED'
+          : 'BUSINESS_DELETED',
+        board.status === 'suspended'
+          ? 'This business has been suspended.'
+          : 'This business has been deleted.',
+      );
+    }
+    this.boardSlugs.set(board.id, join.slug);
+    if (audience === 'member') {
+      await client.leave(publicDisplayRoom(board.id));
+      await client.join(memberDisplayRoom(board.id));
+    } else {
+      await client.leave(memberDisplayRoom(board.id));
+      await client.join(publicDisplayRoom(board.id));
+    }
+    return { event: 'joined:display', data: { slug: join.slug } };
   }
 
   @SubscribeMessage('leave:display')
   async handleLeaveDisplay(
     @ConnectedSocket() client: Socket,
-    @MessageBody() slug: unknown,
+    @MessageBody() body: unknown,
   ) {
-    if (typeof slug !== 'string' || slug.trim() === '') {
+    const join = parseDisplayJoin(body);
+    if (!join) {
       return wsError('INVALID_SLUG', 'A display slug is required.');
     }
-    const restaurant = await this.prisma.restaurant.findUnique({
-      where: { slug },
-      select: { id: true },
-    });
-    if (restaurant) await client.leave(`display:${restaurant.id}`);
-    return { event: 'left:display', data: { slug } };
+    const board = await this.display.resolveBoard(join.slug);
+    if (board) {
+      await client.leave(memberDisplayRoom(board.id));
+      await client.leave(publicDisplayRoom(board.id));
+    }
+    return { event: 'left:display', data: { slug: join.slug } };
+  }
+
+  /** business id → slug, for re-checking a public board before a ping. */
+  private readonly boardSlugs = new Map<string, string>();
+
+  private async slugOf(businessId: string): Promise<string | null> {
+    const known = this.boardSlugs.get(businessId);
+    if (known) return known;
+    let slug: string | null;
+    try {
+      const row: { slug: string } | null =
+        await this.prisma.restaurant.findUnique({
+          where: { id: businessId },
+          select: { slug: true },
+        });
+      slug = row?.slug ?? null;
+    } catch {
+      slug = null;
+    }
+    if (slug) {
+      if (this.boardSlugs.size > 5_000) this.boardSlugs.clear();
+      this.boardSlugs.set(businessId, slug);
+    }
+    return slug;
   }
 
   /**
-   * Ping the public display room. Deliberately minimal — never forward the
-   * order object, which carries customer PII and the tracking token.
+   * Ping the board rooms. Deliberately minimal: never the order object,
+   * which carries customer PII and the tracking token (BE-PUB-06 adds only
+   * the call number and `readyAt`). The queue memo is dropped first, so the
+   * boards' refetch sees the change (BE-PUB-05).
+   *
+   * Members get every ping. Public screens get only what the public feed
+   * shows: no delivery orders (D6) and nothing still awaiting approval; and
+   * when the board has been turned off, or the business suspended or
+   * deleted, the public room is emptied instead (the screens' next fetch
+   * shows the matching state).
    */
   private emitDisplayChanged(
     businessId: string,
-    orderId: unknown,
-    status: unknown,
+    ping: DisplayPing,
+    meta: { orderType?: unknown } = {},
   ) {
-    this.server.to(`display:${businessId}`).emit('display:changed', {
-      orderId: typeof orderId === 'string' ? orderId : null,
-      status: typeof status === 'string' ? status : null,
-    });
+    const send = async () => {
+      this.server
+        ?.to(memberDisplayRoom(businessId))
+        .emit('display:changed', ping);
+      if (meta.orderType === 'delivery' || ping.status === 'pending_approval') {
+        return;
+      }
+      const slug = await this.slugOf(businessId);
+      const board = slug ? await this.display.resolveBoard(slug) : null;
+      const room = publicDisplayRoom(businessId);
+      if (!board || !board.publicBoard || isBusinessBlocked(board.status)) {
+        this.server?.in(room).socketsLeave(room);
+        return;
+      }
+      this.server?.to(room).emit('display:changed', ping);
+    };
+    const run = () =>
+      void send().catch((err: unknown) =>
+        this.logger.warn(
+          `display:changed for ${businessId} failed: ${err instanceof Error ? err.message : 'unknown error'}`,
+        ),
+      );
+    void this.display.changed(businessId).then(run, run);
   }
 
   // Methods to emit events to clients
@@ -287,7 +477,7 @@ export class OrderGateway
     this.server
       .to(`business:${businessId}`)
       .emit('order:created', toSocketOrder(order));
-    this.emitDisplayChanged(businessId, ...displayFields(order));
+    this.emitDisplayChanged(businessId, displayPing(order), displayMeta(order));
     this.logger.log(`Emitted order:created for business ${businessId}`);
   }
 
@@ -295,7 +485,7 @@ export class OrderGateway
     this.server
       .to(`business:${businessId}`)
       .emit('order:updated', toSocketOrder(order));
-    this.emitDisplayChanged(businessId, ...displayFields(order));
+    this.emitDisplayChanged(businessId, displayPing(order), displayMeta(order));
     this.logger.log(`Emitted order:updated for business ${businessId}`);
   }
 
@@ -315,7 +505,12 @@ export class OrderGateway
     this.server
       .to(`business:${businessId}`)
       .emit('order:completed', { orderId });
-    this.emitDisplayChanged(businessId, orderId, 'completed');
+    this.emitDisplayChanged(businessId, {
+      orderId,
+      status: 'completed',
+      callNumber: null,
+      readyAt: null,
+    });
     this.logger.log(`Emitted order:completed for order ${orderId}`);
   }
 

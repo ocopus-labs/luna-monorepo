@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   BadRequestException,
+  GoneException,
   ConflictException,
   Optional,
 } from '@nestjs/common';
@@ -14,11 +15,13 @@ import {
   SEATABLE_TABLE_STATUSES,
   TABLE_STATUSES,
   canMoveWaitlistEntry,
+  resolveBusinessPalette,
   type WaitlistStatus,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { emitTableUpdated } from 'src/lib/events';
 import { startTableSession } from 'src/lib/tables';
+import { assertBusinessPubliclyUsable, publicTimeZone } from 'src/lib/common';
 import { WaitlistGateway } from './waitlist.gateway';
 import { AddToWaitlistDto } from './dto';
 
@@ -37,6 +40,38 @@ function waitlistRaced() {
     code: 'WAITLIST_STATUS_CONFLICT',
     message: 'This guest was just updated on another device. Refresh.',
   });
+}
+
+/**
+ * The business feature behind the waitlist (the staff routes are
+ * `@RequireBusinessFeature('reservations')`); the public tracker refuses too
+ * when it is off.
+ */
+export const WAITLIST_FEATURE_SLUG = 'reservations';
+
+/** D11: a waitlist link stops answering this long after the spot ends. */
+export const WAITLIST_TRACKING_TTL_HOURS = 24;
+
+const ENDED_WAITLIST_STATUSES: readonly string[] = [
+  'seated',
+  'cancelled',
+  'no_show',
+];
+
+/**
+ * When a waitlist spot ended, or null while it is still active. Seated spots
+ * carry `seatedAt`; cancelled / no-show have no timestamp of their own, and
+ * the status move is the last write, so `updatedAt` is the end.
+ */
+export function waitlistSpotEndedAt(entry: {
+  status: string;
+  seatedAt: Date | null;
+  updatedAt: Date;
+}): Date | null {
+  if (!ENDED_WAITLIST_STATUSES.includes(entry.status)) return null;
+  return entry.status === 'seated' && entry.seatedAt
+    ? entry.seatedAt
+    : entry.updatedAt;
 }
 
 export interface SeatWaitlistOptions {
@@ -253,28 +288,88 @@ export class WaitlistService {
     return estimated > 0 ? estimated : null;
   }
 
-  async trackPosition(trackingToken: string) {
+  /**
+   * The guest's public view of their waitlist spot (BE-PUB-09). The token is
+   * a bearer secret held by whoever has the link, so this returns only what
+   * describes the spot (status, position, party size, times) plus the
+   * business's public identity. Never the guest's name, phone or the staff
+   * notes. Suspended / deleted businesses answer with their blocked code, and
+   * a spot that ended more than {@link WAITLIST_TRACKING_TTL_HOURS} hours ago
+   * answers 410 `TRACKING_EXPIRED` with the business name only (D11).
+   */
+  async trackPosition(trackingToken: string, now: Date = new Date()) {
     const entry = await this.prisma.waitlistEntry.findUnique({
       where: { trackingToken },
       select: {
-        id: true,
-        customerName: true,
-        partySize: true,
         status: true,
         position: true,
+        partySize: true,
         estimatedWaitMinutes: true,
-        notes: true,
         joinedAt: true,
         notifiedAt: true,
         seatedAt: true,
+        updatedAt: true,
+        restaurant: {
+          select: {
+            name: true,
+            slug: true,
+            logo: true,
+            settings: true,
+            timezone: true,
+            status: true,
+            enabledFeatures: true,
+          },
+        },
       },
     });
 
-    if (!entry) {
-      throw new NotFoundException('Waitlist entry not found');
+    // A business that turned the waitlist off (the `reservations` feature)
+    // answers like an unknown link, the same as the staff routes it gates.
+    if (
+      !entry ||
+      !entry.restaurant?.enabledFeatures?.includes(WAITLIST_FEATURE_SLUG)
+    ) {
+      throw new NotFoundException({
+        code: 'WAITLIST_ENTRY_NOT_FOUND',
+        message: 'Waitlist entry not found',
+      });
     }
 
-    return entry;
+    const business = entry.restaurant;
+    assertBusinessPubliclyUsable(business?.status);
+
+    const endedAt = waitlistSpotEndedAt(entry);
+    if (
+      endedAt &&
+      now.getTime() - endedAt.getTime() >
+        WAITLIST_TRACKING_TTL_HOURS * 3_600_000
+    ) {
+      throw new GoneException({
+        code: 'TRACKING_EXPIRED',
+        message: 'This waitlist link has expired.',
+        details: { business: { name: business.name } },
+      });
+    }
+
+    const settings = (business.settings ?? {}) as Record<string, unknown>;
+    return {
+      entry: {
+        status: entry.status as WaitlistStatus,
+        position: entry.position,
+        partySize: entry.partySize,
+        estimatedWaitMinutes: entry.estimatedWaitMinutes ?? null,
+        joinedAt: entry.joinedAt.toISOString(),
+        notifiedAt: entry.notifiedAt?.toISOString() ?? null,
+        seatedAt: entry.seatedAt?.toISOString() ?? null,
+      },
+      business: {
+        name: business.name,
+        slug: business.slug,
+        logo: business.logo ?? null,
+        palette: resolveBusinessPalette(settings.palette),
+        timezone: publicTimeZone(business.timezone),
+      },
+    };
   }
 
   /**

@@ -5,13 +5,14 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
   AuthService: class AuthService {},
 }));
 
+import type { HttpException } from '@nestjs/common';
 import {
   WAITLIST_STATUSES,
   WAITLIST_TRANSITIONS,
   canMoveWaitlistEntry,
   waitlistActions,
 } from '@ocopus/domain';
-import { WaitlistService } from './waitlist.service';
+import { WaitlistService, waitlistSpotEndedAt } from './waitlist.service';
 
 type Row = Record<string, any>;
 
@@ -265,5 +266,243 @@ describe('WaitlistService — seat at a table (BE-TBL-06, Q58)', () => {
     await service.seatCustomer('r-1', 'w-1');
     expect(db.entries[0].status).toBe('seated');
     expect(prisma.table.updateMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('WaitlistService — public tracker (BE-PUB-09)', () => {
+  const NOW = new Date('2026-10-11T15:00:00.000Z');
+  const hoursAgo = (h: number) => new Date(NOW.getTime() - h * 3_600_000);
+
+  // What the database would hand back if the select asked for everything:
+  // the guest's name, phone and the staff notes are present, so the test
+  // proves the service never asks for them and never returns them.
+  const fullRow = (overrides: Row = {}): Row => ({
+    id: 'w-9',
+    restaurantId: 'r-1',
+    customerName: 'Ravi Kumar',
+    customerPhone: '+919800000000',
+    notes: 'VIP, allergic to nuts',
+    trackingToken: 'tok',
+    tableId: null,
+    partySize: 4,
+    status: 'waiting',
+    position: 3,
+    estimatedWaitMinutes: 15,
+    joinedAt: hoursAgo(1),
+    notifiedAt: null,
+    seatedAt: null,
+    createdAt: hoursAgo(1),
+    updatedAt: hoursAgo(1),
+    restaurant: {
+      id: 'r-1',
+      name: 'Chai Point',
+      slug: 'chai-point',
+      logo: 'https://cdn.example/logo.png',
+      settings: { palette: 'graphite', notes: 'internal' },
+      timezone: 'UTC',
+      status: 'active',
+      ownerId: 'u-1',
+      enabledFeatures: ['pos', 'reservations'],
+    },
+    ...overrides,
+  });
+
+  /** A prisma stub that honours `select` like Prisma does. */
+  type Select = { [key: string]: boolean | { select: Select } };
+  const pick = (row: Row, select: Select): Row =>
+    Object.fromEntries(
+      Object.entries(select)
+        .filter(([, v]) => v)
+        .map(([k, v]) => [
+          k,
+          typeof v === 'object' && row[k]
+            ? pick(row[k] as Row, v.select)
+            : (row[k] as unknown),
+        ]),
+    );
+
+  const trackerSetup = (row: Row | null) => {
+    const findUnique = jest.fn(({ select }: { select: Select }) =>
+      Promise.resolve(row ? pick(row, select) : null),
+    );
+    const prisma: any = { waitlistEntry: { findUnique } };
+    const service = new WaitlistService(prisma, {
+      emitQueueUpdate: jest.fn(),
+    } as any);
+    return { service, findUnique };
+  };
+
+  it('returns exactly the spot and the public business fields', async () => {
+    const { service, findUnique } = trackerSetup(fullRow());
+    const res = await service.trackPosition('tok', NOW);
+
+    expect(Object.keys(res).sort()).toEqual(['business', 'entry']);
+    expect(Object.keys(res.entry).sort()).toEqual(
+      [
+        'estimatedWaitMinutes',
+        'joinedAt',
+        'notifiedAt',
+        'partySize',
+        'position',
+        'seatedAt',
+        'status',
+      ].sort(),
+    );
+    expect(Object.keys(res.business).sort()).toEqual(
+      ['logo', 'name', 'palette', 'slug', 'timezone'].sort(),
+    );
+    expect(res.entry).toMatchObject({
+      status: 'waiting',
+      position: 3,
+      partySize: 4,
+      estimatedWaitMinutes: 15,
+    });
+    expect(res.business).toEqual({
+      name: 'Chai Point',
+      slug: 'chai-point',
+      logo: 'https://cdn.example/logo.png',
+      palette: 'graphite',
+      timezone: 'Asia/Kolkata', // stored UTC = never set (D19)
+    });
+
+    // PII never leaves: not in the payload, not even selected.
+    const json = JSON.stringify(res);
+    expect(json).not.toContain('Ravi');
+    expect(json).not.toContain('+9198');
+    expect(json).not.toContain('allergic');
+    const select: Select = findUnique.mock.calls[0][0].select;
+    expect(select).not.toHaveProperty('customerName');
+    expect(select).not.toHaveProperty('customerPhone');
+    expect(select).not.toHaveProperty('notes');
+    expect(select).not.toHaveProperty('id');
+  });
+
+  it('keeps a real stored timezone and falls back to the default palette', async () => {
+    const row = fullRow();
+    row.restaurant = {
+      ...row.restaurant,
+      timezone: 'Asia/Dubai',
+      settings: { palette: 'neon' },
+    };
+    const { service } = trackerSetup(row);
+    const res = await service.trackPosition('tok', NOW);
+    expect(res.business.timezone).toBe('Asia/Dubai');
+    expect(res.business.palette).toBe('ledger');
+  });
+
+  it('404s an unknown token with a code', async () => {
+    const { service } = trackerSetup(null);
+    await expect(service.trackPosition('nope', NOW)).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'WAITLIST_ENTRY_NOT_FOUND' },
+    });
+  });
+
+  it('404s like an unknown link when the business turned the waitlist off', async () => {
+    for (const enabledFeatures of [['pos', 'tables'], [], undefined]) {
+      const row = fullRow();
+      (row.restaurant as Row).enabledFeatures = enabledFeatures;
+      const err = (await trackerSetup(row)
+        .service.trackPosition('tok', NOW)
+        .catch((e: unknown) => e)) as HttpException;
+      expect(err.getStatus()).toBe(404);
+      expect(err.getResponse()).toEqual({
+        code: 'WAITLIST_ENTRY_NOT_FOUND',
+        message: 'Waitlist entry not found',
+      });
+      // Nothing about the business either: same body as a mistyped token.
+      expect(JSON.stringify(err.getResponse())).not.toContain('Chai');
+    }
+  });
+
+  it('a suspended business with the waitlist off still answers 404, not its status', async () => {
+    const row = fullRow();
+    Object.assign(row.restaurant as Row, {
+      status: 'suspended',
+      enabledFeatures: [],
+    });
+    await expect(
+      trackerSetup(row).service.trackPosition('tok', NOW),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'WAITLIST_ENTRY_NOT_FOUND' },
+    });
+  });
+
+  it('403s a suspended business and 404s a deleted one', async () => {
+    const suspended = fullRow();
+    suspended.restaurant = { ...suspended.restaurant, status: 'suspended' };
+    await expect(
+      trackerSetup(suspended).service.trackPosition('tok', NOW),
+    ).rejects.toMatchObject({
+      status: 403,
+      response: { code: 'BUSINESS_SUSPENDED' },
+    });
+
+    const deleted = fullRow();
+    deleted.restaurant = { ...deleted.restaurant, status: 'deleted' };
+    await expect(
+      trackerSetup(deleted).service.trackPosition('tok', NOW),
+    ).rejects.toMatchObject({
+      status: 404,
+      response: { code: 'BUSINESS_NOT_FOUND' },
+    });
+  });
+
+  it('never expires an active spot, however old', async () => {
+    for (const status of ['waiting', 'notified']) {
+      const { service } = trackerSetup(
+        fullRow({ status, joinedAt: hoursAgo(72), updatedAt: hoursAgo(72) }),
+      );
+      await expect(service.trackPosition('tok', NOW)).resolves.toBeDefined();
+    }
+  });
+
+  it.each([
+    ['seated', { seatedAt: hoursAgo(23), updatedAt: hoursAgo(23) }],
+    ['cancelled', { updatedAt: hoursAgo(23) }],
+    ['no_show', { updatedAt: hoursAgo(23) }],
+  ])('serves a %s spot 23 h after it ended', async (status, times) => {
+    const { service } = trackerSetup(fullRow({ status, ...times }));
+    const res = await service.trackPosition('tok', NOW);
+    expect(res.entry.status).toBe(status);
+  });
+
+  it.each([
+    ['seated', { seatedAt: hoursAgo(25), updatedAt: hoursAgo(1) }],
+    ['cancelled', { updatedAt: hoursAgo(25) }],
+    ['no_show', { updatedAt: hoursAgo(25) }],
+  ])(
+    'answers 410 TRACKING_EXPIRED with the business name only for a %s spot 25 h after it ended',
+    async (status, times) => {
+      const { service } = trackerSetup(fullRow({ status, ...times }));
+      const err = (await service
+        .trackPosition('tok', NOW)
+        .catch((e: unknown) => e)) as HttpException;
+      expect(err.getStatus()).toBe(410);
+      expect(err.getResponse()).toEqual({
+        code: 'TRACKING_EXPIRED',
+        message: expect.any(String),
+        details: { business: { name: 'Chai Point' } },
+      });
+      expect(JSON.stringify(err.getResponse())).not.toContain('Ravi');
+    },
+  );
+
+  it('dates a seated spot from seatedAt, not a later updatedAt', () => {
+    expect(
+      waitlistSpotEndedAt({
+        status: 'seated',
+        seatedAt: hoursAgo(30),
+        updatedAt: hoursAgo(1),
+      }),
+    ).toEqual(hoursAgo(30));
+    expect(
+      waitlistSpotEndedAt({
+        status: 'waiting',
+        seatedAt: null,
+        updatedAt: hoursAgo(30),
+      }),
+    ).toBeNull();
   });
 });

@@ -44,6 +44,31 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * A random id for a public order board screen, sent as `x-board-device`
+   * so two TVs behind one address don't share the board's rate limit.
+   * Not personal data and not a credential; never cleared.
+   */
+  boardDevice: {
+    name: 'board-device',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
+   * Planned-maintenance windows this device dismissed in the tenant shell
+   * (the start times, newest last, at most a few). A new window shows again.
+   * Announcement dismissals are stored by the API per user, not here.
+   */
+  plannedNoticeDismissed: {
+    name: 'planned-notice-dismissed',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+  },
   /** The QR table cart, one per slug + table, for the tab only (ONL-FR-02). */
   tableCart: {
     name: 'table-cart',

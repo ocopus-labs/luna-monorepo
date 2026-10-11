@@ -303,7 +303,7 @@
       )}
       {@render toggle(
         'Only seated tables can order',
-        'Staff seat a table to start; a QR photo used elsewhere can’t place orders.',
+        'Only take QR orders once staff have seated the table. Off: guests can order straight away; you still approve every order.',
         qr.draft.qrRequireSeated,
         (v) => (qr.draft!.qrRequireSeated = v),
         !qr.editable,

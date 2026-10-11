@@ -1,5 +1,4 @@
 import { Test } from '@nestjs/testing';
-import { HttpException, HttpStatus } from '@nestjs/common';
 import { AgentUsageService } from './agent-usage.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -57,105 +56,11 @@ describe('AgentUsageService', () => {
     jest.restoreAllMocks();
   });
 
-  describe('limit', () => {
-    it('is unlimited when unset', () => {
-      expect(service.limit()).toBeNull();
-    });
-
-    it('reads a positive integer', () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '250';
-      expect(service.limit()).toBe(250);
-    });
-
-    // A typo'd env var must not silently become a cap of NaN or 0, either of
-    // which would lock every operator out of the assistant.
-    it('treats a malformed value as unlimited', () => {
-      for (const raw of ['0', '-5', 'abc', ' ']) {
-        process.env.AGENT_DAILY_MESSAGE_LIMIT = raw;
-        expect(service.limit()).toBeNull();
-      }
-    });
-  });
-
-  describe('assertWithinQuota', () => {
-    it('does not touch the database when quotas are off', async () => {
-      await service.assertWithinQuota(BUSINESS, USER);
-      expect(prisma.agentUsageDaily.findUnique).not.toHaveBeenCalled();
-    });
-
-    it('allows a turn below the cap', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '10';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue({ messages: 9 });
-      await expect(
-        service.assertWithinQuota(BUSINESS, USER),
-      ).resolves.toBeUndefined();
-    });
-
-    it('allows the first turn of the day, with no row yet', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '10';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue(null);
-      await expect(
-        service.assertWithinQuota(BUSINESS, USER),
-      ).resolves.toBeUndefined();
-    });
-
-    it('refuses at the cap with 429 QUOTA_EXCEEDED', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '10';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue({ messages: 10 });
-
-      await expect(service.assertWithinQuota(BUSINESS, USER)).rejects.toThrow(
-        HttpException,
-      );
-
-      try {
-        await service.assertWithinQuota(BUSINESS, USER);
-      } catch (err) {
-        const e = err as HttpException;
-        expect(e.getStatus()).toBe(HttpStatus.TOO_MANY_REQUESTS);
-        expect(e.getResponse()).toMatchObject({ code: 'QUOTA_EXCEEDED' });
-      }
-    });
-
-    it('scopes the lookup to this business and user', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '10';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue({ messages: 0 });
-      await service.assertWithinQuota(BUSINESS, USER);
-
-      const args = callArg<UpsertArgs>(prisma.agentUsageDaily.findUnique);
-      expect(args.where.restaurantId_userId_date).toMatchObject({
-        restaurantId: BUSINESS,
-        userId: USER,
-      });
-    });
-  });
-
-  describe('summary', () => {
-    it('is absent when quotas are off, so /status omits the field', async () => {
-      await expect(service.summary(BUSINESS, USER)).resolves.toBeUndefined();
-    });
-
-    it('reports usage against the cap', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '40';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue({ messages: 7 });
-      await expect(service.summary(BUSINESS, USER)).resolves.toEqual({
-        messagesUsed: 7,
-        messagesLimit: 40,
-      });
-    });
-
-    it('reports zero before the first turn of the day', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '40';
-      prisma.agentUsageDaily.findUnique.mockResolvedValue(null);
-      await expect(service.summary(BUSINESS, USER)).resolves.toEqual({
-        messagesUsed: 0,
-        messagesLimit: 40,
-      });
-    });
-  });
-
-  describe('record', () => {
-    it('increments the day rather than overwriting it', async () => {
-      await service.record({
+  describe('recordTokens', () => {
+    // The message was counted when it was reserved (AgentAllowanceService);
+    // recording a turn's tokens must not count it a second time.
+    it('adds tokens to the day without counting a message', async () => {
+      await service.recordTokens({
         restaurantId: BUSINESS,
         userId: USER,
         promptTokens: 120,
@@ -164,12 +69,11 @@ describe('AgentUsageService', () => {
 
       const args = callArg<UpsertArgs>(prisma.agentUsageDaily.upsert);
       expect(args.create).toMatchObject({
-        messages: 1,
+        messages: 0,
         promptTokens: 120,
         completionTokens: 45,
       });
       expect(args.update).toEqual({
-        messages: { increment: 1 },
         promptTokens: { increment: 120 },
         completionTokens: { increment: 45 },
       });
@@ -184,7 +88,7 @@ describe('AgentUsageService', () => {
     it('keys the row on the business timezone, not UTC', async () => {
       jest.useFakeTimers().setSystemTime(new Date('2026-07-28T20:00:00.000Z'));
       try {
-        await service.record({
+        await service.recordTokens({
           restaurantId: BUSINESS,
           userId: USER,
           promptTokens: 1,
@@ -201,11 +105,13 @@ describe('AgentUsageService', () => {
       );
     });
 
-    it('falls back to UTC for a business with no timezone set', async () => {
+    // The allowance's zone: IST when the business has none (the UTC column
+    // default counts as none), matching where the reservation was charged.
+    it('falls back to IST for a business with no timezone set', async () => {
       prisma.restaurant.findUnique.mockResolvedValue(null);
       jest.useFakeTimers().setSystemTime(new Date('2026-07-28T20:00:00.000Z'));
       try {
-        await service.record({
+        await service.recordTokens({
           restaurantId: BUSINESS,
           userId: USER,
           promptTokens: 1,
@@ -217,8 +123,18 @@ describe('AgentUsageService', () => {
 
       const args = callArg<UpsertArgs>(prisma.agentUsageDaily.upsert);
       expect(args.where.restaurantId_userId_date.date.toISOString()).toBe(
-        '2026-07-28T00:00:00.000Z',
+        '2026-07-29T00:00:00.000Z',
       );
+    });
+
+    it('writes nothing for a turn that spent no tokens', async () => {
+      await service.recordTokens({
+        restaurantId: BUSINESS,
+        userId: USER,
+        promptTokens: 0,
+        completionTokens: 0,
+      });
+      expect(prisma.agentUsageDaily.upsert).not.toHaveBeenCalled();
     });
 
     // Runs from the stream's onFinish, after the operator already has their
@@ -227,10 +143,10 @@ describe('AgentUsageService', () => {
     it('swallows a write failure', async () => {
       prisma.agentUsageDaily.upsert.mockRejectedValue(new Error('db down'));
       await expect(
-        service.record({
+        service.recordTokens({
           restaurantId: BUSINESS,
           userId: USER,
-          promptTokens: 0,
+          promptTokens: 3,
           completionTokens: 0,
         }),
       ).resolves.toBeUndefined();
@@ -245,6 +161,7 @@ describe('AgentUsageService', () => {
     /** A stored rollup row. `date` is UTC midnight of a business-local day. */
     function row(date: string, overrides: Record<string, unknown> = {}) {
       return {
+        userId: 'user-1',
         date: new Date(`${date}T00:00:00.000Z`),
         messages: 3,
         promptTokens: 100,
@@ -368,6 +285,7 @@ describe('AgentUsageService', () => {
         { date: '2026-07-28', messages: 4, tokens: 39, costMinor: 0 },
       ]);
       expect(result.totals).toEqual({
+        activePeople: 1,
         messages: 7,
         tokens: 81,
         costMinor: 0,
@@ -430,40 +348,28 @@ describe('AgentUsageService', () => {
       expect(result.daily).toEqual([]);
     });
 
-    it('omits quota when no cap is configured', async () => {
-      prisma.agentUsageDaily.findMany.mockResolvedValue([]);
-
-      expect(
-        (await service.range(BUSINESS, USER, {}, TZ)).quota,
-      ).toBeUndefined();
-    });
-
-    it('resets the quota at the next business-local midnight', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '50';
-      prisma.agentUsageDaily.findMany.mockResolvedValue([]);
-
-      const result = await service.range(BUSINESS, USER, {}, TZ);
-
-      expect(result.quota?.messagesLimit).toBe(50);
-      // Midnight of the 29th in Kolkata is 18:30 UTC on the 28th. A UTC day
-      // would tell an Indian outlet its allowance resets at 05:30 local.
-      expect(result.quota?.resetsAt).toBe('2026-07-28T18:30:00.000Z');
-    });
-
-    it('reports the caller’s own quota even on the business scope', async () => {
-      process.env.AGENT_DAILY_MESSAGE_LIMIT = '50';
-      prisma.agentUsageDaily.findMany.mockResolvedValue([]);
-
+    it('counts active people on the business scope, never naming them', async () => {
+      prisma.agentUsageDaily.findMany.mockResolvedValue([
+        row('2026-07-27', { messages: 2, userId: 'u-a' }),
+        row('2026-07-27', { messages: 1, userId: 'u-b' }),
+        row('2026-07-28', { messages: 3, userId: 'u-a' }),
+        // Tokens with no message (an auto-title) do not make someone active.
+        row('2026-07-28', { messages: 0, userId: 'u-c' }),
+      ]);
       const result = await service.range(
         BUSINESS,
         USER,
         { scope: 'business' },
         TZ,
       );
+      expect(result.totals.activePeople).toBe(2);
+      expect(JSON.stringify(result)).not.toContain('u-a');
+    });
 
-      // A business-wide chart carrying somebody else's allowance would be read
-      // as the business's own.
-      expect(result.quota?.messagesLimit).toBe(50);
+    it('omits active people on the personal scope', async () => {
+      prisma.agentUsageDaily.findMany.mockResolvedValue([]);
+      const result = await service.range(BUSINESS, USER, {}, TZ);
+      expect(result.totals.activePeople).toBeUndefined();
     });
 
     it('refuses a backwards range', async () => {

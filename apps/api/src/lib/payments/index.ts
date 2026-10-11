@@ -5,3 +5,4 @@ export * from './gateway-error.util';
 export * from './revenue.util';
 export * from './gateway-attempt.util';
 export * from './payment-started.util';
+export * from './webhook-event-key.util';

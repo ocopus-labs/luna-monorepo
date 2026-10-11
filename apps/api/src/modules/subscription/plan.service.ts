@@ -6,6 +6,8 @@ import {
 } from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
+import { YEARLY_BILLING_ENABLED } from '@ocopus/domain';
+import { billingConfig } from 'src/lib/billing';
 import { PrismaService } from '../prisma/prisma.service';
 
 const PLANS_CACHE_TTL = 5 * 60 * 1000; // 5 minutes
@@ -68,26 +70,55 @@ export class PlanService {
   }
 
   /**
-   * A plan an owner may buy: public, active, with a Dodo product. Archived
-   * and private plans used to be purchasable by slug (BE-PA-26).
+   * A plan an owner may buy: public, active, priced, with a payment product
+   * on the gateway that takes new checkouts: a Razorpay plan id for the
+   * interval (`BILLING_GATEWAY=razorpay|fake`), else a Dodo product.
+   * Archived and private plans used to be purchasable by slug (BE-PA-26).
+   * Yearly is refused while `YEARLY_BILLING_ENABLED` is off.
    */
-  async getPurchasablePlan(slug: string) {
+  async getPurchasablePlan(
+    slug: string,
+    opts: { interval?: 'month' | 'year'; gateway?: 'dodo' | 'razorpay' } = {},
+  ) {
+    const interval = opts.interval ?? 'month';
+    const gateway =
+      opts.gateway ?? (billingConfig().razorpayCheckout ? 'razorpay' : 'dodo');
     const plan = await this.prisma.subscriptionPlan.findUnique({
       where: { slug },
     });
+    const product =
+      gateway === 'razorpay'
+        ? interval === 'year'
+          ? plan?.rzpPlanIdYearly
+          : plan?.rzpPlanIdMonthly
+        : interval === 'month'
+          ? plan?.dodoProductId
+          : null;
     if (
       !plan ||
       plan.status !== 'active' ||
       !plan.isPublic ||
-      !plan.dodoProductId ||
-      plan.slug === 'free'
+      !product ||
+      plan.slug === 'free' ||
+      (interval === 'year' &&
+        (!YEARLY_BILLING_ENABLED || !(Number(plan.priceYearly) > 0))) ||
+      // No self-serve price (Enterprise: contact us).
+      !(Number(plan.priceMonthly) > 0)
     ) {
       throw new BadRequestException({
         code: 'PLAN_NOT_PURCHASABLE',
-        message: `The plan '${slug}' can't be bought.`,
+        message: `The plan '${slug}' can't be bought online yet.`,
       });
     }
     return plan;
+  }
+
+  /** After the Razorpay plan sync: the public list shows what's on sale. */
+  async invalidatePlanCache() {
+    await Promise.all([
+      this.cache.del('plans:public'),
+      this.cache.del('plans:all'),
+    ]);
   }
 
   /**

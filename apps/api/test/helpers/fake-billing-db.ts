@@ -39,15 +39,31 @@ type Table = (typeof TABLES)[number];
 
 /** Unique keys per table (single or compound). */
 const UNIQUES: Partial<Record<Table, string[][]>> = {
-  subscription: [['id'], ['dodoSubscriptionId']],
-  subscriptionPlan: [['id'], ['slug'], ['dodoProductId']],
+  subscription: [
+    ['id'],
+    ['dodoSubscriptionId'],
+    ['razorpaySubscriptionId'],
+    ['pendingRzpSubscriptionId'],
+  ],
+  subscriptionPlan: [
+    ['id'],
+    ['slug'],
+    ['dodoProductId'],
+    ['rzpPlanIdMonthly'],
+    ['rzpPlanIdYearly'],
+  ],
   restaurant: [['id']],
   user: [['id']],
   trialGrant: [['ownerUserId'], ['gstinKey']],
   usageRecord: [['id'], ['restaurantId', 'periodStart']],
-  subscriptionPayment: [['id'], ['dodoPaymentId']],
+  subscriptionPayment: [
+    ['id'],
+    ['dodoPaymentId'],
+    ['gateway', 'gatewayPaymentId'],
+  ],
   subscriptionRefund: [['id'], ['dodoRefundId']],
-  webhookEvent: [['id'], ['eventId']],
+  // Unique per provider (BE-RZP-07).
+  webhookEvent: [['id'], ['provider', 'eventId']],
   noticeDelivery: [['id'], ['noticeKey', 'userId']],
 };
 
@@ -158,7 +174,12 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         if (!(cond as Row[]).every((w) => matches(table, row, w))) return false;
         continue;
       }
-      if (key === 'restaurantId_periodStart' || key === 'noticeKey_userId') {
+      if (
+        key === 'restaurantId_periodStart' ||
+        key === 'noticeKey_userId' ||
+        key === 'provider_eventId' ||
+        key === 'gateway_gatewayPaymentId'
+      ) {
         if (!matches(table, row, cond as Row)) return false;
         continue;
       }
@@ -263,6 +284,15 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         billingPincode: null,
         dodoSubscriptionId: null,
         dodoCustomerId: null,
+        razorpaySubscriptionId: null,
+        razorpayCustomerId: null,
+        pendingRzpSubscriptionId: null,
+        supersededBy: null,
+        cancelRequestedAt: null,
+        mandateMethod: null,
+        mandateMasked: null,
+        billingAddressLine1: null,
+        billingCity: null,
         metadata: null,
         franchiseId: null,
         restaurantId: null,
@@ -286,6 +316,8 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
         processedAt: null,
         nextAttemptAt: null,
         restaurantId: null,
+        gatewaySubscriptionId: null,
+        dodoSubscriptionId: null,
       });
     if (table === 'trialGrant')
       Object.assign(base, {
@@ -433,16 +465,58 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
 
   db.$executeRaw = jest.fn(async () => 0);
 
-  /** The webhook claim (see BillingWebhookService.claim). */
+  /**
+   * The webhook claims: Dodo's (`BillingWebhookService.claim`, insert or
+   * reclaim) and Razorpay billing's store (`RzpBillingWebhookService.store`,
+   * insert or nothing), both keyed `(provider, event_id)`.
+   */
   db.$queryRaw = jest.fn(
     async (strings: TemplateStringsArray, ...values: unknown[]) => {
       const sql = strings.join('?');
       if (!sql.includes('INSERT INTO "webhook_events"')) {
         throw new Error('fake-billing-db: unsupported $queryRaw');
       }
-      const [type, eventId, payload, eventAt, subId, now, , , staleBefore] =
+      if (sql.includes('DO NOTHING')) {
+        if (db.failNextStore) {
+          db.failNextStore = false;
+          throw new Error('connection refused');
+        }
+        const [
+          provider,
+          type,
+          eventId,
+          payload,
+          eventAt,
+          subId,
+          restaurantId,
+          now,
+        ] = values as any[];
+        const clash = tables.webhookEvent.find(
+          (r) => r.provider === provider && r.eventId === eventId,
+        );
+        if (clash) return [];
+        const row: Row = {
+          ...defaults('webhookEvent', {}),
+          provider,
+          eventType: type,
+          eventId,
+          payload: JSON.parse(payload),
+          status: 'pending',
+          attempts: 0,
+          eventTimestamp: eventAt,
+          gatewaySubscriptionId: subId,
+          restaurantId,
+          createdAt: now,
+          updatedAt: now,
+        };
+        tables.webhookEvent.push(row);
+        return [{ id: row.id }];
+      }
+      const [type, eventId, payload, eventAt, subId, , now, , , staleBefore] =
         values as any[];
-      const existing = tables.webhookEvent.find((r) => r.eventId === eventId);
+      const existing = tables.webhookEvent.find(
+        (r) => r.provider === 'dodo' && r.eventId === eventId,
+      );
       if (!existing) {
         const row: Row = {
           ...defaults('webhookEvent', {}),
@@ -454,6 +528,7 @@ export function createFakeBillingDb(seed: Partial<Record<Table, Row[]>> = {}) {
           attempts: 1,
           eventTimestamp: eventAt,
           dodoSubscriptionId: subId,
+          gatewaySubscriptionId: subId,
           createdAt: now,
           updatedAt: now,
         };

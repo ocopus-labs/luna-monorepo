@@ -568,6 +568,9 @@ describe('Dodo checkout charges the balance due (review 3)', () => {
             customerInfo: { name: 'Asha', phone: '+919876543210' },
           }),
         },
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
         $transaction: locked.$transaction,
       } as never,
       none,
@@ -665,6 +668,9 @@ describe('R1: a payment never starts on an order cancelled under it', () => {
     const qr = new CustomerOrderService(
       {
         order: { findUnique: jest.fn().mockResolvedValue(pendingOrder) },
+        restaurant: {
+          findUnique: jest.fn().mockResolvedValue(restaurantWith('active')),
+        },
         $transaction: cancelledUnderLock().$transaction,
       } as never,
       none,
@@ -778,6 +784,7 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
             orderNumber: 'ORD-1',
             restaurantId: 'r-1',
             status: 'serving',
+            updatedAt: new Date('2026-10-11T08:00:00Z'),
             paymentStatus: 'paid',
             orderType: 'delivery',
             balanceDue: 0,
@@ -792,6 +799,7 @@ describe('U01 tracker map: a delivery order shows its area and courier', () => {
             name: 'Cafe',
             slug: 'cafe',
             logo: null,
+            status: 'active',
             settings: { palette: 'graphite' },
           }),
         },

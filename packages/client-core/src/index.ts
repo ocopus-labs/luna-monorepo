@@ -2,6 +2,7 @@ export {
   DEFAULT_TIMEOUT_MS,
   apiUrl,
   createCustomerClient,
+  createPublicClient,
   createStaffClient,
   type ClientKind,
   type ClientPolicyOptions,
@@ -54,6 +55,7 @@ export {
   formatUserDate,
   formatUserDateTime,
   formatUserTime,
+  formatClockTime,
   supportedTimeZones,
   type UserDateStyle,
   timeZoneLabel,
@@ -124,6 +126,8 @@ export * from './billing';
 export * from './admin/subscriptions';
 export * from './admin/console';
 export * from './admin/revenue';
+export * from './admin/invoices';
+export * from './admin/list';
 export * from './catalog/model';
 export * from './catalog/requests';
 export * from './catalog/api';
@@ -143,6 +147,9 @@ export * from './pos/api';
 export * from './pos/stock';
 export * from './pos/promotions';
 export * from './orders/model';
+export * from './orders/board';
+export * from './maintenance/maintenance';
+export * from './maintenance/notices';
 export * from './orders/api';
 export * from './orders/gateway-attempt';
 export * from './orders/refund-attempts';
@@ -155,6 +162,7 @@ export * from './tables/api';
 export * from './tables/seating';
 export * from './tables/prefs';
 export * from './tables/floor-layout';
+export * from './tables/waitlist-tracker';
 export * from './sound/alert-sounds';
 export * from './storefront/model';
 export * from './storefront/cart';
@@ -180,3 +188,4 @@ export * from './customers/display';
 export * from './loyalty/api';
 export * from './coupons/api';
 export * from './campaigns/api';
+export * from './agent';

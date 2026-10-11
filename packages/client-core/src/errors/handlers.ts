@@ -92,7 +92,11 @@ export const ERROR_HANDLERS = {
     message: "The founding owner can't be removed or demoted",
   },
   FRANCHISE_INACTIVE: { kind: 'franchise-inactive' },
-  API_KEY_ROLE_REQUIRED: { kind: 'forbidden' },
+  // API keys (BE-KEY-03/14). Shown in the create dialog where it happened.
+  API_KEY_LIMIT_REACHED: { kind: 'inline' },
+  API_KEY_SCOPE_NOT_GRANTABLE: { kind: 'inline' },
+  API_KEY_EXPIRY_INVALID: { kind: 'validation' },
+  API_KEY_NOT_FOUND: { kind: 'not-found' },
   PLAN_FEATURE_REQUIRED: { kind: 'plan-required' },
   // A feature that is on but this business's plan doesn't grant (D7).
   FEATURE_NOT_IN_PLAN: { kind: 'plan-required' },
@@ -193,7 +197,12 @@ export const ERROR_HANDLERS = {
     kind: 'inline',
     message: 'This method must be paid through the gateway',
   },
-  GATEWAY_NOT_CONFIGURED: { kind: 'payment-blocked' },
+  // No platform fallback (BE-RZP-20): the business hasn't connected its own
+  // gateway. Plain words for staff; owner surfaces add the Settings link.
+  GATEWAY_NOT_CONFIGURED: {
+    kind: 'payment-blocked',
+    message: "Online payment isn't set up for this business",
+  },
   PHONE_VERIFICATION_REQUIRED: { kind: 'inline' },
   INVALID_ORIGIN: { kind: 'inline', message: "This store can't be reached from this address" },
   UNAUTHENTICATED: { kind: 'session-expired' },

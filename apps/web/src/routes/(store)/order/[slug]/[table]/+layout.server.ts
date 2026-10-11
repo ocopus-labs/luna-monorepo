@@ -1,5 +1,10 @@
 import { fetchTableInfo, fetchTableMenu } from '@ocopus/client-core';
-import { adoptPalette, classifyStoreError, serverStoreClient } from '$lib/server/store';
+import {
+  adoptPalette,
+  classifyStoreError,
+  redirectOnMaintenance,
+  serverStoreClient,
+} from '$lib/server/store';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -26,6 +31,7 @@ export const load: LayoutServerLoad = async (event) => {
       palette: adoptPalette(event.locals, info.business.palette),
     };
   } catch (err) {
+    redirectOnMaintenance(err, event);
     return { state: classifyStoreError(err), info: null, menu: null, tableToken };
   }
 };

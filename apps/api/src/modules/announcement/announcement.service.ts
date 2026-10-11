@@ -10,6 +10,20 @@ import { LIVE_STATUSES, writePlatformAudit } from 'src/lib/billing';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
+import type {
+  AdminAnnouncementListQueryDto,
+  AnnouncementState,
+} from './dto/announcement-list-query.dto';
+import {
+  column,
+  istDateRange,
+  nullsLast,
+  offsetPage,
+  offsetResult,
+  searchText,
+  snapshotAt,
+  sortOrderBy,
+} from 'src/lib/admin-list';
 
 /** Business roles that own a business (announcement target `business_owners`). */
 const OWNER_MEMBERSHIP_ROLES: readonly string[] = [
@@ -89,36 +103,87 @@ export class AnnouncementService {
   constructor(private prisma: PrismaService) {}
 
   /**
-   * Get all announcements (admin) with pagination
+   * pa16: every announcement (incl. off and expired), newest first by
+   * default, filtered by type, audience, state, IST creation days and title.
    */
-  async getAll(page: number = 1, limit: number = 20) {
-    const safePage = Math.max(1, page);
-    const safeLimit = Math.min(Math.max(1, limit), 100);
-    const skip = (safePage - 1) * safeLimit;
+  async getAll(q: AdminAnnouncementListQueryDto = {}) {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
+    const now = new Date();
+    const created = istDateRange(q.from, q.to);
+    const search = searchText(q.search);
+    const where: Prisma.AnnouncementWhereInput = {
+      AND: [
+        { createdAt: { lte: asOf } },
+        ...(created ? [{ createdAt: created }] : []),
+        ...(q.type ? [{ type: q.type }] : []),
+        ...(q.target ? [{ target: q.target }] : []),
+        ...(search
+          ? [{ title: { contains: search, mode: 'insensitive' as const } }]
+          : []),
+        ...(q.state ? [AnnouncementService.stateWhere(q.state, now)] : []),
+      ],
+    };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      {
+        createdAt: column('createdAt'),
+        publishAt: nullsLast('publishAt'),
+        expiresAt: nullsLast('expiresAt'),
+      },
+      'createdAt',
+    ) as Prisma.AnnouncementOrderByWithRelationInput[];
 
     const [rows, total] = await Promise.all([
       this.prisma.announcement.findMany({
-        skip,
-        take: safeLimit,
-        orderBy: { createdAt: 'desc' },
+        where,
+        skip: p.skip,
+        take: p.limit,
+        orderBy,
         include: {
           creator: CREATOR,
           _count: { select: { dismissals: true } },
         },
       }),
-      this.prisma.announcement.count(),
+      this.prisma.announcement.count({ where }),
     ]);
 
-    return {
-      data: rows.map(({ _count, ...a }) => ({
+    return offsetResult(
+      rows.map(({ _count, ...a }) => ({
         ...a,
         dismissals: _count.dismissals,
       })),
       total,
-      page: safePage,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
+      p,
+      asOf,
+    );
+  }
+
+  /** `live` = on, published, not expired; `scheduled` = on, publishes later. */
+  static stateWhere(
+    state: AnnouncementState,
+    now: Date,
+  ): Prisma.AnnouncementWhereInput {
+    const notExpired: Prisma.AnnouncementWhereInput = {
+      OR: [{ expiresAt: null }, { expiresAt: { gt: now } }],
     };
+    switch (state) {
+      case 'live':
+        return {
+          isActive: true,
+          AND: [
+            { OR: [{ publishAt: null }, { publishAt: { lte: now } }] },
+            notExpired,
+          ],
+        };
+      case 'scheduled':
+        return { isActive: true, publishAt: { gt: now }, AND: [notExpired] };
+      case 'expired':
+        return { expiresAt: { lte: now } };
+      case 'off':
+        return { isActive: false };
+    }
   }
 
   /** The audience facts for one person: active memberships and their businesses' live plans. */

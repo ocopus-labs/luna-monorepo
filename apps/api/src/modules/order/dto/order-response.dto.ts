@@ -158,7 +158,8 @@ export class OrderDto {
   actualCompletionTime?: Date | null;
   /**
    * BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-   * `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+   * `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+   * [] on other orders.
    */
   riskFlags: string[];
   /**
@@ -336,7 +337,7 @@ export class KotPayloadDto {
   tableQrPin?: string;
   staffName?: string | null;
   orderType: string;
-  /** The order's non-cancelled lines. */
+  /** The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
   items: KotItemDto[];
   createdAt: Date;
   printedAt: string;

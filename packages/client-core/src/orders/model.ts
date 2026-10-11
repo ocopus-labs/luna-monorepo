@@ -1,4 +1,4 @@
-import { isOpenSelfReport } from '@ocopus/domain';
+import { isOpenSelfReport, orderCallNumber } from '@ocopus/domain';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
 import { dailyOf } from '../pos/till';
 
@@ -21,6 +21,12 @@ export interface OrderLine {
   readonly unitMinor: bigint;
   readonly categoryId: string | null;
   readonly cancellationReason: string | null;
+  /**
+   * Ready to serve (bottled water): skips the kitchen, starts `ready`, and
+   * only the waiter moves it (to served). Stamped by the server when the
+   * line was added.
+   */
+  readonly readyToServe: boolean;
 }
 
 export interface OrderAuditEntry {
@@ -73,6 +79,8 @@ export interface OrderView {
     readonly ewayBill: string | null;
   };
   readonly notes: string | null;
+  /** BE-OO-28 staff hints on a QR order (`tableNotSeated`, `newDevice`, …); [] elsewhere. */
+  readonly riskFlags: readonly string[];
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -102,6 +110,7 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
     unitMinor: minorFromApi(li.unitPrice ?? li.basePrice, currency),
     categoryId: sn(li.categoryId),
     cancellationReason: sn(li.cancellationReason),
+    readyToServe: li.readyToServe === true,
   };
 }
 
@@ -178,6 +187,9 @@ export function parseOrder(raw: unknown): OrderView {
       : null,
     einvoice: { status: sn(r.einvoiceStatus), irn: sn(r.irn), ewayBill: sn(r.ewayBillNumber) },
     notes: sn(r.notes) ?? sn(r.specialInstructions) ?? sn(r.deliveryNotes),
+    riskFlags: Array.isArray(r.riskFlags)
+      ? r.riskFlags.filter((f): f is string => typeof f === 'string')
+      : [],
   };
 }
 
@@ -423,39 +435,67 @@ export function parseStations(raw: unknown): KitchenStation[] {
   );
 }
 
+export interface DisplayQueueOrder {
+  readonly id: string;
+  readonly orderNumber: string;
+  readonly dailyNumber: number | null;
+  /** The number called at the counter, as on the receipt (D7). */
+  readonly callNumber: string;
+  readonly status: string;
+  readonly orderType: string;
+  readonly createdAt: string | null;
+  readonly updatedAt: string | null;
+  /** When it last became ready (`ready` / `serving`), else null (BE-PUB-02). */
+  readonly readyAt: string | null;
+  /** When it was collected (`completed`, last 30 min, members only: BE-ORD-07). */
+  readonly completedAt: string | null;
+}
+
 export interface DisplayQueue {
   readonly businessName: string;
   readonly businessLogo: string | null;
-  readonly orders: readonly {
-    readonly id: string;
-    readonly orderNumber: string;
-    readonly dailyNumber: number | null;
-    readonly status: string;
-    /** When it was collected (`completed`, last 30 min: BE-ORD-07). */
-    readonly completedAt: string | null;
-  }[];
+  /** IANA zone for the clock (Asia/Kolkata when the business never set one). */
+  readonly timezone: string;
+  readonly palette: string;
+  /** Minutes a ready order stays on the public board (BE-PUB-03). */
+  readonly readyWindowMinutes: number;
+  /** The server clock (ISO) when the queue was read; null on an old API. */
+  readonly serverTime: string | null;
+  readonly orders: readonly DisplayQueueOrder[];
 }
 
 /** `GET /display/:slug/queue` → numbers and statuses only (ORD-FR-63). */
 export function parseDisplayQueue(raw: unknown): DisplayQueue {
   const r = isRecord(raw) ? raw : {};
   const list = Array.isArray(r.orders) ? r.orders : [];
+  const window = r.readyWindowMinutes;
   return {
     businessName: s(r.businessName),
     businessLogo: sn(r.businessLogo),
-    orders: list.flatMap((o) =>
-      isRecord(o) && typeof o.id === 'string'
-        ? [
-            {
-              id: o.id,
-              orderNumber: s(o.orderNumber),
-              dailyNumber: dailyOf(o.dailyNumber),
-              status: s(o.status),
-              completedAt: sn(o.completedAt),
-            },
-          ]
-        : [],
-    ),
+    timezone: s(r.timezone) || 'Asia/Kolkata',
+    palette: s(r.palette) || 'ledger',
+    readyWindowMinutes:
+      typeof window === 'number' && Number.isFinite(window) && window > 0 ? window : 5,
+    serverTime: sn(r.serverTime),
+    orders: list.flatMap((o) => {
+      if (!isRecord(o) || typeof o.id !== 'string') return [];
+      const orderNumber = s(o.orderNumber);
+      const dailyNumber = dailyOf(o.dailyNumber);
+      return [
+        {
+          id: o.id,
+          orderNumber,
+          dailyNumber,
+          callNumber: s(o.callNumber) || orderCallNumber(orderNumber, dailyNumber),
+          status: s(o.status),
+          orderType: s(o.orderType),
+          createdAt: sn(o.createdAt),
+          updatedAt: sn(o.updatedAt),
+          readyAt: sn(o.readyAt),
+          completedAt: sn(o.completedAt),
+        },
+      ];
+    }),
   };
 }
 

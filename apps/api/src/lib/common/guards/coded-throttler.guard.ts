@@ -162,6 +162,55 @@ export class CodedThrottlerGuard extends ThrottlerGuard {
   }
 }
 
+/**
+ * A route-level `getTracker` for `@Throttle({ name: { …, getTracker } })`:
+ * counts the client IP **and** one route param together, as
+ * `<ip>|<param>:<value>`. For anonymous screens that share an IP but each
+ * watch one business (the public order board, keyed on `:slug`): one
+ * restaurant's board can't use up another's budget on the same network.
+ * The value is folded to lower case and bounded so a caller can't mint
+ * buckets by changing case; the global tiers a route doesn't override stay
+ * keyed on the IP alone, so they remain the outer bound.
+ *
+ * @manifestValue "ip+route-param"
+ */
+export function ipAndParamTracker(param: string) {
+  return (req: Record<string, any>): Promise<string> => {
+    const ip = httpTracker(req as IpBearingRequest) ?? 'unresolved';
+    const raw = (req.params as Record<string, unknown> | undefined)?.[param];
+    const value =
+      typeof raw === 'string' ? raw.toLowerCase().slice(0, 120) : '-';
+    return Promise.resolve(`${ip}|${param}:${value}`);
+  };
+}
+
+/** A device id a public screen may send: a uuid-like token, nothing else. */
+const DEVICE_ID_RE = /^[A-Za-z0-9_-]{16,64}$/;
+
+/**
+ * Like {@link ipAndParamTracker}, plus a per-device id from a request header,
+ * as `<ip>|<param>:<value>|device:<id>`. For the public order board: several
+ * TVs for one restaurant behind one NAT address each get their own budget, so
+ * a third screen doesn't push the first two into 429s. A missing or malformed
+ * id falls back to `<ip>|<param>:<value>`. A caller can mint ids to get more
+ * buckets, so the global per-IP tiers (300/min) a route doesn't override stay
+ * the backstop.
+ *
+ * @manifestValue "ip+route-param+device"
+ */
+export function ipParamAndDeviceTracker(param: string, header: string) {
+  const base = ipAndParamTracker(param);
+  const name = header.toLowerCase();
+  return async (req: Record<string, any>): Promise<string> => {
+    const key = await base(req);
+    const raw = (req.headers as Record<string, unknown> | undefined)?.[name];
+    const id = Array.isArray(raw) ? raw[0] : raw;
+    return typeof id === 'string' && DEVICE_ID_RE.test(id)
+      ? `${key}|device:${id}`
+      : key;
+  };
+}
+
 /** The HTTP caller's IP, or `null` when the request carries no address at all. */
 function httpTracker(req: IpBearingRequest): string | null {
   return resolveClientIp(req) ?? req.ip ?? req.socket?.remoteAddress ?? null;

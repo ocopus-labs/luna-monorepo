@@ -51,6 +51,21 @@ export const ERROR_CODES = {
     area: 'request',
     description: 'The businessId path parameter is not a valid id (also a socket ack).',
   },
+  INVALID_DATE: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list date filter is not a YYYY-MM-DD calendar day, or asOf is not an instant.',
+  },
+  INVALID_DATE_RANGE: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list date range starts after it ends.',
+  },
+  INVALID_SORT: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list sort key is not in that list’s allowlist.',
+  },
   UNAUTHENTICATED: {
     httpStatus: 401,
     area: 'auth',
@@ -335,17 +350,17 @@ export const ERROR_CODES = {
   ALREADY_SUBSCRIBED: {
     httpStatus: 409,
     area: 'billing',
-    description: 'The business already has a paid (Dodo) plan: change the plan instead of a second checkout (BE-PA-09).',
+    description: 'The business already has a paid (Dodo or Razorpay) plan, or an approved AutoPay that starts later: change the plan instead of a second checkout (BE-PA-09).',
   },
   CHECKOUT_IN_PROGRESS: {
     httpStatus: 409,
     area: 'billing',
-    description: 'A checkout for this business started in the last 30 minutes for another plan; finish it or wait.',
+    description: 'A checkout for this business started in the last 30 minutes for another plan (or is being confirmed); finish it or wait.',
   },
   PLAN_NOT_PURCHASABLE: {
     httpStatus: 400,
     area: 'billing',
-    description: 'The plan is Free, archived, private or has no payment product.',
+    description: 'The plan is Free, archived, private, has no payment product (Dodo product or Razorpay plan id) for the interval, or the interval is yearly while yearly billing is off.',
   },
   NO_PAID_SUBSCRIPTION: {
     httpStatus: 409,
@@ -380,12 +395,12 @@ export const ERROR_CODES = {
   BILLING_PROVIDER_ERROR: {
     httpStatus: 502,
     area: 'billing',
-    description: 'Dodo refused or failed the call; nothing changed locally. Safe to retry.',
+    description: 'The billing gateway (Dodo or Razorpay) refused or failed the call; nothing changed locally. Safe to retry.',
   },
   BILLING_DETAILS_INVALID: {
     httpStatus: 400,
     area: 'billing',
-    description: 'GSTIN, billing state or pincode failed validation. `details.field` names it.',
+    description: 'GSTIN, billing state, address or pincode failed validation (state required; with a GSTIN the state must match it and the address is required). `details.field` names it.',
   },
   NOT_BILLING_PAYER: {
     httpStatus: 403,
@@ -396,6 +411,21 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'billing',
     description: 'The migrated plan has already been moved to another business once.',
+  },
+  CHECKOUT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'billing',
+    description: 'The Razorpay subscription in a checkout confirmation is not one this business started (billing-razorpay BE-RZP-06).',
+  },
+  CHECKOUT_SIGNATURE_INVALID: {
+    httpStatus: 400,
+    area: 'billing',
+    description: "The Checkout.js handler signature didn't verify. Nothing changes: billing state moves only on Razorpay's webhook or our own fetch (BE-RZP-06).",
+  },
+  BILLING_CHANGE_UNAVAILABLE: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'Plan changes, cancel and resume for Razorpay (AutoPay) plans open in billing phase C; until then they go through support. `details.gateway` names the gateway.',
   },
   METRICS_AT_INVALID: {
     httpStatus: 400,
@@ -514,7 +544,8 @@ export const ERROR_CODES = {
   MAINTENANCE: {
     httpStatus: 503,
     area: 'request',
-    description: 'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass.',
+    description:
+      'The platform is in maintenance (D17). The body carries `message` and `until`; super admins pass. Sockets are refused at the handshake with `connect_error` message `MAINTENANCE`.',
   },
   PLAN_FROZEN: {
     httpStatus: 409,
@@ -611,17 +642,39 @@ export const ERROR_CODES = {
     description:
       'A feature swap needs two different extra (non-core) features: one on, one off. `details.reason` says which rule failed.',
   },
-  API_KEY_ROLE_REQUIRED: {
-    httpStatus: 403,
+  // `API_KEY_ROLE_REQUIRED` is retired (BE-KEY-11): the route guard always
+  // answered first with `ROLE_REQUIRED`, and the service now throws that too.
+  API_KEY_LIMIT_REACHED: {
+    httpStatus: 409,
     area: 'access',
-    description: 'The caller\'s role may not create or list API keys.',
+    description:
+      'The business already holds its limit of usable API keys (expired keys do not count, BE-KEY-04). `details.limit` is the cap.',
+  },
+  API_KEY_SCOPE_NOT_GRANTABLE: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'The key asks for scopes or permissions the caller cannot grant (their effective permissions; `destructive` is owners only). `details.refused` lists them.',
+  },
+  API_KEY_EXPIRY_INVALID: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'The key expiry is in the past, more than a year away, or (when changing an existing key) later than its current expiry (BE-KEY-14). `details` = {reason: past | too_far | later_than_current, maxDays}.',
+  },
+  API_KEY_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'access',
+    description:
+      'No usable key with that id here for this caller: another business, a manager asking about someone else\'s key, or a key already revoked.',
   },
 
   // ── Rate limiting ────────────────────────────────────────────────────
   RATE_LIMITED: {
     httpStatus: 429,
     area: 'rate-limit',
-    description: 'Throttled; honour Retry-After (HTTP throttler and MCP limiter).',
+    description:
+      'Throttled; honour Retry-After (HTTP throttler and MCP limiter). Also a socket ack: socket message limits, and more than 10 `join:display` attempts a minute from one socket (BE-PUB-04).',
   },
   OTP_RATE_LIMITED: {
     httpStatus: 429,
@@ -826,6 +879,18 @@ export const ERROR_CODES = {
     description:
       'Another device acted on the waitlist entry first. Refetch the queue.',
   },
+  WAITLIST_ENTRY_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'tables',
+    description:
+      'No waitlist spot for this tracking link (wrong or mistyped token), or the business has the waitlist (`reservations` feature) off. Public waitlist tracker.',
+  },
+  TRACKING_EXPIRED: {
+    httpStatus: 410,
+    area: 'tables',
+    description:
+      'A public tracker link has expired: the waitlist spot ended over 24 h ago (D11; `details.business` = {name}), or the order ended over 30 days ago (BE-PUB-08, D10; every order token route; `details.business` = {name, slug} for "Order again"). Nothing about the guest or the order.',
+  },
   TABLE_NOT_AVAILABLE: {
     httpStatus: 409,
     area: 'tables',
@@ -843,7 +908,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'tables',
     description:
-      'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25). Show "Ask a staff member to seat you".',
+      'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25; off by default, the owner opted in). Show "Ask a staff member to seat you", keep the cart and offer "Try again".',
   },
   TABLE_PIN_REQUIRED: {
     httpStatus: 400,
@@ -1004,7 +1069,8 @@ export const ERROR_CODES = {
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,
     area: 'payments',
-    description: 'The business has no usable credentials for the gateway.',
+    description:
+      "The business hasn't connected its own credentials for the gateway. There is no platform-key fallback (BE-RZP-20): hide the online method; owners connect it in Settings > Payment gateways.",
   },
 
   // ── Refunds ──────────────────────────────────────────────────────────
@@ -1253,7 +1319,14 @@ export const ERROR_CODES = {
   QUOTA_EXCEEDED: {
     httpStatus: 429,
     area: 'assistant',
-    description: 'Daily assistant message allowance used up.',
+    description:
+      "Assistant allowance used up: details.scope 'business' (this period's business allowance) or 'person' (the caller's daily limit), with details.resetsAt.",
+  },
+  TURN_TOO_LARGE: {
+    httpStatus: 422,
+    area: 'assistant',
+    description:
+      'A turn reached the per-turn token ceiling (BE-AI-07) and was ended; arrives as a mid-stream error part and is counted once.',
   },
   SESSION_NOT_FOUND: {
     httpStatus: 404,
@@ -1268,7 +1341,8 @@ export const ERROR_CODES = {
   NOTHING_TO_RESUME: {
     httpStatus: 409,
     area: 'assistant',
-    description: 'There is no interrupted assistant turn to resume.',
+    description:
+      'No pending action to answer: already answered (here or on another device), superseded, or a branched copy.',
   },
   NOTHING_TO_REGENERATE: {
     httpStatus: 409,
@@ -1284,6 +1358,36 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'assistant',
     description: 'Invalid usage date range.',
+  },
+  CONSENT_REQUIRED: {
+    httpStatus: 403,
+    area: 'assistant',
+    description:
+      'The user has not acknowledged the current assistant data disclosure for this business (BE-AI-03).',
+  },
+  CONSENT_VERSION_MISMATCH: {
+    httpStatus: 409,
+    area: 'assistant',
+    description:
+      'The acknowledged disclosure version or provider list is not the current one; re-read status and ask again.',
+  },
+  INVALID_MESSAGE_PARTS: {
+    httpStatus: 400,
+    area: 'assistant',
+    description:
+      'A chat message may only carry user text parts within the size limit; approvals go in `approvals` (BE-AI-02).',
+  },
+  APPROVAL_INCOMPLETE: {
+    httpStatus: 400,
+    area: 'assistant',
+    description:
+      'An approval continuation must answer every pending action in the turn, once each.',
+  },
+  PROVIDER_ERROR: {
+    httpStatus: null,
+    area: 'assistant',
+    description:
+      'The AI provider failed mid-answer (stream error part only; the partial turn is saved).',
   },
   INVALID_FEEDBACK_TARGET: {
     httpStatus: 400,
@@ -1777,7 +1881,8 @@ export const ERROR_CODES = {
   NOT_FOUND: {
     httpStatus: null,
     area: 'socket',
-    description: 'Display-board join for a business that does not exist.',
+    description:
+      'Display-board join for a business that does not exist, or whose public board is off for a caller who is not a member (BE-PUB-01: indistinguishable on purpose).',
   },
 } as const satisfies Record<string, ErrorCodeInfo>;
 

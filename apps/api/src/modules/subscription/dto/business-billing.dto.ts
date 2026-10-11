@@ -5,12 +5,15 @@
  */
 import { ApiProperty } from '@nestjs/swagger';
 import {
+  IsIn,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
   MinLength,
 } from 'class-validator';
+import type { FeatureTier } from '@ocopus/domain';
+import { PlatformInvoiceSummaryDto } from 'src/modules/platform-invoice';
 
 export const ENTITLEMENT_KINDS = [
   'paid',
@@ -34,8 +37,17 @@ export const BILLING_SOURCES = [
   'free',
   'trial',
   'dodo',
+  'razorpay',
   'comp',
   'admin',
+] as const;
+export const BILLING_GATEWAYS = ['dodo', 'razorpay'] as const;
+export const CHECKOUT_GATEWAYS = ['dodo', 'razorpay', 'fake'] as const;
+export const BILLING_INTERVALS = ['month', 'year'] as const;
+export const RZP_CHECKOUT_STATES = [
+  'awaiting_payment',
+  'confirming',
+  'authorized',
 ] as const;
 export const TRIAL_INELIGIBLE_REASONS = [
   'trial_used',
@@ -50,8 +62,10 @@ export class BillingPlanRefDto {
   displayName: string;
   /** null = unlimited. */
   maxTeamMembers: number | null;
-  /** Per IST calendar month. null = unlimited. */
+  /** Bills per business-local calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
+  /** Assistant messages per business-local month. null = unlimited, 0 = none. */
+  aiMessagesPerPeriod: number | null;
 }
 
 export class BusinessBillingStateDto {
@@ -61,8 +75,8 @@ export class BusinessBillingStateDto {
   plan: BillingPlanRefDto;
   /** The plan the row is for (differs from `plan` once it has lapsed). */
   billedPlan: BillingPlanRefDto;
-  @ApiProperty({ enum: ['FREE', 'PRO', 'ENTERPRISE'] })
-  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  @ApiProperty({ enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'] })
+  tier: FeatureTier;
   @ApiProperty({ enum: ENTITLEMENT_KINDS })
   entitled: (typeof ENTITLEMENT_KINDS)[number];
   @ApiProperty({ enum: BILLING_STATUSES })
@@ -83,9 +97,9 @@ export class BusinessBillingStateDto {
   /** Ex-GST recurring amount per month, in paise; null when not paying. */
   recurringAmountPaise: number | null;
   currency: string;
-  /** A Dodo customer exists, so the billing portal can open. */
+  /** Dodo's hosted billing portal can open (false for Razorpay rows: there is none). */
   hasBillingAccount: boolean;
-  /** A Dodo subscription backs this row. */
+  /** A gateway subscription (Dodo or Razorpay) backs this row. */
   hasPaidSubscription: boolean;
   /** The caller may change the plan (owner); managers read only. */
   canManage: boolean;
@@ -96,6 +110,38 @@ export class BusinessBillingStateDto {
   trialIneligibleReason: (typeof TRIAL_INELIGIBLE_REASONS)[number] | null;
   /** `DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices. */
   ownInvoicesRequired: boolean;
+  /** The gateway that bills this row (null: Free, trial, comp, admin). */
+  @ApiProperty({ enum: BILLING_GATEWAYS, nullable: true })
+  gateway: (typeof BILLING_GATEWAYS)[number] | null;
+  /** Razorpay (AutoPay) details: the mandate and any checkout in flight. */
+  razorpay: RazorpayBillingStateDto | null;
+}
+
+/** A Razorpay checkout in flight for this business (BE-RZP-05/-06). */
+export class RazorpayCheckoutStateDto {
+  /**
+   * `awaiting_payment`: opened, not approved yet; `confirming`: the owner
+   * approved, we wait for Razorpay; `authorized`: AutoPay approved for a
+   * later first debit (trial conversion, D5).
+   */
+  @ApiProperty({ enum: RZP_CHECKOUT_STATES })
+  state: (typeof RZP_CHECKOUT_STATES)[number];
+  planSlug: string;
+  @ApiProperty({ enum: BILLING_INTERVALS })
+  interval: (typeof BILLING_INTERVALS)[number];
+  /** First debit, when it is later than now (the trial end). */
+  firstChargeAt: Date | null;
+  startedAt: Date;
+}
+
+export class RazorpayBillingStateDto {
+  /** upi | card | emandate | ... from the last debit. */
+  mandateMethod: string | null;
+  /** e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card. */
+  mandateMasked: string | null;
+  /** Next debit (the period end) on an active AutoPay. */
+  nextChargeAt: Date | null;
+  checkout: RazorpayCheckoutStateDto | null;
 }
 
 export class BusinessBillingStateResponseDto {
@@ -111,7 +157,7 @@ export class BusinessUsageItemDto {
 }
 
 export class BusinessUsageResponseDto {
-  /** IST calendar month, `[periodStart, periodEnd)`. */
+  /** Business-local calendar month (IST when unset), `[periodStart, periodEnd)`. */
   periodStart: Date;
   periodEnd: Date;
   usage: BusinessUsageItemDto[];
@@ -128,8 +174,18 @@ export class BillingInvoiceDto {
   taxPaise: number;
   refundedPaise: number;
   currency: string;
-  /** Dodo's invoice (Dodo issues the GST invoice, D11). */
+  /**
+   * Who issued the GST invoice: `dodo` while Dodo is merchant of record
+   * (its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).
+   */
+  @ApiProperty({ enum: ['dodo', 'ocopus'] })
+  issuer: 'dodo' | 'ocopus';
+  /** Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours. */
   invoiceUrl: string | null;
+  /** Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`. */
+  document: PlatformInvoiceSummaryDto | null;
+  /** Our credit notes against it (refunds), oldest first. */
+  creditNotes: PlatformInvoiceSummaryDto[];
 }
 
 export class BillingInvoicesResponseDto {
@@ -142,6 +198,9 @@ export class BillingDetailsDto {
   gstin: string | null;
   /** GST state code, two digits (e.g. `27` Maharashtra). */
   stateCode: string | null;
+  /** Street address, line 1 (required with a GSTIN). */
+  addressLine1: string | null;
+  city: string | null;
   pincode: string | null;
   /** True when nothing is saved yet and these come from the business's tax settings and address. */
   prefilled: boolean;
@@ -151,6 +210,11 @@ export class BillingDetailsResponseDto {
   details: BillingDetailsDto;
 }
 
+/**
+ * BE-INV-12: the state is required; a GSTIN is optional (B2C), and with one
+ * the state must be the GSTIN's and the address (line 1, city) is required.
+ * Changes apply to future invoices only.
+ */
 export class UpdateBillingDetailsDto {
   @IsOptional()
   @IsString()
@@ -164,12 +228,21 @@ export class UpdateBillingDetailsDto {
   @MaxLength(15)
   gstin?: string | null;
 
-  @IsOptional()
   @IsString()
   @Matches(/^\d{2}$/, {
     message: 'stateCode must be a two-digit GST state code',
   })
-  stateCode?: string | null;
+  stateCode: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  addressLine1?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  city?: string | null;
 
   @IsOptional()
   @IsString()
@@ -183,9 +256,86 @@ export class BusinessPlanSlugDto {
   planSlug: string;
 }
 
+export class BusinessCheckoutDto extends BusinessPlanSlugDto {
+  /** Default `month`. `year` only while yearly billing is open. */
+  @ApiProperty({ enum: BILLING_INTERVALS, required: false })
+  @IsOptional()
+  @IsIn(BILLING_INTERVALS)
+  interval?: (typeof BILLING_INTERVALS)[number];
+}
+
+export class RazorpayPrefillDto {
+  name: string;
+  email: string;
+}
+
+/** The fake gateway's pre-signed approval (BILLING_GATEWAY=fake only). */
+export class FakeCheckoutAuthorizationDto {
+  paymentId: string;
+  signature: string;
+}
+
+/**
+ * What Checkout.js needs (WEB-RZP-01). Every amount is the server's: the
+ * client only shows them and passes `subscriptionId` to Razorpay.
+ */
+export class RazorpayCheckoutSessionDto {
+  /** Public key id (never the secret). */
+  keyId: string;
+  subscriptionId: string;
+  /** Hosted authorisation page: the fallback when Checkout.js won't load. */
+  shortUrl: string | null;
+  prefill: RazorpayPrefillDto;
+  planSlug: string;
+  planName: string;
+  @ApiProperty({ enum: BILLING_INTERVALS })
+  interval: (typeof BILLING_INTERVALS)[number];
+  /** Ex-GST plan price per interval, paise. */
+  pricePaise: number;
+  /** GST on it, paise. */
+  taxPaise: number;
+  /** What AutoPay debits per interval (price + GST), paise. */
+  amountPaise: number;
+  /** A later first debit (the trial end, D5); null = the first debit is now. */
+  firstChargeAt: Date | null;
+  /** The owner must approve before this. */
+  expiresAt: Date;
+  /** `BILLING_GATEWAY=fake` only: the fake modal posts this to confirm. */
+  fakeAuthorization: FakeCheckoutAuthorizationDto | null;
+}
+
 export class BusinessCheckoutResponseDto {
-  /** Hosted checkout; send the browser there. */
-  checkoutUrl: string;
+  @ApiProperty({ enum: CHECKOUT_GATEWAYS })
+  gateway: (typeof CHECKOUT_GATEWAYS)[number];
+  /** Dodo: the hosted checkout; send the browser there. Null for Razorpay. */
+  checkoutUrl: string | null;
+  /** Razorpay (or the fake): open Checkout.js with this. */
+  razorpay: RazorpayCheckoutSessionDto | null;
+}
+
+/** The Checkout.js handler response, posted back as is (BE-RZP-06). */
+export class CheckoutConfirmDto {
+  @IsString()
+  @Matches(/^pay_[A-Za-z0-9]{6,32}$/)
+  razorpayPaymentId: string;
+
+  @IsString()
+  @Matches(/^sub_[A-Za-z0-9]{6,32}$/)
+  razorpaySubscriptionId: string;
+
+  @IsString()
+  @Matches(/^[0-9a-fA-F]{64}$/)
+  razorpaySignature: string;
+}
+
+export class CheckoutConfirmResponseDto {
+  /**
+   * `confirming`: verified, waiting for Razorpay (never a state change on
+   * its own); `active`: the plan is already on; `authorized`: AutoPay is
+   * approved for a later first debit.
+   */
+  @ApiProperty({ enum: ['confirming', 'active', 'authorized'] })
+  status: 'confirming' | 'active' | 'authorized';
 }
 
 export class ChangePlanResultDto {

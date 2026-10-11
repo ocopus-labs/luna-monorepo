@@ -46,6 +46,7 @@
   import InventoryHeader from '$lib/inventory/InventoryHeader.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -270,7 +271,14 @@
       Inventory
     </h1>
   </div>
-  {#if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice
+      feature="inventory"
+      tenant={p.tenant}
+      owner={access.canEnableFeature}
+      body="Track stock, cost your dishes and stop selling what has run out."
+    />
+  {:else if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
     <StateNotice
       icon="lock"
       title="Inventory is turned off"

@@ -23,6 +23,13 @@
 
 import { Prisma } from '@prisma/client';
 
+/** `webhook_events` is unique per (provider, event_id) (BE-RZP-07). */
+type WebhookKey =
+  | { eventId: string }
+  | { provider_eventId: { provider: string; eventId: string } };
+const keyOf = (w: WebhookKey) =>
+  'eventId' in w ? w.eventId : w.provider_eventId.eventId;
+
 type Row = Record<string, any>;
 type Where = Record<string, any>;
 export type LockTable = 'orders' | 'payments' | 'cash_drawer';
@@ -424,8 +431,8 @@ export function createFakeMoneyDb(seed: {
       },
     },
     webhookEvent: {
-      update: ({ where, data }: { where: { eventId: string }; data: Row }) => {
-        const row = db.webhookEvents.find((e) => e.eventId === where.eventId);
+      update: ({ where, data }: { where: WebhookKey; data: Row }) => {
+        const row = db.webhookEvents.find((e) => e.eventId === keyOf(where));
         if (!row) throw new Error('webhook event not found');
         const { retryCount, ...rest } = data;
         Object.assign(row, rest);
@@ -434,10 +441,10 @@ export function createFakeMoneyDb(seed: {
         }
         return Promise.resolve(clone(row));
       },
-      findUnique: ({ where }: { where: { eventId: string } }) =>
+      findUnique: ({ where }: { where: WebhookKey }) =>
         Promise.resolve(
           clone(
-            db.webhookEvents.find((e) => e.eventId === where.eventId) ?? null,
+            db.webhookEvents.find((e) => e.eventId === keyOf(where)) ?? null,
           ),
         ),
       upsert: ({
@@ -445,11 +452,11 @@ export function createFakeMoneyDb(seed: {
         create,
         update,
       }: {
-        where: { eventId: string };
+        where: WebhookKey;
         create: Row;
         update: Row;
       }) => {
-        const row = db.webhookEvents.find((e) => e.eventId === where.eventId);
+        const row = db.webhookEvents.find((e) => e.eventId === keyOf(where));
         if (row) {
           const { retryCount, ...rest } = update;
           Object.assign(row, rest);

@@ -27,3 +27,6 @@ export * from './inventory';
 export * from './customers';
 export * from './campaigns';
 export * from './billing';
+export * from './display';
+export * from './assistant';
+export * from './api-keys';

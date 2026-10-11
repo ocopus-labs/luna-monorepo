@@ -13,10 +13,12 @@ describe('billingConfig', () => {
     expect(cfg).toMatchObject({
       perSubscriptionTaxId: true,
       merchantOfRecord: true,
-      pricesTaxExclusive: false,
+      // Plans v2 prices exclude GST: "+ 18% GST" by default.
+      pricesTaxExclusive: true,
       pastDueGraceDays: 7,
       trialDays: 14,
-      gateway: 'dodo',
+      // Razorpay takes new checkouts by default (Dodo only when asked).
+      gateway: 'razorpay',
       fakeRefused: false,
     });
   });
@@ -30,8 +32,35 @@ describe('billingConfig', () => {
     });
     process.env.NODE_ENV = 'production';
     expect(billingConfig()).toMatchObject({
-      gateway: 'dodo',
+      gateway: 'razorpay',
       fakeRefused: true,
     });
+  });
+
+  it('BILLING_DODO_FAKE keeps Dodo rows on the fake next to real Razorpay, never in production', () => {
+    process.env.BILLING_GATEWAY = 'razorpay';
+    process.env.BILLING_DODO_FAKE = '1';
+    process.env.NODE_ENV = 'development';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      razorpayCheckout: true,
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    process.env.NODE_ENV = 'production';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: false,
+      fakeRefused: true,
+    });
+  });
+
+  it('Dodo rows use the real Dodo only when neither fake is asked for', () => {
+    delete process.env.BILLING_DODO_FAKE;
+    process.env.NODE_ENV = 'development';
+    process.env.BILLING_GATEWAY = 'razorpay';
+    expect(billingConfig().dodoFake).toBe(false);
+    process.env.BILLING_GATEWAY = 'fake';
+    expect(billingConfig().dodoFake).toBe(true);
   });
 });

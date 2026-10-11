@@ -1,4 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
+import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
 import { parseBusinessUsage, type BusinessUsageView, type Plan } from '../account/model';
@@ -28,6 +29,10 @@ export type AccountBilling = Schema<'AccountBillingResponseDto'>;
 export type AccountBillingRow = Schema<'AccountBillingRowDto'>;
 export type AccountTrial = Schema<'AccountTrialDto'>;
 export type BillingPlanRef = Schema<'BillingPlanRefDto'>;
+export type PlatformInvoiceSummary = Schema<'PlatformInvoiceSummaryDto'>;
+export type RazorpayCheckoutSession = Schema<'RazorpayCheckoutSessionDto'>;
+export type CheckoutConfirmOutcome = Schema<'CheckoutConfirmResponseDto'>;
+export type CheckoutInterval = NonNullable<Schema<'BusinessCheckoutDto'>['interval']>;
 
 const biz = (businessId: string) => ({ params: { path: { businessId } } });
 
@@ -64,6 +69,109 @@ export async function fetchBusinessInvoices(
   );
 }
 
+/**
+ * Our GST invoice or credit note as a PDF (BE-INV-08). Owners and the
+ * accountant; another business's id is a 404.
+ */
+export async function downloadPlatformInvoicePdf(
+  client: PolicyClient,
+  businessId: string,
+  invoiceId: string,
+): Promise<Blob> {
+  const result = await client.api.GET(
+    '/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf',
+    { params: { path: { businessId, invoiceId } }, parseAs: 'blob' },
+  );
+  return (await unwrap(result as never)) as Blob;
+}
+
+/** `OC/26-27/000123` → `OC-26-27-000123.pdf` (as the API names it). */
+export function invoiceFilename(number: string): string {
+  return `${number.replace(/\//g, '-')}.pdf`;
+}
+
+/**
+ * How an owner's invoice row presents its GST document: ours (a PDF), Dodo's
+ * (a link, merchant of record) or ours still being prepared.
+ */
+export type InvoiceDocumentView =
+  | { kind: 'ocopus'; document: PlatformInvoiceSummary }
+  | { kind: 'dodo'; url: string }
+  | { kind: 'pending' }
+  | { kind: 'none' };
+
+export function invoiceDocumentView(inv: BillingInvoice): InvoiceDocumentView {
+  if (inv.document) return { kind: 'ocopus', document: inv.document };
+  if (inv.issuer === 'dodo' && inv.invoiceUrl) return { kind: 'dodo', url: inv.invoiceUrl };
+  if (inv.issuer === 'ocopus' && inv.status === 'succeeded' && inv.amountPaise > 0) {
+    return { kind: 'pending' };
+  }
+  return { kind: 'none' };
+}
+
+// ── Billing details form (BE-INV-12, WEB-RZP-05) ───────────────────────
+
+export interface BillingDetailsFormValues {
+  legalName: string;
+  gstin: string;
+  stateCode: string;
+  addressLine1: string;
+  city: string;
+  pincode: string;
+}
+
+export type BillingDetailsField = keyof BillingDetailsFormValues;
+
+/** "Your GSTIN is registered in Karnataka; choose Karnataka." (as the API says it). */
+export function gstinStateMismatch(gstinStateCode: string): string {
+  const name = INDIAN_STATES.find((s) => s.gstCode === gstinStateCode)?.name ?? `state ${gstinStateCode}`;
+  return `Your GSTIN is registered in ${name}; choose ${name}.`;
+}
+
+/**
+ * The same rules the API applies, so most errors show before a round trip:
+ * the state is required; a GSTIN is optional (B2C), and with one the state
+ * must be the GSTIN's and the address line and city are required. The API
+ * still checks the GSTIN checksum.
+ */
+export function validateBillingDetailsForm(
+  f: BillingDetailsFormValues,
+): Partial<Record<BillingDetailsField, string>> {
+  const e: Partial<Record<BillingDetailsField, string>> = {};
+  const name = f.legalName.trim();
+  if (name && name.length < 2) e.legalName = 'Enter the name on your GST registration or PAN.';
+  const gstin = f.gstin.replace(/\s+/g, '').toUpperCase();
+  if (gstin && !GSTIN_PATTERN.test(gstin)) {
+    e.gstin = 'A GSTIN is 15 characters, like 27AAPFU0939F1ZV.';
+  }
+  if (!f.stateCode) {
+    e.stateCode = 'Choose the state the business is registered in.';
+  } else if (gstin && !e.gstin && gstin.slice(0, 2) !== f.stateCode) {
+    e.stateCode = gstinStateMismatch(gstin.slice(0, 2));
+  }
+  if (gstin && !f.addressLine1.trim()) {
+    e.addressLine1 = 'Enter the address on the GST registration. It goes on the tax invoice.';
+  }
+  if (gstin && !f.city.trim()) e.city = 'Enter the city on the GST registration.';
+  if (f.pincode.trim() && !/^[1-9]\d{5}$/.test(f.pincode.trim())) {
+    e.pincode = 'A pincode is six digits.';
+  }
+  return e;
+}
+
+/** The PUT body from the form: trimmed, blanks as null, GSTIN upper-case. */
+export function billingDetailsBody(f: BillingDetailsFormValues): BillingDetailsInput {
+  const blank = (v: string) => v.trim() || null;
+  return {
+    legalName: blank(f.legalName),
+    gstin: f.gstin.replace(/\s+/g, '').toUpperCase() || null,
+    stateCode: f.stateCode,
+    addressLine1: blank(f.addressLine1),
+    city: blank(f.city),
+    pincode: blank(f.pincode),
+  };
+}
+
 export async function fetchBillingDetails(
   client: PolicyClient,
   businessId: string,
@@ -88,20 +196,125 @@ export async function saveBillingDetails(
   ).details;
 }
 
-/** Checkout for this business; the server sets the return URL (pa23). */
+/**
+ * What a checkout opens: Dodo's hosted page (send the browser there), or a
+ * Razorpay AutoPay session for Checkout.js (`fake` = the e2e stand-in, whose
+ * session carries a pre-signed approval). Every amount is the server's.
+ */
+export type BusinessCheckout =
+  | { readonly gateway: 'dodo'; readonly url: string }
+  | {
+      readonly gateway: AutopayGateway;
+      readonly session: RazorpayCheckoutSession;
+    };
+
+/** The gateways that open Checkout.js (Razorpay, or its e2e fake). */
+export type AutopayGateway = Exclude<
+  Schema<'BusinessCheckoutResponseDto'>['gateway'],
+  'dodo'
+>;
+
+/** Checkout for this business; the server picks the gateway and amounts (pa23, BE-RZP-05). */
 export async function startBusinessCheckout(
   client: PolicyClient,
   businessId: string,
   planSlug: string,
-): Promise<string> {
-  const { checkoutUrl } = await unwrap(
+  interval: CheckoutInterval = 'month',
+): Promise<BusinessCheckout> {
+  const res = await unwrap(
     client.api.POST('/api/v1/business/{businessId}/billing/checkout', {
       ...biz(businessId),
-      body: { planSlug },
+      body: { planSlug, interval },
     }),
   );
-  if (!checkoutUrl) throw new Error('Checkout returned no URL');
-  return checkoutUrl;
+  if (res.gateway === 'dodo') {
+    if (!res.checkoutUrl) throw new Error('Checkout returned no URL');
+    return { gateway: 'dodo', url: res.checkoutUrl };
+  }
+  if (!res.razorpay) throw new Error('Checkout returned no session');
+  return { gateway: res.gateway, session: res.razorpay };
+}
+
+/** The Checkout.js handler response, as Razorpay hands it over. */
+export interface RazorpaySubscriptionResponse {
+  readonly razorpay_payment_id: string;
+  readonly razorpay_subscription_id: string;
+  readonly razorpay_signature: string;
+}
+
+/**
+ * Tell the server the owner approved (BE-RZP-06). It verifies the signature
+ * and shows "confirming"; the plan itself changes only when Razorpay
+ * confirms, so the result page polls the business's plan.
+ */
+export async function confirmBusinessCheckout(
+  client: PolicyClient,
+  businessId: string,
+  response: RazorpaySubscriptionResponse,
+): Promise<CheckoutConfirmOutcome> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/billing/checkout/confirm', {
+      ...biz(businessId),
+      body: {
+        razorpayPaymentId: response.razorpay_payment_id,
+        razorpaySubscriptionId: response.razorpay_subscription_id,
+        razorpaySignature: response.razorpay_signature,
+      },
+    }),
+  );
+}
+
+/** Integer paise to "₹824.82" (whole rupees drop the paise: "₹699"). */
+export function rupees(paise: number): string {
+  const whole = paise % 100 === 0;
+  return new Intl.NumberFormat('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    minimumFractionDigits: whole ? 0 : 2,
+    maximumFractionDigits: whole ? 0 : 2,
+  }).format(paise / 100);
+}
+
+export interface MandateCopy {
+  /** "₹824.82 a month" */
+  readonly recurring: string;
+  /** "₹699 + 18% GST" */
+  readonly breakdown: string;
+  /** "First debit today" / "First debit on 30 October" */
+  readonly firstDebit: string;
+  /** The sentence shown before Checkout.js opens (WEB-RZP-02). */
+  readonly approval: string;
+}
+
+/**
+ * What the owner approves, said before Razorpay opens (RBI e-mandate rules,
+ * brief §1.3): the recurring amount incl. GST, the frequency and the first
+ * debit date. Pure; the amounts are the session's (server-chosen).
+ */
+export function mandateCopy(
+  s: Pick<
+    RazorpayCheckoutSession,
+    'amountPaise' | 'pricePaise' | 'taxPaise' | 'interval' | 'firstChargeAt'
+  >,
+  gstRatePercent: number,
+  timeZone = 'Asia/Kolkata',
+): MandateCopy {
+  const per = s.interval === 'year' ? 'a year' : 'a month';
+  const recurring = `${rupees(s.amountPaise)} ${per}`;
+  const breakdown =
+    s.taxPaise > 0
+      ? `${rupees(s.pricePaise)} + ${gstRatePercent}% GST`
+      : `${rupees(s.pricePaise)}, GST included`;
+  const first = s.firstChargeAt
+    ? new Intl.DateTimeFormat('en-IN', { day: 'numeric', month: 'long', timeZone }).format(
+        new Date(s.firstChargeAt),
+      )
+    : null;
+  const firstDebit = first ? `First debit on ${first}` : 'First debit today';
+  const approval = first
+    ? `You’ll approve AutoPay of ${recurring} (${breakdown}). Nothing is charged until ${first}, when your trial ends. Your bank or UPI app tells you before each debit, and you can cancel any time.`
+    : `You’ll approve AutoPay of ${recurring} (${breakdown}), starting today. Your bank or UPI app tells you before each debit, and you can cancel any time.`;
+  return { recurring, breakdown, firstDebit, approval };
 }
 
 export async function changeBusinessPlan(
@@ -209,19 +422,28 @@ export type BusinessPlanAction =
   | { readonly kind: 'scheduled'; readonly effectiveAt: string | null }
   /** Free = cancel at the period end. */
   | { readonly kind: 'cancel' }
+  /** No self-serve price (Enterprise, `contactSales`): "Talk to us". */
   | { readonly kind: 'contact' }
+  /**
+   * A paid plan with no payment product yet (plans v2, before the new
+   * payment provider): an honest "Upgrades open soon", never a checkout.
+   */
+  | { readonly kind: 'soon' }
   | { readonly kind: 'blocked'; readonly reason: string };
 
 /**
  * What choosing `target` means for this business (§4). Checkout only from
  * Free, trial or comp; a paid business changes in place; past due and a
- * scheduled cancel block changes; managers never get an action.
+ * scheduled cancel block changes; managers never get an action. A plan with
+ * no self-serve price is "contact"; a paid plan nobody can buy yet (no
+ * payment product) is "soon", so nothing attempts a checkout that would fail.
  */
 export function businessPlanAction(
   b: Pick<
     BusinessBilling,
     'plan' | 'billedPlan' | 'status' | 'entitled' | 'hasPaidSubscription' | 'cancelAtPeriodEnd' | 'pendingPlan' | 'pendingPlanEffectiveAt' | 'canManage'
-  >,
+  > &
+    Partial<Pick<BusinessBilling, 'gateway' | 'razorpay'>>,
   target: Plan,
   /** The plan list, for the billed plan's price (upgrade vs downgrade). */
   plans: readonly Plan[],
@@ -230,6 +452,23 @@ export function businessPlanAction(
   const paid = b.hasPaidSubscription && b.entitled !== 'free';
   if (target.slug === current.slug && (paid || isFreePlan(target))) return { kind: 'current' };
   if (!b.canManage) return { kind: 'blocked', reason: 'Only the owner can change the plan.' };
+  // AutoPay already approved for a later start (trial conversion, D5).
+  if (b.razorpay?.checkout?.state === 'authorized') {
+    return {
+      kind: 'blocked',
+      reason:
+        b.razorpay.checkout.planSlug === target.slug
+          ? 'AutoPay is approved for this plan; it starts when the trial ends.'
+          : 'AutoPay is already approved for this business; it starts when the trial ends.',
+    };
+  }
+  // Changing or cancelling an AutoPay (Razorpay) plan opens in phase C.
+  if (paid && b.gateway === 'razorpay') {
+    return {
+      kind: 'blocked',
+      reason: 'Changing an AutoPay plan here opens soon. Email support and we’ll switch it for you.',
+    };
+  }
   if (b.status === 'past_due' || b.status === 'on_hold') {
     return { kind: 'blocked', reason: 'Update the payment method before changing plans.' };
   }
@@ -240,7 +479,8 @@ export function businessPlanAction(
     if (!paid) return { kind: 'current' };
     return b.cancelAtPeriodEnd ? { kind: 'scheduled', effectiveAt: null } : { kind: 'cancel' };
   }
-  if (target.purchasable === false) return { kind: 'contact' };
+  if (target.contactSales) return { kind: 'contact' };
+  if (target.purchasable === false) return { kind: 'soon' };
   if (!paid) return { kind: 'checkout' };
   if (b.cancelAtPeriodEnd) {
     return { kind: 'blocked', reason: 'Keep the plan first, then change it.' };
@@ -363,6 +603,12 @@ export function worstBanner(banners: ReadonlyArray<BillingBanner | null>): Billi
 
 export type BusinessResultOutcome =
   | { readonly kind: 'confirmed'; readonly planName: string }
+  /** AutoPay approved; the plan starts (first debit) at `firstChargeAt`. */
+  | {
+      readonly kind: 'scheduled';
+      readonly planSlug: string;
+      readonly firstChargeAt: string | null;
+    }
   | { readonly kind: 'payment-failed' }
   | { readonly kind: 'cancelled' }
   | { readonly kind: 'pending' }
@@ -377,7 +623,10 @@ const CANCELLED = new Set(['cancelled', 'canceled', 'abandoned']);
  * running out of time is "still processing", never "cancelled".
  */
 export function businessResultOutcome(input: {
-  billing: Pick<BusinessBilling, 'hasPaidSubscription' | 'billedPlan' | 'status'> | null;
+  billing:
+    | (Pick<BusinessBilling, 'hasPaidSubscription' | 'billedPlan' | 'status'> &
+        Partial<Pick<BusinessBilling, 'razorpay'>>)
+    | null;
   target: string | null;
   dodoStatus: string | null;
   elapsedMs: number;
@@ -388,6 +637,18 @@ export function businessResultOutcome(input: {
   if (dodo && CANCELLED.has(dodo)) return { kind: 'cancelled' };
   const b = input.billing;
   if (b?.status === 'past_due' || b?.status === 'on_hold') return { kind: 'payment-failed' };
+  // A trial conversion: AutoPay approved, first debit at the trial end (D5).
+  const rzp = b?.razorpay ?? null;
+  if (
+    rzp?.checkout?.state === 'authorized' &&
+    (!input.target || rzp.checkout.planSlug === input.target)
+  ) {
+    return {
+      kind: 'scheduled',
+      planSlug: rzp.checkout.planSlug,
+      firstChargeAt: rzp.checkout.firstChargeAt,
+    };
+  }
   if (b && b.hasPaidSubscription && (!input.target || b.billedPlan.slug === input.target)) {
     return { kind: 'confirmed', planName: b.billedPlan.displayName };
   }

@@ -162,66 +162,10 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.hasPermission('operations:create')) {
-    server.tool(
-      'create-order',
-      'Create a new order with items',
-      {
-        orderType: z
-          .enum(['dine_in', 'takeaway', 'delivery'])
-          .describe('Type of order'),
-        tableId: z.string().optional().describe('Table ID for dine-in orders'),
-        customerName: z.string().optional().describe('Customer name'),
-        customerPhone: z.string().optional().describe('Customer phone'),
-        items: z
-          .array(
-            z.object({
-              id: z.string().describe('Menu item ID'),
-              name: z.string().describe('Item name'),
-              price: z.number().describe('Item price'),
-              quantity: z.number().min(1).describe('Quantity'),
-              category: z.string().optional().describe('Category name'),
-              modifiers: z
-                .array(
-                  z.object({
-                    name: z.string(),
-                    price: z.number(),
-                  }),
-                )
-                .optional()
-                .describe('Selected modifiers'),
-              notes: z.string().optional().describe('Special instructions'),
-            }),
-          )
-          .min(1)
-          .describe('Order items'),
-        notes: z.string().optional().describe('Order-level notes'),
-      },
-      async (params) => {
-        const result = await ctx.orderService.createOrder(
-          ctx.businessId,
-          ctx.userId,
-          ctx.userName,
-          {
-            orderType: params.orderType,
-            tableId: params.tableId,
-            customerName: params.customerName || '',
-            customerPhone: params.customerPhone || '',
-            items: params.items,
-            notes: params.notes,
-          } as any,
-        );
-        await ctx.audit('order.create', 'order', result.order.id, {
-          orderNumber: result.order.orderNumber,
-          itemCount: params.items.length,
-        });
-        return recordResult(result.order, {
-          ...ORDER_FIELDS,
-          title: 'Order created',
-        });
-      },
-    );
-  }
+  // `create-order` / `add-order-items` were removed (AI-20, BE-AI-15): they
+  // sent a DTO shape the order service does not accept and failed on every
+  // call. Ordering from the assistant is out of scope until a server-priced
+  // `{menuItemId, quantity, modifierIds}` tool replaces them.
 
   if (ctx.hasPermission('operations:update')) {
     server.tool(
@@ -244,50 +188,6 @@ export function registerOrderTools(server: McpServer, ctx: McpContext) {
         return recordResult(result.order, {
           ...ORDER_FIELDS,
           title: `Order ${status}`,
-        });
-      },
-    );
-
-    server.tool(
-      'add-order-items',
-      'Add items to an existing order',
-      {
-        orderId: z.string().describe('The order UUID'),
-        items: z
-          .array(
-            z.object({
-              id: z.string().describe('Menu item ID'),
-              name: z.string().describe('Item name'),
-              price: z.number().describe('Item price'),
-              quantity: z.number().min(1).describe('Quantity'),
-              category: z.string().optional(),
-              modifiers: z
-                .array(
-                  z.object({
-                    name: z.string(),
-                    price: z.number(),
-                  }),
-                )
-                .optional(),
-              notes: z.string().optional(),
-            }),
-          )
-          .min(1)
-          .describe('Items to add'),
-      },
-      async ({ orderId, items }) => {
-        const result = await ctx.orderService.addItemsToOrder(
-          ctx.businessId,
-          orderId,
-          ctx.userId,
-          { items } as any,
-        );
-        await ctx.audit('order.add_items', 'order', orderId, {
-          itemCount: items.length,
-        });
-        return recordResult(result.order, {
-          ...ORDER_FIELDS,
-          title: 'Items added',
         });
       },
     );

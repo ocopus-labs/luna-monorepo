@@ -258,3 +258,69 @@ describe('UpdateBusinessSettingsDto validation', () => {
     ]);
   });
 });
+
+describe('BusinessService.updateSettings: the order board (BE-PUB-01, D1/D4)', () => {
+  it('merges display key by key, so saving the switch keeps the window', async () => {
+    const { service, tx } = makeMocks({
+      palette: 'stone',
+      display: { publicBoard: false, readyWindowMinutes: 10 },
+    });
+    await service.updateSettings(
+      'biz-1',
+      { display: { publicBoard: true } } as UpdateBusinessSettingsDto,
+      'u-1',
+    );
+    const settings = written(tx);
+    expect(settings.display).toEqual({
+      publicBoard: true,
+      readyWindowMinutes: 10,
+    });
+    expect(settings.palette).toBe('stone');
+    expect(settings.versions.display).toBe(1);
+  });
+
+  it('starts display from nothing', async () => {
+    const { service, tx } = makeMocks({});
+    await service.updateSettings(
+      'biz-1',
+      { display: { readyWindowMinutes: 3 } } as UpdateBusinessSettingsDto,
+      'u-1',
+    );
+    expect(written(tx).display).toEqual({ readyWindowMinutes: 3 });
+  });
+
+  it('409s a stale display version', async () => {
+    const { service } = makeMocks({ versions: { display: 4 } });
+    const err = await service
+      .updateSettings(
+        'biz-1',
+        {
+          display: { publicBoard: true },
+          expectedVersions: { display: 3 },
+        } as UpdateBusinessSettingsDto,
+        'u-1',
+      )
+      .catch((e) => e);
+    expect(err).toBeInstanceOf(ConflictException);
+  });
+
+  it.each([
+    [{ publicBoard: 'yes' }],
+    [{ readyWindowMinutes: 0 }],
+    [{ readyWindowMinutes: 31 }],
+    [{ readyWindowMinutes: 2.5 }],
+  ])('rejects %p', async (display) => {
+    const dto = plainToInstance(UpdateBusinessSettingsDto, { display });
+    const errors = await validate(dto);
+    expect(errors.map((e) => e.property)).toContain('display');
+  });
+
+  it('accepts every Settings choice', async () => {
+    for (const readyWindowMinutes of [2, 3, 5, 10, 15, 30]) {
+      const dto = plainToInstance(UpdateBusinessSettingsDto, {
+        display: { publicBoard: true, readyWindowMinutes },
+      });
+      expect(await validate(dto)).toEqual([]);
+    }
+  });
+});

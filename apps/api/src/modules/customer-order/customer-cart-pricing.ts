@@ -18,7 +18,7 @@ import {
 } from 'src/modules/tax/utils/order-pricing';
 import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from 'src/modules/order/interfaces';
-import { inventorySettingsOf } from '@ocopus/domain';
+import { inventorySettingsOf, resolveReadyToServe } from '@ocopus/domain';
 import { stockStateKey } from 'src/lib/inventory';
 import type {
   StockAvailabilityService,
@@ -83,6 +83,21 @@ export function resolveCartItems(
 ): { orderItems: OrderItem[]; menuItemMap: Map<string, CartMenuItem> } {
   const menuItemMap = new Map<string, CartMenuItem>();
   for (const mi of menu?.items ?? []) menuItemMap.set(mi.id, mi);
+  const categoryKitchen = new Map<string, { requiresKitchen?: boolean }>();
+  for (const c of menu?.categories ?? []) {
+    if (
+      c &&
+      typeof c === 'object' &&
+      typeof (c as { id?: unknown }).id === 'string'
+    ) {
+      const cat = c as { id: string; requiresKitchen?: unknown };
+      categoryKitchen.set(cat.id, {
+        ...(typeof cat.requiresKitchen === 'boolean' && {
+          requiresKitchen: cat.requiresKitchen,
+        }),
+      });
+    }
+  }
 
   const orderItems = lines.map((line, lineIndex): OrderItem => {
     const menuItem = menuItemMap.get(line.menuItemId);
@@ -122,6 +137,12 @@ export function resolveCartItems(
       line.modifiers,
       lineIndex,
     );
+    // Ready to serve, snapshotted now. The line still waits (`pending`) with
+    // the rest of the order for staff approval; accepting makes it `ready`.
+    const readyToServe = resolveReadyToServe(
+      menuItem,
+      menuItem.categoryId ? categoryKitchen.get(menuItem.categoryId) : null,
+    );
     return {
       id: uuidv4(),
       menuItemId: line.menuItemId,
@@ -134,6 +155,7 @@ export function resolveCartItems(
       ),
       ...(resolved.modifiers && { modifiers: resolved.modifiers }),
       status: 'pending' as const,
+      ...(readyToServe && { readyToServe: true }),
       categoryId: menuItem.categoryId,
     };
   });
@@ -317,24 +339,124 @@ export function withPublicStock<
   return out;
 }
 
-/**
- * Order lines as a customer sees them: without the stock snapshot (recipe
- * quantities and ingredient ids) or the staff-only stock flags.
- */
-/** Line fields only staff see. */
-const STAFF_LINE_FIELDS = [
-  'stock',
-  'stockOverride',
-  'cancelledAfterPrep',
-  'prepStartedAt',
-] as const;
+/** A finite number, else undefined (dropped from the public shape). */
+function finite(v: unknown): number | undefined {
+  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
+}
 
+const text = (v: unknown): string | undefined =>
+  typeof v === 'string' ? v : undefined;
+
+function strings(v: unknown): string[] | undefined {
+  return Array.isArray(v)
+    ? v.filter((x): x is string => typeof x === 'string')
+    : undefined;
+}
+
+/** Copy only the keys whose value is defined. */
+function defined<T extends Record<string, unknown>>(o: T): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(o).filter(([, v]) => v !== undefined),
+  ) as Partial<T>;
+}
+
+/** A chosen option as the customer sees it: its name and price. */
+function publicOption(
+  o: unknown,
+): { name?: string; price?: number } | undefined {
+  if (!o || typeof o !== 'object') return undefined;
+  const x = o as Record<string, unknown>;
+  return defined({ name: text(x.name), price: finite(x.price) });
+}
+
+/**
+ * Order lines as a customer sees them (tracker and place responses). An
+ * **allowlist**: the name, quantity, prices, the options the guest chose and
+ * the line status. Anything else on the stored line (the stock snapshot,
+ * staff-only flags, ids, tax internals, cancellation notes, and whatever is
+ * added to `OrderItem` later) never reaches a token holder.
+ */
 export function publicOrderItems(items: unknown): unknown {
-  if (!Array.isArray(items)) return items;
-  return items.map((i: unknown) => {
-    if (!i || typeof i !== 'object') return i;
-    const line = { ...(i as Record<string, unknown>) };
-    for (const k of STAFF_LINE_FIELDS) delete line[k];
-    return line;
+  if (!Array.isArray(items)) return [];
+  return items
+    .filter((i): i is Record<string, unknown> => !!i && typeof i === 'object')
+    .map((line) => {
+      const m =
+        line.modifiers && typeof line.modifiers === 'object'
+          ? (line.modifiers as Record<string, unknown>)
+          : null;
+      const modifiers = m
+        ? defined({
+            size: publicOption(m.size),
+            spiceLevel: publicOption(m.spiceLevel),
+            addOns: Array.isArray(m.addOns)
+              ? m.addOns
+                  .map(publicOption)
+                  .filter((o): o is { name?: string; price?: number } => !!o)
+              : undefined,
+            preparation: strings(m.preparation),
+            removals: strings(m.removals),
+            specialInstructions: text(m.specialInstructions),
+          })
+        : undefined;
+      return defined({
+        id: text(line.id),
+        name: text(line.name),
+        quantity: finite(line.quantity),
+        basePrice: finite(line.basePrice),
+        totalPrice: finite(line.totalPrice),
+        status: text(line.status),
+        modifiers,
+      });
+    });
+}
+
+/**
+ * The bill as a customer sees it: the amounts printed on a receipt, plus the
+ * coupon code. An **allowlist**, so the tax context, the coupon's terms and
+ * id, the loyalty redemption record and anything added to `OrderPricing`
+ * later stay staff-side.
+ */
+export function publicOrderPricing(pricing: unknown): Record<string, unknown> {
+  const p =
+    pricing && typeof pricing === 'object'
+      ? (pricing as Record<string, unknown>)
+      : {};
+  const coupon =
+    p.coupon && typeof p.coupon === 'object'
+      ? text((p.coupon as Record<string, unknown>).code)
+      : undefined;
+  return defined({
+    subtotal: finite(p.subtotal),
+    discountAmount: finite(p.discountAmount),
+    pointsDiscount: finite(p.pointsDiscount),
+    serviceCharge: finite(p.serviceCharge),
+    serviceChargeRate: finite(p.serviceChargeRate),
+    taxRate: finite(p.taxRate),
+    taxAmount: finite(p.taxAmount),
+    deliveryFee: finite(p.deliveryFee),
+    total: finite(p.total),
+    coupon: coupon ? { code: coupon } : undefined,
   });
+}
+
+/**
+ * Discounts on an order as its customer sees them: code, kind and amount.
+ * An allowlist, so the coupon id and a staff discount's reason and approver
+ * (`approvedBy`) stay staff-side.
+ */
+export function publicOrderDiscounts(discounts: unknown): unknown[] {
+  if (!Array.isArray(discounts)) return [];
+  return discounts
+    .filter((d): d is Record<string, unknown> => !!d && typeof d === 'object')
+    .map((d) =>
+      defined({
+        code: text(d.code),
+        type: text(d.type),
+        amount: finite(d.amount),
+        freeDelivery:
+          typeof d.freeDelivery === 'boolean' ? d.freeDelivery : undefined,
+      }),
+    );
 }

@@ -94,7 +94,8 @@ export const NAV_ITEMS: readonly NavItem[] = [
     group: 'overview',
     label: 'Assistant',
     path: '/assistant',
-    icon: 'Sparkles',
+    // Registry name (Solar chat-round-dots); see feature-registry `ai-assistant`.
+    icon: 'assistant',
     feature: 'ai-assistant',
     route: biz('agent/sessions'),
   },

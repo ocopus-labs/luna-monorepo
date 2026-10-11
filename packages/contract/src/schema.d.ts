@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/__test__/billing/advance": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RzpFakeAdvanceController_advance"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/businesses/summary": {
         parameters: {
             query?: never;
@@ -253,7 +269,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** All announcements (paginated, includes inactive/expired). */
+        /** All announcements (paginated, includes inactive/expired), newest first. */
         get: operations["AdminAnnouncementController_getAll"];
         put?: never;
         post: operations["AdminAnnouncementController_create"];
@@ -335,7 +351,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Platform audit, newest first, cursor-paged (pa15). */
+        /** Platform audit, newest first, cursor-paged (pa15). Days are IST. */
         get: operations["AdminController_listPlatformAudit"];
         put?: never;
         post?: never;
@@ -406,6 +422,70 @@ export interface paths {
         put?: never;
         /** Close a finding after fixing the row; changes no billing state. */
         post: operations["AdminMetricsController_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceAdminController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/invoices/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceAdminController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/razorpay/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["RzpBillingAdminController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/razorpay/plans/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["RzpBillingAdminController_sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1511,6 +1591,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/agent/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge the data disclosure (BE-AI-03). The body echoes the version
+         *     and providers `status.consent` named; a stale echo is a 409 so nobody
+         *     agrees to text they were not shown.
+         */
+        post: operations["AgentController_acknowledgeConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/agent/messages/{messageId}/feedback": {
         parameters: {
             query?: never;
@@ -1591,6 +1692,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AgentController_chatStream"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/agent/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AgentController_getSettings"];
+        put: operations["AgentController_updateSettings"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2049,11 +2166,46 @@ export interface paths {
         /**
          * Owners see every key in the business; managers their own. STAFF and
          *     ACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they
-         *     have nothing to list.
+         *     have nothing to list. `{ keys, limit, activeCount }` (BE-KEY-03); each
+         *     row carries `inactiveReason` (BE-KEY-02).
          */
         get: operations["ApiKeyController_list"];
         put?: never;
         post: operations["ApiKeyController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent key lifecycle rows: created, rotated, revoked (BE-KEY-12). */
+        get: operations["ApiKeyController_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Labels, read/write flags and limits for the create form (BE-KEY-10). */
+        get: operations["ApiKeyController_catalogue"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2099,6 +2251,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/{keyId}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set or bring forward a key's expiry (BE-KEY-14), for keys minted before
+         *     expiry was required. Owners for any key, managers for their own.
+         */
+        patch: operations["ApiKeyController_setExpiry"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/api-keys/{keyId}/rotate": {
@@ -2230,7 +2402,10 @@ export interface paths {
             cookie?: never;
         };
         get: operations["BusinessBillingController_details"];
-        /** GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying. */
+        /**
+         * GSTIN, legal name, state, address and pincode (BE-INV-12), for future
+         *     invoices; PATCHed onto Dodo while it is the gateway.
+         */
         put: operations["BusinessBillingController_updateDetails"];
         post?: never;
         delete?: never;
@@ -2311,6 +2486,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/billing/checkout/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The Checkout.js handler response (BE-RZP-06). The signature is verified
+         *     (timing-safe) and recorded for the "Confirming…" screen only; the plan
+         *     changes when Razorpay's webhook (or our own fetch) says so, so a forged
+         *     success never activates anything. `CHECKOUT_NOT_FOUND` (404) for a
+         *     subscription this business didn't start, `CHECKOUT_SIGNATURE_INVALID`
+         *     (400) for a bad signature.
+         */
+        post: operations["BusinessBillingController_confirmCheckout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/billing/invoices": {
         parameters: {
             query?: never;
@@ -2318,8 +2517,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dodo payments for this business, newest first, 20 per page. */
+        /**
+         * Subscription payments with their GST documents (Dodo's, or ours and
+         *     their credit notes), newest first, 20 per page. Owners and the
+         *     accountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.
+         */
         get: operations["BusinessBillingController_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceController_pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2615,7 +2834,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every member reads the open session and its ledger (finance-brief §3). */
+        /**
+         * Every member reads the open session (finance-brief §3). The ledger, the
+         *     expected amount and the movements only reach the money roles; STAFF get
+         *     the blind view (`blind: true`).
+         */
         get: operations["CashDrawerController_getCurrentSession"];
         put?: never;
         post?: never;
@@ -2873,6 +3096,8 @@ export interface paths {
         /**
          * Insights: net spend, business-timezone month, top customers by name only
          *     (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
+         *     Lifetime value and top spenders are money figures: MANAGER+ only, never
+         *     STAFF (ACCOUNTANT stays off the customer book).
          */
         get: operations["CustomerController_getInsights"];
         put?: never;
@@ -3112,6 +3337,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The latest orders; each `total` is null for STAFF (no money figures). */
         get: operations["CustomerController_listOrders"];
         put?: never;
         post?: never;
@@ -3242,7 +3468,8 @@ export interface paths {
         };
         /**
          * A page of expenses (newest date first) with per-status counts for the
-         *     tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).
+         *     tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9). STAFF
+         *     get only their own rows, and the counts cover only those.
          */
         get: operations["ExpenseController_findAll"];
         put?: never;
@@ -3334,7 +3561,8 @@ export interface paths {
         };
         /**
          * Totals for a range (BE-FIN-08): pending + approved + paid, rejected
-         *     apart, by category and by month. Omit `from`/`to` for all time.
+         *     apart, by category and by month. Omit `from`/`to` for all time. Money
+         *     roles only: STAFF never see expense totals.
          */
         get: operations["ExpenseController_getSummary"];
         put?: never;
@@ -3352,6 +3580,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One expense; STAFF only their own (someone else's is a 404). */
         get: operations["ExpenseController_findById"];
         put?: never;
         post?: never;
@@ -4111,6 +4340,26 @@ export interface paths {
         get: operations["KitchenStationController_findAll"];
         put?: never;
         post: operations["KitchenStationController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The category form's station picker: route a category to one station
+         *     (`stationId`) or to none (`null`), moving it off any other station.
+         */
+        put: operations["KitchenStationController_routeCategory"];
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -6639,6 +6888,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** STAFF find only their own expenses (search never widens a list). */
         get: operations["SearchController_search"];
         put?: never;
         post?: never;
@@ -7712,6 +7962,20 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The order board feed (`/display/:slug`, the staff hall board). Optional
+         *     session: a member of the business always gets the staff feed; anyone
+         *     else only when the business turned the public board on (BE-PUB-01), and
+         *     then with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board
+         *     makes at most one call per coalesced ping plus its poll (BE-PUB-05).
+         *
+         *     Those limits count per client IP, slug **and** board device (the
+         *     `x-board-device` header), not per IP alone: a food court's boards for
+         *     different restaurants behind one NAT address don't trip each other's
+         *     limit, and neither do two TVs of the same restaurant. A missing or
+         *     malformed device id counts per IP + slug. The global `long` tier
+         *     (300/min per IP) still applies as the outer bound.
+         */
         get: operations["DisplayController_getDisplayQueue"];
         put?: never;
         post?: never;
@@ -8894,6 +9158,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * The platform account's webhook. Businesses collect on their own accounts
+         *     (BE-RZP-20), so this only exists for the refund-only legacy path
+         *     (`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with
+         *     the platform secret, recorded and ACKed, never settled. With the flag off
+         *     there is no secret and every event is refused.
+         */
         post: operations["RazorpayWebhookController_handleWebhook"];
         delete?: never;
         options?: never;
@@ -8923,7 +9194,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhook/stripe": {
+    "/webhook/rzp-billing": {
         parameters: {
             query?: never;
             header?: never;
@@ -8932,7 +9203,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["StripeWebhookController_handleWebhook"];
+        post: operations["RzpBillingWebhookController_handle"];
         delete?: never;
         options?: never;
         head?: never;
@@ -8950,7 +9221,9 @@ export interface paths {
         put?: never;
         /**
          * Per-business webhook endpoint — uses business-specific credentials.
-         *     Each business configures their Stripe webhook to point at this URL
+         *     There is no platform endpoint: businesses collect on their own Stripe
+         *     accounts (BE-RZP-20, ORD-15), so there is no platform secret to verify
+         *     with. Each business configures their Stripe webhook to point at this URL
          *     (e.g. https://api.example.com/webhook/stripe/<businessId>) so the
          *     correct webhook secret is loaded for signature verification.
          */
@@ -8996,7 +9269,7 @@ export interface components {
             plan: components["schemas"]["BillingPlanRefDto"];
             slug: string;
             /** @enum {string} */
-            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            source: "none" | "free" | "trial" | "dodo" | "razorpay" | "comp" | "admin";
             /** @enum {string} */
             status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
             /** Format: date-time */
@@ -9241,6 +9514,11 @@ export interface components {
             business: components["schemas"]["AdminBusinessDetailDto"];
         };
         AdminBusinessListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessRowDto"][];
             limit: number;
             page: number;
@@ -9272,6 +9550,11 @@ export interface components {
             total: string | null;
         };
         AdminBusinessOrderListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessOrderDto"][];
             limit: number;
             page: number;
@@ -9294,6 +9577,11 @@ export interface components {
             status: string;
         };
         AdminBusinessPaymentListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminBusinessPaymentDto"][];
             limit: number;
             page: number;
@@ -9457,6 +9745,10 @@ export interface components {
             name: string | null;
         };
         AdminPlanDetailDto: {
+            /** @description Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05). */
+            aiMessagesPerPeriod: number;
+            /** @description Assistant messages for the whole trial. */
+            aiTrialMessages: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -9494,6 +9786,10 @@ export interface components {
             plan: components["schemas"]["AdminPlanDetailDto"];
         };
         AdminPlanDto: {
+            /** @description Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05). */
+            aiMessagesPerPeriod: number;
+            /** @description Assistant messages for the whole trial. */
+            aiTrialMessages: number;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -9534,6 +9830,51 @@ export interface components {
             id: string;
             slug: string;
             version: number;
+        };
+        AdminPlatformInvoiceListDto: {
+            invoices: components["schemas"]["AdminPlatformInvoiceRowDto"][];
+            nextCursor: string | null;
+            /** @description Over the whole filter (not just this page); credit notes subtract. */
+            totals: components["schemas"]["AdminPlatformInvoiceTotalsDto"];
+        };
+        AdminPlatformInvoiceRowDto: {
+            b2b: boolean;
+            businessId: string;
+            businessName: string;
+            businessSlug: string;
+            businessType: string;
+            cgstPaise: number;
+            currency: string;
+            /** @enum {string} */
+            einvoiceStatus: "not_required" | "pending" | "registered" | "failed" | "cancelled";
+            /** Format: date-time */
+            emailedAt: string | null;
+            financialYear: string;
+            id: string;
+            igstPaise: number;
+            /** Format: date-time */
+            issuedAt: string;
+            /** @enum {string} */
+            kind: "invoice" | "credit_note";
+            number: string;
+            /** @description The invoice a credit note is against. */
+            originalNumber: string | null;
+            placeOfSupplyName: string;
+            /** @description GST state code, two digits. */
+            placeOfSupplyState: string;
+            sgstPaise: number;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxablePaise: number;
+            totalPaise: number;
+        };
+        AdminPlatformInvoiceTotalsDto: {
+            cgstPaise: number;
+            count: number;
+            igstPaise: number;
+            sgstPaise: number;
+            taxablePaise: number;
+            totalPaise: number;
         };
         AdminRecentBusinessDto: {
             /** Format: date-time */
@@ -9603,6 +9944,11 @@ export interface components {
             timeline: components["schemas"]["AdminSubscriptionTimelineItemDto"][];
         };
         AdminSubscriptionListResponseDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminSubscriptionRowDto"][];
             limit: number;
             page: number;
@@ -9674,6 +10020,11 @@ export interface components {
             taxPaise?: number;
         };
         AdminTenantAuditListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminTenantAuditRowDto"][];
             limit: number;
             page: number;
@@ -9763,6 +10114,11 @@ export interface components {
             user: components["schemas"]["AdminUserDetailDto"];
         };
         AdminUserListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminUserRowDto"][];
             limit: number;
             page: number;
@@ -9832,6 +10188,11 @@ export interface components {
             event: components["schemas"]["AdminWebhookDetailDto"];
         };
         AdminWebhookListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back as `asOf` for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AdminWebhookRowDto"][];
             limit: number;
             /** @description Failed + needs-attention events platform-wide. */
@@ -9885,6 +10246,12 @@ export interface components {
         };
         AgentChatDto: {
             /**
+             * @description Answers to the trailing turn's pending approvals (v1.7). Sent alone: the
+             *     server builds the answered tool parts from its own stored copy, so nothing
+             *     else about the turn is read from the client.
+             */
+            approvals?: components["schemas"]["ChatApprovalDto"][];
+            /**
              * @description Absent on a plain regeneration, where the question being re-asked is
              *     already the last thing in the transcript.
              */
@@ -9903,6 +10270,10 @@ export interface components {
              *     the batch that makes it true.
              */
             regenerateFromMessageId?: string;
+        };
+        AgentConsentDto: {
+            providers: string[];
+            version: string;
         };
         AiGatewayStatusDto: {
             accountEnv: string;
@@ -10130,6 +10501,11 @@ export interface components {
             updatedAt: string;
         };
         AnnouncementListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["AnnouncementDto"][];
             limit: number;
             page: number;
@@ -10247,6 +10623,9 @@ export interface components {
             street?: string;
         };
         BillingDetailsDto: {
+            /** @description Street address, line 1 (required with a GSTIN). */
+            addressLine1: string | null;
+            city: string | null;
             gstin: string | null;
             legalName: string | null;
             pincode: string | null;
@@ -10259,9 +10638,18 @@ export interface components {
             details: components["schemas"]["BillingDetailsDto"];
         };
         BillingDriftListDto: {
+            /**
+             * Format: date-time
+             * @description Snapshot this page was read at; send it back for the next page.
+             */
+            asOf: string;
             data: components["schemas"]["BillingDriftRowDto"][];
             /** Format: date-time */
             lastRunAt: string | null;
+            limit: number;
+            page: number;
+            total: number;
+            totalPages: number;
         };
         BillingDriftRowDto: {
             businessId: string | null;
@@ -10286,10 +10674,20 @@ export interface components {
             amountPaise: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description Our credit notes against it (refunds), oldest first. */
+            creditNotes: components["schemas"]["PlatformInvoiceSummaryDto"][];
             currency: string;
+            /** @description Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`. */
+            document: components["schemas"]["PlatformInvoiceSummaryDto"] | null;
             id: string;
-            /** @description Dodo's invoice (Dodo issues the GST invoice, D11). */
+            /** @description Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours. */
             invoiceUrl: string | null;
+            /**
+             * @description Who issued the GST invoice: `dodo` while Dodo is merchant of record
+             *     (its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).
+             * @enum {string}
+             */
+            issuer: "dodo" | "ocopus";
             /** Format: date-time */
             paidAt: string | null;
             refundedPaise: number;
@@ -10302,10 +10700,12 @@ export interface components {
             nextCursor: string | null;
         };
         BillingPlanRefDto: {
+            /** @description Assistant messages per business-local month. null = unlimited, 0 = none. */
+            aiMessagesPerPeriod: number | null;
             displayName: string;
             /** @description null only when the database has no Free plan row (built-in limits). */
             id: string | null;
-            /** @description Per IST calendar month. null = unlimited. */
+            /** @description Bills per business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description null = unlimited. */
             maxTeamMembers: number | null;
@@ -10434,13 +10834,18 @@ export interface components {
             /** @enum {string} */
             entitled: "paid" | "comp" | "trial" | "grace" | "free";
             /**
+             * @description The gateway that bills this row (null: Free, trial, comp, admin).
+             * @enum {string|null}
+             */
+            gateway: "dodo" | "razorpay" | null;
+            /**
              * Format: date-time
              * @description Read-only window for extras after a downgrade, on hold or trial end.
              */
             graceExpiresAt: string | null;
-            /** @description A Dodo customer exists, so the billing portal can open. */
+            /** @description Dodo's hosted billing portal can open (false for Razorpay rows: there is none). */
             hasBillingAccount: boolean;
-            /** @description A Dodo subscription backs this row. */
+            /** @description A gateway subscription (Dodo or Razorpay) backs this row. */
             hasPaidSubscription: boolean;
             /** @description `DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices. */
             ownInvoicesRequired: boolean;
@@ -10454,15 +10859,17 @@ export interface components {
             pendingPlanEffectiveAt: string | null;
             /** @description The plan the business may use now. */
             plan: components["schemas"]["BillingPlanRefDto"];
+            /** @description Razorpay (AutoPay) details: the mandate and any checkout in flight. */
+            razorpay: components["schemas"]["RazorpayBillingStateDto"] | null;
             /** @description Ex-GST recurring amount per month, in paise; null when not paying. */
             recurringAmountPaise: number | null;
             /** @enum {string} */
-            source: "none" | "free" | "trial" | "dodo" | "comp" | "admin";
+            source: "none" | "free" | "trial" | "dodo" | "razorpay" | "comp" | "admin";
             /** @enum {string} */
             status: "none" | "trialing" | "active" | "past_due" | "on_hold" | "canceled" | "expired" | "failed";
             subscriptionId: string | null;
             /** @enum {string} */
-            tier: "FREE" | "PRO" | "ENTERPRISE";
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
             /** Format: date-time */
             trialEndsAt: string | null;
             /**
@@ -10474,9 +10881,21 @@ export interface components {
         BusinessBillingStateResponseDto: {
             subscription: components["schemas"]["BusinessBillingStateDto"];
         };
+        BusinessCheckoutDto: {
+            /**
+             * @description Default `month`. `year` only while yearly billing is open.
+             * @enum {string}
+             */
+            interval?: "month" | "year";
+            planSlug: string;
+        };
         BusinessCheckoutResponseDto: {
-            /** @description Hosted checkout; send the browser there. */
-            checkoutUrl: string;
+            /** @description Dodo: the hosted checkout; send the browser there. Null for Razorpay. */
+            checkoutUrl: string | null;
+            /** @enum {string} */
+            gateway: "dodo" | "razorpay" | "fake";
+            /** @description Razorpay (or the fake): open Checkout.js with this. */
+            razorpay: components["schemas"]["RazorpayCheckoutSessionDto"] | null;
         };
         BusinessContextResponseDto: {
             /** @description This business's plan (per business, never the caller's account). */
@@ -10624,7 +11043,7 @@ export interface components {
             /** @description Row status, or `none` when the business has no row (Free rules). */
             status: string;
             /** @enum {string} */
-            tier: "FREE" | "PRO" | "ENTERPRISE";
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
             /** Format: date-time */
             trialEndsAt: string | null;
         };
@@ -10701,7 +11120,7 @@ export interface components {
             periodEnd: string;
             /**
              * Format: date-time
-             * @description IST calendar month, `[periodStart, periodEnd)`.
+             * @description Business-local calendar month (IST when unset), `[periodStart, periodEnd)`.
              */
             periodStart: string;
             usage: components["schemas"]["BusinessUsageItemDto"][];
@@ -11034,6 +11453,12 @@ export interface components {
         CategoryResponseDto: {
             category: components["schemas"]["CatalogCategory"];
         };
+        CategoryRouteResponseDto: {
+            categoryId: string;
+            message: string;
+            /** @description The station the category now routes to, or null for none. */
+            stationId: string | null;
+        };
         ChangePlanResultDto: {
             /** Format: date-time */
             effectiveAt: string | null;
@@ -11043,17 +11468,30 @@ export interface components {
              */
             status: "changed" | "scheduled";
         };
+        ChatApprovalDto: {
+            approved: boolean;
+            toolCallId: string;
+        };
         ChatMessageDto: {
-            /** @description Client-generated id. Ignored for user turns — the server mints its own. */
+            /** @description Client-generated id. Ignored — the server mints its own. */
             id?: string;
             parts: Record<string, never>[];
+            /** @description Always `user` from v1.7. */
+            role: string;
+        };
+        CheckoutConfirmDto: {
+            razorpayPaymentId: string;
+            razorpaySignature: string;
+            razorpaySubscriptionId: string;
+        };
+        CheckoutConfirmResponseDto: {
             /**
-             * @description `assistant` is accepted only as an approval continuation: the SDK re-sends
-             *     the pending assistant message once the operator has answered. Everything in
-             *     it except the approval responses is discarded server-side.
+             * @description `confirming`: verified, waiting for Razorpay (never a state change on
+             *     its own); `active`: the plan is already on; `authorized`: AutoPay is
+             *     approved for a later first debit.
              * @enum {string}
              */
-            role: "user" | "assistant";
+            status: "confirming" | "active" | "authorized";
         };
         ChurnedBusinessDto: {
             businessId: string | null;
@@ -11169,7 +11607,7 @@ export interface components {
         ConfirmSelfReportResponseDto: {
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -11322,7 +11760,11 @@ export interface components {
             type?: "info" | "warning" | "maintenance" | "critical";
         };
         CreateApiKeyDto: {
-            expiresAt?: string;
+            /**
+             * @description Required (BE-KEY-14, D13): in the future and at most a year away. The
+             *     service refuses anything else with `API_KEY_EXPIRY_INVALID`.
+             */
+            expiresAt: string;
             name: string;
             permissions: string[];
             scopes: string[];
@@ -11477,7 +11919,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -11490,7 +11932,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
+            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -11752,7 +12194,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -11769,11 +12211,19 @@ export interface components {
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
         CreatePlanDto: {
+            /**
+             * @description Assistant messages per business per month (BE-AI-05); -1 = unlimited,
+             *     0 = none. Not frozen on subscribed plans: a planning number, tuned after
+             *     launch. Defaults to 0.
+             */
+            aiMessagesPerPeriod?: number;
+            /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
+            aiTrialMessages?: number;
             /**
              * @description ISO 4217, upper case.
              * @default INR
@@ -11932,7 +12382,7 @@ export interface components {
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description One row per part, in request order. */
             payments: components["schemas"]["PaymentDto"][];
             remainingBalance: number;
@@ -12021,6 +12471,8 @@ export interface components {
         CurrentDrawerResponseDto: {
             /** @description When these figures were computed (ISO). */
             asOf: string;
+            /** @description The caller counts blind (no expected amount, difference or totals). */
+            blind: boolean;
             currency: string;
             /** @description The most recent closed session, shown on the "Drawer closed" state. */
             lastClosed: components["schemas"]["DrawerLastCloseDto"] | null;
@@ -12085,11 +12537,13 @@ export interface components {
             updatedAt: string;
         };
         CustomerFiguresDto: {
-            avgOrder: number;
+            /** @description Null for STAFF (no money figures). */
+            avgOrder: number | null;
             firstVisitAt: string | null;
             lastVisitAt: string | null;
             orders: number;
-            spendNet: number;
+            /** @description Null for STAFF (no money figures). */
+            spendNet: number | null;
         };
         CustomerInsightsResponseDto: {
             avgClv: number;
@@ -12130,8 +12584,8 @@ export interface components {
             phoneMasked: string;
             /** @description Loyalty balance; null when loyalty is off. */
             points: number | null;
-            /** @description Spend on completed, paid orders net of refunds. */
-            spendNet: number;
+            /** @description Spend on completed, paid orders net of refunds. Null for STAFF (no money figures). */
+            spendNet: number | null;
             /** @description active | inactive | erased */
             status: string;
             tags: string[];
@@ -12182,7 +12636,8 @@ export interface components {
             orderType: string;
             paymentStatus: string;
             status: string;
-            total: number;
+            /** @description Null for STAFF (no money figures). */
+            total: number | null;
         };
         CustomerOrdersResponseDto: {
             orders: components["schemas"]["CustomerOrderRowDto"][];
@@ -12334,6 +12789,41 @@ export interface components {
             type: "fixed" | "percentage";
             value: number;
         };
+        DisplayQueueDto: {
+            businessLogo: string | null;
+            businessName: string;
+            orders: components["schemas"]["DisplayQueueOrderDto"][];
+            /** @enum {string} */
+            palette: "ledger" | "graphite" | "stone";
+            /** @description Minutes a ready order stays on the public board (1–30, default 5). */
+            readyWindowMinutes: number;
+            /** @description Server clock (ISO), so a screen can correct its own clock skew. */
+            serverTime: string;
+            /** @description IANA zone for the board clock; Asia/Kolkata when the stored zone is UTC or empty (D19). */
+            timezone: string;
+        };
+        DisplayQueueOrderDto: {
+            /** @description The number called at the counter: daily number, else last 4 (D7). */
+            callNumber: string;
+            /** @description When it was collected (`completed`, members only, last 30 min). */
+            completedAt: string | null;
+            createdAt: string;
+            dailyNumber: number | null;
+            id: string;
+            orderNumber: string;
+            orderType: string;
+            /** @description When it last became ready (`ready` / `serving`), else null. */
+            readyAt: string | null;
+            /** @description active | preparing | ready | serving | completed (members only) */
+            status: string;
+            updatedAt: string;
+        };
+        DisplaySettingsDto: {
+            /** @description Serve `/display/:slug` to anonymous screens (D1; default off). */
+            publicBoard?: boolean;
+            /** @description Minutes a ready order stays on the public board (D4; default 5). */
+            readyWindowMinutes?: number;
+        };
         DrawerHistoryResponseDto: {
             sessions: components["schemas"]["DrawerSessionDto"][];
             total: number;
@@ -12342,6 +12832,7 @@ export interface components {
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
+            /** @description Null for a blind viewer. */
             difference: number | null;
             id: string;
         };
@@ -12361,6 +12852,12 @@ export interface components {
         };
         DrawerSessionDetailDto: {
             actualAmount: number | null;
+            /**
+             * @description True for a blind count (STAFF, or any role without money access): the
+             *     expected amount, the difference, the totals and the movements are left
+             *     out (null / empty), so the till never sees what it should hold.
+             */
+            blind: boolean;
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
@@ -12368,12 +12865,12 @@ export interface components {
             denominations: {
                 [key: string]: number;
             } | null;
-            /** @description actual − expected: negative is short, positive is over. */
+            /** @description actual − expected: negative is short, positive is over. Null when `blind`. */
             difference: number | null;
-            /** @description Stored at close; for an open session, the live expected amount. */
-            expectedAmount: number;
+            /** @description Stored at close; for an open session, the live expected amount. Null when `blind`. */
+            expectedAmount: number | null;
             id: string;
-            /** @description Every cash movement, newest first. */
+            /** @description Every cash movement, newest first. Empty when `blind`. */
             movements: components["schemas"]["DrawerMovementDto"][];
             notes: string | null;
             /** Format: date-time */
@@ -12382,10 +12879,17 @@ export interface components {
             openingAmount: number;
             /** @enum {string} */
             status: "open" | "closed";
-            totals: components["schemas"]["DrawerTotalsDto"];
+            /** @description The reconciliation ledger; null when `blind`. */
+            totals: components["schemas"]["DrawerTotalsDto"] | null;
         };
         DrawerSessionDto: {
             actualAmount: number | null;
+            /**
+             * @description True for a blind count (STAFF, or any role without money access): the
+             *     expected amount, the difference, the totals and the movements are left
+             *     out (null / empty), so the till never sees what it should hold.
+             */
+            blind: boolean;
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
@@ -12393,10 +12897,10 @@ export interface components {
             denominations: {
                 [key: string]: number;
             } | null;
-            /** @description actual − expected: negative is short, positive is over. */
+            /** @description actual − expected: negative is short, positive is over. Null when `blind`. */
             difference: number | null;
-            /** @description Stored at close; for an open session, the live expected amount. */
-            expectedAmount: number;
+            /** @description Stored at close; for an open session, the live expected amount. Null when `blind`. */
+            expectedAmount: number | null;
             id: string;
             notes: string | null;
             /** Format: date-time */
@@ -12405,7 +12909,8 @@ export interface components {
             openingAmount: number;
             /** @enum {string} */
             status: "open" | "closed";
-            totals: components["schemas"]["DrawerTotalsDto"];
+            /** @description The reconciliation ledger; null when `blind`. */
+            totals: components["schemas"]["DrawerTotalsDto"] | null;
         };
         DrawerSessionResponseDto: {
             message?: string;
@@ -12480,6 +12985,7 @@ export interface components {
         ExpectedSettingsVersionsDto: {
             appearance?: number;
             defaults?: number;
+            display?: number;
             hours?: number;
             paymentMethods?: number;
             serviceCharge?: number;
@@ -12536,6 +13042,12 @@ export interface components {
             counts: components["schemas"]["ExpenseStatusCountsDto"];
             currency: string;
             expenses: components["schemas"]["ExpenseRowDto"][];
+            /**
+             * @description `own` when the list is narrowed to the caller's own expenses (STAFF:
+             *     they never see what others spent); `all` for the whole business.
+             * @enum {string}
+             */
+            scope: "all" | "own";
             total: number;
         };
         ExpenseMessageResponseDto: {
@@ -12589,7 +13101,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -12600,12 +13112,12 @@ export interface components {
             receiptUrl: string | null;
             recurringEndDate: string | null;
             /** @enum {string|null} */
-            recurringFrequency: "yearly" | "daily" | "weekly" | "monthly" | null;
+            recurringFrequency: "monthly" | "yearly" | "daily" | "weekly" | null;
             /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
             recurringSourceId: string | null;
             rejectionReason: string | null;
             /** @enum {string} */
-            status: "approved" | "paid" | "pending" | "rejected";
+            status: "approved" | "pending" | "paid" | "rejected";
             tags: string[];
             taxAmount: number | null;
             taxPercentage: number | null;
@@ -12645,6 +13157,20 @@ export interface components {
         };
         ExpenseSummaryResponseDto: {
             summary: components["schemas"]["ExpenseSummaryDto"];
+        };
+        FakeAdvanceDto: {
+            businessId: string;
+            /** @enum {string} */
+            to: "renewal" | "start" | "payment_failed" | "halted" | "recovered" | "customer_cancelled" | "customer_paused";
+        };
+        FakeAdvanceResultDto: {
+            /** @description The fake subscription's Razorpay state after the step. */
+            status: string;
+            subscriptionId: string;
+        };
+        FakeCheckoutAuthorizationDto: {
+            paymentId: string;
+            signature: string;
         };
         FavoriteAddResponseDto: {
             favorite: components["schemas"]["CatalogFavorite"];
@@ -12766,7 +13292,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "failed" | "none" | "pending" | "settled";
+            state: "pending" | "failed" | "none" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -12809,10 +13335,10 @@ export interface components {
             /** @description Payments settle through this gateway now (no blocking issue). */
             ready: boolean;
             /**
-             * @description Where the keys come from: the business's own, the platform's (platform collect), or none.
+             * @description Where the keys come from: the business's own, or none (no platform fallback, BE-RZP-20).
              * @enum {string}
              */
-            source: "business" | "platform" | "none";
+            source: "business" | "none";
         };
         GenerateCustomerPaymentQrDto: {
             /**
@@ -13408,7 +13934,7 @@ export interface components {
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber?: number | null;
             isReprint: boolean;
-            /** @description The order's non-cancelled lines. */
+            /** @description The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
             items: components["schemas"]["KotItemDto"][];
             orderNumber: string;
             orderType: string;
@@ -13708,6 +14234,13 @@ export interface components {
             /** @description Shown to users; at most 200 characters. */
             message: string | null;
             on: boolean;
+            /**
+             * Format: date-time
+             * @description Planned start (BE-PUB-11), set ahead while maintenance is off; drives the
+             *     staff-only "planned maintenance" banner. Informational: it never turns
+             *     maintenance on by itself.
+             */
+            startsAt: string | null;
             /**
              * Format: date-time
              * @description Expected end (informational: maintenance stays on until turned off).
@@ -14290,7 +14823,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
             /**
@@ -14304,7 +14837,8 @@ export interface components {
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             *     `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+             *     [] on other orders.
              */
             riskFlags: string[];
             staff?: {
@@ -14315,7 +14849,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -14366,7 +14900,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /**
              * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
              *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
@@ -14378,13 +14912,14 @@ export interface components {
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             *     `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+             *     [] on other orders.
              */
             riskFlags: string[];
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -14820,7 +15355,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -14831,7 +15366,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -14872,7 +15407,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -14917,7 +15452,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "failed" | "pending" | "completed";
+            status: "pending" | "completed" | "failed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -14974,8 +15509,6 @@ export interface components {
              */
             activeProvider: "razorpay" | "stripe" | null;
             gateways: components["schemas"]["GatewayReadinessDto"][];
-            /** @description The deployment lets businesses without keys collect on the platform account. */
-            platformCollect: boolean;
             /** @description The platform order checkout QR customers can pay through is configured. */
             qrCheckout: boolean;
             /**
@@ -15011,8 +15544,15 @@ export interface components {
             whiteLabel: boolean;
         };
         PlatformAuditListDto: {
+            /**
+             * Format: date-time
+             * @description When this page was read.
+             */
+            asOf: string;
             data: components["schemas"]["PlatformAuditRowDto"][];
             nextCursor: string | null;
+            /** @description Rows matching the whole filter (every page). */
+            total: number;
         };
         PlatformAuditRowDto: {
             action: string;
@@ -15035,6 +15575,28 @@ export interface components {
             restaurantId: string | null;
             targetId: string | null;
             targetType: string;
+        };
+        PlatformInvoiceSummaryDto: {
+            currency: string;
+            description: string;
+            id: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** @enum {string} */
+            kind: "invoice" | "credit_note";
+            /** @description `OC/26-27/000123`. */
+            number: string;
+            /** Format: date-time */
+            supplyFrom: string | null;
+            /**
+             * Format: date-time
+             * @description End of the billed period (exclusive).
+             */
+            supplyTo: string | null;
+            /** @description CGST + SGST/UTGST + IGST. */
+            taxPaise: number;
+            taxablePaise: number;
+            totalPaise: number;
         };
         PosLayoutResponseDto: {
             /** @description `null` until a layout is saved: the POS shows categories in order. */
@@ -15139,7 +15701,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            refundMethod: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -15351,6 +15913,71 @@ export interface components {
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
         };
+        RazorpayBillingStateDto: {
+            checkout: components["schemas"]["RazorpayCheckoutStateDto"] | null;
+            /** @description e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card. */
+            mandateMasked: string | null;
+            /** @description upi | card | emandate | ... from the last debit. */
+            mandateMethod: string | null;
+            /**
+             * Format: date-time
+             * @description Next debit (the period end) on an active AutoPay.
+             */
+            nextChargeAt: string | null;
+        };
+        RazorpayCheckoutSessionDto: {
+            /** @description What AutoPay debits per interval (price + GST), paise. */
+            amountPaise: number;
+            /**
+             * Format: date-time
+             * @description The owner must approve before this.
+             */
+            expiresAt: string;
+            /** @description `BILLING_GATEWAY=fake` only: the fake modal posts this to confirm. */
+            fakeAuthorization: components["schemas"]["FakeCheckoutAuthorizationDto"] | null;
+            /**
+             * Format: date-time
+             * @description A later first debit (the trial end, D5); null = the first debit is now.
+             */
+            firstChargeAt: string | null;
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @description Public key id (never the secret). */
+            keyId: string;
+            planName: string;
+            planSlug: string;
+            prefill: components["schemas"]["RazorpayPrefillDto"];
+            /** @description Ex-GST plan price per interval, paise. */
+            pricePaise: number;
+            /** @description Hosted authorisation page: the fallback when Checkout.js won't load. */
+            shortUrl: string | null;
+            subscriptionId: string;
+            /** @description GST on it, paise. */
+            taxPaise: number;
+        };
+        RazorpayCheckoutStateDto: {
+            /**
+             * Format: date-time
+             * @description First debit, when it is later than now (the trial end).
+             */
+            firstChargeAt: string | null;
+            /** @enum {string} */
+            interval: "month" | "year";
+            planSlug: string;
+            /** Format: date-time */
+            startedAt: string;
+            /**
+             * @description `awaiting_payment`: opened, not approved yet; `confirming`: the owner
+             *     approved, we wait for Razorpay; `authorized`: AutoPay approved for a
+             *     later first debit (trial conversion, D5).
+             * @enum {string}
+             */
+            state: "awaiting_payment" | "confirming" | "authorized";
+        };
+        RazorpayPrefillDto: {
+            email: string;
+            name: string;
+        };
         RecallOrderDto: {
             reason?: string;
             /**
@@ -15496,7 +16123,7 @@ export interface components {
              * @description Absent when a resumed gateway refund had already been finalised.
              * @enum {string}
              */
-            orderPaymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             refundAmount: number;
             /** @description True when this call completed an earlier, unconfirmed gateway refund. */
@@ -15834,6 +16461,62 @@ export interface components {
         };
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
+        };
+        RouteCategoryDto: {
+            stationId?: string | null;
+        };
+        RzpPlanIdInputDto: {
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @description An existing Razorpay plan to adopt (`plan_` + 14 characters). */
+            planId: string;
+            slug: string;
+        };
+        RzpPlanListDto: {
+            /** @description Razorpay billing is configured (keys, or the fake). */
+            enabled: boolean;
+            /** @enum {string|null} */
+            mode: "test" | "live" | null;
+            plans: components["schemas"]["RzpPlanRowDto"][];
+        };
+        RzpPlanRowDto: {
+            displayName: string;
+            rzpPlanIdMonthly: string | null;
+            rzpPlanIdYearly: string | null;
+            /** @enum {string|null} */
+            rzpPlanOriginMonthly: "created" | "adopted" | null;
+            /** @enum {string|null} */
+            rzpPlanOriginYearly: "created" | "adopted" | null;
+            slug: string;
+            version: number;
+        };
+        RzpPlanSyncItemDto: {
+            /** @enum {string} */
+            action: "verified" | "adopted" | "created" | "would_adopt" | "would_create" | "mismatch" | "ambiguous" | "refused";
+            /** @description What Razorpay debits per cycle, incl. GST (paise). */
+            amountPaise: number;
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @enum {string|null} */
+            origin: "created" | "adopted" | null;
+            planId: string | null;
+            reason?: string;
+            slug: string;
+            version: number;
+        };
+        RzpPlanSyncRequestDto: {
+            /** @description Report only; nothing is created or stored. Default true. */
+            dryRun?: boolean;
+            /** @description Existing Razorpay plans to adopt instead of matching or creating. */
+            explicit?: components["schemas"]["RzpPlanIdInputDto"][];
+            /** @description Yearly plans too (default: only while yearly billing is open). */
+            includeYearly?: boolean;
+        };
+        RzpPlanSyncResultDto: {
+            dryRun: boolean;
+            items: components["schemas"]["RzpPlanSyncItemDto"][];
+            /** @enum {string} */
+            mode: "test" | "live";
         };
         SalesCancellationDto: {
             cancelled: number;
@@ -16236,7 +16919,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -16498,36 +17181,65 @@ export interface components {
             rating: number;
         };
         SubscriptionPlanDto: {
+            /**
+             * @description Assistant messages per business-local month (BE-AI-05), for the plan
+             *     cards. null = unlimited, 0 = not included.
+             */
+            aiMessagesPerPeriod: number | null;
+            /** @description The same allowance for the whole app-side trial on this plan. */
+            aiTrialMessages: number | null;
+            /**
+             * @description No self-serve price: the card says "Contact us" (Enterprise). A paid
+             *     tier whose monthly price is zero.
+             */
+            contactSales: boolean;
             /** @description ISO 4217. */
             currency: string;
             description: string | null;
             displayName: string;
             features: components["schemas"]["PlanFeaturesDto"];
             id: string;
+            /**
+             * @description The published yearly price, for display only ("₹249/mo billed yearly"):
+             *     shown even while yearly checkout is closed. Never a checkout amount.
+             */
+            listPriceYearly: string | null;
             /** @description Deprecated (D6): there is no location limit; always ignored. */
             maxLocations: number | null;
-            /** @description Per business and IST calendar month. null = unlimited. */
+            /** @description Bills per business and business-local calendar month. null = unlimited. */
             maxOrdersPerMonth: number | null;
             /** @description Per business. null = unlimited, 0 = not included. */
             maxTeamMembers: number | null;
-            /** @description `FREE` | `PRO` | `ENTERPRISE`. */
+            /** @description `FREE` | `STARTER` | `GROWTH` | `PRO` | `ENTERPRISE` (a version: `PRO_V3`). */
             name: string;
             /** @description Decimal as a string with two places (`"2499.00"`), in `currency`. */
             priceMonthly: string;
-            /** @description Decimal as a string; null when there is no yearly price. */
+            /**
+             * @description The yearly checkout price. null while yearly billing isn't on sale (D10,
+             *     `YEARLY_BILLING_ENABLED`) or the plan has none.
+             */
             priceYearly: string | null;
-            /** @description True when checkout can sell this plan (it has a payment product). */
+            /**
+             * @description True when checkout can sell this plan (it has a payment product). False
+             *     for the plans v2 paid plans until their gateway products exist: the page
+             *     says upgrades open soon.
+             */
             purchasable: boolean;
-            /** @description `free` | `pro` | `enterprise`. */
+            /** @description `free` | `starter` | `growth` | `pro` | `enterprise` (a version: `pro-v3`). */
             slug: string;
             sortOrder: number;
+            /**
+             * @description The tier this plan grants (plans v2 ladder, lowest first).
+             * @enum {string}
+             */
+            tier: "FREE" | "STARTER" | "GROWTH" | "PRO" | "ENTERPRISE";
         };
         SubscriptionPlansResponseDto: {
             gstRatePercent: number;
             plans: components["schemas"]["SubscriptionPlanDto"][];
             /**
-             * @description The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):
-             *     show "₹2,499 + 18% GST". False until confirmed: say nothing about GST.
+             * @description Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since
+             *     plans v2): show "₹1,199 + 18% GST".
              */
             pricesTaxExclusive: boolean;
             /**
@@ -16622,7 +17334,7 @@ export interface components {
             y: number;
         };
         TableSeatLayoutDto: {
-            benchSides?: ("left" | "right" | "top" | "bottom")[];
+            benchSides?: ("right" | "left" | "top" | "bottom")[];
             bottom: number;
             left: number;
             right: number;
@@ -17009,6 +17721,16 @@ export interface components {
             pincode?: string;
             state?: string;
         };
+        UpdateAgentSettingsDto: {
+            /** @description Messages per person per business-local day; `null` = no extra limit. */
+            dailyLimitPerPerson?: number | null;
+            /** @description Provider slugs this business opts out of (D19). */
+            disabledProviders?: string[];
+            /** @description `version` from the last read; a stale one is 409 SETTINGS_CONFLICT. */
+            expectedVersion?: number;
+            /** @description Which of manager and staff may use the assistant (owners always can). */
+            roles?: string[];
+        };
         UpdateAnnouncementDto: {
             content?: string;
             /** @description ISO date-time, after `publishAt`; omitted = never. */
@@ -17023,16 +17745,21 @@ export interface components {
             /** @enum {string} */
             type?: "info" | "warning" | "maintenance" | "critical";
         };
+        UpdateApiKeyExpiryDto: {
+            expiresAt: string;
+        };
         UpdateAppointmentStatusDto: {
             reason?: string;
             status: string;
         };
         UpdateBillingDetailsDto: {
+            addressLine1?: string | null;
+            city?: string | null;
             /** @description Optional; validated (format, state code, checksum). Blank clears it. */
             gstin?: string | null;
             legalName?: string | null;
             pincode?: string | null;
-            stateCode?: string | null;
+            stateCode: string;
         };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
@@ -17069,6 +17796,8 @@ export interface components {
             };
             /** @description ISO 4217, upper case (`INR`). */
             currency?: string;
+            /** @description Public order board switch and ready window (MANAGER+, BE-PUB-01). */
+            display?: components["schemas"]["DisplaySettingsDto"];
             /** @description Optimistic concurrency per section this save touches (BE-SET-02). */
             expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
             /**
@@ -17078,7 +17807,7 @@ export interface components {
              */
             palette?: "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
-            paymentMethods?: ("upi" | "cash" | "card" | "digital")[];
+            paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
             /**
              * @description Service charge, percent of the discounted subtotal (0–100, two decimals;
              *     0 or null = none). Taxed like the food it is charged on (decision
@@ -17195,7 +17924,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "upi" | "cash" | "card" | "bank_transfer" | "cheque";
+            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -17208,7 +17937,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
+            recurringFrequency?: "monthly" | "yearly" | "daily" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -17369,6 +18098,11 @@ export interface components {
         UpdateMaintenanceDto: {
             message?: string | null;
             on: boolean;
+            /**
+             * Format: date-time
+             * @description Planned start (BE-PUB-11); omitted or null clears it.
+             */
+            startsAt?: string | null;
             /** Format: date-time */
             until?: string | null;
         };
@@ -17461,7 +18195,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("online" | "cash" | "card")[];
+            acceptedPaymentMethods?: ("card" | "online" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -17479,7 +18213,7 @@ export interface components {
         UpdateOrderStatusDto: {
             reason?: string;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -17492,7 +18226,7 @@ export interface components {
              *     them; `null` turns it off, `0` means every QR order. Default null.
              */
             qrPrepayAbove?: number | null;
-            /** @description BE-OO-25: QR place only while the table is seated. Default true. */
+            /** @description BE-OO-25: QR place only while the table is seated. Default false. */
             qrRequireSeated?: boolean;
             /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
             qrTablePin?: boolean;
@@ -17500,6 +18234,14 @@ export interface components {
             selfOrderEnabled?: boolean;
         };
         UpdatePlanDto: {
+            /**
+             * @description Assistant messages per business per month (BE-AI-05); -1 = unlimited,
+             *     0 = none. Not frozen on subscribed plans: a planning number, tuned after
+             *     launch. Defaults to 0.
+             */
+            aiMessagesPerPeriod?: number;
+            /** @description Assistant messages for the whole trial on this plan. Defaults to 0. */
+            aiTrialMessages?: number;
             /**
              * @description ISO 4217, upper case.
              * @default INR
@@ -17965,6 +18707,29 @@ export interface components {
             ossRegistered?: boolean;
             reverseChargeApplicable?: boolean;
         };
+        WaitlistTrackBusinessDto: {
+            logo: string | null;
+            name: string;
+            /** @enum {string} */
+            palette: "ledger" | "graphite" | "stone";
+            slug: string;
+            /** @description IANA zone for clock times; Asia/Kolkata when the stored zone is UTC or empty (D19). */
+            timezone: string;
+        };
+        WaitlistTrackDto: {
+            business: components["schemas"]["WaitlistTrackBusinessDto"];
+            entry: components["schemas"]["WaitlistTrackEntryDto"];
+        };
+        WaitlistTrackEntryDto: {
+            estimatedWaitMinutes: number | null;
+            joinedAt: string;
+            notifiedAt: string | null;
+            partySize: number;
+            position: number;
+            seatedAt: string | null;
+            /** @enum {string} */
+            status: "cancelled" | "seated" | "no_show" | "waiting" | "notified";
+        };
         WastageReasonDto: {
             count: number;
             reasonCode: string;
@@ -18021,6 +18786,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": string;
+                };
+            };
+        };
+    };
+    RzpFakeAdvanceController_advance: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FakeAdvanceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FakeAdvanceResultDto"];
                 };
             };
         };
@@ -18297,7 +19085,23 @@ export interface operations {
     AdminAnnouncementController_getAll: {
         parameters: {
             query?: {
+                sortBy?: "createdAt" | "expiresAt" | "publishAt";
+                type?: "info" | "warning" | "maintenance" | "critical";
+                target?: "staff" | "all" | "business_owners" | "specific_plan";
+                state?: "off" | "expired" | "live" | "scheduled";
                 page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
                 limit?: number;
             };
             header?: never;
@@ -18455,16 +19259,22 @@ export interface operations {
     };
     AdminController_listPlatformAudit: {
         parameters: {
-            query: {
+            query?: {
                 actor?: string;
+                /** @description Prefix (`admin.billing`); `admin.read` shows the read rows. */
                 action?: string;
                 targetType?: string;
                 target?: string;
                 businessId?: string;
-                from?: string;
-                to?: string;
                 cursor?: string;
-                limit: number;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18484,14 +19294,22 @@ export interface operations {
     };
     AdminController_exportPlatformAudit: {
         parameters: {
-            query: {
-                actor: string;
-                action: string;
-                targetType: string;
-                target: string;
-                businessId: string;
-                from: string;
-                to: string;
+            query?: {
+                actor?: string;
+                /** @description Prefix (`admin.billing`); `admin.read` shows the read rows. */
+                action?: string;
+                targetType?: string;
+                target?: string;
+                businessId?: string;
+                cursor?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18511,6 +19329,23 @@ export interface operations {
         parameters: {
             query?: {
                 status?: "open" | "resolved";
+                field?: "status" | "amount" | "plan" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
+                /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
+                sortBy?: "firstSeenAt" | "lastSeenAt" | "resolvedAt";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18572,18 +19407,133 @@ export interface operations {
             };
         };
     };
+    PlatformInvoiceAdminController_list: {
+        parameters: {
+            query?: {
+                sortBy?: "number" | "issuedAt" | "totalPaise";
+                kind?: "invoice" | "credit_note";
+                businessId?: string;
+                /** @description Exact or leading part of a document number. */
+                number?: string;
+                einvoiceStatus?: "pending" | "cancelled" | "failed" | "registered" | "not_required";
+                supplyType?: "intra" | "inter";
+                /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
+                b2b?: "true" | "false";
+                cursor?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformInvoiceListDto"];
+                };
+            };
+        };
+    };
+    PlatformInvoiceAdminController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tax invoice or credit note as a PDF (audited). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    RzpBillingAdminController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RzpPlanListDto"];
+                };
+            };
+        };
+    };
+    RzpBillingAdminController_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RzpPlanSyncRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RzpPlanSyncResultDto"];
+                };
+            };
+        };
+    };
     AdminController_listAllBusinesses: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: string;
-                type?: string;
-                search?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
+                /** @description Live plan slug. */
                 plan?: string;
-                billingStatus?: string;
-                sortBy?: string;
-                sortOrder?: string;
+                /** @description Live billing status. */
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18624,12 +19574,29 @@ export interface operations {
     };
     AdminController_exportBusinesses: {
         parameters: {
-            query: {
-                status: string;
-                type: string;
-                search: string;
-                plan: string;
-                billingStatus: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
+                /** @description Live plan slug. */
+                plan?: string;
+                /** @description Live billing status. */
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -18710,9 +19677,23 @@ export interface operations {
     };
     AdminController_getBusinessAuditLogs: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -18734,10 +19715,23 @@ export interface operations {
     };
     AdminController_getBusinessOrders: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: unknown;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -18785,9 +19779,23 @@ export interface operations {
     };
     AdminController_getBusinessPayments: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
+            query?: {
+                /** @description Orders tab only: one order status. */
+                status?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path: {
@@ -19335,14 +20343,28 @@ export interface operations {
     };
     AdminController_getAllSubscriptions: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                status?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
+                /** @description Absent = live rows only; a status shows that state, history included. */
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: string;
-                search?: string;
+                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
                 businessId?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19379,11 +20401,28 @@ export interface operations {
     };
     AdminController_exportSubscriptions: {
         parameters: {
-            query: {
-                status: string;
-                planId: string;
-                source: string;
-                search: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
+                /** @description Absent = live rows only; a status shows that state, history included. */
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
+                planId?: string;
+                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
+                businessId?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19573,15 +20612,27 @@ export interface operations {
     };
     AdminController_listAllUsers: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                banned?: string;
-                twoFactor?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "createdAt" | "updatedAt" | "email";
+                role?: "user" | "super_admin";
+                banned?: "true" | "false";
+                twoFactor?: "true" | "false";
+                emailVerified?: "true" | "false";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
                 search?: string;
-                role?: string;
-                sortBy?: string;
-                sortOrder?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19622,11 +20673,27 @@ export interface operations {
     };
     AdminController_exportUsers: {
         parameters: {
-            query: {
-                banned: string;
-                twoFactor: string;
-                search: string;
-                role: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "name" | "createdAt" | "updatedAt" | "email";
+                role?: "user" | "super_admin";
+                banned?: "true" | "false";
+                twoFactor?: "true" | "false";
+                emailVerified?: "true" | "false";
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -19933,15 +21000,28 @@ export interface operations {
     };
     AdminController_getWebhookEvents: {
         parameters: {
-            query: {
-                page: number;
-                limit: number;
-                provider?: string;
-                status?: string;
+            query?: {
+                /** @description Default `createdAt` (newest first). */
+                sortBy?: "createdAt" | "processedAt" | "attempts";
+                provider?: "dodo" | "razorpay" | "stripe";
+                status?: "failed" | "processed" | "processing" | "ignored" | "stale" | "needs_attention";
+                /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
-                startDate?: string;
-                endDate?: string;
+                page?: number;
+                /**
+                 * @description Snapshot from the first page's response. Rows created after it are left
+                 *     out, so page 2 never repeats a row that new arrivals pushed down.
+                 */
+                asOf?: string;
+                /** @description First IST day, inclusive (`YYYY-MM-DD`). */
+                from?: string;
+                /** @description Last IST day, inclusive (`YYYY-MM-DD`). */
+                to?: string;
+                /** @description Default `desc` (newest first). */
+                sortOrder?: "asc" | "desc";
+                search?: string;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -20271,6 +21351,31 @@ export interface operations {
             };
         };
     };
+    AgentController_acknowledgeConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
+            };
+        };
+    };
     AgentController_rateMessage: {
         parameters: {
             query?: never;
@@ -20465,6 +21570,48 @@ export interface operations {
             };
         };
     };
+    AgentController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    AgentController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAgentSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     AgentController_status: {
         parameters: {
             query?: never;
@@ -20511,9 +21658,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>;
-                };
+                content?: never;
             };
         };
     };
@@ -21147,9 +22292,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>[];
-                };
+                content?: never;
             };
         };
     };
@@ -21173,6 +22316,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ApiKeyController_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ApiKeyController_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -21206,6 +22389,30 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ApiKeyController_setExpiry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateApiKeyExpiryDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {
@@ -21524,7 +22731,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["BusinessPlanSlugDto"];
+                "application/json": components["schemas"]["BusinessCheckoutDto"];
             };
         };
         responses: {
@@ -21534,6 +22741,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BusinessCheckoutResponseDto"];
+                };
+            };
+        };
+    };
+    BusinessBillingController_confirmCheckout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckoutConfirmDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckoutConfirmResponseDto"];
                 };
             };
         };
@@ -21557,6 +22789,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingInvoicesResponseDto"];
+                };
+            };
+        };
+    };
+    PlatformInvoiceController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tax invoice or credit note as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };
@@ -24853,6 +26108,32 @@ export interface operations {
             };
         };
     };
+    KitchenStationController_routeCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRouteResponseDto"];
+                };
+            };
+        };
+    };
     KitchenStationController_getUnassignedCategories: {
         parameters: {
             query?: never;
@@ -26743,9 +28024,9 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+                paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -26815,7 +28096,9 @@ export interface operations {
                  * @description `true` for kitchen screens (BE-ORD-05): leave out `pending_approval`
                  *     orders, which the kitchen must not start before a manager accepts them.
                  *     Default `false`, so POS open orders and the overview's approval prompt
-                 *     still see them.
+                 *     still see them. Kitchen screens also never get ready-to-serve lines
+                 *     (bottled water): they are dropped from each order, and an order with
+                 *     nothing else is left out.
                  */
                 excludePendingApproval?: boolean;
             };
@@ -27020,9 +28303,9 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+                paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -27819,8 +29102,8 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -27880,8 +29163,8 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
-                status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
+                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */
@@ -31079,7 +32362,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["DisplayQueueDto"];
+                };
             };
         };
     };
@@ -32658,7 +33943,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["WaitlistTrackDto"];
+                };
             };
         };
     };
@@ -33036,12 +34323,10 @@ export interface operations {
             };
         };
     };
-    StripeWebhookController_handleWebhook: {
+    RzpBillingWebhookController_handle: {
         parameters: {
             query?: never;
-            header: {
-                "stripe-signature": string;
-            };
+            header?: never;
             path?: never;
             cookie?: never;
         };

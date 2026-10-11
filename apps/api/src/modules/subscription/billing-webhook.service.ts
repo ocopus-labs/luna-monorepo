@@ -25,6 +25,19 @@ import {
 } from './subscription.service';
 import { DodoOrderSettlement } from './dodo/dodo-order-settlement';
 import { BillingNoticeService } from './billing-notice.service';
+import {
+  PlatformInvoiceIssueError,
+  PlatformInvoiceService,
+} from '../platform-invoice';
+import {
+  CreditNoteError,
+  gatewaySubscriptionIdOf,
+  hasGatewaySubscription,
+} from 'src/lib/billing';
+import {
+  RZP_BILLING_PROVIDER,
+  RzpBillingWebhookService,
+} from './razorpay/rzp-billing-webhook.service';
 
 type Tx = Prisma.TransactionClient;
 
@@ -119,6 +132,8 @@ interface ApplyResult {
   /** Post-commit side effects. */
   notice?: { kind: 'payment_failed' | 'on_hold'; subscriptionId: string };
   planChanged?: { from: string; to: string; isUpgrade: boolean };
+  /** Our GST invoice or credit note issued in this transaction (emailed after commit). */
+  documentId?: string;
 }
 
 function str(v: unknown): string | null {
@@ -167,7 +182,26 @@ export class BillingWebhookService implements OnModuleInit {
     @Optional()
     @Inject(BILLING_GATEWAY)
     private readonly gateway?: BillingGateway,
+    @Optional() private readonly invoices?: PlatformInvoiceService,
+    @Optional() private readonly rzp?: RzpBillingWebhookService,
   ) {}
+
+  /**
+   * Who collected a payment event: the fake only for its own synthetic
+   * events (`business_id: 'fake'`) while the fake is the gateway, so a real
+   * Dodo delivery is never mistaken for one.
+   */
+  private gatewayOf(payload: DodoEventPayload): 'dodo' | 'fake' {
+    return this.gateway?.kind === 'fake' && payload.business_id === 'fake'
+      ? 'fake'
+      : 'dodo';
+  }
+
+  /** BE-INV-06: we invoice unless the collecting gateway is merchant of record. */
+  private issuesOwnInvoice(kind: 'dodo' | 'fake'): boolean {
+    if (kind === 'fake') return this.gateway?.issuesOwnInvoices ?? false;
+    return !billingConfig().merchantOfRecord;
+  }
 
   /** e2e: the fake gateway delivers its events through this handler. */
   onModuleInit() {
@@ -204,12 +238,13 @@ export class BillingWebhookService implements OnModuleInit {
       INSERT INTO "webhook_events"
         ("id", "provider", "event_type", "event_id", "payload", "status",
          "attempts", "event_timestamp", "dodo_subscription_id",
-         "created_at", "updated_at")
+         "gateway_subscription_id", "created_at", "updated_at")
       VALUES
         (gen_random_uuid()::text, 'dodo', ${payload.type}, ${eventId},
          ${JSON.stringify(payload)}::jsonb, 'processing', 1,
-         ${eventAt}::timestamp, ${subId}, ${now}::timestamp, ${now}::timestamp)
-      ON CONFLICT ("event_id") DO UPDATE
+         ${eventAt}::timestamp, ${subId}, ${subId}, ${now}::timestamp,
+         ${now}::timestamp)
+      ON CONFLICT ("provider", "event_id") DO UPDATE
         SET "status" = 'processing',
             "attempts" = "webhook_events"."attempts" + 1,
             "updated_at" = ${now}::timestamp
@@ -220,7 +255,7 @@ export class BillingWebhookService implements OnModuleInit {
     if (rows.length > 0) return { kind: 'claimed', id: rows[0].id };
 
     const existing = await this.prisma.webhookEvent.findUnique({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'dodo', eventId } },
       select: { status: true },
     });
     if (!existing || existing.status === 'processing') {
@@ -266,6 +301,12 @@ export class BillingWebhookService implements OnModuleInit {
   async process(id: string, now = new Date()): Promise<WebhookOutcome> {
     const event = await this.prisma.webhookEvent.findUnique({ where: { id } });
     if (!event) throw new Error(`webhook event ${id} not found`);
+    // One retry path for the admin queue (pa14): a Razorpay billing event
+    // runs its own pipeline, never Dodo's handler.
+    if (event.provider === RZP_BILLING_PROVIDER) {
+      if (!this.rzp) throw new Error('Razorpay billing pipeline unavailable');
+      return this.rzp.process(id, now);
+    }
     const payload = event.payload as unknown as DodoEventPayload;
     let result: ApplyResult;
 
@@ -391,6 +432,15 @@ export class BillingWebhookService implements OnModuleInit {
             r.planChanged.to,
             r.planChanged.isUpgrade,
           ),
+        );
+      }
+    }
+    if (r.documentId && this.notices) {
+      try {
+        await this.notices.notifyInvoice(r.documentId);
+      } catch (err) {
+        this.logger.warn(
+          `Invoice email for ${r.documentId} not sent: ${err instanceof Error ? err.message : err}`,
         );
       }
     }
@@ -605,11 +655,14 @@ export class BillingWebhookService implements OnModuleInit {
     const live = await tx.subscription.findFirst({
       where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
     });
-    if (live?.dodoSubscriptionId && live.dodoSubscriptionId !== subId) {
+    if (
+      hasGatewaySubscription(live) &&
+      gatewaySubscriptionIdOf(live) !== subId
+    ) {
       // A second paid subscription for one business (double checkout). Don't
       // orphan either: an admin cancels one at Dodo (BE-PA-09).
       throw new PermanentWebhookError(
-        `business already has live Dodo subscription ${live.dodoSubscriptionId}; second subscription ${subId} needs cancelling`,
+        `business already has a live paid subscription (${gatewaySubscriptionIdOf(live)}); second Dodo subscription ${subId} needs cancelling`,
       );
     }
     if (live) {
@@ -631,7 +684,7 @@ export class BillingWebhookService implements OnModuleInit {
           str(meta.billing_user_id) ?? live?.billingUserId ?? business.ownerId,
         planId: plan.id,
         status: 'active',
-        source: 'dodo',
+        source: 'dodo', // dodo-only: the Dodo pipeline opens Dodo rows
         dodoSubscriptionId: subId,
         ...carryBillingDetails(live),
         ...(this.snapshotFields(
@@ -927,7 +980,11 @@ export class BillingWebhookService implements OnModuleInit {
     const amount = Math.max(0, int(data.total_amount) ?? 0);
     const tax = Math.max(0, int(data.tax) ?? 0);
     const paidAt = date(data.created_at) ?? date(payload.timestamp) ?? now;
+    const gateway = this.gatewayOf(payload);
     const fields = {
+      gateway,
+      gatewayPaymentId: paymentId,
+      method: str(data.payment_method),
       restaurantId,
       subscriptionId: row?.id ?? null,
       status: succeeded ? 'succeeded' : 'failed',
@@ -940,18 +997,76 @@ export class BillingWebhookService implements OnModuleInit {
     };
     const existing = await tx.subscriptionPayment.findUnique({
       where: { dodoPaymentId: paymentId },
-      select: { status: true },
+      select: { status: true, amountPaise: true, invoicedBy: true },
     });
     if (existing?.status === 'succeeded' && !succeeded) {
       // A late failure after success changes nothing.
       return { status: 'stale', restaurantId };
     }
-    await tx.subscriptionPayment.upsert({
+    if (
+      existing?.status === 'succeeded' &&
+      existing.invoicedBy === 'ocopus' &&
+      existing.amountPaise !== amount
+    ) {
+      // Our invoice is immutable: a replay with another amount is a
+      // gateway problem for a person, never a silent rewrite.
+      throw new PermanentWebhookError(
+        'replayed payment amount differs from the invoiced charge',
+      );
+    }
+    // Who invoices is decided once, at capture (BE-INV-06): a later config
+    // change (DODO_MERCHANT_OF_RECORD) never re-invoices a past charge.
+    const invoicedBy = this.issuesOwnInvoice(gateway) ? 'ocopus' : 'gateway';
+    const saved = await tx.subscriptionPayment.upsert({
       where: { dodoPaymentId: paymentId },
-      create: { dodoPaymentId: paymentId, ...fields },
+      create: { dodoPaymentId: paymentId, ...fields, invoicedBy },
       update: fields,
     });
-    return { status: 'processed', restaurantId };
+    let documentId: string | undefined;
+    if (
+      succeeded &&
+      amount > 0 &&
+      this.invoices &&
+      saved.invoicedBy === 'ocopus'
+    ) {
+      // In this transaction: a failed issue rolls the payment back too, so
+      // no number is used and no payment lacks its invoice (§8.3).
+      const product = str(data.product_id);
+      const plan = product
+        ? await tx.subscriptionPlan.findUnique({
+            where: { dodoProductId: product },
+            select: { id: true },
+          })
+        : null;
+      const interval = str(data.subscription_period_interval)?.toLowerCase();
+      try {
+        const invoice = await this.invoices.issueInvoiceForPayment(
+          tx,
+          saved.id,
+          {
+            planId: plan?.id ?? null,
+            interval:
+              interval === 'year'
+                ? 'year'
+                : interval === 'month'
+                  ? 'month'
+                  : null,
+            supplyFrom: date(data.previous_billing_date),
+            supplyTo: date(data.next_billing_date),
+            method: str(data.payment_method),
+          },
+        );
+        if (invoice && !invoice.emailedAt) documentId = invoice.id;
+      } catch (err) {
+        if (err instanceof PlatformInvoiceIssueError) {
+          throw new PermanentWebhookError(
+            `GST invoice not issued: ${err.message}`,
+          );
+        }
+        throw err;
+      }
+    }
+    return { status: 'processed', restaurantId, documentId };
   }
 
   private async applyRefund(
@@ -970,8 +1085,26 @@ export class BillingWebhookService implements OnModuleInit {
     const payment = await tx.subscriptionPayment.findUnique({
       where: { dodoPaymentId: paymentId },
     });
-    // Order refunds are reconciled by the refund module, not here.
-    if (!payment) return { status: 'ignored' };
+    if (!payment) {
+      // A refund of a capture we parked (its invoice couldn't be issued, so
+      // the payment rolled back) must wait for it, not vanish: retry until
+      // the payment is recorded, then credit it (money-path review S1).
+      const parked = await tx.webhookEvent.findFirst({
+        where: {
+          eventType: 'payment.succeeded',
+          status: { in: ['needs_attention', 'failed', 'processing'] },
+          payload: { path: ['data', 'payment_id'], equals: paymentId },
+        },
+        select: { id: true },
+      });
+      if (parked) {
+        throw new Error(
+          `refund waits for its payment (webhook ${parked.id} not applied yet)`,
+        );
+      }
+      // Order refunds are reconciled by the refund module, not here.
+      return { status: 'ignored' };
+    }
     const amount = Math.max(0, int(data.amount) ?? payment.amountPaise);
     const refundedAt = date(data.created_at) ?? date(payload.timestamp) ?? now;
     // One row per Dodo refund id: the same refund under two webhook ids
@@ -1010,8 +1143,34 @@ export class BillingWebhookService implements OnModuleInit {
         refundedAt: latest,
       },
     });
+    // BE-INV-07: a refund of a payment we invoiced gets a credit note in
+    // this transaction. Past the D11 window, or beyond what's left on the
+    // invoice, the refund is still booked (the money has moved) and an admin
+    // takes it to the CA.
+    let documentId: string | undefined;
+    if (this.invoices) {
+      const row = await tx.subscriptionRefund.findUnique({
+        where: { dodoRefundId: refundId },
+        select: { id: true },
+      });
+      try {
+        const note = row
+          ? await this.invoices.issueCreditNoteForRefund(tx, row.id)
+          : null;
+        if (note && !note.emailedAt) documentId = note.id;
+      } catch (err) {
+        if (!(err instanceof CreditNoteError)) throw err;
+        this.logger.error(
+          `BILLING_NEEDS_ATTENTION refund=${refundId} reason="credit note not issued: ${err.reason}"`,
+        );
+      }
+    }
     // The plan stays: an admin decides whether a refund cancels (BE-PA-19).
-    return { status: 'processed', restaurantId: payment.restaurantId };
+    return {
+      status: 'processed',
+      restaurantId: payment.restaurantId,
+      documentId,
+    };
   }
 
   /**

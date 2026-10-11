@@ -10,7 +10,8 @@ const STATUS_LIST =
 
 /**
  * Expense tools. Same rules as REST (finance-brief §3, D3, D8, D9):
- * - reads need `expense:read` (every role that holds it may read);
+ * - reads need `expense:read`; the list and the totals also need
+ *   `analytics:view`, so STAFF never read costs through a tool (BE-AI-12);
  * - adding needs `expense:create`, which ACCOUNTANT never holds (effective
  *   permissions are capped by the role), so the accountant stays read-only;
  * - dates are calendar dates (`YYYY-MM-DD`), ranges are validated by the
@@ -21,85 +22,90 @@ export function registerExpenseTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('expenses')) return;
 
   if (ctx.hasPermission('expense:read')) {
-    server.tool(
-      'list-expenses',
-      'List expenses, newest date first, with optional filters (category, status, inclusive date range)',
-      {
-        categoryId: z.string().optional().describe('Filter by category ID'),
-        status: z
-          .string()
-          .regex(STATUS_LIST)
-          .optional()
-          .describe(
-            'Status or comma list: pending, approved, paid, rejected (e.g. "approved,paid")',
-          ),
-        from: z
-          .string()
-          .regex(DATE_KEY)
-          .optional()
-          .describe('First day, YYYY-MM-DD, inclusive (send with `to`)'),
-        to: z
-          .string()
-          .regex(DATE_KEY)
-          .optional()
-          .describe('Last day, YYYY-MM-DD, inclusive (send with `from`)'),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(100)
-          .default(20)
-          .describe('Number of results'),
-        offset: z
-          .number()
-          .int()
-          .min(0)
-          .default(0)
-          .describe('Pagination offset'),
-      },
-      async (params) => {
-        const result = await ctx.expenseService.findAll(ctx.businessId, {
-          categoryId: params.categoryId,
-          status: params.status,
-          from: params.from,
-          to: params.to,
-          limit: params.limit,
-          offset: params.offset,
-        });
-        await ctx.audit('expense.list', 'expense', null, { filters: params });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // The ledger and its totals are costs: revenue roles only (MANAGER+ and
+    // ACCOUNTANT, `analytics:view`). STAFF still add expenses and read the
+    // categories they need to file one (BE-AI-12, brief §8.1).
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'list-expenses',
+        'List expenses, newest date first, with optional filters (category, status, inclusive date range)',
+        {
+          categoryId: z.string().optional().describe('Filter by category ID'),
+          status: z
+            .string()
+            .regex(STATUS_LIST)
+            .optional()
+            .describe(
+              'Status or comma list: pending, approved, paid, rejected (e.g. "approved,paid")',
+            ),
+          from: z
+            .string()
+            .regex(DATE_KEY)
+            .optional()
+            .describe('First day, YYYY-MM-DD, inclusive (send with `to`)'),
+          to: z
+            .string()
+            .regex(DATE_KEY)
+            .optional()
+            .describe('Last day, YYYY-MM-DD, inclusive (send with `from`)'),
+          limit: z
+            .number()
+            .int()
+            .min(1)
+            .max(100)
+            .default(20)
+            .describe('Number of results'),
+          offset: z
+            .number()
+            .int()
+            .min(0)
+            .default(0)
+            .describe('Pagination offset'),
+        },
+        async (params) => {
+          const result = await ctx.expenseService.findAll(ctx.businessId, {
+            categoryId: params.categoryId,
+            status: params.status,
+            from: params.from,
+            to: params.to,
+            limit: params.limit,
+            offset: params.offset,
+          });
+          await ctx.audit('expense.list', 'expense', null, { filters: params });
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
 
-    server.tool(
-      'get-expense-summary',
-      'Expense totals for an inclusive date range: pending + approved + paid, rejected apart, by category and month',
-      {
-        from: z
-          .string()
-          .regex(DATE_KEY)
-          .optional()
-          .describe('First day, YYYY-MM-DD (omit both for all time)'),
-        to: z
-          .string()
-          .regex(DATE_KEY)
-          .optional()
-          .describe('Last day, YYYY-MM-DD'),
-      },
-      async ({ from, to }) => {
-        const result = await ctx.expenseService.getSummary(
-          ctx.businessId,
-          from,
-          to,
-        );
-        await ctx.audit('expense.summary', 'expense', null, { from, to });
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+      server.tool(
+        'get-expense-summary',
+        'Expense totals for an inclusive date range: pending + approved + paid, rejected apart, by category and month',
+        {
+          from: z
+            .string()
+            .regex(DATE_KEY)
+            .optional()
+            .describe('First day, YYYY-MM-DD (omit both for all time)'),
+          to: z
+            .string()
+            .regex(DATE_KEY)
+            .optional()
+            .describe('Last day, YYYY-MM-DD'),
+        },
+        async ({ from, to }) => {
+          const result = await ctx.expenseService.getSummary(
+            ctx.businessId,
+            from,
+            to,
+          );
+          await ctx.audit('expense.summary', 'expense', null, { from, to });
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
 
     server.tool(
       'list-expense-categories',

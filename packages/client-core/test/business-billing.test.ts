@@ -19,7 +19,7 @@ const NOW = new Date('2026-10-20T10:00:00Z');
 const plan = (slug: string, price: string, purchasable = slug !== 'free'): Plan =>
   ({ slug, displayName: slug, priceMonthly: price, purchasable }) as unknown as Plan;
 const PLANS = [plan('free', '0.00'), plan('pro', '2499.00'), plan('enterprise', '8499.00')];
-const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null });
+const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null, aiMessagesPerPeriod: null });
 
 function b(over: Partial<BusinessBilling> = {}): BusinessBilling {
   return {
@@ -87,6 +87,22 @@ describe('businessPlanAction', () => {
   it('a scheduled downgrade target says so', () => {
     const s = paid({ billedPlan: ref('enterprise'), pendingPlan: ref('pro'), pendingPlanEffectiveAt: '2026-11-12T00:00:00Z' });
     expect(businessPlanAction(s, PLANS[1], PLANS)).toEqual({ kind: 'scheduled', effectiveAt: '2026-11-12T00:00:00Z' });
+  });
+
+  it('a paid plan with no payment product is "soon", never a checkout (plans v2)', () => {
+    const starter = plan('starter', '299.00', false);
+    expect(businessPlanAction(b(), starter, [...PLANS, starter])).toEqual({ kind: 'soon' });
+    expect(
+      businessPlanAction(b({ entitled: 'trial', plan: ref('pro'), billedPlan: ref('pro') }), { ...PLANS[1], purchasable: false }, PLANS),
+    ).toEqual({ kind: 'soon' });
+    // Managers still only read.
+    expect(businessPlanAction(b({ canManage: false }), starter, PLANS).kind).toBe('blocked');
+  });
+
+  it('a contact-sales plan is "contact", even priced 0.00', () => {
+    const ent = { ...plan('enterprise', '0.00', false), tier: 'ENTERPRISE', contactSales: true } as Plan;
+    expect(businessPlanAction(b(), ent, [...PLANS, ent])).toEqual({ kind: 'contact' });
+    expect(businessPlanAction(paid(), ent, [...PLANS, ent])).toEqual({ kind: 'contact' });
   });
 
   it('past due blocks changes; managers never get an action', () => {

@@ -1,8 +1,8 @@
 import { Prisma } from '@prisma/client';
 import type { SubscriptionPlan } from '@prisma/client';
 import {
-  TIER_ORDER,
   YEARLY_BILLING_ENABLED,
+  featureGranted,
   planSlugToTier,
 } from '@ocopus/domain';
 import type {
@@ -10,6 +10,15 @@ import type {
   SubscriptionPlanDto,
   SubscriptionPlansTrialDto,
 } from './dto/subscription-response.dto';
+import {
+  billingConfig,
+  rzpBillingUsable,
+} from 'src/lib/billing/billing-config';
+
+/** Razorpay can take a checkout here: the fake, or usable keys. */
+function razorpaySelling(): boolean {
+  return billingConfig().gateway === 'fake' || rzpBillingUsable();
+}
 
 /**
  * Plan rows store "unlimited" as `-1`. On the wire it is `null`; `0` stays
@@ -31,23 +40,29 @@ function money(value: Prisma.Decimal | string | number): string {
  * said Free had no inventory; the registry makes it a Free-tier feature).
  */
 export function featuresForPlan(slug: string): PlanFeaturesDto {
-  const tier = TIER_ORDER[planSlugToTier(slug)];
+  const tier = planSlugToTier(slug);
+  // Plan-level grants only: Free's two module picks (expenses is one) are a
+  // choice, not a grant, so Free says `expenses: false` here.
+  const has = (feature: string) => featureGranted(tier, feature);
   return {
-    kitchenDisplay: tier >= TIER_ORDER.PRO,
-    // Analytics is core for every business (BE-ANA-17); no level is gated.
-    analytics: 'advanced',
-    inventory: true,
-    expenses: true,
-    api: tier >= TIER_ORDER.ENTERPRISE,
-    whiteLabel: tier >= TIER_ORDER.ENTERPRISE,
+    kitchenDisplay: has('kds'),
+    // The home dashboard is core (BE-ANA-17); full analytics is GROWTH.
+    analytics: has('full-analytics') ? 'advanced' : 'basic',
+    inventory: has('inventory'),
+    expenses: has('expenses'),
+    api: has('api'),
+    whiteLabel: has('white-label'),
   };
 }
 
 export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
+  const tier = planSlugToTier(plan.slug);
+  const monthly = Number(plan.priceMonthly);
   return {
     id: plan.id,
     name: plan.name,
     slug: plan.slug,
+    tier,
     displayName: plan.displayName,
     description: plan.description ?? null,
     priceMonthly: money(plan.priceMonthly),
@@ -57,12 +72,28 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
       YEARLY_BILLING_ENABLED && plan.priceYearly != null
         ? money(plan.priceYearly)
         : null,
+    // Display only: the page may say "₹249/mo billed yearly" while the only
+    // checkout is monthly (D10). Zero (Free) has no yearly price.
+    listPriceYearly:
+      plan.priceYearly != null && Number(plan.priceYearly) > 0
+        ? money(plan.priceYearly)
+        : null,
+    contactSales: tier !== 'FREE' && !(monthly > 0),
     currency: plan.currency,
+    // On sale on the gateway that takes new checkouts (BE-RZP-04): a
+    // Razorpay plan id while Razorpay (or the fake) is on, else Dodo.
     purchasable:
-      !!plan.dodoProductId && plan.status === 'active' && plan.isPublic,
+      !!(billingConfig().razorpayCheckout
+        ? plan.rzpPlanIdMonthly && razorpaySelling()
+        : plan.dodoProductId) &&
+      plan.status === 'active' &&
+      plan.isPublic &&
+      monthly > 0,
     maxLocations: limitOrNull(plan.maxLocations),
     maxTeamMembers: limitOrNull(plan.maxTeamMembers),
     maxOrdersPerMonth: limitOrNull(plan.maxOrdersPerMonth),
+    aiMessagesPerPeriod: limitOrNull(plan.aiMessagesPerPeriod),
+    aiTrialMessages: limitOrNull(plan.aiTrialMessages),
     features: featuresForPlan(plan.slug),
     sortOrder: plan.sortOrder,
   };

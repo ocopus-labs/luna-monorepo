@@ -19,18 +19,27 @@
   } from '@ocopus/ui';
   import {
     ApiError,
+    TRACKER_STALE_MS,
     cancelTrackedOrder,
+    createAlertSounds,
     fetchTrackedOrder,
+    isCounterOrder,
     paymentLine,
     pollIntervalMs,
+    readyToCollect,
     reportPayment,
     sendFeedback,
     startDodoCheckout,
     statusDetail,
     statusHeadline,
     stillConfirming,
+    trackerClock,
     trackerPath,
     trackerSteps,
+    trackerTitle,
+    trackingExpiredOf,
+    type ExpiredTracker,
+    type SoundState,
     type TrackedOrder,
   } from '@ocopus/client-core';
   import { selfReportSchema } from '@ocopus/validation';
@@ -39,19 +48,35 @@
   import type { PageData } from './$types';
 
   /**
-   * The order tracker (PRD 06 §5.9, design U01): delivery orders get a map of
-   * the drop area on top; everyone gets the dark status sheet with the four
-   * icon steps, then payment (Pay now, I've already paid), the order, cancel
-   * while it's allowed, and feedback once it's done. Polls uncached every
-   * 10 s (3 s for 2 min after a gateway return), paused while hidden, stopped
-   * at a terminal state (ONL-FR-46).
+   * The order tracker (PRD 06 §5.9, design U01; public-display-tracking-brief
+   * §5.1): delivery orders get a map of the drop area on top; everyone gets
+   * the dark status sheet with the call number (the same one as the board
+   * and the receipt, D7) and the four icon steps, then payment (Pay now,
+   * I've already paid), the order, cancel while it's allowed, and feedback
+   * once it's done.
+   *
+   * A counter order that becomes ready while the page is open gets its ready
+   * moment (D13): the number large on a primary disc, a vibration, the tab
+   * title and the live region; the chime only after "Alert me". Polls
+   * uncached every 10 s (3 s for 2 min after a gateway return); in a hidden
+   * tab every 30 s until ready (D12); stops at a terminal state. A link for
+   * an order that ended over 30 days ago shows "This order is closed" and
+   * nothing else (D10).
    */
   let { data }: { data: PageData } = $props();
 
   const token = page.params.token ?? '';
   // svelte-ignore state_referenced_locally
   let order = $state<TrackedOrder | null>(data.order);
-  let stale = $state(false);
+  // svelte-ignore state_referenced_locally
+  let expired = $state<ExpiredTracker | null>(data.expired ?? null);
+  /** The last fetch failed; the line also shows after 30 s without a good one. */
+  let failed = $state(false);
+  // svelte-ignore state_referenced_locally
+  let updatedAt = $state<number | null>(data.order ? Date.now() : null);
+  let now = $state(Date.now());
+  let online = $state(true);
+  const stale = $derived(failed || (updatedAt !== null && now - updatedAt > TRACKER_STALE_MS));
   let confirmingSince = $state<number | null>(null);
   // svelte-ignore state_referenced_locally
   let lastStatus = $state<string>(data.order?.status ?? '');
@@ -64,43 +89,98 @@
 
   const currency = $derived(order?.currency ?? 'INR');
   const fmt = (n: number) => money(n, currency);
+  const zone = $derived(order?.business?.timezone ?? 'Asia/Kolkata');
+  const collect = $derived(!!order && readyToCollect(order));
+  // Delivery orders put the drop-area map beside the sheet on desktop; every
+  // other order is one centred column (brief §5.1, as the waitlist tracker).
+  const hasMap = $derived(order?.orderType === 'delivery' && !!order.deliveryArea);
+
+  // ── The ready alert (D13): vibrate, title and live region always; the
+  // chime only once the guest tapped "Alert me" (the tap unlocks audio).
+  let alertOn = $state(false);
+  let soundState = $state<SoundState>('blocked');
+  const sounds = createAlertSounds({ isMuted: () => !alertOn });
+
+  async function toggleAlert() {
+    if (alertOn) {
+      alertOn = false;
+      return;
+    }
+    soundState = await sounds.unlock();
+    alertOn = soundState === 'ready';
+  }
+
+  function readyMoment(next: TrackedOrder) {
+    announce = 'Your order is ready. Collect at the counter.';
+    try {
+      navigator.vibrate?.([200, 100, 200]);
+    } catch {
+      // Not allowed here (iOS, a hidden tab): the title and live region still say it.
+    }
+    sounds.play('hallReady', `ready:${next.id}:${next.readyAt ?? ''}`);
+  }
 
   async function refresh() {
     try {
       const next = await fetchTrackedOrder(storeClient(), token);
       if (next.status !== lastStatus) {
+        const wasReady = readyToCollect({ status: lastStatus, orderType: next.orderType });
         lastStatus = next.status;
         announce = statusHeadline(next);
+        if (readyToCollect(next) && !wasReady) readyMoment(next);
       }
       order = next;
-      stale = false;
-    } catch {
-      stale = true;
+      failed = false;
+      updatedAt = Date.now();
+    } catch (err) {
+      const closed = trackingExpiredOf(err);
+      if (closed) {
+        expired = closed;
+        order = null;
+        return;
+      }
+      failed = true;
     }
   }
 
   onMount(() => {
+    online = navigator.onLine;
+    soundState = sounds.state;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const tick = () => {
       clearTimeout(timer);
-      const ms = pollIntervalMs(order, confirmingSince);
-      if (ms === null || document.hidden) return;
+      if (expired || (!order && data.missing)) return;
+      const ms = pollIntervalMs(order, confirmingSince, Date.now(), document.hidden);
+      if (ms === null) return;
       timer = setTimeout(async () => {
         await refresh();
         tick();
       }, ms);
     };
+    // Back in view: fetch now. Hidden: keep a slow poll until ready (D12).
     const onVisible = () => {
       if (!document.hidden) void refresh().then(tick);
+      else tick();
     };
+    const onOnline = () => {
+      online = true;
+      void refresh().then(tick);
+    };
+    const onOffline = () => {
+      online = false;
+    };
+    const clock = setInterval(() => (now = Date.now()), 5_000);
     document.addEventListener('visibilitychange', onVisible);
-    window.addEventListener('online', onVisible);
-    if (!data.order && !data.missing) void refresh();
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    if (!data.order && !data.missing && !data.expired) void refresh();
     tick();
     return () => {
       clearTimeout(timer);
+      clearInterval(clock);
       document.removeEventListener('visibilitychange', onVisible);
-      window.removeEventListener('online', onVisible);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
     };
   });
 
@@ -131,18 +211,25 @@
 
   const confirming = $derived(confirmingSince !== null && stillConfirming(order));
   const pay = $derived(order ? paymentLine(order, fmt) : null);
+  // Delivery keeps its own estimate (deferred with delivery); counter and
+  // dine-in orders get "Ready by …" from `estimatedReadyAt` (statusDetail).
   const eta = $derived.by(() => {
-    if (!order || order.isTerminal) return null;
+    if (!order || order.isTerminal || order.orderType !== 'delivery') return null;
     const mins = order.deliveryEstimatedMinutes;
     if (!mins) return null;
-    const at = new Date(new Date(order.createdAt).getTime() + mins * 60_000);
-    return at.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+    return trackerClock(new Date(new Date(order.createdAt).getTime() + mins * 60_000).toISOString(), zone);
   });
   const expiresIn = $derived.by(() => {
     if (!order?.expiresAt || order.isTerminal) return null;
     const mins = Math.max(0, Math.round((Date.parse(order.expiresAt) - Date.now()) / 60_000));
     return mins;
   });
+  // "Alert me" is offered while a counter order is still being made.
+  const cooking = $derived(
+    !!order && isCounterOrder(order) && ['pending_approval', 'active', 'preparing'].includes(order.status),
+  );
+  // Asked when it's relevant: for a collected order, before the bill.
+  const feedbackFirst = $derived(!!order && isCounterOrder(order) && order.status === 'completed');
 
   // ── Actions ──
   let busy = $state(false);
@@ -206,6 +293,13 @@
       reportOpen = false;
       await refresh();
     } catch (err) {
+      const closed = trackingExpiredOf(err);
+      if (closed) {
+        reportOpen = false;
+        expired = closed;
+        order = null;
+        return;
+      }
       actionError = err instanceof ApiError ? err.message : 'We couldn’t send that. Try again.';
     } finally {
       busy = false;
@@ -219,6 +313,12 @@
       await sendFeedback(storeClient(), token, { rating, ...(comment.trim() && { comment: comment.trim() }) });
       feedbackState = 'sent';
     } catch (err) {
+      const closed = trackingExpiredOf(err);
+      if (closed) {
+        expired = closed;
+        order = null;
+        return;
+      }
       feedbackState = err instanceof ApiError && err.code === 'FEEDBACK_ALREADY_SUBMITTED' ? 'sent' : 'error';
     }
   }
@@ -229,26 +329,72 @@
 </script>
 
 <svelte:head>
-  <title>{order ? `Order ${order.dailyNumber ?? order.orderNumber}` : 'Your order'}{order?.business ? ` · ${order.business.name}` : ''}</title>
+  <title>{expired ? `Order closed${expired.name ? ` · ${expired.name}` : ''}` : trackerTitle(order)}</title>
   <meta name="robots" content="noindex" />
   <meta name="referrer" content="no-referrer" />
 </svelte:head>
 
 <p class="sr-only" aria-live="polite">{announce}</p>
 
-{#if !order}
+{#snippet feedbackSection()}
+  {#if canFeedback}
+    <section class="py-5" aria-labelledby="fb-title">
+      <h2 id="fb-title" class="text-base font-semibold">How was it?</h2>
+      {#if feedbackState === 'sent'}
+        <p class="mt-2 text-sm text-success" role="status">Thanks for your feedback.</p>
+      {:else}
+        <SegmentedControl
+          class="mt-3"
+          aria-label="Rating, 1 to 5 stars"
+          value={rating ? String(rating) : ''}
+          options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n), icon: 'favourite' as const }))}
+          onValueChange={(v) => (rating = Number(v))}
+        />
+        <Field.Root class="mt-3">
+          <Field.Label class="sr-only">Comment</Field.Label>
+          <Textarea bind:value={comment} rows={2} maxlength={1000} placeholder="Anything to tell the restaurant? (optional)" class="text-base" />
+        </Field.Root>
+        {#if feedbackState === 'error'}<p class="mt-2 text-sm text-destructive" role="alert">That didn’t send. Try again.</p>{/if}
+        <Button class="mt-3 rounded-full" disabled={rating < 1 || feedbackState === 'sending' || !online} onclick={feedback}>
+          {feedbackState === 'sending' ? 'Sending…' : 'Send feedback'}
+        </Button>
+      {/if}
+    </section>
+  {/if}
+{/snippet}
+
+{#if expired}
+  <main class="flex min-h-dvh items-center justify-center bg-background px-6">
+    <div class="w-full max-w-sm">
+      <EmptyState
+        icon="history"
+        title="This order is closed"
+        description={`${expired.name || 'The restaurant'} keeps order details on this page for 30 days after an order ends.`}
+        level={2}
+      >
+        {#snippet actions()}
+          {#if expired?.slug}
+            <Button variant="outline" class="rounded-full" href={`/order-online/${expired.slug}`}>Order again</Button>
+          {/if}
+        {/snippet}
+      </EmptyState>
+    </div>
+  </main>
+{:else if !order}
   <main class="flex min-h-dvh items-center justify-center bg-background px-6">
     <div class="w-full max-w-sm">
       {#if data.missing}
         <EmptyState icon="not-found" title="We couldn’t find this order" description="Check the link, or ask the restaurant." level={2} />
+      {:else if data.unavailable}
+        <EmptyState icon="suspend" title="This order page is unavailable" description="Contact the restaurant about your order." level={2} />
       {:else}
         <ErrorState title="We can’t load your order" message="Check your connection and try again." onRetry={refresh} level={2} />
       {/if}
     </div>
   </main>
 {:else}
-  <div class="min-h-dvh bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_28rem]">
-    {#if order.orderType === 'delivery' && order.deliveryArea}
+  <div class={cn('min-h-dvh bg-background', hasMap ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_28rem]' : 'lg:py-12')}>
+    {#if hasMap && order.deliveryArea}
       <div class="relative h-[42dvh] lg:sticky lg:top-0 lg:order-1 lg:h-dvh">
         <LocationPicker value={order.deliveryArea} onChange={() => {}} readonly class="h-[42dvh] lg:h-dvh" label="Delivery area" />
       </div>
@@ -257,36 +403,61 @@
     <main
       class={cn(
         'relative z-10 flex flex-col',
-        order.orderType === 'delivery' && order.deliveryArea ? '-mt-8 lg:mt-0' : '',
-        'lg:order-2 lg:min-h-dvh lg:border-l lg:border-border',
+        hasMap
+          ? '-mt-8 lg:order-2 lg:mt-0 lg:min-h-dvh lg:border-l lg:border-border'
+          : 'lg:mx-auto lg:w-full lg:max-w-[30rem]',
       )}
     >
       <section
-        class="rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background lg:rounded-none dark:bg-muted dark:text-foreground"
+        class={cn(
+          'rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background dark:bg-muted dark:text-foreground',
+          hasMap ? 'lg:rounded-none' : 'lg:rounded-[2rem]',
+        )}
         aria-labelledby="status-title"
       >
         <div class="flex items-center justify-between gap-3">
           <p class="text-sm text-background/70 dark:text-muted-foreground">
-            {order.business?.name ?? 'Your order'} · Order {order.dailyNumber ?? order.orderNumber}{order.tableNumber
-              ? ` · Table ${order.tableNumber}`
-              : ''}
+            {order.business?.name ?? 'Your order'}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}
           </p>
           {#if order.business?.logo}
             <img src={order.business.logo} alt="" class="size-9 rounded-xl object-cover" />
           {/if}
         </div>
-        <h1 id="status-title" class="mt-2 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty">
-          {confirming ? 'Confirming your payment' : statusHeadline(order)}
-        </h1>
-        <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">
-          {#if confirming}
-            If money left your account, you don’t need to pay again.
-          {:else if eta}
-            {order.orderType === 'delivery' ? 'Estimated delivery' : 'Estimated ready'} by {eta}
-          {:else}
-            {statusDetail(order)}
-          {/if}
-        </p>
+
+        {#if collect && !confirming}
+          <!-- The ready moment (brief §5.1.2): the number the counter calls, large. -->
+          <div class="mt-5 flex flex-col items-center text-center" data-ready-moment>
+            <p class="text-sm text-background/70 dark:text-muted-foreground">Your number</p>
+            <p
+              class="ready-disc mt-3 inline-flex h-40 min-w-40 items-center justify-center rounded-full bg-primary px-8 text-[6rem] leading-none font-bold tracking-[-0.03em] text-primary-foreground tabular-nums ring-4 ring-background/70 dark:ring-0"
+            >
+              <span class="sr-only">Order&nbsp;</span>{order.callNumber}
+            </p>
+            <h1 id="status-title" class="mt-6 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-balance">
+              {statusHeadline(order)}
+            </h1>
+            <p class="mt-1 max-w-[22rem] text-sm text-pretty text-background/70 dark:text-muted-foreground">
+              {statusDetail(order)}
+            </p>
+          </div>
+        {:else}
+          <p class="mt-3 flex items-baseline gap-2">
+            <span class="text-sm text-background/70 dark:text-muted-foreground">Order</span>
+            <span class="text-[2rem] leading-9 font-bold tracking-[-0.02em] tabular-nums">{order.callNumber}</span>
+          </p>
+          <h1 id="status-title" class="mt-1 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty">
+            {confirming ? 'Confirming your payment' : statusHeadline(order)}
+          </h1>
+          <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">
+            {#if confirming}
+              If money left your account, you don’t need to pay again.
+            {:else if eta}
+              Estimated delivery by {eta}
+            {:else}
+              {statusDetail(order)}
+            {/if}
+          </p>
+        {/if}
 
         {#if order.status !== 'cancelled'}
           <ol class="mt-6 flex items-center" aria-label="Order progress">
@@ -295,8 +466,11 @@
                 <span
                   class={cn(
                     'flex size-11 shrink-0 items-center justify-center rounded-full',
-                    s.state === 'current' && 'bg-primary text-primary-foreground',
-                    s.state === 'done' && 'text-primary',
+                    // The brand colour is too close to the light sheet for a
+                    // state cue (WCAG 1.4.11): done steps read in the sheet's
+                    // ink there, and the current disc gets an edge.
+                    s.state === 'current' && 'bg-primary text-primary-foreground ring-2 ring-background dark:ring-0',
+                    s.state === 'done' && 'text-background dark:text-primary',
                     s.state === 'upcoming' && 'text-background/40 dark:text-muted-foreground',
                   )}
                 >
@@ -307,7 +481,9 @@
                   <span
                     class={cn(
                       'mx-1 h-0 flex-1 border-t-2 border-dotted',
-                      s.state === 'done' ? 'border-primary' : 'border-background/30 dark:border-border',
+                      s.state === 'done'
+                        ? 'border-background dark:border-primary'
+                        : 'border-background/30 dark:border-muted-foreground/50',
                     )}
                     aria-hidden="true"
                   ></span>
@@ -319,10 +495,19 @@
             {#each steps as s (s.id)}<span class="flex w-11 justify-center whitespace-nowrap">{s.label}</span>{/each}
           </div>
         {/if}
+        {#if updatedAt !== null && !order.isTerminal}
+          <p class="mt-5 text-xs text-background/60 tabular-nums dark:text-muted-foreground">
+            Updated {trackerClock(new Date(updatedAt).toISOString(), zone)}
+          </p>
+        {/if}
       </section>
 
       <div class="flex flex-1 flex-col divide-y divide-border px-6 pb-16">
-        {#if stale}
+        {#if !online}
+          <div class="py-5">
+            <Alert tone="warning" title="You’re offline">This page will update when you’re back.</Alert>
+          </div>
+        {:else if stale && !order.isTerminal}
           <p class="py-3 text-sm text-muted-foreground" role="status">Can’t refresh right now. Retrying…</p>
         {/if}
         {#if justPlaced && order.status === 'pending_approval'}
@@ -330,6 +515,18 @@
         {/if}
         {#if paymentFailed}
           <div class="py-5"><Alert tone="warning" title="Payment didn’t start">Pay now, or pay at the restaurant.</Alert></div>
+        {/if}
+
+        {#if cooking && soundState !== 'unsupported'}
+          <section class="flex items-center justify-between gap-4 py-4" aria-label="Ready alert">
+            <p class="text-sm text-muted-foreground">
+              {alertOn ? 'We’ll play a sound when it’s ready. Keep this page open.' : 'Keep this page open to hear when it’s ready.'}
+            </p>
+            <Button variant="outline" size="sm" class="shrink-0 rounded-full" aria-pressed={alertOn} onclick={toggleAlert}>
+              <Icon name={alertOn ? 'sound-on' : 'bell'} size={16} />
+              {alertOn ? 'Alert on' : 'Alert me'}
+            </Button>
+          </section>
         {/if}
 
         {#if order.courier}
@@ -369,12 +566,12 @@
             {#if !confirming && (order.canPayOnline || order.canSelfReport)}
               <div class="flex flex-wrap gap-2">
                 {#if order.canPayOnline}
-                  <Button size="touch" class="rounded-full" onclick={payNow} disabled={busy}>
+                  <Button size="touch" class="rounded-full" onclick={payNow} disabled={busy || !online}>
                     Pay {fmt(order.balanceDue)} now
                   </Button>
                 {/if}
                 {#if order.canSelfReport && order.paymentMethod !== 'razorpay' && order.paymentMethod !== 'dodo'}
-                  <Button size="touch" variant="outline" class="rounded-full" onclick={() => (reportOpen = true)}>
+                  <Button size="touch" variant="outline" class="rounded-full" disabled={!online} onclick={() => (reportOpen = true)}>
                     I’ve already paid
                   </Button>
                 {/if}
@@ -383,8 +580,13 @@
           </section>
         {/if}
 
+        {#if feedbackFirst}{@render feedbackSection()}{/if}
+
         <section class="py-5" aria-labelledby="items-title">
-          <h2 id="items-title" class="text-base font-semibold">Your order</h2>
+          <div class="flex items-baseline justify-between gap-3">
+            <h2 id="items-title" class="text-base font-semibold">Your order</h2>
+            <p class="text-xs text-muted-foreground tabular-nums">Ref {order.orderNumber}</p>
+          </div>
           <ul class="mt-3 flex flex-col gap-3">
             {#each order.lines as line, i (i)}
               <li class={cn('flex justify-between gap-4', line.cancelled && 'text-muted-foreground line-through')}>
@@ -408,34 +610,11 @@
           </dl>
         </section>
 
-        {#if canFeedback}
-          <section class="py-5" aria-labelledby="fb-title">
-            <h2 id="fb-title" class="text-base font-semibold">How was it?</h2>
-            {#if feedbackState === 'sent'}
-              <p class="mt-2 text-sm text-success" role="status">Thanks for your feedback.</p>
-            {:else}
-              <SegmentedControl
-                class="mt-3"
-                aria-label="Rating, 1 to 5 stars"
-                value={rating ? String(rating) : ''}
-                options={[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: String(n), icon: 'favourite' as const }))}
-                onValueChange={(v) => (rating = Number(v))}
-              />
-              <Field.Root class="mt-3">
-                <Field.Label class="sr-only">Comment</Field.Label>
-                <Textarea bind:value={comment} rows={2} maxlength={1000} placeholder="Anything to tell the restaurant? (optional)" class="text-base" />
-              </Field.Root>
-              {#if feedbackState === 'error'}<p class="mt-2 text-sm text-destructive" role="alert">That didn’t send. Try again.</p>{/if}
-              <Button class="mt-3 rounded-full" disabled={rating < 1 || feedbackState === 'sending'} onclick={feedback}>
-                {feedbackState === 'sending' ? 'Sending…' : 'Send feedback'}
-              </Button>
-            {/if}
-          </section>
-        {/if}
+        {#if !feedbackFirst}{@render feedbackSection()}{/if}
 
         <section class="flex flex-col items-start gap-1 py-5 text-sm">
           {#if order.canCancel}
-            <Button variant="link" class="h-11 px-0 text-destructive" onclick={() => (cancelOpen = true)}>Cancel order</Button>
+            <Button variant="link" class="h-11 px-0 text-destructive" disabled={!online} onclick={() => (cancelOpen = true)}>Cancel order</Button>
           {:else if !order.isTerminal}
             <p class="text-muted-foreground">To change this order, contact the restaurant.</p>
           {/if}
@@ -486,3 +665,25 @@
     </Sheet.Content>
   </Sheet.Root>
 {/if}
+
+<style>
+  /* The ready moment's disc scales in; with reduced motion it simply appears. */
+  .ready-disc {
+    animation: ready-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ready-disc {
+      animation: none;
+    }
+  }
+  @keyframes ready-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1);
+    }
+  }
+</style>

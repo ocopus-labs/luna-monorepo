@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AskPrompt from '$lib/assistant/AskPrompt.svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -54,6 +55,7 @@
   import { publicEnv } from '$lib/env';
   import { rangeLabel as filingRange } from '$lib/finance/gst/format';
   import SectionView from '$lib/section/SectionView.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
@@ -117,7 +119,7 @@
   const report = createQuery(() => ({
     queryKey: reportKeys.hub(businessId, period.from, period.to),
     queryFn: () => fetchReport(client, businessId, period.from, period.to),
-    enabled: on,
+    enabled: on && !!access?.figures,
   }));
   const saved = createQuery(() => ({
     queryKey: reportKeys.saved(businessId),
@@ -397,6 +399,90 @@
   {/if}
 {/snippet}
 
+{#snippet books(a: NonNullable<typeof access>, biz: NonNullable<typeof business>)}
+  <section aria-labelledby="books-title" class="flex flex-col gap-4" data-section="books">
+    {@render sectionHead('books-title', 'For the books', null)}
+    <ul class="flex flex-col divide-y border-y">
+      {#if a.gst}
+        <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
+          <div class="flex min-w-0 flex-col">
+            <span class="font-medium text-foreground">GST</span>
+            <span class="text-[0.8125rem] text-muted-foreground"
+              >Output tax, invoices and credit notes for a filing period.</span
+            >
+          </div>
+          <Button href="{base}/gst" variant="outline"
+            ><Icon name="tax" size={16} />Open GST</Button
+          >
+        </li>
+      {/if}
+      {#if a.exportsPage}
+        <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
+          <div class="flex min-w-0 flex-col">
+            <span class="font-medium text-foreground">Exports</span>
+            <span class="text-[0.8125rem] text-muted-foreground"
+              >The GST return, payments, expenses and accounting-software files.</span
+            >
+          </div>
+          <Button href="{base}/exports" variant="outline"
+            ><Icon name="exports" size={16} />Open Exports</Button
+          >
+        </li>
+      {/if}
+      {#if a.quick.sales}
+        <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
+          <div class="flex min-w-0 flex-col">
+            <span class="font-medium text-foreground">Sales register</span>
+            <span class="text-[0.8125rem] text-muted-foreground"
+              >Every bill and credit note, {rangeWords}.</span
+            >
+          </div>
+          <Button
+            href="{api}{salesExportPath(biz.id, period.from, period.to)}"
+            download
+            variant="outline"><Icon name="download" size={16} />Download CSV</Button
+          >
+        </li>
+      {/if}
+    </ul>
+  </section>
+{/snippet}
+
+{#snippet quickExports()}
+  {#if quick.length}
+    <section aria-labelledby="quick-title" class="flex flex-col gap-4" data-section="quick">
+      {@render sectionHead(
+        'quick-title',
+        'Quick exports',
+        'CSV files for the selected dates. Each file holds up to 50,000 rows; choose a shorter range for more.',
+      )}
+      <ul class="flex flex-col divide-y border-y">
+        {#each quick as x (x.id)}
+          <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
+            <div class="flex min-w-0 flex-1 flex-col">
+              <span class="font-medium text-foreground">{x.title}</span>
+              <span class="text-[0.8125rem] text-muted-foreground">{x.body}</span>
+            </div>
+            {#if x.confirm}
+              <Button variant="outline" onclick={() => (piiOpen = true)}
+                ><Icon name="download" size={16} />{x.label}</Button
+              >
+            {:else if x.download}
+              <Button href={x.href} download variant="outline"
+                ><Icon name="download" size={16} />{x.label}</Button
+              >
+            {:else}
+              <Button href={x.href} variant="outline"
+                ><Icon name="arrow-right" size={16} />{x.label}</Button
+              >
+            {/if}
+          </li>
+        {/each}
+      </ul>
+    </section>
+  {/if}
+{/snippet}
+
 {#if business && access && !access.allowed}
   <StateNotice
     icon="forbidden"
@@ -416,9 +502,13 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if access.assistant}
-          <Button href="{base}/assistant" variant="ghost">
-            <Icon name="assistant" size={16} />Ask the assistant
-          </Button>
+          <!-- ANL-FR-50: names the range on screen so "this" reaches the assistant. -->
+          <AskPrompt
+            variant="popover"
+            label="Ask about this"
+            placeholder="Ask about these reports"
+            about={`Reports, ${rangeText}`}
+          />
         {/if}
         <PeriodStepper
           label={rangeText}
@@ -456,6 +546,17 @@
       </div>
     </header>
 
+    {#if access.planLocked}
+      <!-- plans v2: the figures are full analytics (Growth); GST and the
+           exports that aren't plan-gated stay. -->
+      <PlanLockedNotice
+        feature="full-analytics"
+        tenant={base}
+        owner={access.owner}
+        body="Sales summaries, daily figures, items, categories, payment methods, staff, saved reports and the report builder."
+      />
+      {#if full}{@render quickExports()}{:else}{@render books(access, business)}{/if}
+    {:else}
     <!-- an13 / an16: the sales summary, in the GST order. -->
     <section
       aria-labelledby="summary-title"
@@ -483,52 +584,7 @@
 
     {#if !full}
       <!-- an16: the accountant hub. GST and Exports, nothing else. -->
-      <section aria-labelledby="books-title" class="flex flex-col gap-4" data-section="books">
-        {@render sectionHead('books-title', 'For the books', null)}
-        <ul class="flex flex-col divide-y border-y">
-          {#if access.gst}
-            <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
-              <div class="flex min-w-0 flex-col">
-                <span class="font-medium text-foreground">GST</span>
-                <span class="text-[0.8125rem] text-muted-foreground"
-                  >Output tax, invoices and credit notes for a filing period.</span
-                >
-              </div>
-              <Button href="{base}/gst" variant="outline"
-                ><Icon name="tax" size={16} />Open GST</Button
-              >
-            </li>
-          {/if}
-          {#if access.exportsPage}
-            <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
-              <div class="flex min-w-0 flex-col">
-                <span class="font-medium text-foreground">Exports</span>
-                <span class="text-[0.8125rem] text-muted-foreground"
-                  >The GST return, payments, expenses and accounting-software files.</span
-                >
-              </div>
-              <Button href="{base}/exports" variant="outline"
-                ><Icon name="exports" size={16} />Open Exports</Button
-              >
-            </li>
-          {/if}
-          {#if access.quick.sales}
-            <li class="flex flex-wrap items-center justify-between gap-4 py-3.5">
-              <div class="flex min-w-0 flex-col">
-                <span class="font-medium text-foreground">Sales register</span>
-                <span class="text-[0.8125rem] text-muted-foreground"
-                  >Every bill and credit note, {rangeWords}.</span
-                >
-              </div>
-              <Button
-                href="{api}{salesExportPath(business.id, period.from, period.to)}"
-                download
-                variant="outline"><Icon name="download" size={16} />Download CSV</Button
-              >
-            </li>
-          {/if}
-        </ul>
-      </section>
+      {@render books(access, business)}
     {:else if reportState.status !== 'error'}
       <!-- Daily. (A failed report shows its error once, in the summary.) -->
       <section aria-labelledby="daily-title" class="flex flex-col gap-4" data-section="daily">
@@ -857,38 +913,7 @@
       </section>
 
       <!-- an14: quick exports. -->
-      {#if quick.length}
-        <section aria-labelledby="quick-title" class="flex flex-col gap-4" data-section="quick">
-          {@render sectionHead(
-            'quick-title',
-            'Quick exports',
-            'CSV files for the selected dates. Each file holds up to 50,000 rows; choose a shorter range for more.',
-          )}
-          <ul class="flex flex-col divide-y border-y">
-            {#each quick as x (x.id)}
-              <li class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3.5">
-                <div class="flex min-w-0 flex-1 flex-col">
-                  <span class="font-medium text-foreground">{x.title}</span>
-                  <span class="text-[0.8125rem] text-muted-foreground">{x.body}</span>
-                </div>
-                {#if x.confirm}
-                  <Button variant="outline" onclick={() => (piiOpen = true)}
-                    ><Icon name="download" size={16} />{x.label}</Button
-                  >
-                {:else if x.download}
-                  <Button href={x.href} download variant="outline"
-                    ><Icon name="download" size={16} />{x.label}</Button
-                  >
-                {:else}
-                  <Button href={x.href} variant="outline"
-                    ><Icon name="arrow-right" size={16} />{x.label}</Button
-                  >
-                {/if}
-              </li>
-            {/each}
-          </ul>
-        </section>
-      {/if}
+      {@render quickExports()}
 
       <!-- an15: saved reports and accounting exports. -->
       {#if access.saved}
@@ -1031,6 +1056,7 @@
           </SectionView>
         </section>
       {/if}
+    {/if}
     {/if}
   </div>
 

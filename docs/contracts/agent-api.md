@@ -1,7 +1,7 @@
 # Agent API Contract
 
 **Frozen for:** B1 – B4 of [`../AGENT-BUILD-BATCHES.md`](../AGENT-BUILD-BATCHES.md)
-**Version:** 1.6 · **Date:** 2026-07-28
+**Version:** 1.8 · **Date:** 2026-10-11
 
 This is the single interface between the backend and frontend tracks. Both build against
 this file, not against each other.
@@ -95,8 +95,9 @@ interface ApiError {
 
 > `message` is an **array** in practice: the global `AllExceptionsFilter` wraps
 > every message, single or not, so validation output and one-line errors have the
-> same shape. Clients must accept both. `details` is documented in v1–v1.2 but was
-> never emitted; it is dropped rather than left as a promise nothing keeps.
+> same shape. Clients must accept both. A coded error may also carry a small
+> `details` object (v1.8: `QUOTA_EXCEEDED` sends `{ scope, resetsAt }`); uncoded
+> errors never do.
 
 | Code | Status | Meaning |
 |------|--------|---------|
@@ -104,10 +105,19 @@ interface ApiError {
 | `NO_APPROVAL_SECRET` | 503 | `AI_TOOL_APPROVAL_SECRET` unset — deployment fault |
 | `FEATURE_DISABLED` | 403 | Business has not enabled `ai-assistant` (B2+) |
 | `NO_TOOLS` | 403 | The caller's role grants no usable tools (B2+) |
-| `FEATURE_GRACE_READONLY` | 403 | Subscription in grace: reads allowed, writes refused |
-| `NOTHING_TO_RESUME` | 409 | Approval continuation for a turn with nothing pending |
+| `FEATURE_GRACE_READONLY` | 403 | The plan no longer includes the assistant and the grace period is running: history readable, nothing can be sent. From v1.7 also a `ready:false` status code. (Grace for *other* features does not block the assistant's own writes; it only narrows the tools, reported as `status.writes`.) |
+| `NOTHING_TO_RESUME` | 409 | Approval continuation for a turn with nothing pending: already answered (on this or another device), lost the claim to a concurrent continuation, superseded, or a branched copy (v1.7) |
+| `APPROVAL_INCOMPLETE` | 400 | A continuation must answer every pending action in the turn, once each (v1.7) |
+| `INVALID_MESSAGE_PARTS` | 400 | A user message may carry only `text` parts, at most 8,000 characters in total; `role: 'assistant'` is refused (v1.7) |
+| `CONSENT_REQUIRED` | 403 | The caller has not acknowledged the current disclosure for this business (v1.7) |
+| `CONSENT_VERSION_MISMATCH` | 409 | `POST /consent` named a version or provider list that is no longer current (v1.7) |
+| `FEATURE_NOT_IN_PLAN` | 403 | The business's plan is below the `ai-assistant` tier (from the feature guard). `PLAN_FEATURE_REQUIRED` means the same where a feature is being switched on; treat both alike |
+| `BUSINESS_SUSPENDED` / `BUSINESS_DELETED` | 403 | From the business access guard, on any route |
+| `ROLE_REQUIRED` | 403 | The caller's role is not in `AGENT_ROLES` (from the roles guard) |
 | `INVALID_CURSOR` | 400 | A `cursor` / `before` value this server did not mint |
-| `QUOTA_EXCEEDED` | 429 | Daily message or token budget spent (B2+) |
+| `QUOTA_EXCEEDED` | 429 | Allowance spent (v1.8). `details.scope` is `'business'` (this period's business allowance) or `'person'` (the caller's daily limit); `details.resetsAt` is when sending works again |
+| `TURN_TOO_LARGE` | 422 | A turn reached the 60,000-token ceiling and was ended (v1.8). Arrives **mid-stream** as an `error` part with this code, plus a persisted `data-turn-error` part; the partial answer stays and the turn counts once |
+| `SETTINGS_CONFLICT` | 409 | `PUT /settings` sent a stale `expectedVersion` (v1.8) |
 | `RATE_LIMITED` | 429 | Too many requests; honour `Retry-After` |
 | `SESSION_NOT_FOUND` | 404 | Unknown session, or one belonging to another user |
 | `MESSAGE_NOT_FOUND` | 404 | Unknown message, or one in a session belonging to another user (B4) |
@@ -126,13 +136,85 @@ type AgentStatus =
       providers: { slug: string; label: string }[];
       defaultProviderSlug: string;
       locale: { currency: string; timezone: string };                  // B3+
-      quota?: { messagesUsed: number; messagesLimit: number | null };  // B2+
+      quota: AgentQuota;                                               // v1.8
+      writes: 'allowed' | 'grace_readonly';                            // v1.7
+      planTier: 'FREE' | 'PRO' | 'ENTERPRISE';                         // v1.7
+      canManage: boolean;                                              // v1.7
+      consent: AgentConsent;                                           // v1.7
     }
-  | { ready: false; code: string; message: string };
+  | { ready: false; code: string; message: string; canManage: boolean };
+
+/** v1.7 (BE-AI-03, D18). One acknowledgement per user per business. */
+interface AgentConsent {
+  /** True until this user acknowledges `version` for exactly `providers`. */
+  required: boolean;
+  /** `ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`. */
+  version: string;
+  /** Slugs the disclosure names right now (= `providers[].slug`), sorted. */
+  providers: string[];
+  /** When the current version was acknowledged; null while `required`. */
+  acknowledgedAt: Timestamp | null;
+}
 ```
 
-`quota.messagesLimit` of `null` means unlimited on this plan. Absent `quota` means quota is
-not enforced for this business.
+**v1.7 fields.**
+
+- `writes` is `grace_readonly` while the business is in feature grace (billing overdue
+  or just downgraded): the tool surface keeps reads only, so the composer stays usable for
+  questions and the UI says changes are paused *before* the first refused write.
+- `planTier` is the business's entitled tier, and `canManage` is true for the roles that
+  carry the bill (`AGENT_MANAGE_ROLES`: super admin, franchise owner, owner): the ones
+  shown "Turn on in Features", "See plans" and "Update billing".
+- `consent.required` is `true` for a first-time user, and again whenever
+  `ASSISTANT_DISCLOSURE_VERSION` changes or the provider list differs from the one the
+  user acknowledged. While it is true, `/chat` refuses with `403 CONSENT_REQUIRED`.
+
+### `POST /consent` (v1.7)
+
+Request: `{ version: string; providers: string[] }`, exactly what `status.consent`
+said. Response `200`: `AgentConsent` with `required: false`.
+
+`409 CONSENT_VERSION_MISMATCH` when either no longer matches the server's current
+disclosure (the provider list changed between reading status and acknowledging): re-read
+`/status` and show the new text. Idempotent: acknowledging the same version twice keeps
+one row and updates `acknowledgedAt`. `503 NO_PROVIDER` when no provider is enabled
+(there is nothing to disclose yet).
+
+### Allowance — `quota` (v1.8, BE-AI-05/06)
+
+```ts
+interface AgentQuota {
+  /** The business allowance for the current period. */
+  business: {
+    state: 'ok' | 'warning' | 'exhausted';   // warning from `warnAt` of the total
+    trial: boolean;                          // the period is a trial (ends with it)
+    periodStart: Timestamp;
+    periodEnd: Timestamp;                    // = when it resets
+    warnAt: number;                          // 0.8
+    percent?: number | null;                 // owners and managers; null = unlimited
+    used?: number;                           // owners only
+    limit?: number | null;                   // owners only; null = unlimited
+    bonus?: number;                          // owners only: pack/comp messages this period
+  };
+  /** The caller's own daily limit, when one applies (owner setting or platform ceiling). */
+  person?: { used: number; limit: number; resetsAt: Timestamp };
+}
+```
+
+- One **message** is one user turn: a send, a regeneration or an edit-and-resend. An approval
+  continuation is free; a stopped turn still counts. The message is reserved atomically before
+  the model runs, so concurrent sends cannot overshoot; a turn refused before the first provider
+  call (a regeneration target that vanished) is given back.
+- The period is the **business-local calendar month** (IST when the business has no zone of its
+  own); a trial is one period for the whole trial. The allowance comes from the plan
+  (`aiMessagesPerPeriod`, `aiTrialMessages`; Pro 1,000, Enterprise 5,000, Pro trial 150 as
+  planning defaults).
+- What each role sees is trimmed **by the server** (D6): owners (`canManage`) get `used`,
+  `limit`, `bonus` and `percent`; managers `percent` only; staff only `state` and the dates.
+  Never money (D12).
+- `person` resets at the next business-local midnight. The owner sets it (default 100, `null`
+  for none); the platform's `AGENT_DAILY_MESSAGE_LIMIT` is a ceiling above it.
+- Owners are emailed once per period at 80 % and at 100 %.
 
 `locale` is how the business writes numbers and dates, and it is here rather than on the
 page's business context because the floating panel mounts outside any route that loads one.
@@ -144,6 +226,35 @@ Every amount a tool returns is formatted with it.
 `ready: false` carries the same `code` values as the error table, so one client-side mapping
 covers both. B2 added `NO_TOOLS` for a role with no usable tools; `NO_API_KEY`, which B1
 could return, no longer exists.
+
+---
+
+### `GET /settings`, `PUT /settings` (v1.8, owners)
+
+`AGENT_MANAGE_ROLES` only (super admin, franchise owner, owner). Features › Assistant.
+
+```ts
+interface AgentSettings {
+  dailyLimitPerPerson: number | null;        // 1..10,000; null = no extra limit
+  roles: ('manager' | 'staff')[];            // who besides owners may use it
+  disabledProviders: string[];               // D19 opt-outs (slugs)
+  version: number;                           // send back as expectedVersion
+  providers: { slug: string; label: string; enabled: boolean }[];  // platform-usable ones
+  allowance: { limit: number | null; trial: boolean; planName: string;
+               periodStart: Timestamp; periodEnd: Timestamp };
+  consent: { acknowledged: number; people: number };  // counts only, never who
+}
+```
+
+`PUT` body: any of `dailyLimitPerPerson`, `roles`, `disabledProviders`, plus `expectedVersion`
+(stale → `409 SETTINGS_CONFLICT`). A slug the provider registry does not know is a `400`. An
+opt-out for a provider the platform has paused (not in `providers` right now) is kept when a
+save omits it. Audited. Responds with `AgentSettings`.
+
+A manager or staff member whose role the owner switched off gets `403 ROLE_REQUIRED` on every
+agent route, including `/status`. Opting out of a provider removes it from `/status`
+`providers`, from the model fallback and from the disclosure, so consent is asked again for the
+new list (D18).
 
 ---
 
@@ -254,18 +365,22 @@ history from its own store.
 ```ts
 interface ChatRequest {
   message?: {
-    id?: string;                  // ignored for user turns; the server mints its own
-    role: 'user' | 'assistant';
-    parts: MessagePart[];
+    id?: string;                  // ignored; the server mints its own
+    role: 'user';                 // v1.7: 'assistant' is refused (400 INVALID_MESSAGE_PARTS)
+    parts: { type: 'text'; text: string }[];  // v1.7: text only, at most 8,000 chars in total
   };
-  /** B4. Re-run the thread from this message. Mutually exclusive with `message`. */
+  /** B4. Re-run the thread from this message. */
   regenerateFromMessageId?: string;
+  /** v1.7 (BE-AI-02). Answers to the trailing turn's pending approvals. */
+  approvals?: { toolCallId: string; approved: boolean }[];
   providerSlug?: string;          // overrides the session's model for this turn
 }
 ```
 
-Exactly one of `message` and `regenerateFromMessageId` must be present; sending both, or
-neither, is a `400`.
+Allowed combinations: `message` (a new question), `regenerateFromMessageId` (do that
+again), both together (edit-and-resend, below), or `approvals` alone (an approval
+continuation). Anything else (neither, or `approvals` with either of the others) is a
+`400`.
 
 ### Regeneration (B4)
 
@@ -292,32 +407,66 @@ same reasoning that makes `DELETE /sessions/:id` a soft delete.
 `409 NOTHING_TO_REGENERATE` when nothing would be left to send — regenerating the first
 message of a thread, when that message is an assistant turn with no question before it.
 
-`role: 'assistant'` is how an **approval continuation** is sent: once the operator answers,
-the SDK re-sends the paused assistant message with the answer attached. The server does not
-trust that message. It takes its own stored copy of the turn and overlays a client part only
-when the stored part is genuinely awaiting approval, the `toolCallId` matches, and the
-`input` is structurally identical to what it recorded. Everything else the client sent —
-added text, extra tool parts, fabricated `output-available` results — is discarded.
+### Approval continuations (v1.7, BE-AI-01/02)
 
-That third condition is the one that matters. The SDK's HMAC signs the *approval*, not the
-transcript, so without an input comparison a client could answer "approve" to a ₹450 refund
-while swapping the amount to ₹45,000 and the signature would still verify.
+An approval continuation carries **only the answers**: `{ approvals: [{ toolCallId,
+approved }] }`. Until v1.6 the client re-sent the paused assistant message with the
+answer folded into its tool part, and the server copied that part back, so a client
+could replace `approval-requested` with a fabricated `output-available` and forge both
+the result the model narrated and the audit row (AI-07). From v1.7 the server builds the
+`approval-responded` part itself, from its own stored copy (including the signed
+approval request), and reads nothing else from the client about the turn.
+
+The server then guarantees **each approved call runs at most once** (AI-06):
+
+1. The trailing stored turn must be an assistant turn with pending approvals
+   (otherwise `409 NOTHING_TO_RESUME`), and `approvals` must answer every one of them,
+   once each (otherwise `400 APPROVAL_INCOMPLETE`; an unknown `toolCallId` is a stale
+   client and is also `409 NOTHING_TO_RESUME`).
+2. Inside one transaction each `agent_tool_calls` row is claimed with a conditional
+   update `approval-requested` to `approval-responded`, and the answered turn is written
+   back **before** the model runs. A second continuation (a double click, a retry, a
+   second tab, another device) loses the claim and gets `409 NOTHING_TO_RESUME`; it never
+   reaches the model, so the tool cannot run twice.
+3. A turn copied by `branch` has no claimable rows, so its approvals are not answerable
+   (`409 NOTHING_TO_RESUME`); render them as "Not answered in this copy".
+
+The answered turn also gains one `data-approval` part per answer, written to the stream
+and persisted, so a reopened thread can say when it was answered:
+
+```ts
+{ type: 'data-approval'; id: string;   // the toolCallId
+  data: { toolCallId: string; approved: boolean; answeredAt: Timestamp } }
+```
+
+After a dropped stream, **re-read the session** (`GET /sessions/:id`) rather than
+re-sending: the claim already happened, and a resend is a `409`.
+
+The SDK's HMAC signs the approval request, not the transcript; the server-built part
+keeps the input it recorded, so a client can no longer swap a ₹450 refund for ₹45,000.
+
+**Mid-stream errors.** Once the stream has started, a failure arrives as an `error` part
+whose `errorText` is JSON: `{"code":"PROVIDER_ERROR","message":"…"}` (v1.7). A tool that fails keeps its own sentence in the tool part's `errorText` (not JSON). Parse the stream error part,
+and fall back to `UNKNOWN` when it is not JSON. The partial turn is saved.
 
 > Previously the client sent the entire `messages` array and the server replayed it into the
 > model. That let a client forge prior assistant turns and fabricated tool results to steer
 > the model toward a tool call it never legitimately reached. Do not reintroduce a
 > client-supplied transcript.
 
-**Response:** `200` with `Content-Type: text/event-stream`, an AI SDK v7 UI message stream.
-Consume it with `@ai-sdk/svelte`'s `Chat` + `DefaultChatTransport`; do not hand-parse.
+**Response:** `200` with `Content-Type: text/event-stream`, an AI SDK v7 UI message stream
+(`data: <chunk JSON>` frames ending in `data: [DONE]`). v1.7: the web reads it with its own
+transport in `packages/client-core/src/agent` (so it can send `{ approvals }` and switch on
+codes before and during the stream); any reader of the SDK's UI message chunk format works.
 
 Errors before the stream opens use the standard `ApiError` body. Once the stream has
 started, failures arrive as an `error` part inside the stream — the status code is already
 sent and cannot change.
 
 **Approvals.** When a tool needs approval the stream emits a tool part in
-`approval-requested`. The client responds with `Chat.addToolApprovalResponse({ id, approved })`
-and the run resumes. From B0 the gate is default-deny: **every tool that changes data pauses**,
+`approval-requested`. The client records the answer locally (for example with
+`Chat.addToolApprovalResponse`), but its transport sends only `{ approvals }` (above), and
+the run resumes. From B0 the gate is default-deny: **every tool that changes data pauses**,
 not just deletes and refunds. Expect approvals on routine writes.
 
 ---
@@ -349,9 +498,12 @@ interface UsageResponse {
   scope: 'me' | 'business';       // echoed, so a client cannot mislabel the chart
   from: string;                   // the range actually applied, after defaults
   to: string;
-  totals: { messages: number; tokens: number; costMinor: number; currency: string };
+  totals: {
+    messages: number; tokens: number; costMinor: number; currency: string;
+    activePeople?: number;        // v1.8, scope=business only: a count, never who
+  };
   daily: { date: string; messages: number; tokens: number; costMinor: number }[];
-  quota?: { messagesLimit: number | null; resetsAt: Timestamp };
+  quota: AgentQuota;              // v1.8: same shape and trimming as /status
 }
 ```
 
@@ -359,8 +511,9 @@ interface UsageResponse {
 with no activity are **omitted**, not zero-filled — a client drawing a chart should fill its
 own axis rather than have the server guess the granularity it wants.
 
-`quota` appears on the same terms as on `/status`: only when a cap is configured, and always
-about the caller regardless of `scope`. `resetsAt` is the next business-local midnight.
+`quota` is the same block as on `/status` (v1.8), trimmed to the caller's role whatever the
+`scope`. With `scope=business`, `totals.activePeople` counts the people who sent a message in
+the range (a count, never who). Days are business-local, IST when the business has none.
 
 `costMinor` is in the currency's minor unit (paise for INR) as an integer — never a float.
 
@@ -454,13 +607,37 @@ so reopening a thread still explains what was approved.
 `text` never quotes personal data back — a phone number in a transcript would be plaintext
 PII in a table that, unlike `Customer`, is not encrypted at rest.
 
+### Turn too large (v1.8)
+
+A turn that spends 60,000 tokens across its steps stops before the next step. The stream then
+carries a `data-turn-error` part `{ code: 'TURN_TOO_LARGE', message }` (persisted with the
+assistant message, so a reopened thread shows it) followed by an `error` part whose
+`errorText` is the same JSON. The partial answer stays; the turn counted once.
+
+### Retention (v1.8, BE-AI-16)
+
+A deleted conversation is purged 30 days after deletion; one with no new message for 180 days
+is purged too (`ASSISTANT_RETENTION` in `@ocopus/domain`). Its tool-call audit rows stay with
+their payload cleared, and `AuditLog` is untouched. The disclosure says so, and its version was
+bumped, so everyone is asked once more.
+
+### Encryption at rest (v1.7)
+
+Tool-part `input`, `output` **and `errorText`** (BE-AI-11, AI-24) are encrypted in
+`agent_messages.parts`, and `agent_tool_calls.error_text` is encrypted too. Text parts stay
+readable because message search matches on them. A field that cannot be decrypted reads
+`{ error: 'This result could not be decrypted.' }` (input/output) or that same sentence
+(`errorText`); show "This result can't be shown".
+
 ---
 
 ## 7. Mocking
 
-The frontend ships fixtures behind `PUBLIC_AGENT_MOCK=1` in `frontend/src/lib/api/agent.ts`.
-Fixtures live beside it and must satisfy the types above — if the contract changes, the
-fixtures fail to compile, which is the point.
+v1.7: the API has a scripted **fake AI provider** (`AI_PROVIDER_FAKE=1`, development and
+tests only). Boot fails when it is requested under `NODE_ENV=production`, and when a real
+provider is configured under `NODE_ENV=test`. It streams deterministic answers, tool
+calls, approvals and errors, so the web runs against the real API with no provider
+traffic. The script is in `apps/api/src/modules/ai/testing/fake-provider.ts`.
 
 Integration checkpoint at the end of each batch: set `PUBLIC_AGENT_MOCK=0`, run the flow
 against the real backend, then run the `api-contract-checker` agent.
@@ -477,6 +654,8 @@ against the real backend, then run the `api-contract-checker` agent.
 | 1.4 | 2026-07-28 | **§1 / error table** — `Cursor` is now a keyset token, not a row id, and an unrecognised one is `400 INVALID_CURSOR`. Opaque either way, so a client that passes it back verbatim is unaffected; a client that had been synthesising cursors from `AgentSession.id` breaks, which is the intent. `nextCursor` / `prevCursor` are unchanged in shape and are now actually consumed by the UI. |
 | 1.5 | 2026-07-28 | **§2 / §6 — B3 freeze.** `/status` gains `locale: { currency, timezone }` (additive). The envelope is corrected against what the backend actually emits: `total` → `meta`, `label` → `title`, `align` dropped, `title`/`data` added, `ValueFormat` gains `boolean` and `text`, and `column.key` may be a dotted path. **Breaking correction:** money is in **major** units, not integer minor units as v1 specified — no service returns minor units, so a v1 client would have shown every amount at 1% of its value. Consequences arrive as a `data-consequence` part rather than `ToolApproval.consequence`, which was removed: the SDK's approval chunk has no free-text field. |
 | 1.6 | 2026-07-28 | **§3 / §4 / §5 — B4 freeze.** `POST /sessions/:id/branch` forks a thread at a message. `ChatRequest.regenerateFromMessageId` returns, now implemented: `message` becomes optional and exactly one of the two is required, with both together meaning edit-and-resend. Regeneration **supersedes** rather than deletes, so the `AgentToolCall` audit trail survives a retry; `messageCount` is documented as monotonic for the same reason. `GET /usage` gains `scope` (owner-only `business`), echoes the range it applied, and omits empty days. New codes `MESSAGE_NOT_FOUND` (404) and `NOTHING_TO_REGENERATE` (409). `costMinor` is documented as structurally `0` until per-model prices are persisted — the field was specified in v1 and no code path has ever written a non-zero value into it. |
+| 1.7 | 2026-10-11 | **Assistant phase A (safe thread).** **Breaking:** an approval continuation is `{ approvals: [{ toolCallId, approved }] }`; `message.role: 'assistant'` is refused, and a user message carries `text` parts only (at most 8,000 chars): `400 INVALID_MESSAGE_PARTS`. Each approved call is claimed once in a transaction before the model runs; a second continuation is `409 NOTHING_TO_RESUME`, an incomplete one `400 APPROVAL_INCOMPLETE`. New `data-approval` part. `/status` gains `writes`, `planTier`, `canManage` and `consent`; new `POST /consent`; `/chat` refuses with `403 CONSENT_REQUIRED` until acknowledged. Mid-stream `errorText` is JSON with a `code`. Tool `errorText` is encrypted at rest. `create-order` / `add-order-items` are no longer in the tool set (AI-20). §4: both `message` and `regenerateFromMessageId` together is edit-and-resend. The fake provider replaces `PUBLIC_AGENT_MOCK`. |
+| 1.8 | 2026-10-11 | **Assistant phase B (allowance).** **Breaking:** `quota` on `/status` and `/usage` is always present and is the `AgentQuota` shape (business allowance trimmed by role, optional person limit); `messagesUsed`/`messagesLimit`/`resetsAt` are gone. `QUOTA_EXCEEDED` carries `details.scope` and `details.resetsAt`. New code `TURN_TOO_LARGE` (mid-stream, plus a `data-turn-error` part). New `GET`/`PUT /settings` (owners). A switched-off role gets `ROLE_REQUIRED` everywhere. `/usage?scope=business` adds `totals.activePeople`. Providers are per business after opt-outs. Retention (30/180 days) and a new disclosure version. |
 | 1.3 | 2026-07-28 | **Error shape / table / §4** — documents what was already true rather than changing behaviour. `message` is `string \| string[]`; `details` never existed and is removed. Two codes the backend already emitted are now listed: `FEATURE_GRACE_READONLY` (403) and `NOTHING_TO_RESUME`, which moved from 503 to **409** — the server is healthy, the client is replaying a stale turn, and a 503 invites a retry that cannot succeed. `ChatRequest.regenerateFromMessageId` is **removed** until B4 implements it; it was accepted by the DTO and silently discarded. |
 
 ### Implementation notes (B1)

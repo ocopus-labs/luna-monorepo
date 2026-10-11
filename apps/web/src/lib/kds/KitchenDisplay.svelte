@@ -162,8 +162,15 @@
     const list = (tickets.data ?? []).filter(
       (o) => o.status !== 'pending_approval' && o.status !== 'serving',
     );
+    // Ready-to-serve lines (bottled water) never reach the kitchen; the
+    // server already leaves them out, this keeps a stale payload honest.
     return list
-      .map((o) => ({ ...o, lines: o.lines.map((l) => ({ ...l, status: statusOf(o, l) })) }))
+      .map((o) => ({
+        ...o,
+        lines: o.lines
+          .filter((l) => !l.readyToServe)
+          .map((l) => ({ ...l, status: statusOf(o, l) })),
+      }))
       .filter(
         (o) =>
           o.lines.some((l) => l.status !== 'cancelled' && l.status !== 'served') ||
@@ -496,7 +503,10 @@
   const recentList = $derived(
     (recent.data?.orders ?? []).filter(
       (o) =>
-        o.completedAt && now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000,
+        o.completedAt &&
+        now.current - Date.parse(o.completedAt) <= KDS_RECENT_MINUTES * 60_000 &&
+        // An order of only ready-to-serve lines was never the kitchen's.
+        o.lines.some((l) => !l.readyToServe),
     ),
   );
   // BE-ORD-08 Recall: an order completed in the last 10 minutes goes back
@@ -687,7 +697,7 @@
           <EmptyState
             icon="kitchen"
             title="The kitchen display isn't on your plan"
-            description="Tickets, timers, stations and sounds come with the Pro plan. An owner can upgrade."
+            description="Tickets, timers, stations and sounds come with Growth and the plans above it. An owner can upgrade."
             align="start"
           >
             {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button

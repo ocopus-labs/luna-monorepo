@@ -12,15 +12,20 @@
     description?: string;
     /** Status or action beside the title, e.g. an "On" badge. */
     aside?: Snippet;
+    /** Title and description above the content, full width (wide tables). */
+    stacked?: boolean;
     children: Snippet;
   }
 
-  let { id, title, description, aside, children }: Props = $props();
+  let { id, title, description, aside, stacked = false, children }: Props = $props();
 </script>
 
 <section
   aria-labelledby="{id}-title"
-  class="grid scroll-mt-6 gap-x-8 gap-y-5 border-t py-8 first:border-t-0 first:pt-0 lg:grid-cols-[11rem_minmax(0,1fr)] 2xl:grid-cols-[13rem_minmax(0,1fr)] 2xl:gap-x-12"
+  class={[
+    'grid scroll-mt-6 gap-x-8 gap-y-5 border-t py-8 first:border-t-0 first:pt-0',
+    !stacked && 'lg:grid-cols-[11rem_minmax(0,1fr)] 2xl:grid-cols-[13rem_minmax(0,1fr)] 2xl:gap-x-12',
+  ]}
   {id}
   data-section
 >

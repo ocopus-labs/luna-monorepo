@@ -1,6 +1,13 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import type { LanguageModel } from 'ai';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { isFakeAiActive } from 'src/lib/ai';
+import {
+  FAKE_PROVIDER,
+  FAKE_PROVIDER_SLUG,
+  createFakeModel,
+} from './testing/fake-provider';
 import {
   AI_PROVIDERS,
   PROVIDERS_BY_SLUG,
@@ -142,7 +149,16 @@ export class AiProviderService {
    * Build an OpenAI-compatible client pointed at this provider's Cloudflare
    * gateway path. Returns null when the gateway or the key is unconfigured.
    */
-  getClient(slug: string) {
+  getClient(
+    slug: string,
+  ): ((modelId: string) => Exclude<LanguageModel, string>) | null {
+    // AI_PROVIDER_FAKE=1 (dev/test only): a scripted in-process model, so no
+    // request ever reaches a real provider.
+    if (isFakeAiActive()) {
+      return slug === FAKE_PROVIDER_SLUG
+        ? (modelId: string) => createFakeModel(modelId)
+        : null;
+    }
     const baseURL = resolveBaseUrl(slug);
     const apiKey = resolveApiKey(slug);
     if (!baseURL || !apiKey) return null;
@@ -220,6 +236,9 @@ export class AiProviderService {
    * and not currently in ERROR.
    */
   async getUsableProviders(): Promise<AiProviderDefinition[]> {
+    // The fake replaces every real provider rather than joining them: with it
+    // on, nothing may fall back to a real one.
+    if (isFakeAiActive()) return [FAKE_PROVIDER];
     if (!isGatewayConfigured()) return [];
     const rows = await this.prisma.aiProvider.findMany({
       where: { enabled: true },

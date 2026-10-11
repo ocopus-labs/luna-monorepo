@@ -61,11 +61,17 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     tax: section(b('tax/settings'), b('tax/settings', 'PUT')),
     'online-ordering': section(b('online-ordering/settings'), b('online-ordering/settings', 'PUT')),
     'kitchen-stations': kitchen,
+    // The public order board (BE-PUB-01): settings.display through the same
+    // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).
+    'order-board': general,
     loyalty: section(b('loyalty/settings'), b('loyalty/settings', 'PUT')),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
     inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
     features: section(b('features'), b('features/enable', 'POST')),
     'api-keys': apiKeys,
+    // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);
+    // owners also the whole business (brief §5.10). Nothing to write.
+    'assistant-usage': section(b('agent/usage'), b('agent/usage')),
     // Owners and managers read the plan; only owners change it (platform-admin §8).
     billing: section(b('billing/subscription'), b('billing/checkout', 'POST')),
   };
@@ -88,6 +94,10 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     graceReadOnly,
     readiness: check(b('payment-credentials/readiness')).allowed,
     taxRead: sections.tax.read,
+    // Our GST invoices (BE-INV-09): owners and the accountant, read-only.
+    billingInvoices: check(b('billing/invoices')).allowed,
+    // PUT is refused for an inactive business (no @AllowInactiveBusiness).
+    billingDetailsWrite: check(b('billing/billing-details', 'PUT')).allowed,
     enabledFeatures: context.business.enabledFeatures,
   };
 }

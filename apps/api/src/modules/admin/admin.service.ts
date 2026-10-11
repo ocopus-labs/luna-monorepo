@@ -23,6 +23,12 @@ import {
   type AuditRecord,
   type PlatformAuditEntry,
   type PlatformAuditTx,
+  GATEWAY_BILLED_WHERE,
+  gatewaySubscriptionIdOf,
+  hasGatewaySubscription,
+  isDodoRow,
+  isGatewayBilled,
+  isRazorpayRow,
 } from 'src/lib/billing';
 import {
   BILLING_GATEWAY,
@@ -51,17 +57,56 @@ import type {
   AdminUpdateBusinessDto,
   AdminUpdateUserProfileDto,
 } from './dto/admin-update.dto';
+import type {
+  AdminBusinessListQueryDto,
+  AdminBusinessTabQueryDto,
+  AdminSubscriptionListQueryDto,
+  AdminUserListQueryDto,
+  AdminWebhookListQueryDto,
+  PlatformAuditListQueryDto,
+} from './dto/admin-list-queries.dto';
+import {
+  column,
+  flag,
+  istDateRange,
+  nullsLast,
+  offsetPage,
+  offsetResult,
+  searchText,
+  snapshotAt,
+  sortOrderBy,
+  type OffsetResult,
+} from 'src/lib/admin-list';
 
-const BUSINESS_SORT_ALLOWLIST = [
-  'name',
-  'createdAt',
-  'status',
-  'type',
-  'updatedAt',
-];
-const USER_SORT_ALLOWLIST = ['name', 'email', 'createdAt', 'role', 'updatedAt'];
-const WEBHOOK_SORT_ALLOWLIST = ['createdAt', 'provider', 'eventType', 'status'];
 const MAX_PAGE_LIMIT = 100;
+
+/** Sort allowlists → Prisma `orderBy` (the DTOs reject anything else). */
+const BUSINESS_SORT = {
+  createdAt: column('createdAt'),
+  updatedAt: column('updatedAt'),
+  name: column('name'),
+  status: column('status'),
+  type: column('type'),
+} as const;
+const USER_SORT = {
+  createdAt: column('createdAt'),
+  updatedAt: column('updatedAt'),
+  name: nullsLast('name'),
+  email: column('email'),
+} as const;
+const SUBSCRIPTION_SORT = {
+  createdAt: column('createdAt'),
+  updatedAt: column('updatedAt'),
+  currentPeriodEnd: nullsLast('currentPeriodEnd'),
+} as const;
+const WEBHOOK_SORT = {
+  createdAt: column('createdAt'),
+  processedAt: nullsLast('processedAt'),
+  attempts: column('attempts'),
+} as const;
+
+/** Search that looks like a row id is matched exactly as well. */
+const LOOKS_LIKE_ID = /^[A-Za-z0-9_-]{8,64}$/;
 
 /** Reconcile finding fields, as the attention list says them. */
 const DRIFT_LABEL: Record<string, string> = {
@@ -83,28 +128,17 @@ export interface PaginatedResult<T> {
   totalPages: number;
 }
 
-export interface BusinessListFilters {
-  status?: string;
-  type?: string;
-  search?: string;
-  /** Live plan slug. */
-  plan?: string;
-  /** Live billing status (`trialing`, `active`, `past_due`, `on_hold`). */
-  billingStatus?: string;
-  sortBy?: string;
-  sortOrder?: 'asc' | 'desc';
-}
+/** pa02 filters (the list DTO without paging and sort). */
+export type BusinessListFilters = Omit<
+  AdminBusinessListQueryDto,
+  'page' | 'limit' | 'asOf' | 'sortBy' | 'sortOrder'
+>;
 
-export interface PlatformAuditFilters {
-  actor?: string;
-  /** Prefix match (`admin.billing`, `admin.impersonation`). */
-  action?: string;
-  targetType?: string;
-  target?: string;
-  businessId?: string;
-  from?: Date;
-  to?: Date;
-}
+/** pa15 filters: `from`/`to` are IST days. */
+export type PlatformAuditFilters = Omit<
+  PlatformAuditListQueryDto,
+  'cursor' | 'limit' | 'sortOrder'
+>;
 
 function asRecord(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v)
@@ -142,22 +176,17 @@ export function maskedOrderCustomer(
   };
 }
 
-export interface UserListFilters {
-  banned?: boolean;
-  twoFactor?: boolean;
-  search?: string;
-  role?: string;
-  sortBy?: string;
-  sortOrder?: 'asc' | 'desc';
-}
+/** pa04 filters. */
+export type UserListFilters = Omit<
+  AdminUserListQueryDto,
+  'page' | 'limit' | 'asOf' | 'sortBy' | 'sortOrder'
+>;
 
-export interface SubscriptionListFilters {
-  businessId?: string;
-  status?: string;
-  planId?: string;
-  source?: string;
-  search?: string;
-}
+/** pa06 filters. */
+export type SubscriptionListFilters = Omit<
+  AdminSubscriptionListQueryDto,
+  'page' | 'limit' | 'asOf' | 'sortBy' | 'sortOrder'
+>;
 
 /** Who did an admin action, from where (platform audit, BE-PA-01). */
 export interface AdminContext {
@@ -277,14 +306,11 @@ export function maskGstin(gstin: string | null | undefined): string | null {
   return gstin.slice(0, 2) + '•'.repeat(gstin.length - 3) + gstin.slice(-1);
 }
 
-export interface WebhookEventFilters {
-  businessId?: string;
-  provider?: string;
-  status?: string;
-  eventType?: string;
-  startDate?: Date;
-  endDate?: Date;
-}
+/** pa13 filters. */
+export type WebhookEventFilters = Omit<
+  AdminWebhookListQueryDto,
+  'page' | 'limit' | 'asOf' | 'sortBy' | 'sortOrder'
+>;
 
 @Injectable()
 export class AdminService {
@@ -328,35 +354,30 @@ export class AdminService {
     });
   }
 
+  /**
+   * pa02: newest first by default; sort from an allowlist with `id` as the
+   * tie-breaker; `asOf` pins the snapshot so paging doesn't repeat rows.
+   */
   async listAllBusinesses(
-    page: number = 1,
-    limit: number = 20,
-    filters: BusinessListFilters = {},
-  ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
-
-    const where = this.businessWhere(filters);
-
-    const orderBy: Prisma.RestaurantOrderByWithRelationInput = {};
-    if (filters.sortBy) {
-      if (!BUSINESS_SORT_ALLOWLIST.includes(filters.sortBy)) {
-        throw new BadRequestException(
-          `Invalid sortBy field: ${filters.sortBy}. Allowed: ${BUSINESS_SORT_ALLOWLIST.join(', ')}`,
-        );
-      }
-      orderBy[
-        filters.sortBy as keyof Prisma.RestaurantOrderByWithRelationInput
-      ] = filters.sortOrder || 'desc';
-    } else {
-      orderBy.createdAt = 'desc';
-    }
+    q: AdminBusinessListQueryDto = {},
+  ): Promise<OffsetResult<any>> {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
+    const where: Prisma.RestaurantWhereInput = {
+      AND: [this.businessWhere(q), { createdAt: { lte: asOf } }],
+    };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      BUSINESS_SORT,
+      'createdAt',
+    ) as Prisma.RestaurantOrderByWithRelationInput[];
 
     const [data, total] = await Promise.all([
       this.prisma.restaurant.findMany({
         where,
-        skip,
-        take: safeLimit,
+        skip: p.skip,
+        take: p.limit,
         orderBy,
         include: {
           owner: {
@@ -375,9 +396,9 @@ export class AdminService {
     ]);
 
     const plans = await this.livePlansFor(data.map((b) => b.id));
-    return {
+    return offsetResult(
       // Platform staff don't need the tenants' gateway secrets either.
-      data: data.map((b) => ({
+      data.map((b) => ({
         ...withoutSecrets(b),
         billing: plans.get(b.id) ?? {
           plan: 'Free',
@@ -387,23 +408,30 @@ export class AdminService {
         },
       })),
       total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+      p,
+      asOf,
+    );
   }
 
-  /** pa02 filters: status (incl. deleted), type, search, plan, billing status. */
+  /**
+   * pa02 filters: status (incl. deleted), type, plan, billing status, created
+   * in an IST date range, and search over name, slug, owner email or the id.
+   */
   private businessWhere(
     filters: BusinessListFilters,
   ): Prisma.RestaurantWhereInput {
     const where: Prisma.RestaurantWhereInput = {};
     if (filters.status) where.status = filters.status;
     if (filters.type) where.type = filters.type;
-    if (filters.search) {
+    const created = istDateRange(filters.from, filters.to);
+    if (created) where.createdAt = created;
+    const search = searchText(filters.search);
+    if (search) {
       where.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { slug: { contains: filters.search, mode: 'insensitive' } },
+        { name: { contains: search, mode: 'insensitive' } },
+        { slug: { contains: search, mode: 'insensitive' } },
+        { owner: { email: { contains: search, mode: 'insensitive' } } },
+        ...(LOOKS_LIKE_ID.test(search) ? [{ id: search }] : []),
       ];
     }
     if (filters.plan || filters.billingStatus) {
@@ -525,7 +553,9 @@ export class AdminService {
         trialEnd: sub.trialEnd,
         compUntil: sub.compUntil,
         cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
-        hasDodoSubscription: !!sub.dodoSubscriptionId,
+        // Gateway-billed (Dodo or Razorpay); the field name stays for the
+        // admin contract until the drawer shows the gateway (WEB-RZP-10).
+        hasDodoSubscription: hasGatewaySubscription(sub),
         createdAt: sub.createdAt,
         endedAt: sub.endedAt,
       })),
@@ -696,34 +726,27 @@ export class AdminService {
     this.logger.log(`Admin ${ctx.adminId} deleted business ${id}`);
   }
 
+  /** pa04: newest first by default; same paging contract as pa02. */
   async listAllUsers(
-    page: number = 1,
-    limit: number = 20,
-    filters: UserListFilters = {},
-  ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
-
-    const where = this.userWhere(filters);
-
-    const orderBy: Prisma.UserOrderByWithRelationInput = {};
-    if (filters.sortBy) {
-      if (!USER_SORT_ALLOWLIST.includes(filters.sortBy)) {
-        throw new BadRequestException(
-          `Invalid sortBy field: ${filters.sortBy}. Allowed: ${USER_SORT_ALLOWLIST.join(', ')}`,
-        );
-      }
-      orderBy[filters.sortBy as keyof Prisma.UserOrderByWithRelationInput] =
-        filters.sortOrder || 'desc';
-    } else {
-      orderBy.createdAt = 'desc';
-    }
+    q: AdminUserListQueryDto = {},
+  ): Promise<OffsetResult<any>> {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
+    const where: Prisma.UserWhereInput = {
+      AND: [this.userWhere(q), { createdAt: { lte: asOf } }],
+    };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      USER_SORT,
+      'createdAt',
+    ) as Prisma.UserOrderByWithRelationInput[];
 
     const [data, total] = await Promise.all([
       this.prisma.user.findMany({
         where,
-        skip,
-        take: safeLimit,
+        skip: p.skip,
+        take: p.limit,
         orderBy,
         select: {
           id: true,
@@ -748,33 +771,46 @@ export class AdminService {
       this.prisma.user.count({ where }),
     ]);
 
-    return {
-      data,
-      total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+    return offsetResult(data, total, p, asOf);
   }
 
-  /** pa04 filters: banned, role, 2FA, search. */
+  /**
+   * pa04 filters: role, banned, 2FA, verified, signed up in an IST range,
+   * search. `banned`, `twoFactorEnabled` and `role` are nullable: "not" means
+   * false or unset (SQL `<> true` alone would drop the NULL rows).
+   */
   private userWhere(filters: UserListFilters): Prisma.UserWhereInput {
-    const where: Prisma.UserWhereInput = {};
-    if (filters.banned !== undefined) where.banned = filters.banned;
-    if (filters.twoFactor !== undefined) {
-      where.twoFactorEnabled = filters.twoFactor ? true : { not: true };
+    const and: Prisma.UserWhereInput[] = [];
+    const banned = flag(filters.banned);
+    if (banned === true) and.push({ banned: true });
+    if (banned === false)
+      and.push({ OR: [{ banned: false }, { banned: null }] });
+    const twoFactor = flag(filters.twoFactor);
+    if (twoFactor === true) and.push({ twoFactorEnabled: true });
+    if (twoFactor === false) {
+      and.push({
+        OR: [{ twoFactorEnabled: false }, { twoFactorEnabled: null }],
+      });
     }
-    if (filters.search) {
-      where.OR = [
-        { name: { contains: filters.search, mode: 'insensitive' } },
-        { email: { contains: filters.search, mode: 'insensitive' } },
-      ];
+    const verified = flag(filters.emailVerified);
+    if (verified !== undefined) and.push({ emailVerified: verified });
+    const created = istDateRange(filters.from, filters.to);
+    if (created) and.push({ createdAt: created });
+    const search = searchText(filters.search);
+    if (search) {
+      and.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { email: { contains: search, mode: 'insensitive' } },
+          ...(LOOKS_LIKE_ID.test(search) ? [{ id: search }] : []),
+        ],
+      });
     }
-    if (filters.role) {
-      where.role =
-        filters.role === 'user' ? { not: 'super_admin' } : filters.role;
+    if (filters.role === 'super_admin') and.push({ role: 'super_admin' });
+    if (filters.role === 'user') {
+      and.push({ OR: [{ role: { not: 'super_admin' } }, { role: null }] });
     }
-    return where;
+    return and.length ? { AND: and } : {};
   }
 
   async getUserDetails(id: string): Promise<any> {
@@ -845,7 +881,7 @@ export class AdminService {
       this.prisma.subscription.count({
         where: {
           billingUserId: id,
-          dodoSubscriptionId: { not: null },
+          source: GATEWAY_BILLED_WHERE,
           status: { in: [...LIVE_STATUSES] },
         },
       }),
@@ -1122,58 +1158,74 @@ export class AdminService {
    * actions are phase B (BE-PA-10): nothing here writes.
    */
   async getAllSubscriptions(
-    page: number = 1,
-    limit: number = 20,
-    filters: SubscriptionListFilters = {},
-  ): Promise<
-    PaginatedResult<ReturnType<typeof AdminService.toSubscriptionRow>>
-  > {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
-
-    const where = this.subscriptionWhere(filters);
+    q: AdminSubscriptionListQueryDto = {},
+  ): Promise<OffsetResult<ReturnType<typeof AdminService.toSubscriptionRow>>> {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
+    const where: Prisma.SubscriptionWhereInput = {
+      AND: [this.subscriptionWhere(q), { createdAt: { lte: asOf } }],
+    };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      SUBSCRIPTION_SORT,
+      'createdAt',
+    ) as Prisma.SubscriptionOrderByWithRelationInput[];
 
     const [rows, total] = await Promise.all([
       this.prisma.subscription.findMany({
         where,
-        skip,
-        take: safeLimit,
-        orderBy: { createdAt: 'desc' },
+        skip: p.skip,
+        take: p.limit,
+        orderBy,
         include: AdminService.SUBSCRIPTION_ROW_INCLUDE,
       }),
       this.prisma.subscription.count({ where }),
     ]);
 
-    return {
-      data: rows.map((r) => AdminService.toSubscriptionRow(r)),
+    return offsetResult(
+      rows.map((r) => AdminService.toSubscriptionRow(r)),
       total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+      p,
+      asOf,
+    );
   }
 
+  /**
+   * pa06 filters. Search matches the business name, the payer's email (the
+   * row still shows it masked), or an exact business / subscription / Dodo id.
+   */
   private subscriptionWhere(
     filters: SubscriptionListFilters,
   ): Prisma.SubscriptionWhereInput {
+    const search = searchText(filters.search);
+    const created = istDateRange(filters.from, filters.to);
     return {
       status: filters.status ? filters.status : { in: [...LIVE_STATUSES] },
       ...(filters.planId ? { planId: filters.planId } : {}),
       ...(filters.source ? { source: filters.source } : {}),
       ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
-      ...(filters.search
+      ...(created ? { createdAt: created } : {}),
+      ...(search
         ? {
             OR: [
               {
                 restaurant: {
-                  name: { contains: filters.search, mode: 'insensitive' },
+                  name: { contains: search, mode: 'insensitive' },
                 },
               },
               {
                 billingUser: {
-                  email: { contains: filters.search, mode: 'insensitive' },
+                  email: { contains: search, mode: 'insensitive' },
                 },
               },
+              ...(LOOKS_LIKE_ID.test(search)
+                ? [
+                    { id: search },
+                    { restaurantId: search },
+                    { dodoSubscriptionId: search },
+                  ]
+                : []),
             ],
           }
         : {}),
@@ -1198,9 +1250,9 @@ export class AdminService {
         orderBy: { occurredAt: 'desc' },
         take: 100,
       }),
-      sub.dodoSubscriptionId
+      gatewaySubscriptionIdOf(sub)
         ? this.prisma.webhookEvent.findMany({
-            where: { dodoSubscriptionId: sub.dodoSubscriptionId },
+            where: { gatewaySubscriptionId: gatewaySubscriptionIdOf(sub) },
             orderBy: { createdAt: 'desc' },
             take: 100,
             select: {
@@ -1416,37 +1468,54 @@ export class AdminService {
     return `${userName} performed ${log.action} on ${log.resource}`;
   }
 
+  /**
+   * pa13: newest first by default. Search is an exact event id, row id or
+   * Dodo subscription id (the indexed lookups support desk needs).
+   */
   async getWebhookEvents(
-    page: number = 1,
-    limit: number = 50,
-    filters: WebhookEventFilters = {},
-  ): Promise<PaginatedResult<any> & { needsAttention: number }> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
+    q: AdminWebhookListQueryDto = {},
+  ): Promise<OffsetResult<any> & { needsAttention: number }> {
+    const p = offsetPage(q.page, q.limit, 50);
+    const asOf = snapshotAt(q.asOf);
+    const created = istDateRange(q.from, q.to);
+    const search = searchText(q.search);
 
     const where: Prisma.WebhookEventWhereInput = {
-      ...(filters.provider ? { provider: filters.provider } : {}),
-      ...(filters.status ? { status: filters.status } : {}),
-      ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
-      ...(filters.eventType
-        ? { eventType: { contains: filters.eventType, mode: 'insensitive' } }
-        : {}),
-      ...(filters.startDate || filters.endDate
-        ? {
-            createdAt: {
-              ...(filters.startDate ? { gte: filters.startDate } : {}),
-              ...(filters.endDate ? { lt: filters.endDate } : {}),
-            },
-          }
-        : {}),
+      AND: [
+        {
+          ...(q.provider ? { provider: q.provider } : {}),
+          ...(q.status ? { status: q.status } : {}),
+          ...(q.businessId ? { restaurantId: q.businessId } : {}),
+          ...(q.eventType
+            ? { eventType: { contains: q.eventType, mode: 'insensitive' } }
+            : {}),
+          ...(created ? { createdAt: created } : {}),
+          ...(search
+            ? {
+                OR: [
+                  { eventId: search },
+                  { id: search },
+                  { dodoSubscriptionId: search },
+                ],
+              }
+            : {}),
+        },
+        { createdAt: { lte: asOf } },
+      ],
     };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      WEBHOOK_SORT,
+      'createdAt',
+    ) as Prisma.WebhookEventOrderByWithRelationInput[];
 
     const [rows, total, attention] = await Promise.all([
       this.prisma.webhookEvent.findMany({
         where,
-        skip,
-        take: safeLimit,
-        orderBy: { createdAt: 'desc' },
+        skip: p.skip,
+        take: p.limit,
+        orderBy,
         select: {
           id: true,
           provider: true,
@@ -1471,16 +1540,17 @@ export class AdminService {
     const names = await this.businessNames(rows.map((r) => r.restaurantId));
 
     return {
-      data: rows.map((r) => ({
-        ...r,
-        businessName: r.restaurantId
-          ? (names.get(r.restaurantId) ?? null)
-          : null,
-      })),
-      total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
+      ...offsetResult(
+        rows.map((r) => ({
+          ...r,
+          businessName: r.restaurantId
+            ? (names.get(r.restaurantId) ?? null)
+            : null,
+        })),
+        total,
+        p,
+        asOf,
+      ),
       needsAttention: attention,
     };
   }
@@ -1506,9 +1576,20 @@ export class AdminService {
     });
     if (!event) return null;
     const [subscription, names] = await Promise.all([
-      event.dodoSubscriptionId
-        ? this.prisma.subscription.findUnique({
-            where: { dodoSubscriptionId: event.dodoSubscriptionId },
+      (event.gatewaySubscriptionId ?? event.dodoSubscriptionId)
+        ? this.prisma.subscription.findFirst({
+            where: {
+              OR: [
+                {
+                  dodoSubscriptionId:
+                    event.gatewaySubscriptionId ?? event.dodoSubscriptionId,
+                },
+                {
+                  razorpaySubscriptionId:
+                    event.gatewaySubscriptionId ?? event.dodoSubscriptionId,
+                },
+              ],
+            },
             select: {
               id: true,
               status: true,
@@ -1953,6 +2034,8 @@ export class AdminService {
           maxLocations: dto.maxLocations ?? -1,
           maxTeamMembers: dto.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth,
+          aiMessagesPerPeriod: dto.aiMessagesPerPeriod ?? 0,
+          aiTrialMessages: dto.aiTrialMessages ?? 0,
           features: dto.features ?? {},
           dodoProductId: dto.dodoProductId || null,
           isPublic: dto.isPublic ?? true,
@@ -1974,6 +2057,8 @@ export class AdminService {
           currency: created.currency,
           maxTeamMembers: created.maxTeamMembers,
           maxOrdersPerMonth: created.maxOrdersPerMonth,
+          aiMessagesPerPeriod: created.aiMessagesPerPeriod,
+          aiTrialMessages: created.aiTrialMessages,
           isPublic: created.isPublic,
         },
       });
@@ -2103,6 +2188,12 @@ export class AdminService {
           ...(dto.maxOrdersPerMonth !== undefined && {
             maxOrdersPerMonth: dto.maxOrdersPerMonth,
           }),
+          ...(dto.aiMessagesPerPeriod !== undefined && {
+            aiMessagesPerPeriod: dto.aiMessagesPerPeriod,
+          }),
+          ...(dto.aiTrialMessages !== undefined && {
+            aiTrialMessages: dto.aiTrialMessages,
+          }),
           ...(dto.features !== undefined && { features: dto.features }),
           ...(dto.dodoProductId !== undefined && {
             dodoProductId: dto.dodoProductId,
@@ -2128,6 +2219,8 @@ export class AdminService {
           dodoProductId: existing.dodoProductId ?? null,
           maxTeamMembers: existing.maxTeamMembers,
           maxOrdersPerMonth: existing.maxOrdersPerMonth,
+          aiMessagesPerPeriod: existing.aiMessagesPerPeriod,
+          aiTrialMessages: existing.aiTrialMessages,
           isPublic: existing.isPublic,
         },
         after: {
@@ -2140,6 +2233,8 @@ export class AdminService {
           dodoProductId: updated.dodoProductId ?? null,
           maxTeamMembers: updated.maxTeamMembers,
           maxOrdersPerMonth: updated.maxOrdersPerMonth,
+          aiMessagesPerPeriod: updated.aiMessagesPerPeriod,
+          aiTrialMessages: updated.aiTrialMessages,
           isPublic: updated.isPublic,
         },
       });
@@ -2440,7 +2535,7 @@ export class AdminService {
     const paying = await this.prisma.subscription.count({
       where: {
         billingUserId: userId,
-        dodoSubscriptionId: { not: null },
+        source: GATEWAY_BILLED_WHERE,
         status: { in: [...LIVE_STATUSES] },
         cancelAtPeriodEnd: false,
       },
@@ -2472,7 +2567,7 @@ export class AdminService {
         tx.subscription.count({
           where: {
             billingUserId: userId,
-            dodoSubscriptionId: { not: null },
+            source: GATEWAY_BILLED_WHERE,
             status: { in: [...LIVE_STATUSES] },
             cancelAtPeriodEnd: false,
           },
@@ -2601,13 +2696,30 @@ export class AdminService {
       where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
       select: {
         id: true,
+        source: true,
         dodoSubscriptionId: true,
+        razorpaySubscriptionId: true,
         billingUserId: true,
         cancelAtPeriodEnd: true,
       },
     });
+    if (
+      isRazorpayRow(live) &&
+      live.billingUserId !== newOwnerId &&
+      !live.cancelAtPeriodEnd
+    ) {
+      // An AutoPay mandate can't be cancelled at period end and undone like
+      // Dodo's; the deferred cancel is phase C (BE-RZP-12). Never leave the
+      // old owner paying for a business they no longer own.
+      throw new ConflictException({
+        code: 'BILLING_CHANGE_UNAVAILABLE',
+        message:
+          "This business pays by AutoPay from the current owner's account. Cancel that plan first (support can do it), then transfer.",
+        details: { gateway: 'razorpay' },
+      });
+    }
     const cancelOldPayer =
-      !!live?.dodoSubscriptionId &&
+      isDodoRow(live) &&
       live.billingUserId !== newOwnerId &&
       !live.cancelAtPeriodEnd;
     if (cancelOldPayer) {
@@ -2731,7 +2843,7 @@ export class AdminService {
       }),
     ]);
     if (!business || !live || live.billingUserId === newOwnerId) return;
-    if (live.source !== 'dodo' || !live.cancelAtPeriodEnd) return;
+    if (!isGatewayBilled(live) || !live.cancelAtPeriodEnd) return;
     const owner = await this.prisma.user.findUnique({
       where: { id: newOwnerId },
       select: { email: true },
@@ -2769,22 +2881,24 @@ export class AdminService {
   async adminGetBusinessOrders(
     businessId: string,
     ctx: AdminContext,
-    page: number = 1,
-    limit: number = 20,
-    status?: string,
-  ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
+    q: AdminBusinessTabQueryDto = {},
+  ): Promise<OffsetResult<any>> {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
 
-    const where: any = { restaurantId: businessId, deletedAt: null };
-    if (status) where.status = status;
+    const where: Prisma.OrderWhereInput = {
+      restaurantId: businessId,
+      deletedAt: null,
+      createdAt: { lte: asOf },
+      ...(q.status ? { status: q.status } : {}),
+    };
 
     const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
-        take: safeLimit,
-        skip,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: p.limit,
+        skip: p.skip,
         // Explicit select (BE-PA-21): no customerInfo/address, no tracking
         // token; the customer is an initial and a masked phone (D19).
         select: {
@@ -2809,8 +2923,8 @@ export class AdminService {
     ]);
     await this.auditRead(ctx, 'orders', businessId);
 
-    return {
-      data: orders.map(({ customerInfo, deliveryAddress, pricing, ...o }) => ({
+    return offsetResult(
+      orders.map(({ customerInfo, deliveryAddress, pricing, ...o }) => ({
         ...o,
         total: (() => {
           const t = asRecord(pricing).total;
@@ -2821,29 +2935,31 @@ export class AdminService {
         customer: maskedOrderCustomer(customerInfo, deliveryAddress),
       })),
       total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+      p,
+      asOf,
+    );
   }
 
   async adminGetBusinessPayments(
     businessId: string,
     ctx: AdminContext,
-    page: number = 1,
-    limit: number = 20,
-  ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
+    q: AdminBusinessTabQueryDto = {},
+  ): Promise<OffsetResult<any>> {
+    const p = offsetPage(q.page, q.limit);
+    const asOf = snapshotAt(q.asOf);
 
-    const where = { restaurantId: businessId, deletedAt: null };
+    const where: Prisma.PaymentWhereInput = {
+      restaurantId: businessId,
+      deletedAt: null,
+      createdAt: { lte: asOf },
+    };
 
     const [payments, total] = await Promise.all([
       this.prisma.payment.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
-        take: safeLimit,
-        skip,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: p.limit,
+        skip: p.skip,
         // Explicit select (BE-PA-21): never gatewayResponse, customerInfo or
         // the billing address.
         select: {
@@ -2864,32 +2980,28 @@ export class AdminService {
     ]);
     await this.auditRead(ctx, 'payments', businessId);
 
-    return {
-      data: payments,
-      total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+    return offsetResult(payments, total, p, asOf);
   }
 
   async adminGetBusinessAuditLogs(
     businessId: string,
     ctx: AdminContext,
-    page: number = 1,
-    limit: number = 50,
-  ): Promise<PaginatedResult<any>> {
-    const safeLimit = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const skip = (page - 1) * safeLimit;
+    q: AdminBusinessTabQueryDto = {},
+  ): Promise<OffsetResult<any>> {
+    const p = offsetPage(q.page, q.limit, 50);
+    const asOf = snapshotAt(q.asOf);
 
-    const where = { restaurantId: businessId };
+    const where: Prisma.AuditLogWhereInput = {
+      restaurantId: businessId,
+      createdAt: { lte: asOf },
+    };
 
     const [logs, total] = await Promise.all([
       this.prisma.auditLog.findMany({
         where,
-        orderBy: { createdAt: 'desc' },
-        take: safeLimit,
-        skip,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        take: p.limit,
+        skip: p.skip,
         include: {
           user: { select: { id: true, name: true, email: true } },
         },
@@ -2898,8 +3010,8 @@ export class AdminService {
     ]);
     await this.auditRead(ctx, 'audit_logs', businessId);
 
-    return {
-      data: logs.map((l) => ({
+    return offsetResult(
+      logs.map((l) => ({
         ...l,
         // Order flows put the customer's name in `details`: scrubbed (D19).
         details: redactWebhookPayload(l.details) as Record<
@@ -2911,10 +3023,9 @@ export class AdminService {
           : null,
       })),
       total,
-      page,
-      limit: safeLimit,
-      totalPages: Math.ceil(total / safeLimit),
-    };
+      p,
+      asOf,
+    );
   }
 
   // ==================== PHASE B: PII, EXPORTS, AUDIT, PLANS ====================
@@ -3321,6 +3432,7 @@ export class AdminService {
   private platformAuditWhere(
     filters: PlatformAuditFilters,
   ): Prisma.PlatformAuditLogWhereInput {
+    const created = istDateRange(filters.from, filters.to);
     return {
       ...(filters.actor ? { actorUserId: filters.actor } : {}),
       ...(filters.action
@@ -3329,33 +3441,28 @@ export class AdminService {
       ...(filters.targetType ? { targetType: filters.targetType } : {}),
       ...(filters.target ? { targetId: filters.target } : {}),
       ...(filters.businessId ? { restaurantId: filters.businessId } : {}),
-      ...(filters.from || filters.to
-        ? {
-            createdAt: {
-              ...(filters.from ? { gte: filters.from } : {}),
-              ...(filters.to ? { lt: filters.to } : {}),
-            },
-          }
-        : {}),
+      ...(created ? { createdAt: created } : {}),
     };
   }
 
   /**
-   * Platform audit, newest first, cursor-paged (pa15). Admin reads
-   * (`admin.read.*`) are hidden unless the action filter asks for them.
+   * Platform audit, cursor-paged on `(createdAt, id)` (pa15), newest first
+   * unless `sortOrder=asc`. Admin reads (`admin.read.*`) are hidden unless
+   * the action filter asks for them. `total` counts the whole filter.
    */
-  async listPlatformAudit(
-    filters: PlatformAuditFilters,
-    cursor: string | undefined,
-    limit = 50,
-  ) {
-    const take = Math.min(Math.max(limit, 1), MAX_PAGE_LIMIT);
-    const rows = await this.prisma.platformAuditLog.findMany({
-      where: this.platformAuditWhere(filters),
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: take + 1,
-      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
-    });
+  async listPlatformAudit(q: PlatformAuditListQueryDto = {}) {
+    const take = Math.min(Math.max(q.limit ?? 50, 1), MAX_PAGE_LIMIT);
+    const dir = q.sortOrder === 'asc' ? 'asc' : 'desc';
+    const where = this.platformAuditWhere(q);
+    const [rows, total] = await Promise.all([
+      this.prisma.platformAuditLog.findMany({
+        where,
+        orderBy: [{ createdAt: dir }, { id: dir }],
+        take: take + 1,
+        ...(q.cursor ? { cursor: { id: q.cursor }, skip: 1 } : {}),
+      }),
+      this.prisma.platformAuditLog.count({ where }),
+    ]);
     const page = rows.slice(0, take);
     const labels = await this.labelsFor(page);
     return {
@@ -3380,6 +3487,8 @@ export class AdminService {
         ip: r.ip,
       })),
       nextCursor: rows.length > take ? page[page.length - 1].id : null,
+      total,
+      asOf: new Date(),
     };
   }
 
@@ -3658,6 +3767,8 @@ export class AdminService {
           maxLocations: current.maxLocations,
           maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth ?? current.maxOrdersPerMonth,
+          aiMessagesPerPeriod: current.aiMessagesPerPeriod,
+          aiTrialMessages: current.aiTrialMessages,
           features: current.features as Prisma.InputJsonValue,
           dodoProductId: dto.dodoProductId,
           isPublic: current.isPublic,

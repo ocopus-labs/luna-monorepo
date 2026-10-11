@@ -48,12 +48,14 @@
   let on = $state(false);
   let message = $state('');
   let until = $state('');
+  let startsAt = $state('');
   let seeded = $state(false);
   $effect(() => {
     if (seeded || !setting.data) return;
     on = setting.data.on;
     message = setting.data.message ?? '';
     until = setting.data.until ? toLocalInput(setting.data.until) : '';
+    startsAt = setting.data.startsAt ? toLocalInput(setting.data.startsAt) : '';
     seeded = true;
   });
 
@@ -69,15 +71,29 @@
       (on !== setting.data.on ||
         (message.trim() || null) !== (setting.data.message ?? null) ||
         fromLocalInput(until) !==
-          (setting.data.until ? new Date(setting.data.until).toISOString() : null)),
+          (setting.data.until ? new Date(setting.data.until).toISOString() : null) ||
+        fromLocalInput(startsAt) !==
+          (setting.data.startsAt ? new Date(setting.data.startsAt).toISOString() : null)),
+  );
+  // A planned start must come before the expected end (the API refuses it too).
+  const windowError = $derived(
+    startsAt && until && fromLocalInput(until)! <= fromLocalInput(startsAt)!
+      ? 'The expected end must be after the planned start.'
+      : null,
   );
 
   let confirmOpen = $state(false);
   async function save() {
-    const body = { on, message: message.trim() || null, until: fromLocalInput(until) };
+    const body = {
+      on,
+      message: message.trim() || null,
+      until: fromLocalInput(until),
+      startsAt: fromLocalInput(startsAt),
+    };
     const run = () => setAdminMaintenance(client, body);
     const next = await (on ? withStepUp(run) : run());
     await queryClient.setQueryData(adminConsoleKeys.maintenance(), next);
+    await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
     await invalidate('admin:shell');
     toast.success(next.on ? 'Maintenance is on' : 'Maintenance is off');
   }
@@ -147,17 +163,26 @@
               <Field.Description>{200 - message.length} characters left.</Field.Description>
             </Field.Root>
             <Field.Root class="max-w-64">
+              <Field.Label>Planned start (IST)</Field.Label>
+              <Input type="datetime-local" bind:value={startsAt} />
+              <Field.Description
+                >Staff see a notice in the app from 24 hours before. It doesn’t turn maintenance on
+                by itself.</Field.Description
+              >
+            </Field.Root>
+            <Field.Root class="max-w-64">
               <Field.Label>Expected back (IST)</Field.Label>
               <Input type="datetime-local" bind:value={until} />
               <Field.Description
                 >Shown to people; maintenance stays on until you turn it off.</Field.Description
               >
+              <Field.Error message={windowError} />
             </Field.Root>
           </div>
         </div>
       </div>
       <div class="flex justify-end pt-6">
-        <Button type="submit" disabled={!dirty}>Save</Button>
+        <Button type="submit" disabled={!dirty || !!windowError}>Save</Button>
       </div>
     </form>
     <ConfirmDialog
@@ -166,12 +191,16 @@
         ? 'Turn maintenance on?'
         : setting.data.on
           ? 'Turn maintenance off?'
-          : 'Save the message?'}
+          : startsAt
+            ? 'Save the maintenance plan?'
+            : 'Save the message?'}
       description={on
         ? `Within about 5 seconds every API answers "maintenance" to everyone except super admins, open live connections are refused on reconnect, and people see the maintenance page${until ? ` until about ${formatDateTime(fromLocalInput(until)!)}` : ''}.`
         : setting.data.on
           ? 'Everyone can use the product again within about 5 seconds.'
-          : 'Maintenance stays off.'}
+          : startsAt
+            ? `Maintenance stays off. Staff see a notice in the app from 24 hours before ${formatDateTime(fromLocalInput(startsAt)!)} (IST).`
+            : 'Maintenance stays off.'}
       confirmLabel={on ? 'Turn on' : setting.data.on ? 'Turn off' : 'Save'}
       tone={on ? 'destructive' : 'primary'}
       onConfirm={save}

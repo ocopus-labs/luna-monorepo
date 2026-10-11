@@ -74,6 +74,7 @@ import {
   Sanitize,
   clampPagination,
   UserSession,
+  RequireBusinessFeature,
 } from 'src/lib/common';
 import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 
@@ -260,6 +261,8 @@ export class OrderController {
    * Top items. `revenue` per item only for MANAGER+ and ACCOUNTANT (Q33).
    */
   @Get('analytics/top-items')
+  // Full analytics (plans v2): GROWTH and above.
+  @RequireBusinessFeature('full-analytics')
   // Uncached: the same sales definition as the home, which a refund moves at once.
   async getTopSellingItems(
     @Param('businessId') businessId: string,
@@ -279,6 +282,8 @@ export class OrderController {
 
   /** Orders by hour, all 24; `revenue` per hour only for MANAGER+ and ACCOUNTANT. */
   @Get('analytics/peak-hours')
+  // Full analytics (plans v2): GROWTH and above.
+  @RequireBusinessFeature('full-analytics')
   // Uncached: the same sales definition as the home, which a refund moves at once.
   async getPeakHours(
     @Param('businessId') businessId: string,
@@ -299,6 +304,8 @@ export class OrderController {
 
   /** Daily net revenue: MANAGER+ and ACCOUNTANT only (Q33, BE-ORD-09). */
   @Get('analytics/revenue-trends')
+  // Full analytics (plans v2): GROWTH and above.
+  @RequireBusinessFeature('full-analytics')
   // Uncached: the same sales definition as the home, which a refund moves at once.
   @BusinessRoles(
     USER_ROLES.SUPER_ADMIN,
@@ -773,7 +780,7 @@ export class OrderController {
       businessId,
       orderId,
       session.user.id,
-      actorOf(req),
+      { ...actorOf(req), name: session.user.name || null },
     );
   }
 

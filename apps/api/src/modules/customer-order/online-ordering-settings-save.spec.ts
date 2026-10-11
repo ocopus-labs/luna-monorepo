@@ -269,3 +269,19 @@ describe('OnlineOrderService.updateOnlineOrderingSettings', () => {
     expect(res.version).toBe(5);
   });
 });
+
+describe('OnlineOrderService.updateOnlineOrderingSettings keeps the QR keys as stored', () => {
+  it('does not write the QR defaults (qrRequireSeated) into settings.ordering', async () => {
+    const m = makeMocks({ ordering: { selfOrderEnabled: true } }, READY);
+    await m.service.updateOnlineOrderingSettings(
+      'r-1',
+      { estimatedPrepTime: 25 },
+      'u-1',
+    );
+    const ordering = writtenSettings(m).ordering;
+    expect(ordering).not.toHaveProperty('qrRequireSeated');
+    expect(ordering).not.toHaveProperty('qrTablePin');
+    expect(ordering.selfOrderEnabled).toBe(true);
+    expect(ordering.onlineOrdering.estimatedPrepTime).toBe(25);
+  });
+});

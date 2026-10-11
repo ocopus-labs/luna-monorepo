@@ -35,6 +35,7 @@
   import WasteQuickDialog from '$lib/inventory/WasteQuickDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -143,15 +144,19 @@
     title="Wastage"
     lead="What was thrown away."
   />
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled'
-      ? 'Inventory is turned off'
-      : 'You can’t open wastage'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features.'
-      : `Your role in ${p.businessName} doesn’t include stock.`}
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled'
+        ? 'Inventory is turned off'
+        : 'You can’t open wastage'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features.'
+        : `Your role in ${p.businessName} doesn’t include stock.`}
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <InventoryHeader page={p} {access} current="wastage" lead="What was thrown away, and why.">

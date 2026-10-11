@@ -353,6 +353,37 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
     expect(tx.auditLog.create).not.toHaveBeenCalled();
   });
 
+  it('writes only what is stored plus what was sent, never the defaults (BE-OO-25)', async () => {
+    const { service, tx } = makeMocks({ ordering: { selfOrderEnabled: true } });
+    const result = await service.updateOrderingSettings(
+      'r-1',
+      { qrTablePin: true },
+      'u-1',
+    );
+    const settings = writtenSettings(tx);
+    expect(settings.ordering).toEqual({
+      selfOrderEnabled: true,
+      qrTablePin: true,
+    });
+    // The response still carries every key, defaults filled in.
+    expect(result.qrRequireSeated).toBe(false);
+    expect(result.requirePrepayment).toBe(false);
+  });
+
+  it('an owner-saved qrRequireSeated: true is kept and read back', async () => {
+    const { service, tx, prisma } = makeMocks({
+      ordering: { qrRequireSeated: true },
+    });
+    await service.updateOrderingSettings('r-1', { qrTablePin: true }, 'u-1');
+    expect(writtenSettings(tx).ordering.qrRequireSeated).toBe(true);
+    prisma.restaurant.findUnique.mockResolvedValueOnce({
+      settings: { ordering: { qrRequireSeated: true } },
+    });
+    expect((await service.getOrderingSettings('r-1')).qrRequireSeated).toBe(
+      true,
+    );
+  });
+
   it('never persists expectedVersion into the stored ordering or the audit log', async () => {
     const { service, tx } = makeMocks({ versions: { qrOrdering: 5 } });
     const result = await service.updateOrderingSettings(

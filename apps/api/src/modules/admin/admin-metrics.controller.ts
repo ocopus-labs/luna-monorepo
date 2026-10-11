@@ -139,7 +139,7 @@ export class AdminMetricsController {
   @Header('Cache-Control', 'no-store')
   @ApiOkResponse({ type: BillingDriftListDto })
   drifts(@Query() q: BillingDriftQueryDto): Promise<BillingDriftListDto> {
-    return this.metrics.drifts(q.status ?? 'open');
+    return this.metrics.drifts(q);
   }
 
   /** Run the reconcile now (reads Dodo; writes findings only). */

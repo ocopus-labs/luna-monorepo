@@ -24,11 +24,18 @@ import {
 import { FinancePageQueryDto } from 'src/modules/payment/dto/payment-finance.dto';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   Sanitize,
   clampPagination,
   UserSession,
 } from 'src/lib/common';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import {
+  blindCurrentDrawer,
+  blindSessionResponse,
+  isBlindDrawerViewer,
+} from './cash-drawer.view';
 
 @Controller('business/:businessId/cash-drawer')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -49,18 +56,33 @@ export class CashDrawerController {
     @Param('businessId') businessId: string,
     @Body() dto: OpenDrawerDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.cashDrawerService.openDrawer(businessId, session.user.id, dto);
+    const opened = await this.cashDrawerService.openDrawer(
+      businessId,
+      session.user.id,
+      dto,
+    );
+    return isBlindDrawerViewer(bu?.role)
+      ? blindSessionResponse(opened)
+      : opened;
   }
 
-  /** Every member reads the open session and its ledger (finance-brief §3). */
+  /**
+   * Every member reads the open session (finance-brief §3). The ledger, the
+   * expected amount and the movements only reach the money roles; STAFF get
+   * the blind view (`blind: true`).
+   */
   @Get('current')
   @ApiOkResponse({ type: CurrentDrawerResponseDto })
   async getCurrentSession(
     @Param('businessId') businessId: string,
-    @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.cashDrawerService.getCurrentSession(businessId);
+    const current = await this.cashDrawerService.getCurrentSession(businessId);
+    return isBlindDrawerViewer(bu?.role)
+      ? blindCurrentDrawer(current)
+      : current;
   }
 
   @Post('close')
@@ -77,8 +99,16 @@ export class CashDrawerController {
     @Param('businessId') businessId: string,
     @Body() dto: CloseDrawerDto,
     @Session() session: UserSession,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.cashDrawerService.closeDrawer(businessId, session.user.id, dto);
+    const blind = isBlindDrawerViewer(bu?.role);
+    const closed = await this.cashDrawerService.closeDrawer(
+      businessId,
+      session.user.id,
+      dto,
+      { blind },
+    );
+    return blind ? blindSessionResponse(closed) : closed;
   }
 
   @Get('history')

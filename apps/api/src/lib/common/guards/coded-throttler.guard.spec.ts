@@ -10,6 +10,8 @@ import {
 import {
   CodedThrottlerGuard,
   WS_THROTTLE_LIMITS,
+  ipAndParamTracker,
+  ipParamAndDeviceTracker,
 } from './coded-throttler.guard';
 
 /** The tiers `app.module.ts` configures. */
@@ -50,6 +52,56 @@ class StrictGatewayLike {
 
 class ControllerLike {
   create(this: void) {}
+}
+
+/** The public order board's route limits (display.controller). */
+const perIpAndSlug = ipAndParamTracker('slug');
+class BoardLike {
+  @Throttle({
+    short: { ttl: 2000, limit: 5, getTracker: perIpAndSlug },
+    medium: { ttl: 60000, limit: 60, getTracker: perIpAndSlug },
+  })
+  queue(this: void) {}
+}
+
+/** The board route as shipped: IP + slug + the board's device id. */
+const perBoard = ipParamAndDeviceTracker('slug', 'x-board-device');
+class BoardDeviceLike {
+  @Throttle({
+    short: { ttl: 2000, limit: 5, getTracker: perBoard },
+    medium: { ttl: 60000, limit: 60, getTracker: perBoard },
+  })
+  queue(this: void) {}
+}
+
+function deviceBoardContext(ip: string, slug: string, device?: string) {
+  const req = {
+    ip,
+    headers: device === undefined ? {} : { 'x-board-device': device },
+    params: { slug },
+  };
+  return {
+    getType: () => 'http',
+    getHandler: () => BoardDeviceLike.prototype.queue,
+    getClass: () => BoardDeviceLike,
+    switchToHttp: () => ({
+      getRequest: () => req,
+      getResponse: () => ({ setHeader: jest.fn(), header: jest.fn() }),
+    }),
+  } as unknown as ExecutionContext;
+}
+
+function boardContext(ip: string, slug: string) {
+  const req = { ip, headers: {}, params: { slug } };
+  return {
+    getType: () => 'http',
+    getHandler: () => BoardLike.prototype.queue,
+    getClass: () => BoardLike,
+    switchToHttp: () => ({
+      getRequest: () => req,
+      getResponse: () => ({ setHeader: jest.fn(), header: jest.fn() }),
+    }),
+  } as unknown as ExecutionContext;
 }
 
 async function makeGuard() {
@@ -187,6 +239,112 @@ describe('CodedThrottlerGuard — HTTP (unchanged)', () => {
     const { context } = httpContext({ headers: {}, socket: {} });
     expect(await passes(guard, context, 50)).toBe(50);
     expect(storage.hits.size).toBe(0);
+  });
+});
+
+describe('the public board limits: per client IP + slug', () => {
+  it('ipAndParamTracker joins the resolved IP and the folded param', async () => {
+    await expect(
+      perIpAndSlug({
+        ip: '::ffff:203.0.113.5',
+        headers: {},
+        params: { slug: 'Chai' },
+      }),
+    ).resolves.toBe('203.0.113.5|slug:chai');
+    await expect(
+      perIpAndSlug({ ip: '203.0.113.5', headers: {}, params: {} }),
+    ).resolves.toBe('203.0.113.5|slug:-');
+  });
+
+  it('keeps 5 per 2 s for one board, with RATE_LIMITED', async () => {
+    const { guard } = await makeGuard();
+    const ctx = boardContext('203.0.113.5', 'chai');
+    expect(await passes(guard, ctx, 5)).toBe(5);
+    await expect(guard.canActivate(ctx)).rejects.toMatchObject({
+      response: { code: 'RATE_LIMITED' },
+    });
+  });
+
+  it("two restaurants' boards behind one NAT address don't throttle each other", async () => {
+    const { guard } = await makeGuard();
+    const nat = '203.0.113.5';
+    expect(await passes(guard, boardContext(nat, 'chai'), 6)).toBe(5);
+    expect(await passes(guard, boardContext(nat, 'dosa'), 5)).toBe(5);
+  });
+
+  it('a case variant of the slug shares the bucket', async () => {
+    const { guard } = await makeGuard();
+    expect(await passes(guard, boardContext('203.0.113.5', 'chai'), 5)).toBe(5);
+    await expect(
+      guard.canActivate(boardContext('203.0.113.5', 'CHAI')),
+    ).rejects.toBeInstanceOf(HttpException);
+  });
+
+  it('the global long tier stays per IP, the outer bound across slugs', async () => {
+    const { guard, storage } = await makeGuard();
+    await guard.canActivate(boardContext('203.0.113.5', 'chai'));
+    await guard.canActivate(boardContext('203.0.113.5', 'dosa'));
+    const keys = storage.increment.mock.calls.map((c) => c[0]);
+    // short + medium per slug (2 × 2) plus one long key shared by both.
+    expect(new Set(keys).size).toBe(5);
+    expect(storage.hits.size).toBe(5);
+  });
+});
+
+describe('the public board limits: per client IP + slug + board device', () => {
+  const tv1 = '7f3c2a9e-41b0-4c5e-9d1a-2b6f8e0c4a11';
+  const tv2 = '0d9e8c7b-6a5f-4e3d-8c2b-1a0f9e8d7c66';
+
+  it('appends a well-formed device id and ignores a malformed one', async () => {
+    const req = (device: unknown) => ({
+      ip: '203.0.113.5',
+      headers: { 'x-board-device': device },
+      params: { slug: 'Chai' },
+    });
+    await expect(perBoard(req(tv1))).resolves.toBe(
+      `203.0.113.5|slug:chai|device:${tv1}`,
+    );
+    for (const bad of [
+      undefined,
+      '',
+      'short',
+      'x'.repeat(65),
+      'a b c d e f g h i j',
+    ]) {
+      await expect(perBoard(req(bad))).resolves.toBe('203.0.113.5|slug:chai');
+    }
+    await expect(perBoard(req([tv1, tv2]))).resolves.toBe(
+      `203.0.113.5|slug:chai|device:${tv1}`,
+    );
+  });
+
+  it("two TVs of one restaurant behind one NAT address don't throttle each other", async () => {
+    const { guard } = await makeGuard();
+    const nat = '203.0.113.5';
+    expect(await passes(guard, deviceBoardContext(nat, 'chai', tv1), 6)).toBe(
+      5,
+    );
+    expect(await passes(guard, deviceBoardContext(nat, 'chai', tv2), 5)).toBe(
+      5,
+    );
+  });
+
+  it('screens without an id share the IP + slug bucket', async () => {
+    const { guard } = await makeGuard();
+    const nat = '203.0.113.5';
+    expect(await passes(guard, deviceBoardContext(nat, 'chai'), 3)).toBe(3);
+    expect(
+      await passes(guard, deviceBoardContext(nat, 'chai', 'bogus'), 3),
+    ).toBe(2);
+  });
+
+  it('the global per-IP long tier still bounds every device id together', async () => {
+    const { guard, storage } = await makeGuard();
+    await guard.canActivate(deviceBoardContext('203.0.113.5', 'chai', tv1));
+    await guard.canActivate(deviceBoardContext('203.0.113.5', 'chai', tv2));
+    const keys = storage.increment.mock.calls.map((c) => c[0]);
+    // short + medium per device (2 × 2) plus one long key shared by both.
+    expect(new Set(keys).size).toBe(5);
   });
 });
 

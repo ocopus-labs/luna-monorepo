@@ -2,6 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { Resend } from 'resend';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import {
+  EmailAttachment,
   SendEmailOptions,
   SendEmailResponse,
 } from './interfaces/mail.interface';
@@ -192,6 +193,13 @@ export class MailService implements OnModuleInit {
       }
       if (options.bcc) {
         emailOptions.bcc = options.bcc;
+      }
+      if (options.attachments?.length) {
+        emailOptions.attachments = options.attachments.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+          ...(a.contentType ? { contentType: a.contentType } : {}),
+        }));
       }
 
       const response = options.idempotencyKey
@@ -441,6 +449,7 @@ export class MailService implements OnModuleInit {
     email: string,
     data: BillingNoticeData,
     idempotencyKey?: string,
+    attachments?: EmailAttachment[],
   ): Promise<SendEmailResponse & { suppressed: boolean }> {
     const template = billingNoticeTemplate(data, this.templateConfig);
     const suppressed = !this.mailConfigService.deliveryEnabled;
@@ -450,7 +459,21 @@ export class MailService implements OnModuleInit {
       html: template.html,
       text: template.text,
       idempotencyKey,
+      ...(attachments?.length ? { attachments } : {}),
     });
     return { ...result, suppressed };
+  }
+
+  /**
+   * A security notice to a business owner (API key with write access created
+   * or rotated, BE-KEY-13). Same escaped template as the billing notices; the
+   * body never carries the key, only its display prefix. `MAIL_DELIVERY=off`
+   * suppresses it like every other send.
+   */
+  async sendSecurityNotice(
+    email: string,
+    data: BillingNoticeData,
+  ): Promise<SendEmailResponse & { suppressed: boolean }> {
+    return this.sendBillingNotice(email, data);
   }
 }

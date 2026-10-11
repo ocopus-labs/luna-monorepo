@@ -8,7 +8,7 @@ import { createApiClient, type ApiClient } from '@ocopus/contract';
  * out after 15 s by default (`FND-FR-37`).
  */
 
-export type ClientKind = 'staff' | 'customer';
+export type ClientKind = 'staff' | 'customer' | 'public';
 
 export const DEFAULT_TIMEOUT_MS = 15_000;
 
@@ -22,6 +22,8 @@ export interface ClientPolicyOptions {
   /** Called on a 503 `{ maintenance: true }` (`FND-FR-26`). */
   onMaintenance?: (response: Response) => void;
   headers?: Record<string, string>;
+  /** `omit` for the public client; staff and customer clients send cookies. */
+  credentials?: RequestCredentials;
 }
 
 export interface PolicyClient {
@@ -34,7 +36,11 @@ async function isMaintenance(response: Response): Promise<boolean> {
   try {
     const body: unknown = await response.clone().json();
     if (!body || typeof body !== 'object') return false;
-    const b = body as { maintenance?: unknown; code?: unknown; details?: { maintenance?: unknown } };
+    const b = body as {
+      maintenance?: unknown;
+      code?: unknown;
+      details?: { maintenance?: unknown };
+    };
     // Phase B sends `{ code: 'MAINTENANCE', details: { maintenance: true, until } }`.
     return b.maintenance === true || b.code === 'MAINTENANCE' || b.details?.maintenance === true;
   } catch {
@@ -47,6 +53,7 @@ function createPolicyClient(kind: ClientKind, options: ClientPolicyOptions): Pol
     baseUrl: options.baseUrl,
     fetch: options.fetch,
     headers: options.headers,
+    credentials: options.credentials,
   });
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   api.use({
@@ -72,6 +79,17 @@ export function createStaffClient(options: ClientPolicyOptions): PolicyClient {
 
 export function createCustomerClient(options: ClientPolicyOptions): PolicyClient {
   return createPolicyClient('customer', options);
+}
+
+/**
+ * For anonymous public screens (the order board, `/display/:slug`): never
+ * sends cookies, so a TV a manager once signed in on still sees exactly what
+ * any passer-by sees, and has no 401 policy (nothing to sign in to).
+ */
+export function createPublicClient(
+  options: Omit<ClientPolicyOptions, 'credentials' | 'onUnauthorized'>,
+): PolicyClient {
+  return createPolicyClient('public', { ...options, credentials: 'omit' });
 }
 
 /** `${base}/${path}` with exactly one slash between them (`FND-FR-95`). */

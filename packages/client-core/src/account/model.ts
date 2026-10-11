@@ -1,7 +1,10 @@
 import {
   CONSENT_TYPES,
+  FEATURE_TIERS,
   SUBSCRIPTION_STATUSES,
+  planSlugToTier,
   type ConsentType,
+  type FeatureTier,
   type UserDateFormat,
   type UserTimeFormat,
 } from '@ocopus/domain';
@@ -313,15 +316,47 @@ export interface Plan {
   readonly slug: string;
   readonly name: string;
   readonly description: string | null;
+  /** The tier the plan grants (plans v2): the API's `tier`, else from the slug. */
+  readonly tier: FeatureTier;
   /** Decimal string exactly as the API sent it; formatted, never computed. */
   readonly priceMonthly: string;
+  /**
+   * The yearly checkout price. Null while yearly checkout is closed (D10):
+   * then nothing may start a yearly checkout.
+   */
+  readonly priceYearly: string | null;
+  /**
+   * The published yearly price, display only ("₹249/mo billed yearly"),
+   * shown even while yearly checkout is closed. Never a checkout amount.
+   */
+  readonly listPriceYearly: string | null;
+  /** No self-serve price (Enterprise): the card says "Contact us". */
+  readonly contactSales: boolean;
   readonly currency: string;
   readonly limits: Readonly<Record<PlanLimitKey, PlanLimit>>;
+  /** Assistant messages a month (BE-AI-05); `not-included` when the plan has none. */
+  readonly assistantMessages: PlanLimit;
+  /** The assistant allowance for a whole trial on this plan. */
+  readonly aiTrialMessages: PlanLimit;
   /** The plan's `features` map; values are `true`/`false` or a tier word (`basic`). */
   readonly features: Readonly<Record<string, boolean | string>>;
-  /** Whether checkout can be started (a Dodo product exists). Null when unknown. */
+  /**
+   * Whether checkout can be started (a payment product exists). Null when
+   * unknown. False for every plans v2 paid plan until the new payment
+   * provider: the card says upgrades open soon.
+   */
   readonly purchasable: boolean | null;
   readonly sortOrder: number;
+}
+
+/** A plan limit the API may leave out entirely: missing = not included. */
+const optionalLimit = (raw: unknown): PlanLimit =>
+  raw === undefined ? { kind: 'not-included' } : toPlanLimit(raw);
+
+function decimalOrNull(v: unknown): string | null {
+  if (v === null || v === undefined) return null;
+  const d = decimal(v);
+  return /^0+(?:\.0+)?$/.test(d) ? null : d;
 }
 
 function decimal(v: unknown): string {
@@ -340,17 +375,27 @@ function featureMap(v: unknown): Record<string, boolean | string> {
 }
 
 export function parsePlan(p: Record<string, unknown>): Plan {
+  const slug = str(p.slug);
   return {
     id: str(p.id),
-    slug: str(p.slug),
-    name: str(p.displayName) || str(p.name) || str(p.slug),
+    slug,
+    name: str(p.displayName) || str(p.name) || slug,
     description: strOrNull(p.description),
+    tier:
+      typeof p.tier === 'string' && (FEATURE_TIERS as readonly string[]).includes(p.tier)
+        ? (p.tier as FeatureTier)
+        : planSlugToTier(slug),
     priceMonthly: decimal(p.priceMonthly),
+    priceYearly: decimalOrNull(p.priceYearly),
+    listPriceYearly: decimalOrNull(p.listPriceYearly),
+    contactSales: p.contactSales === true,
     currency: str(p.currency, 'INR').toUpperCase(),
     limits: {
       maxTeamMembers: toPlanLimit(p.maxTeamMembers),
       maxOrdersPerMonth: toPlanLimit(p.maxOrdersPerMonth),
     },
+    assistantMessages: optionalLimit(p.aiMessagesPerPeriod),
+    aiTrialMessages: optionalLimit(p.aiTrialMessages),
     features: featureMap(p.features),
     purchasable:
       typeof p.purchasable === 'boolean'

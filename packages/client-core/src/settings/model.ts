@@ -1,10 +1,16 @@
 import type { Schema } from '@ocopus/contract';
 import {
+  FEATURE_TIERS,
+  type FeatureTier,
+  buildApiKeyCatalogue,
+  type ApiKeyCatalogue,
   BUSINESS_GATEWAYS,
   GATEWAY_ISSUES,
   ONLINE_PAYMENT_METHODS,
   PAYMENTS_READINESS_STATUSES,
   SETTINGS_SECTIONS,
+  resolveDisplaySettings,
+  type DisplaySettings,
   type BusinessGateway,
   type GatewayIssue,
   type OnlinePaymentMethod,
@@ -71,6 +77,8 @@ export interface SettingsBusiness {
   /** `null` = never decided; 0 is a decision. */
   readonly serviceCharge: number | null;
   readonly palette: string;
+  /** The public order board (`settings.display`, BE-PUB-01): off, 5 min, by default. */
+  readonly display: DisplaySettings;
   readonly versions: Readonly<Record<SettingsSection, number>>;
 }
 
@@ -115,6 +123,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
     paymentMethods: Array.isArray(s.paymentMethods) ? strings(s.paymentMethods) : null,
     serviceCharge: typeof sc === 'number' && Number.isFinite(sc) ? sc : null,
     palette: str(s.palette, 'ledger'),
+    display: resolveDisplaySettings(s),
     versions: parseSectionVersions(s),
   };
 }
@@ -185,7 +194,7 @@ export function parseUpiSettingsView(raw: unknown): UpiSettingsView {
 export interface QrOrderingSettings {
   readonly selfOrderEnabled: boolean;
   readonly requirePrepayment: boolean;
-  /** BE-OO-25, default on. */
+  /** BE-OO-25, default off (2026-10-11). */
   readonly qrRequireSeated: boolean;
   /** BE-OO-26, default off. */
   readonly qrTablePin: boolean;
@@ -200,7 +209,7 @@ export function parseQrOrderingSettings(raw: unknown): QrOrderingSettings {
   return {
     selfOrderEnabled: bool(s.selfOrderEnabled, true),
     requirePrepayment: bool(s.requirePrepayment),
-    qrRequireSeated: bool(s.qrRequireSeated, true),
+    qrRequireSeated: bool(s.qrRequireSeated),
     qrTablePin: bool(s.qrTablePin),
     qrPrepayAbove: typeof above === 'number' && Number.isFinite(above) ? above : null,
     version: version(s.version),
@@ -296,8 +305,7 @@ export function parsePaymentsReadiness(raw: unknown): PaymentsReadinessView {
     const row = isRecord(g) ? g : {};
     return {
       provider,
-      source:
-        row.source === 'business' || row.source === 'platform' ? row.source : ('none' as const),
+      source: row.source === 'business' ? 'business' : 'none',
       enabled: bool(row.enabled),
       mode: row.mode === 'live' ? 'live' : 'test',
       hasSecretKey: bool(row.hasSecretKey),
@@ -319,7 +327,6 @@ export function parsePaymentsReadiness(raw: unknown): PaymentsReadinessView {
     ready: bool(r.ready),
     status,
     activeProvider: active,
-    platformCollect: bool(r.platformCollect),
     gateways,
     upi: { enabled: bool(upi.enabled), hasVpa: bool(upi.hasVpa), ready: bool(upi.ready) },
     testModeBlocks: bool(r.testModeBlocks),
@@ -338,7 +345,8 @@ export interface MaskedCredential {
   readonly hasSecretKey: boolean;
   readonly hasWebhookSecret: boolean;
   readonly lastVerifiedAt: string | null;
-  readonly source: 'business' | 'platform' | 'none';
+  /** Only the business's own keys count: there is no platform fallback (BE-RZP-20). */
+  readonly source: 'business' | 'none';
 }
 
 export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
@@ -357,8 +365,7 @@ export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
       hasSecretKey: bool(c.hasSecretKey),
       hasWebhookSecret: bool(c.hasWebhookSecret),
       lastVerifiedAt: typeof c.lastVerifiedAt === 'string' ? c.lastVerifiedAt : null,
-      source:
-        c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+      source: c.source === 'business' ? ('business' as const) : ('none' as const),
     };
   });
 }
@@ -369,7 +376,9 @@ export interface FeatureRow {
   readonly slug: string;
   readonly label: string;
   readonly description: string;
-  readonly minimumTier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly minimumTier: FeatureTier;
+  /** One of the Free plan's module picks (only true while on FREE). */
+  readonly freePick: boolean;
   readonly dependsOn: readonly string[];
   readonly isCore: boolean;
   readonly isEnabled: boolean;
@@ -381,14 +390,14 @@ export interface FeaturesView {
   readonly available: readonly FeatureRow[];
   readonly extraSlots: number;
   readonly extraSlotsUsed: number;
-  readonly tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly tier: FeatureTier;
   readonly businessType: string;
   readonly graceActive: boolean;
   readonly graceExpiresAt: string | null;
 }
 
-const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
-  v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
+const tier = (v: unknown): FeatureTier =>
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
 
 export function parseFeaturesView(raw: unknown): FeaturesView {
   const r = isRecord(raw) ? raw : {};
@@ -404,6 +413,7 @@ export function parseFeaturesView(raw: unknown): FeaturesView {
               label: str(f.label, f.slug),
               description: str(f.description),
               minimumTier: tier(f.minimumTier),
+              freePick: f.freePick === true,
               dependsOn: strings(f.dependsOn),
               isCore: f.isCore === true,
               isEnabled: f.isEnabled === true,
@@ -510,19 +520,87 @@ export function parseUnassignedCategories(raw: unknown): { id: string; name: str
 
 // ── API keys ────────────────────────────────────────────────────────────
 
+/** Why a key stopped working (BE-KEY-02). Null while it works. */
+export type ApiKeyInactiveReason =
+  'revoked' | 'rotated' | 'expired' | 'minter_removed' | 'plan' | 'business_status';
+
+const INACTIVE_REASONS: readonly ApiKeyInactiveReason[] = [
+  'revoked',
+  'rotated',
+  'expired',
+  'minter_removed',
+  'plan',
+  'business_status',
+];
+
 export interface ApiKeyRow {
   readonly id: string;
   readonly name: string;
+  /** Display prefix only (`pos_k_ab12cd34`), never the secret. */
   readonly keyPrefix: string;
   readonly scopes: readonly string[];
   readonly permissions: readonly string[];
+  /** `write` when any permission changes something or `destructive` is on. */
+  readonly access: 'read' | 'write';
+  readonly destructive: boolean;
   readonly lastUsedAt: string | null;
+  /** Network of the last caller (`203.0.113.0/24`). */
+  readonly lastUsedIp: string | null;
   readonly expiresAt: string | null;
+  /** True while the key works. */
   readonly isActive: boolean;
+  readonly inactiveReason: ApiKeyInactiveReason | null;
+  readonly revokedAt: string | null;
+  readonly revokedByName: string | null;
   readonly createdAt: string | null;
   readonly userId: string | null;
   readonly userName: string | null;
   readonly userEmail: string | null;
+}
+
+export interface ApiKeyList {
+  readonly keys: readonly ApiKeyRow[];
+  /** Usable keys a business may hold (server value, BE-KEY-03). */
+  readonly limit: number;
+  /** Usable keys in the whole business now (the number the cap counts). */
+  readonly activeCount: number;
+}
+
+function parseApiKeyRow(k: unknown): ApiKeyRow[] {
+  if (!isRecord(k) || typeof k.id !== 'string') return [];
+  const user = isRecord(k.user) ? k.user : {};
+  const revokedBy = isRecord(k.revokedBy) ? k.revokedBy : {};
+  const date = (v: unknown) => (typeof v === 'string' ? v : null);
+  const scopes = strings(k.scopes);
+  const reason =
+    typeof k.inactiveReason === 'string' &&
+    (INACTIVE_REASONS as readonly string[]).includes(k.inactiveReason)
+      ? (k.inactiveReason as ApiKeyInactiveReason)
+      : null;
+  const isActive = k.isActive !== false && reason === null;
+  return [
+    {
+      id: k.id,
+      name: str(k.name),
+      keyPrefix: str(k.keyPrefix),
+      scopes,
+      permissions: strings(k.permissions),
+      access: k.access === 'write' ? 'write' : 'read',
+      destructive: k.destructive === true || scopes.includes('destructive'),
+      lastUsedAt: date(k.lastUsedAt),
+      lastUsedIp: date(k.lastUsedIp),
+      expiresAt: date(k.expiresAt),
+      isActive,
+      // A row the server marked inactive without a reason we know reads as "Inactive".
+      inactiveReason: isActive ? null : (reason ?? null),
+      revokedAt: date(k.revokedAt),
+      revokedByName: typeof revokedBy.name === 'string' ? revokedBy.name : null,
+      createdAt: date(k.createdAt),
+      userId: typeof k.userId === 'string' ? k.userId : null,
+      userName: typeof user.name === 'string' ? user.name : null,
+      userEmail: typeof user.email === 'string' ? user.email : null,
+    },
+  ];
 }
 
 export function parseApiKeys(raw: unknown): ApiKeyRow[] {
@@ -533,27 +611,17 @@ export function parseApiKeys(raw: unknown): ApiKeyRow[] {
       : isRecord(raw) && Array.isArray(raw.keys)
         ? raw.keys
         : [];
-  return list.flatMap((k) => {
-    if (!isRecord(k) || typeof k.id !== 'string') return [];
-    const user = isRecord(k.user) ? k.user : {};
-    const date = (v: unknown) => (typeof v === 'string' ? v : null);
-    return [
-      {
-        id: k.id,
-        name: str(k.name),
-        keyPrefix: str(k.keyPrefix),
-        scopes: strings(k.scopes),
-        permissions: strings(k.permissions),
-        lastUsedAt: date(k.lastUsedAt),
-        expiresAt: date(k.expiresAt),
-        isActive: k.isActive !== false,
-        createdAt: date(k.createdAt),
-        userId: typeof k.userId === 'string' ? k.userId : null,
-        userName: typeof user.name === 'string' ? user.name : null,
-        userEmail: typeof user.email === 'string' ? user.email : null,
-      },
-    ];
-  });
+  return list.flatMap(parseApiKeyRow);
+}
+
+/** `GET …/api-keys` → `{keys, limit, activeCount}`; an older bare array still parses. */
+export function parseApiKeyList(raw: unknown, fallbackLimit = 5): ApiKeyList {
+  const keys = parseApiKeys(raw);
+  const r = isRecord(raw) ? raw : {};
+  const limit = typeof r.limit === 'number' && r.limit > 0 ? r.limit : fallbackLimit;
+  const activeCount =
+    typeof r.activeCount === 'number' ? r.activeCount : keys.filter((k) => k.isActive).length;
+  return { keys, limit, activeCount };
 }
 
 export interface Grantable {
@@ -565,4 +633,86 @@ export interface Grantable {
 export function parseGrantable(raw: unknown): Grantable {
   const r = isRecord(raw) ? raw : {};
   return { role: str(r.role), permissions: strings(r.permissions), scopes: strings(r.scopes) };
+}
+
+export interface ApiKeyActivityItem {
+  readonly id: string;
+  readonly action: 'created' | 'rotated' | 'revoked' | 'expiry_set' | 'other';
+  readonly keyId: string | null;
+  readonly keyName: string | null;
+  readonly keyPrefix: string | null;
+  readonly actorName: string | null;
+  readonly at: string;
+}
+
+/** `GET …/api-keys/activity` (BE-KEY-12). */
+export function parseApiKeyActivity(raw: unknown): ApiKeyActivityItem[] {
+  const items =
+    isRecord(raw) && Array.isArray(raw.items) ? raw.items : Array.isArray(raw) ? raw : [];
+  return items.flatMap((i) => {
+    if (!isRecord(i) || typeof i.id !== 'string' || typeof i.createdAt !== 'string') return [];
+    const verb = str(i.action).replace(/^api_key\./, '');
+    const action = (['created', 'rotated', 'revoked', 'expiry_set'] as const).find(
+      (a) => a === verb,
+    );
+    const actor = isRecord(i.actor) ? i.actor : {};
+    return [
+      {
+        id: i.id,
+        action: action ?? 'other',
+        keyId: typeof i.keyId === 'string' ? i.keyId : null,
+        keyName: typeof i.keyName === 'string' ? i.keyName : null,
+        keyPrefix: typeof i.keyPrefix === 'string' ? i.keyPrefix : null,
+        actorName: typeof actor.name === 'string' ? actor.name : null,
+        at: i.createdAt,
+      },
+    ];
+  });
+}
+
+/**
+ * `GET …/api-keys/catalogue` (BE-KEY-10). Anything malformed falls back to
+ * the same table built locally from `@ocopus/domain`, so the form keeps its
+ * labels even if the call fails.
+ */
+export function parseApiKeyCatalogue(raw: unknown, businessType = 'restaurant'): ApiKeyCatalogue {
+  const fallback = buildApiKeyCatalogue(businessType);
+  if (!isRecord(raw) || !Array.isArray(raw.scopes) || !Array.isArray(raw.permissions)) {
+    return fallback;
+  }
+  const scopes = raw.scopes.flatMap((s) =>
+    isRecord(s) && typeof s.id === 'string'
+      ? [
+          {
+            id: s.id,
+            label: str(s.label) || s.id,
+            feature: typeof s.feature === 'string' ? s.feature : null,
+            destructive: s.destructive === true,
+            read: strings(s.read),
+            write: strings(s.write),
+          },
+        ]
+      : [],
+  );
+  const permissions = raw.permissions.flatMap((p) =>
+    isRecord(p) && typeof p.id === 'string'
+      ? [
+          {
+            id: p.id,
+            label: str(p.label) || p.id,
+            resource: str(p.resource),
+            resourceLabel: str(p.resourceLabel) || str(p.resource),
+            access: p.access === 'write' ? ('write' as const) : ('read' as const),
+          },
+        ]
+      : [],
+  );
+  const num = (v: unknown, d: number) => (typeof v === 'number' && v > 0 ? v : d);
+  return {
+    scopes: scopes.length ? scopes : fallback.scopes,
+    permissions: permissions.length ? permissions : fallback.permissions,
+    limit: num(raw.limit, fallback.limit),
+    defaultExpiryDays: num(raw.defaultExpiryDays, fallback.defaultExpiryDays),
+    maxExpiryDays: num(raw.maxExpiryDays, fallback.maxExpiryDays),
+  };
 }

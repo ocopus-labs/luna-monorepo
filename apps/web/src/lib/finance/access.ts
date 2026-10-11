@@ -20,8 +20,6 @@ export interface DrawerAccess {
   readonly close: boolean;
   /** History and session detail (MANAGER+). */
   readonly history: boolean;
-  /** D7: the expected amount is hidden until the confirm step. */
-  readonly blindCount: boolean;
 }
 
 /** Expenses (finance-brief §3, §5.3), as plain flags from `$lib/server/finance-access`. */
@@ -29,6 +27,11 @@ export interface ExpensesAccess {
   readonly read: boolean;
   /** Why `read` is false (`feature_disabled` renders the feature-off state). */
   readonly reason: CapabilityReason | null;
+  /**
+   * Business-wide totals: the day's figure strip, Month and Range (MANAGER+,
+   * ACCOUNTANT). Without it the list is the caller's own expenses only.
+   */
+  readonly summary: boolean;
   /** The feature is in its grace period: reads stay, writes are disabled. */
   readonly graceReadOnly: boolean;
   readonly create: boolean;

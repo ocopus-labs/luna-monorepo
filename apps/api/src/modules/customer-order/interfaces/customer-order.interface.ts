@@ -19,7 +19,10 @@ export interface OrderingSettings {
   requirePrepayment: boolean;
   /**
    * BE-OO-25: a QR order is only placed while the table is seated (an open
-   * table session, or an open order on it). Default on.
+   * table session, or an open order on it). Default off since 2026-10-11:
+   * guests sit down and scan before staff touch the system, and every QR
+   * order already waits for staff approval. An order from an unseated table
+   * carries the `tableNotSeated` risk flag instead.
    */
   qrRequireSeated: boolean;
   /**
@@ -49,7 +52,7 @@ export const DEFAULT_ONLINE_ORDERING_CONFIG: OnlineOrderingConfig = {
 export const DEFAULT_ORDERING_SETTINGS: OrderingSettings = {
   selfOrderEnabled: false,
   requirePrepayment: false,
-  qrRequireSeated: true,
+  qrRequireSeated: false,
   qrTablePin: false,
   qrPrepayAbove: null,
   onlineOrdering: DEFAULT_ONLINE_ORDERING_CONFIG,

@@ -25,7 +25,8 @@ export interface PlatformAuditEntry {
     | 'billing_drift'
     | 'announcement'
     | 'ai_provider'
-    | 'ai_model';
+    | 'ai_model'
+    | 'platform_invoice';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

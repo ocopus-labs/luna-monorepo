@@ -3,6 +3,7 @@
     adminConsoleKeys,
     createAdminPlan,
     createAdminPlanVersion,
+    formatMoney,
     planLimitText,
     toggleAdminPlanArchive,
     toPresentedError,
@@ -12,7 +13,15 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { FEATURE_REGISTRY, TIER_ORDER, planSlugToTier } from '@ocopus/domain';
+  import {
+    FEATURE_REGISTRY,
+    FREE_PICK_LIMIT,
+    FREE_PICK_SLUGS,
+    LAUNCH_CONFIG,
+    TIER_LABELS,
+    planSlugToTier,
+    tierAtLeast,
+  } from '@ocopus/domain';
   import {
     Alert,
     Badge,
@@ -61,6 +70,11 @@
   let price = $state(seed ? String(Number(seed.priceMonthly)) : '');
   let team = $state(limitIn(seed?.maxTeamMembers));
   let orders = $state(limitIn(seed?.maxOrdersPerMonth));
+  // Assistant allowance (BE-AI-05): planning numbers, not frozen with the
+  // price, so they can be tuned on a plan that has subscribers.
+  // A new plan starts with no assistant messages (the API default), not unlimited.
+  let aiMonth = $state(limitIn(seed?.aiMessagesPerPeriod ?? 0));
+  let aiTrial = $state(limitIn(seed?.aiTrialMessages ?? 0));
   let product = $state(seed?.dodoProductId ?? '');
   let isPublic = $state(seed?.isPublic ?? true);
   let sortOrder = $state(String(seed?.sortOrder ?? 0));
@@ -71,10 +85,19 @@
       ? 'Enter a number'
       : planLimitText(limitOut(v), unit);
 
-  const tier = $derived(planSlugToTier((plan?.slug ?? slug).replace(/-v\d+$/, '')));
+  // The tier a plan grants follows its slug family (`pro-v3` is Pro).
+  const tier = $derived(planSlugToTier(plan?.slug ?? slug));
+  const hidden = new Set<string>(LAUNCH_CONFIG.deferredFeatures);
   const features = $derived(
-    FEATURE_REGISTRY.filter((f) => TIER_ORDER[f.minimumTier] <= TIER_ORDER[tier]),
+    FEATURE_REGISTRY.filter((f) => !hidden.has(f.slug) && tierAtLeast(tier, f.minimumTier)),
   );
+  const pickLabels = FEATURE_REGISTRY.filter((f) => FREE_PICK_SLUGS.includes(f.slug))
+    .map((f) => f.labels.default.toLowerCase())
+    .join(', ');
+  /** A paid tier with no monthly price: sold by talking to us (Enterprise). */
+  const contactSales = $derived(!!plan && tier !== 'FREE' && Number(plan.priceMonthly) === 0);
+  /** A paid, priced plan with no payment product: listed, but nobody can buy it. */
+  const noProduct = $derived(!!plan && tier !== 'FREE' && !contactSales && !plan.dodoProductId);
 
   let saving = $state(false);
   let error = $state<string | null>(null);
@@ -96,12 +119,14 @@
             currency: 'INR',
             maxTeamMembers: limitOut(team),
             maxOrdersPerMonth: limitOut(orders),
+            aiMessagesPerPeriod: limitOut(aiMonth),
+            aiTrialMessages: limitOut(aiTrial),
             dodoProductId: product.trim() || undefined,
             isPublic,
             sortOrder: Number(sortOrder) || 0,
           }),
         );
-        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.plans() });
+        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
         toast.success('Plan created');
         await goto('/admin/plans');
         return;
@@ -111,6 +136,8 @@
         description: description.trim() || undefined,
         isPublic,
         sortOrder: Number(sortOrder) || 0,
+        aiMessagesPerPeriod: limitOut(aiMonth),
+        aiTrialMessages: limitOut(aiTrial),
       };
       if (!frozen) {
         body.priceMonthly = priceNum;
@@ -192,6 +219,7 @@
 >
   {#if plan}
     <div class="flex flex-wrap items-center gap-2 pb-6 text-sm text-muted-foreground">
+      <Badge tone="primary">{TIER_LABELS[tier]}</Badge>
       <span class="font-mono">{plan.slug}</span>
       {#if plan.version > 1}<Badge tone="outline">v{plan.version}</Badge>{/if}
       <span>·</span>
@@ -219,6 +247,13 @@
         >
       {/if}
     </div>
+  {/if}
+
+  {#if noProduct}
+    <Alert tone="warning" title="No payment product yet: not sold until Razorpay" class="mb-6">
+      Owners see this plan with “Upgrades open soon” and can’t check out. It goes on sale once it
+      has a product with the new payment provider.
+    </Alert>
   {/if}
 
   {#if frozen}
@@ -280,8 +315,26 @@
         <Field.Root disabled={frozen} class="max-w-56">
           <Field.Label>Monthly price</Field.Label>
           <MoneyInput bind:value={price} currency="INR" disabled={frozen} />
-          {#if frozen}<Field.Description>{lockNote}</Field.Description>{/if}
+          {#if frozen}<Field.Description>{lockNote}</Field.Description
+            >{:else if contactSales}<Field.Description
+              >0 on a paid tier means custom pricing: the card says “Talk to us”.</Field.Description
+            >{/if}
         </Field.Root>
+        {#if plan && tier !== 'FREE'}
+          <div class="flex flex-col gap-1 text-sm" data-testid="plan-yearly">
+            <p class="font-medium text-foreground">Yearly list price</p>
+            <p class="text-muted-foreground tabular-nums">
+              {#if contactSales}
+                None: custom pricing.
+              {:else if plan.priceYearly && Number(plan.priceYearly) > 0}
+                {formatMoney(plan.priceYearly, plan.currency, { trimZeroFraction: true })} a year. Shown
+                on the plan cards only; yearly checkout opens with the new payment provider.
+              {:else}
+                None set. The plan cards show the monthly price only.
+              {/if}
+            </p>
+          </div>
+        {/if}
         <Field.Root disabled={frozen}>
           <Field.Label>Dodo product id</Field.Label>
           <Input bind:value={product} disabled={frozen} class="font-mono" placeholder="pdt_…" />
@@ -320,10 +373,31 @@
     </div>
     <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
       <div>
+        <p class="text-sm font-medium">Assistant</p>
+        <p class="text-sm text-muted-foreground">
+          Messages each business can send the assistant. One question is one message. Blank is
+          unlimited; 0 means not included. Can be changed while the plan has subscribers.
+        </p>
+      </div>
+      <div class="grid max-w-xl gap-4 sm:grid-cols-2">
+        <Field.Root>
+          <Field.Label>Assistant messages per month</Field.Label>
+          <Input bind:value={aiMonth} inputmode="numeric" placeholder="Unlimited" />
+          <Field.Description>{limitPreview(aiMonth, 'messages a month')}</Field.Description>
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>Assistant messages in the trial</Field.Label>
+          <Input bind:value={aiTrial} inputmode="numeric" placeholder="Unlimited" />
+          <Field.Description>{limitPreview(aiTrial, 'messages for the trial')}</Field.Description>
+        </Field.Root>
+      </div>
+    </div>
+    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
+      <div>
         <p class="text-sm font-medium">Features</p>
         <p class="text-sm text-muted-foreground">
-          From the {tier.toLowerCase()} tier of the feature registry; not editable here. Free plans also
-          have a few extra slots per business type.
+          What the {TIER_LABELS[tier]} tier grants, from the feature registry; not editable here.
+          {#if tier === 'FREE'}A Free business also picks {FREE_PICK_LIMIT} of {pickLabels}.{/if}
         </p>
       </div>
       <ul class="grid max-w-2xl gap-x-6 gap-y-1.5 text-sm sm:grid-cols-2">
@@ -331,7 +405,7 @@
           <li class="flex items-center gap-2">
             <Icon name="check" size={16} class="text-success" />
             <span>{f.labels.default}</span>
-            {#if f.minimumTier !== 'FREE'}<Badge tone="outline">{f.minimumTier.toLowerCase()}</Badge
+            {#if f.minimumTier !== 'FREE'}<Badge tone="outline">{TIER_LABELS[f.minimumTier]}</Badge
               >{/if}
           </li>
         {/each}

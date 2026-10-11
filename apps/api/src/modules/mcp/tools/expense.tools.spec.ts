@@ -49,6 +49,7 @@ describe('MCP expense tools', () => {
     const { tools } = setup(
       getEffectivePermissions(USER_ROLES.ACCOUNTANT, [
         // Even a stored grant can't lift the accountant above the role.
+        'analytics:view',
         'expense:read',
         'expense:create',
         'expense:approve',
@@ -61,6 +62,14 @@ describe('MCP expense tools', () => {
     ]);
   });
 
+  it('STAFF add expenses and read categories, but never the ledger or totals (BE-AI-12)', () => {
+    const { tools } = setup(getEffectivePermissions(USER_ROLES.STAFF));
+    expect([...tools.keys()].sort()).toEqual([
+      'create-expense',
+      'list-expense-categories',
+    ]);
+  });
+
   it.each([USER_ROLES.RESTAURANT_OWNER, USER_ROLES.MANAGER])(
     '%s may add an expense',
     (role) => {
@@ -70,7 +79,7 @@ describe('MCP expense tools', () => {
   );
 
   it('list-expenses passes the date keys and status list to the service', async () => {
-    const { tools, expenseService } = setup(['expense:read']);
+    const { tools, expenseService } = setup(['expense:read', 'analytics:view']);
     const list = tools.get('list-expenses')!;
     const args = z.object(list.schema).parse({
       from: '2026-10-01',

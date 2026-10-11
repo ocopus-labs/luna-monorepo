@@ -52,7 +52,9 @@ import { StockAvailabilityService } from 'src/modules/inventory/stock-availabili
 import {
   applyCartTax,
   assertCartStock,
+  publicOrderDiscounts,
   publicOrderItems,
+  publicOrderPricing,
   loadCustomerMenu,
   publicStockOf,
   withPublicStock,
@@ -1003,7 +1005,6 @@ export class OnlineOrderService {
       throw error;
     }
 
-
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
 
@@ -1015,8 +1016,8 @@ export class OnlineOrderService {
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: publicOrderItems(order.items),
-        pricing: order.pricing,
-        discountsApplied: order.discountsApplied,
+        pricing: publicOrderPricing(order.pricing),
+        discountsApplied: publicOrderDiscounts(order.discountsApplied),
         orderType: order.orderType,
         orderChannel: order.orderChannel,
         deliveryAddress: order.deliveryAddress,
@@ -1075,8 +1076,8 @@ export class OnlineOrderService {
         status: order.status,
         paymentStatus: order.paymentStatus,
         items: publicOrderItems(order.items),
-        pricing: order.pricing,
-        discountsApplied: order.discountsApplied,
+        pricing: publicOrderPricing(order.pricing),
+        discountsApplied: publicOrderDiscounts(order.discountsApplied),
         orderType: order.orderType,
         orderChannel: order.orderChannel,
         deliveryAddress: order.deliveryAddress,
@@ -1412,13 +1413,17 @@ export class OnlineOrderService {
       };
       assertOnlineOrderingConfig(newOnlineConfig, readiness);
 
-      const newOrdering = {
-        ...existingOrdering,
-        onlineOrdering: newOnlineConfig,
-      };
-
+      // The QR keys are written back as stored, never as defaults: a
+      // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
+      // default change.
       const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, ordering: newOrdering },
+        {
+          ...existingSettings,
+          ordering: {
+            ...(existingSettings?.ordering as Partial<OrderingSettings>),
+            onlineOrdering: newOnlineConfig,
+          },
+        },
         ['onlineOrdering'],
       );
       await tx.restaurant.update({

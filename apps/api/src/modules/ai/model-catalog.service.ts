@@ -1,6 +1,8 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { AI_PROVIDERS, PROVIDERS_BY_SLUG } from './provider-registry';
+import { isFakeAiActive } from 'src/lib/ai';
+import { FAKE_MODEL_ID, FAKE_PROVIDER_SLUG } from './testing/fake-provider';
 
 /** Shape of the entries returned by https://openrouter.ai/api/v1/models. */
 interface OpenRouterModel {
@@ -37,6 +39,9 @@ export class ModelCatalogService {
             contextWindow: m.contextWindow ?? null,
             supportsTools: m.supportsTools,
             isDefault: m.isDefault ?? false,
+            // New models arrive disabled (BE-AI-10, AI-11): a platform admin
+            // switches each one on in Admin › AI.
+            enabled: false,
           },
           // `enabled` is operator-owned — never clobber it on resync.
           update: {
@@ -114,6 +119,9 @@ export class ModelCatalogService {
           isFree: true,
           contextWindow: m.context_length ?? null,
           supportsTools: true,
+          // Disabled until an admin vets it (BE-AI-10, AI-11): a model a
+          // provider just listed must not become the live model unasked.
+          enabled: false,
         },
         update: {
           label: m.name ?? m.id,
@@ -164,6 +172,9 @@ export class ModelCatalogService {
    * one is enabled, otherwise the widest-context enabled tool-capable model.
    */
   async resolveModel(providerSlug: string): Promise<string | null> {
+    if (isFakeAiActive()) {
+      return providerSlug === FAKE_PROVIDER_SLUG ? FAKE_MODEL_ID : null;
+    }
     const def = PROVIDERS_BY_SLUG.get(providerSlug);
     if (!def) return null;
 

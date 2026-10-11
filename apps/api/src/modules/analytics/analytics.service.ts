@@ -277,7 +277,7 @@ export class AnalyticsService {
         total: o.total,
         currency: o.currency,
       })),
-      drawer: drawer.session
+      drawer: drawer.session?.totals
         ? { expectedAmount: drawer.session.totals.expectedAmount }
         : null,
       profit: showProfit

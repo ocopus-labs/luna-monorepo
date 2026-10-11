@@ -30,6 +30,7 @@
   import {
     POLL_INTERVALS,
     SETTLED_ORDER_PAYMENT_STATUSES,
+    canAddItems,
     canMoveOrder,
     lateByMinutes,
     nextOrderVerb,
@@ -53,6 +54,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ordersPage } from '$lib/orders/access';
+  import { isOwner } from '$lib/tenant/shell-data';
   import OrderLines from '$lib/orders/detail/OrderLines.svelte';
   import PaymentRow from '$lib/orders/detail/PaymentRow.svelte';
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
@@ -368,6 +370,15 @@
     }
   }
 
+  // Add items: while active, or when the kitchen has nothing on the order
+  // (only ready-to-serve lines so far); the server's own rule.
+  const addable = $derived(
+    !!order &&
+      canAddItems({
+        status: order.status,
+        items: order.lines.map((l) => ({ status: l.status, readyToServe: l.readyToServe })),
+      }),
+  );
   const liveCount = $derived(order ? order.lines.filter((l) => l.status !== 'cancelled').length : 0);
   const readyCount = $derived(order ? order.lines.filter((l) => l.status === 'ready' || l.status === 'served').length : 0);
   const VERB_LABEL = { start: 'Start', serve: 'Mark served', complete: 'Complete' } as const;
@@ -511,7 +522,7 @@
                 >· {readyCount} of {liveCount} ready</span
               >
             </h2>
-            {#if access.editItems && ['active'].includes(order.status) && !lockedForStaff}
+            {#if access.editItems && addable && !lockedForStaff}
               <Button variant="ghost" size="sm" href="{o.tenant}/pos?addTo={order.id}"><Icon name="plus" />Add items</Button>
             {/if}
           </div>
@@ -780,6 +791,9 @@
         {client}
         onDone={refresh}
         restockOrderId={access.restock ? order?.id ?? null : null}
+        credentialsHref={isOwner(access.role)
+          ? `${o.tenant}/settings/payments/credentials`
+          : null}
       />
     {/if}
     {#if tableMoves || access.merge}

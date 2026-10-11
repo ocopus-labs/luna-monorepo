@@ -103,6 +103,7 @@
               "free",
               "trial",
               "dodo",
+              "razorpay",
               "comp",
               "admin"
             ],
@@ -1022,6 +1023,11 @@
       },
       "AdminBusinessListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessRowDto"
@@ -1046,7 +1052,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -1146,6 +1153,11 @@
       },
       "AdminBusinessOrderListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessOrderDto"
@@ -1170,7 +1182,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -1237,6 +1250,11 @@
       },
       "AdminBusinessPaymentListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessPaymentDto"
@@ -1261,7 +1279,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -1821,6 +1840,14 @@
       },
       "AdminPlanDetailDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05).",
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1937,6 +1964,8 @@
           "dodoProductId",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "isPublic",
           "sortOrder",
           "status",
@@ -1968,6 +1997,14 @@
       },
       "AdminPlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05).",
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2054,6 +2091,8 @@
           "dodoProductId",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "isPublic",
           "sortOrder",
           "status",
@@ -2116,6 +2155,181 @@
           "slug",
           "displayName",
           "version"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformInvoiceListDto": {
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPlatformInvoiceRowDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPlatformInvoiceTotalsDto"
+              }
+            ],
+            "description": "Over the whole filter (not just this page); credit notes subtract."
+          }
+        },
+        "required": [
+          "invoices",
+          "nextCursor",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformInvoiceRowDto": {
+        "properties": {
+          "b2b": {
+            "type": "boolean"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "businessSlug": {
+            "type": "string"
+          },
+          "businessType": {
+            "type": "string"
+          },
+          "cgstPaise": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "einvoiceStatus": {
+            "enum": [
+              "not_required",
+              "pending",
+              "registered",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "financialYear": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "credit_note"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "originalNumber": {
+            "description": "The invoice a credit note is against.",
+            "nullable": true,
+            "type": "string"
+          },
+          "placeOfSupplyName": {
+            "type": "string"
+          },
+          "placeOfSupplyState": {
+            "description": "GST state code, two digits.",
+            "type": "string"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "supplyType",
+          "einvoiceStatus",
+          "id",
+          "number",
+          "financialYear",
+          "issuedAt",
+          "businessId",
+          "businessName",
+          "businessSlug",
+          "businessType",
+          "originalNumber",
+          "b2b",
+          "placeOfSupplyState",
+          "placeOfSupplyName",
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "currency",
+          "emailedAt"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformInvoiceTotalsDto": {
+        "properties": {
+          "cgstPaise": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise"
         ],
         "type": "object"
       },
@@ -2358,6 +2572,11 @@
       },
       "AdminSubscriptionListResponseDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminSubscriptionRowDto"
@@ -2382,7 +2601,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -2607,6 +2827,11 @@
       },
       "AdminTenantAuditListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminTenantAuditRowDto"
@@ -2631,7 +2856,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -2932,6 +3158,11 @@
       },
       "AdminUserListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminUserRowDto"
@@ -2956,7 +3187,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -3183,6 +3415,11 @@
       },
       "AdminWebhookListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminWebhookRowDto"
@@ -3212,6 +3449,7 @@
           "page",
           "limit",
           "totalPages",
+          "asOf",
           "needsAttention"
         ],
         "type": "object"
@@ -3379,6 +3617,15 @@
       },
       "AgentChatDto": {
         "properties": {
+          "approvals": {
+            "description": "Answers to the trailing turn's pending approvals (v1.7). Sent alone: the\nserver builds the answered tool parts from its own stored copy, so nothing\nelse about the turn is read from the client.",
+            "items": {
+              "$ref": "#/components/schemas/ChatApprovalDto"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
           "message": {
             "allOf": [
               {
@@ -3396,6 +3643,27 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AgentConsentDto": {
+        "properties": {
+          "providers": {
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "version": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "providers"
+        ],
         "type": "object"
       },
       "AiGatewayStatusDto": {
@@ -4254,6 +4522,11 @@
       },
       "AnnouncementListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AnnouncementDto"
@@ -4278,7 +4551,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -4658,6 +4932,15 @@
       },
       "BillingDetailsDto": {
         "properties": {
+          "addressLine1": {
+            "description": "Street address, line 1 (required with a GSTIN).",
+            "nullable": true,
+            "type": "string"
+          },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
           "gstin": {
             "nullable": true,
             "type": "string"
@@ -4684,6 +4967,8 @@
           "legalName",
           "gstin",
           "stateCode",
+          "addressLine1",
+          "city",
           "pincode",
           "prefilled"
         ],
@@ -4702,6 +4987,11 @@
       },
       "BillingDriftListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/BillingDriftRowDto"
@@ -4712,11 +5002,28 @@
             "format": "date-time",
             "nullable": true,
             "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
           }
         },
         "required": [
           "data",
-          "lastRunAt"
+          "lastRunAt",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -4801,15 +5108,40 @@
             "format": "date-time",
             "type": "string"
           },
+          "creditNotes": {
+            "description": "Our credit notes against it (refunds), oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/PlatformInvoiceSummaryDto"
+            },
+            "type": "array"
+          },
           "currency": {
             "type": "string"
+          },
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformInvoiceSummaryDto"
+              }
+            ],
+            "description": "Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`.",
+            "nullable": true,
+            "type": "object"
           },
           "id": {
             "type": "string"
           },
           "invoiceUrl": {
-            "description": "Dodo's invoice (Dodo issues the GST invoice, D11).",
+            "description": "Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours.",
             "nullable": true,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "Who issued the GST invoice: `dodo` while Dodo is merchant of record\n(its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).",
+            "enum": [
+              "dodo",
+              "ocopus"
+            ],
             "type": "string"
           },
           "paidAt": {
@@ -4833,6 +5165,7 @@
         },
         "required": [
           "status",
+          "issuer",
           "id",
           "paidAt",
           "createdAt",
@@ -4840,7 +5173,9 @@
           "taxPaise",
           "refundedPaise",
           "currency",
-          "invoiceUrl"
+          "invoiceUrl",
+          "document",
+          "creditNotes"
         ],
         "type": "object"
       },
@@ -4865,6 +5200,11 @@
       },
       "BillingPlanRefDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business-local month. null = unlimited, 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
           "displayName": {
             "type": "string"
           },
@@ -4874,7 +5214,7 @@
             "type": "string"
           },
           "maxOrdersPerMonth": {
-            "description": "Per IST calendar month. null = unlimited.",
+            "description": "Bills per business-local calendar month. null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -4892,7 +5232,8 @@
           "slug",
           "displayName",
           "maxTeamMembers",
-          "maxOrdersPerMonth"
+          "maxOrdersPerMonth",
+          "aiMessagesPerPeriod"
         ],
         "type": "object"
       },
@@ -5343,6 +5684,15 @@
             ],
             "type": "string"
           },
+          "gateway": {
+            "description": "The gateway that bills this row (null: Free, trial, comp, admin).",
+            "enum": [
+              "dodo",
+              "razorpay"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "graceExpiresAt": {
             "description": "Read-only window for extras after a downgrade, on hold or trial end.",
             "format": "date-time",
@@ -5350,11 +5700,11 @@
             "type": "string"
           },
           "hasBillingAccount": {
-            "description": "A Dodo customer exists, so the billing portal can open.",
+            "description": "Dodo's hosted billing portal can open (false for Razorpay rows: there is none).",
             "type": "boolean"
           },
           "hasPaidSubscription": {
-            "description": "A Dodo subscription backs this row.",
+            "description": "A gateway subscription (Dodo or Razorpay) backs this row.",
             "type": "boolean"
           },
           "ownInvoicesRequired": {
@@ -5394,6 +5744,16 @@
             ],
             "description": "The plan the business may use now."
           },
+          "razorpay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayBillingStateDto"
+              }
+            ],
+            "description": "Razorpay (AutoPay) details: the mandate and any checkout in flight.",
+            "nullable": true,
+            "type": "object"
+          },
           "recurringAmountPaise": {
             "description": "Ex-GST recurring amount per month, in paise; null when not paying.",
             "nullable": true,
@@ -5405,6 +5765,7 @@
               "free",
               "trial",
               "dodo",
+              "razorpay",
               "comp",
               "admin"
             ],
@@ -5430,6 +5791,8 @@
           "tier": {
             "enum": [
               "FREE",
+              "STARTER",
+              "GROWTH",
               "PRO",
               "ENTERPRISE"
             ],
@@ -5457,6 +5820,7 @@
           "status",
           "source",
           "trialIneligibleReason",
+          "gateway",
           "businessId",
           "subscriptionId",
           "plan",
@@ -5476,7 +5840,8 @@
           "hasPaidSubscription",
           "canManage",
           "ownerName",
-          "ownInvoicesRequired"
+          "ownInvoicesRequired",
+          "razorpay"
         ],
         "type": "object"
       },
@@ -5491,15 +5856,56 @@
         ],
         "type": "object"
       },
-      "BusinessCheckoutResponseDto": {
+      "BusinessCheckoutDto": {
         "properties": {
-          "checkoutUrl": {
-            "description": "Hosted checkout; send the browser there.",
+          "interval": {
+            "description": "Default `month`. `year` only while yearly billing is open.",
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planSlug": {
+            "maxLength": 64,
             "type": "string"
           }
         },
         "required": [
-          "checkoutUrl"
+          "planSlug"
+        ],
+        "type": "object"
+      },
+      "BusinessCheckoutResponseDto": {
+        "properties": {
+          "checkoutUrl": {
+            "description": "Dodo: the hosted checkout; send the browser there. Null for Razorpay.",
+            "nullable": true,
+            "type": "string"
+          },
+          "gateway": {
+            "enum": [
+              "dodo",
+              "razorpay",
+              "fake"
+            ],
+            "type": "string"
+          },
+          "razorpay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayCheckoutSessionDto"
+              }
+            ],
+            "description": "Razorpay (or the fake): open Checkout.js with this.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "gateway",
+          "checkoutUrl",
+          "razorpay"
         ],
         "type": "object"
       },
@@ -5913,6 +6319,8 @@
           "tier": {
             "enum": [
               "FREE",
+              "STARTER",
+              "GROWTH",
               "PRO",
               "ENTERPRISE"
             ],
@@ -6142,7 +6550,7 @@
             "type": "string"
           },
           "periodStart": {
-            "description": "IST calendar month, `[periodStart, periodEnd)`.",
+            "description": "Business-local calendar month (IST when unset), `[periodStart, periodEnd)`.",
             "format": "date-time",
             "type": "string"
           },
@@ -7361,6 +7769,27 @@
         ],
         "type": "object"
       },
+      "CategoryRouteResponseDto": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "stationId": {
+            "description": "The station the category now routes to, or null for none.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "categoryId",
+          "stationId"
+        ],
+        "type": "object"
+      },
       "ChangePlanResultDto": {
         "properties": {
           "effectiveAt": {
@@ -7383,10 +7812,26 @@
         ],
         "type": "object"
       },
+      "ChatApprovalDto": {
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "toolCallId": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "approved"
+        ],
+        "type": "object"
+      },
       "ChatMessageDto": {
         "properties": {
           "id": {
-            "description": "Client-generated id. Ignored for user turns — the server mints its own.",
+            "description": "Client-generated id. Ignored — the server mints its own.",
             "type": "string"
           },
           "parts": {
@@ -7396,17 +7841,52 @@
             "type": "array"
           },
           "role": {
-            "description": "`assistant` is accepted only as an approval continuation: the SDK re-sends\nthe pending assistant message once the operator has answered. Everything in\nit except the approval responses is discarded server-side.",
-            "enum": [
-              "user",
-              "assistant"
-            ],
+            "description": "Always `user` from v1.7.",
             "type": "string"
           }
         },
         "required": [
           "role",
           "parts"
+        ],
+        "type": "object"
+      },
+      "CheckoutConfirmDto": {
+        "properties": {
+          "razorpayPaymentId": {
+            "pattern": "^pay_[A-Za-z0-9]{6,32}$",
+            "type": "string"
+          },
+          "razorpaySignature": {
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "type": "string"
+          },
+          "razorpaySubscriptionId": {
+            "pattern": "^sub_[A-Za-z0-9]{6,32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "razorpayPaymentId",
+          "razorpaySubscriptionId",
+          "razorpaySignature"
+        ],
+        "type": "object"
+      },
+      "CheckoutConfirmResponseDto": {
+        "properties": {
+          "status": {
+            "description": "`confirming`: verified, waiting for Razorpay (never a state change on\nits own); `active`: the plan is already on; `authorized`: AutoPay is\napproved for a later first debit.",
+            "enum": [
+              "confirming",
+              "active",
+              "authorized"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ],
         "type": "object"
       },
@@ -7750,8 +8230,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -8323,10 +8803,12 @@
       "CreateApiKeyDto": {
         "properties": {
           "expiresAt": {
+            "description": "Required (BE-KEY-14, D13): in the future and at most a year away. The\nservice refuses anything else with `API_KEY_EXPIRY_INVALID`.",
             "type": "string"
           },
           "name": {
             "maxLength": 100,
+            "minLength": 1,
             "type": "string"
           },
           "permissions": {
@@ -8346,7 +8828,8 @@
         "required": [
           "name",
           "scopes",
-          "permissions"
+          "permissions",
+          "expiresAt"
         ],
         "type": "object"
       },
@@ -8788,8 +9271,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -8813,10 +9296,10 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "weekly"
             ],
             "type": "string"
           },
@@ -9623,13 +10106,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
-              "cash",
-              "card",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -9677,8 +10160,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -9702,6 +10185,16 @@
       },
       "CreatePlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business per month (BE-AI-05); -1 = unlimited,\n0 = none. Not frozen on subscribed plans: a planning number, tuned after\nlaunch. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial on this plan. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -10168,8 +10661,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -10465,6 +10958,10 @@
             "description": "When these figures were computed (ISO).",
             "type": "string"
           },
+          "blind": {
+            "description": "The caller counts blind (no expected amount, difference or totals).",
+            "type": "boolean"
+          },
           "currency": {
             "type": "string"
           },
@@ -10493,6 +10990,7 @@
           }
         },
         "required": [
+          "blind",
           "session",
           "lastClosed",
           "currency",
@@ -10723,6 +11221,8 @@
       "CustomerFiguresDto": {
         "properties": {
           "avgOrder": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           },
           "firstVisitAt": {
@@ -10737,6 +11237,8 @@
             "type": "number"
           },
           "spendNet": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           }
         },
@@ -10879,7 +11381,8 @@
             "type": "number"
           },
           "spendNet": {
-            "description": "Spend on completed, paid orders net of refunds.",
+            "description": "Spend on completed, paid orders net of refunds. Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           },
           "status": {
@@ -11091,6 +11594,8 @@
             "type": "string"
           },
           "total": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           }
         },
@@ -11636,6 +12141,122 @@
         ],
         "type": "object"
       },
+      "DisplayQueueDto": {
+        "properties": {
+          "businessLogo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "orders": {
+            "items": {
+              "$ref": "#/components/schemas/DisplayQueueOrderDto"
+            },
+            "type": "array"
+          },
+          "palette": {
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "readyWindowMinutes": {
+            "description": "Minutes a ready order stays on the public board (1–30, default 5).",
+            "type": "number"
+          },
+          "serverTime": {
+            "description": "Server clock (ISO), so a screen can correct its own clock skew.",
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone for the board clock; Asia/Kolkata when the stored zone is UTC or empty (D19).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "businessName",
+          "businessLogo",
+          "timezone",
+          "palette",
+          "readyWindowMinutes",
+          "serverTime",
+          "orders"
+        ],
+        "type": "object"
+      },
+      "DisplayQueueOrderDto": {
+        "properties": {
+          "callNumber": {
+            "description": "The number called at the counter: daily number, else last 4 (D7).",
+            "type": "string"
+          },
+          "completedAt": {
+            "description": "When it was collected (`completed`, members only, last 30 min).",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "dailyNumber": {
+            "nullable": true,
+            "type": "number"
+          },
+          "id": {
+            "type": "string"
+          },
+          "orderNumber": {
+            "type": "string"
+          },
+          "orderType": {
+            "type": "string"
+          },
+          "readyAt": {
+            "description": "When it last became ready (`ready` / `serving`), else null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "description": "active | preparing | ready | serving | completed (members only)",
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "orderNumber",
+          "dailyNumber",
+          "callNumber",
+          "status",
+          "orderType",
+          "createdAt",
+          "updatedAt",
+          "readyAt",
+          "completedAt"
+        ],
+        "type": "object"
+      },
+      "DisplaySettingsDto": {
+        "properties": {
+          "publicBoard": {
+            "description": "Serve `/display/:slug` to anonymous screens (D1; default off).",
+            "type": "boolean"
+          },
+          "readyWindowMinutes": {
+            "description": "Minutes a ready order stays on the public board (D4; default 5).",
+            "maximum": 30,
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "type": "object"
+      },
       "DrawerHistoryResponseDto": {
         "properties": {
           "sessions": {
@@ -11671,6 +12292,7 @@
             "type": "object"
           },
           "difference": {
+            "description": "Null for a blind viewer.",
             "nullable": true,
             "type": "number"
           },
@@ -11756,6 +12378,10 @@
             "nullable": true,
             "type": "number"
           },
+          "blind": {
+            "description": "True for a blind count (STAFF, or any role without money access): the\nexpected amount, the difference, the totals and the movements are left\nout (null / empty), so the till never sees what it should hold.",
+            "type": "boolean"
+          },
           "closedAt": {
             "format": "date-time",
             "nullable": true,
@@ -11781,19 +12407,20 @@
             "type": "object"
           },
           "difference": {
-            "description": "actual − expected: negative is short, positive is over.",
+            "description": "actual − expected: negative is short, positive is over. Null when `blind`.",
             "nullable": true,
             "type": "number"
           },
           "expectedAmount": {
-            "description": "Stored at close; for an open session, the live expected amount.",
+            "description": "Stored at close; for an open session, the live expected amount. Null when `blind`.",
+            "nullable": true,
             "type": "number"
           },
           "id": {
             "type": "string"
           },
           "movements": {
-            "description": "Every cash movement, newest first.",
+            "description": "Every cash movement, newest first. Empty when `blind`.",
             "items": {
               "$ref": "#/components/schemas/DrawerMovementDto"
             },
@@ -11827,7 +12454,14 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/DrawerTotalsDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerTotalsDto"
+              }
+            ],
+            "description": "The reconciliation ledger; null when `blind`.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -11835,6 +12469,7 @@
           "id",
           "status",
           "currency",
+          "blind",
           "openingAmount",
           "expectedAmount",
           "actualAmount",
@@ -11854,6 +12489,10 @@
           "actualAmount": {
             "nullable": true,
             "type": "number"
+          },
+          "blind": {
+            "description": "True for a blind count (STAFF, or any role without money access): the\nexpected amount, the difference, the totals and the movements are left\nout (null / empty), so the till never sees what it should hold.",
+            "type": "boolean"
           },
           "closedAt": {
             "format": "date-time",
@@ -11880,12 +12519,13 @@
             "type": "object"
           },
           "difference": {
-            "description": "actual − expected: negative is short, positive is over.",
+            "description": "actual − expected: negative is short, positive is over. Null when `blind`.",
             "nullable": true,
             "type": "number"
           },
           "expectedAmount": {
-            "description": "Stored at close; for an open session, the live expected amount.",
+            "description": "Stored at close; for an open session, the live expected amount. Null when `blind`.",
+            "nullable": true,
             "type": "number"
           },
           "id": {
@@ -11919,13 +12559,21 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/DrawerTotalsDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerTotalsDto"
+              }
+            ],
+            "description": "The reconciliation ledger; null when `blind`.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
           "id",
           "status",
           "currency",
+          "blind",
           "openingAmount",
           "expectedAmount",
           "actualAmount",
@@ -12186,6 +12834,10 @@
             "minimum": 0,
             "type": "number"
           },
+          "display": {
+            "minimum": 0,
+            "type": "number"
+          },
           "hours": {
             "minimum": 0,
             "type": "number"
@@ -12380,6 +13032,14 @@
             },
             "type": "array"
           },
+          "scope": {
+            "description": "`own` when the list is narrowed to the caller's own expenses (STAFF:\nthey never see what others spent); `all` for the whole business.",
+            "enum": [
+              "all",
+              "own"
+            ],
+            "type": "string"
+          },
           "total": {
             "type": "number"
           }
@@ -12388,7 +13048,8 @@
           "expenses",
           "total",
           "counts",
-          "currency"
+          "currency",
+          "scope"
         ],
         "type": "object"
       },
@@ -12569,8 +13230,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -12599,10 +13260,10 @@
           },
           "recurringFrequency": {
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "weekly"
             ],
             "nullable": true,
             "type": "string"
@@ -12619,8 +13280,8 @@
           "status": {
             "enum": [
               "approved",
-              "paid",
               "pending",
+              "paid",
               "rejected"
             ],
             "type": "string"
@@ -12799,6 +13460,62 @@
         },
         "required": [
           "summary"
+        ],
+        "type": "object"
+      },
+      "FakeAdvanceDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "to": {
+            "enum": [
+              "renewal",
+              "start",
+              "payment_failed",
+              "halted",
+              "recovered",
+              "customer_cancelled",
+              "customer_paused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "businessId"
+        ],
+        "type": "object"
+      },
+      "FakeAdvanceResultDto": {
+        "properties": {
+          "status": {
+            "description": "The fake subscription's Razorpay state after the step.",
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriptionId",
+          "status"
+        ],
+        "type": "object"
+      },
+      "FakeCheckoutAuthorizationDto": {
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "signature"
         ],
         "type": "object"
       },
@@ -13252,9 +13969,9 @@
           "state": {
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
+              "pending",
               "failed",
               "none",
-              "pending",
               "settled"
             ],
             "type": "string"
@@ -13399,10 +14116,9 @@
             "type": "boolean"
           },
           "source": {
-            "description": "Where the keys come from: the business's own, the platform's (platform collect), or none.",
+            "description": "Where the keys come from: the business's own, or none (no platform fallback, BE-RZP-20).",
             "enum": [
               "business",
-              "platform",
               "none"
             ],
             "type": "string"
@@ -15545,7 +16261,7 @@
             "type": "boolean"
           },
           "items": {
-            "description": "The order's non-cancelled lines.",
+            "description": "The kitchen lines: not cancelled and not ready to serve (those skip the kitchen).",
             "items": {
               "$ref": "#/components/schemas/KotItemDto"
             },
@@ -16587,6 +17303,12 @@
           "on": {
             "type": "boolean"
           },
+          "startsAt": {
+            "description": "Planned start (BE-PUB-11), set ahead while maintenance is off; drives the\nstaff-only \"planned maintenance\" banner. Informational: it never turns\nmaintenance on by itself.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "until": {
             "description": "Expected end (informational: maintenance stays on until turned off).",
             "format": "date-time",
@@ -16597,7 +17319,8 @@
         "required": [
           "on",
           "message",
-          "until"
+          "until",
+          "startsAt"
         ],
         "type": "object"
       },
@@ -18558,8 +19281,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -18593,7 +19316,7 @@
             "type": "string"
           },
           "riskFlags": {
-            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;\n[] on other orders.",
             "items": {
               "type": "string"
             },
@@ -18631,12 +19354,12 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
+              "pending_approval",
               "preparing",
-              "serving",
-              "pending_approval"
+              "serving"
             ],
             "type": "string"
           },
@@ -18777,8 +19500,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -18805,7 +19528,7 @@
             "type": "string"
           },
           "riskFlags": {
-            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;\n[] on other orders.",
             "items": {
               "type": "string"
             },
@@ -18823,12 +19546,12 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
+              "pending_approval",
               "preparing",
-              "serving",
-              "pending_approval"
+              "serving"
             ],
             "type": "string"
           },
@@ -20276,13 +20999,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
-              "cash",
-              "card",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -20316,12 +21039,12 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
+              "completed",
+              "failed",
               "partially_refunded",
-              "refunded",
-              "completed"
+              "refunded"
             ],
             "type": "string"
           },
@@ -20463,12 +21186,12 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
+              "completed",
+              "failed",
               "partially_refunded",
-              "refunded",
-              "completed"
+              "refunded"
             ],
             "type": "string"
           },
@@ -20622,9 +21345,9 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
-              "completed"
+              "completed",
+              "failed"
             ],
             "type": "string"
           }
@@ -20836,10 +21559,6 @@
             },
             "type": "array"
           },
-          "platformCollect": {
-            "description": "The deployment lets businesses without keys collect on the platform account.",
-            "type": "boolean"
-          },
           "qrCheckout": {
             "description": "The platform order checkout QR customers can pay through is configured.",
             "type": "boolean"
@@ -20877,7 +21596,6 @@
           "activeProvider",
           "gateways",
           "ready",
-          "platformCollect",
           "upi",
           "testModeBlocks",
           "qrCheckout",
@@ -20949,6 +21667,11 @@
       },
       "PlatformAuditListDto": {
         "properties": {
+          "asOf": {
+            "description": "When this page was read.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/PlatformAuditRowDto"
@@ -20958,11 +21681,17 @@
           "nextCursor": {
             "nullable": true,
             "type": "string"
+          },
+          "total": {
+            "description": "Rows matching the whole filter (every page).",
+            "type": "number"
           }
         },
         "required": [
           "data",
-          "nextCursor"
+          "nextCursor",
+          "total",
+          "asOf"
         ],
         "type": "object"
       },
@@ -21040,6 +21769,69 @@
           "after",
           "impersonationSessionId",
           "ip"
+        ],
+        "type": "object"
+      },
+      "PlatformInvoiceSummaryDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "credit_note"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "description": "`OC/26-27/000123`.",
+            "type": "string"
+          },
+          "supplyFrom": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyTo": {
+            "description": "End of the billed period (exclusive).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "taxPaise": {
+            "description": "CGST + SGST/UTGST + IGST.",
+            "type": "number"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "number",
+          "issuedAt",
+          "supplyFrom",
+          "supplyTo",
+          "description",
+          "taxablePaise",
+          "taxPaise",
+          "totalPaise",
+          "currency"
         ],
         "type": "object"
       },
@@ -21390,13 +22182,13 @@
           "refundMethod": {
             "enum": [
               "other",
-              "upi",
-              "cash",
-              "card",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -22120,6 +22912,179 @@
         ],
         "type": "object"
       },
+      "RazorpayBillingStateDto": {
+        "properties": {
+          "checkout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayCheckoutStateDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "mandateMasked": {
+            "description": "e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card.",
+            "nullable": true,
+            "type": "string"
+          },
+          "mandateMethod": {
+            "description": "upi | card | emandate | ... from the last debit.",
+            "nullable": true,
+            "type": "string"
+          },
+          "nextChargeAt": {
+            "description": "Next debit (the period end) on an active AutoPay.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandateMethod",
+          "mandateMasked",
+          "nextChargeAt",
+          "checkout"
+        ],
+        "type": "object"
+      },
+      "RazorpayCheckoutSessionDto": {
+        "properties": {
+          "amountPaise": {
+            "description": "What AutoPay debits per interval (price + GST), paise.",
+            "type": "number"
+          },
+          "expiresAt": {
+            "description": "The owner must approve before this.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fakeAuthorization": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FakeCheckoutAuthorizationDto"
+              }
+            ],
+            "description": "`BILLING_GATEWAY=fake` only: the fake modal posts this to confirm.",
+            "nullable": true,
+            "type": "object"
+          },
+          "firstChargeAt": {
+            "description": "A later first debit (the trial end, D5); null = the first debit is now.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "keyId": {
+            "description": "Public key id (never the secret).",
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "planSlug": {
+            "type": "string"
+          },
+          "prefill": {
+            "$ref": "#/components/schemas/RazorpayPrefillDto"
+          },
+          "pricePaise": {
+            "description": "Ex-GST plan price per interval, paise.",
+            "type": "number"
+          },
+          "shortUrl": {
+            "description": "Hosted authorisation page: the fallback when Checkout.js won't load.",
+            "nullable": true,
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "description": "GST on it, paise.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "interval",
+          "keyId",
+          "subscriptionId",
+          "shortUrl",
+          "prefill",
+          "planSlug",
+          "planName",
+          "pricePaise",
+          "taxPaise",
+          "amountPaise",
+          "firstChargeAt",
+          "expiresAt",
+          "fakeAuthorization"
+        ],
+        "type": "object"
+      },
+      "RazorpayCheckoutStateDto": {
+        "properties": {
+          "firstChargeAt": {
+            "description": "First debit, when it is later than now (the trial end).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planSlug": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "`awaiting_payment`: opened, not approved yet; `confirming`: the owner\napproved, we wait for Razorpay; `authorized`: AutoPay approved for a\nlater first debit (trial conversion, D5).",
+            "enum": [
+              "awaiting_payment",
+              "confirming",
+              "authorized"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "interval",
+          "planSlug",
+          "firstChargeAt",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "RazorpayPrefillDto": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
       "RecallOrderDto": {
         "properties": {
           "reason": {
@@ -22545,8 +23510,8 @@
           "orderPaymentStatus": {
             "description": "Absent when a resumed gateway refund had already been finalised.",
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -23790,6 +24755,222 @@
         },
         "required": [
           "roster"
+        ],
+        "type": "object"
+      },
+      "RouteCategoryDto": {
+        "properties": {
+          "stationId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "RzpPlanIdInputDto": {
+        "properties": {
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planId": {
+            "description": "An existing Razorpay plan to adopt (`plan_` + 14 characters).",
+            "pattern": "^plan_[A-Za-z0-9]{14}$",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "interval",
+          "slug",
+          "planId"
+        ],
+        "type": "object"
+      },
+      "RzpPlanListDto": {
+        "properties": {
+          "enabled": {
+            "description": "Razorpay billing is configured (keys, or the fake).",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "enabled",
+          "plans"
+        ],
+        "type": "object"
+      },
+      "RzpPlanRowDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "rzpPlanIdMonthly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanIdYearly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginMonthly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginYearly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rzpPlanOriginMonthly",
+          "rzpPlanOriginYearly",
+          "slug",
+          "version",
+          "displayName",
+          "rzpPlanIdMonthly",
+          "rzpPlanIdYearly"
+        ],
+        "type": "object"
+      },
+      "RzpPlanSyncItemDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "verified",
+              "adopted",
+              "created",
+              "would_adopt",
+              "would_create",
+              "mismatch",
+              "ambiguous",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "amountPaise": {
+            "description": "What Razorpay debits per cycle, incl. GST (paise).",
+            "type": "number"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "planId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "interval",
+          "action",
+          "origin",
+          "slug",
+          "version",
+          "amountPaise",
+          "planId"
+        ],
+        "type": "object"
+      },
+      "RzpPlanSyncRequestDto": {
+        "properties": {
+          "dryRun": {
+            "description": "Report only; nothing is created or stored. Default true.",
+            "type": "boolean"
+          },
+          "explicit": {
+            "description": "Existing Razorpay plans to adopt instead of matching or creating.",
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanIdInputDto"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "includeYearly": {
+            "description": "Yearly plans too (default: only while yearly billing is open).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RzpPlanSyncResultDto": {
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanSyncItemDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "dryRun",
+          "items"
         ],
         "type": "object"
       },
@@ -25107,13 +26288,13 @@
           "method": {
             "enum": [
               "other",
-              "upi",
-              "cash",
-              "card",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -26100,6 +27281,20 @@
       },
       "SubscriptionPlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business-local month (BE-AI-05), for the plan\ncards. null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "The same allowance for the whole app-side trial on this plan.",
+            "nullable": true,
+            "type": "number"
+          },
+          "contactSales": {
+            "description": "No self-serve price: the card says \"Contact us\" (Enterprise). A paid\ntier whose monthly price is zero.",
+            "type": "boolean"
+          },
           "currency": {
             "description": "ISO 4217.",
             "type": "string"
@@ -26117,13 +27312,18 @@
           "id": {
             "type": "string"
           },
+          "listPriceYearly": {
+            "description": "The published yearly price, for display only (\"₹249/mo billed yearly\"):\nshown even while yearly checkout is closed. Never a checkout amount.",
+            "nullable": true,
+            "type": "string"
+          },
           "maxLocations": {
             "description": "Deprecated (D6): there is no location limit; always ignored.",
             "nullable": true,
             "type": "number"
           },
           "maxOrdersPerMonth": {
-            "description": "Per business and IST calendar month. null = unlimited.",
+            "description": "Bills per business and business-local calendar month. null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -26133,7 +27333,7 @@
             "type": "number"
           },
           "name": {
-            "description": "`FREE` | `PRO` | `ENTERPRISE`.",
+            "description": "`FREE` | `STARTER` | `GROWTH` | `PRO` | `ENTERPRISE` (a version: `PRO_V3`).",
             "type": "string"
           },
           "priceMonthly": {
@@ -26141,23 +27341,35 @@
             "type": "string"
           },
           "priceYearly": {
-            "description": "Decimal as a string; null when there is no yearly price.",
+            "description": "The yearly checkout price. null while yearly billing isn't on sale (D10,\n`YEARLY_BILLING_ENABLED`) or the plan has none.",
             "nullable": true,
             "type": "string"
           },
           "purchasable": {
-            "description": "True when checkout can sell this plan (it has a payment product).",
+            "description": "True when checkout can sell this plan (it has a payment product). False\nfor the plans v2 paid plans until their gateway products exist: the page\nsays upgrades open soon.",
             "type": "boolean"
           },
           "slug": {
-            "description": "`free` | `pro` | `enterprise`.",
+            "description": "`free` | `starter` | `growth` | `pro` | `enterprise` (a version: `pro-v3`).",
             "type": "string"
           },
           "sortOrder": {
             "type": "number"
+          },
+          "tier": {
+            "description": "The tier this plan grants (plans v2 ladder, lowest first).",
+            "enum": [
+              "FREE",
+              "STARTER",
+              "GROWTH",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "tier",
           "id",
           "name",
           "slug",
@@ -26165,11 +27377,15 @@
           "description",
           "priceMonthly",
           "priceYearly",
+          "listPriceYearly",
+          "contactSales",
           "currency",
           "purchasable",
           "maxLocations",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "features",
           "sortOrder"
         ],
@@ -26187,7 +27403,7 @@
             "type": "array"
           },
           "pricesTaxExclusive": {
-            "description": "The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):\nshow \"₹2,499 + 18% GST\". False until confirmed: say nothing about GST.",
+            "description": "Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since\nplans v2): show \"₹1,199 + 18% GST\".",
             "type": "boolean"
           },
           "trial": {
@@ -26486,8 +27702,8 @@
           "benchSides": {
             "items": {
               "enum": [
-                "left",
                 "right",
+                "left",
                 "top",
                 "bottom"
               ],
@@ -27965,6 +29181,38 @@
         },
         "type": "object"
       },
+      "UpdateAgentSettingsDto": {
+        "properties": {
+          "dailyLimitPerPerson": {
+            "description": "Messages per person per business-local day; `null` = no extra limit.",
+            "minimum": 1,
+            "nullable": true,
+            "type": "number"
+          },
+          "disabledProviders": {
+            "description": "Provider slugs this business opts out of (D19).",
+            "items": {
+              "maxLength": 40,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "`version` from the last read; a stale one is 409 SETTINGS_CONFLICT.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "roles": {
+            "description": "Which of manager and staff may use the assistant (owners always can).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UpdateAnnouncementDto": {
         "properties": {
           "content": {
@@ -28018,6 +29266,17 @@
         },
         "type": "object"
       },
+      "UpdateApiKeyExpiryDto": {
+        "properties": {
+          "expiresAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "expiresAt"
+        ],
+        "type": "object"
+      },
       "UpdateAppointmentStatusDto": {
         "properties": {
           "reason": {
@@ -28035,6 +29294,16 @@
       },
       "UpdateBillingDetailsDto": {
         "properties": {
+          "addressLine1": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "city": {
+            "maxLength": 80,
+            "nullable": true,
+            "type": "string"
+          },
           "gstin": {
             "description": "Optional; validated (format, state code, checksum). Blank clears it.",
             "maxLength": 15,
@@ -28053,11 +29322,13 @@
             "type": "string"
           },
           "stateCode": {
-            "nullable": true,
             "pattern": "^\\d{2}$",
             "type": "string"
           }
         },
+        "required": [
+          "stateCode"
+        ],
         "type": "object"
       },
       "UpdateBusinessDto": {
@@ -28139,6 +29410,14 @@
             "description": "ISO 4217, upper case (`INR`).",
             "type": "string"
           },
+          "display": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DisplaySettingsDto"
+              }
+            ],
+            "description": "Public order board switch and ready window (MANAGER+, BE-PUB-01)."
+          },
           "expectedVersions": {
             "allOf": [
               {
@@ -28161,8 +29440,8 @@
             "items": {
               "enum": [
                 "upi",
-                "cash",
                 "card",
+                "cash",
                 "digital"
               ],
               "type": "string"
@@ -28522,8 +29801,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -28547,10 +29826,10 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "weekly"
             ],
             "type": "string"
           },
@@ -29059,6 +30338,12 @@
           "on": {
             "type": "boolean"
           },
+          "startsAt": {
+            "description": "Planned start (BE-PUB-11); omitted or null clears it.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
           "until": {
             "format": "date-time",
             "nullable": true,
@@ -29354,9 +30639,9 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
+                "card",
                 "online",
-                "cash",
-                "card"
+                "cash"
               ],
               "type": "string"
             },
@@ -29408,9 +30693,9 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
               "preparing",
               "serving"
             ],
@@ -29437,7 +30722,7 @@
             "type": "number"
           },
           "qrRequireSeated": {
-            "description": "BE-OO-25: QR place only while the table is seated. Default true.",
+            "description": "BE-OO-25: QR place only while the table is seated. Default false.",
             "type": "boolean"
           },
           "qrTablePin": {
@@ -29455,6 +30740,16 @@
       },
       "UpdatePlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business per month (BE-AI-05); -1 = unlimited,\n0 = none. Not frozen on subscribed plans: a planning number, tuned after\nlaunch. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial on this plan. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -30803,6 +32098,100 @@
         },
         "type": "object"
       },
+      "WaitlistTrackBusinessDto": {
+        "properties": {
+          "logo": {
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "palette": {
+            "enum": [
+              "ledger",
+              "graphite",
+              "stone"
+            ],
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "timezone": {
+            "description": "IANA zone for clock times; Asia/Kolkata when the stored zone is UTC or empty (D19).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "slug",
+          "logo",
+          "palette",
+          "timezone"
+        ],
+        "type": "object"
+      },
+      "WaitlistTrackDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/WaitlistTrackBusinessDto"
+          },
+          "entry": {
+            "$ref": "#/components/schemas/WaitlistTrackEntryDto"
+          }
+        },
+        "required": [
+          "entry",
+          "business"
+        ],
+        "type": "object"
+      },
+      "WaitlistTrackEntryDto": {
+        "properties": {
+          "estimatedWaitMinutes": {
+            "nullable": true,
+            "type": "number"
+          },
+          "joinedAt": {
+            "type": "string"
+          },
+          "notifiedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "partySize": {
+            "type": "number"
+          },
+          "position": {
+            "type": "number"
+          },
+          "seatedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "cancelled",
+              "seated",
+              "no_show",
+              "waiting",
+              "notified"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "position",
+          "partySize",
+          "estimatedWaitMinutes",
+          "joinedAt",
+          "notifiedAt",
+          "seatedAt"
+        ],
+        "type": "object"
+      },
       "WastageReasonDto": {
         "properties": {
           "count": {
@@ -30960,6 +32349,37 @@
         },
         "tags": [
           "App"
+        ]
+      }
+    },
+    "/api/v1/__test__/billing/advance": {
+      "post": {
+        "operationId": "RzpFakeAdvanceController_advance",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FakeAdvanceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeAdvanceResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpFakeAdvance"
         ]
       }
     },
@@ -31338,10 +32758,114 @@
         "parameters": [
           {
             "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "expiresAt",
+                "publishAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "info",
+                "warning",
+                "maintenance",
+                "critical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "enum": [
+                "staff",
+                "all",
+                "business_owners",
+                "specific_plan"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "off",
+                "expired",
+                "live",
+                "scheduled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -31349,6 +32873,7 @@
             "name": "limit",
             "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -31365,7 +32890,7 @@
             "description": ""
           }
         },
-        "summary": "All announcements (paginated, includes inactive/expired).",
+        "summary": "All announcements (paginated, includes inactive/expired), newest first.",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -31639,10 +33164,12 @@
             }
           },
           {
+            "description": "Prefix (`admin.billing`); `admin.read` shows the read rows.",
             "in": "query",
             "name": "action",
             "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_.]{1,80}$",
               "type": "string"
             }
           },
@@ -31651,6 +33178,7 @@
             "name": "targetType",
             "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_]{1,40}$",
               "type": "string"
             }
           },
@@ -31659,6 +33187,7 @@
             "name": "target",
             "required": false,
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -31672,6 +33201,17 @@
           },
           {
             "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
             "name": "from",
             "required": false,
             "schema": {
@@ -31679,6 +33219,7 @@
             }
           },
           {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -31687,8 +33228,21 @@
             }
           },
           {
+            "description": "Default `desc` (newest first).",
             "in": "query",
-            "name": "cursor",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
             "required": false,
             "schema": {
               "type": "string"
@@ -31697,8 +33251,9 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -31715,7 +33270,7 @@
             "description": ""
           }
         },
-        "summary": "Platform audit, newest first, cursor-paged (pa15).",
+        "summary": "Platform audit, newest first, cursor-paged (pa15). Days are IST.",
         "tags": [
           "Admin"
         ]
@@ -31728,57 +33283,103 @@
           {
             "in": "query",
             "name": "actor",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Prefix (`admin.billing`); `admin.read` shows the read rows.",
             "in": "query",
             "name": "action",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_.]{1,80}$",
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "targetType",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_]{1,40}$",
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "target",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "businessId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "to",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -31807,6 +33408,104 @@
                 "resolved"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": false,
+            "schema": {
+              "enum": [
+                "status",
+                "amount",
+                "plan",
+                "period_end",
+                "cancel_at_period_end",
+                "scheduled_change",
+                "ledger_mrr",
+                "missing_at_dodo"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `lastSeenAt` (open) or `resolvedAt` (resolved).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "firstSeenAt",
+                "lastSeenAt",
+                "resolvedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -31890,39 +33589,134 @@
         ]
       }
     },
-    "/api/v1/admin/businesses": {
+    "/api/v1/admin/billing/invoices": {
       "get": {
-        "operationId": "AdminController_listAllBusinesses",
+        "operationId": "PlatformInvoiceAdminController_list",
         "parameters": [
           {
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "number",
+                "issuedAt",
+                "totalPaise"
+              ],
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "kind",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "invoice",
+                "credit_note"
+              ],
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "status",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact or leading part of a document number.",
+            "in": "query",
+            "name": "number",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "pattern": "^[A-Za-z0-9/_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "einvoiceStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "pending",
+                "cancelled",
+                "failed",
+                "registered",
+                "not_required"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "supplyType",
+            "required": false,
+            "schema": {
+              "enum": [
+                "intra",
+                "inter"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` = to a GSTIN (B2B), `false` = B2C.",
+            "in": "query",
+            "name": "b2b",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
             "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
-            "name": "type",
+            "name": "to",
             "required": false,
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -31936,34 +33730,257 @@
           },
           {
             "in": "query",
-            "name": "plan",
+            "name": "limit",
             "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlatformInvoiceListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PlatformInvoiceAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "PlatformInvoiceAdminController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
             "schema": {
               "type": "string"
             }
-          },
-          {
-            "in": "query",
-            "name": "billingStatus",
-            "required": false,
-            "schema": {
-              "type": "string"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The tax invoice or credit note as a PDF (audited)."
+          }
+        },
+        "tags": [
+          "PlatformInvoiceAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/razorpay/plans": {
+      "get": {
+        "operationId": "RzpBillingAdminController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RzpPlanListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpBillingAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/razorpay/plans/sync": {
+      "post": {
+        "operationId": "RzpBillingAdminController_sync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RzpPlanSyncRequestDto"
+              }
             }
           },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RzpPlanSyncResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpBillingAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/businesses": {
+      "get": {
+        "operationId": "AdminController_listAllBusinesses",
+        "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
             "name": "sortBy",
             "required": false,
             "schema": {
+              "enum": [
+                "name",
+                "type",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "sortOrder",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live plan slug.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live billing status.",
+            "in": "query",
+            "name": "billingStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
             "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32014,43 +34031,144 @@
         "operationId": "AdminController_exportBusinesses",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name",
+                "type",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "type",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live plan slug.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live billing status.",
+            "in": "query",
+            "name": "billingStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "search",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "plan",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "billingStatus",
-            "required": true,
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32160,18 +34278,78 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -32206,26 +34384,80 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {}
           }
         ],
         "responses": {
@@ -32308,18 +34540,78 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -33050,26 +35342,34 @@
         "operationId": "AdminController_getAllSubscriptions",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "currentPeriodEnd"
+              ],
+              "type": "string"
             }
           },
           {
-            "in": "query",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
+            "description": "Absent = live rows only; a status shows that state, history included.",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
@@ -33086,6 +35386,71 @@
             "name": "source",
             "required": false,
             "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "dodo",
+                "razorpay",
+                "trial",
+                "comp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -33099,10 +35464,11 @@
           },
           {
             "in": "query",
-            "name": "businessId",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -33142,17 +35508,41 @@
         "operationId": "AdminController_exportSubscriptions",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "currentPeriodEnd"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Absent = live rows only; a status shows that state, history included.",
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "planId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -33160,17 +35550,91 @@
           {
             "in": "query",
             "name": "source",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "dodo",
+                "razorpay",
+                "trial",
+                "comp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -33418,19 +35882,30 @@
         "operationId": "AdminController_listAllUsers",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "name",
+                "createdAt",
+                "updatedAt",
+                "email"
+              ],
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "role",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "user",
+                "super_admin"
+              ],
+              "type": "string"
             }
           },
           {
@@ -33438,6 +35913,10 @@
             "name": "banned",
             "required": false,
             "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             }
           },
@@ -33446,6 +35925,71 @@
             "name": "twoFactor",
             "required": false,
             "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "emailVerified",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -33459,26 +36003,11 @@
           },
           {
             "in": "query",
-            "name": "role",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortBy",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortOrder",
-            "required": false,
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -33529,35 +36058,132 @@
         "operationId": "AdminController_exportUsers",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "banned",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "twoFactor",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": true,
-            "schema": {
+              "enum": [
+                "name",
+                "createdAt",
+                "updatedAt",
+                "email"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "role",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "super_admin"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "banned",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "twoFactor",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "emailVerified",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -33968,19 +36594,17 @@
         "operationId": "AdminController_getWebhookEvents",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "type": "number"
+              "enum": [
+                "createdAt",
+                "processedAt",
+                "attempts"
+              ],
+              "type": "string"
             }
           },
           {
@@ -33988,6 +36612,11 @@
             "name": "provider",
             "required": false,
             "schema": {
+              "enum": [
+                "dodo",
+                "razorpay",
+                "stripe"
+              ],
               "type": "string"
             }
           },
@@ -33996,10 +36625,19 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "failed",
+                "processed",
+                "processing",
+                "ignored",
+                "stale",
+                "needs_attention"
+              ],
               "type": "string"
             }
           },
           {
+            "description": "Part of an event type (`subscription.`, `payment.succeeded`).",
             "in": "query",
             "name": "eventType",
             "required": false,
@@ -34017,7 +36655,56 @@
           },
           {
             "in": "query",
-            "name": "startDate",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
             "required": false,
             "schema": {
               "type": "string"
@@ -34025,10 +36712,11 @@
           },
           {
             "in": "query",
-            "name": "endDate",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -34487,6 +37175,47 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/agent/consent": {
+      "post": {
+        "operationId": "AgentController_acknowledgeConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentConsentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Acknowledge the data disclosure (BE-AI-03). The body echoes the version\nand providers `status.consent` named; a stale echo is a 409 so nobody\nagrees to text they were not shown.",
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/agent/messages/{messageId}/feedback": {
       "post": {
         "operationId": "AgentController_rateMessage",
@@ -34840,6 +37569,60 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/agent/settings": {
+      "get": {
+        "operationId": "AgentController_getSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Agent"
+        ]
+      },
+      "put": {
+        "operationId": "AgentController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/agent/status": {
       "get": {
         "operationId": "AgentController_status",
@@ -34916,13 +37699,6 @@
         ],
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
             "description": ""
           }
         },
@@ -36125,20 +38901,10 @@
         ],
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "items": {
-                    "type": "object"
-                  },
-                  "type": "array"
-                }
-              }
-            },
             "description": ""
           }
         },
-        "summary": "Owners see every key in the business; managers their own. STAFF and\nACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they\nhave nothing to list.",
+        "summary": "Owners see every key in the business; managers their own. STAFF and\nACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they\nhave nothing to list. `{ keys, limit, activeCount }` (BE-KEY-03); each\nrow carries `inactiveReason` (BE-KEY-02).",
         "tags": [
           "ApiKey"
         ]
@@ -36170,6 +38936,61 @@
             "description": ""
           }
         },
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/activity": {
+      "get": {
+        "operationId": "ApiKeyController_activity",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Recent key lifecycle rows: created, rotated, revoked (BE-KEY-12).",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/catalogue": {
+      "get": {
+        "operationId": "ApiKeyController_catalogue",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Labels, read/write flags and limits for the create form (BE-KEY-10).",
         "tags": [
           "ApiKey"
         ]
@@ -36226,6 +39047,48 @@
           }
         },
         "summary": "Allowed while the business is suspended: revoking only reduces exposure.",
+        "tags": [
+          "ApiKey"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/api-keys/{keyId}/expiry": {
+      "patch": {
+        "operationId": "ApiKeyController_setExpiry",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "keyId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApiKeyExpiryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "Set or bring forward a key's expiry (BE-KEY-14), for keys minted before\nexpiry was required. Owners for any key, managers for their own.",
         "tags": [
           "ApiKey"
         ]
@@ -36640,7 +39503,7 @@
             "description": ""
           }
         },
-        "summary": "GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying.",
+        "summary": "GSTIN, legal name, state, address and pincode (BE-INV-12), for future\ninvoices; PATCHed onto Dodo while it is the gateway.",
         "tags": [
           "BusinessBilling"
         ]
@@ -36759,7 +39622,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BusinessPlanSlugDto"
+                "$ref": "#/components/schemas/BusinessCheckoutDto"
               }
             }
           },
@@ -36778,6 +39641,47 @@
           }
         },
         "summary": "Start a checkout for this business. Only from Free, trial or comp:\n`ALREADY_SUBSCRIBED` (409) when it already pays, `CHECKOUT_IN_PROGRESS`\n(409) while another checkout is open. The return URL is the server's.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/checkout/confirm": {
+      "post": {
+        "operationId": "BusinessBillingController_confirmCheckout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutConfirmDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutConfirmResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The Checkout.js handler response (BE-RZP-06). The signature is verified\n(timing-safe) and recorded for the \"Confirming…\" screen only; the plan\nchanges when Razorpay's webhook (or our own fetch) says so, so a forged\nsuccess never activates anything. `CHECKOUT_NOT_FOUND` (404) for a\nsubscription this business didn't start, `CHECKOUT_SIGNATURE_INVALID`\n(400) for a bad signature.",
         "tags": [
           "BusinessBilling"
         ]
@@ -36816,9 +39720,48 @@
             "description": ""
           }
         },
-        "summary": "Dodo payments for this business, newest first, 20 per page.",
+        "summary": "Subscription payments with their GST documents (Dodo's, or ours and\ntheir credit notes), newest first, 20 per page. Owners and the\naccountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.",
         "tags": [
           "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf": {
+      "get": {
+        "operationId": "PlatformInvoiceController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The tax invoice or credit note as a PDF."
+          }
+        },
+        "tags": [
+          "PlatformInvoice"
         ]
       }
     },
@@ -37581,7 +40524,7 @@
             "description": ""
           }
         },
-        "summary": "Every member reads the open session and its ledger (finance-brief §3).",
+        "summary": "Every member reads the open session (finance-brief §3). The ledger, the\nexpected amount and the movements only reach the money roles; STAFF get\nthe blind view (`blind: true`).",
         "tags": [
           "CashDrawer"
         ]
@@ -38426,7 +41369,7 @@
             "description": ""
           }
         },
-        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).",
+        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).\nLifetime value and top spenders are money figures: MANAGER+ only, never\nSTAFF (ACCOUNTANT stays off the customer book).",
         "tags": [
           "Customer"
         ]
@@ -39174,6 +42117,7 @@
             "description": ""
           }
         },
+        "summary": "The latest orders; each `total` is null for STAFF (no money figures).",
         "tags": [
           "Customer"
         ]
@@ -39573,7 +42517,7 @@
             "description": ""
           }
         },
-        "summary": "A page of expenses (newest date first) with per-status counts for the\ntabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).",
+        "summary": "A page of expenses (newest date first) with per-status counts for the\ntabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9). STAFF\nget only their own rows, and the counts cover only those.",
         "tags": [
           "Expense"
         ]
@@ -40018,7 +42962,7 @@
             "description": ""
           }
         },
-        "summary": "Totals for a range (BE-FIN-08): pending + approved + paid, rejected\napart, by category and by month. Omit `from`/`to` for all time.",
+        "summary": "Totals for a range (BE-FIN-08): pending + approved + paid, rejected\napart, by category and by month. Omit `from`/`to` for all time. Money\nroles only: STAFF never see expense totals.",
         "tags": [
           "Expense"
         ]
@@ -40094,6 +43038,7 @@
             "description": ""
           }
         },
+        "summary": "One expense; STAFF only their own (someone else's is a 404).",
         "tags": [
           "Expense"
         ]
@@ -42749,6 +45694,55 @@
             "description": ""
           }
         },
+        "tags": [
+          "KitchenStation"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}": {
+      "put": {
+        "operationId": "KitchenStationController_routeCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRouteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The category form's station picker: route a category to one station\n(`stationId`) or to none (`null`), moving it off any other station.",
         "tags": [
           "KitchenStation"
         ]
@@ -45891,12 +48885,12 @@
               "enum": [
                 "active",
                 "cancelled",
+                "completed",
                 "ready",
                 "refunded",
-                "completed",
+                "pending_approval",
                 "preparing",
-                "serving",
-                "pending_approval"
+                "serving"
               ],
               "type": "string"
             }
@@ -45908,8 +48902,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -46047,7 +49041,7 @@
             }
           },
           {
-            "description": "`true` for kitchen screens (BE-ORD-05): leave out `pending_approval`\norders, which the kitchen must not start before a manager accepts them.\nDefault `false`, so POS open orders and the overview's approval prompt\nstill see them.",
+            "description": "`true` for kitchen screens (BE-ORD-05): leave out `pending_approval`\norders, which the kitchen must not start before a manager accepts them.\nDefault `false`, so POS open orders and the overview's approval prompt\nstill see them. Kitchen screens also never get ready-to-serve lines\n(bottled water): they are dropped from each order, and an order with\nnothing else is left out.",
             "in": "query",
             "name": "excludePendingApproval",
             "required": false,
@@ -46419,12 +49413,12 @@
               "enum": [
                 "active",
                 "cancelled",
+                "completed",
                 "ready",
                 "refunded",
-                "completed",
+                "pending_approval",
                 "preparing",
-                "serving",
-                "pending_approval"
+                "serving"
               ],
               "type": "string"
             }
@@ -46436,8 +49430,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -47846,13 +50840,13 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
-                "cash",
-                "card",
                 "razorpay",
+                "upi",
+                "card",
                 "stripe",
-                "net_banking",
-                "wallet"
+                "wallet",
+                "cash",
+                "net_banking"
               ],
               "type": "string"
             }
@@ -47863,12 +50857,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "completed",
+                "failed",
                 "partially_refunded",
-                "refunded",
-                "completed"
+                "refunded"
               ],
               "type": "string"
             }
@@ -47997,13 +50991,13 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
-                "cash",
-                "card",
                 "razorpay",
+                "upi",
+                "card",
                 "stripe",
-                "net_banking",
-                "wallet"
+                "wallet",
+                "cash",
+                "net_banking"
               ],
               "type": "string"
             }
@@ -48014,12 +51008,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "completed",
+                "failed",
                 "partially_refunded",
-                "refunded",
-                "completed"
+                "refunded"
               ],
               "type": "string"
             }
@@ -50712,6 +53706,7 @@
             "description": ""
           }
         },
+        "summary": "STAFF find only their own expenses (search never widens a list).",
         "tags": [
           "Search"
         ]
@@ -53338,9 +56333,17 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisplayQueueDto"
+                }
+              }
+            },
             "description": ""
           }
         },
+        "summary": "The order board feed (`/display/:slug`, the staff hall board). Optional\nsession: a member of the business always gets the staff feed; anyone\nelse only when the business turned the public board on (BE-PUB-01), and\nthen with the ready window applied (BE-PUB-03). 5/2 s · 60/min: a board\nmakes at most one call per coalesced ping plus its poll (BE-PUB-05).\n\nThose limits count per client IP, slug **and** board device (the\n`x-board-device` header), not per IP alone: a food court's boards for\ndifferent restaurants behind one NAT address don't trip each other's\nlimit, and neither do two TVs of the same restaurant. A missing or\nmalformed device id counts per IP + slug. The global `long` tier\n(300/min per IP) still applies as the outer bound.",
         "tags": [
           "Display"
         ]
@@ -55355,6 +58358,13 @@
         ],
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistTrackDto"
+                }
+              }
+            },
             "description": ""
           }
         },
@@ -55906,6 +58916,7 @@
             "description": ""
           }
         },
+        "summary": "The platform account's webhook. Businesses collect on their own accounts\n(BE-RZP-20), so this only exists for the refund-only legacy path\n(`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with\nthe platform secret, recorded and ACKed, never settled. With the flag off\nthere is no secret and every event is refused.",
         "tags": [
           "RazorpayWebhook"
         ]
@@ -55943,26 +58954,17 @@
         ]
       }
     },
-    "/webhook/stripe": {
+    "/webhook/rzp-billing": {
       "post": {
-        "operationId": "StripeWebhookController_handleWebhook",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "stripe-signature",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
+        "operationId": "RzpBillingWebhookController_handle",
+        "parameters": [],
         "responses": {
           "200": {
             "description": ""
           }
         },
         "tags": [
-          "StripeWebhook"
+          "RzpBillingWebhook"
         ]
       }
     },
@@ -55992,7 +58994,7 @@
             "description": ""
           }
         },
-        "summary": "Per-business webhook endpoint — uses business-specific credentials.\nEach business configures their Stripe webhook to point at this URL\n(e.g. https://api.example.com/webhook/stripe/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
+        "summary": "Per-business webhook endpoint — uses business-specific credentials.\nThere is no platform endpoint: businesses collect on their own Stripe\naccounts (BE-RZP-20, ORD-15), so there is no platform secret to verify\nwith. Each business configures their Stripe webhook to point at this URL\n(e.g. https://api.example.com/webhook/stripe/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
         "tags": [
           "StripeWebhook"
         ]

@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import type { BusinessContext, BusinessSummary } from '@ocopus/client-core';
-  import { BottomNav } from '@ocopus/ui';
+  import { BottomNav, IconButton } from '@ocopus/ui';
+  import AssistantPanel from '$lib/assistant/AssistantPanel.svelte';
+  import { assistantPanel, panelAllowedOn } from '$lib/assistant/panel.svelte';
   import { goto, pushState } from '$app/navigation';
   import { page } from '$app/state';
   import { navIcon } from '$lib/nav/icons';
@@ -12,6 +14,7 @@
   import BusinessSwitcher from './BusinessSwitcher.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import NavGroups from './NavGroups.svelte';
+  import PlatformNotice from './PlatformNotice.svelte';
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
@@ -44,6 +47,11 @@
     deletion?: PendingDeletion | null;
     /** The time clock (team-brief §6.1); absent with `team` off. */
     clock?: ClockAccess | null;
+    /**
+     * The assistant is open to this person here (capability map): the shell
+     * mounts its docked panel, and the assistant entry opens it (§5.6, D17).
+     */
+    assistant?: boolean;
     children: Snippet;
   }
 
@@ -56,8 +64,29 @@
     planBanner,
     deletion = null,
     clock = null,
+    assistant = false,
     children,
   }: Props = $props();
+
+  // The launcher (D17): the assistant nav item, the mobile top-bar button and
+  // the More sheet item open the panel instead of leaving the page. Never on
+  // the till, the kitchen display, the hall board or the public display, and
+  // never a floating bubble. A modified click still opens the full page.
+  const panelHere = $derived(assistant && panelAllowedOn(page.url.pathname));
+  function onNavItem(id: string, event: MouseEvent) {
+    if (id !== 'assistant' || !panelHere) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    assistantPanel.toggle(event.currentTarget as HTMLElement | null);
+  }
+  function onMoreItem(id: string, event: MouseEvent) {
+    if (id !== 'assistant' || !panelHere) return;
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    setMoreOpen(false);
+    assistantPanel.show(launcher);
+  }
+  let launcher = $state<HTMLButtonElement | null>(null);
   const pendingDeletion = $derived(effectiveDeletion(deletion));
   // The billing page says it in full; the banner would repeat it.
   const showPlanBanner = $derived(!page.url.pathname.endsWith('/settings/billing'));
@@ -84,6 +113,11 @@
   // screen through its load data. No rail, bottom nav, planes or padding;
   // the till brings its own rail and its own way to the app nav.
   const till = $derived(page.data.shellFocus === true);
+  // A super admin's own session passes maintenance (D17); everyone else,
+  // including a support session, is sent to /maintenance when it starts.
+  const watchMaintenance = $derived(
+    !(page.data.user?.role === 'super_admin' && !page.data.impersonatedBy),
+  );
   let moreButton = $state<HTMLButtonElement | null>(null);
 
   function setMoreOpen(open: boolean) {
@@ -98,6 +132,7 @@
 </script>
 
 {#snippet banners()}
+  <PlatformNotice {watchMaintenance} initial={page.data.maintenance ?? null} />
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
   {#if showPlanBanner && planBanner}<BillingBanner
       banner={planBanner.banner}
@@ -106,14 +141,19 @@
 {/snippet}
 
 {#if till}
+  <!-- The till keeps the whole screen: no banner, but it still moves to
+       /maintenance when maintenance starts. -->
+  <PlatformNotice {watchMaintenance} display={false} />
   <main id="main" tabindex="-1" data-till class="h-dvh overflow-hidden bg-background outline-none">
     {@render children()}
   </main>
 {:else}
   <ShellPlanes
     contentClass="max-w-6xl"
-    banner={pendingDeletion || (showPlanBanner && planBanner) ? banners : undefined}
+    banner={banners}
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
+    flush={page.data.shellFlush === true}
+    aside={panelHere ? assistantAside : undefined}
   >
     {#snippet railHeader()}
       <div class="flex flex-col gap-4 pt-2">
@@ -133,7 +173,7 @@
       </div>
     {/snippet}
     {#snippet railNav()}
-      <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" />
+      <NavGroups groups={nav.groups} activeHref={currentHref} label="Main" onItem={onNavItem} />
     {/snippet}
     {#snippet railFooter()}
       <div class="border-t border-sidebar-border pt-2">
@@ -156,6 +196,17 @@
               variant="bar"
             />
           {/key}
+        {/if}
+        {#if panelHere}
+          <IconButton
+            bind:ref={launcher}
+            label="Assistant"
+            icon="assistant"
+            aria-expanded={assistantPanel.open}
+            aria-haspopup="dialog"
+            data-testid="assistant-launcher"
+            onclick={() => assistantPanel.toggle(launcher)}
+          />
         {/if}
         <UserMenu {user} {roleLabel} />
       </div>
@@ -182,5 +233,10 @@
     {businesses}
     groups={nav.groups}
     activeHref={currentHref}
+    onItem={onMoreItem}
   />
 {/if}
+
+{#snippet assistantAside()}
+  <AssistantPanel />
+{/snippet}

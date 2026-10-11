@@ -61,6 +61,7 @@ Table restaurants {
   subscriptions subscriptions [not null]
   trialGrants trial_grants [not null]
   subscriptionPayments subscription_payments [not null]
+  platformInvoices platform_invoices [not null]
   subscriptionMrrEvents subscription_mrr_events [not null]
   apiKeys api_keys [not null]
   loyaltyAccounts loyalty_accounts [not null]
@@ -97,6 +98,10 @@ Table restaurants {
   salesForecasts sales_forecasts [not null]
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
+  agentConsents agent_consents [not null]
+  agentToolCalls agent_tool_calls [not null]
+  aiAllowancePeriods ai_allowance_periods [not null]
+  aiAllowanceLedger ai_allowance_ledger [not null]
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
   resources resources [not null]
@@ -133,6 +138,7 @@ Table users {
   announcements announcements [not null]
   announcementDismissals announcement_dismissals [not null]
   apiKeys api_keys [not null]
+  revokedApiKeys api_keys [not null]
   ownedFranchises franchises [not null]
   franchiseUsers franchise_users [not null]
   cashDrawersOpened cash_drawer_sessions [not null]
@@ -145,6 +151,7 @@ Table users {
   agentSessions agent_sessions [not null]
   agentFeedback agent_feedback [not null]
   agentUsageDaily agent_usage_daily [not null]
+  agentConsents agent_consents [not null]
 }
 
 Table consent_records {
@@ -1764,9 +1771,23 @@ Table subscription_plans {
   priceYearly Decimal
   currency String [not null, default: 'INR']
   dodoProductId String [unique]
+  rzpPlanIdMonthly String [unique, note: 'Razorpay plans for this plan version (billing-razorpay brief §11,
+BE-RZP-04): one per billing interval, amount = price × (1 + GST).
+Razorpay plans are immutable, so a price change is a new plan version.
+Set by the plan sync step; frozen once anyone is subscribed.']
+  rzpPlanIdYearly String [unique]
+  rzpPlanOriginMonthly String [note: '`created` (the sync step made it) | `adopted` (an existing Razorpay
+plan, matched by amount/period or named explicitly) (CHECK).']
+  rzpPlanOriginYearly String
   maxLocations Int [not null]
   maxTeamMembers Int [not null]
   maxOrdersPerMonth Int [not null]
+  aiMessagesPerPeriod Int [not null, default: 0, note: 'Assistant messages per business per allowance period (BE-AI-05, brief
+§7.3, D6): one user turn = one message; -1 = unlimited, 0 = none. The
+period is the business-local calendar month. Planning defaults (Pro
+1,000, Enterprise 5,000), editable from the platform plan editor.']
+  aiTrialMessages Int [not null, default: 0, note: 'The same allowance for the app-side trial on this plan, for the whole
+trial (Pro trial 150 for the 14 days).']
   features Json [not null]
   isPublic Boolean [not null, default: true]
   sortOrder Int [not null, default: 0]
@@ -1789,7 +1810,9 @@ Table subscriptions {
   status String [not null, default: 'active', note: 'trialing | active | past_due | on_hold | canceled | expired | failed
 (CHECK). Live = trialing, active, past_due, on_hold: one live row per
 business (partial unique index subscriptions_one_live_per_business).']
-  source String [not null, default: 'free', note: 'free | trial | dodo | comp | admin']
+  source String [not null, default: 'free', note: 'free | trial | dodo | razorpay | comp | admin (CHECK). Gateway-billed
+= dodo | razorpay: read it through `isGatewayBilled` (src/lib/billing),
+never `source === \'dodo\'` (BE-RZP-03).']
   billingInterval String [not null, default: 'month']
   currentPeriodStart DateTime
   currentPeriodEnd DateTime
@@ -1810,8 +1833,19 @@ discounts, in paise (the MRR source, §7). NULL until Dodo reports it.']
   billingLegalName String
   billingStateCode String
   billingPincode String
+  billingAddressLine1 String [note: 'Buyer address for our own GST invoices (BE-INV-12): line 1 + city are
+required with a GSTIN (B2B). Business data; never logged in full.']
+  billingCity String
   dodoSubscriptionId String [unique]
   dodoCustomerId String
+  razorpaySubscriptionId String [unique]
+  razorpayCustomerId String [note: 'Razorpay fills the customer in on the authorisation payment.']
+  pendingRzpSubscriptionId String [unique, note: 'A Razorpay subscription made for this row but not yet billing it: an
+open checkout, or a trial conversion authorised to start at trial end.']
+  supersededBy String [note: 'The Razorpay subscription that replaced this one (phase C switches).']
+  cancelRequestedAt DateTime [note: 'Deferred cancel requested on our side (phase C).']
+  mandateMethod String [note: 'upi | card | emandate | ... and a masked display (`Visa ·· 4242`).']
+  mandateMasked String
   metadata Json
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -1875,11 +1909,26 @@ Table subscription_payments {
   paidAt DateTime
   refundedPaise Int [not null, default: 0]
   refundedAt DateTime
+  gateway String [not null, default: 'dodo', note: 'dodo | fake | razorpay (CHECK): who collected it. Our own GST invoice
+is issued for every gateway that is not a merchant of record (BE-INV-06).']
+  gatewayPaymentId String [note: 'The gateway\'s payment id, unique per gateway (backfilled from
+`dodo_payment_id`, which stays for the Dodo rows).']
+  method String [note: 'upi | card | netbanking | ... when the gateway reports it.']
+  feePaise Int [note: 'The gateway\'s fee and the GST on it (input tax credit), paise.']
+  feeTaxPaise Int
+  settlementId String
+  invoicedBy String [not null, default: 'gateway', note: 'gateway | ocopus (CHECK): who issues the GST invoice, fixed at capture
+so a later DODO_MERCHANT_OF_RECORD change never re-invoices a charge.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants
   subscription subscriptions
   refunds subscription_refunds [not null]
+  platformInvoices platform_invoices [not null]
+
+  indexes {
+    (gateway, gatewayPaymentId) [unique]
+  }
 
   Note: 'Mirror of Dodo payments for business subscriptions: invoices and collected
 money (§3.7, P9). Amounts in paise.'
@@ -1896,10 +1945,85 @@ Table subscription_refunds {
   refundedAt DateTime [not null]
   createdAt DateTime [default: `now()`, not null]
   payment subscription_payments
+  platformInvoices platform_invoices [not null]
 
   Note: 'One row per Dodo refund (deduplicated by refund id), so concurrent
 partial refunds can\'t lose each other and Collected (§7 P9) subtracts
 each refund in the month it happened.'
+}
+
+Table platform_invoices {
+  id String [pk]
+  kind String [not null, note: 'invoice | credit_note']
+  number String [unique, not null, note: '`OC/26-27/000123` or `OCCN/26-27/00012`: at most 16 characters (Rule 46).']
+  series String [not null, note: 'invoice | credit_note: the counter series.']
+  financialYear String [not null, note: '`2026-27`, the IST financial year of `issuedAt`.']
+  originalInvoiceId String
+  restaurantId String [not null]
+  subscriptionId String
+  paymentId String
+  refundId String
+  issuedAt DateTime [not null]
+  supplyFrom DateTime
+  supplyTo DateTime
+  seller Json [not null, note: 'Our seller block as it was at issue (plaintext; our own public data).']
+  buyer Json [not null, note: 'The buyer block as it was at issue. `legalName`, `gstin` and
+`addressLine1` are field-encrypted (billing-identity.ts).']
+  buyerGstinState String [note: 'State code of the buyer\'s GSTIN (B2B), plaintext for the GST return.']
+  placeOfSupplyState String [not null]
+  supplyType String [not null, note: 'intra | inter']
+  b2b Boolean [not null]
+  sac String [not null]
+  description String [not null]
+  taxablePaise Int [not null]
+  cgstPaise Int [not null, default: 0]
+  sgstPaise Int [not null, default: 0]
+  igstPaise Int [not null, default: 0]
+  totalPaise Int [not null]
+  rateBp Int [not null, note: 'GST rate in basis points at issue (1800 = 18%).']
+  currency String [not null, default: 'INR']
+  paymentRef String [note: 'Payment reference printed on the invoice (gateway payment id, method).']
+  paymentMethod String
+  einvoiceStatus String [not null, default: 'not_required', note: 'not_required | pending | registered | failed | cancelled']
+  irn String
+  ackNo String
+  ackDate DateTime
+  signedQr String
+  signedInvoice Json
+  pdfKey String [note: 'Object-storage key of a cached PDF (unused in phase A: rendered on demand).']
+  emailedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  payment subscription_payments
+  refund subscription_refunds
+  originalInvoice platform_invoices
+  creditNotes platform_invoices [not null]
+
+  Note: 'Our own GST tax invoices and credit notes to the businesses we bill
+(Razorpay brief §8, BE-INV-01). Never the restaurants\' invoices to their
+customers (`orders.invoice_number`). Immutable once issued: a mistake is a
+credit note plus a new invoice, so the series stays gapless. Kept 8 years
+(CGST s.36, D17), hence RESTRICT on the business.
+
+CHECKs (migration): taxable + cgst + sgst + igst = total; `intra` has no
+IGST and `inter` no CGST/SGST; a credit note names its invoice and an
+invoice doesn\'t; one invoice per payment and one credit note per refund
+(partial unique indexes).'
+}
+
+Table platform_invoice_counters {
+  series String [not null]
+  financialYear String [not null]
+  lastNumber Int [not null, default: 0]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (series, financialYear) [pk]
+  }
+
+  Note: 'Gapless numbering per series and financial year (BE-INV-05): bumped with
+INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the issuing
+transaction, so a rolled-back issue never uses a number.'
 }
 
 Table subscription_mrr_events {
@@ -1985,18 +2109,25 @@ Table webhook_events {
   id String [pk]
   provider String [not null, default: 'dodo']
   eventType String [not null]
-  eventId String [unique, not null]
+  eventId String [not null, note: 'Unique per provider (BE-RZP-07): `x-razorpay-event-id`, Dodo\'s
+`webhook-id`, or a tenant-scoped key.']
   payload Json [not null]
-  status String [not null, default: 'processing', note: 'processing | processed | ignored | stale | failed | needs_attention']
+  status String [not null, default: 'processing', note: 'pending (stored, Razorpay billing) | processing | processed | ignored | stale | failed | needs_attention']
   processedAt DateTime
   errorMessage String
   attempts Int [not null, default: 0, note: 'Handler runs (deliveries and retries), counted once per claim.']
   eventTimestamp DateTime [note: 'Dodo\'s payload `timestamp`: the ordering key (§5 step 3).']
   dodoSubscriptionId String
+  gatewaySubscriptionId String [note: 'The gateway\'s subscription id for any provider (Razorpay `sub_…`;
+Dodo rows are backfilled). `dodo_subscription_id` stays one release.']
   restaurantId String
   nextAttemptAt DateTime
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
+
+  indexes {
+    (provider, eventId) [unique]
+  }
 }
 
 Table outbox_events {
@@ -2083,7 +2214,7 @@ index `impersonation_sessions_one_open_per_admin`, ended_at IS NULL).'
 Table api_keys {
   id String [pk]
   name String [not null]
-  keyPrefix String [unique, not null]
+  keyPrefix String [not null, note: 'Display prefix only (`pos_k_` + 8 public chars, BE-KEY-06); never a lookup key.']
   keyHash String [unique, not null]
   userId String [not null]
   restaurantId String [not null]
@@ -2093,9 +2224,15 @@ Table api_keys {
   expiresAt DateTime
   isActive Boolean [not null, default: true]
   rateLimit Int [not null, default: 60]
+  revokedAt DateTime [note: 'When and by whom the key was revoked or rotated out (BE-KEY-02).']
+  revokedById String
+  inactiveReason String [note: 'Stored reason: `revoked` | `rotated`. Expiry, minter, plan and business
+status are worked out when the list is read (they can change back).']
+  lastUsedIp String [note: 'Last caller address, truncated to /24 (IPv4) or /48 (IPv6) (BE-KEY-12).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   user users [not null]
+  revokedBy users
   restaurant restaurants [not null]
 }
 
@@ -2126,7 +2263,8 @@ Table ai_models {
   isFree Boolean [not null, default: false]
   contextWindow Int
   supportsTools Boolean [not null, default: false]
-  enabled Boolean [not null, default: true]
+  enabled Boolean [not null, default: false, note: 'New models arrive disabled (BE-AI-10, AI-11): a model a provider just
+listed is not the live model until a platform admin enables it.']
   isDefault Boolean [not null, default: false]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -2203,8 +2341,9 @@ thread render differently from the one you just watched stream.'
 
 Table agent_tool_calls {
   id String [pk]
-  messageId String [not null]
-  sessionId String [not null]
+  messageId String [note: 'Null once the retention job purged the conversation (BE-AI-16, D11): the
+row stays as the audit record, without its payload.']
+  sessionId String
   restaurantId String [not null]
   toolCallId String [not null, note: 'The AI SDK\'s call id, unique within a session\'s run.']
   toolName String [not null]
@@ -2220,8 +2359,10 @@ mcp/destructive-tools.ts `requiresApproval`), and who answered.']
   approvedAt DateTime
   durationMs Int
   createdAt DateTime [default: `now()`, not null]
-  message agent_messages [not null]
-  session agent_sessions [not null]
+  message agent_messages
+  session agent_sessions
+  restaurant restaurants [not null, note: 'Tenant FK: the audit row lives and dies with its business, now that it
+outlives its conversation.']
 
   indexes {
     (messageId, toolCallId) [unique]
@@ -2252,6 +2393,30 @@ re-rating replaces rather than accumulates — the contract calls the endpoint
 idempotent.'
 }
 
+Table agent_consents {
+  id String [pk]
+  restaurantId String [not null]
+  userId String [not null]
+  version String [not null, note: '`ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`.']
+  providers Json [not null, note: 'Sorted provider slugs, e.g. ["cerebras","groq"].']
+  acknowledgedAt DateTime [default: `now()`, not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  user users [not null]
+
+  indexes {
+    (userId, restaurantId, version) [unique]
+  }
+
+  Note: 'Acknowledgement of the assistant\'s data disclosure, per user per business
+(BE-AI-03, PRD 15 AI-FR-28, decision D18). One row per disclosure version;
+`providers` is the sorted list of provider slugs the disclosure named when
+it was acknowledged, so a change to either re-asks. Not the generic
+`ConsentRecord`: that one is user-level with no business, and this consent
+is about what one business\'s data does.'
+}
+
 Table agent_usage_daily {
   id String [pk]
   restaurantId String [not null]
@@ -2276,6 +2441,53 @@ midnight, and the business timezone is on Restaurant.']
 (B4). Rolled up rather than aggregated on read because the quota check runs
 before every single message — scanning agent_messages for it would put a
 growing table on the hot path of every send.'
+}
+
+Table ai_allowance_periods {
+  id String [pk]
+  restaurantId String [not null]
+  periodKey String [not null, note: '`YYYY-MM` (business-local calendar month) or `trial:<subscriptionId>`.']
+  periodStart DateTime [not null]
+  periodEnd DateTime [not null]
+  planLimit Int [not null]
+  bonus Int [not null, default: 0]
+  used Int [not null, default: 0]
+  warned80At DateTime [note: 'Owner emails at 80 % and 100 %, once per period (claimed by update).']
+  warned100At DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, periodKey) [unique]
+  }
+
+  Note: 'One assistant allowance period per business (BE-AI-05, brief §7.3): the
+counter the reservation increments atomically. `planLimit` is refreshed
+from the entitled plan on every reservation (an upgrade mid-month takes
+effect at once); `bonus` is the sum of pack and comp grants in the ledger.
+`used` counts reserved user turns (released only when a turn failed before
+the first provider call). -1 `planLimit` = unlimited.'
+}
+
+Table ai_allowance_ledger {
+  id String [pk]
+  restaurantId String [not null]
+  periodKey String [not null]
+  kind String [not null, note: 'grant | consume | release']
+  source String [not null, note: 'plan | pack | comp | turn']
+  messages Int [not null, note: 'Positive for grants and consumption; a release carries the count it gives back.']
+  userId String
+  sessionId String
+  createdById String [note: 'Who granted a pack or comp (platform admin), null for the system.']
+  note String
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  Note: 'Every change to a business\'s assistant allowance (BE-AI-05): plan grants
+(and their changes), pack and comp grants (D9: packs are not sold yet, the
+row shape is ready), consumption per user turn and its release. Append-only;
+`AiAllowancePeriod` is the running total the hot path reads.'
 }
 
 Table device_tokens {
@@ -3082,6 +3294,14 @@ Ref: subscription_payments.subscriptionId > subscriptions.id [delete: Set Null]
 
 Ref: subscription_refunds.paymentId > subscription_payments.id [delete: Set Null]
 
+Ref: platform_invoices.restaurantId > restaurants.id [delete: Restrict]
+
+Ref: platform_invoices.paymentId > subscription_payments.id [delete: Restrict]
+
+Ref: platform_invoices.refundId > subscription_refunds.id [delete: Restrict]
+
+Ref: platform_invoices.originalInvoiceId - platform_invoices.id [delete: Restrict]
+
 Ref: subscription_mrr_events.restaurantId > restaurants.id [delete: Set Null]
 
 Ref: subscription_mrr_events.subscriptionId > subscriptions.id [delete: Set Null]
@@ -3096,6 +3316,8 @@ Ref: platform_step_ups.sessionId - session.id [delete: Cascade]
 
 Ref: api_keys.userId > users.id [delete: Cascade]
 
+Ref: api_keys.revokedById > users.id [delete: Cascade]
+
 Ref: api_keys.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: ai_models.providerSlug > ai_providers.slug [delete: Cascade]
@@ -3106,17 +3328,27 @@ Ref: agent_sessions.userId > users.id [delete: Cascade]
 
 Ref: agent_messages.sessionId > agent_sessions.id [delete: Cascade]
 
-Ref: agent_tool_calls.messageId > agent_messages.id [delete: Cascade]
+Ref: agent_tool_calls.messageId > agent_messages.id [delete: Set Null]
 
-Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Cascade]
+Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Set Null]
+
+Ref: agent_tool_calls.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
 
 Ref: agent_feedback.userId > users.id [delete: Cascade]
 
+Ref: agent_consents.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: agent_consents.userId > users.id [delete: Cascade]
+
 Ref: agent_usage_daily.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: agent_usage_daily.userId > users.id [delete: Cascade]
+
+Ref: ai_allowance_periods.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: ai_allowance_ledger.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: device_tokens.userId > users.id [delete: Cascade]
 

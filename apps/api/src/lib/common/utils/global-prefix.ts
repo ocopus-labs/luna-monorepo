@@ -24,6 +24,9 @@ export const GLOBAL_PREFIX_OPTIONS = {
     'webhook/razorpay/{*path}',
     'webhook/stripe',
     'webhook/stripe/{*path}',
+    // Platform billing on Razorpay (BE-RZP-08). Not under webhook/razorpay:
+    // that one's :businessId route would swallow it.
+    'webhook/rzp-billing',
     'health',
     'health/{*path}',
     'api/auth/{*path}',

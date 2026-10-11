@@ -61,6 +61,7 @@
     type ManualTender,
     type PosItem,
     type PosKot,
+    hasKitchenLines,
     type PosOrder,
     type PosTable,
     type PosQuoteLoyalty,
@@ -650,8 +651,10 @@
     }
   }
 
-  async function kitchenTicket(orderId: string, quiet = false) {
+  async function kitchenTicket(orderId: string, quiet = false, order?: PosOrder) {
     if (!access.printKot) return;
+    // Only ready-to-serve lines (a water bottle): nothing for the kitchen.
+    if (order && !hasKitchenLines(order)) return;
     printingKot = true;
     try {
       kot = await printKot(client, businessId, orderId);
@@ -687,11 +690,16 @@
     const order = await create(() => void send());
     if (!order) return;
     if (tableId) seatedHere = { ...seatedHere, [tableId]: order };
-    await kitchenTicket(order.id, true);
+    const forKitchen = hasKitchenLines(order);
+    await kitchenTicket(order.id, true, order);
     register.reset();
     sheetOpen = false;
     toast.success(`Order ${callNumber(order)} sent${tableName ? ` · ${tableName}` : ''}`, {
-      description: access.printKot ? 'The kitchen ticket is printing.' : undefined,
+      description: !forKitchen
+        ? 'Ready to serve. Nothing goes to the kitchen.'
+        : access.printKot
+          ? 'The kitchen ticket is printing.'
+          : undefined,
       ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
     });
     lastUnpaid = order;
@@ -713,7 +721,7 @@
     createError = null;
     try {
       const order = await addItemsToOrder(client, businessId, round.orderId, items);
-      await kitchenTicket(order.id, true);
+      await kitchenTicket(order.id, true, order);
       register.reset();
       sheetOpen = false;
       refreshRoom();
@@ -742,7 +750,7 @@
     const order = await create(() => void charge());
     if (!order) return;
     if (seatedId) seatedHere = { ...seatedHere, [seatedId]: order };
-    if (mode === 'takeaway' && printKotOnCreate) void kitchenTicket(order.id, true);
+    if (mode === 'takeaway' && printKotOnCreate) void kitchenTicket(order.id, true, order);
     sheetOpen = false;
     if (order.balanceDueMinor <= 0n) {
       paying = order;

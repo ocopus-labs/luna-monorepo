@@ -1,6 +1,10 @@
 import { unwrap, type paths, type Schema } from '@ocopus/contract';
+import type { ApiKeyCatalogue } from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
 import {
+  parseApiKeyActivity,
+  parseApiKeyCatalogue,
+  parseApiKeyList,
   parseApiKeys,
   parseFeatureChange,
   parseFeaturesView,
@@ -16,6 +20,8 @@ import {
   parseTypeChangePreview,
   parseUnassignedCategories,
   parseUpiSettingsView,
+  type ApiKeyActivityItem,
+  type ApiKeyList,
   type ApiKeyRow,
   type FeatureChange,
   type FeaturesView,
@@ -73,6 +79,10 @@ export const settingsKeys = {
   categories: (businessId: string) => ['biz', businessId, 'settings-categories'] as const,
   apiKeys: (businessId: string) => ['biz', businessId, 'settings-api-keys'] as const,
   grantable: (businessId: string) => ['biz', businessId, 'settings-api-keys-grantable'] as const,
+  apiKeyCatalogue: (businessId: string) =>
+    ['biz', businessId, 'settings-api-keys-catalogue'] as const,
+  apiKeyActivity: (businessId: string) =>
+    ['biz', businessId, 'settings-api-keys-activity'] as const,
 } as const;
 
 // ── General ─────────────────────────────────────────────────────────────
@@ -253,9 +263,7 @@ export async function fetchLoyaltyProgramme(
   businessId: string,
 ): Promise<LoyaltyProgramme> {
   return parseLoyaltyProgramme(
-    await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/loyalty/settings', biz(businessId)),
-    ),
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/loyalty/settings', biz(businessId))),
   );
 }
 
@@ -487,6 +495,24 @@ export async function updateStation(
   );
 }
 
+/**
+ * Route a category to one station, or to none (`null`): the category form's
+ * station picker. The server moves it off any other station in the same write.
+ */
+export async function routeCategoryToStation(
+  client: PolicyClient,
+  businessId: string,
+  categoryId: string,
+  stationId: string | null,
+): Promise<void> {
+  await unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}', {
+      params: { path: { businessId, categoryId } },
+      body: { stationId },
+    }),
+  );
+}
+
 export async function deactivateStation(
   client: PolicyClient,
   businessId: string,
@@ -501,9 +527,47 @@ export async function deactivateStation(
 
 // ── API keys ────────────────────────────────────────────────────────────
 
-export async function fetchApiKeys(client: PolicyClient, businessId: string): Promise<ApiKeyRow[]> {
-  return parseApiKeys(
+export async function fetchApiKeys(client: PolicyClient, businessId: string): Promise<ApiKeyList> {
+  return parseApiKeyList(
     await unwrap(client.api.GET('/api/v1/business/{businessId}/api-keys', biz(businessId))),
+  );
+}
+
+/** Scope and permission labels, read/write flags and limits (BE-KEY-10). */
+export async function fetchApiKeyCatalogue(
+  client: PolicyClient,
+  businessId: string,
+): Promise<ApiKeyCatalogue> {
+  const raw = (await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/api-keys/catalogue', biz(businessId)),
+  )) as unknown;
+  return parseApiKeyCatalogue(raw);
+}
+
+/** The last 20 key lifecycle rows (BE-KEY-12). */
+export async function fetchApiKeyActivity(
+  client: PolicyClient,
+  businessId: string,
+): Promise<ApiKeyActivityItem[]> {
+  return parseApiKeyActivity(
+    await unwrap(
+      client.api.GET('/api/v1/business/{businessId}/api-keys/activity', biz(businessId)),
+    ),
+  );
+}
+
+/** Give a key an expiry (or bring it forward), BE-KEY-14. */
+export async function setApiKeyExpiry(
+  client: PolicyClient,
+  businessId: string,
+  keyId: string,
+  expiresAt: string,
+): Promise<void> {
+  await unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/api-keys/{keyId}/expiry', {
+      params: { path: { businessId, keyId } },
+      body: { expiresAt },
+    }),
   );
 }
 
@@ -556,4 +620,12 @@ export async function revokeApiKey(
       params: { path: { businessId, keyId } },
     }),
   );
+}
+
+/**
+ * The MCP endpoint for a given API origin (`/mcp` sits under the global
+ * `api/v1` prefix). `origin` empty = same origin as the page.
+ */
+export function mcpEndpointUrl(origin: string): string {
+  return `${origin.replace(/\/+$/, '')}/api/v1/mcp`;
 }

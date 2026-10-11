@@ -8,6 +8,12 @@ import { AgentChatService } from './agent-chat.service';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
 import { AgentFeedbackService } from './agent-feedback.service';
+import { AgentConsentService } from './agent-consent.service';
+import { AgentAllowanceService } from './agent-allowance.service';
+import { AgentSettingsService } from './agent-settings.service';
+import { AgentRetentionService } from './agent-retention.service';
+import { AgentRoleGuard } from './agent-role.guard';
+import { MailModule } from 'src/modules/mail';
 
 /**
  * The assistant surface: sessions, transcripts, tools and the streaming chat
@@ -21,7 +27,7 @@ import { AgentFeedbackService } from './agent-feedback.service';
  * it just borrows the registrations.
  */
 @Module({
-  imports: [PrismaModule, AiModule, McpModule],
+  imports: [PrismaModule, AiModule, McpModule, MailModule],
   controllers: [AgentController],
   providers: [
     AgentSessionService,
@@ -29,7 +35,17 @@ import { AgentFeedbackService } from './agent-feedback.service';
     AgentToolsService,
     AgentUsageService,
     AgentFeedbackService,
+    AgentConsentService,
+    AgentAllowanceService,
+    AgentSettingsService,
+    AgentRetentionService,
+    AgentRoleGuard,
   ],
-  exports: [AgentSessionService, AgentToolsService, AgentUsageService],
+  exports: [
+    AgentSessionService,
+    AgentToolsService,
+    AgentUsageService,
+    AgentAllowanceService,
+  ],
 })
 export class AgentModule {}

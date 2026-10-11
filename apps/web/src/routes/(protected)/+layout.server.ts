@@ -5,6 +5,7 @@ import {
   fetchMaintenance,
   fetchProfile,
   loginUrl,
+  maintenanceUrl,
   returnToFromUrl,
   type StaffSession,
 } from '@ocopus/client-core';
@@ -48,9 +49,7 @@ export const load: LayoutServerLoad = async (event) => {
     impersonatedBy ? fetchImpersonationState(api.staff).catch(() => null) : null,
     ownAdmin ? null : fetchMaintenance(api.staff).catch(() => null),
   ]);
-  if (maintenance?.on) {
-    redirect(303, `/maintenance?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
-  }
+  if (maintenance?.on) redirect(303, maintenanceUrl(returnToFromUrl(event.url)));
   if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
     redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
   }
@@ -75,6 +74,19 @@ export const load: LayoutServerLoad = async (event) => {
           mode: impersonation.mode,
           expiresAt: impersonation.expiresAt,
           expired: impersonation.expired,
+        }
+      : null,
+    /**
+     * The platform maintenance status this load read (null for a super
+     * admin's own session, or when it couldn't be read): seeds the shell's
+     * planned-maintenance notice so it paints with the page (D17).
+     */
+    maintenance: maintenance
+      ? {
+          on: maintenance.on,
+          message: maintenance.message ?? null,
+          until: maintenance.until ?? null,
+          startsAt: maintenance.startsAt ?? null,
         }
       : null,
     /** A pending account deletion (BE-12); null when none or not yet exposed. */

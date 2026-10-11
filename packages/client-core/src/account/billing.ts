@@ -7,9 +7,34 @@ import { USAGE_METRICS, USAGE_METRIC_LIMIT } from './model';
  * prices stay the API's decimal strings.
  */
 
-/** A plan with no price (`free`, or `0`/`0.00`). */
-export function isFreePlan(plan: Pick<Plan, 'slug' | 'priceMonthly'>): boolean {
+/**
+ * The Free plan: `free`, or a zero price on the FREE tier. A paid tier with
+ * no self-serve price (Enterprise, `contactSales`, priced "0.00") is not free.
+ */
+export function isFreePlan(
+  plan: Pick<Plan, 'slug' | 'priceMonthly'> & Partial<Pick<Plan, 'tier' | 'contactSales'>>,
+): boolean {
+  if (plan.contactSales) return false;
+  if (plan.tier && plan.tier !== 'FREE') return false;
   return plan.slug === 'free' || /^0+(?:\.0+)?$/.test(plan.priceMonthly);
+}
+
+/**
+ * How the plan cards show prices. Display only: checkout is monthly while
+ * yearly billing is closed (D10), whichever interval is shown.
+ */
+export type BillingInterval = 'monthly' | 'yearly';
+
+/**
+ * A yearly price as a whole-rupee monthly figure for "₹249/mo billed
+ * yearly": the yearly decimal over 12, rounded down to the whole unit (2,990
+ * → 249, never 249.17 or a rounded-up 250). Integer maths on the minor
+ * units, so no float creeps in. Null for a missing or unparseable price.
+ */
+export function yearlyPerMonth(yearly: string | null | undefined): string | null {
+  const minor = minorUnits(yearly);
+  if (minor === null) return null;
+  return `${(minor / 12n / 100n).toString()}.00`;
 }
 
 /** A limit as one short phrase: "Unlimited", "Not included", "5". */
@@ -91,3 +116,26 @@ export function resultPollDelay(attempt: number): number {
 
 /** Stop polling after this long and say "Still processing". */
 export const RESULT_POLL_BUDGET_MS = 120_000;
+
+function minorUnits(decimal: string | null | undefined): bigint | null {
+  const m = decimal ? /^(\d+)(?:\.(\d{1,2}))?$/.exec(decimal.trim()) : null;
+  return m ? BigInt(m[1]!) * 100n + BigInt((m[2] ?? '').padEnd(2, '0') || '0') : null;
+}
+
+/**
+ * How many months a year the yearly list price saves over twelve monthly
+ * payments ("2 months free" when yearly = 10 x monthly). Only a whole number
+ * of months counts; anything else (or a missing price) is null, so a screen
+ * never claims a saving it can't back.
+ */
+export function yearlySavingMonths(
+  monthly: string | null | undefined,
+  yearly: string | null | undefined,
+): number | null {
+  const m = minorUnits(monthly);
+  const y = minorUnits(yearly);
+  if (m === null || y === null || m <= 0n || y <= 0n) return null;
+  const saved = m * 12n - y;
+  if (saved <= 0n || saved % m !== 0n) return null;
+  return Number(saved / m);
+}

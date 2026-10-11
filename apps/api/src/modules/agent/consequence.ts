@@ -204,21 +204,8 @@ const TEMPLATES: Record<string, Template> = {
       `Record a ${str(i.method) ?? ''} payment of ${money(i.amount, c.currency)} against order${named(i, 'orderId')}`,
     ),
 
-  'create-order': (i) => {
-    const items = Array.isArray(i.items) ? i.items.length : 0;
-    const type = str(i.orderType)?.replace(/_/g, ' ') ?? '';
-    return tidy(
-      `Create a ${type} order with ${items} item${items === 1 ? '' : 's'}`,
-    );
-  },
-
   'update-order-status': (i) =>
     `Mark order${named(i, 'orderId')} as ${str(i.status) ?? 'a new status'}`,
-
-  'add-order-items': (i) => {
-    const items = Array.isArray(i.items) ? i.items.length : 0;
-    return `Add ${items} item${items === 1 ? '' : 's'} to order${named(i, 'orderId')}, changing its total`;
-  },
 
   'update-item-price': (i, c) =>
     `Change the price of menu item${named(i, 'itemId')} to ${money(i.price, c.currency)} for every future order`,
@@ -236,8 +223,9 @@ const TEMPLATES: Record<string, Template> = {
     return `${verb} ${num(i.quantity)} of inventory item${named(i, 'itemId')}`;
   },
 
-  'create-customer': (i) =>
-    `Create a customer record for ${str(i.name) ?? 'a new customer'}`,
+  // No name: consequence text is stored in plaintext and never quotes
+  // personal data (contract §6).
+  'create-customer': () => 'Create a new customer record',
 
   'create-menu-item': (i, c) =>
     `Add "${str(i.name) ?? 'a new item'}" to the menu at ${money(i.price, c.currency)}`,

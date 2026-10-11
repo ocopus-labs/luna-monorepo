@@ -20,6 +20,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
+  import { billingDate } from '$lib/billing/copy';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
@@ -88,7 +89,7 @@
       elapsedMs: elapsed,
       budgetMs: RESULT_POLL_BUDGET_MS,
     });
-    if (outcome.kind === 'confirmed') await confirmed();
+    if (outcome.kind === 'confirmed' || outcome.kind === 'scheduled') await confirmed();
   }
 
   async function confirmed() {
@@ -214,6 +215,18 @@
       {@render heading(
         `${businessName} is on ${outcome.planName}`,
         'The new plan is live for this business only; your other businesses keep their own plans. The invoice is on its billing page.',
+      )}
+      <div class="flex flex-wrap gap-2">
+        <Button href={row ? tenantBase(row.type, row.slug) : '/dashboard'}
+          >Open {row ? row.name : 'your businesses'}</Button
+        >
+        <Button href={billingHref} variant="outline">See billing</Button>
+      </div>
+    {:else if outcome.kind === 'scheduled'}
+      {@render mark('success', 'check-circle')}
+      {@render heading(
+        'AutoPay approved',
+        `${businessName} stays on its trial until ${outcome.firstChargeAt ? billingDate(outcome.firstChargeAt) : 'the trial ends'}. The paid plan starts then, with the first debit; nothing is charged before it. You’ll get the GST invoice by email.`,
       )}
       <div class="flex flex-wrap gap-2">
         <Button href={row ? tenantBase(row.type, row.slug) : '/dashboard'}

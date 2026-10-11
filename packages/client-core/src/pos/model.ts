@@ -1,4 +1,5 @@
 import type { Schema } from '@ocopus/contract';
+import { canAddItems } from '@ocopus/domain';
 import { toMinorUnits } from '../format/money';
 import { dailyOf } from './till';
 import {
@@ -374,6 +375,13 @@ export interface PosOrderLine {
   readonly options: readonly string[];
   readonly notes: string | null;
   readonly cancelled: boolean;
+  /** Skips the kitchen (bottled water): never on a KOT. */
+  readonly readyToServe: boolean;
+}
+
+/** The order has something for the kitchen to make (a live line that isn't ready to serve). */
+export function hasKitchenLines(order: Pick<PosOrder, 'lines'>): boolean {
+  return order.lines.some((l) => !l.cancelled && !l.readyToServe);
 }
 
 export interface PosPayment {
@@ -455,6 +463,7 @@ export function parsePosOrder(raw: unknown): PosOrder {
         options: orderOptionNames(m),
         notes: sn(m.specialInstructions) ?? sn(li.specialInstructions),
         cancelled: li.status === 'cancelled',
+        readyToServe: li.readyToServe === true,
       },
     ];
   });
@@ -579,6 +588,11 @@ export interface PosOpenOrder {
   readonly currency: string;
   readonly totalMinor: bigint;
   readonly balanceDueMinor: bigint;
+  /**
+   * The server takes another round (`canAddItems`): the order is `active`,
+   * or the kitchen has nothing on it (only ready-to-serve lines so far).
+   */
+  readonly canAddRound: boolean;
 }
 
 /** `GET …/orders/active` → the unpaid ones, newest first. */
@@ -601,6 +615,13 @@ export function parseOpenOrders(raw: unknown): PosOpenOrder[] {
           paymentStatus: s(o.paymentStatus),
           tableNumber: sn(o.tableNumber) ?? (table ? sn(table.tableNumber) : null),
           itemCount: items.filter((i) => !isRecord(i) || i.status !== 'cancelled').length,
+          canAddRound: canAddItems({
+            status: s(o.status),
+            items: items.filter(isRecord).map((i) => ({
+              status: s(i.status),
+              readyToServe: i.readyToServe === true,
+            })),
+          }),
           createdAt: s(o.createdAt),
           currency,
           totalMinor: minorFromApi(pricing.total, currency),

@@ -1,14 +1,21 @@
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type {
-  BillingDetailsForGateway,
-  BillingGateway,
-  GatewayCheckoutInput,
-  GatewayProductInfo,
-  GatewaySubscriptionSnapshot,
+import {
+  DODO_CAPABILITIES,
+  type BillingDetailsForGateway,
+  type BillingGateway,
+  type GatewayCheckoutInput,
+  type GatewayProductInfo,
+  type GatewaySubscriptionSnapshot,
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
+import {
+  billingConfig,
+  chargeForPrice,
+  rateBpOf,
+  splitPlatformTax,
+} from 'src/lib/billing';
 
 type Sink = (eventId: string, payload: DodoEventPayload) => Promise<unknown>;
 
@@ -25,7 +32,7 @@ interface FakeSub {
 }
 
 /**
- * Stand-in for Dodo in e2e runs (`BILLING_GATEWAY=fake`; `billingConfig()`
+ * Stand-in for Dodo, for Dodo rows, in e2e runs (`BILLING_GATEWAY=fake`; `billingConfig()`
  * refuses it in production). It never calls the network. Checkout returns
  * the server's own return URL and, a moment later, feeds signed-equivalent
  * `subscription.active` + `payment.succeeded` events through the real
@@ -34,6 +41,9 @@ interface FakeSub {
  */
 export class FakeBillingGateway implements BillingGateway {
   readonly kind = 'fake' as const;
+  readonly capabilities = DODO_CAPABILITIES;
+  /** The fake stands in for a non-merchant-of-record gateway (Razorpay). */
+  readonly issuesOwnInvoices = true;
   private readonly logger = new Logger(FakeBillingGateway.name);
   private readonly subs = new Map<string, FakeSub>();
   private sink: Sink | null = null;
@@ -94,12 +104,24 @@ export class FakeBillingGateway implements BillingGateway {
       customerId: input.customer.customerId || `fake_cus_${randomUUID()}`,
     };
     this.subs.set(sub.id, sub);
+    const cfg = billingConfig();
+    // Plans v2 prices are ex-GST (D2): charge price × (1 + rate), to the
+    // paisa. A GST-inclusive product charges the price as it is; either way
+    // our invoice splits the charged amount.
+    const total = cfg.pricesTaxExclusive
+      ? chargeForPrice(sub.amount, rateBpOf(cfg.gstRatePercent))
+      : sub.amount;
+    const taxable = splitPlatformTax(
+      total,
+      rateBpOf(cfg.gstRatePercent),
+      'inter',
+    ).taxablePaise;
     this.emit('subscription.active', sub);
     this.emit('payment.succeeded', sub, {
       payload_type: 'Payment',
       payment_id: `fake_pay_${randomUUID()}`,
-      total_amount: Math.round(sub.amount * 1.18),
-      tax: Math.round(sub.amount * 0.18),
+      total_amount: total,
+      tax: total - taxable,
       created_at: now.toISOString(),
       invoice_url: `${primaryFrontendUrl()}/credits`,
     });

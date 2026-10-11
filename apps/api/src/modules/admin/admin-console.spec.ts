@@ -725,6 +725,7 @@ describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
   it("sets the old payer's plan to cancel at Dodo before moving the business", async () => {
     const t = transferWorld({
       id: 'row-1',
+      source: 'dodo',
       dodoSubscriptionId: 'sub_1',
       billingUserId: 'u-old',
       cancelAtPeriodEnd: false,
@@ -750,6 +751,7 @@ describe('ownership transfer is Dodo first (§3.6, money-path review)', () => {
   it('a Dodo failure transfers nothing', async () => {
     const t = transferWorld({
       id: 'row-1',
+      source: 'dodo',
       dodoSubscriptionId: 'sub_1',
       billingUserId: 'u-old',
       cancelAtPeriodEnd: false,

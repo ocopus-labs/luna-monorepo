@@ -7,7 +7,12 @@
  */
 
 import type { Schema } from '@ocopus/contract';
-import { resolveBusinessPalette, type BusinessPalette } from '@ocopus/domain';
+import {
+  FEATURE_TIERS,
+  resolveBusinessPalette,
+  type BusinessPalette,
+  type FeatureTier,
+} from '@ocopus/domain';
 
 /** Server onboarding state (`OnboardingStateDto`). */
 export type OnboardingState = Schema<'OnboardingStateDto'>;
@@ -65,7 +70,9 @@ export interface FeatureOption {
   readonly slug: string;
   readonly label: string;
   readonly description: string;
-  readonly minimumTier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly minimumTier: FeatureTier;
+  /** One of the Free plan's module picks (only true while on FREE). */
+  readonly freePick: boolean;
   readonly dependsOn: readonly string[];
   readonly isCore: boolean;
   readonly isEnabled: boolean;
@@ -79,7 +86,7 @@ export interface BusinessFeatures {
   readonly extraSlots: number;
   readonly extraSlotsUsed: number;
   readonly extraSlotsRemaining: number;
-  readonly tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly tier: FeatureTier;
   readonly businessType: string;
   readonly graceActive: boolean;
 }
@@ -119,7 +126,7 @@ export interface PaymentCredential {
   readonly enabled: boolean;
   readonly hasSecretKey: boolean;
   readonly hasWebhookSecret: boolean;
-  readonly source: 'business' | 'platform' | 'none';
+  readonly source: 'business' | 'none';
 }
 
 export interface MenuCategory {
@@ -159,8 +166,8 @@ const strMap = (v: unknown): Record<string, string> =>
         string
       >)
     : {};
-const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
-  v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
+const tier = (v: unknown): FeatureTier =>
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
 
 function parseHours(raw: unknown): Record<string, DayHours> | null {
   if (!isRecord(raw)) return null;
@@ -242,6 +249,7 @@ export function parseBusinessFeatures(raw: unknown): BusinessFeatures {
               label: str(f.label, f.slug),
               description: str(f.description),
               minimumTier: tier(f.minimumTier),
+              freePick: f.freePick === true,
               dependsOn: strings(f.dependsOn),
               isCore: f.isCore === true,
               isEnabled: f.isEnabled === true,
@@ -312,8 +320,7 @@ export function parsePaymentCredentials(raw: unknown): PaymentCredential[] {
             enabled: c.enabled === true,
             hasSecretKey: c.hasSecretKey === true,
             hasWebhookSecret: c.hasWebhookSecret === true,
-            source:
-              c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+            source: c.source === 'business' ? ('business' as const) : ('none' as const),
           },
         ]
       : [],

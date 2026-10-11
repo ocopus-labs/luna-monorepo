@@ -1,4 +1,8 @@
-import { decodeParts, encodeParts } from './agent-message-parts';
+import {
+  decodeParts,
+  encodeParts,
+  UNDECRYPTABLE_TEXT,
+} from './agent-message-parts';
 
 /**
  * A key makes the round trip real rather than a no-op. Without one the module
@@ -121,6 +125,53 @@ describe('agent message parts', () => {
     expect(decodeParts(null)).toEqual([]);
     expect(decodeParts('not an array')).toEqual([]);
     expect(decodeParts([null, 'text'])).toEqual([null, 'text']);
+  });
+
+  describe('errorText (BE-AI-11, AI-24)', () => {
+    const failed = {
+      type: 'tool-find-customer-by-phone',
+      toolCallId: 'e1',
+      state: 'output-error',
+      input: { phone: '+919876543210' },
+      errorText: 'No customer with phone +919876543210',
+    };
+
+    it('is encrypted at rest and round-trips', () => {
+      const stored = encodeParts([failed]);
+      const json = JSON.stringify(stored);
+      expect(json).not.toContain('9876543210');
+      const { errorText } = stored[0] as { errorText: { __enc?: unknown } };
+      expect(typeof errorText.__enc).toBe('string');
+      expect(decodeParts(stored)).toEqual([failed]);
+    });
+
+    it('reads as a plain sentence when it cannot be decrypted', () => {
+      const stored = encodeParts([failed]);
+      process.env.FIELD_ENCRYPTION_KEY = 'b'.repeat(64);
+      const [part] = decodeParts(stored) as { errorText: unknown }[];
+      expect(part.errorText).toBe(UNDECRYPTABLE_TEXT);
+    });
+
+    it('reads as undecryptable in production too, never as an empty string', () => {
+      const stored = encodeParts([failed, customerResult]);
+      process.env.FIELD_ENCRYPTION_KEY = 'c'.repeat(64);
+      const env = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const [err, ok] = decodeParts(stored) as {
+          errorText?: unknown;
+          output?: unknown;
+        }[];
+        expect(err.errorText).toBe(UNDECRYPTABLE_TEXT);
+        expect(ok.output).toEqual({ error: UNDECRYPTABLE_TEXT });
+      } finally {
+        process.env.NODE_ENV = env;
+      }
+    });
+
+    it('still decodes legacy plaintext errorText', () => {
+      expect(decodeParts([failed])).toEqual([failed]);
+    });
   });
 
   describe('with no key configured', () => {

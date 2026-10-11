@@ -63,6 +63,10 @@ function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
   const db = createFakeMoneyDb({
     orders: seed.orders ?? [seedOrder()],
     payments: seed.payments ?? [],
+    // The tracker reads the business (suspended check, BE-PUB-07).
+    restaurants: [
+      { id: 'r-1', name: 'Cafe', slug: 'cafe', status: 'active', settings: {} },
+    ],
   });
   // The service resolves the token on the unique `trackingToken` column.
   db.client.order.findUnique = ({ where }: any) =>

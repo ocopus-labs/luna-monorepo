@@ -16,23 +16,18 @@ export type Readiness =
 const GATEWAYS = ['razorpay', 'stripe'];
 
 /**
- * Online payments are ready when a Razorpay or Stripe credential is enabled
- * with a webhook secret on the business, or the platform collects for it.
+ * Online payments are ready when the business's own Razorpay or Stripe
+ * credential is enabled with a webhook secret. There is no platform fallback
+ * (BE-RZP-20).
  */
 export function paymentsReadiness(credentials: readonly PaymentCredential[]): Readiness {
   const gateways = credentials.filter((c) => GATEWAYS.includes(c.provider));
   const ready = gateways.find(
-    (c) =>
-      c.enabled &&
-      ((c.source === 'business' && c.hasSecretKey && c.hasWebhookSecret) ||
-        c.source === 'platform'),
+    (c) => c.enabled && c.source === 'business' && c.hasSecretKey && c.hasWebhookSecret,
   );
   if (ready) {
     const name = ready.provider === 'razorpay' ? 'Razorpay' : 'Stripe';
-    return {
-      status: 'ready',
-      detail: ready.source === 'platform' ? `${name} through the platform` : `${name} is connected`,
-    };
+    return { status: 'ready', detail: `${name} is connected` };
   }
   const missingWebhook = gateways.find(
     (c) => c.enabled && c.source === 'business' && !c.hasWebhookSecret,

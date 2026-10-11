@@ -145,7 +145,12 @@ export const ICON_REGISTRY = {
   reservations: 'calendar-mark',
   scheduling: 'calendar',
   delivery: 'delivery',
-  assistant: 'stars',
+  // Solar chat-round-dots, never stars or sparkles (assistant brief §4.1).
+  assistant: 'chat-round-dots',
+  'thumb-up': 'like',
+  'thumb-down': 'dislike',
+  code: 'code',
+  branch: 'branching-paths-down',
   settings: 'settings',
   store: 'shop',
   dot: 'record',
@@ -173,6 +178,8 @@ export const ICON_REGISTRY = {
   late: 'alarm',
   stopwatch: 'stopwatch',
   'exit-fullscreen': 'minimize-square',
+  /** The public order board (`/display/:slug`) and its settings section. */
+  'order-board': 'monitor',
   refund: 'reply',
   light: 'sun-2',
   'text-size': 'text-field',

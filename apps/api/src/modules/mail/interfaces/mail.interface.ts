@@ -14,6 +14,14 @@ export interface SendEmailOptions {
    * within 24 h is not delivered twice (campaign recipients use their row id).
    */
   idempotencyKey?: string;
+  /** Files to attach (the invoice PDF). Never logged. */
+  attachments?: EmailAttachment[];
+}
+
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
 }
 
 export interface SendEmailResponse {

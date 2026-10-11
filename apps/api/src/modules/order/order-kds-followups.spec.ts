@@ -4,7 +4,7 @@ jest.mock('src/lib/billing/order-quota', () => ({
   ...jest.requireActual('src/lib/billing/order-quota'),
   consumeOrderQuota: jest.fn().mockResolvedValue({ used: 1, limit: -1 }),
 }));
-// OrderService and DisplayService on the in-memory money db (same harness as
+// OrderService on the in-memory money db (same harness as
 // order-approval.spec): BE-ORD-11 daily numbers, BE-ORD-08 recall and
 // BE-ORD-07 recent completions on the display queue.
 jest.mock('./order.gateway', () => ({ OrderGateway: class OrderGateway {} }));
@@ -45,7 +45,6 @@ jest.mock('src/lib/events', () => ({
 
 import { Logger } from '@nestjs/common';
 import { OrderService, RECALL_WINDOW_MINUTES } from './order.service';
-import { DisplayService } from './display.service';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
   createFakeMoneyDb,
@@ -456,77 +455,5 @@ describe('BE-ORD-08 review: a recalled order only goes out by completing again',
   });
 });
 
-describe('BE-ORD-07 display queue', () => {
-  it('adds orders completed in the last 30 min by completion time; never pending_approval or older ones', async () => {
-    const now = new Date('2026-10-07T12:00:00Z');
-    const at = (min: number) => new Date(now.getTime() - min * 60_000);
-    const rows = [
-      {
-        id: 'a',
-        orderNumber: 'ORD-A',
-        dailyNumber: 4,
-        status: 'preparing',
-        orderType: 'takeaway',
-        updatedAt: at(1),
-        actualCompletionTime: null,
-      },
-      {
-        id: 'b',
-        orderNumber: 'ORD-B',
-        dailyNumber: 5,
-        status: 'ready',
-        orderType: 'takeaway',
-        updatedAt: at(2),
-        actualCompletionTime: null,
-      },
-      {
-        id: 'c',
-        orderNumber: 'ORD-C',
-        dailyNumber: 2,
-        status: 'completed',
-        orderType: 'takeaway',
-        updatedAt: at(5),
-        actualCompletionTime: at(5),
-      },
-    ];
-    const findMany = jest.fn(({ where }: any) =>
-      Promise.resolve(
-        where.status === 'completed'
-          ? rows.filter(
-              (r) =>
-                r.status === 'completed' &&
-                r.actualCompletionTime! >= where.actualCompletionTime.gte,
-            )
-          : rows.filter((r) => where.status.in.includes(r.status)),
-      ),
-    );
-    const prisma = {
-      restaurant: {
-        findUnique: jest.fn().mockResolvedValue({
-          id: 'r-1',
-          name: 'Biz',
-          logo: null,
-          status: 'active',
-        }),
-      },
-      order: { findMany },
-    };
-    const queue = await new DisplayService(prisma as never).getDisplayQueue(
-      'biz',
-      now,
-    );
-    expect(queue.orders.map((o) => [o.id, o.status, o.dailyNumber])).toEqual([
-      ['a', 'preparing', 4],
-      ['b', 'ready', 5],
-      ['c', 'completed', 2],
-    ]);
-    expect(queue.orders[2].completedAt).toBe(at(5).toISOString());
-    const [open, done] = findMany.mock.calls.map((c: any) => c[0].where);
-    expect(open).toMatchObject({ restaurantId: 'r-1', deletedAt: null });
-    expect(open.status.in).not.toContain('pending_approval');
-    expect(done.actualCompletionTime.gte).toEqual(at(30));
-    // No customer data is selected.
-    const selected = Object.keys(findMany.mock.calls[0][0].select);
-    expect(selected.some((k) => /customer|phone|name/i.test(k))).toBe(false);
-  });
-});
+// BE-ORD-07 (the hall board's Picked up rows) moved to display.service.spec.ts
+// with the public-board visibility and ready-window cases (BE-PUB-01..05).

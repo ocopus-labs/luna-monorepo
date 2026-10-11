@@ -17,10 +17,12 @@ export type SettingsSectionId =
   | 'tax'
   | 'online-ordering'
   | 'kitchen-stations'
+  | 'order-board'
   | 'loyalty'
   | 'inventory'
   | 'features'
   | 'api-keys'
+  | 'assistant-usage'
   | 'billing';
 
 export interface SectionAccess {
@@ -33,6 +35,10 @@ export interface SectionAccess {
 export interface SettingsAccess {
   readonly role: string;
   readonly isOwner: boolean;
+  /** Our GST invoices: owners and the accountant (read-only, BE-INV-09). */
+  readonly billingInvoices: boolean;
+  /** Saving the billing details (owners, active business). */
+  readonly billingDetailsWrite: boolean;
   readonly sections: Readonly<Record<SettingsSectionId, SectionAccess>>;
   /** General: identity + logo are owners only; defaults are MANAGER+. */
   readonly identityWrite: boolean;
@@ -154,6 +160,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         description: 'Which station gets which KOT',
       },
       {
+        id: 'order-board',
+        label: 'Order board',
+        path: '/order-board',
+        icon: 'order-board',
+        description: 'Order numbers on a screen for customers',
+      },
+      {
         id: 'loyalty',
         label: 'Loyalty',
         path: '/loyalty',
@@ -179,6 +192,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/features',
         icon: 'layers',
         description: 'What this business runs',
+      },
+      {
+        id: 'assistant-usage',
+        label: 'Assistant usage',
+        path: '/assistant-usage',
+        icon: 'assistant',
+        description: 'Messages used against the allowance',
       },
       {
         id: 'api-keys',
@@ -228,9 +248,5 @@ export const OWNERS_ONLY = 'Only owners can change this.';
 export const MANAGERS_PLUS = 'Only owners and managers can change this.';
 export const FEATURES_OWNERS = 'Only owners can turn features on or off.';
 
-/** Plan tiers as people read them. */
-export const TIER_LABELS: Readonly<Record<string, string>> = {
-  FREE: 'Free',
-  PRO: 'Pro',
-  ENTERPRISE: 'Enterprise',
-};
+/** Plan tiers as people read them (the domain's labels, all five tiers). */
+export { TIER_LABELS } from '@ocopus/domain';

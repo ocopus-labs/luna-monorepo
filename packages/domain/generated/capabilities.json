@@ -7,12 +7,13 @@
     "webhook/razorpay/{*path}",
     "webhook/stripe",
     "webhook/stripe/{*path}",
+    "webhook/rzp-billing",
     "health",
     "health/{*path}",
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 655,
+  "routeCount": 669,
   "routes": [
     {
       "method": "GET",
@@ -21,6 +22,27 @@
       "controller": "AppController",
       "handler": "getHello",
       "file": "src/app.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/__test__/billing/advance",
+      "routePath": "/__test__/billing/advance",
+      "controller": "RzpFakeAdvanceController",
+      "handler": "advance",
+      "file": "src/modules/subscription/razorpay/rzp-fake-advance.controller.ts",
       "mounted": true,
       "public": true,
       "optionalAuth": false,
@@ -612,6 +634,98 @@
           "ttl": 60000
         }
       },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing/invoices",
+      "routePath": "/admin/billing/invoices",
+      "controller": "PlatformInvoiceAdminController",
+      "handler": "list",
+      "file": "src/modules/platform-invoice/platform-invoice-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing/invoices/:id/pdf",
+      "routePath": "/admin/billing/invoices/:id/pdf",
+      "controller": "PlatformInvoiceAdminController",
+      "handler": "pdf",
+      "file": "src/modules/platform-invoice/platform-invoice-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/billing/razorpay/plans",
+      "routePath": "/admin/billing/razorpay/plans",
+      "controller": "RzpBillingAdminController",
+      "handler": "list",
+      "file": "src/modules/subscription/razorpay/rzp-billing-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/billing/razorpay/plans/sync",
+      "routePath": "/admin/billing/razorpay/plans/sync",
+      "controller": "RzpBillingAdminController",
+      "handler": "sync",
+      "file": "src/modules/subscription/razorpay/rzp-billing-admin.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": [
+        "super_admin"
+      ],
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -2379,6 +2493,35 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/agent/consent",
+      "routePath": "/business/:businessId/agent/consent",
+      "controller": "AgentController",
+      "handler": "acknowledgeConsent",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/agent/messages/:messageId/feedback",
       "routePath": "/business/:businessId/agent/messages/:messageId/feedback",
       "controller": "AgentController",
@@ -2401,7 +2544,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2430,7 +2573,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2459,7 +2602,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2488,7 +2631,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2517,7 +2660,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2546,7 +2689,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2575,7 +2718,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2604,7 +2747,61 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/agent/settings",
+      "routePath": "/business/:businessId/agent/settings",
+      "controller": "AgentController",
+      "handler": "getSettings",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/agent/settings",
+      "routePath": "/business/:businessId/agent/settings",
+      "controller": "AgentController",
+      "handler": "updateSettings",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2633,7 +2830,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2662,7 +2859,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2686,9 +2883,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2783,9 +2980,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2962,9 +3159,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -2991,9 +3188,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3019,9 +3216,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3047,9 +3244,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3075,9 +3272,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3103,9 +3300,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3131,9 +3328,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3159,9 +3356,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3187,9 +3384,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3215,9 +3412,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3271,9 +3468,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3299,9 +3496,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3327,9 +3524,9 @@
       "platformRoles": null,
       "permissions": null,
       "features": [
-        "analytics"
+        "full-analytics"
       ],
-      "plan": null,
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3415,6 +3612,32 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/api-keys/:keyId/expiry",
+      "routePath": "/business/:businessId/api-keys/:keyId/expiry",
+      "controller": "ApiKeyController",
+      "handler": "setExpiry",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/api-keys/:keyId/rotate",
       "routePath": "/business/:businessId/api-keys/:keyId/rotate",
@@ -3435,6 +3658,58 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/api-keys/activity",
+      "routePath": "/business/:businessId/api-keys/activity",
+      "controller": "ApiKeyController",
+      "handler": "activity",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/api-keys/catalogue",
+      "routePath": "/business/:businessId/api-keys/catalogue",
+      "controller": "ApiKeyController",
+      "handler": "catalogue",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,
@@ -3814,6 +4089,30 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/billing/checkout/confirm",
+      "routePath": "/business/:businessId/billing/checkout/confirm",
+      "controller": "BusinessBillingController",
+      "handler": "confirmCheckout",
+      "file": "src/modules/subscription/business-billing.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/business/:businessId/billing/invoices",
       "routePath": "/business/:businessId/billing/invoices",
@@ -3825,7 +4124,33 @@
       "optionalAuth": false,
       "roles": [
         "restaurant_owner",
-        "franchise_owner"
+        "franchise_owner",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/billing/invoices/:invoiceId/pdf",
+      "routePath": "/business/:businessId/billing/invoices/:invoiceId/pdf",
+      "controller": "PlatformInvoiceController",
+      "handler": "pdf",
+      "file": "src/modules/platform-invoice/platform-invoice.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "restaurant_owner",
+        "franchise_owner",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -3898,7 +4223,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -3923,7 +4249,8 @@
       "roles": [
         "restaurant_owner",
         "franchise_owner",
-        "manager"
+        "manager",
+        "accountant"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -3956,7 +4283,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -3984,7 +4311,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4012,7 +4339,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4040,7 +4367,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4068,7 +4395,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4096,7 +4423,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4124,7 +4451,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4152,7 +4479,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4180,7 +4507,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4208,7 +4535,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": {
@@ -4241,7 +4568,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4269,7 +4596,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4297,7 +4624,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4325,7 +4652,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4353,7 +4680,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4593,7 +4920,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4621,7 +4948,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4649,7 +4976,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4677,7 +5004,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4705,7 +5032,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4733,7 +5060,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -4762,7 +5089,7 @@
       "features": [
         "coupons"
       ],
-      "plan": null,
+      "plan": "coupons",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5143,8 +5470,7 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager",
-        "staff"
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -5288,7 +5614,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5316,7 +5642,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5344,7 +5670,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5372,7 +5698,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5400,7 +5726,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5428,7 +5754,7 @@
       "features": [
         "campaigns"
       ],
-      "plan": null,
+      "plan": "campaigns",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5485,7 +5811,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5514,7 +5840,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5542,7 +5868,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5571,7 +5897,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5599,7 +5925,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5627,7 +5953,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5656,7 +5982,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5684,7 +6010,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5712,7 +6038,7 @@
       "features": [
         "delivery"
       ],
-      "plan": null,
+      "plan": "delivery",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5735,7 +6061,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5764,7 +6090,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5791,7 +6117,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5814,7 +6140,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5842,7 +6168,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5870,7 +6196,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5897,7 +6223,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5925,7 +6251,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5953,7 +6279,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -5976,7 +6302,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6004,7 +6330,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6031,7 +6357,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6054,7 +6380,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6082,7 +6408,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6111,7 +6437,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6139,7 +6465,7 @@
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6156,13 +6482,19 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
         "expenses"
       ],
-      "plan": null,
+      "plan": "expenses",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6562,7 +6894,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6590,7 +6922,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6617,7 +6949,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6640,7 +6972,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6668,7 +7000,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6691,7 +7023,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6720,7 +7052,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6749,7 +7081,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6772,7 +7104,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6800,7 +7132,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6829,7 +7161,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6852,7 +7184,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6875,7 +7207,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6905,7 +7237,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6933,7 +7265,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6963,7 +7295,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -6991,7 +7323,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7020,7 +7352,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7048,7 +7380,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7077,7 +7409,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7100,7 +7432,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7129,7 +7461,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7152,7 +7484,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7175,7 +7507,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7203,7 +7535,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7226,7 +7558,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7249,7 +7581,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7277,7 +7609,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7306,7 +7638,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7329,7 +7661,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7357,7 +7689,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7380,7 +7712,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7403,7 +7735,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7426,7 +7758,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7455,7 +7787,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7485,7 +7817,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7623,6 +7955,34 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/kitchen-stations/routes/:categoryId",
+      "routePath": "/business/:businessId/kitchen-stations/routes/:categoryId",
+      "controller": "KitchenStationController",
+      "handler": "routeCategory",
+      "file": "src/modules/kitchen-station/kitchen-station.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "kds"
+      ],
+      "plan": "kds",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "GET",
       "path": "/api/v1/business/:businessId/kitchen-stations/unassigned-categories",
       "routePath": "/business/:businessId/kitchen-stations/unassigned-categories",
@@ -7697,7 +8057,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7726,7 +8086,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7754,7 +8114,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7783,7 +8143,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7812,7 +8172,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7841,7 +8201,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7869,7 +8229,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7898,7 +8258,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7928,7 +8288,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7956,7 +8316,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -7984,7 +8344,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8012,7 +8372,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8040,7 +8400,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8068,7 +8428,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8096,7 +8456,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8126,7 +8486,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8154,7 +8514,7 @@
       "features": [
         "loyalty"
       ],
-      "plan": null,
+      "plan": "loyalty",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8855,7 +9215,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -8989,7 +9349,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9017,7 +9377,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9288,7 +9648,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9316,7 +9676,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9339,7 +9699,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -9441,7 +9801,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10570,8 +10930,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10597,8 +10959,10 @@
       ],
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -10618,8 +10982,10 @@
       "roles": null,
       "platformRoles": null,
       "permissions": null,
-      "features": [],
-      "plan": null,
+      "features": [
+        "full-analytics"
+      ],
+      "plan": "full-analytics",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11358,7 +11724,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11386,7 +11752,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11409,7 +11775,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11437,7 +11803,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11465,7 +11831,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11494,7 +11860,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11522,7 +11888,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11550,7 +11916,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11578,7 +11944,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11680,7 +12046,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11708,7 +12074,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11736,7 +12102,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11764,7 +12130,7 @@
       "features": [
         "qr-ordering"
       ],
-      "plan": null,
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11841,7 +12207,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11869,7 +12235,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11896,7 +12262,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11919,7 +12285,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11947,7 +12313,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -11975,7 +12341,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12003,7 +12369,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12031,7 +12397,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12059,7 +12425,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12087,7 +12453,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12110,7 +12476,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12331,7 +12697,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12359,7 +12725,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12387,7 +12753,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12414,7 +12780,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12442,7 +12808,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12469,7 +12835,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12496,7 +12862,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12524,7 +12890,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12551,7 +12917,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12578,7 +12944,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12605,7 +12971,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12632,7 +12998,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12660,7 +13026,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12687,7 +13053,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12714,7 +13080,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12741,7 +13107,7 @@
       "features": [
         "scheduling"
       ],
-      "plan": null,
+      "plan": "scheduling",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12811,7 +13177,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12839,7 +13205,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12867,7 +13233,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12890,7 +13256,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -12918,7 +13284,7 @@
       "features": [
         "inventory"
       ],
-      "plan": null,
+      "plan": "inventory",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14182,7 +14548,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14210,7 +14576,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14238,7 +14604,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14266,7 +14632,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14294,7 +14660,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14322,7 +14688,7 @@
       "features": [
         "reservations"
       ],
-      "plan": null,
+      "plan": "reservations",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -14788,8 +15154,8 @@
       "handler": "getDisplayQueue",
       "file": "src/modules/order/display.controller.ts",
       "mounted": true,
-      "public": true,
-      "optionalAuth": false,
+      "public": false,
+      "optionalAuth": true,
       "roles": null,
       "platformRoles": null,
       "permissions": null,
@@ -14800,11 +15166,13 @@
       "throttle": {
         "short": {
           "ttl": 2000,
-          "limit": 5
+          "limit": 5,
+          "getTracker": "ip+route-param+device"
         },
         "medium": {
           "ttl": 60000,
-          "limit": 60
+          "limit": 60,
+          "getTracker": "ip+route-param+device"
         }
       },
       "skipThrottle": false,
@@ -16848,11 +17216,11 @@
     },
     {
       "method": "POST",
-      "path": "/webhook/stripe",
-      "routePath": "/webhook/stripe",
-      "controller": "StripeWebhookController",
-      "handler": "handleWebhook",
-      "file": "src/modules/payment/stripe/stripe-webhook.controller.ts",
+      "path": "/webhook/rzp-billing",
+      "routePath": "/webhook/rzp-billing",
+      "controller": "RzpBillingWebhookController",
+      "handler": "handle",
+      "file": "src/modules/subscription/razorpay/rzp-billing-webhook.controller.ts",
       "mounted": true,
       "public": true,
       "optionalAuth": false,

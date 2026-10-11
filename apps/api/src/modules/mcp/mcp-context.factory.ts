@@ -228,6 +228,42 @@ export class McpContextFactory {
     }
   }
 
+  /**
+   * Audit row for one state-changing MCP tool call (BE-KEY-01), written
+   * before the tool runs. It names the key, its minter and the tool, and
+   * records only the argument *names*: values can carry customer details.
+   * Throws if the row can't be written, so the call doesn't run unaudited.
+   */
+  async recordMcpToolCall(
+    input: McpContextInput,
+    toolName: string,
+    params: unknown,
+  ): Promise<string> {
+    const argumentNames =
+      params && typeof params === 'object' && !Array.isArray(params)
+        ? Object.keys(params).sort()
+        : [];
+    const row = await this.prisma.auditLog.create({
+      data: {
+        restaurantId: input.businessId,
+        userId: input.userId,
+        action: 'mcp.tool_call',
+        resource: 'mcp_tool',
+        resourceId: input.apiKeyId ?? null,
+        details: {
+          tool: toolName,
+          status: 'attempted',
+          source: 'mcp',
+          apiKeyId: input.apiKeyId ?? null,
+          apiKeyName: input.apiKeyName ?? null,
+          argumentNames,
+        },
+      },
+      select: { id: true },
+    });
+    return row.id;
+  }
+
   build(input: McpContextInput): McpContext {
     const { scopes, permissions } = input;
 
@@ -244,6 +280,19 @@ export class McpContextFactory {
       permissions,
       ...(input.role ? { role: input.role } : {}),
       readOnlyScopes: input.readOnlyScopes ?? [],
+      source: input.source,
+      ...(input.source === 'mcp'
+        ? {
+            toolAudit: {
+              start: (toolName: string, params: unknown) =>
+                this.recordMcpToolCall(input, toolName, params),
+              finish: (
+                auditId: string,
+                outcome: { status: 'completed' | 'failed'; durationMs: number },
+              ) => this.completeIntent(auditId, outcome),
+            },
+          }
+        : {}),
 
       hasScope: (scope: string): boolean => scopes.includes(scope),
       hasPermission: (perm: string): boolean => permissions.includes(perm),

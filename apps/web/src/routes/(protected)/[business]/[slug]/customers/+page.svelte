@@ -411,7 +411,9 @@
                   <th scope="col" class="py-2 pr-3 font-medium">Phone</th>
                   <th scope="col" class="py-2 pr-3 font-medium">Last visit</th>
                   <th scope="col" class="py-2 pr-3 text-right font-medium max-lg:hidden">Visits</th>
-                  <th scope="col" class="py-2 pr-6 text-right font-medium">Spend</th>
+                  {#if access.money}
+                    <th scope="col" class="py-2 pr-6 text-right font-medium">Spend</th>
+                  {/if}
                   {#if d.loyaltyOn}
                     <th scope="col" class="py-2 pr-3 text-right font-medium">Points</th>
                     <th scope="col" class="py-2 pr-3 font-medium max-lg:hidden">Tier</th>
@@ -456,9 +458,11 @@
                     <td class="py-3 pr-3 text-right text-muted-foreground tabular-nums max-lg:hidden"
                       >{row.visits}</td
                     >
-                    <td class="py-3 pr-6 text-right font-medium text-foreground tabular-nums"
-                      >{money(row.spendNet, p.currency)}</td
-                    >
+                    {#if access.money}
+                      <td class="py-3 pr-6 text-right font-medium text-foreground tabular-nums"
+                        >{money(row.spendNet, p.currency)}</td
+                      >
+                    {/if}
                     {#if d.loyaltyOn}
                       <td class="py-3 pr-3 text-right text-foreground tabular-nums"
                         >{row.points == null ? '—' : formatPoints(row.points)}</td
@@ -498,9 +502,11 @@
                     <span class="text-sm text-muted-foreground tabular-nums">{phoneCell(row)}</span>
                   </span>
                   <span class="flex shrink-0 flex-col items-end gap-0.5 tabular-nums">
-                    <span class="text-sm font-medium text-foreground"
-                      >{money(row.spendNet, p.currency)}</span
-                    >
+                    {#if access.money}
+                      <span class="text-sm font-medium text-foreground"
+                        >{money(row.spendNet, p.currency)}</span
+                      >
+                    {/if}
                     <span class="text-sm text-muted-foreground">{day(row.lastVisitAt, p)}</span>
                   </span>
                 </Button>

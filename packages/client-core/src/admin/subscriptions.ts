@@ -2,6 +2,7 @@ import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
 import { daysLeft, type BillingTone } from '../billing/business-billing';
+import { compactQuery, type AdminSubscriptionListParams } from './list';
 
 /**
  * Platform admin, subscriptions by business (platform-admin brief §15.1
@@ -19,34 +20,15 @@ export type AdminSubscriptionDetailResponse = Schema<'AdminSubscriptionDetailRes
 
 export const ADMIN_SUBSCRIPTION_PAGE_SIZE = 25;
 
-/** The filters pa06 sends; empty values are left out of the query. */
-export interface AdminSubscriptionQuery {
-  readonly page: number;
-  readonly limit?: number;
-  readonly status?: string | null;
-  readonly planId?: string | null;
-  readonly source?: string | null;
-  readonly search?: string | null;
-}
+/** pa06 query: newest first by default; empty values are left out. */
+export type AdminSubscriptionQuery = AdminSubscriptionListParams;
 
-export function adminSubscriptionParams(q: AdminSubscriptionQuery) {
-  const query: {
-    page: number;
-    limit: number;
-    status?: string;
-    planId?: string;
-    source?: string;
-    search?: string;
-  } = {
-    page: Math.max(1, Math.floor(q.page) || 1),
+export function adminSubscriptionParams(q: AdminSubscriptionQuery): AdminSubscriptionQuery {
+  return compactQuery({
+    ...q,
+    page: Math.max(1, Math.floor(q.page ?? 1) || 1),
     limit: q.limit ?? ADMIN_SUBSCRIPTION_PAGE_SIZE,
-  };
-  if (q.status) query.status = q.status;
-  if (q.planId) query.planId = q.planId;
-  if (q.source) query.source = q.source;
-  const search = q.search?.trim();
-  if (search) query.search = search;
-  return query;
+  });
 }
 
 export async function fetchAdminSubscriptions(

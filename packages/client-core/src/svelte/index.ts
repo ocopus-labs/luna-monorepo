@@ -11,3 +11,4 @@ export {
 } from '@tanstack/svelte-query';
 export { sectionState } from './section.svelte';
 export { useNow, useRoom } from './realtime.svelte';
+export { ThreadState, threadView } from './agent.svelte';

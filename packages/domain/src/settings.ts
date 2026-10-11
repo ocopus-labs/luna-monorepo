@@ -34,6 +34,10 @@ export const SETTINGS_SECTIONS = [
   'loyalty',
   /** `settings.inventory` (`PUT …/inventory/settings`). */
   'inventory',
+  /** `settings.display`: the public order board switch and ready window. */
+  'display',
+  /** `settings.assistant` (`PUT …/agent/settings`, owners). */
+  'assistant',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
@@ -46,6 +50,7 @@ export const BUSINESS_SETTINGS_FIELD_SECTIONS = {
   paymentMethods: 'paymentMethods',
   serviceCharge: 'serviceCharge',
   palette: 'appearance',
+  display: 'display',
 } as const satisfies Record<string, SettingsSection>;
 export type BusinessSettingsField = keyof typeof BUSINESS_SETTINGS_FIELD_SECTIONS;
 

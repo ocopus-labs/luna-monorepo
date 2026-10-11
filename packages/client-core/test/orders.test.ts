@@ -92,6 +92,42 @@ function setup(idleMs = 30_000) {
 
 const biz = { kind: 'business', id: 'b1' } as const;
 
+describe('socket manager: maintenance refusals (public board, D16)', () => {
+  const display = { kind: 'display', slug: 'chai' } as const;
+
+  it('surfaces a MAINTENANCE handshake refusal and clears it on connect', () => {
+    const { socket, manager } = setup();
+    const sub = manager.acquire(display, { 'display:changed': () => {} });
+    socket.fire('connect_error', new Error('MAINTENANCE'));
+    expect(sub.state).toMatchObject({ live: false, connectError: 'MAINTENANCE' });
+    socket.fire('connect_error', new Error('xhr poll error'));
+    expect(sub.state.connectError).toBeNull();
+    socket.fire('connect_error', new Error('MAINTENANCE'));
+    socket.open();
+    expect(sub.state).toMatchObject({ connectError: null });
+  });
+
+  it('a public screen joins with its audience; the staff board with the slug', () => {
+    const { socket, manager } = setup();
+    manager.acquire({ kind: 'display', slug: 'chai', audience: 'public' }, {});
+    manager.acquire({ kind: 'display', slug: 'cafe' }, {});
+    socket.open();
+    const joins = socket.emitted.filter((e) => e.event === 'join:display').map((e) => e.args[0]);
+    expect(joins).toEqual([{ slug: 'chai', audience: 'public' }, 'cafe']);
+  });
+
+  it('reconnect() connects again only while disconnected', () => {
+    const { socket, manager } = setup();
+    manager.acquire(display, { 'display:changed': () => {} });
+    expect(socket.connectCalls).toBe(1);
+    manager.reconnect();
+    expect(socket.connectCalls).toBe(2);
+    socket.open();
+    manager.reconnect();
+    expect(socket.connectCalls).toBe(2);
+  });
+});
+
 describe('socket manager: ref-counted rooms (FND-FR-57)', () => {
   it('opens lazily and joins once per room, whatever the number of holders', () => {
     const { socket, manager } = setup();
@@ -356,6 +392,14 @@ describe('order parsing', () => {
     });
     expect(o.lines[1]!.cancellationReason).toBe('out_of_stock');
     expect(o.targetAt).toBe('2026-10-07T07:35:00Z');
+  });
+
+  it('reads QR risk flags, strings only; [] when absent', () => {
+    expect(parseOrder({ id: 'o-1', riskFlags: ['tableNotSeated', 7, 'newDevice'] }).riskFlags).toEqual([
+      'tableNotSeated',
+      'newDevice',
+    ]);
+    expect(parseOrder({ id: 'o-2' }).riskFlags).toEqual([]);
   });
 
   it('never exposes the raw actor id; newest audit first', () => {

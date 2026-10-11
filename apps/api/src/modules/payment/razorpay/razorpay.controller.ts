@@ -31,6 +31,7 @@ import {
   GatewayChargeNotTakenException,
   gatewayErrorStatus,
   roundMoney,
+  tenantWebhookEventId,
 } from 'src/lib/payments';
 import { GatewayAttemptService } from '../gateway-attempt.service';
 import { PosRazorpayCreateOrderDto, PosRazorpayVerifyDto } from './dto';
@@ -203,6 +204,13 @@ export class RazorpayWebhookController {
     @Optional() private attempts?: GatewayAttemptService,
   ) {}
 
+  /**
+   * The platform account's webhook. Businesses collect on their own accounts
+   * (BE-RZP-20), so this only exists for the refund-only legacy path
+   * (`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with
+   * the platform secret, recorded and ACKed, never settled. With the flag off
+   * there is no secret and every event is refused.
+   */
   @Post('razorpay')
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
@@ -215,7 +223,12 @@ export class RazorpayWebhookController {
       throw new UnauthorizedException('Raw body not available');
     }
 
-    if (!this.razorpayService.verifyWebhookSignature(rawBody, signature)) {
+    if (
+      !this.razorpayService.verifyLegacyPlatformWebhookSignature(
+        rawBody,
+        signature,
+      )
+    ) {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
@@ -265,10 +278,15 @@ export class RazorpayWebhookController {
       `Razorpay webhook: ${eventType}${businessId ? ` (business=${businessId})` : ''}`,
     );
 
-    // Idempotency check
-    const eventId = `rzp_${payload.event}_${entity?.id || Date.now()}`;
+    // Idempotency, scoped to this business's endpoint (a key shared across
+    // businesses would let one tenant's signed event shadow another's).
+    const eventId = tenantWebhookEventId(
+      'razorpay',
+      businessId ?? null,
+      `${eventType}:${entity?.id || Date.now()}`,
+    );
     const existing = await this.prisma.webhookEvent.findUnique({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
     });
     if (existing?.status === 'processed' || existing?.status === 'ignored') {
       return res.json({ received: true, status: 'already_processed' });
@@ -316,11 +334,12 @@ export class RazorpayWebhookController {
         } else {
           // Transient — record and fail so Razorpay redelivers.
           await this.prisma.webhookEvent.upsert({
-            where: { eventId },
+            where: { provider_eventId: { provider: 'razorpay', eventId } },
             create: {
               provider: 'razorpay',
               eventType,
               eventId,
+              restaurantId: businessId ?? null,
               payload: payload as Prisma.InputJsonValue,
               status: 'failed',
               errorMessage: (error as Error)?.message ?? 'unknown error',
@@ -348,11 +367,12 @@ export class RazorpayWebhookController {
     }
 
     await this.prisma.webhookEvent.upsert({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
       create: {
         provider: 'razorpay',
         eventType,
         eventId,
+        restaurantId: businessId ?? null,
         payload: payload as Prisma.InputJsonValue,
         status,
         errorMessage,
@@ -374,7 +394,7 @@ export class RazorpayWebhookController {
    *
    * The platform endpoint (`/webhook/razorpay`) deliberately settles nothing.
    * Order payments are created on the business's own Razorpay account (no
-   * platform fallback, ORD-15), so their events arrive on the per-business
+   * platform fallback, BE-RZP-20), so their events arrive on the per-business
    * endpoint. An event on the platform account could only name one of our
    * orders through `notes` — which whoever created that Razorpay order chose —
    * and the settlement then re-fetches with the business's keys, so it could

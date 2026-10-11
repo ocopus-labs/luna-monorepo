@@ -125,7 +125,9 @@ describe('resolveEntitlement', () => {
   it('no Free plan in the database → built-in Free limits (fail closed)', async () => {
     const db = createFakeBillingDb({ restaurant: [seedBusiness('biz-1')] });
     const e = await resolveEntitlement(db as any, 'biz-1', NOW);
-    expect(e.limits.ordersPerMonth).toBe(100);
+    // Plans v2: 300 bills a month, 2 users.
+    expect(e.limits.ordersPerMonth).toBe(300);
+    expect(e.limits.teamMembers).toBe(2);
   });
 
   it('two businesses of one owner resolve independently (Pro and Free)', async () => {

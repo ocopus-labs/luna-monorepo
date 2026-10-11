@@ -210,8 +210,8 @@ export class BillingReconcileService {
   ): Promise<ReconcileResult> {
     const rows = await this.prisma.subscription.findMany({
       where: {
-        source: 'dodo',
-        dodoSubscriptionId: { not: null },
+        source: 'dodo', // dodo-only: reconcile reads Dodo rows; Razorpay joins in phase D (BE-RZP-16)
+        dodoSubscriptionId: { not: null }, // dodo-only
         OR: [
           { status: { in: [...LIVE_STATUSES] } },
           { endedAt: { gte: new Date(now.getTime() - RECENT_END_MS) } },

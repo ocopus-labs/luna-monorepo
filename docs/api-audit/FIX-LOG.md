@@ -85,8 +85,8 @@ Tracks the status of each finding from the audit sections. A finding is **fixed*
 - BE-new-FIN-05: accounting export accepts `start == end`.
 - BE-new-FIN-06: client `idempotencyKey` on `ProcessRefundDto` (P0, **release blocker**; same work as BE-ORD-06). **Fixed** (release-blocker batch).
 - BE-new-ANL-06: revenue fields MANAGER+ and ACCOUNTANT only on `orders/stats` (or a separate operational-stats endpoint), `payments/summary`, `analytics/*` and `orders/analytics/*`.
-- BE-new-AI-02: `@BusinessRoles(API_KEY_ROLES)` on `GET /api-keys`.
-- BE-new-AI-03: AI disclosure consent record per user per business, read on status and written on acknowledge (**release blocker**: assistant send stays disabled without it).
+- BE-new-AI-02: `@BusinessRoles(API_KEY_ROLES)` on `GET /api-keys`. **Fixed** (already on `dev`; verified by the AI brief §9.4).
+- BE-new-AI-03: AI disclosure consent record per user per business, read on status and written on acknowledge (**release blocker**: assistant send stays disabled without it). **Fixed** (assistant phase A, BE-AI-03: `agent_consents`, `status.consent`, `POST /agent/consent`, chat `403 CONSENT_REQUIRED`).
 - BE-new-AI-04: `inactiveReason` (`revoked` / `minter_removed` / `plan` / `business_status`) on `GET /api-keys` rows.
 - BE-new-AI-05: permission and scope labels and mapping endpoint.
 - BE-new-FRN-02: merge the franchise `manager` role into `viewer` (invites reject `manager`; existing rows migrated or read as viewer).
@@ -95,7 +95,7 @@ Tracks the status of each finding from the audit sections. A finding is **fixed*
 | Online ordering / customer auth | CUS-06, 07, 08, 13, 14, 15, 16, 09, 18 | queued |
 | Scheduling | SCH-02, 03, 07, 08, 09 + the SCH mediums | queued |
 | Catalog / back office | CAT-03, 04, 07, 08, the remaining CAT highs, FE-06 suppliers, FE-09/10 shadowed routes | queued |
-| AI agent | AI-05, 06, 07, 10, 11, 20 | queued |
+| AI agent | AI-05, 06, 07, 10, 11, 20 | **Assistant phase A (`feat/assistant-safe-api`):** AI-06 **fixed** (each approval claimed once in a transaction before the model runs; `agent-chat.service.spec.ts`, `agent-approval-claim.spec.ts`), AI-07 and AI-14 **fixed** (approvals-only continuation, server-built parts, text-only user turns; `agent-history.spec.ts`, `agent.controller.spec.ts`), AI-05 and AI-29 **fixed** (`invoke_tool` validates with the inner schema and rethrows tool errors; `tool-router.spec.ts`), AI-20 **fixed** by removal (`create-order`/`add-order-items` out of the tool set), AI-24 **fixed** for `errorText` (encrypted in parts and `agent_tool_calls`; backfill `scripts/backfill-agent-error-text.ts`). AI-10, AI-11 queued (phase B/C). |
 | Frontend contract (**cancelled**: the current frontend is retired; carried into the rebuild PRD) | FE-01–05, 08, 11, client cache for pollers; the new 403 codes; API-keys page gating; manager role picker; permission editor can't revoke role defaults | queued (FE-07 done in the access batch) |
 
 ## Release-blocker batch (`fix/release-blockers`)

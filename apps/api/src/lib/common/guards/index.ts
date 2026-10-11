@@ -11,6 +11,8 @@ export { FeatureAccessGuard } from './feature-access.guard';
 export {
   CodedThrottlerGuard,
   WS_THROTTLE_LIMITS,
+  ipAndParamTracker,
+  ipParamAndDeviceTracker,
 } from './coded-throttler.guard';
 export { RedisThrottlerStorage } from './redis-throttler-storage';
 export * from './customer-auth.guard';

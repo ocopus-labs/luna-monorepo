@@ -26,7 +26,13 @@
   const ctx = $derived(data.outcome === 'ok' ? data.context : null);
   const access = $derived(data.settings);
   // svelte-ignore state_referenced_locally
-  const ws = ctx && access ? createSettingsWorkspace(() => ctx!, () => access!) : null;
+  const ws =
+    ctx && access
+      ? createSettingsWorkspace(
+          () => ctx!,
+          () => access!,
+        )
+      : null;
 
   const groups = $derived(access ? visibleRail(access) : []);
   const current = $derived(ws ? activeSection(page.url.pathname, ws.base) : null);
@@ -87,7 +93,7 @@
         icon: 'lock' as const,
         title: `${label} isn't on your plan`,
         body: access.isOwner
-          ? 'Upgrade to Pro to use it.'
+          ? 'Compare the plans to see which one adds it.'
           : "The owner's plan doesn't include it. Ask them to upgrade.",
         href: access.isOwner ? `${ws.base}/billing` : null,
         action: 'See plans',
@@ -96,7 +102,10 @@
     return {
       icon: 'forbidden' as const,
       title: `You can't open ${label.toLowerCase()}`,
-      body: "Your role in this business doesn't include this section. Ask an owner if you need access.",
+      body:
+        current.id === 'api-keys'
+          ? 'API keys are managed by the owner and managers.'
+          : "Your role in this business doesn't include this section. Ask an owner if you need access.",
       href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
       action: 'Open settings',
     };
@@ -118,7 +127,9 @@
 
 {#if !ws || !access}
   {@render children()}
-{:else if groups.length === 0 || !access.sections.general.read}
+{:else if (groups.length === 0 || !access.sections.general.read) && !(current?.id === 'assistant-usage' && readable)}
+  <!-- Staff have no other settings, but they read their own assistant usage
+       (brief §5.10), so that one page opens with the rail it shares. -->
   <StateNotice
     icon="forbidden"
     title="Settings are for owners and managers"
@@ -130,13 +141,7 @@
   <div class="grid gap-x-8 xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:gap-x-12" data-settings-shell>
     <aside class="hidden xl:block">
       <div class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto pb-6">
-        <SettingsRail
-          {groups}
-          base={ws.base}
-          active={current?.id ?? null}
-          {essentials}
-          {marks}
-        />
+        <SettingsRail {groups} base={ws.base} active={current?.id ?? null} {essentials} {marks} />
       </div>
     </aside>
 

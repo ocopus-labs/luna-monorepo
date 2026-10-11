@@ -8,9 +8,11 @@ import {
   clearUserStorage,
   createStaffAuth,
   createStaffClient,
+  disposeAgentStores,
   disposeOrdersSockets,
   disposeWaitlistSockets,
   loginUrl,
+  maintenanceUrl,
   readStored,
   recordConsent,
   removeStored,
@@ -46,7 +48,7 @@ export function browserStaffClient(): PolicyClient {
     onMaintenance: () => {
       const here = new URL(window.location.href);
       if (here.pathname.startsWith('/admin') || here.pathname === '/maintenance') return;
-      window.location.assign(`/maintenance?returnTo=${encodeURIComponent(returnToFromUrl(here))}`);
+      window.location.assign(maintenanceUrl(returnToFromUrl(here)));
     },
   });
   return client;
@@ -111,6 +113,7 @@ export async function leaveSupportSession(
     restored = (await stopImpersonation(browserStaffClient())).restored;
   } finally {
     await clearAllQueries(queryClient);
+    disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();
     clearUserStorage(browserStorage());
@@ -124,6 +127,7 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     await browserStaffAuth().signOut();
   } finally {
     await clearAllQueries(queryClient);
+    disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();
     clearUserStorage(browserStorage());

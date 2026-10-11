@@ -1,7 +1,7 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOkResponse } from '@nestjs/swagger';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { MaintenanceService } from './maintenance.service';
+import { MaintenanceService, maintenanceStatusOf } from './maintenance.service';
 import { MaintenanceStatusDto } from './dto/maintenance.dto';
 
 /**
@@ -17,7 +17,6 @@ export class MaintenanceController {
   @AllowAnonymous()
   @ApiOkResponse({ type: MaintenanceStatusDto })
   async status(): Promise<MaintenanceStatusDto> {
-    const s = await this.maintenance.getState();
-    return { on: s.on, message: s.message, until: s.until };
+    return maintenanceStatusOf(await this.maintenance.getState());
   }
 }
