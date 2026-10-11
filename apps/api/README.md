@@ -123,17 +123,15 @@ pnpm start:dev
 | `CLOUDINARY_API_KEY` | No | |
 | `CLOUDINARY_API_SECRET` | No | |
 
-### Payment Gateways — Platform Level (Optional Fallback)
+### Payment Gateways — no platform fallback
 
-Per-business credentials configured via the UI take precedence. Platform env vars are used as fallback for businesses that haven't configured their own.
+Restaurants' customer payments use only the business's own Stripe or Razorpay credentials (Settings > Payment gateway credentials). A business without them isn't offered online payment, and the API refuses with `GATEWAY_NOT_CONFIGURED` (BE-RZP-20: collecting tenant money on the platform account has GST s.9(5), TDS 194-O and payment-aggregator implications). `STRIPE_*` env keys are not read; `PAYMENTS_ALLOW_PLATFORM_COLLECT` is gone.
 
 | Variable | Description |
 |---|---|
-| `STRIPE_SECRET_KEY` | Platform Stripe secret (fallback) |
-| `STRIPE_WEBHOOK_SECRET` | Platform Stripe webhook secret |
-| `RAZORPAY_KEY_ID` | Platform Razorpay key ID (fallback) |
-| `RAZORPAY_KEY_SECRET` | Platform Razorpay secret |
-| `RAZORPAY_WEBHOOK_SECRET` | Platform Razorpay webhook secret |
+| `RAZORPAY_LEGACY_PLATFORM_REFUNDS` | Default `false`. `true` enables refund-only access, on the platform account, to payments taken there before the fallback was removed. It never creates, verifies or settles a payment |
+| `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` | Platform account keys, read only by the legacy refund path |
+| `RAZORPAY_WEBHOOK_SECRET` | Verifies `/webhook/razorpay` (legacy path only; events are recorded, never settled) |
 
 ### Dodo Payments (Platform Subscription Billing)
 
@@ -334,8 +332,8 @@ Payment gateway credentials (Stripe, Razorpay) are stored per-business in `Resta
 1. `PaymentCredentialsService.getCredential(businessId, 'stripe')` fetches the restaurant
 2. Checks franchise inheritance via `configSource` (deep merges `paymentCredentials` for hybrid)
 3. Decrypts the secret key with `decryptField()`
-4. Returns `{ provider, enabled, mode, publishableKey, secretKey, webhookSecret, source: 'business' | 'platform' }`
-5. Falls back to platform env vars if business hasn't configured and `STRIPE_SECRET_KEY` is set
+4. Returns `{ provider, enabled, mode, publishableKey, secretKey, webhookSecret, source: 'business' }`
+5. Returns `null` when the business has no keys of its own: there is no platform fallback for Stripe or Razorpay (only Dodo, platform billing, reads env keys)
 
 **Gateway caching** — `StripeGateway` and `RazorpayService` cache per-business client instances for 5 minutes to avoid re-decryption on every call. Caches are invalidated immediately on credential update/delete via `ModuleRef.get()` (breaks circular dependency).
 

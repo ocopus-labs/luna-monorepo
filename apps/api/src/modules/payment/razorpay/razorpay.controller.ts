@@ -203,6 +203,13 @@ export class RazorpayWebhookController {
     @Optional() private attempts?: GatewayAttemptService,
   ) {}
 
+  /**
+   * The platform account's webhook. Businesses collect on their own accounts
+   * (BE-RZP-20), so this only exists for the refund-only legacy path
+   * (`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with
+   * the platform secret, recorded and ACKed, never settled. With the flag off
+   * there is no secret and every event is refused.
+   */
   @Post('razorpay')
   @HttpCode(HttpStatus.OK)
   async handleWebhook(
@@ -215,7 +222,12 @@ export class RazorpayWebhookController {
       throw new UnauthorizedException('Raw body not available');
     }
 
-    if (!this.razorpayService.verifyWebhookSignature(rawBody, signature)) {
+    if (
+      !this.razorpayService.verifyLegacyPlatformWebhookSignature(
+        rawBody,
+        signature,
+      )
+    ) {
       throw new UnauthorizedException('Invalid webhook signature');
     }
 
@@ -374,7 +386,7 @@ export class RazorpayWebhookController {
    *
    * The platform endpoint (`/webhook/razorpay`) deliberately settles nothing.
    * Order payments are created on the business's own Razorpay account (no
-   * platform fallback, ORD-15), so their events arrive on the per-business
+   * platform fallback, BE-RZP-20), so their events arrive on the per-business
    * endpoint. An event on the platform account could only name one of our
    * orders through `notes` — which whoever created that Razorpay order chose —
    * and the settlement then re-fetches with the business's keys, so it could

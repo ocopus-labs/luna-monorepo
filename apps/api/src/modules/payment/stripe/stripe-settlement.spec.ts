@@ -97,7 +97,6 @@ function setup(
     ],
   });
   const gateway = {
-    verifyWebhookSignature: jest.fn().mockReturnValue(true),
     verifyWebhookSignatureForBusiness: jest.fn().mockResolvedValue(true),
     retrievePaymentIntentForBusiness: jest.fn().mockResolvedValue(intent()),
     createPaymentIntentForBusiness: jest.fn().mockResolvedValue({
@@ -338,13 +337,6 @@ describe('Stripe webhook settlement (ORD-04 / CUS-05)', () => {
     expect(db.webhookEvents.find((e) => e.eventId === 'evt_9')).toMatchObject({
       status: 'failed',
     });
-  });
-
-  it('the platform endpoint records the event but does not settle', async () => {
-    const { webhook, rows, gateway } = setup();
-    await webhook.handleWebhook('sig', req(succeededEvent()), makeRes());
-    expect(gateway.retrievePaymentIntentForBusiness).not.toHaveBeenCalled();
-    expect(rows()).toHaveLength(0);
   });
 
   it('7c: captured money for a deleted order raises a persisted alert and a contact-the-restaurant error', async () => {

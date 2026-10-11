@@ -8995,6 +8995,13 @@ export interface paths {
         };
         get?: never;
         put?: never;
+        /**
+         * The platform account's webhook. Businesses collect on their own accounts
+         *     (BE-RZP-20), so this only exists for the refund-only legacy path
+         *     (`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with
+         *     the platform secret, recorded and ACKed, never settled. With the flag off
+         *     there is no secret and every event is refused.
+         */
         post: operations["RazorpayWebhookController_handleWebhook"];
         delete?: never;
         options?: never;
@@ -9024,22 +9031,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/webhook/stripe": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["StripeWebhookController_handleWebhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/webhook/stripe/{businessId}": {
         parameters: {
             query?: never;
@@ -9051,7 +9042,9 @@ export interface paths {
         put?: never;
         /**
          * Per-business webhook endpoint — uses business-specific credentials.
-         *     Each business configures their Stripe webhook to point at this URL
+         *     There is no platform endpoint: businesses collect on their own Stripe
+         *     accounts (BE-RZP-20, ORD-15), so there is no platform secret to verify
+         *     with. Each business configures their Stripe webhook to point at this URL
          *     (e.g. https://api.example.com/webhook/stripe/<businessId>) so the
          *     correct webhook secret is loaded for signature verification.
          */
@@ -12985,10 +12978,10 @@ export interface components {
             /** @description Payments settle through this gateway now (no blocking issue). */
             ready: boolean;
             /**
-             * @description Where the keys come from: the business's own, the platform's (platform collect), or none.
+             * @description Where the keys come from: the business's own, or none (no platform fallback, BE-RZP-20).
              * @enum {string}
              */
-            source: "business" | "platform" | "none";
+            source: "business" | "none";
         };
         GenerateCustomerPaymentQrDto: {
             /**
@@ -15157,8 +15150,6 @@ export interface components {
              */
             activeProvider: "razorpay" | "stripe" | null;
             gateways: components["schemas"]["GatewayReadinessDto"][];
-            /** @description The deployment lets businesses without keys collect on the platform account. */
-            platformCollect: boolean;
             /** @description The platform order checkout QR customers can pay through is configured. */
             qrCheckout: boolean;
             /**
@@ -33320,25 +33311,6 @@ export interface operations {
             path: {
                 businessId: string;
             };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    StripeWebhookController_handleWebhook: {
-        parameters: {
-            query?: never;
-            header: {
-                "stripe-signature": string;
-            };
-            path?: never;
             cookie?: never;
         };
         requestBody?: never;
