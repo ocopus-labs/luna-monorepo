@@ -156,7 +156,7 @@ function mockResponse() {
   };
 }
 
-function setup() {
+function setup(opts: { failAfterTool?: boolean } = {}) {
   const sessions = memorySessions();
   const executions: unknown[] = [];
 
@@ -210,7 +210,20 @@ function setup() {
   };
   const providers = {
     getUsableProviders: jest.fn(() => Promise.resolve([FAKE_PROVIDER])),
-    getClient: jest.fn(() => (id: string) => createFakeModel(id)),
+    getClient: jest.fn(() => (id: string) => {
+      const model = createFakeModel(id);
+      if (!opts.failAfterTool) return model;
+      // The provider drops on the step after the approved tool ran.
+      const real = model.doStream.bind(model) as typeof model.doStream;
+      model.doStream = (options) => {
+        const last = options.prompt[options.prompt.length - 1];
+        if (last?.role === 'tool') {
+          return Promise.reject(new Error('upstream 502'));
+        }
+        return real(options);
+      };
+      return model;
+    }),
   };
   const catalog = {
     resolveModel: jest.fn(() => Promise.resolve('fake-scripted')),
@@ -361,6 +374,77 @@ describe('AgentChatService with the fake provider', () => {
       response: { code: 'NOTHING_TO_RESUME' },
     });
     expect(t.executions).toHaveLength(1);
+  });
+
+  it('provider fails after the approved tool ran: once, saved, not re-runnable', async () => {
+    const t = setup({ failAfterTool: true });
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-1043' }],
+      },
+    });
+    const [callId] = pendingCallIds(t.sessions.messages[1].parts);
+    const body = await t.send({
+      approvals: [{ toolCallId: callId, approved: true }],
+    });
+    expect(body).toContain('PROVIDER_ERROR');
+    expect(t.executions).toHaveLength(1);
+    const part = (
+      t.sessions.messages[1].parts as { toolCallId?: string; state?: string }[]
+    ).find((p) => p.toolCallId === callId);
+    expect(part?.state).toBe('output-available');
+    await expect(
+      t.send({ approvals: [{ toolCallId: callId, approved: true }] }),
+    ).rejects.toMatchObject({ response: { code: 'NOTHING_TO_RESUME' } });
+    expect(t.executions).toHaveLength(1);
+  });
+
+  it('result lost after the tool ran: no re-run, and the next turn runs nothing', async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-1043' }],
+      },
+    });
+    const [callId] = pendingCallIds(t.sessions.messages[1].parts);
+    t.sessions.replaceMessage.mockRejectedValueOnce(new Error('db blip'));
+    await t.send({ approvals: [{ toolCallId: callId, approved: true }] });
+    expect(t.executions).toHaveLength(1);
+
+    await expect(
+      t.send({ approvals: [{ toolCallId: callId, approved: true }] }),
+    ).rejects.toMatchObject({ response: { code: 'NOTHING_TO_RESUME' } });
+
+    await t.send({
+      message: { role: 'user', parts: [{ type: 'text', text: 'hello' }] },
+    });
+    expect(t.executions).toHaveLength(1);
+  });
+
+  it('asking again after an approved run proposes a new call behind a new approval', async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-1043' }],
+      },
+    });
+    const [callId] = pendingCallIds(t.sessions.messages[1].parts);
+    await t.send({ approvals: [{ toolCallId: callId, approved: true }] });
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-1043' }],
+      },
+    });
+    expect(t.executions).toHaveLength(1);
+    const pending = pendingCallIds(
+      t.sessions.messages[t.sessions.messages.length - 1].parts,
+    );
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).not.toBe(callId);
   });
 
   it('a decline runs nothing and the model says so', async () => {

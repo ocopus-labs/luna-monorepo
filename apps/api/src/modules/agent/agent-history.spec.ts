@@ -2,6 +2,8 @@ import {
   applyApprovalAnswers,
   MAX_USER_TEXT_CHARS,
   pendingApprovalCallIds,
+  settleDanglingApprovals,
+  UNRECORDED_OUTCOME_TEXT,
   validateUserParts,
   type HistoryMessage,
 } from './agent-history';
@@ -219,6 +221,33 @@ describe('applyApprovalAnswers (BE-AI-02)', () => {
       missing: [],
       duplicated: ['call-1'],
     });
+  });
+});
+
+describe('settleDanglingApprovals', () => {
+  it('closes approved calls with no result, except in the turn being resumed', () => {
+    const answered = {
+      type: 'tool-create-payment',
+      toolCallId: 'c-1',
+      state: 'approval-responded',
+      input: { amount: 450 },
+      approval: { id: 'a', approved: true },
+    };
+    const messages: HistoryMessage[] = [
+      { id: 'm-1', role: 'assistant', parts: [answered] },
+      { id: 'm-2', role: 'user', parts: [{ type: 'text', text: 'and?' }] },
+      {
+        id: 'm-3',
+        role: 'assistant',
+        parts: [{ ...answered, toolCallId: 'c-2' }],
+      },
+    ];
+    expect(settleDanglingApprovals(messages, 2)).toBe(1);
+    expect(messages[0].parts[0]).toMatchObject({
+      state: 'output-error',
+      errorText: UNRECORDED_OUTCOME_TEXT,
+    });
+    expect(messages[2].parts[0]).toMatchObject({ state: 'approval-responded' });
   });
 });
 

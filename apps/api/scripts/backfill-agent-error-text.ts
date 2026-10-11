@@ -8,14 +8,17 @@
  *
  * Idempotent and resumable: already-encrypted values are skipped, rows are
  * processed in id order in batches, and each row is its own update, so an
- * interrupted run can simply be started again. Safe while the API serves.
+ * interrupted run can simply be started again. Safe while the API serves:
+ * every update is conditional on the row still holding exactly what was read,
+ * so a turn written in between (an approval claim, a resumed answer) is left
+ * alone and picked up by the next run.
  * Requires FIELD_ENCRYPTION_KEY (refuses to run without it).
  *
  *   pnpm --filter api exec ts-node -r tsconfig-paths/register \
  *     scripts/backfill-agent-error-text.ts [--dry-run] [--batch 200]
  */
 import { PrismaPg } from '@prisma/adapter-pg';
-import { Prisma, PrismaClient } from '@prisma/client';
+import { PrismaClient } from '@prisma/client';
 import {
   encryptField,
   isCiphertextEnvelope,
@@ -28,16 +31,19 @@ function arg(name: string): string | undefined {
   return i >= 0 ? process.argv[i + 1] : undefined;
 }
 
-/** A tool part still carrying a plaintext `errorText`. */
+/** A tool part still carrying a plaintext `errorText` (what `encodeParts` encrypts). */
 function hasPlainErrorText(parts: unknown): boolean {
   return (
     Array.isArray(parts) &&
-    (parts as unknown[]).some(
-      (p) =>
-        typeof p === 'object' &&
-        p !== null &&
-        typeof (p as { errorText?: unknown }).errorText === 'string',
-    )
+    (parts as unknown[]).some((p) => {
+      if (typeof p !== 'object' || p === null) return false;
+      const { type, errorText } = p as { type?: unknown; errorText?: unknown };
+      return (
+        typeof type === 'string' &&
+        (type.startsWith('tool-') || type === 'dynamic-tool') &&
+        typeof errorText === 'string'
+      );
+    })
   );
 }
 
@@ -71,12 +77,10 @@ async function main() {
         if (!hasPlainErrorText(row.parts)) continue;
         messages++;
         if (dryRun) continue;
-        await prisma.agentMessage.update({
-          where: { id: row.id },
-          data: {
-            parts: encodeParts(row.parts as unknown[]) as Prisma.InputJsonValue,
-          },
-        });
+        const next = JSON.stringify(encodeParts(row.parts as unknown[]));
+        await prisma.$executeRaw`
+          UPDATE agent_messages SET parts = ${next}::jsonb
+          WHERE id = ${row.id} AND parts = ${JSON.stringify(row.parts)}::jsonb`;
       }
     }
 
@@ -95,8 +99,8 @@ async function main() {
         if (!row.errorText || isCiphertextEnvelope(row.errorText)) continue;
         toolCalls++;
         if (dryRun) continue;
-        await prisma.agentToolCall.update({
-          where: { id: row.id },
+        await prisma.agentToolCall.updateMany({
+          where: { id: row.id, errorText: row.errorText },
           data: { errorText: encryptField(row.errorText) },
         });
       }

@@ -175,6 +175,40 @@ export type ApprovalPlan =
  * `approval-requested` would leave it orphaned — answerable by nobody, since
  * the claim on its siblings already consumed the turn.
  */
+/** What a dangling approved call reads as to the model and the operator. */
+export const UNRECORDED_OUTCOME_TEXT =
+  "This action was approved but its result wasn't recorded. Check the order or payment before trying again.";
+
+/**
+ * Close approved calls whose outcome was never stored.
+ *
+ * An `approval-responded` part with no result in any turn *other than* the one
+ * being resumed right now means the tool may or may not have run (the result
+ * was lost to a persistence failure or a dropped stream). Replaying it as
+ * pending would make the provider reject the transcript, or the model re-run
+ * the money action. It becomes `output-error` with a sentence telling the
+ * operator to check before retrying. Mutates in place; returns how many.
+ */
+export function settleDanglingApprovals(
+  messages: HistoryMessage[],
+  exceptIndex = -1,
+): number {
+  let settled = 0;
+  messages.forEach((message, index) => {
+    if (index === exceptIndex || message.role !== 'assistant') return;
+    message.parts = message.parts.map((part) => {
+      if (!isToolPart(part) || part.state !== 'approval-responded') return part;
+      settled++;
+      return {
+        ...part,
+        state: 'output-error',
+        errorText: UNRECORDED_OUTCOME_TEXT,
+      };
+    });
+  });
+  return settled;
+}
+
 export function applyApprovalAnswers(
   persisted: HistoryMessage,
   answers: readonly ApprovalAnswer[],

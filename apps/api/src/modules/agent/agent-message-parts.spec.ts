@@ -152,6 +152,23 @@ describe('agent message parts', () => {
       expect(part.errorText).toBe(UNDECRYPTABLE_TEXT);
     });
 
+    it('reads as undecryptable in production too, never as an empty string', () => {
+      const stored = encodeParts([failed, customerResult]);
+      process.env.FIELD_ENCRYPTION_KEY = 'c'.repeat(64);
+      const env = process.env.NODE_ENV;
+      process.env.NODE_ENV = 'production';
+      try {
+        const [err, ok] = decodeParts(stored) as {
+          errorText?: unknown;
+          output?: unknown;
+        }[];
+        expect(err.errorText).toBe(UNDECRYPTABLE_TEXT);
+        expect(ok.output).toEqual({ error: UNDECRYPTABLE_TEXT });
+      } finally {
+        process.env.NODE_ENV = env;
+      }
+    });
+
     it('still decodes legacy plaintext errorText', () => {
       expect(decodeParts([failed])).toEqual([failed]);
     });

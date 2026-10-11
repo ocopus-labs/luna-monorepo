@@ -1,4 +1,5 @@
 import {
+  decryptField,
   decryptJsonField,
   encryptField,
   encryptJsonField,
@@ -169,11 +170,20 @@ export function decodeParts(parts: unknown): unknown[] {
  * of ciphertext presented as data.
  */
 function decodeValue(ciphertext: string): unknown {
-  const decrypted: unknown = decryptJsonField(ciphertext);
-  if (isEncryptionEnabled() && decrypted === ciphertext) {
-    return { error: UNDECRYPTABLE_TEXT };
+  if (!isEncryptionEnabled()) return decryptJsonField(ciphertext);
+  // `decryptField` signals failure two ways: the input back (dev) or `''`
+  // (production, BE-CUS-49). Neither can be a real payload — `encryptJsonField`
+  // never encrypts `''` (the smallest value, `JSON.stringify('')`, is `""`) —
+  // so both mean "cannot decrypt". Without the `''` case a production key
+  // problem decoded to an empty string, and a write-back (claimApprovals,
+  // replaceMessage) would have replaced the ciphertext with an encrypted `''`.
+  const raw = decryptField(ciphertext);
+  if (raw === ciphertext || raw === '') return { error: UNDECRYPTABLE_TEXT };
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
   }
-  return decrypted;
 }
 
 /**

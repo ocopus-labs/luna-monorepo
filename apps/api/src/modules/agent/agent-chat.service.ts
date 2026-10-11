@@ -43,6 +43,7 @@ import {
 } from './agent-session.service';
 import {
   applyApprovalAnswers,
+  settleDanglingApprovals,
   type ApprovalAnswer,
   type ApprovalDataPart,
   type HistoryMessage,
@@ -205,8 +206,11 @@ export class AgentChatService {
       req.providerSlug,
     );
 
-    const { messages: uiMessages, approvalParts } =
-      await this.buildConversation(req);
+    const {
+      messages: uiMessages,
+      approvalParts,
+      claim,
+    } = await this.buildConversation(req);
     const last = uiMessages[uiMessages.length - 1];
     const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
 
@@ -259,6 +263,19 @@ export class AgentChatService {
     res.on('close', abortOnDisconnect);
 
     const modelMessages = await convertToModelMessages(uiMessages);
+
+    // BE-AI-01: claim the answered approvals as late as possible — after every
+    // step above that can still throw — and before the SDK can run anything.
+    // Claiming earlier would let a failure in tool selection or conversion use
+    // the approval up without the tool running.
+    if (claim) {
+      try {
+        await claim();
+      } catch (err) {
+        res.off('close', abortOnDisconnect);
+        throw err;
+      }
+    }
 
     // The generation is created *inside* `execute` so the writer is already in
     // scope when `toolApproval` fires. Building the stream around `streamText`
@@ -433,6 +450,8 @@ export class AgentChatService {
   private async buildConversation(req: AgentChatRequest): Promise<{
     messages: UIMessage[];
     approvalParts: ApprovalDataPart[];
+    /** Set on an approval continuation; run just before streaming. */
+    claim?: () => Promise<void>;
   }> {
     const history = req.regenerateFromMessageId
       ? await this.applyRegeneration(req, req.regenerateFromMessageId)
@@ -443,12 +462,25 @@ export class AgentChatService {
       role: m.role,
       parts: m.parts,
     }));
-    const done = (approvalParts: ApprovalDataPart[] = []) => ({
+    // An earlier approved call whose outcome was never stored (persistence
+    // failed, or the client dropped mid-tool) must not reach the model as a
+    // dangling call: providers reject a tool call with no result, and the
+    // model would tell the operator it never happened.
+    settleDanglingApprovals(messages, req.approvals ? messages.length - 1 : -1);
+
+    const done = (
+      approvalParts: ApprovalDataPart[] = [],
+      claim?: () => Promise<void>,
+    ) => ({
       messages: messages as unknown as UIMessage[],
       approvalParts,
+      claim,
     });
 
-    if (req.approvals) return done(await this.resumeApprovals(req, messages));
+    if (req.approvals) {
+      const resumed = this.resumeApprovals(req, messages);
+      return done(resumed.dataParts, resumed.claim);
+    }
 
     // A plain regeneration contributes no new turn: the question is already the
     // last thing in the truncated transcript, validated by `applyRegeneration`.
@@ -473,10 +505,10 @@ export class AgentChatService {
    * double click, a retry or a second tab gets a 409 instead of running the
    * approved tool twice (AI-06).
    */
-  private async resumeApprovals(
+  private resumeApprovals(
     req: AgentChatRequest,
     messages: HistoryMessage[],
-  ): Promise<ApprovalDataPart[]> {
+  ): { dataParts: ApprovalDataPart[]; claim: () => Promise<void> } {
     const trailing = messages[messages.length - 1];
     // 409, not 503. The server is fine; the client is replaying a turn that
     // no longer has anything pending — usually a stale tab.
@@ -499,18 +531,20 @@ export class AgentChatService {
       });
     }
 
-    await this.sessions.claimApprovals({
-      restaurantId: req.restaurantId,
-      sessionId: req.sessionId,
-      messageId: trailing.id,
-      userId: req.userId,
-      answers: plan.answers,
-      parts: plan.parts,
-      answeredAt,
-    });
-
     trailing.parts = plan.parts;
-    return plan.dataParts;
+    return {
+      dataParts: plan.dataParts,
+      claim: () =>
+        this.sessions.claimApprovals({
+          restaurantId: req.restaurantId,
+          sessionId: req.sessionId,
+          messageId: trailing.id,
+          userId: req.userId,
+          answers: plan.answers,
+          parts: plan.parts,
+          answeredAt,
+        }),
+    };
   }
 
   /**
@@ -789,10 +823,21 @@ export class AgentChatService {
   }
 }
 
-/** A loggable line for an unknown thrown value; never `[object Object]`. */
-function describeError(error: unknown): string {
-  if (error instanceof Error) return error.message;
-  return typeof error === 'string' ? error : 'unknown error';
+/**
+ * A loggable line for a provider/stream error that carries no content.
+ *
+ * Never the message or the response body: a provider's error can quote the
+ * prompt back, and the prompt carries decrypted customer rows from tool
+ * output. Name, HTTP status and retryability are enough to triage.
+ */
+export function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return 'non-Error value';
+  const e = error as Error & { statusCode?: unknown; isRetryable?: unknown };
+  const bits = [e.name];
+  if (typeof e.statusCode === 'number') bits.push(`status=${e.statusCode}`);
+  if (typeof e.isRetryable === 'boolean')
+    bits.push(`retryable=${e.isRetryable}`);
+  return bits.join(' ');
 }
 
 function noProvider(): ServiceUnavailableException {

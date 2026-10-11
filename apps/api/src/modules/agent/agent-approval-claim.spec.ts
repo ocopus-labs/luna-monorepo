@@ -19,7 +19,11 @@ interface ToolRow {
   approvedBy: string | null;
 }
 
-function fakePrisma(rows: ToolRow[], messages: Record<string, unknown>) {
+function fakePrisma(
+  rows: ToolRow[],
+  messages: Record<string, unknown>,
+  superseded: Set<string> = new Set(),
+) {
   let lock: Promise<void> = Promise.resolve();
   const matches = (row: ToolRow, where: Partial<ToolRow>) =>
     (Object.keys(where) as (keyof ToolRow)[]).every((k) => row[k] === where[k]);
@@ -66,6 +70,7 @@ function fakePrisma(rows: ToolRow[], messages: Record<string, unknown>) {
                 }) => {
                   const ok =
                     where.id in messages &&
+                    !superseded.has(where.id) &&
                     where.session.restaurantId === 'r-1';
                   if (ok) messages[where.id] = data.parts;
                   return Promise.resolve({ count: ok ? 1 : 0 });
@@ -182,6 +187,18 @@ describe('AgentSessionService.claimApprovals (BE-AI-01)', () => {
     await expect(
       claim(service, [{ toolCallId: 'c-1', approved: true }]),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('a turn superseded by a regenerate in between cannot be claimed', async () => {
+    const rows = [row('c-1')];
+    const service = new AgentSessionService(
+      fakePrisma(rows, { 'm-1': [] }, new Set(['m-1'])) as never,
+    );
+    await expect(
+      claim(service, [{ toolCallId: 'c-1', approved: true }]),
+    ).rejects.toBeInstanceOf(ConflictException);
+    // Rolled back with the message write: the row is still pending.
+    expect(rows[0].state).toBe('approval-requested');
   });
 
   it('scopes the claim to the tenant: another business matches nothing', async () => {

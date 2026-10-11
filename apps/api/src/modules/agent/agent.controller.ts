@@ -444,8 +444,9 @@ export class AgentController {
       if (res.headersSent) {
         // The stream already started; the client sees the truncation. Logging
         // is all that's left — writing a JSON error now would corrupt it.
+        // Name only: the message can quote the prompt (customer data).
         this.logger.error(
-          `Chat stream failed mid-flight: ${(err as Error).message}`,
+          `Chat stream failed mid-flight: ${err instanceof Error ? err.name : 'error'}`,
         );
         res.end();
         return;

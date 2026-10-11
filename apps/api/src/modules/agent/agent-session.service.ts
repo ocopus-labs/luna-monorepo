@@ -507,6 +507,12 @@ export class AgentSessionService {
         durationMs: call.durationMs ?? null,
       };
 
+      // Who answered and when is written once, by `claimApprovals`; a later
+      // save of the turn must not move the audit timestamp.
+      const { approvedBy: _by, approvedAt: _at, ...update } = data;
+      void _by;
+      void _at;
+
       try {
         await this.prisma.agentToolCall.upsert({
           where: {
@@ -522,13 +528,15 @@ export class AgentSessionService {
             toolCallId: call.toolCallId,
             ...data,
           },
-          update: data,
+          update,
         });
       } catch (err) {
         this.logger.error(
           `Failed to record tool call ${call.toolName} (${call.toolCallId}) ` +
             `on message ${context.messageId}: ` +
-            (err instanceof Error ? err.message : String(err)),
+            // Name and Prisma code only: a validation message prints the
+            // arguments, which include the tool input.
+            errorLabel(err),
         );
       }
     }
@@ -840,6 +848,13 @@ function keysetAfter(c: SessionCursor): Prisma.AgentSessionWhereInput {
  * trailing full stop, or a preamble. Strip the decoration rather than prompt
  * harder against it.
  */
+/** Error name plus Prisma code; never the message, which can print arguments. */
+function errorLabel(err: unknown): string {
+  if (!(err instanceof Error)) return 'error';
+  const code = (err as { code?: unknown }).code;
+  return typeof code === 'string' ? `${err.name} ${code}` : err.name;
+}
+
 export function normalizeTitle(raw: string): string | null {
   let title = raw.trim().split('\n')[0].trim();
   title = title.replace(/^["'“”‘’]+|["'“”‘’]+$/g, '').trim();

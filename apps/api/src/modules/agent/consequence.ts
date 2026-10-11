@@ -223,8 +223,9 @@ const TEMPLATES: Record<string, Template> = {
     return `${verb} ${num(i.quantity)} of inventory item${named(i, 'itemId')}`;
   },
 
-  'create-customer': (i) =>
-    `Create a customer record for ${str(i.name) ?? 'a new customer'}`,
+  // No name: consequence text is stored in plaintext and never quotes
+  // personal data (contract §6).
+  'create-customer': () => 'Create a new customer record',
 
   'create-menu-item': (i, c) =>
     `Add "${str(i.name) ?? 'a new item'}" to the menu at ${money(i.price, c.currency)}`,
