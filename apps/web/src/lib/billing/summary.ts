@@ -82,9 +82,20 @@ export function summaryFacts(
       list.push({ label: 'Full access until', value: billingDate(b.pastDueEndsAt) });
     }
   } else if (b.entitled === 'trial' && b.trialEndsAt) {
+    const approved = b.razorpay?.checkout?.state === 'authorized' ? b.razorpay.checkout : null;
+    const approvedPlan = approved
+      ? (plans.find((p) => p.slug === approved.planSlug)?.name ?? approved.planSlug)
+      : null;
     list.push({ label: 'Trial ends', value: billingDate(b.trialEndsAt) });
-    list.push({ label: 'Then', value: 'Free, unless you choose a plan' });
-    list.push({ label: 'Card', value: 'Not needed for the trial' });
+    if (approved && approvedPlan) {
+      list.push({
+        label: 'Then',
+        value: `${approvedPlan} on AutoPay, first debit ${billingDate(approved.firstChargeAt ?? b.trialEndsAt)}`,
+      });
+    } else {
+      list.push({ label: 'Then', value: 'Free, unless you choose a plan' });
+      list.push({ label: 'Card', value: 'Not needed for the trial' });
+    }
   } else if (b.entitled === 'comp' && b.compUntil) {
     list.push({ label: 'Free until', value: billingDate(b.compUntil) });
     list.push({ label: 'Then', value: 'Free, unless you choose a plan' });
@@ -98,7 +109,12 @@ export function summaryFacts(
     });
     if (start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
   } else if (b.hasPaidSubscription) {
-    if (end) list.push({ label: 'Renews on', value: end });
+    if (end) {
+      list.push({
+        label: b.gateway === 'razorpay' ? 'Next debit' : 'Renews on',
+        value: end,
+      });
+    }
     if (start && end) list.push({ label: 'This period', value: `${start} – ${end}` });
   }
 
@@ -118,7 +134,16 @@ export function summaryFacts(
       });
     }
   } else if (b.hasPaidSubscription && b.status !== 'on_hold') {
-    list.push({ label: 'Billed by', value: 'Dodo Payments' });
+    if (b.gateway === 'razorpay') {
+      list.push({
+        label: 'Pays with',
+        value: b.razorpay?.mandateMasked
+          ? `${b.razorpay.mandateMasked}, AutoPay`
+          : 'AutoPay through Razorpay',
+      });
+    } else {
+      list.push({ label: 'Billed by', value: 'Dodo Payments' });
+    }
   }
   return list;
 }
@@ -133,6 +158,19 @@ export interface PlanChoice {
   readonly label: string;
   /** One plain line under the button or in its place. */
   readonly note: string | null;
+}
+
+/** Trial conversions start at the trial end when ≥ 24 h remain (D5). */
+const TRIAL_START_MIN_MS = 24 * 3_600_000;
+
+function checkoutNote(b: BusinessBilling, now = Date.now()): string {
+  if (b.entitled === 'trial' && b.trialEndsAt) {
+    const end = new Date(b.trialEndsAt).getTime();
+    return end - now >= TRIAL_START_MIN_MS
+      ? `Approve AutoPay now; the first debit is on ${billingDate(b.trialEndsAt)}, when the trial ends.`
+      : 'Billing starts today; the trial ends.';
+  }
+  return 'Pay by UPI AutoPay or card. Billing starts today.';
 }
 
 /** What one plan card offers this business, in words (pa22, §4). */
@@ -160,10 +198,7 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
         b.entitled === 'trial' && b.plan.slug === plan.slug
           ? `Keep ${plan.name}`
           : `Choose ${plan.name}`;
-      note =
-        b.entitled === 'trial'
-          ? 'Billing starts today; the trial ends.'
-          : 'Pay by card or UPI. Billing starts today.';
+      note = checkoutNote(b);
       break;
     case 'upgrade':
       label = `Upgrade to ${plan.name}`;

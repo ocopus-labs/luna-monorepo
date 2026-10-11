@@ -1,13 +1,15 @@
 import { expect, test, type Page } from '@playwright/test';
 import { createCafe, member, owner, type Owner } from './catalog-fixtures';
 import { billingState, liveRow, stubBusinessBilling } from './billing-fixtures';
-import { expectNoA11yViolations, passConsent, settle, signIn } from './support';
+import { API_URL, expectNoA11yViolations, passConsent, settle, signIn } from './support';
 
-// Platform-admin brief §17.2 (phase A, web): per-business billing against
-// the real local API with `BILLING_GATEWAY=fake`. Checkout and plan changes
-// go through the API's real webhook handler a moment later; nothing calls
-// Dodo. A new owner's first business starts the 14-day Pro trial; the
-// second starts on Free.
+// Platform-admin brief §17.2 and billing-razorpay phase B (web): per-business
+// billing against the real local API with `BILLING_GATEWAY=fake`, the
+// network-free Razorpay stand-in. Checkout opens the AutoPay dialog; the
+// fake's test panel approves it and its HMAC-signed webhooks go through the
+// API's real pipeline. Nothing calls Razorpay or Dodo. A new owner's first
+// business starts the 14-day Pro trial; the second starts on Free. Plans need
+// Razorpay plan ids (the plan sync).
 
 async function open(page: Page, path: string) {
   await page.goto(path);
@@ -27,6 +29,26 @@ const card = (page: Page, name: string) =>
   plans(page)
     .locator(':scope > li')
     .filter({ has: page.getByRole('heading', { name }) });
+
+/** Approve AutoPay for a plan in the fake's test panel (BE-RZP-17). */
+async function approveAutopay(page: Page, planName: string, button: string) {
+  await card(page, planName).getByRole('button', { name: button }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('AutoPay, every month');
+  await dialog.getByRole('button', { name: /^Approve ₹/ }).click();
+  await dialog.getByRole('button', { name: 'Approve AutoPay' }).click();
+  await page.waitForURL('**/dashboard/subscriptions/result?**');
+}
+
+/** Advance the fake Razorpay subscription (dev-only route). */
+async function advance(businessId: string, to: 'start' | 'renewal' | 'halted') {
+  const res = await fetch(`${API_URL}/api/v1/__test__/billing/advance`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ businessId, to }),
+  });
+  expect(res.status).toBe(200);
+}
 
 /** Wait until the fake gateway's webhook has landed on the live row. */
 async function waitForRow(
@@ -60,18 +82,21 @@ test('two businesses: trial on the first, Free with the reason on the second; up
     'You have already used your free trial on another business.',
   );
 
-  // Upgrade the trial business: checkout, the fake webhook, the result page.
+  // Upgrade the trial business: AutoPay approved now, first debit at the
+  // trial end (D5); the result page says so instead of waiting.
   await open(page, billingOf(host.business));
   await expect(summary(page)).toContainText('Trial');
-  await card(page, 'Pro').getByRole('button', { name: 'Keep Pro' }).click();
-  await page.waitForURL('**/dashboard/subscriptions/result?**');
+  await approveAutopay(page, 'Pro', 'Keep Pro');
   const url = new URL(page.url());
   expect(url.searchParams.get('business')).toBe(host.business.id);
   expect(url.searchParams.get('plan')).toBe('pro');
-  await expect(page.getByRole('heading', { name: 'Bandra Social is on Pro' })).toBeVisible({
+  await expect(page.getByRole('heading', { name: 'AutoPay approved' })).toBeVisible({
     timeout: 30_000,
   });
   await expectNoA11yViolations(page);
+  // The trial end: Razorpay's first debit opens the paid row.
+  await advance(host.business.id, 'start');
+  await waitForRow(host.business.id, (r) => r?.slug === 'pro' && r.source === 'razorpay');
 
   // The other business stayed Free.
   expect((await liveRow(second.id))?.slug).toBe('free');
@@ -109,55 +134,45 @@ test('pa25: the launch step says Pro free for 14 days, or Starts on Free with th
   );
 });
 
-test('cancel at period end, the scheduled state, then resume', async ({ page }) => {
-  const host = await owner('bill-cancel', 'Colaba Cafe');
+test('Free to Growth on AutoPay: confirmed, invoiced, and changes go through support', async ({
+  page,
+}) => {
+  const host = await owner('bill-autopay', 'Colaba Cafe');
+  const second = await createCafe(host.call, 'Colaba Cafe Two');
   await signedIn(page, host);
-  await open(page, billingOf(host.business));
-  await card(page, 'Pro').getByRole('button', { name: 'Keep Pro' }).click();
-  await expect(page.getByRole('heading', { name: 'Colaba Cafe is on Pro' })).toBeVisible({
+  await open(page, billingOf(second));
+  const monthly = page.getByRole('radio', { name: 'Monthly' });
+  if (await monthly.count()) await monthly.click();
+  await approveAutopay(page, 'Growth', 'Choose Growth');
+  await expect(page.getByRole('heading', { name: 'Colaba Cafe Two is on Growth' })).toBeVisible({
     timeout: 30_000,
   });
+  await waitForRow(second.id, (r) => r?.slug === 'growth' && r.source === 'razorpay');
 
-  await open(page, billingOf(host.business));
-  await expect(summary(page)).toContainText('Renews on');
-  await summary(page).getByRole('button', { name: 'Cancel plan' }).click();
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByRole('button', { name: 'Keep the plan' })).toBeFocused();
-  await expect(dialog).toContainText('Features Free doesn’t include become read-only');
+  await open(page, billingOf(second));
+  await expect(summary(page)).toContainText('Next debit');
+  await expect(summary(page)).toContainText('AutoPay');
+  // Cancel and switch for AutoPay plans are phase C (BE-RZP-11/12).
+  await expect(summary(page).getByRole('button', { name: 'Cancel plan' })).toHaveCount(0);
+  await expect(page.getByText('To change or cancel this AutoPay plan')).toBeVisible();
+  await expect(card(page, 'Pro').getByRole('button')).toBeDisabled();
   await expectNoA11yViolations(page);
-  await dialog.getByRole('button', { name: 'Cancel at period end' }).click();
-  await expect(summary(page)).toContainText(/Cancels \d+ \w+ \d{4}/);
-  await expect(summary(page)).toContainText('Ends on');
-  await waitForRow(host.business.id, (r) => r?.cancel === true);
-  // The Free card shows when the move happens.
-  await expect(card(page, 'Free')).toContainText(/Moves to Free on/);
-
-  await summary(page).getByRole('button', { name: 'Keep Pro' }).click();
-  await expect(summary(page)).toContainText('Renews on');
-  await waitForRow(host.business.id, (r) => r?.cancel === false);
 });
 
-test('a downgrade is scheduled for the next billing date, then kept', async ({ page }) => {
-  const host = await owner('bill-down', 'Worli Brew');
+test('a declined AutoPay changes nothing', async ({ page }) => {
+  const host = await owner('bill-decline', 'Worli Brew');
+  const second = await createCafe(host.call, 'Worli Brew Two');
   await signedIn(page, host);
-  await open(page, billingOf(host.business));
-  await card(page, 'Enterprise').getByRole('button', { name: 'Choose Enterprise' }).click();
-  await expect(page.getByRole('heading', { name: 'Worli Brew is on Enterprise' })).toBeVisible({
-    timeout: 30_000,
-  });
-
-  await open(page, billingOf(host.business));
-  await card(page, 'Pro').getByRole('button', { name: 'Switch to Pro' }).click();
+  await open(page, billingOf(second));
+  const monthly = page.getByRole('radio', { name: 'Monthly' });
+  if (await monthly.count()) await monthly.click();
+  await card(page, 'Growth').getByRole('button', { name: 'Choose Growth' }).click();
   const dialog = page.getByRole('dialog');
-  await expect(dialog).toContainText('Enterprise stays until');
-  await dialog.getByRole('button', { name: 'Switch to Pro' }).click();
-  await expect(summary(page)).toContainText(/Changes to Pro on/);
-  await expect(card(page, 'Pro')).toContainText(/Changes to Pro on/);
+  await dialog.getByRole('button', { name: /^Approve ₹/ }).click();
+  await dialog.getByRole('button', { name: 'Decline' }).click();
+  await expect(dialog).toContainText('AutoPay wasn’t approved');
   await expectNoA11yViolations(page);
-
-  await summary(page).getByRole('button', { name: 'Keep Enterprise' }).click();
-  await expect(summary(page)).not.toContainText('Changes to Pro');
-  await expect(summary(page)).toContainText('Renews on');
+  expect((await liveRow(second.id))?.slug).toBe('free');
 });
 
 test('a manager sees the plan read-only, with who to ask', async ({ page }) => {
