@@ -13,7 +13,7 @@
     waitlistPollMs,
     type WaitlistTracker,
   } from '@ocopus/client-core';
-  import { publicClient } from '$lib/display/public-client';
+  import { publicTrackerClient } from '$lib/display/public-client';
   import type { PageProps } from './$types';
 
   /**
@@ -71,7 +71,7 @@
   async function refresh() {
     loading = !tracker;
     try {
-      const next = await fetchWaitlistTracker(publicClient(), token);
+      const next = await fetchWaitlistTracker(publicTrackerClient(), token);
       if (next.entry.status !== lastStatus) {
         if (next.entry.status === 'notified' && lastStatus !== '') tableReady();
         else if (lastStatus !== '') announce = waitlistHeadline(next);
