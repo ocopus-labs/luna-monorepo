@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -11,7 +12,11 @@ import { Prisma } from '@prisma/client';
 import type { AgentMessage, AgentSession } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { ToolCallRecord } from './agent-tool-call';
-import { decodeParts, encodeParts } from './agent-message-parts';
+import {
+  decodeParts,
+  encodeParts,
+  encodeToolErrorText,
+} from './agent-message-parts';
 import {
   decodeMessageCursor,
   decodeSessionCursor,
@@ -493,7 +498,8 @@ export class AgentSessionService {
         state: call.state,
         input: jsonOrNull(call.input),
         output: jsonOrNull(call.outputSummary),
-        errorText: call.errorText ?? null,
+        // Encrypted like the transcript's errorText (BE-AI-11).
+        errorText: encodeToolErrorText(call.errorText),
         requiredApproval: call.requiredApproval,
         approved: call.approved ?? null,
         approvedBy: answered ? (call.approvedBy ?? null) : null,
@@ -563,6 +569,78 @@ export class AgentSessionService {
       orderBy: { seq: 'desc' },
     });
     return last?.role === 'assistant' ? last : null;
+  }
+
+  // ==================== approvals ====================
+
+  /**
+   * Claim the answered approvals of a paused turn, exactly once (BE-AI-01).
+   *
+   * Each `agent_tool_calls` row moves `approval-requested` →
+   * `approval-responded` with a conditional update, and the answered turn is
+   * written back, in one transaction **before** the model runs. Postgres row
+   * locks make the second of two concurrent continuations wait for the first
+   * and then match nothing, so it loses the claim and gets a 409 instead of
+   * reaching the SDK, which would run the approved tool a second time
+   * (AI-06). A turn copied by `branch` has no tool-call rows at all, so its
+   * approvals cannot be claimed either: the copy is a conversation that has
+   * not done anything yet.
+   *
+   * Every predicate carries the session and the tenant, so a forged message id
+   * from another business matches no row.
+   */
+  async claimApprovals(args: {
+    restaurantId: string;
+    sessionId: string;
+    messageId: string;
+    userId: string;
+    answers: readonly { toolCallId: string; approved: boolean }[];
+    /** The answered turn, built server-side by `applyApprovalAnswers`. */
+    parts: unknown[];
+    answeredAt: Date;
+  }): Promise<void> {
+    await this.prisma.$transaction(async (tx) => {
+      for (const answer of args.answers) {
+        const claimed = await tx.agentToolCall.updateMany({
+          where: {
+            restaurantId: args.restaurantId,
+            sessionId: args.sessionId,
+            messageId: args.messageId,
+            toolCallId: answer.toolCallId,
+            state: 'approval-requested',
+          },
+          data: {
+            state: 'approval-responded',
+            approved: answer.approved,
+            approvedBy: args.userId,
+            approvedAt: args.answeredAt,
+          },
+        });
+        if (claimed.count !== 1) {
+          throw new ConflictException({
+            code: 'NOTHING_TO_RESUME',
+            message:
+              'This action was already answered, or is no longer waiting for an answer.',
+          });
+        }
+      }
+
+      const written = await tx.agentMessage.updateMany({
+        where: {
+          id: args.messageId,
+          sessionId: args.sessionId,
+          supersededAt: null,
+          session: { restaurantId: args.restaurantId },
+        },
+        data: { parts: encodeParts(args.parts) as Prisma.InputJsonValue },
+      });
+      if (written.count !== 1) {
+        throw new ConflictException({
+          code: 'NOTHING_TO_RESUME',
+          message: 'This conversation changed before the answer arrived.',
+        });
+      }
+    });
   }
 
   // ==================== regeneration ====================
