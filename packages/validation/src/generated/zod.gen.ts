@@ -9060,31 +9060,10 @@ export const zAdminControllerListAllBusinessesQuery = z.object({
         'createdAt',
         'updatedAt'
     ]).optional(),
-    status: z.enum([
-        'active',
-        'inactive',
-        'suspended',
-        'deleted'
-    ]).optional(),
-    type: z.enum([
-        'restaurant',
-        'cafe',
-        'bar',
-        'salon',
-        'gym',
-        'clinic',
-        'retail',
-        'other',
-        'food_truck',
-        'spa'
-    ]).optional(),
+    status: z.string().optional(),
+    type: z.string().optional(),
     plan: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
-    billingStatus: z.enum([
-        'active',
-        'trialing',
-        'past_due',
-        'on_hold'
-    ]).optional(),
+    billingStatus: z.string().optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
     from: z.string().optional(),
@@ -9106,31 +9085,10 @@ export const zAdminControllerExportBusinessesQuery = z.object({
         'createdAt',
         'updatedAt'
     ]).optional(),
-    status: z.enum([
-        'active',
-        'inactive',
-        'suspended',
-        'deleted'
-    ]).optional(),
-    type: z.enum([
-        'restaurant',
-        'cafe',
-        'bar',
-        'salon',
-        'gym',
-        'clinic',
-        'retail',
-        'other',
-        'food_truck',
-        'spa'
-    ]).optional(),
+    status: z.string().optional(),
+    type: z.string().optional(),
     plan: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
-    billingStatus: z.enum([
-        'active',
-        'trialing',
-        'past_due',
-        'on_hold'
-    ]).optional(),
+    billingStatus: z.string().optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
     from: z.string().optional(),
@@ -9322,23 +9280,9 @@ export const zAdminControllerGetAllSubscriptionsQuery = z.object({
         'updatedAt',
         'currentPeriodEnd'
     ]).optional(),
-    status: z.enum([
-        'active',
-        'expired',
-        'trialing',
-        'past_due',
-        'on_hold',
-        'canceled',
-        'failed'
-    ]).optional(),
+    status: z.string().optional(),
     planId: z.string().optional(),
-    source: z.enum([
-        'admin',
-        'free',
-        'trial',
-        'dodo',
-        'comp'
-    ]).optional(),
+    source: z.string().optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
@@ -9357,23 +9301,9 @@ export const zAdminControllerExportSubscriptionsQuery = z.object({
         'updatedAt',
         'currentPeriodEnd'
     ]).optional(),
-    status: z.enum([
-        'active',
-        'expired',
-        'trialing',
-        'past_due',
-        'on_hold',
-        'canceled',
-        'failed'
-    ]).optional(),
+    status: z.string().optional(),
     planId: z.string().optional(),
-    source: z.enum([
-        'admin',
-        'free',
-        'trial',
-        'dodo',
-        'comp'
-    ]).optional(),
+    source: z.string().optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
     asOf: z.string().optional(),
@@ -9545,19 +9475,8 @@ export const zAdminControllerGetWebhookEventsQuery = z.object({
         'processedAt',
         'attempts'
     ]).optional(),
-    provider: z.enum([
-        'dodo',
-        'razorpay',
-        'stripe'
-    ]).optional(),
-    status: z.enum([
-        'failed',
-        'processing',
-        'processed',
-        'ignored',
-        'stale',
-        'needs_attention'
-    ]).optional(),
+    provider: z.string().optional(),
+    status: z.string().optional(),
     eventType: z.string().optional(),
     businessId: z.string().optional(),
     page: z.number().gte(1).optional(),
