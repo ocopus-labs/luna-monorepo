@@ -1,4 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
+import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
 import { parseBusinessUsage, type BusinessUsageView, type Plan } from '../account/model';
@@ -28,6 +29,7 @@ export type AccountBilling = Schema<'AccountBillingResponseDto'>;
 export type AccountBillingRow = Schema<'AccountBillingRowDto'>;
 export type AccountTrial = Schema<'AccountTrialDto'>;
 export type BillingPlanRef = Schema<'BillingPlanRefDto'>;
+export type PlatformInvoiceSummary = Schema<'PlatformInvoiceSummaryDto'>;
 
 const biz = (businessId: string) => ({ params: { path: { businessId } } });
 
@@ -62,6 +64,109 @@ export async function fetchBusinessInvoices(
       params: { path: { businessId }, query: cursor ? { cursor } : {} },
     }),
   );
+}
+
+/**
+ * Our GST invoice or credit note as a PDF (BE-INV-08). Owners and the
+ * accountant; another business's id is a 404.
+ */
+export async function downloadPlatformInvoicePdf(
+  client: PolicyClient,
+  businessId: string,
+  invoiceId: string,
+): Promise<Blob> {
+  const result = await client.api.GET(
+    '/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf',
+    { params: { path: { businessId, invoiceId } }, parseAs: 'blob' },
+  );
+  return (await unwrap(result as never)) as Blob;
+}
+
+/** `OC/26-27/000123` → `OC-26-27-000123.pdf` (as the API names it). */
+export function invoiceFilename(number: string): string {
+  return `${number.replace(/\//g, '-')}.pdf`;
+}
+
+/**
+ * How an owner's invoice row presents its GST document: ours (a PDF), Dodo's
+ * (a link, merchant of record) or ours still being prepared.
+ */
+export type InvoiceDocumentView =
+  | { kind: 'ocopus'; document: PlatformInvoiceSummary }
+  | { kind: 'dodo'; url: string }
+  | { kind: 'pending' }
+  | { kind: 'none' };
+
+export function invoiceDocumentView(inv: BillingInvoice): InvoiceDocumentView {
+  if (inv.document) return { kind: 'ocopus', document: inv.document };
+  if (inv.issuer === 'dodo' && inv.invoiceUrl) return { kind: 'dodo', url: inv.invoiceUrl };
+  if (inv.issuer === 'ocopus' && inv.status === 'succeeded' && inv.amountPaise > 0) {
+    return { kind: 'pending' };
+  }
+  return { kind: 'none' };
+}
+
+// ── Billing details form (BE-INV-12, WEB-RZP-05) ───────────────────────
+
+export interface BillingDetailsFormValues {
+  legalName: string;
+  gstin: string;
+  stateCode: string;
+  addressLine1: string;
+  city: string;
+  pincode: string;
+}
+
+export type BillingDetailsField = keyof BillingDetailsFormValues;
+
+/** "Your GSTIN is registered in Karnataka; choose Karnataka." (as the API says it). */
+export function gstinStateMismatch(gstinStateCode: string): string {
+  const name = INDIAN_STATES.find((s) => s.gstCode === gstinStateCode)?.name ?? `state ${gstinStateCode}`;
+  return `Your GSTIN is registered in ${name}; choose ${name}.`;
+}
+
+/**
+ * The same rules the API applies, so most errors show before a round trip:
+ * the state is required; a GSTIN is optional (B2C), and with one the state
+ * must be the GSTIN's and the address line and city are required. The API
+ * still checks the GSTIN checksum.
+ */
+export function validateBillingDetailsForm(
+  f: BillingDetailsFormValues,
+): Partial<Record<BillingDetailsField, string>> {
+  const e: Partial<Record<BillingDetailsField, string>> = {};
+  const name = f.legalName.trim();
+  if (name && name.length < 2) e.legalName = 'Enter the name on your GST registration or PAN.';
+  const gstin = f.gstin.replace(/\s+/g, '').toUpperCase();
+  if (gstin && !GSTIN_PATTERN.test(gstin)) {
+    e.gstin = 'A GSTIN is 15 characters, like 27AAPFU0939F1ZV.';
+  }
+  if (!f.stateCode) {
+    e.stateCode = 'Choose the state the business is registered in.';
+  } else if (gstin && !e.gstin && gstin.slice(0, 2) !== f.stateCode) {
+    e.stateCode = gstinStateMismatch(gstin.slice(0, 2));
+  }
+  if (gstin && !f.addressLine1.trim()) {
+    e.addressLine1 = 'Enter the address on the GST registration. It goes on the tax invoice.';
+  }
+  if (gstin && !f.city.trim()) e.city = 'Enter the city on the GST registration.';
+  if (f.pincode.trim() && !/^[1-9]\d{5}$/.test(f.pincode.trim())) {
+    e.pincode = 'A pincode is six digits.';
+  }
+  return e;
+}
+
+/** The PUT body from the form: trimmed, blanks as null, GSTIN upper-case. */
+export function billingDetailsBody(f: BillingDetailsFormValues): BillingDetailsInput {
+  const blank = (v: string) => v.trim() || null;
+  return {
+    legalName: blank(f.legalName),
+    gstin: f.gstin.replace(/\s+/g, '').toUpperCase() || null,
+    stateCode: f.stateCode,
+    addressLine1: blank(f.addressLine1),
+    city: blank(f.city),
+    pincode: blank(f.pincode),
+  };
 }
 
 export async function fetchBillingDetails(
