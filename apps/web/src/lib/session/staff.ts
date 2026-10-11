@@ -8,6 +8,7 @@ import {
   clearUserStorage,
   createStaffAuth,
   createStaffClient,
+  disposeAgentStores,
   disposeOrdersSockets,
   disposeWaitlistSockets,
   loginUrl,
@@ -112,6 +113,7 @@ export async function leaveSupportSession(
     restored = (await stopImpersonation(browserStaffClient())).restored;
   } finally {
     await clearAllQueries(queryClient);
+    disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();
     clearUserStorage(browserStorage());
@@ -125,6 +127,7 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
     await browserStaffAuth().signOut();
   } finally {
     await clearAllQueries(queryClient);
+    disposeAgentStores();
     disposeOrdersSockets();
     disposeWaitlistSockets();
     clearUserStorage(browserStorage());

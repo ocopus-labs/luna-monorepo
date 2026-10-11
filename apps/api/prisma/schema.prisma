@@ -116,6 +116,7 @@ model Restaurant {
   salesForecasts        SalesForecast[]
   agentSessions         AgentSession[]
   agentUsageDaily       AgentUsageDaily[]
+  agentConsents         AgentConsent[]
   appointments          Appointment[]
   staffCommissions      StaffCommission[]
   resources             Resource[]
@@ -173,6 +174,7 @@ model User {
   agentSessions          AgentSession[]
   agentFeedback          AgentFeedback[]
   agentUsageDaily        AgentUsageDaily[]
+  agentConsents          AgentConsent[]
 
   @@index([email])
   @@map("users")
@@ -2924,6 +2926,32 @@ model AgentFeedback {
   @@unique([messageId, userId])
   @@index([messageId])
   @@map("agent_feedback")
+}
+
+/// Acknowledgement of the assistant's data disclosure, per user per business
+/// (BE-AI-03, PRD 15 AI-FR-28, decision D18). One row per disclosure version;
+/// `providers` is the sorted list of provider slugs the disclosure named when
+/// it was acknowledged, so a change to either re-asks. Not the generic
+/// `ConsentRecord`: that one is user-level with no business, and this consent
+/// is about what one business's data does.
+model AgentConsent {
+  id             String   @id @default(uuid())
+  restaurantId   String   @map("restaurant_id")
+  userId         String   @map("user_id")
+  /// `ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`.
+  version        String
+  /// Sorted provider slugs, e.g. ["cerebras","groq"].
+  providers      Json
+  acknowledgedAt DateTime @default(now()) @map("acknowledged_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, restaurantId, version])
+  @@index([restaurantId])
+  @@map("agent_consents")
 }
 
 /// Per-user, per-day rollup driving the quota check (B2) and the usage panel

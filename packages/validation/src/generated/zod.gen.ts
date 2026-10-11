@@ -768,6 +768,11 @@ export const zAdminWebhookDetailResponseDto = z.object({
     event: zAdminWebhookDetailDto
 });
 
+export const zAgentConsentDto = z.object({
+    providers: z.array(z.string().max(100)).max(20),
+    version: z.string().max(100)
+});
+
 export const zAiGatewayStatusDto = z.object({
     accountEnv: z.string(),
     authenticated: z.boolean(),
@@ -1786,13 +1791,19 @@ export const zChangePlanResultDto = z.object({
     status: z.enum(['changed', 'scheduled'])
 });
 
+export const zChatApprovalDto = z.object({
+    approved: z.boolean(),
+    toolCallId: z.string().max(200)
+});
+
 export const zChatMessageDto = z.object({
     id: z.string().optional(),
     parts: z.array(z.record(z.string(), z.unknown())),
-    role: z.enum(['user', 'assistant'])
+    role: z.string()
 });
 
 export const zAgentChatDto = z.object({
+    approvals: z.array(zChatApprovalDto).min(1).max(20).optional(),
     message: zChatMessageDto.optional(),
     providerSlug: z.string().optional(),
     regenerateFromMessageId: z.string().optional()
@@ -9254,6 +9265,14 @@ export const zAccountingControllerDownloadExportPath = z.object({
  * The export file (Tally XML, CSV, or QuickBooks IIF).
  */
 export const zAccountingControllerDownloadExportResponse = z.string();
+
+export const zAgentControllerAcknowledgeConsentBody = zAgentConsentDto;
+
+export const zAgentControllerAcknowledgeConsentPath = z.object({
+    businessId: z.string()
+});
+
+export const zAgentControllerAcknowledgeConsentResponse = z.record(z.string(), z.unknown());
 
 export const zAgentControllerRateMessageBody = zMessageFeedbackDto;
 

@@ -246,8 +246,10 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     // *for*, not one it gets by default.
     slug: 'ai-assistant',
     labels: { default: 'Assistant' },
-    description: 'AI assistant for orders, inventory, staff and reporting',
-    icon: 'Sparkles',
+    description: 'Ask about orders, menu, stock and team, and act with confirmation',
+    // The `@ocopus/ui` registry name (Solar chat-round-dots), not a Lucide
+    // name: the assistant never uses sparkle/star iconography (brief §4.1).
+    icon: 'assistant',
     routes: ['/assistant'],
     sidebarGroup: 'operations',
     minimumTier: 'PRO',

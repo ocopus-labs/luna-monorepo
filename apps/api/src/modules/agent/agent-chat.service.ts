@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -40,7 +41,15 @@ import {
   type AgentMessageDto,
   type ToolCallInput,
 } from './agent-session.service';
-import { mergeApprovalResponses, type HistoryMessage } from './agent-history';
+import {
+  applyApprovalAnswers,
+  settleDanglingApprovals,
+  type ApprovalAnswer,
+  type ApprovalDataPart,
+  type HistoryMessage,
+} from './agent-history';
+import { AgentConsentService } from './agent-consent.service';
+import { streamErrorText } from './stream-error';
 import { describeConsequence, type ToolConsequence } from './consequence';
 import { extractToolCalls } from './agent-tool-call';
 import { planRegeneration } from './regeneration';
@@ -78,14 +87,17 @@ export interface AgentChatRequest {
   restaurantId: string;
   sessionId: string;
   /**
-   * The single turn the client contributes. A `user` message is appended to
-   * history; an `assistant` message is treated as an approval continuation and
-   * everything in it except the approval answers is discarded.
-   *
-   * Absent on a plain regeneration, where the question being re-asked is
-   * already in the transcript.
+   * The user's question, already validated to text parts by the controller
+   * (`checkUserMessage`). Absent on a plain regeneration, where the question
+   * being re-asked is already in the transcript, and on an approval
+   * continuation.
    */
-  message?: { role: 'user' | 'assistant'; parts: unknown[] };
+  message?: { role: 'user'; parts: { type: 'text'; text: string }[] };
+  /**
+   * Answers to the trailing turn's pending approvals (contract v1.7). The only
+   * thing an approval continuation carries; see `claimApprovals`.
+   */
+  approvals?: ApprovalAnswer[];
   /**
    * Re-run the thread from this message (B4). The named turn and everything
    * after it is superseded; what happens to the named turn itself depends on
@@ -122,6 +134,7 @@ export class AgentChatService {
     private readonly tools: AgentToolsService,
     private readonly usage: AgentUsageService,
     private readonly sessions: AgentSessionService,
+    private readonly consent: AgentConsentService,
   ) {}
 
   /**
@@ -141,6 +154,17 @@ export class AgentChatService {
     // every tool that changes data depends on it, so there is no partial mode
     // worth entering.
     const approvalSecret = resolveToolApprovalSecret();
+
+    // BE-AI-03: nothing leaves for a provider until this person has read which
+    // providers it goes to. Checked against the providers usable *now*, so a
+    // provider added since they agreed asks again (D18).
+    const usable = await this.providers.getUsableProviders();
+    if (!usable.length) throw noProvider();
+    await this.consent.assertConsented(
+      req.restaurantId,
+      req.userId,
+      usable.map((p) => p.slug),
+    );
 
     // Before anything is persisted: a turn refused for quota should not leave
     // the operator's question in a transcript that never got an answer.
@@ -182,7 +206,11 @@ export class AgentChatService {
       req.providerSlug,
     );
 
-    const uiMessages = await this.buildConversation(req);
+    const {
+      messages: uiMessages,
+      approvalParts,
+      claim,
+    } = await this.buildConversation(req);
     const last = uiMessages[uiMessages.length - 1];
     const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
 
@@ -236,6 +264,19 @@ export class AgentChatService {
 
     const modelMessages = await convertToModelMessages(uiMessages);
 
+    // BE-AI-01: claim the answered approvals as late as possible — after every
+    // step above that can still throw — and before the SDK can run anything.
+    // Claiming earlier would let a failure in tool selection or conversion use
+    // the approval up without the tool running.
+    if (claim) {
+      try {
+        await claim();
+      } catch (err) {
+        res.off('close', abortOnDisconnect);
+        throw err;
+      }
+    }
+
     // The generation is created *inside* `execute` so the writer is already in
     // scope when `toolApproval` fires. Building the stream around `streamText`
     // rather than piping it directly is what makes room for the consequence
@@ -244,7 +285,20 @@ export class AgentChatService {
     // has nowhere to travel except a data part written alongside it.
     const stream = createUIMessageStream({
       originalMessages: uiMessages,
+      // Mid-stream failures carry a code the client can switch on (v1.7),
+      // never the provider's raw error text (which can quote the prompt).
+      onError: (error) => {
+        this.logger.warn(
+          `Chat stream error on session ${req.sessionId}: ` +
+            describeError(error),
+        );
+        return streamErrorText(error);
+      },
       execute: ({ writer }) => {
+        // When each answer was given (v1.7 `data-approval`). Already in the
+        // stored turn; written here so the live client has it too.
+        for (const part of approvalParts) writer.write(part);
+
         const result = streamText({
           model,
           instructions: buildSystemPrompt(context),
@@ -262,6 +316,14 @@ export class AgentChatService {
               currency: context.currency,
             }),
           experimental_toolApprovalSecret: approvalSecret,
+          // Logged here instead of the SDK's console.error default; the client
+          // gets the coded part from `toUIMessageStream` below.
+          onError: ({ error }) => {
+            this.logger.warn(
+              `Model error on session ${req.sessionId}: ` +
+                describeError(error),
+            );
+          },
           onToolExecutionEnd: ({ toolCall, toolExecutionMs }) => {
             durations.set(toolCall.toolCallId, toolExecutionMs);
           },
@@ -276,10 +338,17 @@ export class AgentChatService {
           },
         });
 
-        writer.merge(result.toUIMessageStream());
+        // The SDK maps model errors to an error part here, not in the outer
+        // stream's `onError`, so the coded text has to be supplied twice.
+        writer.merge(
+          result.toUIMessageStream({ onError: (e) => streamErrorText(e) }),
+        );
       },
-      onEnd: ({ responseMessage, isAborted }) => {
-        void this.persistAssistantTurn({
+      // Awaited, so the response does not close until the turn and its
+      // tool-call rows are stored: an approval answered the instant the stream
+      // ends must find the row it claims (BE-AI-01).
+      onEnd: async ({ responseMessage, isAborted }) => {
+        await this.persistAssistantTurn({
           sessionId: req.sessionId,
           restaurantId: req.restaurantId,
           userId: req.userId,
@@ -378,7 +447,12 @@ export class AgentChatService {
    * A user turn is persisted before the model runs, so a crash mid-stream
    * loses the answer but never the question.
    */
-  private async buildConversation(req: AgentChatRequest): Promise<UIMessage[]> {
+  private async buildConversation(req: AgentChatRequest): Promise<{
+    messages: UIMessage[];
+    approvalParts: ApprovalDataPart[];
+    /** Set on an approval continuation; run just before streaming. */
+    claim?: () => Promise<void>;
+  }> {
     const history = req.regenerateFromMessageId
       ? await this.applyRegeneration(req, req.regenerateFromMessageId)
       : await this.sessions.loadHistory(req.sessionId);
@@ -388,46 +462,89 @@ export class AgentChatService {
       role: m.role,
       parts: m.parts,
     }));
+    // An earlier approved call whose outcome was never stored (persistence
+    // failed, or the client dropped mid-tool) must not reach the model as a
+    // dangling call: providers reject a tool call with no result, and the
+    // model would tell the operator it never happened.
+    settleDanglingApprovals(messages, req.approvals ? messages.length - 1 : -1);
+
+    const done = (
+      approvalParts: ApprovalDataPart[] = [],
+      claim?: () => Promise<void>,
+    ) => ({
+      messages: messages as unknown as UIMessage[],
+      approvalParts,
+      claim,
+    });
+
+    if (req.approvals) {
+      const resumed = this.resumeApprovals(req, messages);
+      return done(resumed.dataParts, resumed.claim);
+    }
 
     // A plain regeneration contributes no new turn: the question is already the
     // last thing in the truncated transcript, validated by `applyRegeneration`.
-    if (!req.message) return messages as unknown as UIMessage[];
+    if (!req.message) return done();
 
-    if (req.message.role === 'user') {
-      const stored = await this.sessions.appendMessage(req.sessionId, {
-        role: 'user',
-        parts: req.message.parts,
-      });
-      messages.push({ id: stored.id, role: 'user', parts: req.message.parts });
-      return messages as unknown as UIMessage[];
-    }
+    const stored = await this.sessions.appendMessage(req.sessionId, {
+      role: 'user',
+      parts: req.message.parts,
+    });
+    messages.push({ id: stored.id, role: 'user', parts: req.message.parts });
+    return done();
+  }
 
-    // Approval continuation. The last stored turn must be the paused assistant
-    // message; if it isn't, the client is replaying something stale and there
-    // is nothing to resume.
+  /**
+   * Turn `{ toolCallId, approved }` answers into the resumed turn, exactly once
+   * (BE-AI-01, BE-AI-02).
+   *
+   * The answered parts are built from the server's stored copy
+   * (`applyApprovalAnswers`); the client contributes the boolean and nothing
+   * else, so it cannot fabricate a tool result (AI-07). Then each call is
+   * claimed in a transaction before the model runs (`claimApprovals`), so a
+   * double click, a retry or a second tab gets a 409 instead of running the
+   * approved tool twice (AI-06).
+   */
+  private resumeApprovals(
+    req: AgentChatRequest,
+    messages: HistoryMessage[],
+  ): { dataParts: ApprovalDataPart[]; claim: () => Promise<void> } {
     const trailing = messages[messages.length - 1];
-    if (!trailing || trailing.role !== 'assistant') {
-      // 409, not 503. The server is fine; the client is replaying a turn that
-      // no longer has anything pending — usually a stale tab. A 503 invites a
-      // retry, which cannot possibly succeed.
-      throw new ConflictException({
-        code: 'NOTHING_TO_RESUME',
-        message: 'There is no pending action to approve in this conversation.',
+    // 409, not 503. The server is fine; the client is replaying a turn that
+    // no longer has anything pending — usually a stale tab.
+    if (!trailing || trailing.role !== 'assistant') throw nothingToResume();
+
+    const answeredAt = new Date();
+    const plan = applyApprovalAnswers(
+      trailing,
+      req.approvals ?? [],
+      answeredAt,
+    );
+    if (plan.outcome === 'nothing-pending' || plan.outcome === 'unknown-call') {
+      throw nothingToResume();
+    }
+    if (plan.outcome === 'incomplete') {
+      throw new BadRequestException({
+        code: 'APPROVAL_INCOMPLETE',
+        message:
+          'Answer every action waiting in this turn, once each, in the same request.',
       });
     }
 
-    const merged = mergeApprovalResponses(trailing, req.message.parts);
-    if (merged.rejected > 0) {
-      // A warning rather than a rejection: a stale tab replaying an old turn
-      // produces this too, and the parts were discarded either way.
-      this.logger.warn(
-        `Discarded ${merged.rejected} client part(s) on session ${req.sessionId}: ` +
-          'not an answer to a pending approval, or the tool input did not match.',
-      );
-    }
-    trailing.parts = merged.parts;
-
-    return messages as unknown as UIMessage[];
+    trailing.parts = plan.parts;
+    return {
+      dataParts: plan.dataParts,
+      claim: () =>
+        this.sessions.claimApprovals({
+          restaurantId: req.restaurantId,
+          sessionId: req.sessionId,
+          messageId: trailing.id,
+          userId: req.userId,
+          answers: plan.answers,
+          parts: plan.parts,
+          answeredAt,
+        }),
+    };
   }
 
   /**
@@ -639,13 +756,7 @@ export class AgentChatService {
    */
   private async resolveModel(preferred?: string) {
     const usable = await this.providers.getUsableProviders();
-    if (!usable.length) {
-      throw new ServiceUnavailableException({
-        code: 'NO_PROVIDER',
-        message:
-          'No AI provider is enabled and configured. A platform administrator must enable one in Admin → AI Providers.',
-      });
-    }
+    if (!usable.length) throw noProvider();
 
     const ordered = preferred
       ? [
@@ -710,6 +821,38 @@ export class AgentChatService {
       userRole: membership.role,
     };
   }
+}
+
+/**
+ * A loggable line for a provider/stream error that carries no content.
+ *
+ * Never the message or the response body: a provider's error can quote the
+ * prompt back, and the prompt carries decrypted customer rows from tool
+ * output. Name, HTTP status and retryability are enough to triage.
+ */
+export function describeError(error: unknown): string {
+  if (!(error instanceof Error)) return 'non-Error value';
+  const e = error as Error & { statusCode?: unknown; isRetryable?: unknown };
+  const bits = [e.name];
+  if (typeof e.statusCode === 'number') bits.push(`status=${e.statusCode}`);
+  if (typeof e.isRetryable === 'boolean')
+    bits.push(`retryable=${e.isRetryable}`);
+  return bits.join(' ');
+}
+
+function noProvider(): ServiceUnavailableException {
+  return new ServiceUnavailableException({
+    code: 'NO_PROVIDER',
+    message:
+      'No AI provider is enabled and configured. A platform administrator must enable one in Admin → AI Providers.',
+  });
+}
+
+function nothingToResume(): ConflictException {
+  return new ConflictException({
+    code: 'NOTHING_TO_RESUME',
+    message: 'There is no pending action to approve in this conversation.',
+  });
 }
 
 function isTextPart(part: unknown): part is { type: 'text'; text: string } {

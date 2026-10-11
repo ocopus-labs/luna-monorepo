@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 655,
+  "routeCount": 656,
   "routes": [
     {
       "method": "GET",
@@ -2379,6 +2379,35 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/business/:businessId/agent/consent",
+      "routePath": "/business/:businessId/agent/consent",
+      "controller": "AgentController",
+      "handler": "acknowledgeConsent",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/business/:businessId/agent/messages/:messageId/feedback",
       "routePath": "/business/:businessId/agent/messages/:messageId/feedback",
       "controller": "AgentController",
@@ -2401,7 +2430,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2430,7 +2459,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2459,7 +2488,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2488,7 +2517,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2517,7 +2546,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2546,7 +2575,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2575,7 +2604,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2604,7 +2633,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2633,7 +2662,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null
@@ -2662,7 +2691,7 @@
       ],
       "plan": "ai-assistant",
       "allowInactiveBusiness": false,
-      "allowGraceWrites": false,
+      "allowGraceWrites": true,
       "throttle": null,
       "skipThrottle": false,
       "cacheTtlSeconds": null

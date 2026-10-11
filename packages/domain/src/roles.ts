@@ -471,6 +471,44 @@ export const OWNER_ROLES: readonly UserRole[] = [
 ];
 
 /**
+ * Roles that may use the assistant (`/agent/*`, PRD 15 §2, brief D2).
+ *
+ * ACCOUNTANT is excluded: the assistant's whole surface is tool calls against
+ * live business data, and one approval click can turn a session into a write.
+ * The API guards every agent route with this list and the tool layer gives any
+ * other role an empty tool set; the web hides the nav entry from the same list.
+ */
+// A literal tuple (`as const`), not `UserRole[]`: the capability generator
+// evaluates `@BusinessRoles(...AGENT_ROLES)` from the declared type.
+export const AGENT_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+  USER_ROLES.STAFF,
+] as const satisfies readonly UserRole[];
+
+/**
+ * Roles that may read the whole business's assistant usage
+ * (`GET /agent/usage?scope=business`): the bill-payers. Same set as
+ * `OWNER_ROLES`, named for what it decides. Also drives `canManage` on
+ * `/agent/status` (upgrade and Features links).
+ */
+export const AGENT_MANAGE_ROLES: readonly UserRole[] = OWNER_ROLES;
+
+/** Roles that manage API keys (`/api-keys`, PRD 15 §2). */
+export const API_KEY_ROLES = [
+  USER_ROLES.SUPER_ADMIN,
+  USER_ROLES.FRANCHISE_OWNER,
+  USER_ROLES.RESTAURANT_OWNER,
+  USER_ROLES.MANAGER,
+] as const satisfies readonly UserRole[];
+
+export function isAgentRole(role: string): boolean {
+  return (AGENT_ROLES as readonly string[]).includes(role);
+}
+
+/**
  * Roles that may see decrypted customer PII: the customer list, a profile,
  * create and edit (customers-brief §3). Not ACCOUNTANT. The REST customer
  * controller uses this as its class floor; MCP checks `customers:read`, which

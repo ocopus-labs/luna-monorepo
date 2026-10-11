@@ -189,3 +189,31 @@ export { default as ConsentRow, type ConsentRowState } from './customers/Consent
 // Chart tones (the charts themselves are the `@ocopus/ui/charts` entry, so
 // LayerChart loads only where a chart is drawn; see charts/NOTICE.md).
 export { chartToneClass, type ChartTone } from './charts/tones';
+
+// Assistant (assistant brief §5.0)
+export { default as Composer } from './assistant/Composer.svelte';
+export { default as MessageText } from './assistant/MessageText.svelte';
+export {
+  default as ToolSteps,
+  toolStepStateWord,
+  toolStepsSummary,
+  type ToolStep,
+  type ToolStepState,
+} from './assistant/ToolSteps.svelte';
+export {
+  default as ApprovalCard,
+  approveLabel,
+  type ApprovalDetail,
+  type ApprovalState,
+} from './assistant/ApprovalCard.svelte';
+export { default as EnvelopeView } from './assistant/EnvelopeView.svelte';
+export {
+  formatValue,
+  readPath,
+  toEnvelope,
+  type Envelope,
+  type EnvelopeColumn,
+  type FormatContext,
+  type ValueFormat,
+} from './assistant/envelope';
+export { parseMarkdown, safeHref, type Block, type Inline } from './assistant/markdown';

@@ -97,6 +97,7 @@ Table restaurants {
   salesForecasts sales_forecasts [not null]
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
+  agentConsents agent_consents [not null]
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
   resources resources [not null]
@@ -145,6 +146,7 @@ Table users {
   agentSessions agent_sessions [not null]
   agentFeedback agent_feedback [not null]
   agentUsageDaily agent_usage_daily [not null]
+  agentConsents agent_consents [not null]
 }
 
 Table consent_records {
@@ -2252,6 +2254,30 @@ re-rating replaces rather than accumulates — the contract calls the endpoint
 idempotent.'
 }
 
+Table agent_consents {
+  id String [pk]
+  restaurantId String [not null]
+  userId String [not null]
+  version String [not null, note: '`ASSISTANT_DISCLOSURE_VERSION` from `@ocopus/domain`.']
+  providers Json [not null, note: 'Sorted provider slugs, e.g. ["cerebras","groq"].']
+  acknowledgedAt DateTime [default: `now()`, not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  user users [not null]
+
+  indexes {
+    (userId, restaurantId, version) [unique]
+  }
+
+  Note: 'Acknowledgement of the assistant\'s data disclosure, per user per business
+(BE-AI-03, PRD 15 AI-FR-28, decision D18). One row per disclosure version;
+`providers` is the sorted list of provider slugs the disclosure named when
+it was acknowledged, so a change to either re-asks. Not the generic
+`ConsentRecord`: that one is user-level with no business, and this consent
+is about what one business\'s data does.'
+}
+
 Table agent_usage_daily {
   id String [pk]
   restaurantId String [not null]
@@ -3113,6 +3139,10 @@ Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Cascade]
 Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
 
 Ref: agent_feedback.userId > users.id [delete: Cascade]
+
+Ref: agent_consents.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: agent_consents.userId > users.id [delete: Cascade]
 
 Ref: agent_usage_daily.restaurantId > restaurants.id [delete: Cascade]
 

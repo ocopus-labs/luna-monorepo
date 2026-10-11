@@ -1,5 +1,6 @@
 import { Module, OnModuleInit, Logger } from '@nestjs/common';
 import { PrismaModule } from 'src/modules/prisma/prisma.module';
+import { assertAiProviderEnv, isFakeAiActive } from 'src/lib/ai';
 import { AiProviderService } from './ai-provider.service';
 import { ModelCatalogService } from './model-catalog.service';
 import { AiAdminController } from './ai-admin.controller';
@@ -36,6 +37,15 @@ export class AiModule implements OnModuleInit {
    * admin panel has an explicit sync action for it.
    */
   async onModuleInit() {
+    // Outside the try on purpose: a fake provider in production, or a real one
+    // under NODE_ENV=test, must stop boot (also checked in main.ts; this covers
+    // test harnesses that build the app without it).
+    assertAiProviderEnv();
+    if (isFakeAiActive()) {
+      this.logger.warn(
+        'AI_PROVIDER_FAKE is on: the assistant answers from a script and no AI provider is called.',
+      );
+    }
     try {
       await this.providers.syncRegistry();
       await this.catalog.seedStaticModels();

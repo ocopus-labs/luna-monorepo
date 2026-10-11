@@ -186,3 +186,4 @@ export * from './customers/display';
 export * from './loyalty/api';
 export * from './coupons/api';
 export * from './campaigns/api';
+export * from './agent';

@@ -26,6 +26,7 @@ import {
 } from './lib/common/utils/global-prefix';
 import { RedisIoAdapter } from './lib/realtime/redis-io.adapter';
 import { assertPiiKeysConsistent } from './lib/crypto/pii-keys';
+import { assertAiProviderEnv } from './lib/ai/ai-provider-mode';
 import { smsSenderBootWarning } from './lib/sms/sms-boot-check';
 import { configureKeepAlive } from './lib/common/utils/http-server.util';
 
@@ -88,6 +89,10 @@ function validateEnv() {
   if (indexKey && indexKey.length < 32) {
     throw new Error('BLIND_INDEX_KEY must be at least 32 characters.');
   }
+
+  // The fake AI provider never in production; a real one never under
+  // NODE_ENV=test (src/lib/ai/ai-provider-mode.ts).
+  assertAiProviderEnv(process.env);
 
   // Both PII keys or neither, in every environment (BE-CUS-14): one without
   // the other silently breaks phone dedupe. Throws PII_KEYS_INCOMPLETE.

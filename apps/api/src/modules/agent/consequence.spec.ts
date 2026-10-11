@@ -56,19 +56,13 @@ describe('describeConsequence', () => {
       ).toBe('Write off 3 of inventory item i');
     });
 
-    it('counts the items on an order rather than dumping them', () => {
+    it('cancelling an order names the order, not its contents', () => {
       expect(
-        describeConsequence('create-order', {
-          orderType: 'dine_in',
-          items: [{}, {}],
+        describeConsequence('update-order-status', {
+          orderId: 'ORD-1043',
+          status: 'cancelled',
         }).text,
-      ).toBe('Create a dine in order with 2 items');
-      expect(
-        describeConsequence('create-order', {
-          orderType: 'takeaway',
-          items: [{}],
-        }).text,
-      ).toBe('Create a takeaway order with 1 item');
+      ).toBe('Mark order ORD-1043 as cancelled');
     });
   });
 

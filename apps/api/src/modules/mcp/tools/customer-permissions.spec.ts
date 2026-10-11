@@ -169,8 +169,14 @@ describe('list-customers masks contact details for STAFF', () => {
     expect(out).toContain('Priya Shah');
   });
 
-  it('STAFF get the insights top list without phone numbers', async () => {
-    const tools = forRole(USER_ROLES.STAFF, services());
+  it('STAFF get no insights tool: it carries business-wide spend (BE-AI-12)', () => {
+    expect(
+      forRole(USER_ROLES.STAFF, services()).has('get-customer-insights'),
+    ).toBe(false);
+  });
+
+  it('a revenue key without customers:export gets the insights top list masked', async () => {
+    const tools = registerFor(['customers:read', 'analytics:view'], services());
     const out = await run(tools, 'get-customer-insights');
     expect(out).not.toContain('9876543210');
     expect(out).toContain('•••• 3210');

@@ -1,5 +1,7 @@
 import {
+  decryptField,
   decryptJsonField,
+  encryptField,
   encryptJsonField,
   isEncryptionEnabled,
 } from 'src/lib/crypto/field-encryption';
@@ -14,7 +16,10 @@ import {
  * `agent_messages.parts`, a table with no encryption and no retention limit,
  * duplicating exactly the fields the `Customer` model protects with AES-256-GCM.
  *
- * **What is encrypted: tool `input` and `output`, not the whole part array.**
+ * **What is encrypted: tool `input`, `output` and `errorText`, not the whole
+ * part array.** `errorText` joined the list in BE-AI-11 (AI-24): a service
+ * exception message can echo the value it refused (a phone number, a name),
+ * and nothing searches it.
  *
  * Encrypting `parts` wholesale would break message search. `searchSessionIds`
  * unnests the array in SQL and matches `p->>'text'`, and no amount of ciphertext
@@ -52,7 +57,14 @@ interface EncryptedValue {
 }
 
 /** Fields of a tool part that can carry personal data. */
-const ENCRYPTED_FIELDS = ['input', 'output'] as const;
+const ENCRYPTED_FIELDS = ['input', 'output', 'errorText'] as const;
+
+/**
+ * What an undecryptable field reads as. `errorText` must stay a string (the
+ * SDK's `output-error` part requires one); the payload fields get an object
+ * the envelope renderer already knows how to show.
+ */
+export const UNDECRYPTABLE_TEXT = 'This result could not be decrypted.';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -134,7 +146,13 @@ export function decodeParts(parts: unknown): unknown[] {
     for (const field of ENCRYPTED_FIELDS) {
       const value = next[field];
       if (!isEncrypted(value)) continue;
-      next[field] = decodeValue(value[MARKER]);
+      const decoded = decodeValue(value[MARKER]);
+      next[field] =
+        field === 'errorText'
+          ? typeof decoded === 'string'
+            ? decoded
+            : UNDECRYPTABLE_TEXT
+          : decoded;
       changed = true;
     }
 
@@ -152,9 +170,43 @@ export function decodeParts(parts: unknown): unknown[] {
  * of ciphertext presented as data.
  */
 function decodeValue(ciphertext: string): unknown {
-  const decrypted: unknown = decryptJsonField(ciphertext);
-  if (isEncryptionEnabled() && decrypted === ciphertext) {
-    return { error: 'This result could not be decrypted.' };
+  if (!isEncryptionEnabled()) return decryptJsonField(ciphertext);
+  // `decryptField` signals failure two ways: the input back (dev) or `''`
+  // (production, BE-CUS-49). Neither can be a real payload — `encryptJsonField`
+  // never encrypts `''` (the smallest value, `JSON.stringify('')`, is `""`) —
+  // so both mean "cannot decrypt". Without the `''` case a production key
+  // problem decoded to an empty string, and a write-back (claimApprovals,
+  // replaceMessage) would have replaced the ciphertext with an encrypted `''`.
+  const raw = decryptField(ciphertext);
+  if (raw === ciphertext || raw === '') return { error: UNDECRYPTABLE_TEXT };
+  try {
+    return JSON.parse(raw) as unknown;
+  } catch {
+    return raw;
   }
-  return decrypted;
+}
+
+/**
+ * `agent_tool_calls.error_text`, encrypted the same way (BE-AI-11).
+ *
+ * The audit row keeps a redacted input and an output *summary*, but the error
+ * text is the service's own message and can echo the value it refused. Nobody
+ * queries it; it is read back only when someone investigates a failed call,
+ * with `decryptField`. Same no-key stance as `encodeParts`: plaintext in dev,
+ * a refusal in production.
+ */
+export function encodeToolErrorText(
+  text: string | null | undefined,
+): string | null {
+  if (text === undefined || text === null) return null;
+  if (!isEncryptionEnabled()) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        'FIELD_ENCRYPTION_KEY is not configured — refusing to persist assistant ' +
+          'tool error text as plaintext',
+      );
+    }
+    return text;
+  }
+  return encryptField(text);
 }

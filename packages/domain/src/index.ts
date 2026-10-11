@@ -28,3 +28,4 @@ export * from './customers';
 export * from './campaigns';
 export * from './billing';
 export * from './display';
+export * from './assistant';

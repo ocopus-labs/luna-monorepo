@@ -9,6 +9,7 @@
  * unit-tested directly, while `agent-tools.service.ts` does the SDK wiring.
  */
 
+import { isAgentRole } from '@ocopus/domain';
 import {
   USER_ROLES,
   getEffectivePermissions,
@@ -79,7 +80,9 @@ export interface AgentAccess {
  *
  * An unknown role gets nothing. Roles arrive from a plain string column, so a
  * typo, or a role added to the database ahead of the code, must fail closed
- * rather than inherit somebody else's access.
+ * rather than inherit somebody else's access. So does a known role outside
+ * `AGENT_ROLES` (ACCOUNTANT): the controller already refuses it, and the tool
+ * layer agrees rather than relying on that one guard (BE-AI-12).
  */
 export function deriveAgentAccess(
   role: string,
@@ -87,7 +90,7 @@ export function deriveAgentAccess(
   enabledFeatures?: readonly string[],
   featureGraceExpiresAt?: Date | string | null,
 ): AgentAccess {
-  if (!isKnownRole(role)) {
+  if (!isKnownRole(role) || !isAgentRole(role)) {
     return { scopes: [], permissions: [] };
   }
 
