@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getFeatureLabel } from '@ocopus/domain';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { LayoutProps } from './$types';
 
@@ -19,12 +20,12 @@
 {#if access && !access.view && business}
   <PageHeader title={label} />
   {#if access.reason === 'plan'}
-    <StateNotice
-      icon="kitchen"
-      title="The kitchen display isn't on your plan"
-      body="Send orders to the kitchen on screen, with timers, stations and sounds. It comes with the Pro plan."
-      href="/dashboard/billing"
-      action="See plans"
+    <PlanLockedNotice
+      feature="kds"
+      businessType={business.type}
+      tenant="/{business.type}/{business.slug}"
+      owner={access.canEnableFeature}
+      body="Send orders to the kitchen on screen, with timers, stations and sounds. Kitchen tickets (KOT) stay on every plan."
     />
   {:else if access.reason === 'feature_disabled' || access.reason === 'feature_unavailable_for_type'}
     <StateNotice

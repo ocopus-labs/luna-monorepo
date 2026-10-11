@@ -687,7 +687,7 @@
           <EmptyState
             icon="kitchen"
             title="The kitchen display isn't on your plan"
-            description="Tickets, timers, stations and sounds come with the Pro plan. An owner can upgrade."
+            description="Tickets, timers, stations and sounds come with Growth and the plans above it. An owner can upgrade."
             align="start"
           >
             {#snippet actions()}<Button size="touch" href="/dashboard/billing">See plans</Button

@@ -24,7 +24,8 @@ function context(role: string): BusinessContext {
       currency: 'INR',
       gst: false,
     },
-    subscription: { planFeatures: {} },
+    // A plan that grants every feature (plans v2: routes check the plan too).
+    subscription: { planFeatures: Object.fromEntries(FEATURE_REGISTRY.map((f) => [f.slug, true])) },
   } as unknown as BusinessContext;
 }
 

@@ -22,6 +22,7 @@
   import { pctLabel, trimQty } from '$lib/inventory/purchasing';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -100,13 +101,17 @@
   <!-- the tenant layout renders the outcome -->
 {:else if !access.prep}
   <InventoryHeader page={p} {access} current="prep" title="Prep" lead="What the kitchen makes." />
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled' ? 'Inventory is turned off' : 'You can’t open prep'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features.'
-      : `Your role in ${p.businessName} doesn’t include stock.`}
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled' ? 'Inventory is turned off' : 'You can’t open prep'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features.'
+        : `Your role in ${p.businessName} doesn’t include stock.`}
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-10 pb-24 sm:pb-8">
     <InventoryHeader

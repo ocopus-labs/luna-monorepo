@@ -71,6 +71,8 @@ export interface FeatureOption {
   readonly label: string;
   readonly description: string;
   readonly minimumTier: FeatureTier;
+  /** One of the Free plan's module picks (only true while on FREE). */
+  readonly freePick: boolean;
   readonly dependsOn: readonly string[];
   readonly isCore: boolean;
   readonly isEnabled: boolean;
@@ -247,6 +249,7 @@ export function parseBusinessFeatures(raw: unknown): BusinessFeatures {
               label: str(f.label, f.slug),
               description: str(f.description),
               minimumTier: tier(f.minimumTier),
+              freePick: f.freePick === true,
               dependsOn: strings(f.dependsOn),
               isCore: f.isCore === true,
               isEnabled: f.isEnabled === true,

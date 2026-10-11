@@ -10,6 +10,8 @@ import { tenantBase } from '$lib/tenant/paths';
 export interface LoyaltyAccess {
   /** Off when the `loyalty` feature is off (every route says feature_disabled). */
   readonly featureOn: boolean;
+  /** The plan doesn't include loyalty (Growth and up): say so, not "turn it on". */
+  readonly planLocked: boolean;
   /** The overview (figures, weekly bars, members by tier). */
   readonly overview: boolean;
   readonly overviewReason: CapabilityReason | null;

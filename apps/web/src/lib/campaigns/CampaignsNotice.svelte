@@ -1,10 +1,12 @@
 <script lang="ts">
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import type { CampaignsAccess, CampaignsPage } from './access';
 
   /**
-   * Why the campaign pages are closed: the opt-in `campaigns` feature is off
-   * (owners get the way to turn it on), or the role isn't MANAGER+.
+   * Why the campaign pages are closed: the plan doesn't include campaigns
+   * (Pro), the opt-in `campaigns` feature is off (owners get the way to turn
+   * it on), or the role isn't MANAGER+.
    */
   interface Props {
     page: CampaignsPage;
@@ -14,6 +16,14 @@
   const off = $derived(access.reason === 'feature_disabled');
 </script>
 
+{#if access.reason === 'plan'}
+  <PlanLockedNotice
+    feature="campaigns"
+    tenant={p.tenant}
+    owner={access.canEnableFeature}
+    body="Email customers who agreed to hear from you."
+  />
+{:else}
 <StateNotice
   icon={off ? 'lock' : 'forbidden'}
   title={off ? 'Campaigns are turned off' : 'Campaigns are run by managers'}
@@ -25,3 +35,4 @@
   href={off && access.canEnableFeature ? `${p.tenant}/settings/features` : null}
   action="Open Features"
 />
+{/if}
