@@ -28,18 +28,22 @@
    * (Dodo), or at the counter. Prepay is required when the restaurant says so
    * (`requirePrepayment`, or the order is above its prepay threshold).
    */
-  const { info, cart, slug, table, tableToken } = tableStore();
-  const currency = info.business.currency;
+  const store = tableStore();
+  const { cart, slug, table, tableToken } = store;
+  const info = $derived(store.info);
+  const currency = $derived(info.business.currency);
   const menuHref = `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`;
   const attempts = attemptStore(browserStorage(), `table:${slug}:${table}`);
 
   let name = $state('');
   let phone = $state('');
   let pin = $state('');
-  let askPin = $state(info.table?.pinRequired === true);
+  let askPin = $state(store.info.table?.pinRequired === true);
   let errors = $state<Record<string, string>>({});
   let placing = $state(false);
-  let placeError = $state<{ title: string; body?: string } | null>(null);
+  let placeError = $state<{ title: string; body?: string; notSeated?: boolean } | null>(null);
+  let checking = $state(false);
+  let recheckNote = $state<string | null>(null);
   let placed = $state<CheckoutAttempt | null>(null);
   let due = $state(0);
   let upi = $state<{ dataUrl: string; upiUrl: string | null } | null>(null);
@@ -60,6 +64,30 @@
           ? 'Ask a staff member to seat you, then you can order.'
           : null,
   );
+  // The owner's seated gate (BE-OO-25, off by default): the cart stays, and
+  // "Try again" re-reads the table once staff have seated the diner.
+  const notSeated = $derived(
+    placeError?.notSeated === true ||
+      (!!info.table?.valid && !info.table.paused && !info.table.seated),
+  );
+
+  async function recheck() {
+    checking = true;
+    recheckNote = null;
+    try {
+      const next = await store.recheckTable();
+      if (next.table?.valid && !next.table.paused && !next.table.seated) {
+        recheckNote = 'Still not seated. Ask the staff, then try again.';
+      } else if (placeError?.notSeated) {
+        placeError = null;
+      }
+    } catch {
+      recheckNote = 'We couldn’t reach the restaurant. Check your connection and try again.';
+    } finally {
+      checking = false;
+    }
+  }
+
   const canPlace = $derived(
     online && !tableBlock && !placing && cart.count > 0 && cart.quoteStatus === 'ready' && !cart.hasProblems,
   );
@@ -128,7 +156,12 @@
     }
     switch (err.code) {
       case 'TABLE_NOT_SEATED':
-        placeError = { title: 'Ask a staff member to seat you', body: 'Once you’re seated, you can order from here.' };
+        recheckNote = null;
+        placeError = {
+          title: 'Ask a staff member to seat you',
+          body: 'Once you’re seated, you can order from here. Your cart is kept.',
+          notSeated: true,
+        };
         return;
       case 'TABLE_PIN_REQUIRED':
         askPin = true;
@@ -327,10 +360,27 @@
   {#if !placed && cart.count > 0}
     <div class="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-background/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur">
       <div class="mx-auto max-w-[40rem]">
+        {#snippet seatActions()}
+          {#if notSeated}
+            <Button variant="outline" size="sm" onclick={recheck} loading={checking}>
+              {checking ? 'Checking…' : 'Try again'}
+            </Button>
+          {/if}
+        {/snippet}
+        {#snippet seatNote()}
+          {#if notSeated && recheckNote && !checking}<span class="mt-1 block">{recheckNote}</span>{/if}
+        {/snippet}
         {#if placeError}
-          <Alert tone="destructive" title={placeError.title} class="mb-3">{placeError.body}</Alert>
+          <Alert
+            tone={placeError.notSeated ? 'warning' : 'destructive'}
+            title={placeError.title}
+            class="mb-3"
+            actions={placeError.notSeated ? seatActions : undefined}
+          >{placeError.body}{@render seatNote()}</Alert>
         {:else if tableBlock}
-          <Alert tone="warning" class="mb-3">{tableBlock}</Alert>
+          <Alert tone="warning" class="mb-3" actions={notSeated ? seatActions : undefined}>
+            {tableBlock}{notSeated ? ' Your cart is kept.' : ''}{@render seatNote()}
+          </Alert>
         {:else if !online}
           <Alert tone="warning" class="mb-3">You’re offline. Reconnect to send your order.</Alert>
         {/if}

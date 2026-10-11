@@ -18852,7 +18852,7 @@
             "type": "string"
           },
           "riskFlags": {
-            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;\n[] on other orders.",
             "items": {
               "type": "string"
             },
@@ -19064,7 +19064,7 @@
             "type": "string"
           },
           "riskFlags": {
-            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.",
+            "description": "BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,\n`farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;\n[] on other orders.",
             "items": {
               "type": "string"
             },
@@ -29754,7 +29754,7 @@
             "type": "number"
           },
           "qrRequireSeated": {
-            "description": "BE-OO-25: QR place only while the table is seated. Default true.",
+            "description": "BE-OO-25: QR place only while the table is seated. Default false.",
             "type": "boolean"
           },
           "qrTablePin": {

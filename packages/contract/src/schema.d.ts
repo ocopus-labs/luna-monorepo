@@ -14514,7 +14514,8 @@ export interface components {
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             *     `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+             *     [] on other orders.
              */
             riskFlags: string[];
             staff?: {
@@ -14588,7 +14589,8 @@ export interface components {
             restaurantId: string;
             /**
              * @description BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-             *     `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+             *     `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+             *     [] on other orders.
              */
             riskFlags: string[];
             staffId?: string | null;
@@ -17738,7 +17740,7 @@ export interface components {
              *     them; `null` turns it off, `0` means every QR order. Default null.
              */
             qrPrepayAbove?: number | null;
-            /** @description BE-OO-25: QR place only while the table is seated. Default true. */
+            /** @description BE-OO-25: QR place only while the table is seated. Default false. */
             qrRequireSeated?: boolean;
             /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
             qrTablePin?: boolean;

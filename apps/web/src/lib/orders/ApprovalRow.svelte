@@ -6,7 +6,14 @@
   import { money } from '$lib/pos/money';
   import AgeText from './AgeText.svelte';
   import { classifyWrite } from './errors';
-  import { itemsSummary, paymentStatus, placeLabel, shortNumber, sourceLabel } from './format';
+  import {
+    itemsSummary,
+    paymentStatus,
+    placeLabel,
+    riskFlagLabels,
+    shortNumber,
+    sourceLabel,
+  } from './format';
   import ReasonField from './ReasonField.svelte';
 
   /**
@@ -47,6 +54,7 @@
 
   const name = $derived(order.customerName);
   const source = $derived(sourceLabel(order));
+  const risks = $derived(riskFlagLabels(order));
   const pay = $derived(paymentStatus(order.paymentStatus));
   const prepaid = $derived(order.paymentStatus === 'paid' || order.paymentStatus === 'partial');
   let busy = $state<'accept' | 'reject' | null>(null);
@@ -143,6 +151,15 @@
       <span class="truncate text-[0.8125rem] text-muted-foreground">
         {name ? `${name} · ` : ''}{itemsSummary(order, compact ? 2 : 3)}
       </span>
+      {#if risks.length > 0}
+        <span class="mt-1 flex flex-wrap gap-1.5">
+          {#each risks as risk (risk)}
+            <Badge tone="warning" class="h-5 gap-1 px-1.5"
+              ><Icon name="warning" size={16} />{risk}</Badge
+            >
+          {/each}
+        </span>
+      {/if}
     </a>
     <span class={cn('flex flex-col items-end', compact && 'self-start')}>
       <span class="text-sm font-semibold text-foreground tabular-nums"

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
-  import { Alert } from '@ocopus/ui';
+  import { Alert, Button } from '@ocopus/ui';
   import StoreMenuView from '$lib/store/StoreMenuView.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import { tableStore } from '$lib/store/context.svelte';
@@ -9,8 +9,30 @@
    * The QR table menu (PRD 06 §5.8, U01): the table is known from the code,
    * so the diner is never asked for it, nor to sign in, before browsing.
    */
-  const { info, menu, cart, slug, table, tableToken } = tableStore();
-  const t = info.table;
+  const store = tableStore();
+  const { menu, cart, slug, table, tableToken } = store;
+  const info = $derived(store.info);
+  const t = $derived(info.table);
+  // Only with the owner's seated gate on (BE-OO-25, off by default): the
+  // diner keeps the cart and re-checks once staff have seated them.
+  const notSeated = $derived(!!t && t.valid && !t.paused && !t.seated);
+  let checking = $state(false);
+  let recheckNote = $state<string | null>(null);
+
+  async function recheck() {
+    checking = true;
+    recheckNote = null;
+    try {
+      const next = await store.recheckTable();
+      if (next.table?.valid && !next.table.paused && !next.table.seated) {
+        recheckNote = 'Still not seated. Ask the staff, then try again.';
+      }
+    } catch {
+      recheckNote = 'We couldn’t reach the restaurant. Check your connection and try again.';
+    } finally {
+      checking = false;
+    }
+  }
 
   const blocked = $derived(
     !t || !t.valid
@@ -40,9 +62,23 @@
   onCheckout={() => goto(checkoutHref)}
 >
   {#snippet notice()}
+    {#snippet retry()}
+      <Button variant="outline" size="sm" onclick={recheck} loading={checking}>
+        {checking ? 'Checking…' : 'Try again'}
+      </Button>
+    {/snippet}
     {#if blocked}
-      <Alert tone="warning" class="mb-6" title={t?.valid === false ? 'This QR code is out of date' : 'You can look, not order yet'}>
-        {blocked} You can still browse the menu.
+      <Alert
+        tone="warning"
+        class="mb-6"
+        title={t?.valid === false ? 'This QR code is out of date' : 'You can look, not order yet'}
+        actions={notSeated ? retry : undefined}
+      >
+        {blocked}
+        {notSeated ? 'Your cart is kept while you wait.' : 'You can still browse the menu.'}
+        {#if notSeated && recheckNote && !checking}
+          <span class="mt-1 block">{recheckNote}</span>
+        {/if}
       </Alert>
     {/if}
   {/snippet}

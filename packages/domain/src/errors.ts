@@ -878,7 +878,7 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'tables',
     description:
-      'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25). Show "Ask a staff member to seat you".',
+      'QR place refused: the table has no open session (nobody seated it and no order is open on it) while `ordering.qrRequireSeated` is on (BE-OO-25; off by default, the owner opted in). Show "Ask a staff member to seat you", keep the cart and offer "Try again".',
   },
   TABLE_PIN_REQUIRED: {
     httpStatus: 400,

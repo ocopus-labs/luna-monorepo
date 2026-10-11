@@ -162,6 +162,7 @@ export const QR_RISK_FLAGS = [
   'newDevice',
   'farFromStore',
   'repeatRejectedDevice',
+  'tableNotSeated',
 ] as const;
 export type QrRiskFlag = (typeof QR_RISK_FLAGS)[number];
 

@@ -26,6 +26,21 @@ export function placeLabel(o: Pick<OrderView, 'orderType' | 'tableNumber'>): str
   return o.orderType === 'dine_in' && o.tableNumber ? `${o.tableNumber} · ${type}` : type;
 }
 
+/**
+ * BE-OO-28 hints worth a manager's look on the approval card, in plain words.
+ * `firstOrderOnTable` and `newDevice` are true for most QR orders, so they
+ * stay off the card; unknown flags are skipped.
+ */
+const RISK_FLAG_LABELS: Readonly<Record<string, string>> = {
+  tableNotSeated: "Table wasn't seated yet",
+  repeatRejectedDevice: 'Rejected here before',
+  farFromStore: 'Ordered from far away',
+};
+
+export function riskFlagLabels(o: Pick<OrderView, 'riskFlags'>): string[] {
+  return o.riskFlags.flatMap((f) => (RISK_FLAG_LABELS[f] ? [RISK_FLAG_LABELS[f]] : []));
+}
+
 /** "QR" / "Online" for customer orders; null for the POS. */
 export function sourceLabel(o: Pick<OrderView, 'orderSource'>): string | null {
   return o.orderSource && o.orderSource !== 'pos'

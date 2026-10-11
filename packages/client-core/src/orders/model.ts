@@ -73,6 +73,8 @@ export interface OrderView {
     readonly ewayBill: string | null;
   };
   readonly notes: string | null;
+  /** BE-OO-28 staff hints on a QR order (`tableNotSeated`, `newDevice`, …); [] elsewhere. */
+  readonly riskFlags: readonly string[];
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -178,6 +180,9 @@ export function parseOrder(raw: unknown): OrderView {
       : null,
     einvoice: { status: sn(r.einvoiceStatus), irn: sn(r.irn), ewayBill: sn(r.ewayBillNumber) },
     notes: sn(r.notes) ?? sn(r.specialInstructions) ?? sn(r.deliveryNotes),
+    riskFlags: Array.isArray(r.riskFlags)
+      ? r.riskFlags.filter((f): f is string => typeof f === 'string')
+      : [],
   };
 }
 

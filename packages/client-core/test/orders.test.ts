@@ -394,6 +394,14 @@ describe('order parsing', () => {
     expect(o.targetAt).toBe('2026-10-07T07:35:00Z');
   });
 
+  it('reads QR risk flags, strings only; [] when absent', () => {
+    expect(parseOrder({ id: 'o-1', riskFlags: ['tableNotSeated', 7, 'newDevice'] }).riskFlags).toEqual([
+      'tableNotSeated',
+      'newDevice',
+    ]);
+    expect(parseOrder({ id: 'o-2' }).riskFlags).toEqual([]);
+  });
+
   it('never exposes the raw actor id; newest audit first', () => {
     const o = parseOrder(raw);
     expect(o.audit[0]).toMatchObject({ action: 'status_changed', actorName: 'Ravi' });
