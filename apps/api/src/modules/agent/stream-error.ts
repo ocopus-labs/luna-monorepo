@@ -1,23 +1,48 @@
 /**
- * The `errorText` of a mid-stream `error` part (contract v1.7).
+ * The `errorText` the SDK writes for a failure inside a stream (contract v1.7).
  *
- * Once the stream has started the status code is already sent, so the only way
- * to tell the client *what* failed is the error part. It used to be the SDK's
- * default "An error occurred." — or, worse, a provider's raw message, which can
- * quote the prompt back. Now it is JSON with a registered code, so the client
- * switches on `code` and never pattern-matches prose (PRD 15 AI-FR-14).
+ * The SDK routes three kinds of failure through the same `onError` formatter:
+ * a provider/model error mid-stream, a tool call the model got wrong, and an
+ * application-executed tool that threw. Only the first is an outage; the other
+ * two belong on the tool step, in words the operator can act on ("Order not
+ * found"). So:
  *
- * Every mid-stream failure is reported as `PROVIDER_ERROR`: tool failures do
- * not reach here (they become `output-error` tool parts), so what is left is
- * the model call itself — the provider dropping, timing out or refusing.
+ *  - a `ToolExecutionFailure` (our tool wrapper's already-sanitised message)
+ *    is returned as-is — it lands in the tool part's `errorText`, which is
+ *    encrypted at rest;
+ *  - an invalid or unknown tool call gets a fixed sentence;
+ *  - anything else is the provider: JSON `{ code: 'PROVIDER_ERROR', message }`
+ *    so the client switches on `code` (PRD 15 AI-FR-14). Never the provider's
+ *    raw text, which can quote the prompt back.
  *
  * Import-free so it is unit-testable without the ESM `ai` package.
  */
 export const STREAM_ERROR_MESSAGE =
   "The assistant's AI service stopped responding. Your conversation is saved.";
 
+export const INVALID_TOOL_CALL_MESSAGE =
+  "The assistant asked for this in a way the tool couldn't accept, so nothing was run.";
+
+/** A tool's own failure, already reduced to operator-safe text. */
+export class ToolExecutionFailure extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ToolExecutionFailure';
+  }
+}
+
+/** SDK errors that mean "the model called a tool badly", not an outage. */
+const INVALID_TOOL_CALL_ERRORS = new Set([
+  'AI_InvalidToolInputError',
+  'AI_NoSuchToolError',
+  'AI_ToolCallRepairError',
+]);
+
 export function streamErrorText(error: unknown): string {
-  void error;
+  if (error instanceof ToolExecutionFailure) return error.message;
+  if (error instanceof Error && INVALID_TOOL_CALL_ERRORS.has(error.name)) {
+    return INVALID_TOOL_CALL_MESSAGE;
+  }
   return JSON.stringify({
     code: 'PROVIDER_ERROR',
     message: STREAM_ERROR_MESSAGE,

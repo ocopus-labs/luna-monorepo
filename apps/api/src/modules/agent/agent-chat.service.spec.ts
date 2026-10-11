@@ -4,6 +4,7 @@ import { ConflictException, ForbiddenException } from '@nestjs/common';
 import { tool, zodSchema } from 'ai';
 import { z } from 'zod';
 import { AgentChatService, type AgentChatRequest } from './agent-chat.service';
+import { ToolExecutionFailure } from './stream-error';
 import {
   FAKE_PROVIDER,
   createFakeModel,
@@ -168,6 +169,9 @@ function setup(opts: { failAfterTool?: boolean } = {}) {
       ),
       execute: (input: unknown) => {
         executions.push(input);
+        if ((input as { orderId?: string }).orderId === 'ORD-404') {
+          return Promise.reject(new ToolExecutionFailure('Order not found'));
+        }
         return Promise.resolve({ kind: 'text', text: 'Order cancelled' });
       },
     }),
@@ -445,6 +449,33 @@ describe('AgentChatService with the fake provider', () => {
     );
     expect(pending).toHaveLength(1);
     expect(pending[0]).not.toBe(callId);
+  });
+
+  it("a tool that fails after approval shows the tool's error, not an outage", async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'cancel order ORD-404' }],
+      },
+    });
+    const [callId] = pendingCallIds(t.sessions.messages[1].parts);
+    const body = await t.send({
+      approvals: [{ toolCallId: callId, approved: true }],
+    });
+    expect(body).toContain('Order not found');
+    expect(body).not.toContain('PROVIDER_ERROR');
+    const part = (
+      t.sessions.messages[1].parts as {
+        toolCallId?: string;
+        state?: string;
+        errorText?: string;
+      }[]
+    ).find((p) => p.toolCallId === callId);
+    expect(part).toMatchObject({
+      state: 'output-error',
+      errorText: 'Order not found',
+    });
   });
 
   it('a decline runs nothing and the model says so', async () => {

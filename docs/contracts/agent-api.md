@@ -380,7 +380,7 @@ The SDK's HMAC signs the approval request, not the transcript; the server-built 
 keeps the input it recorded, so a client can no longer swap a ₹450 refund for ₹45,000.
 
 **Mid-stream errors.** Once the stream has started, a failure arrives as an `error` part
-whose `errorText` is JSON: `{"code":"PROVIDER_ERROR","message":"…"}` (v1.7). Parse it,
+whose `errorText` is JSON: `{"code":"PROVIDER_ERROR","message":"…"}` (v1.7). A tool that fails keeps its own sentence in the tool part's `errorText` (not JSON). Parse the stream error part,
 and fall back to `UNKNOWN` when it is not JSON. The partial turn is saved.
 
 > Previously the client sent the entire `messages` array and the server replayed it into the
