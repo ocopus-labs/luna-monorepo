@@ -377,6 +377,10 @@ export class AdminPlanDto {
   /** -1 = unlimited, 0 = not included. */
   maxTeamMembers: number;
   maxOrdersPerMonth: number;
+  /** Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05). */
+  aiMessagesPerPeriod: number;
+  /** Assistant messages for the whole trial. */
+  aiTrialMessages: number;
   isPublic: boolean;
   sortOrder: number;
   /** active | archived */

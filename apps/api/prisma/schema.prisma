@@ -117,6 +117,8 @@ model Restaurant {
   agentSessions         AgentSession[]
   agentUsageDaily       AgentUsageDaily[]
   agentConsents         AgentConsent[]
+  aiAllowancePeriods    AiAllowancePeriod[]
+  aiAllowanceLedger     AiAllowanceLedger[]
   appointments          Appointment[]
   staffCommissions      StaffCommission[]
   resources             Resource[]
@@ -2272,6 +2274,15 @@ model SubscriptionPlan {
   maxTeamMembers    Int @map("max_team_members")
   maxOrdersPerMonth Int @map("max_orders_per_month")
 
+  /// Assistant messages per business per allowance period (BE-AI-05, brief
+  /// §7.3, D6): one user turn = one message; -1 = unlimited, 0 = none. The
+  /// period is the business-local calendar month. Planning defaults (Pro
+  /// 1,000, Enterprise 5,000), editable from the platform plan editor.
+  aiMessagesPerPeriod Int @default(0) @map("ai_messages_per_period")
+  /// The same allowance for the app-side trial on this plan, for the whole
+  /// trial (Pro trial 150 for the 14 days).
+  aiTrialMessages     Int @default(0) @map("ai_trial_messages")
+
   // Feature Flags
   features Json // { kitchenDisplay, analytics, inventory, expenses, api, whiteLabel }
 
@@ -2774,7 +2785,9 @@ model AiModel {
   isFree        Boolean  @default(false) @map("is_free")
   contextWindow Int?     @map("context_window")
   supportsTools Boolean  @default(false) @map("supports_tools")
-  enabled       Boolean  @default(true)
+  /// New models arrive disabled (BE-AI-10, AI-11): a model a provider just
+  /// listed is not the live model until a platform admin enables it.
+  enabled       Boolean  @default(false)
   isDefault     Boolean  @default(false) @map("is_default")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
@@ -2882,9 +2895,11 @@ model AgentMessage {
 /// denormalised so a tenant-scoped compliance query does not have to join
 /// through two tables to find out what the assistant did to a business.
 model AgentToolCall {
-  id           String @id @default(uuid())
-  messageId    String @map("message_id")
-  sessionId    String @map("session_id")
+  id           String  @id @default(uuid())
+  /// Null once the retention job purged the conversation (BE-AI-16, D11): the
+  /// row stays as the audit record, without its payload.
+  messageId    String? @map("message_id")
+  sessionId    String? @map("session_id")
   restaurantId String @map("restaurant_id")
   /// The AI SDK's call id, unique within a session's run.
   toolCallId   String @map("tool_call_id")
@@ -2907,8 +2922,8 @@ model AgentToolCall {
   durationMs Int?     @map("duration_ms")
   createdAt  DateTime @default(now()) @map("created_at")
 
-  message AgentMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  session AgentSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  message AgentMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
+  session AgentSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
 
   @@unique([messageId, toolCallId])
   @@index([messageId])
@@ -2993,6 +3008,61 @@ model AgentUsageDaily {
   @@unique([restaurantId, userId, date])
   @@index([restaurantId, date])
   @@map("agent_usage_daily")
+}
+
+/// One assistant allowance period per business (BE-AI-05, brief §7.3): the
+/// counter the reservation increments atomically. `planLimit` is refreshed
+/// from the entitled plan on every reservation (an upgrade mid-month takes
+/// effect at once); `bonus` is the sum of pack and comp grants in the ledger.
+/// `used` counts reserved user turns (released only when a turn failed before
+/// the first provider call). -1 `planLimit` = unlimited.
+model AiAllowancePeriod {
+  id           String    @id @default(uuid())
+  restaurantId String    @map("restaurant_id")
+  /// `YYYY-MM` (business-local calendar month) or `trial:<subscriptionId>`.
+  periodKey    String    @map("period_key")
+  periodStart  DateTime  @map("period_start")
+  periodEnd    DateTime  @map("period_end")
+  planLimit    Int       @map("plan_limit")
+  bonus        Int       @default(0)
+  used         Int       @default(0)
+  /// Owner emails at 80 % and 100 %, once per period (claimed by update).
+  warned80At   DateTime? @map("warned_80_at")
+  warned100At  DateTime? @map("warned_100_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@unique([restaurantId, periodKey])
+  @@map("ai_allowance_periods")
+}
+
+/// Every change to a business's assistant allowance (BE-AI-05): plan grants
+/// (and their changes), pack and comp grants (D9: packs are not sold yet, the
+/// row shape is ready), consumption per user turn and its release. Append-only;
+/// `AiAllowancePeriod` is the running total the hot path reads.
+model AiAllowanceLedger {
+  id           String   @id @default(uuid())
+  restaurantId String   @map("restaurant_id")
+  periodKey    String   @map("period_key")
+  /// grant | consume | release
+  kind         String
+  /// plan | pack | comp | turn
+  source       String
+  /// Positive for grants and consumption; a release carries the count it gives back.
+  messages     Int
+  userId       String?  @map("user_id")
+  sessionId    String?  @map("session_id")
+  /// Who granted a pack or comp (platform admin), null for the system.
+  createdById  String?  @map("created_by_id")
+  note         String?
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, periodKey, createdAt])
+  @@map("ai_allowance_ledger")
 }
 
 model DeviceToken {
