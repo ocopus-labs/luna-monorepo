@@ -10,6 +10,7 @@
  */
 
 import { ApiError } from '@ocopus/contract';
+import { readStored, writeStored, STORAGE_KEYS, type StorageAreas } from '../storage/registry';
 import type { DisplayQueueOrder } from './model';
 
 // ── Why a board can't show numbers (§4.1.6) ─────────────────────────────
@@ -266,4 +267,25 @@ export function shouldReloadKiosk(opts: {
   if (opts.busy) return false;
   if (opts.deployed) return true;
   return opts.now - opts.openedAt > KIOSK_MIN_UPTIME_MS && hourIn(opts.timeZone, opts.now) === 4;
+}
+
+// ── Per-device throttle id ────────────────────────────────────────────────
+
+/** The header the board sends; the API keys its board limits on IP + slug + this. */
+export const BOARD_DEVICE_HEADER = 'x-board-device';
+
+/**
+ * This screen's random id, minted once and kept in localStorage, so two TVs
+ * of one restaurant behind one address each get their own rate-limit budget
+ * (the API falls back to IP + slug without it). Not a credential.
+ */
+export function boardDeviceId(
+  areas: StorageAreas,
+  mint: () => string = () => globalThis.crypto.randomUUID(),
+): string {
+  const existing = readStored<string>(areas, STORAGE_KEYS.boardDevice);
+  if (existing) return existing;
+  const id = mint();
+  writeStored(areas, STORAGE_KEYS.boardDevice, id);
+  return id;
 }

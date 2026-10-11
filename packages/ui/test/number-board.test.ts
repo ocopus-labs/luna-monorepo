@@ -53,11 +53,12 @@ describe('NumberBoard', () => {
     ).toBeInTheDocument();
   });
 
-  it('dims stale numbers', () => {
+  it('dims stale numbers: 75 % on light, 60 % on dark (both keep 3:1)', () => {
     render(NumberBoard, { props: { preparing, ready, dimmed: true } });
     for (const list of screen.getAllByRole('list')) {
-      expect(list).toHaveClass('opacity-60');
+      expect(list).toHaveClass('opacity-75', 'dark:opacity-60');
       expect(list).not.toHaveClass('opacity-40');
+      expect(list).not.toHaveClass('opacity-60');
     }
   });
 

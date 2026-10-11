@@ -42,7 +42,7 @@
   import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { browser } from '$app/environment';
   import { useKioskReload, useWakeLock } from '$lib/display/kiosk.svelte';
-  import { publicClient } from '$lib/display/public-client';
+  import { boardClient } from '$lib/display/public-client';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
   import { useAlertSounds, useSurfaceTheme } from './surface.svelte';
@@ -92,7 +92,7 @@
 
   // The mode is fixed for the life of a board (one per route).
   const isPublic = untrack(() => mode === 'public');
-  const client = isPublic ? publicClient() : browserStaffClient();
+  const client = isPublic ? boardClient() : browserStaffClient();
   const apiBase = publicEnv().PUBLIC_API_BASE ?? '';
   const manager = () =>
     browser ? (isPublic ? publicOrdersSocketManager(apiBase) : ordersSocketManager(apiBase)) : null;

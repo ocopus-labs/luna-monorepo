@@ -568,7 +568,7 @@ export function fetchAdminMaintenance(client: PolicyClient): Promise<Maintenance
 
 export function setAdminMaintenance(
   client: PolicyClient,
-  body: { on: boolean; message: string | null; until: string | null },
+  body: { on: boolean; message: string | null; until: string | null; startsAt?: string | null },
 ): Promise<MaintenanceStatus> {
   return unwrap(client.api.PUT('/api/v1/admin/maintenance', { body }));
 }

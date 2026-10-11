@@ -55,6 +55,7 @@ export {
   formatUserDate,
   formatUserDateTime,
   formatUserTime,
+  formatClockTime,
   supportedTimeZones,
   type UserDateStyle,
   timeZoneLabel,
@@ -145,6 +146,8 @@ export * from './pos/stock';
 export * from './pos/promotions';
 export * from './orders/model';
 export * from './orders/board';
+export * from './maintenance/maintenance';
+export * from './maintenance/notices';
 export * from './orders/api';
 export * from './orders/gateway-attempt';
 export * from './orders/refund-attempts';

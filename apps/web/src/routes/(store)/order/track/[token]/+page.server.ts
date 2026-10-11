@@ -1,5 +1,5 @@
 import { ApiError, fetchTrackedOrder, trackingExpiredOf } from '@ocopus/client-core';
-import { adoptPalette, serverStoreClient } from '$lib/server/store';
+import { adoptPalette, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 
 /**
@@ -23,6 +23,7 @@ export const load: PageServerLoad = async (event) => {
       palette: adoptPalette(event.locals, order.business?.palette ?? 'ledger'),
     };
   } catch (err) {
+    redirectOnMaintenance(err, event);
     const expired = trackingExpiredOf(err);
     if (expired) return { order: null, missing: false, expired, unavailable: false };
     if (err instanceof ApiError && err.status === 404) {

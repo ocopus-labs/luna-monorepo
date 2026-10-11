@@ -1,6 +1,13 @@
-import { ApiError, createCustomerClient, type PolicyClient } from '@ocopus/client-core';
+import {
+  ApiError,
+  createCustomerClient,
+  isMaintenanceError,
+  maintenanceUrl,
+  returnToFromUrl,
+  type PolicyClient,
+} from '@ocopus/client-core';
 import { isBusinessPalette } from '@ocopus/domain';
-import type { RequestEvent } from '@sveltejs/kit';
+import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { serverConfig } from './env';
 
 /**
@@ -47,4 +54,14 @@ export function adoptPalette(locals: App.Locals, palette: string): string | unde
     return palette;
   }
   return undefined;
+}
+
+/**
+ * A customer page's SSR load during platform maintenance (§6.2, G11): a 503
+ * `MAINTENANCE` sends the guest to `/maintenance` with this path + query as
+ * the way back, instead of rendering "We can't load your order". Anything
+ * else returns so the caller classifies it.
+ */
+export function redirectOnMaintenance(err: unknown, event: Pick<RequestEvent, 'url'>): void {
+  if (isMaintenanceError(err)) redirect(303, maintenanceUrl(returnToFromUrl(event.url)));
 }

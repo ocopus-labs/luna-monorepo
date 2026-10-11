@@ -12,6 +12,7 @@ import {
   type CustomerSessionUser,
   type PolicyClient,
 } from '@ocopus/client-core';
+import { goToMaintenance } from '$lib/display/public-client';
 import { publicEnv } from '$lib/env';
 
 /**
@@ -35,7 +36,11 @@ export const customer = new CustomerState();
 
 let client: PolicyClient | undefined;
 
-/** The browser's customer API client: 401 → sign-in in place (ONL-FR-16). */
+/**
+ * The browser's customer API client: 401 → sign-in in place (ONL-FR-16);
+ * 503 MAINTENANCE → `/maintenance` with this page as the way back (§6.2,
+ * G11), so the cart and any checkout attempt in storage survive the trip.
+ */
 export function storeClient(): PolicyClient {
   client ??= createCustomerClient({
     baseUrl: publicEnv().PUBLIC_API_BASE,
@@ -46,6 +51,7 @@ export function storeClient(): PolicyClient {
       customer.user = null;
       customer.signInOpen = true;
     },
+    onMaintenance: goToMaintenance,
   });
   return client;
 }

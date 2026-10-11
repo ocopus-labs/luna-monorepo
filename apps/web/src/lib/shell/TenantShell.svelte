@@ -12,6 +12,7 @@
   import BusinessSwitcher from './BusinessSwitcher.svelte';
   import MoreSheet from './MoreSheet.svelte';
   import NavGroups from './NavGroups.svelte';
+  import PlatformNotice from './PlatformNotice.svelte';
   import ShellPlanes from './ShellPlanes.svelte';
   import UserMenu from './UserMenu.svelte';
   import DeletionBanner from '$lib/account/DeletionBanner.svelte';
@@ -84,6 +85,11 @@
   // screen through its load data. No rail, bottom nav, planes or padding;
   // the till brings its own rail and its own way to the app nav.
   const till = $derived(page.data.shellFocus === true);
+  // A super admin's own session passes maintenance (D17); everyone else,
+  // including a support session, is sent to /maintenance when it starts.
+  const watchMaintenance = $derived(
+    !(page.data.user?.role === 'super_admin' && !page.data.impersonatedBy),
+  );
   let moreButton = $state<HTMLButtonElement | null>(null);
 
   function setMoreOpen(open: boolean) {
@@ -98,6 +104,7 @@
 </script>
 
 {#snippet banners()}
+  <PlatformNotice {watchMaintenance} initial={page.data.maintenance ?? null} />
   {#if pendingDeletion}<DeletionBanner deletion={pendingDeletion} />{/if}
   {#if showPlanBanner && planBanner}<BillingBanner
       banner={planBanner.banner}
@@ -106,13 +113,16 @@
 {/snippet}
 
 {#if till}
+  <!-- The till keeps the whole screen: no banner, but it still moves to
+       /maintenance when maintenance starts. -->
+  <PlatformNotice {watchMaintenance} display={false} />
   <main id="main" tabindex="-1" data-till class="h-dvh overflow-hidden bg-background outline-none">
     {@render children()}
   </main>
 {:else}
   <ShellPlanes
     contentClass="max-w-6xl"
-    banner={pendingDeletion || (showPlanBanner && planBanner) ? banners : undefined}
+    banner={banners}
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
   >
     {#snippet railHeader()}
