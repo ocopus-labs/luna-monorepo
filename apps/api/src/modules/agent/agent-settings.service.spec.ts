@@ -188,20 +188,23 @@ describe('AgentRoleGuard', () => {
     await expect(guard.canActivate(ctx('manager'))).resolves.toBe(true);
   });
 
-  it('leaves requests without a membership to the global guards', async () => {
+  it('fails closed when the membership is missing', async () => {
     const t = setup({ assistant: { roles: [] } });
     const guard = new AgentRoleGuard(t.service);
-    await expect(guard.canActivate(ctx(undefined))).resolves.toBe(true);
+    await expect(guard.canActivate(ctx(undefined))).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });
 
 describe('AgentRetentionService (BE-AI-16, D11)', () => {
   function retention(batches: string[][]) {
-    const calls: { scrub: unknown[]; deleted: unknown[]; where: unknown[] } = {
-      scrub: [],
-      deleted: [],
-      where: [],
-    };
+    const calls: {
+      scrub: unknown[];
+      deleted: unknown[];
+      where: unknown[];
+      ledger: unknown[];
+    } = { scrub: [], deleted: [], where: [], ledger: [] };
     const queue = [...batches];
     const prisma = {
       agentSession: {
@@ -220,6 +223,12 @@ describe('AgentRetentionService (BE-AI-16, D11)', () => {
           return Promise.resolve({ count: 0 });
         }),
       },
+      aiAllowanceLedger: {
+        updateMany: jest.fn((args: unknown) => {
+          calls.ledger.push(args);
+          return Promise.resolve({ count: 0 });
+        }),
+      },
       $transaction: jest.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
     };
     return {
@@ -229,28 +238,43 @@ describe('AgentRetentionService (BE-AI-16, D11)', () => {
     };
   }
 
-  it('purges deleted (30 days) and inactive (180 days) sessions, scrubbing tool-call payloads first', async () => {
+  const due = {
+    OR: [
+      { deletedAt: { lt: new Date('2026-09-11T00:00:00Z') } },
+      { lastMessageAt: { lt: new Date('2026-04-14T00:00:00Z') } },
+    ],
+  };
+
+  it('purges deleted (30 days) and inactive (180 days) sessions, re-checking the rule in every statement', async () => {
     const t = retention([['s-1', 's-2']]);
-    const now = new Date('2026-10-11T00:00:00Z');
-    const { purged } = await t.service.sweep(now);
+    const { purged } = await t.service.sweep(new Date('2026-10-11T00:00:00Z'));
     expect(purged).toBe(2);
-    expect(t.calls.where[0]).toEqual({
-      OR: [
-        { deletedAt: { lt: new Date('2026-09-11T00:00:00Z') } },
-        { lastMessageAt: { lt: new Date('2026-04-14T00:00:00Z') } },
-      ],
-    });
-    // The audit rows stay (FK SET NULL); only their payload is cleared.
+    expect(t.calls.where[0]).toEqual(due);
+    // The audit rows stay (FK SET NULL); only their payload is cleared, and
+    // only for conversations still due when the statement runs.
     expect(t.calls.scrub[0]).toMatchObject({
-      where: { sessionId: { in: ['s-1', 's-2'] } },
+      where: { sessionId: { in: ['s-1', 's-2'] }, session: due },
       data: { errorText: null },
     });
     expect(t.calls.deleted[0]).toEqual({
-      where: { id: { in: ['s-1', 's-2'] } },
+      where: { id: { in: ['s-1', 's-2'] }, ...due },
     });
   });
 
-  it('does nothing when nothing is due', async () => {
+  it('clears orphaned tool-call payloads and ages the ledger after 180 days', async () => {
+    const t = retention([]);
+    await t.service.sweep(new Date('2026-10-11T00:00:00Z'));
+    expect(t.calls.scrub.at(-1)).toMatchObject({
+      where: { sessionId: null },
+      data: { errorText: null },
+    });
+    expect(t.calls.ledger[0]).toMatchObject({
+      where: { createdAt: { lt: new Date('2026-04-14T00:00:00Z') } },
+      data: { userId: null, sessionId: null },
+    });
+  });
+
+  it('runs no purge transaction when nothing is due', async () => {
     const t = retention([]);
     await expect(t.service.sweep(new Date())).resolves.toEqual({ purged: 0 });
     expect(t.prisma.$transaction).not.toHaveBeenCalled();

@@ -98,6 +98,7 @@ Table restaurants {
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
   agentConsents agent_consents [not null]
+  agentToolCalls agent_tool_calls [not null]
   aiAllowancePeriods ai_allowance_periods [not null]
   aiAllowanceLedger ai_allowance_ledger [not null]
   appointments appointments [not null]
@@ -2241,6 +2242,8 @@ mcp/destructive-tools.ts `requiresApproval`), and who answered.']
   createdAt DateTime [default: `now()`, not null]
   message agent_messages
   session agent_sessions
+  restaurant restaurants [not null, note: 'Tenant FK: the audit row lives and dies with its business, now that it
+outlives its conversation.']
 
   indexes {
     (messageId, toolCallId) [unique]
@@ -3201,6 +3204,8 @@ Ref: agent_messages.sessionId > agent_sessions.id [delete: Cascade]
 Ref: agent_tool_calls.messageId > agent_messages.id [delete: Set Null]
 
 Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Set Null]
+
+Ref: agent_tool_calls.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
 

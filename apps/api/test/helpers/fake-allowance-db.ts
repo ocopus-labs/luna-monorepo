@@ -217,6 +217,25 @@ export function fakeAllowanceDb(
         undo.push(() => (row.messages = before));
         return 1;
       }
+      if (q.includes('SET "bonus" = "bonus" +')) {
+        const [bonus, rid, key] = v as [number, string, string];
+        const row = findPeriod(rid, key);
+        if (!row) return 0;
+        const before = {
+          bonus: row.bonus,
+          w80: row.warned80At,
+          w100: row.warned100At,
+        };
+        row.bonus += bonus;
+        row.warned80At = null;
+        row.warned100At = null;
+        undo.push(() => {
+          row.bonus = before.bonus;
+          row.warned80At = before.w80;
+          row.warned100At = before.w100;
+        });
+        return 1;
+      }
       if (q.includes('DO UPDATE') && q.includes('"bonus"')) {
         const [, rid, key, start, end, limit, bonus] = v as [
           string,
@@ -340,8 +359,8 @@ export function fakeAllowanceDb(
     businessUser: {
       findMany: () =>
         Promise.resolve(
-          (init.owners ?? ['owner@spice.in']).map((email) => ({
-            user: { email },
+          (init.owners ?? ['owner@spice.in']).map((email, i) => ({
+            user: { id: `owner-${i + 1}`, email },
           })),
         ),
     },

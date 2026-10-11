@@ -59,16 +59,19 @@ export function periodFor(
   now: Date,
 ): AllowancePeriod {
   const planLimit = entitlement.limits.aiMessages;
-  if (
-    entitlement.entitled === 'trial' &&
-    entitlement.subscriptionId &&
-    entitlement.trialEndsAt &&
-    entitlement.trialEndsAt.getTime() > now.getTime()
-  ) {
+  // A trial keeps its own key even without a usable end date (the trial
+  // allowance must never be charged to, or carry into, a paid month's key);
+  // the period then ends with the month.
+  if (entitlement.entitled === 'trial' && entitlement.subscriptionId) {
+    const end =
+      entitlement.trialEndsAt &&
+      entitlement.trialEndsAt.getTime() > now.getTime()
+        ? entitlement.trialEndsAt
+        : monthStart(now, timezone, 1);
     return {
       key: `trial:${entitlement.subscriptionId}`,
       start: startOfDayOffsetInTz(now, 0, timezone),
-      end: entitlement.trialEndsAt,
+      end,
       planLimit,
     };
   }

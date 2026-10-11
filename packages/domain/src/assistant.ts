@@ -14,7 +14,7 @@
  */
 
 /** Current disclosure version. A new value re-asks every user once. */
-export const ASSISTANT_DISCLOSURE_VERSION = '2026-10-11.2.draft';
+export const ASSISTANT_DISCLOSURE_VERSION = "2026-10-11.2.draft";
 
 /**
  * How long conversations are kept (brief §8.8, BE-AI-16, decision D11). The
@@ -46,9 +46,9 @@ export interface AssistantDisclosureCopy {
  */
 export function joinProviderLabels(labels: readonly string[]): string {
   const clean = labels.map((l) => l.trim()).filter(Boolean);
-  if (clean.length === 0) return 'our AI providers';
+  if (clean.length === 0) return "our AI providers";
   if (clean.length === 1) return clean[0];
-  return `${clean.slice(0, -1).join(', ')} and ${clean[clean.length - 1]}`;
+  return `${clean.slice(0, -1).join(", ")} and ${clean[clean.length - 1]}`;
 }
 
 /** The disclosure text for the providers the status endpoint named. */
@@ -57,14 +57,14 @@ export function assistantDisclosure(
 ): AssistantDisclosureCopy {
   const providers = joinProviderLabels(providerLabels);
   return {
-    heading: 'Before you start',
+    heading: "Before you start",
     body: [
       `Your questions, and the business and customer data the assistant reads to answer them, are sent to ${providers} to generate replies. These services may process the data outside India.`,
-      `Conversations are stored encrypted. A conversation you delete is removed for good after ${ASSISTANT_RETENTION.deletedDays} days, and one with no activity for ${ASSISTANT_RETENTION.inactiveDays} days is removed automatically. The record of changes the assistant made stays in the business audit log. The assistant follows your role’s permissions and asks before changing anything.`,
+      `The customer details the assistant looks up are stored encrypted with the conversation. A conversation you delete is removed for good after ${ASSISTANT_RETENTION.deletedDays} days, and one with no activity for ${ASSISTANT_RETENTION.inactiveDays} days is removed automatically. The record of changes the assistant made stays in the business audit log. The assistant follows your role’s permissions and asks before changing anything.`,
     ],
-    checkbox: 'I understand',
-    action: 'Start using the assistant',
-    linkLabel: 'How the assistant handles data',
+    checkbox: "I understand",
+    action: "Start using the assistant",
+    linkLabel: "How the assistant handles data",
   };
 }
 
@@ -93,7 +93,7 @@ export const ASSISTANT_TURN_TOKEN_CEILING = 60_000;
  * Roles an owner can switch the assistant off for (BE-AI-06, D2). Owners,
  * franchise owners and super admins always have it; ACCOUNTANT never does.
  */
-export const ASSISTANT_OPTIONAL_ROLES = ['manager', 'staff'] as const;
+export const ASSISTANT_OPTIONAL_ROLES = ["manager", "staff"] as const;
 export type AssistantOptionalRole = (typeof ASSISTANT_OPTIONAL_ROLES)[number];
 
 /** `settings.assistant` as the API stores and returns it. */
@@ -108,7 +108,7 @@ export interface AssistantSettings {
 
 export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
   dailyLimitPerPerson: ASSISTANT_DEFAULT_DAILY_LIMIT,
-  roles: ['manager', 'staff'],
+  roles: ["manager", "staff"],
   disabledProviders: [],
 };
 
@@ -118,13 +118,13 @@ export const DEFAULT_ASSISTANT_SETTINGS: AssistantSettings = {
  */
 export function readAssistantSettings(raw: unknown): AssistantSettings {
   const s =
-    raw && typeof raw === 'object' && !Array.isArray(raw)
+    raw && typeof raw === "object" && !Array.isArray(raw)
       ? (raw as Record<string, unknown>)
       : {};
   let daily: number | null = DEFAULT_ASSISTANT_SETTINGS.dailyLimitPerPerson;
   if (s.dailyLimitPerPerson === null) daily = null;
   else if (
-    typeof s.dailyLimitPerPerson === 'number' &&
+    typeof s.dailyLimitPerPerson === "number" &&
     Number.isInteger(s.dailyLimitPerPerson) &&
     s.dailyLimitPerPerson >= 1 &&
     s.dailyLimitPerPerson <= ASSISTANT_MAX_DAILY_LIMIT
@@ -138,7 +138,7 @@ export function readAssistantSettings(raw: unknown): AssistantSettings {
     ? [
         ...new Set(
           (s.disabledProviders as unknown[]).filter(
-            (p): p is string => typeof p === 'string' && p.length > 0,
+            (p): p is string => typeof p === "string" && p.length > 0,
           ),
         ),
       ].sort()
@@ -161,14 +161,14 @@ export function assistantAllowsRole(
 }
 
 /** The meter state for a used/total pair (total null = unlimited). */
-export type AllowanceState = 'ok' | 'warning' | 'exhausted';
+export type AllowanceState = "ok" | "warning" | "exhausted";
 
 export function allowanceStateOf(
   used: number,
   total: number | null,
 ): AllowanceState {
-  if (total === null) return 'ok';
-  if (used >= total) return 'exhausted';
-  if (total > 0 && used / total >= ASSISTANT_WARN_AT) return 'warning';
-  return 'ok';
+  if (total === null) return "ok";
+  if (used >= total) return "exhausted";
+  if (total > 0 && used / total >= ASSISTANT_WARN_AT) return "warning";
+  return "ok";
 }

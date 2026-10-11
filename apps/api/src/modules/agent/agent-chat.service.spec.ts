@@ -685,6 +685,17 @@ describe('AgentChatService with the fake provider', () => {
     expect(t.allowance.reserve).not.toHaveBeenCalled();
   });
 
+  it('BE-AI-05: a partial answer before a provider drop still counts', async () => {
+    const t = setup();
+    await t.send({
+      message: {
+        role: 'user',
+        parts: [{ type: 'text', text: 'provider error please' }],
+      },
+    });
+    expect(t.allowance.release).not.toHaveBeenCalled();
+  });
+
   it('a provider failure mid-stream arrives as a coded error part', async () => {
     const t = setup();
     const body = await t.send({

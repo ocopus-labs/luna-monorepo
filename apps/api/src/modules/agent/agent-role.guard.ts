@@ -1,4 +1,9 @@
-import { CanActivate, ExecutionContext, Injectable } from '@nestjs/common';
+import {
+  CanActivate,
+  ExecutionContext,
+  ForbiddenException,
+  Injectable,
+} from '@nestjs/common';
 import type { RequestBusinessUser } from 'src/lib/common';
 import { AgentSettingsService } from './agent-settings.service';
 
@@ -18,9 +23,19 @@ export class AgentRoleGuard implements CanActivate {
       businessUser?: RequestBusinessUser;
     }>();
     const businessId = req.params?.businessId;
+    // Every route here is under `business/:businessId`; without the id there
+    // is no business to narrow and the global guards have already decided.
+    if (!businessId) return true;
     const role = req.businessUser?.role;
-    // Nothing to narrow: the global guards decide these requests alone.
-    if (!businessId || !role) return true;
+    // BusinessAccessGuard always attaches the membership before this runs.
+    // If it ever does not (guard order regressed), refuse rather than let the
+    // owner's switch go unenforced.
+    if (!role) {
+      throw new ForbiddenException({
+        code: 'BUSINESS_ACCESS_DENIED',
+        message: 'You do not have access to this business.',
+      });
+    }
     await this.settings.assertRoleAllowed(businessId, role);
     return true;
   }

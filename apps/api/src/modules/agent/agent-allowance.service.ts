@@ -40,7 +40,16 @@ export interface AllowanceReservation {
   periodKey: string;
   /** Business-local calendar day the person counter was charged to. */
   day: string;
+  /** Set once released, so a second release of the same turn is a no-op. */
+  released?: boolean;
 }
+
+/**
+ * Interactive-transaction bounds. The reservation queues on one row per
+ * business; a busy business must wait its turn rather than fail at Prisma's
+ * 2 s default.
+ */
+const TX_OPTIONS = { maxWait: 5_000, timeout: 10_000 } as const;
 
 /** The business half of `quota` (contract v1.8 §2). */
 export interface BusinessQuota {
@@ -202,7 +211,7 @@ export class AgentAllowanceService {
         },
       });
       return { used: row.used + 1, total };
-    });
+    }, TX_OPTIONS);
 
     if (outcome.total !== null && outcome.total > 0) {
       this.warnOwnersIfCrossed(
@@ -229,6 +238,8 @@ export class AgentAllowanceService {
    * counted, which errs towards the platform rather than towards overshoot.
    */
   async release(reservation: AllowanceReservation): Promise<void> {
+    if (reservation.released) return;
+    reservation.released = true;
     try {
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
@@ -249,7 +260,7 @@ export class AgentAllowanceService {
             sessionId: reservation.sessionId,
           },
         });
-      });
+      }, TX_OPTIONS);
     } catch (err) {
       this.logger.error(
         `Failed to release an assistant message for business ${reservation.restaurantId}: ` +
@@ -282,12 +293,25 @@ export class AgentAllowanceService {
     const now = new Date();
     const { period } = await this.context(input.restaurantId, now);
     await this.prisma.$transaction(async (tx) => {
-      await tx.$executeRaw`
+      // Same lazy creation as `reserve`, with the plan's grant in the ledger,
+      // so the ledger always reconciles to the counter.
+      const created = await tx.$queryRaw<{ id: string }[]>`
         INSERT INTO "ai_allowance_periods"
-          ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "bonus", "updated_at")
-        VALUES (${randomUUID()}, ${input.restaurantId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, ${input.messages}, NOW())
-        ON CONFLICT ("restaurant_id", "period_key") DO UPDATE
-          SET "bonus" = "ai_allowance_periods"."bonus" + ${input.messages}, "updated_at" = NOW()`;
+          ("id", "restaurant_id", "period_key", "period_start", "period_end", "plan_limit", "updated_at")
+        VALUES (${randomUUID()}, ${input.restaurantId}, ${period.key}, ${period.start}, ${period.end}, ${period.planLimit}, NOW())
+        ON CONFLICT ("restaurant_id", "period_key") DO NOTHING
+        RETURNING "id"`;
+      if (created.length) {
+        await tx.aiAllowanceLedger.create({
+          data: planGrant(input.restaurantId, period, period.planLimit, null),
+        });
+      }
+      // More messages re-arm the 80 % / 100 % notices for the new total.
+      await tx.$executeRaw`
+        UPDATE "ai_allowance_periods"
+          SET "bonus" = "bonus" + ${input.messages}, "warned_80_at" = NULL,
+              "warned_100_at" = NULL, "updated_at" = NOW()
+        WHERE "restaurant_id" = ${input.restaurantId} AND "period_key" = ${period.key}`;
       await tx.aiAllowanceLedger.create({
         data: {
           restaurantId: input.restaurantId,
@@ -299,7 +323,7 @@ export class AgentAllowanceService {
           note: input.note ?? null,
         },
       });
-    });
+    }, TX_OPTIONS);
   }
 
   /**
@@ -474,7 +498,7 @@ export class AgentAllowanceService {
           role: USER_ROLES.RESTAURANT_OWNER,
           status: 'active',
         },
-        select: { user: { select: { email: true } } },
+        select: { user: { select: { id: true, email: true } } },
       }),
     ]);
     if (!business) return;
@@ -505,12 +529,14 @@ export class AgentAllowanceService {
           };
     for (const owner of owners) {
       const email = owner.user?.email;
-      if (!email) continue;
+      const ownerId = owner.user?.id;
+      if (!email || !ownerId) continue;
       await this.mail
         .sendBillingNotice(
           email,
           { ...notice, actions: [{ label: 'View assistant usage', url }] },
-          `assistant-allowance:${restaurantId}:${period.key}:${threshold}:${email}`,
+          // The user id, not the address: keys surface in provider logs.
+          `assistant-allowance:${restaurantId}:${period.key}:${threshold}:${ownerId}`,
         )
         .catch((err: unknown) => {
           this.logger.warn(

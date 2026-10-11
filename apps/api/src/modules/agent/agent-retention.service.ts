@@ -41,15 +41,19 @@ export class AgentRetentionService {
       now.getTime() - ASSISTANT_RETENTION.inactiveDays * DAY_MS,
     );
 
+    // Repeated in every statement below, so a conversation someone wrote to
+    // between the select and the delete is not purged.
+    const due = {
+      OR: [
+        { deletedAt: { lt: deletedBefore } },
+        { lastMessageAt: { lt: inactiveBefore } },
+      ],
+    };
+
     let purged = 0;
     for (let i = 0; i < MAX_BATCHES; i++) {
       const batch = await this.prisma.agentSession.findMany({
-        where: {
-          OR: [
-            { deletedAt: { lt: deletedBefore } },
-            { lastMessageAt: { lt: inactiveBefore } },
-          ],
-        },
+        where: due,
         select: { id: true },
         take: BATCH,
       });
@@ -60,18 +64,45 @@ export class AgentRetentionService {
         // the sweep is not a tenant request, and `sessionId IN (…)` pins it
         // to exactly the sessions selected above.
         this.prisma.agentToolCall.updateMany({
-          where: { sessionId: { in: ids } },
+          where: { sessionId: { in: ids }, session: due },
           data: {
             input: Prisma.DbNull,
             output: Prisma.DbNull,
             errorText: null,
           },
         }),
-        this.prisma.agentSession.deleteMany({ where: { id: { in: ids } } }),
+        this.prisma.agentSession.deleteMany({
+          where: { id: { in: ids }, ...due },
+        }),
       ]);
       purged += ids.length;
       if (batch.length < BATCH) break;
     }
+
+    // Tool-call rows whose conversation went some other way (a user's
+    // account hard-deleted cascades the session and SETs NULL here) lose
+    // their payload too.
+    await this.prisma.agentToolCall.updateMany({
+      where: {
+        sessionId: null,
+        OR: [
+          { input: { not: Prisma.DbNull } },
+          { output: { not: Prisma.DbNull } },
+          { errorText: { not: null } },
+        ],
+      },
+      data: { input: Prisma.DbNull, output: Prisma.DbNull, errorText: null },
+    });
+
+    // The allowance ledger keeps the counts; who sent a turn, and in which
+    // conversation, goes after the same 180 days as the conversation.
+    await this.prisma.aiAllowanceLedger.updateMany({
+      where: {
+        createdAt: { lt: inactiveBefore },
+        OR: [{ userId: { not: null } }, { sessionId: { not: null } }],
+      },
+      data: { userId: null, sessionId: null },
+    });
 
     if (purged > 0) {
       this.logger.log(`Assistant retention: purged ${purged} conversation(s)`);

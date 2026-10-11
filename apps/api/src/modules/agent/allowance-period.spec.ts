@@ -66,6 +66,21 @@ describe('allowance period (BE-AI-05)', () => {
     });
   });
 
+  it('a trial without a usable end keeps its own key and ends with the month', () => {
+    const p = periodFor(
+      {
+        entitled: 'trial',
+        subscriptionId: 'sub-t',
+        trialEndsAt: null,
+        limits: { aiMessages: 150 },
+      },
+      'Asia/Kolkata',
+      new Date('2026-10-11T06:00:00Z'),
+    );
+    expect(p.key).toBe('trial:sub-t');
+    expect(p.end.toISOString()).toBe('2026-10-31T18:30:00.000Z');
+  });
+
   it('falls back to IST for no zone, the UTC column default, or an invalid zone', () => {
     expect(allowanceTimezone(null)).toBe('Asia/Kolkata');
     expect(allowanceTimezone('UTC')).toBe('Asia/Kolkata');

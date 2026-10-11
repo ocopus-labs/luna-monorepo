@@ -215,6 +215,27 @@ export class AgentChatService {
       req.providerSlug,
     );
 
+    // Two-tier tool exposure, decided before the reservation so nothing
+    // between it and the first provider call can fail unreleased. The highest-value tools go directly (models
+    // pick those more reliably and it costs no extra round trip); everything
+    // else stays reachable through the router. Two slots are reserved for
+    // the router tools themselves.
+    const directLimit = Math.min(maxTools - 2, DIRECT_TOOL_LIMIT);
+    const selection = selectTools(surface.tools, directLimit);
+    const directNames = new Set(Object.keys(selection.tools));
+
+    const tools: ToolSet = {
+      ...selection.tools,
+      ...buildRouterTools({ allTools: surface.tools, directNames }),
+    };
+
+    if (selection.dropped.length) {
+      this.logger.log(
+        `Tool routing for ${providerSlug}: ${selection.total} available, ` +
+          `${directNames.size} passed directly, ${selection.dropped.length} reachable via ${ROUTER_SEARCH_TOOL}.`,
+      );
+    }
+
     // BE-AI-05: one message is reserved for a user turn (a send, a
     // regeneration, an edit-and-resend) before anything is persisted or the
     // model runs, so concurrent sends cannot overshoot and a refused turn
@@ -239,32 +260,20 @@ export class AgentChatService {
       messages: uiMessages,
       approvalParts,
       claim,
+      priorUsage,
     } = await this.buildConversation(req).catch(releaseOnFailure);
+    // BE-AI-07 across approvals: a continuation is part of the turn that
+    // paused, so the ceiling counts what that turn already spent.
+    const priorTokens =
+      (priorUsage?.promptTokens ?? 0) + (priorUsage?.completionTokens ?? 0);
     const last = uiMessages[uiMessages.length - 1];
     const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
 
-    // Two-tier tool exposure. The highest-value tools go directly (models
-    // pick those more reliably and it costs no extra round trip); everything
-    // else stays reachable through the router. Two slots are reserved for
-    // the router tools themselves.
-    const directLimit = Math.min(maxTools - 2, DIRECT_TOOL_LIMIT);
-    const selection = selectTools(surface.tools, directLimit);
-    const directNames = new Set(Object.keys(selection.tools));
-
-    const tools: ToolSet = {
-      ...selection.tools,
-      ...buildRouterTools({ allTools: surface.tools, directNames }),
-    };
-
-    if (selection.dropped.length) {
-      this.logger.log(
-        `Tool routing for ${providerSlug}: ${selection.total} available, ` +
-          `${directNames.size} passed directly, ${selection.dropped.length} reachable via ${ROUTER_SEARCH_TOOL}.`,
-      );
-    }
-
     const startedAt = Date.now();
     let usage: { promptTokens: number; completionTokens: number } | undefined;
+    // Set when the provider failed; with no tokens spent the turn is given
+    // back (an outage must not burn the allowance).
+    let providerFailed = false;
 
     // Per-call bookkeeping the message parts do not carry.
     //
@@ -345,7 +354,10 @@ export class AgentChatService {
           stopWhen: [
             stepCountIs(MAX_STEPS),
             ({ steps }) => {
-              if (turnTokens(steps) < ASSISTANT_TURN_TOKEN_CEILING) {
+              if (
+                priorTokens + turnTokens(steps) <
+                ASSISTANT_TURN_TOKEN_CEILING
+              ) {
                 return false;
               }
               ceilingHit = true;
@@ -365,6 +377,7 @@ export class AgentChatService {
           // Logged here instead of the SDK's console.error default; the client
           // gets the coded part from `toUIMessageStream` below.
           onError: ({ error }) => {
+            providerFailed = true;
             this.logger.warn(
               `Model error on session ${req.sessionId}: ` +
                 describeError(error),
@@ -423,6 +436,18 @@ export class AgentChatService {
       // tool-call rows are stored: an approval answered the instant the stream
       // ends must find the row it claims (BE-AI-01).
       onEnd: async ({ responseMessage, isAborted }) => {
+        // The provider failed before spending anything (an outage, a bad key
+        // upstream): the operator got no answer, so the message goes back.
+        // A stop, a partial answer or a mid-answer drop still counts.
+        if (
+          reservation &&
+          providerFailed &&
+          !isAborted &&
+          (usage?.promptTokens ?? 0) + (usage?.completionTokens ?? 0) === 0 &&
+          !hasVisibleOutput(responseMessage.parts)
+        ) {
+          await this.allowance.release(reservation);
+        }
         await this.persistAssistantTurn({
           sessionId: req.sessionId,
           restaurantId: req.restaurantId,
@@ -430,6 +455,7 @@ export class AgentChatService {
           continuedMessageId,
           parts: responseMessage.parts,
           usage,
+          priorUsage,
           latencyMs: Date.now() - startedAt,
           modelId,
           providerSlug,
@@ -527,6 +553,8 @@ export class AgentChatService {
     approvalParts: ApprovalDataPart[];
     /** Set on an approval continuation; run just before streaming. */
     claim?: () => Promise<void>;
+    /** On a continuation: the tokens the paused turn already spent. */
+    priorUsage?: { promptTokens: number; completionTokens: number };
   }> {
     const history = req.regenerateFromMessageId
       ? await this.applyRegeneration(req, req.regenerateFromMessageId)
@@ -554,7 +582,18 @@ export class AgentChatService {
 
     if (req.approvals) {
       const resumed = this.resumeApprovals(req, messages);
-      return done(resumed.dataParts, resumed.claim);
+      const paused = history[history.length - 1]?.usage;
+      return {
+        ...done(resumed.dataParts, resumed.claim),
+        ...(paused
+          ? {
+              priorUsage: {
+                promptTokens: paused.promptTokens ?? 0,
+                completionTokens: paused.completionTokens ?? 0,
+              },
+            }
+          : {}),
+      };
     }
 
     // A plain regeneration contributes no new turn: the question is already the
@@ -700,6 +739,8 @@ export class AgentChatService {
     continuedMessageId?: string;
     parts: unknown[];
     usage?: { promptTokens: number; completionTokens: number };
+    /** What the paused turn had already spent (approval continuation). */
+    priorUsage?: { promptTokens: number; completionTokens: number };
     latencyMs: number;
     modelId: string;
     providerSlug: string;
@@ -717,9 +758,18 @@ export class AgentChatService {
     });
 
     try {
+      // A continued turn stores the whole turn's tokens, so the next
+      // continuation's ceiling (and the Details tooltip) see all of it.
       const usage = {
-        promptTokens: args.usage?.promptTokens,
-        completionTokens: args.usage?.completionTokens,
+        promptTokens:
+          args.usage === undefined
+            ? undefined
+            : args.usage.promptTokens + (args.priorUsage?.promptTokens ?? 0),
+        completionTokens:
+          args.usage === undefined
+            ? undefined
+            : args.usage.completionTokens +
+              (args.priorUsage?.completionTokens ?? 0),
         latencyMs: args.latencyMs,
         modelId: args.modelId,
       };
@@ -795,8 +845,8 @@ export class AgentChatService {
     restaurantId: string,
     userId: string,
   ): Promise<void> {
-    const session = await this.prisma.agentSession.findUnique({
-      where: { id: sessionId },
+    const session = await this.prisma.agentSession.findFirst({
+      where: { id: sessionId, restaurantId, userId },
       select: { title: true, messageCount: true },
     });
     // Only the first exchange. Later turns wander off-topic, and re-titling a
@@ -949,6 +999,18 @@ function nothingToResume(): ConflictException {
   return new ConflictException({
     code: 'NOTHING_TO_RESUME',
     message: 'There is no pending action to approve in this conversation.',
+  });
+}
+
+/** Whether a turn showed the operator anything: text or a tool step. */
+export function hasVisibleOutput(parts: readonly unknown[]): boolean {
+  return parts.some((part) => {
+    if (isTextPart(part)) return part.text.trim().length > 0;
+    const type = (part as { type?: unknown } | null)?.type;
+    return (
+      typeof type === 'string' &&
+      (type.startsWith('tool-') || type === 'dynamic-tool')
+    );
   });
 }
 

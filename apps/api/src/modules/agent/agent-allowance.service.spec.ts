@@ -249,6 +249,35 @@ describe('AgentAllowanceService', () => {
       );
     });
 
+    it('a grant on a period nobody used yet still records the plan grant', async () => {
+      const t = setup();
+      await t.service.grant({
+        restaurantId: RID,
+        source: 'comp',
+        messages: 50,
+      });
+      expect(
+        t.db.ledger.map((l) => `${l.kind}:${l.source}:${l.messages}`),
+      ).toEqual(['grant:plan:1000', 'grant:comp:50']);
+      expect(t.db.periods[0]).toMatchObject({ planLimit: 1000, bonus: 50 });
+    });
+
+    it('a grant re-arms the 80 % and 100 % notices', async () => {
+      const t = setup();
+      await seedUsed(t, 1000);
+      t.db.periods[0].warned80At = new Date();
+      t.db.periods[0].warned100At = new Date();
+      await t.service.grant({
+        restaurantId: RID,
+        source: 'comp',
+        messages: 10,
+      });
+      expect(t.db.periods[0]).toMatchObject({
+        warned80At: null,
+        warned100At: null,
+      });
+    });
+
     it('refuses a grant that is not a positive whole number', async () => {
       const t = setup();
       await expect(
@@ -303,6 +332,16 @@ describe('AgentAllowanceService', () => {
       });
     });
 
+    it('a second release of the same turn is a no-op', async () => {
+      const t = setup();
+      await t.reserve('u-1', 's-a');
+      const r = await t.reserve('u-1', 's-b');
+      await t.service.release(r);
+      await t.service.release(r);
+      expect(t.db.periods[0].used).toBe(1);
+      expect(t.db.ledger.filter((l) => l.kind === 'release')).toHaveLength(1);
+    });
+
     it('never throws', async () => {
       const t = setup();
       const r = await t.reserve();
@@ -344,6 +383,8 @@ describe('AgentAllowanceService', () => {
       expect(email).toBe('owner@spice.in');
       expect(notice.subject).toContain('used up');
       expect(key).toContain(':100:');
+      // The idempotency key names the owner by id, never by address.
+      expect(key).not.toContain('@');
     });
 
     it('sends nothing below 80 %', async () => {

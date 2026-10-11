@@ -117,6 +117,7 @@ model Restaurant {
   agentSessions         AgentSession[]
   agentUsageDaily       AgentUsageDaily[]
   agentConsents         AgentConsent[]
+  agentToolCalls        AgentToolCall[]
   aiAllowancePeriods    AiAllowancePeriod[]
   aiAllowanceLedger     AiAllowanceLedger[]
   appointments          Appointment[]
@@ -2924,6 +2925,9 @@ model AgentToolCall {
 
   message AgentMessage? @relation(fields: [messageId], references: [id], onDelete: SetNull)
   session AgentSession? @relation(fields: [sessionId], references: [id], onDelete: SetNull)
+  /// Tenant FK: the audit row lives and dies with its business, now that it
+  /// outlives its conversation.
+  restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([messageId, toolCallId])
   @@index([messageId])
