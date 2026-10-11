@@ -129,7 +129,12 @@ export {
   type TicketSize,
 } from './kitchen-ticket/KitchenTicket.svelte';
 export { default as ItemStatusGlyph } from './kitchen-ticket/ItemStatusGlyph.svelte';
-export { default as NumberBoard, type BoardNumber } from './number-board/NumberBoard.svelte';
+export {
+  default as NumberBoard,
+  type BoardNumber,
+  type BoardOrientation,
+  type BoardScale,
+} from './number-board/NumberBoard.svelte';
 export { default as SoundGate } from './sound-gate/SoundGate.svelte';
 
 // Tables, reservations and waitlist (tables-brief §12)

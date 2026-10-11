@@ -15,13 +15,18 @@ export function useRoom(
   room: () => RoomRef | null,
   handlers: () => EventHandlers,
 ): { readonly state: RoomState } {
-  let state = $state<RoomState>({ live: false, connection: 'idle', refusal: null });
+  let state = $state<RoomState>({
+    live: false,
+    connection: 'idle',
+    refusal: null,
+    connectError: null,
+  });
 
   $effect(() => {
     const m = manager();
     const r = room();
     if (!m || !r) {
-      state = { live: false, connection: 'idle', refusal: null };
+      state = { live: false, connection: 'idle', refusal: null, connectError: null };
       return;
     }
     const names = Object.keys(handlers());

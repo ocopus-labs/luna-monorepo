@@ -39,6 +39,11 @@ export interface RoomState {
   readonly connection: ConnectionState;
   /** Set when the server refused the join; the page renders the matching state. */
   readonly refusal: RefusalCode | null;
+  /**
+   * Why the last connection attempt failed, when the server said
+   * (`MAINTENANCE` from the handshake middleware, D17); null otherwise.
+   */
+  readonly connectError: string | null;
 }
 
 /** The slice of a socket.io client the manager uses. */
@@ -70,6 +75,12 @@ export interface SocketManager {
   listenerCount(): number;
   /** Logout / identity switch: drop every room and close the socket. */
   dispose(): void;
+  /**
+   * Try to connect again now. socket.io doesn't retry by itself after a
+   * handshake refusal (maintenance), so a page that knows it is over calls
+   * this. A no-op while connected.
+   */
+  reconnect(): void;
 }
 
 export interface SocketManagerOptions {
@@ -126,6 +137,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
   let socket: SocketLike | null = null;
   let connection: ConnectionState = 'idle';
   let everConnected = false;
+  let connectError: string | null = null;
   let idleTimer: unknown = null;
   const lifecycle: [string, (...args: unknown[]) => void][] = [];
 
@@ -133,6 +145,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     live: connection === 'live' && entry.joined && entry.refusal === null,
     connection: entry.refusal ? 'refused' : connection,
     refusal: entry.refusal,
+    connectError,
   });
   const notify = (entry: RoomEntry) => {
     const st = stateOf(entry);
@@ -163,6 +176,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     };
     on('connect', () => {
       everConnected = true;
+      connectError = null;
       connection = 'live';
       for (const entry of rooms.values()) {
         entry.joined = false;
@@ -176,8 +190,10 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
       for (const entry of rooms.values()) entry.joined = false;
       notifyAll();
     });
-    on('connect_error', () => {
+    on('connect_error', (err) => {
       connection = everConnected ? 'reconnecting' : 'offline';
+      const message = (err as { message?: unknown } | undefined)?.message;
+      connectError = message === 'MAINTENANCE' ? 'MAINTENANCE' : null;
       notifyAll();
     });
     // NestJS answers a join with an event (`joined`, `joined:display`, or
@@ -254,6 +270,7 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     socket = null;
     connection = 'idle';
     everConnected = false;
+    connectError = null;
   }
 
   function scheduleIdle() {
@@ -316,6 +333,9 @@ export function createSocketManager(options: SocketManagerOptions): SocketManage
     },
     rooms: () => new Map([...rooms].map(([k, e]) => [k, e.count])),
     listenerCount: () => lifecycle.length + dispatchers.size,
+    reconnect() {
+      if (socket && !socket.connected) socket.connect();
+    },
     dispose() {
       if (idleTimer !== null) {
         clearTimer(idleTimer);

@@ -2,6 +2,7 @@ export {
   DEFAULT_TIMEOUT_MS,
   apiUrl,
   createCustomerClient,
+  createPublicClient,
   createStaffClient,
   type ClientKind,
   type ClientPolicyOptions,
@@ -143,6 +144,7 @@ export * from './pos/api';
 export * from './pos/stock';
 export * from './pos/promotions';
 export * from './orders/model';
+export * from './orders/board';
 export * from './orders/api';
 export * from './orders/gateway-attempt';
 export * from './orders/refund-attempts';

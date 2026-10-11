@@ -92,6 +92,33 @@ function setup(idleMs = 30_000) {
 
 const biz = { kind: 'business', id: 'b1' } as const;
 
+describe('socket manager: maintenance refusals (public board, D16)', () => {
+  const display = { kind: 'display', slug: 'chai' } as const;
+
+  it('surfaces a MAINTENANCE handshake refusal and clears it on connect', () => {
+    const { socket, manager } = setup();
+    const sub = manager.acquire(display, { 'display:changed': () => {} });
+    socket.fire('connect_error', new Error('MAINTENANCE'));
+    expect(sub.state).toMatchObject({ live: false, connectError: 'MAINTENANCE' });
+    socket.fire('connect_error', new Error('xhr poll error'));
+    expect(sub.state.connectError).toBeNull();
+    socket.fire('connect_error', new Error('MAINTENANCE'));
+    socket.open();
+    expect(sub.state).toMatchObject({ connectError: null });
+  });
+
+  it('reconnect() connects again only while disconnected', () => {
+    const { socket, manager } = setup();
+    manager.acquire(display, { 'display:changed': () => {} });
+    expect(socket.connectCalls).toBe(1);
+    manager.reconnect();
+    expect(socket.connectCalls).toBe(2);
+    socket.open();
+    manager.reconnect();
+    expect(socket.connectCalls).toBe(2);
+  });
+});
+
 describe('socket manager: ref-counted rooms (FND-FR-57)', () => {
   it('opens lazily and joins once per room, whatever the number of holders', () => {
     const { socket, manager } = setup();

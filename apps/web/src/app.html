@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-palette="%ocopus.palette%">
+<html lang="en" data-palette="%ocopus.palette%" %ocopus.surface%>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -9,16 +9,25 @@
       Theme bootstrap: the one inline script (to be CSP-hashed, FND-FR-107).
       Applies the device-scoped theme ("ocopus:theme", FND-FR-78) or the OS
       preference before first paint, so dark mode never flashes light. The
-      palette is the business's choice and is set on <html> by the server.
+      palette is the business's choice and is set on <html> by the server;
+      so is `data-surface-theme` on the public order board (dark by default).
     -->
     <script>
       (function () {
         try {
+          var root = document.documentElement;
+          // A kiosk surface (the public order board on a TV) paints its own
+          // theme; on a phone it follows the device like every other page.
+          var surface = root.getAttribute('data-surface-theme');
+          if (surface && !window.matchMedia('(max-width: 767px)').matches) {
+            root.classList.toggle('dark', surface === 'dark');
+            return;
+          }
           var stored = localStorage.getItem('ocopus:theme');
           var dark =
             stored === 'dark' ||
             (stored !== 'light' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-          document.documentElement.classList.toggle('dark', dark);
+          root.classList.toggle('dark', dark);
         } catch (e) {}
       })();
     </script>
