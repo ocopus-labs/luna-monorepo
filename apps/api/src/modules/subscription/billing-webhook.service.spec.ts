@@ -764,3 +764,192 @@ describe('money-path review fixes', () => {
     expect(t.db.tables.webhookEvent.at(-1).status).toBe('processed');
   });
 });
+
+describe('our GST invoice on a captured payment (BE-INV-06/07)', () => {
+  const { PlatformInvoiceIssueError } = jest.requireActual(
+    '../platform-invoice',
+  ) as typeof import('../platform-invoice');
+  const { CreditNoteError } = jest.requireActual(
+    'src/lib/billing',
+  ) as typeof import('src/lib/billing');
+
+  function withInvoices(gatewayKind: 'fake' | 'dodo') {
+    const base = setup();
+    const invoices = {
+      issueInvoiceForPayment: jest.fn(async () => ({
+        id: 'inv-1',
+        emailedAt: null,
+      })),
+      issueCreditNoteForRefund: jest.fn(async () => ({
+        id: 'cn-1',
+        emailedAt: null,
+      })),
+    };
+    const notices = {
+      notifySubscription: jest.fn(),
+      notifyInvoice: jest.fn().mockResolvedValue('suppressed'),
+    };
+    const service = new BillingWebhookService(
+      base.db as any,
+      new SubscriptionService(base.db as any, {} as any),
+      { settle: jest.fn() } as any,
+      notices as any,
+      { emit: jest.fn() } as any,
+      { kind: gatewayKind, issuesOwnInvoices: gatewayKind === 'fake' } as any,
+      invoices as any,
+    );
+    let n = 0;
+    const deliver = async (payload: DodoEventPayload) => {
+      const claim = await service.claim(`inv_evt_${++n}`, payload, new Date());
+      if (claim.kind !== 'claimed') return claim.kind;
+      return service.process(claim.id, T0);
+    };
+    return { ...base, invoices, notices, deliver };
+  }
+
+  const fakePayment = (business = 'fake'): DodoEventPayload => ({
+    business_id: business,
+    type: 'payment.succeeded',
+    timestamp: at(1),
+    data: {
+      payload_type: 'Payment',
+      payment_id: 'fake_pay_1',
+      subscription_id: 'sub_1',
+      product_id: 'pdt_pro',
+      total_amount: 294882,
+      tax: 44982,
+      currency: 'INR',
+      created_at: at(1),
+      previous_billing_date: '2026-10-20T00:00:00Z',
+      next_billing_date: '2026-11-20T00:00:00Z',
+      subscription_period_interval: 'Month',
+      metadata: { restaurant_id: 'biz-1' },
+    },
+  });
+
+  it('issues inside the payment transaction for the fake gateway, then emails it', async () => {
+    const t = withInvoices('fake');
+    await expect(t.deliver(fakePayment())).resolves.toBe('processed');
+    const pay = t.db.tables.subscriptionPayment[0];
+    expect(pay).toMatchObject({
+      gateway: 'fake',
+      gatewayPaymentId: 'fake_pay_1',
+    });
+    expect(t.invoices.issueInvoiceForPayment).toHaveBeenCalledWith(
+      expect.anything(),
+      pay.id,
+      expect.objectContaining({
+        planId: 'plan-pro',
+        interval: 'month',
+        supplyFrom: new Date('2026-10-20T00:00:00Z'),
+        supplyTo: new Date('2026-11-20T00:00:00Z'),
+      }),
+    );
+    expect(t.notices.notifyInvoice).toHaveBeenCalledWith('inv-1');
+  });
+
+  it('never invoices a Dodo charge (Dodo is merchant of record), even with the fake on', async () => {
+    const t = withInvoices('fake');
+    await t.deliver(fakePayment('dodo-biz'));
+    expect(t.db.tables.subscriptionPayment[0].gateway).toBe('dodo');
+    expect(t.invoices.issueInvoiceForPayment).not.toHaveBeenCalled();
+    const d = withInvoices('dodo');
+    await d.deliver(fakePayment('dodo-biz'));
+    expect(d.invoices.issueInvoiceForPayment).not.toHaveBeenCalled();
+    expect(d.notices.notifyInvoice).not.toHaveBeenCalled();
+  });
+
+  it('a failed issue rolls the payment back and needs attention', async () => {
+    const t = withInvoices('fake');
+    t.invoices.issueInvoiceForPayment.mockRejectedValueOnce(
+      new PlatformInvoiceIssueError('seller config incomplete'),
+    );
+    await expect(t.deliver(fakePayment())).resolves.toBe('needs_attention');
+    expect(t.db.tables.subscriptionPayment).toHaveLength(0);
+    expect(t.notices.notifyInvoice).not.toHaveBeenCalled();
+  });
+
+  it('records who invoices at capture: a later MoR flip never invoices a Dodo charge', async () => {
+    const prev = process.env.DODO_MERCHANT_OF_RECORD;
+    try {
+      const d = withInvoices('dodo');
+      await d.deliver(fakePayment('dodo-biz'));
+      expect(d.db.tables.subscriptionPayment[0].invoicedBy).toBe('gateway');
+      process.env.DODO_MERCHANT_OF_RECORD = 'false';
+      // A replay of the same charge under another webhook id.
+      await d.deliver(fakePayment('dodo-biz'));
+      expect(d.db.tables.subscriptionPayment[0].invoicedBy).toBe('gateway');
+      expect(d.invoices.issueInvoiceForPayment).not.toHaveBeenCalled();
+    } finally {
+      if (prev === undefined) delete process.env.DODO_MERCHANT_OF_RECORD;
+      else process.env.DODO_MERCHANT_OF_RECORD = prev;
+    }
+  });
+
+  it('a replay with another amount than the invoiced charge needs attention', async () => {
+    const t = withInvoices('fake');
+    await t.deliver(fakePayment());
+    const replay = fakePayment();
+    replay.data.total_amount = 100;
+    await expect(t.deliver(replay)).resolves.toBe('needs_attention');
+    expect(t.db.tables.subscriptionPayment[0].amountPaise).toBe(294882);
+  });
+
+  it('a refund of a parked capture waits for it instead of being ignored', async () => {
+    const t = withInvoices('fake');
+    t.invoices.issueInvoiceForPayment.mockRejectedValueOnce(
+      new PlatformInvoiceIssueError('billing details unusable'),
+    );
+    await expect(t.deliver(fakePayment())).resolves.toBe('needs_attention');
+    const parked = t.db.tables.webhookEvent.find(
+      (e: any) => e.status === 'needs_attention',
+    );
+    // The fake db can't evaluate a JSON path; answer like Postgres would.
+    const findFirst = t.db.webhookEvent.findFirst;
+    t.db.webhookEvent.findFirst = jest.fn(async (args: any) =>
+      args?.where?.payload?.equals === 'fake_pay_1'
+        ? { id: parked.id }
+        : findFirst(args),
+    );
+    await expect(
+      t.deliver({
+        type: 'refund.succeeded',
+        timestamp: at(2),
+        data: { refund_id: 'r1', payment_id: 'fake_pay_1', amount: 10000 },
+      }),
+    ).rejects.toThrow('refund waits for its payment');
+    const refundEvent = t.db.tables.webhookEvent.find(
+      (e: any) => e.eventType === 'refund.succeeded',
+    );
+    expect(refundEvent.status).toBe('failed');
+    expect(refundEvent.nextAttemptAt).not.toBeNull();
+  });
+
+  it('a refund of an invoiced payment gets a credit note; a closed window still books the refund', async () => {
+    const t = withInvoices('fake');
+    await t.deliver(fakePayment());
+    await t.deliver({
+      type: 'refund.succeeded',
+      timestamp: at(2),
+      data: { refund_id: 'r1', payment_id: 'fake_pay_1', amount: 10000 },
+    });
+    expect(t.invoices.issueCreditNoteForRefund).toHaveBeenCalledWith(
+      expect.anything(),
+      t.db.tables.subscriptionRefund[0].id,
+    );
+    expect(t.notices.notifyInvoice).toHaveBeenLastCalledWith('cn-1');
+
+    t.invoices.issueCreditNoteForRefund.mockRejectedValueOnce(
+      new CreditNoteError('WINDOW_CLOSED', 'closed'),
+    );
+    await expect(
+      t.deliver({
+        type: 'refund.succeeded',
+        timestamp: at(3),
+        data: { refund_id: 'r2', payment_id: 'fake_pay_1', amount: 5000 },
+      }),
+    ).resolves.toBe('processed');
+    expect(t.db.tables.subscriptionRefund).toHaveLength(2);
+    expect(t.db.tables.subscriptionPayment[0].refundedPaise).toBe(15000);
+  });
+});

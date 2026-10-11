@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { PrismaModule } from '../prisma/prisma.module';
 import { MailModule } from '../mail/mail.module';
+import { PlatformInvoiceModule } from '../platform-invoice';
 import { SubscriptionController } from './subscription.controller';
 import { BusinessBillingController } from './business-billing.controller';
 import { SubscriptionService } from './subscription.service';
@@ -20,7 +21,7 @@ import { FakeBillingGateway } from './fake-billing-gateway';
 import { billingConfig } from 'src/lib/billing';
 
 @Module({
-  imports: [PrismaModule, ConfigModule, MailModule],
+  imports: [PrismaModule, ConfigModule, MailModule, PlatformInvoiceModule],
   controllers: [
     SubscriptionController,
     BusinessBillingController,

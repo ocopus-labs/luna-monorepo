@@ -50,6 +50,13 @@ export interface GatewayProductInfo {
 
 export interface BillingGateway {
   readonly kind: 'dodo' | 'fake';
+  /**
+   * We, not the gateway, issue the GST invoice for its charges (Razorpay
+   * brief §8, BE-INV-06): false for Dodo as merchant of record
+   * (`DODO_MERCHANT_OF_RECORD`, default true), true for the fake and, from
+   * phase B, Razorpay.
+   */
+  readonly issuesOwnInvoices: boolean;
   createSubscriptionCheckout(
     input: GatewayCheckoutInput,
   ): Promise<{ checkoutUrl: string; sessionId: string }>;

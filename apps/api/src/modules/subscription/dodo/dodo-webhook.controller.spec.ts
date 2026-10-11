@@ -1,6 +1,7 @@
 jest.mock('@thallesp/nestjs-better-auth', () => ({
   AllowAnonymous: () => () => {},
   Session: () => () => {},
+  Roles: () => () => {},
 }));
 jest.mock('./dodo.service', () => ({ DodoService: class DodoService {} }));
 

@@ -60,6 +60,7 @@
       items: [
         { href: '/admin/subscriptions', label: 'Subscriptions', icon: 'billing' },
         { href: '/admin/plans', label: 'Plans', icon: 'tag' },
+        { href: '/admin/invoices', label: 'Invoices', icon: 'receipts' },
       ],
     },
     {

@@ -9,6 +9,12 @@ import type {
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
+import {
+  billingConfig,
+  chargeForPrice,
+  rateBpOf,
+  splitPlatformTax,
+} from 'src/lib/billing';
 
 type Sink = (eventId: string, payload: DodoEventPayload) => Promise<unknown>;
 
@@ -34,6 +40,8 @@ interface FakeSub {
  */
 export class FakeBillingGateway implements BillingGateway {
   readonly kind = 'fake' as const;
+  /** The fake stands in for a non-merchant-of-record gateway (Razorpay). */
+  readonly issuesOwnInvoices = true;
   private readonly logger = new Logger(FakeBillingGateway.name);
   private readonly subs = new Map<string, FakeSub>();
   private sink: Sink | null = null;
@@ -94,12 +102,24 @@ export class FakeBillingGateway implements BillingGateway {
       customerId: input.customer.customerId || `fake_cus_${randomUUID()}`,
     };
     this.subs.set(sub.id, sub);
+    const cfg = billingConfig();
+    // Plans v2 prices are ex-GST (D2): charge price × (1 + rate), to the
+    // paisa. A GST-inclusive product charges the price as it is; either way
+    // our invoice splits the charged amount.
+    const total = cfg.pricesTaxExclusive
+      ? chargeForPrice(sub.amount, rateBpOf(cfg.gstRatePercent))
+      : sub.amount;
+    const taxable = splitPlatformTax(
+      total,
+      rateBpOf(cfg.gstRatePercent),
+      'inter',
+    ).taxablePaise;
     this.emit('subscription.active', sub);
     this.emit('payment.succeeded', sub, {
       payload_type: 'Payment',
       payment_id: `fake_pay_${randomUUID()}`,
-      total_amount: Math.round(sub.amount * 1.18),
-      tax: Math.round(sub.amount * 0.18),
+      total_amount: total,
+      tax: total - taxable,
       created_at: now.toISOString(),
       invoice_url: `${primaryFrontendUrl()}/credits`,
     });

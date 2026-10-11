@@ -412,6 +412,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceAdminController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/billing/invoices/{id}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceAdminController_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/businesses": {
         parameters: {
             query?: never;
@@ -2322,7 +2354,10 @@ export interface paths {
             cookie?: never;
         };
         get: operations["BusinessBillingController_details"];
-        /** GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying. */
+        /**
+         * GSTIN, legal name, state, address and pincode (BE-INV-12), for future
+         *     invoices; PATCHed onto Dodo while it is the gateway.
+         */
         put: operations["BusinessBillingController_updateDetails"];
         post?: never;
         delete?: never;
@@ -2410,8 +2445,28 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Dodo payments for this business, newest first, 20 per page. */
+        /**
+         * Subscription payments with their GST documents (Dodo's, or ours and
+         *     their credit notes), newest first, 20 per page. Owners and the
+         *     accountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.
+         */
         get: operations["BusinessBillingController_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PlatformInvoiceController_pdf"];
         put?: never;
         post?: never;
         delete?: never;
@@ -9653,6 +9708,51 @@ export interface components {
             slug: string;
             version: number;
         };
+        AdminPlatformInvoiceListDto: {
+            invoices: components["schemas"]["AdminPlatformInvoiceRowDto"][];
+            nextCursor: string | null;
+            /** @description Over the whole filter (not just this page); credit notes subtract. */
+            totals: components["schemas"]["AdminPlatformInvoiceTotalsDto"];
+        };
+        AdminPlatformInvoiceRowDto: {
+            b2b: boolean;
+            businessId: string;
+            businessName: string;
+            businessSlug: string;
+            businessType: string;
+            cgstPaise: number;
+            currency: string;
+            /** @enum {string} */
+            einvoiceStatus: "not_required" | "pending" | "registered" | "failed" | "cancelled";
+            /** Format: date-time */
+            emailedAt: string | null;
+            financialYear: string;
+            id: string;
+            igstPaise: number;
+            /** Format: date-time */
+            issuedAt: string;
+            /** @enum {string} */
+            kind: "invoice" | "credit_note";
+            number: string;
+            /** @description The invoice a credit note is against. */
+            originalNumber: string | null;
+            placeOfSupplyName: string;
+            /** @description GST state code, two digits. */
+            placeOfSupplyState: string;
+            sgstPaise: number;
+            /** @enum {string} */
+            supplyType: "intra" | "inter";
+            taxablePaise: number;
+            totalPaise: number;
+        };
+        AdminPlatformInvoiceTotalsDto: {
+            cgstPaise: number;
+            count: number;
+            igstPaise: number;
+            sgstPaise: number;
+            taxablePaise: number;
+            totalPaise: number;
+        };
         AdminRecentBusinessDto: {
             /** Format: date-time */
             createdAt: string;
@@ -10375,6 +10475,9 @@ export interface components {
             street?: string;
         };
         BillingDetailsDto: {
+            /** @description Street address, line 1 (required with a GSTIN). */
+            addressLine1: string | null;
+            city: string | null;
             gstin: string | null;
             legalName: string | null;
             pincode: string | null;
@@ -10414,10 +10517,20 @@ export interface components {
             amountPaise: number;
             /** Format: date-time */
             createdAt: string;
+            /** @description Our credit notes against it (refunds), oldest first. */
+            creditNotes: components["schemas"]["PlatformInvoiceSummaryDto"][];
             currency: string;
+            /** @description Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`. */
+            document: components["schemas"]["PlatformInvoiceSummaryDto"] | null;
             id: string;
-            /** @description Dodo's invoice (Dodo issues the GST invoice, D11). */
+            /** @description Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours. */
             invoiceUrl: string | null;
+            /**
+             * @description Who issued the GST invoice: `dodo` while Dodo is merchant of record
+             *     (its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).
+             * @enum {string}
+             */
+            issuer: "dodo" | "ocopus";
             /** Format: date-time */
             paidAt: string | null;
             refundedPaise: number;
@@ -11623,7 +11736,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
+            recurringFrequency?: "yearly" | "daily" | "monthly" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -11885,7 +11998,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -12803,7 +12916,7 @@ export interface components {
             receiptUrl: string | null;
             recurringEndDate: string | null;
             /** @enum {string|null} */
-            recurringFrequency: "yearly" | "daily" | "weekly" | "monthly" | null;
+            recurringFrequency: "yearly" | "daily" | "monthly" | "weekly" | null;
             /** @description Set on a copy the scheduler added from a template ("Auto-generated"). */
             recurringSourceId: string | null;
             rejectionReason: string | null;
@@ -14525,7 +14638,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -14594,7 +14707,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+            status: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -15030,7 +15143,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -15244,6 +15357,28 @@ export interface components {
             targetId: string | null;
             targetType: string;
         };
+        PlatformInvoiceSummaryDto: {
+            currency: string;
+            description: string;
+            id: string;
+            /** Format: date-time */
+            issuedAt: string;
+            /** @enum {string} */
+            kind: "invoice" | "credit_note";
+            /** @description `OC/26-27/000123`. */
+            number: string;
+            /** Format: date-time */
+            supplyFrom: string | null;
+            /**
+             * Format: date-time
+             * @description End of the billed period (exclusive).
+             */
+            supplyTo: string | null;
+            /** @description CGST + SGST/UTGST + IGST. */
+            taxPaise: number;
+            taxablePaise: number;
+            totalPaise: number;
+        };
         PosLayoutResponseDto: {
             /** @description `null` until a layout is saved: the POS shows categories in order. */
             posLayout: components["schemas"]["CatalogPosLayout"] | null;
@@ -15347,7 +15482,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            refundMethod: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -16444,7 +16579,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+            method: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -16848,7 +16983,7 @@ export interface components {
             y: number;
         };
         TableSeatLayoutDto: {
-            benchSides?: ("left" | "right" | "top" | "bottom")[];
+            benchSides?: ("right" | "left" | "top" | "bottom")[];
             bottom: number;
             left: number;
             right: number;
@@ -17267,11 +17402,13 @@ export interface components {
             status: string;
         };
         UpdateBillingDetailsDto: {
+            addressLine1?: string | null;
+            city?: string | null;
             /** @description Optional; validated (format, state code, checksum). Blank clears it. */
             gstin?: string | null;
             legalName?: string | null;
             pincode?: string | null;
-            stateCode?: string | null;
+            stateCode: string;
         };
         UpdateBusinessDto: {
             address?: components["schemas"]["AddressDto"];
@@ -17449,7 +17586,7 @@ export interface components {
              * @description Required when `isRecurring`.
              * @enum {string}
              */
-            recurringFrequency?: "yearly" | "daily" | "weekly" | "monthly";
+            recurringFrequency?: "yearly" | "daily" | "monthly" | "weekly";
             tags?: string[];
             taxAmount?: number;
             taxPercentage?: number;
@@ -18845,6 +18982,58 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingDriftRowDto"];
+                };
+            };
+        };
+    };
+    PlatformInvoiceAdminController_list: {
+        parameters: {
+            query?: {
+                kind?: "invoice" | "credit_note";
+                businessId?: string;
+                /** @description Exact or leading part of a document number. */
+                number?: string;
+                /** @description Issued on or after (ISO date or instant). */
+                from?: string;
+                /** @description Issued before (exclusive). */
+                to?: string;
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminPlatformInvoiceListDto"];
+                };
+            };
+        };
+    };
+    PlatformInvoiceAdminController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tax invoice or credit note as a PDF (audited). */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };
@@ -21961,6 +22150,29 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["BillingInvoicesResponseDto"];
+                };
+            };
+        };
+    };
+    PlatformInvoiceController_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                invoiceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The tax invoice or credit note as a PDF. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
         };
@@ -27147,7 +27359,7 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
@@ -27424,7 +27636,7 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "preparing" | "serving" | "pending_approval";
+                status?: "active" | "cancelled" | "ready" | "refunded" | "completed" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
                 paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
@@ -28223,7 +28435,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                method?: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
                 status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -28284,7 +28496,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "upi" | "cash" | "card" | "razorpay" | "stripe" | "net_banking" | "wallet";
+                method?: "other" | "upi" | "razorpay" | "stripe" | "wallet" | "cash" | "card" | "net_banking";
                 status?: "failed" | "pending" | "cancelled" | "partially_refunded" | "refunded" | "completed";
                 from?: string;
                 to?: string;

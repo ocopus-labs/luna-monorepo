@@ -25,25 +25,21 @@ const OWNER = { id: 'u-owner', email: 'owner@example.test', name: 'Asha' };
 function gateway(): jest.Mocked<BillingGateway> {
   return {
     kind: 'fake',
-    createSubscriptionCheckout: jest
-      .fn()
-      .mockResolvedValue({
-        checkoutUrl: 'https://pay.test/cs_1',
-        sessionId: 'cs_1',
-      }),
+    createSubscriptionCheckout: jest.fn().mockResolvedValue({
+      checkoutUrl: 'https://pay.test/cs_1',
+      sessionId: 'cs_1',
+    }),
     changePlan: jest.fn().mockResolvedValue(undefined),
     cancelScheduledChange: jest.fn().mockResolvedValue(undefined),
     setCancelAtPeriodEnd: jest.fn().mockResolvedValue(undefined),
     updateBillingDetails: jest.fn().mockResolvedValue(undefined),
     updateMetadata: jest.fn().mockResolvedValue(undefined),
-    getSubscription: jest
-      .fn()
-      .mockResolvedValue({
-        scheduledChange: {
-          productId: 'pdt_pro',
-          effectiveAt: '2026-11-20T00:00:00Z',
-        },
-      }),
+    getSubscription: jest.fn().mockResolvedValue({
+      scheduledChange: {
+        productId: 'pdt_pro',
+        effectiveAt: '2026-11-20T00:00:00Z',
+      },
+    }),
     createPortalSession: jest
       .fn()
       .mockResolvedValue({ url: 'https://pay.test/portal' }),
@@ -344,6 +340,7 @@ describe('billing details (GSTIN)', () => {
     await expect(
       t.service.updateBillingDetails('biz-1', OWNER, {
         gstin: '27AAAAA0000A1Z9',
+        stateCode: '27',
       }),
     ).rejects.toMatchObject({
       response: {
@@ -366,6 +363,8 @@ describe('billing details (GSTIN)', () => {
       legalName: 'Biz biz-1',
       gstin: '29AABCT1332L1ZU',
       stateCode: '29',
+      addressLine1: null,
+      city: null,
       pincode: '560001',
       prefilled: true,
     });
@@ -431,7 +430,10 @@ describe('payer only (tenant isolation)', () => {
       () => t.service.changePlan('biz-1', OTHER, 'enterprise', NOW),
       () => t.service.cancel('biz-1', OTHER),
       () =>
-        t.service.updateBillingDetails('biz-1', OTHER, { pincode: '400001' }),
+        t.service.updateBillingDetails('biz-1', OTHER, {
+          stateCode: '27',
+          pincode: '400001',
+        }),
     ]) {
       await expect(call()).rejects.toMatchObject({
         response: { code: 'NOT_BILLING_PAYER' },
@@ -478,8 +480,184 @@ describe('a kept paid period (scheduled cancel executed by Dodo)', () => {
 
   it('saving billing details writes to that row, not a new Free one', async () => {
     const t = kept();
-    await t.service.updateBillingDetails('biz-1', OWNER, { pincode: '400001' });
+    await t.service.updateBillingDetails('biz-1', OWNER, {
+      stateCode: '27',
+      pincode: '400001',
+    });
     expect(t.db.tables.subscription).toHaveLength(1);
     expect(t.db.tables.subscription[0].billingPincode).toBe('400001');
+  });
+});
+
+describe('billing details hardening (BE-INV-12)', () => {
+  const invalid = (field: string, message?: string) => ({
+    response: {
+      code: 'BILLING_DETAILS_INVALID',
+      details: { field },
+      ...(message ? { message } : {}),
+    },
+  });
+
+  it('requires the state, even without a GSTIN', async () => {
+    const t = setup();
+    await expect(
+      t.service.updateBillingDetails('biz-1', OWNER, { stateCode: '' }),
+    ).rejects.toMatchObject(invalid('stateCode'));
+    await expect(
+      t.service.updateBillingDetails('biz-1', OWNER, { stateCode: '99' }),
+    ).rejects.toMatchObject(invalid('stateCode'));
+  });
+
+  it('names the GSTIN state when the chosen state differs', async () => {
+    const t = setup();
+    await expect(
+      t.service.updateBillingDetails('biz-1', OWNER, {
+        gstin: '29AAACO1234A1Z2',
+        stateCode: '27',
+        addressLine1: '1 MG Road',
+        city: 'Bengaluru',
+      }),
+    ).rejects.toMatchObject(
+      invalid(
+        'stateCode',
+        'Your GSTIN is registered in Karnataka; choose Karnataka.',
+      ),
+    );
+  });
+
+  it('with a GSTIN (B2B) the address line and city are required', async () => {
+    const t = setup();
+    await expect(
+      t.service.updateBillingDetails('biz-1', OWNER, {
+        gstin: '29AAACO1234A1Z2',
+        stateCode: '29',
+      }),
+    ).rejects.toMatchObject(invalid('addressLine1'));
+    await expect(
+      t.service.updateBillingDetails('biz-1', OWNER, {
+        gstin: '29AAACO1234A1Z2',
+        stateCode: '29',
+        addressLine1: '1 MG Road',
+      }),
+    ).rejects.toMatchObject(invalid('city'));
+  });
+
+  it('B2C: no GSTIN, just the state, saves; the address is encrypted at rest', async () => {
+    const prev = process.env.FIELD_ENCRYPTION_KEY;
+    process.env.FIELD_ENCRYPTION_KEY = 'b'.repeat(64);
+    try {
+      const t = setup();
+      await expect(
+        t.service.updateBillingDetails('biz-1', OWNER, {
+          stateCode: '27',
+          addressLine1: '12 Hill Road',
+          city: 'Mumbai',
+        }),
+      ).resolves.toMatchObject({
+        gstin: null,
+        stateCode: '27',
+        addressLine1: '12 Hill Road',
+        city: 'Mumbai',
+        prefilled: false,
+      });
+      const row = t.db.tables.subscription[0];
+      expect(row.billingAddressLine1).not.toBe('12 Hill Road');
+      expect(row.billingCity).toBe('Mumbai');
+      await expect(t.service.getBillingDetails('biz-1')).resolves.toMatchObject(
+        {
+          addressLine1: '12 Hill Road',
+        },
+      );
+    } finally {
+      if (prev === undefined) delete process.env.FIELD_ENCRYPTION_KEY;
+      else process.env.FIELD_ENCRYPTION_KEY = prev;
+    }
+  });
+});
+
+describe('invoice list (BE-INV-09)', () => {
+  it('labels Dodo rows and attaches our invoice and credit notes, scoped to the business', async () => {
+    const t = setup();
+    const doc = (over: Record<string, unknown>) => ({
+      id: 'd',
+      kind: 'invoice',
+      number: 'OC/26-27/000001',
+      issuedAt: NOW,
+      supplyFrom: null,
+      supplyTo: null,
+      description: 'ocopus Pro plan, monthly',
+      taxablePaise: 69_900,
+      cgstPaise: 6_291,
+      sgstPaise: 6_291,
+      igstPaise: 0,
+      totalPaise: 82_482,
+      currency: 'INR',
+      ...over,
+    });
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        id: 'pay-ours',
+        status: 'succeeded',
+        paidAt: NOW,
+        createdAt: NOW,
+        amountPaise: 82_482,
+        taxPaise: 12_582,
+        refundedPaise: 1_000,
+        currency: 'INR',
+        gateway: 'fake',
+        invoiceUrl: null,
+        platformInvoices: [
+          doc({ id: 'inv-1' }),
+          doc({
+            id: 'cn-1',
+            kind: 'credit_note',
+            number: 'OCCN/26-27/00001',
+            taxablePaise: 847,
+            cgstPaise: 77,
+            sgstPaise: 76,
+            totalPaise: 1_000,
+          }),
+        ],
+      },
+      {
+        id: 'pay-dodo',
+        status: 'succeeded',
+        paidAt: NOW,
+        createdAt: NOW,
+        amountPaise: 294_882,
+        taxPaise: 44_982,
+        refundedPaise: 0,
+        currency: 'INR',
+        gateway: 'dodo',
+        invoiceUrl: 'https://dodo.test/inv/1',
+        platformInvoices: [],
+      },
+    ]);
+    (t.db as any).subscriptionPayment.findMany = findMany;
+    const page = await t.service.listInvoices('biz-1');
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { restaurantId: 'biz-1' },
+        include: {
+          platformInvoices: expect.objectContaining({
+            where: { restaurantId: 'biz-1' },
+          }),
+        },
+      }),
+    );
+    expect(page.invoices[0]).toMatchObject({
+      issuer: 'ocopus',
+      invoiceUrl: null,
+      document: { id: 'inv-1', number: 'OC/26-27/000001', taxPaise: 12_582 },
+      creditNotes: [
+        { id: 'cn-1', kind: 'credit_note', totalPaise: 1_000, taxPaise: 153 },
+      ],
+    });
+    expect(page.invoices[1]).toMatchObject({
+      issuer: 'dodo',
+      invoiceUrl: 'https://dodo.test/inv/1',
+      document: null,
+      creditNotes: [],
+    });
   });
 });

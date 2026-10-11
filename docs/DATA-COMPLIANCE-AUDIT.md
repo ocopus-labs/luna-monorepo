@@ -829,6 +829,9 @@ Complete mapping of where personally identifiable information is stored in the s
 | AuditLog | `details` | Mixed PII | No | No | 2 years |
 | AuditLog | `ipAddress` | IP | No | No | 2 years |
 | AuditLog | `userAgent` | Device info | No | No | 2 years |
+| Subscription | `taxId`, `billingLegalName`, `billingAddressLine1` | GSTIN (embeds PAN), legal name, address (business billing identity; personal data for a sole proprietor) | Yes (AES-256-GCM, `billing-identity.ts`) | No | Live subscription; carried to the next row. Not yet in DSR export/erasure (gap) |
+| Subscription | `billingCity`, `billingPincode`, `billingStateCode` | Location | No | No | As above |
+| PlatformInvoice | `buyer` (jsonb: legal name, GSTIN, address line sealed; city, pincode, state, business name plain) | GST tax-invoice record | Sealed fields yes | No | 8 years (CGST s.36, D17); a statutory record, **not erasable** by a DSR. Privacy policy must say so |
 
 ### Application Logs
 
@@ -846,6 +849,7 @@ Complete mapping of where personally identifiable information is stored in the s
 | Razorpay | Payment amount, customer contact | Payment processing | Yes |
 | Dodo Payments | Email, subscription info | Billing | Yes |
 | Resend | Email address, name | Transactional email | Yes |
+| Resend | Our GST invoice PDF (buyer legal name, GSTIN, address) as an attachment to the billing user | Invoice email (Razorpay brief §8.7) | Yes |
 | Cloudinary | Images (may contain faces) | Image CDN | Yes |
 | Google OAuth | Email, name, profile photo | Authentication | Yes |
 

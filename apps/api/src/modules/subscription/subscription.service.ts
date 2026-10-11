@@ -45,6 +45,8 @@ export const BILLING_DETAIL_FIELDS = [
   'billingLegalName',
   'billingStateCode',
   'billingPincode',
+  'billingAddressLine1',
+  'billingCity',
 ] as const;
 
 export function carryBillingDetails(
@@ -55,6 +57,8 @@ export function carryBillingDetails(
     billingLegalName: row?.billingLegalName ?? null,
     billingStateCode: row?.billingStateCode ?? null,
     billingPincode: row?.billingPincode ?? null,
+    billingAddressLine1: row?.billingAddressLine1 ?? null,
+    billingCity: row?.billingCity ?? null,
   };
 }
 

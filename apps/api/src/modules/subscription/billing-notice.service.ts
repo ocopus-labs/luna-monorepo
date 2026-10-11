@@ -1,9 +1,12 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { CronLock } from 'src/lib/locks';
 import { PrismaService } from '../prisma/prisma.service';
 import { MailService } from '../mail/mail.service';
 import type { BillingNoticeData } from '../mail/templates/billing-notice.template';
+import type { EmailAttachment } from '../mail/interfaces/mail.interface';
+import { PlatformInvoiceService, documentFilename } from '../platform-invoice';
+import { formatPaiseInr } from 'src/lib/billing';
 import { billingConfig, DAY_MS, PLATFORM_TIME_ZONE } from 'src/lib/billing';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { startOfDayInTz } from 'src/lib/common/utils/date.util';
@@ -44,6 +47,7 @@ export class BillingNoticeService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mail: MailService,
+    @Optional() private readonly invoices?: PlatformInvoiceService,
   ) {}
 
   private billingUrl(biz: { type: string; slug: string }) {
@@ -57,7 +61,11 @@ export class BillingNoticeService {
     noticeKey: string,
     userId: string,
     restaurantId: string | null,
-    build: () => Promise<{ email: string; data: BillingNoticeData } | null>,
+    build: () => Promise<{
+      email: string;
+      data: BillingNoticeData;
+      attachments?: EmailAttachment[];
+    } | null>,
     now = new Date(),
   ): Promise<NoticeResult> {
     const claimed = await this.prisma.noticeDelivery.createMany({
@@ -115,7 +123,16 @@ export class BillingNoticeService {
       return 'deferred';
     }
 
-    const built = await build();
+    let built: Awaited<ReturnType<typeof build>>;
+    try {
+      built = await build();
+    } catch (err) {
+      // E.g. the invoice PDF failed to render: leave it retryable, never stuck.
+      const message = err instanceof Error ? err.name : 'Error';
+      await setStatus('failed', `deferred: build failed (${message})`);
+      this.logger.warn(`Billing notice ${noticeKey} not built: ${message}`);
+      return 'failed';
+    }
     if (!built) {
       await setStatus('suppressed', 'nothing to send');
       return 'suppressed';
@@ -125,6 +142,7 @@ export class BillingNoticeService {
         built.email,
         built.data,
         `notice:${noticeKey}:${userId}`,
+        built.attachments,
       );
       await setStatus(res.suppressed ? 'suppressed' : 'sent', null);
       return res.suppressed ? 'suppressed' : 'sent';
@@ -141,6 +159,71 @@ export class BillingNoticeService {
       where: { id: userId },
       select: { email: true, name: true },
     });
+  }
+
+  /**
+   * Our GST invoice or credit note, with the PDF attached and a link to the
+   * billing page (Razorpay brief §8.7). Once per document (`invoice:<id>`);
+   * `MAIL_DELIVERY=off` suppresses it like every other notice. Amounts are
+   * incl. GST; the body carries no GSTIN.
+   */
+  async notifyInvoice(documentId: string): Promise<NoticeResult> {
+    const invoices = this.invoices;
+    if (!invoices) return 'suppressed';
+    const found = await invoices.forEmail(documentId);
+    if (!found?.billingUserId) return 'suppressed';
+    const { doc, billingUserId } = found;
+    const biz = doc.restaurant;
+    const isCredit = doc.kind === 'credit_note';
+    const result = await this.deliver(
+      `invoice:${doc.id}`,
+      billingUserId,
+      doc.restaurantId,
+      async () => {
+        const user = await this.payer(billingUserId);
+        if (!user) return null;
+        const pdf = await invoices.renderPdf(doc);
+        const amount = `₹${formatPaiseInr(doc.totalPaise)}`;
+        const data: BillingNoticeData = isCredit
+          ? {
+              subject: `${biz.name}: credit note ${doc.number}`,
+              preheader: `A credit of ${amount} for ${biz.name}.`,
+              heading: `Credit note ${doc.number}`,
+              paragraphs: [
+                `We issued a credit note of ${amount} (incl. GST) to ${biz.name} for a refund.`,
+                'The PDF is attached. It is also on the billing page with your invoices.',
+              ],
+              actions: [{ label: 'Open billing', url: this.billingUrl(biz) }],
+            }
+          : {
+              subject: `${biz.name}: tax invoice ${doc.number}`,
+              preheader: `${amount} paid for ${biz.name}.`,
+              heading: `Tax invoice ${doc.number}`,
+              paragraphs: [
+                `Thanks for your payment of ${amount} (incl. GST) for ${biz.name}.`,
+                doc.description,
+                'The GST tax invoice is attached. It is also on the billing page with your earlier invoices.',
+              ],
+              actions: [{ label: 'Open billing', url: this.billingUrl(biz) }],
+            };
+        return {
+          email: user.email,
+          data,
+          attachments: [
+            {
+              filename: documentFilename(doc.number),
+              content: pdf,
+              contentType: 'application/pdf',
+            },
+          ],
+        };
+      },
+    );
+    // Only a real send: a suppressed notice is recorded but never stamped.
+    if (result === 'sent') {
+      await invoices.markEmailed(doc.id, doc.restaurantId);
+    }
+    return result;
   }
 
   /** Payment failed (past due) and on hold, after the webhook commits. */

@@ -24,6 +24,7 @@ import type { RequestBusinessUser } from 'src/lib/common/types/business-user.typ
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { BusinessBillingService } from './business-billing.service';
 import { UsageTrackingService } from './usage-tracking.service';
+import { PLATFORM_INVOICE_READERS } from '../platform-invoice';
 import {
   BillingActionResultDto,
   BillingDetailsResponseDto,
@@ -37,12 +38,20 @@ import {
   UpdateBillingDetailsDto,
 } from './dto/business-billing.dto';
 
-/** Owners manage; managers read the plan and status (D21). */
+/**
+ * Owners manage; managers read the plan and status (D21). The accountant
+ * reads them too, so Billing opens for it with the invoices (BE-INV-09),
+ * read-only.
+ */
 const BILLING_MANAGERS = [
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.FRANCHISE_OWNER,
 ] as const;
-const BILLING_READERS = [...BILLING_MANAGERS, USER_ROLES.MANAGER] as const;
+const BILLING_READERS = [
+  ...BILLING_MANAGERS,
+  USER_ROLES.MANAGER,
+  USER_ROLES.ACCOUNTANT,
+] as const;
 
 /**
  * Reads, cancel and the portal stay open for an inactive business
@@ -98,10 +107,14 @@ export class BusinessBillingController {
     return this.usage.getBusinessUsage(businessId);
   }
 
-  /** Dodo payments for this business, newest first, 20 per page. */
+  /**
+   * Subscription payments with their GST documents (Dodo's, or ours and
+   * their credit notes), newest first, 20 per page. Owners and the
+   * accountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.
+   */
   @Get('invoices')
   @AllowInactiveBusiness()
-  @BusinessRoles(...BILLING_MANAGERS)
+  @BusinessRoles(...PLATFORM_INVOICE_READERS)
   @ApiQuery({ name: 'cursor', required: false })
   @ApiOkResponse({ type: BillingInvoicesResponseDto })
   invoices(
@@ -121,7 +134,10 @@ export class BusinessBillingController {
     return { details: await this.billing.getBillingDetails(businessId) };
   }
 
-  /** GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying. */
+  /**
+   * GSTIN, legal name, state, address and pincode (BE-INV-12), for future
+   * invoices; PATCHed onto Dodo while it is the gateway.
+   */
   @Put('billing-details')
   @BusinessRoles(...BILLING_MANAGERS)
   @ApiOkResponse({ type: BillingDetailsResponseDto })

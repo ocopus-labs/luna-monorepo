@@ -406,6 +406,52 @@ export const zAdminPlanMutationResponseDto = z.object({
     plan: zAdminPlanDetailDto
 });
 
+export const zAdminPlatformInvoiceRowDto = z.object({
+    b2b: z.boolean(),
+    businessId: z.string(),
+    businessName: z.string(),
+    businessSlug: z.string(),
+    businessType: z.string(),
+    cgstPaise: z.number(),
+    currency: z.string(),
+    einvoiceStatus: z.enum([
+        'not_required',
+        'pending',
+        'registered',
+        'failed',
+        'cancelled'
+    ]),
+    emailedAt: z.iso.datetime().nullable(),
+    financialYear: z.string(),
+    id: z.string(),
+    igstPaise: z.number(),
+    issuedAt: z.iso.datetime(),
+    kind: z.enum(['invoice', 'credit_note']),
+    number: z.string(),
+    originalNumber: z.string().nullable(),
+    placeOfSupplyName: z.string(),
+    placeOfSupplyState: z.string(),
+    sgstPaise: z.number(),
+    supplyType: z.enum(['intra', 'inter']),
+    taxablePaise: z.number(),
+    totalPaise: z.number()
+});
+
+export const zAdminPlatformInvoiceTotalsDto = z.object({
+    cgstPaise: z.number(),
+    count: z.number(),
+    igstPaise: z.number(),
+    sgstPaise: z.number(),
+    taxablePaise: z.number(),
+    totalPaise: z.number()
+});
+
+export const zAdminPlatformInvoiceListDto = z.object({
+    invoices: z.array(zAdminPlatformInvoiceRowDto),
+    nextCursor: z.string().nullable(),
+    totals: zAdminPlatformInvoiceTotalsDto
+});
+
 export const zAdminRecentBusinessDto = z.object({
     createdAt: z.iso.datetime(),
     id: z.string(),
@@ -1007,6 +1053,8 @@ export const zBillingAddressDto = z.object({
 });
 
 export const zBillingDetailsDto = z.object({
+    addressLine1: z.string().nullable(),
+    city: z.string().nullable(),
     gstin: z.string().nullable(),
     legalName: z.string().nullable(),
     pincode: z.string().nullable(),
@@ -1037,23 +1085,6 @@ export const zBillingDriftRowDto = z.object({
 export const zBillingDriftListDto = z.object({
     data: z.array(zBillingDriftRowDto),
     lastRunAt: z.iso.datetime().nullable()
-});
-
-export const zBillingInvoiceDto = z.object({
-    amountPaise: z.number(),
-    createdAt: z.iso.datetime(),
-    currency: z.string(),
-    id: z.string(),
-    invoiceUrl: z.string().nullable(),
-    paidAt: z.iso.datetime().nullable(),
-    refundedPaise: z.number(),
-    status: z.enum(['succeeded', 'failed']),
-    taxPaise: z.number()
-});
-
-export const zBillingInvoicesResponseDto = z.object({
-    invoices: z.array(zBillingInvoiceDto),
-    nextCursor: z.string().nullable()
 });
 
 export const zBillingPlanRefDto = z.object({
@@ -2192,8 +2223,8 @@ export const zCreateExpenseDto = z.object({
     recurringFrequency: z.enum([
         'yearly',
         'daily',
-        'weekly',
-        'monthly'
+        'monthly',
+        'weekly'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
     taxAmount: z.number().gte(0).lte(99999999.99).optional(),
@@ -3011,8 +3042,8 @@ export const zExpenseRowDto = z.object({
     recurringFrequency: z.enum([
         'yearly',
         'daily',
-        'weekly',
-        'monthly'
+        'monthly',
+        'weekly'
     ]),
     recurringSourceId: z.string().nullable(),
     rejectionReason: z.string().nullable(),
@@ -4909,9 +4940,9 @@ export const zOrderDetailDto = z.object({
         'ready',
         'refunded',
         'completed',
+        'pending_approval',
         'preparing',
-        'serving',
-        'pending_approval'
+        'serving'
     ]),
     table: z.record(z.string(), z.unknown()).nullish(),
     tableId: z.string().nullish(),
@@ -4975,9 +5006,9 @@ export const zOrderDto = z.object({
         'ready',
         'refunded',
         'completed',
+        'pending_approval',
         'preparing',
-        'serving',
-        'pending_approval'
+        'serving'
     ]),
     tableId: z.string().nullish(),
     tableNumber: z.string().nullish(),
@@ -5171,12 +5202,12 @@ export const zCreatePaymentDto = z.object({
     method: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]),
     orderId: z.string(),
     tipAmount: z.number().gte(0).lte(999999.99).optional(),
@@ -5193,12 +5224,12 @@ export const zPaymentDto = z.object({
     method: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]),
     orderId: z.string(),
     orderNumber: z.string(),
@@ -5422,6 +5453,40 @@ export const zPlatformAuditRowDto = z.object({
 
 export const zPlatformAuditListDto = z.object({
     data: z.array(zPlatformAuditRowDto),
+    nextCursor: z.string().nullable()
+});
+
+export const zPlatformInvoiceSummaryDto = z.object({
+    currency: z.string(),
+    description: z.string(),
+    id: z.string(),
+    issuedAt: z.iso.datetime(),
+    kind: z.enum(['invoice', 'credit_note']),
+    number: z.string(),
+    supplyFrom: z.iso.datetime().nullable(),
+    supplyTo: z.iso.datetime().nullable(),
+    taxPaise: z.number(),
+    taxablePaise: z.number(),
+    totalPaise: z.number()
+});
+
+export const zBillingInvoiceDto = z.object({
+    amountPaise: z.number(),
+    createdAt: z.iso.datetime(),
+    creditNotes: z.array(zPlatformInvoiceSummaryDto),
+    currency: z.string(),
+    document: zPlatformInvoiceSummaryDto.nullable(),
+    id: z.string(),
+    invoiceUrl: z.string().nullable(),
+    issuer: z.enum(['dodo', 'ocopus']),
+    paidAt: z.iso.datetime().nullable(),
+    refundedPaise: z.number(),
+    status: z.enum(['succeeded', 'failed']),
+    taxPaise: z.number()
+});
+
+export const zBillingInvoicesResponseDto = z.object({
+    invoices: z.array(zBillingInvoiceDto),
     nextCursor: z.string().nullable()
 });
 
@@ -5957,12 +6022,12 @@ export const zProcessRefundDto = z.object({
     refundMethod: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
 });
@@ -6720,12 +6785,12 @@ export const zSplitPaymentItemDto = z.object({
     method: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
 });
@@ -7172,8 +7237,8 @@ export const zTablePositionDto = z.object({
 
 export const zTableSeatLayoutDto = z.object({
     benchSides: z.array(z.enum([
-        'left',
         'right',
+        'left',
         'top',
         'bottom'
     ])).max(2).optional(),
@@ -7724,10 +7789,12 @@ export const zUpdateAppointmentStatusDto = z.object({
 });
 
 export const zUpdateBillingDetailsDto = z.object({
+    addressLine1: z.string().max(200).nullish(),
+    city: z.string().max(80).nullish(),
     gstin: z.string().max(15).nullish(),
     legalName: z.string().min(2).max(120).nullish(),
     pincode: z.string().regex(/^[1-9]\d{5}$/).nullish(),
-    stateCode: z.string().regex(/^\d{2}$/).nullish()
+    stateCode: z.string().regex(/^\d{2}$/)
 });
 
 export const zUpdateBusinessDto = z.object({
@@ -7892,8 +7959,8 @@ export const zUpdateExpenseDto = z.object({
     recurringFrequency: z.enum([
         'yearly',
         'daily',
-        'weekly',
-        'monthly'
+        'monthly',
+        'weekly'
     ]).optional(),
     tags: z.array(z.string().max(40)).max(20).optional(),
     taxAmount: z.number().gte(0).lte(99999999.99).optional(),
@@ -8877,6 +8944,27 @@ export const zAdminMetricsControllerAcknowledgePath = z.object({
 
 export const zAdminMetricsControllerAcknowledgeResponse = zBillingDriftRowDto;
 
+export const zPlatformInvoiceAdminControllerListQuery = z.object({
+    kind: z.enum(['invoice', 'credit_note']).optional(),
+    businessId: z.string().max(64).optional(),
+    number: z.string().max(16).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    cursor: z.string().max(64).optional(),
+    limit: z.number().gte(1).lte(100).optional()
+});
+
+export const zPlatformInvoiceAdminControllerListResponse = zAdminPlatformInvoiceListDto;
+
+export const zPlatformInvoiceAdminControllerPdfPath = z.object({
+    id: z.string()
+});
+
+/**
+ * The tax invoice or credit note as a PDF (audited).
+ */
+export const zPlatformInvoiceAdminControllerPdfResponse = z.string();
+
 export const zAdminControllerListAllBusinessesQuery = z.object({
     page: z.number(),
     limit: z.number(),
@@ -9756,6 +9844,16 @@ export const zBusinessBillingControllerInvoicesQuery = z.object({
 });
 
 export const zBusinessBillingControllerInvoicesResponse = zBillingInvoicesResponseDto;
+
+export const zPlatformInvoiceControllerPdfPath = z.object({
+    businessId: z.string(),
+    invoiceId: z.string()
+});
+
+/**
+ * The tax invoice or credit note as a PDF.
+ */
+export const zPlatformInvoiceControllerPdfResponse = z.string();
 
 export const zBusinessBillingControllerPortalPath = z.object({
     businessId: z.string()
@@ -11615,9 +11713,9 @@ export const zOrderControllerGetOrdersQuery = z.object({
         'ready',
         'refunded',
         'completed',
+        'pending_approval',
         'preparing',
-        'serving',
-        'pending_approval'
+        'serving'
     ]).optional(),
     paymentStatus: z.enum([
         'paid',
@@ -11742,9 +11840,9 @@ export const zOrderControllerGetOrdersSummaryQuery = z.object({
         'ready',
         'refunded',
         'completed',
+        'pending_approval',
         'preparing',
-        'serving',
-        'pending_approval'
+        'serving'
     ]).optional(),
     paymentStatus: z.enum([
         'paid',
@@ -12005,12 +12103,12 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]).optional(),
     status: z.enum([
         'failed',
@@ -12045,12 +12143,12 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
         'other',
         'upi',
-        'cash',
-        'card',
         'razorpay',
         'stripe',
-        'net_banking',
-        'wallet'
+        'wallet',
+        'cash',
+        'card',
+        'net_banking'
     ]).optional(),
     status: z.enum([
         'failed',

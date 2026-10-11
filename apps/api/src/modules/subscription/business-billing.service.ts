@@ -24,12 +24,15 @@ import {
   PLAN_MOVED_CAUSE,
   openBillingField,
   sealBillingField,
+  gstinStateMismatchMessage,
+  normaliseGstin,
   resolveEntitlement,
   type Entitlement,
   type PlanRef,
 } from 'src/lib/billing';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
 import { validateRegistrationNumber } from 'src/modules/tax';
+import { PlatformInvoiceService } from '../platform-invoice';
 import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 import { PlanService } from './plan.service';
 import {
@@ -254,6 +257,12 @@ export class BusinessBillingService {
     };
   }
 
+  /**
+   * This business's subscription payments, newest first, 20 a page. Each
+   * carries the GST document for it: Dodo's own invoice while Dodo is
+   * merchant of record (`issuer: 'dodo'`, `invoiceUrl`), or ours with its
+   * credit notes (`issuer: 'ocopus'`, `document`, BE-INV-09).
+   */
   async listInvoices(
     businessId: string,
     cursor?: string,
@@ -263,20 +272,36 @@ export class BusinessBillingService {
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       take: INVOICE_PAGE + 1,
       ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      include: {
+        platformInvoices: {
+          where: { restaurantId: businessId },
+          orderBy: [{ issuedAt: 'asc' }, { number: 'asc' }],
+        },
+      },
     });
     const page = rows.slice(0, INVOICE_PAGE);
     return {
-      invoices: page.map((p) => ({
-        id: p.id,
-        status: p.status === 'succeeded' ? 'succeeded' : 'failed',
-        paidAt: p.paidAt,
-        createdAt: p.createdAt,
-        amountPaise: p.amountPaise,
-        taxPaise: p.taxPaise,
-        refundedPaise: p.refundedPaise,
-        currency: p.currency,
-        invoiceUrl: p.invoiceUrl,
-      })),
+      invoices: page.map((p) => {
+        const doc = p.platformInvoices.find((d) => d.kind === 'invoice');
+        return {
+          id: p.id,
+          status: p.status === 'succeeded' ? 'succeeded' : 'failed',
+          paidAt: p.paidAt,
+          createdAt: p.createdAt,
+          amountPaise: p.amountPaise,
+          taxPaise: p.taxPaise,
+          refundedPaise: p.refundedPaise,
+          currency: p.currency,
+          // Fixed at capture (`invoiced_by`); ours without a document yet
+          // is a parked issue the web shows as "being prepared".
+          issuer: doc || p.invoicedBy === 'ocopus' ? 'ocopus' : 'dodo',
+          invoiceUrl: doc ? null : p.invoiceUrl,
+          document: doc ? PlatformInvoiceService.summary(doc) : null,
+          creditNotes: p.platformInvoices
+            .filter((d) => d.kind === 'credit_note')
+            .map((d) => PlatformInvoiceService.summary(d)),
+        };
+      }),
       nextCursor: rows.length > INVOICE_PAGE ? page[page.length - 1].id : null,
     };
   }
@@ -298,12 +323,16 @@ export class BusinessBillingService {
       (row.taxId ||
         row.billingLegalName ||
         row.billingStateCode ||
-        row.billingPincode);
+        row.billingPincode ||
+        row.billingAddressLine1 ||
+        row.billingCity);
     if (saved) {
       return {
         legalName: openBillingField(row.billingLegalName),
         gstin: openBillingField(row.taxId),
         stateCode: row.billingStateCode,
+        addressLine1: openBillingField(row.billingAddressLine1),
+        city: row.billingCity,
         pincode: row.billingPincode,
         prefilled: false,
       };
@@ -312,6 +341,8 @@ export class BusinessBillingService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const tax = (settings.tax ?? {}) as Record<string, unknown>;
     const address = (business.address ?? {}) as Record<string, unknown>;
+    const text = (v: unknown, max: number) =>
+      typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null;
     const gstin =
       typeof tax.registrationNumber === 'string' && tax.registrationNumber
         ? tax.registrationNumber.toUpperCase()
@@ -329,49 +360,66 @@ export class BusinessBillingService {
       legalName: business.name,
       gstin,
       stateCode: state?.gstCode ?? (gstin ? gstin.slice(0, 2) : null),
+      addressLine1: text(address.street, 200),
+      city: text(address.city, 80),
       pincode,
       prefilled: true,
     };
   }
 
+  /**
+   * Save the GST billing details (BE-INV-12). They go on future invoices
+   * only: an issued invoice keeps its snapshot. The state is required (it is
+   * the place of supply for a B2C buyer); a GSTIN is optional (B2C), and
+   * with one the state must be the GSTIN's and the address is required.
+   * Field errors are `BILLING_DETAILS_INVALID` with `details.field`.
+   */
   async updateBillingDetails(
     businessId: string,
     actor: BillingActor,
     dto: UpdateBillingDetailsDto,
   ): Promise<BillingDetailsDto> {
-    const gstin = dto.gstin
-      ? dto.gstin.replace(/\s+/g, '').toUpperCase()
-      : null;
+    const invalid = (field: string, message: string) =>
+      new BadRequestException({
+        code: 'BILLING_DETAILS_INVALID',
+        message,
+        details: { field },
+      });
+    const gstin = normaliseGstin(dto.gstin);
     if (gstin) {
       const check = validateRegistrationNumber('gst_india', gstin);
       if (!check.valid) {
-        throw new BadRequestException({
-          code: 'BILLING_DETAILS_INVALID',
-          message: check.error || 'That GSTIN is not valid.',
-          details: { field: 'gstin' },
-        });
+        throw invalid('gstin', check.error || 'That GSTIN is not valid.');
       }
     }
-    const stateCode = dto.stateCode ?? (gstin ? gstin.slice(0, 2) : null);
-    if (stateCode && !stateName(stateCode)) {
-      throw new BadRequestException({
-        code: 'BILLING_DETAILS_INVALID',
-        message: 'Choose the state the business is registered in.',
-        details: { field: 'stateCode' },
-      });
+    const stateCode = dto.stateCode || null;
+    if (!stateCode || !stateName(stateCode)) {
+      throw invalid(
+        'stateCode',
+        'Choose the state the business is registered in.',
+      );
     }
-    if (gstin && stateCode && gstin.slice(0, 2) !== stateCode) {
-      throw new BadRequestException({
-        code: 'BILLING_DETAILS_INVALID',
-        message: "The GSTIN's state doesn't match the billing state.",
-        details: { field: 'stateCode' },
-      });
+    if (gstin && gstin.slice(0, 2) !== stateCode) {
+      throw invalid('stateCode', gstinStateMismatchMessage(gstin.slice(0, 2)));
+    }
+    const addressLine1 = dto.addressLine1?.trim() || null;
+    const city = dto.city?.trim() || null;
+    if (gstin && !addressLine1) {
+      throw invalid(
+        'addressLine1',
+        'Enter the address on the GST registration. It goes on the tax invoice.',
+      );
+    }
+    if (gstin && !city) {
+      throw invalid('city', 'Enter the city on the GST registration.');
     }
     const details = {
       taxId: gstin,
       billingLegalName: dto.legalName?.trim() || null,
       billingStateCode: stateCode,
-      billingPincode: dto.pincode ?? null,
+      billingPincode: dto.pincode || null,
+      billingAddressLine1: addressLine1,
+      billingCity: city,
     };
 
     const row = await this.prisma.$transaction((tx) =>
@@ -395,11 +443,13 @@ export class BusinessBillingService {
           ...details,
           taxId: sealBillingField(details.taxId),
           billingLegalName: sealBillingField(details.billingLegalName),
+          billingAddressLine1: sealBillingField(details.billingAddressLine1),
         },
       });
       await this.audit(tx, businessId, actor.id, 'billing.details_updated', {
         hasGstin: !!gstin,
         stateCode,
+        hasAddress: !!addressLine1,
       });
     });
     // Farming defence: a GSTIN that already had a trial ends this one.
@@ -415,6 +465,8 @@ export class BusinessBillingService {
       legalName: details.billingLegalName,
       gstin: details.taxId,
       stateCode: details.billingStateCode,
+      addressLine1: details.billingAddressLine1,
+      city: details.billingCity,
       pincode: details.billingPincode,
       prefilled: false,
     };
@@ -1519,4 +1571,6 @@ const carryBillingSelect = {
   billingLegalName: true,
   billingStateCode: true,
   billingPincode: true,
+  billingAddressLine1: true,
+  billingCity: true,
 } as const;

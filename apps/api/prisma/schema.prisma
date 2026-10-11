@@ -80,6 +80,7 @@ model Restaurant {
   subscriptions         Subscription[]
   trialGrants           TrialGrant[]
   subscriptionPayments  SubscriptionPayment[]
+  platformInvoices      PlatformInvoice[]
   subscriptionMrrEvents SubscriptionMrrEvent[]
   apiKeys               ApiKey[]
   loyaltyAccounts       LoyaltyAccount[]
@@ -2358,6 +2359,10 @@ model Subscription {
   billingLegalName String? @map("billing_legal_name")
   billingStateCode String? @map("billing_state_code")
   billingPincode   String? @map("billing_pincode")
+  /// Buyer address for our own GST invoices (BE-INV-12): line 1 + city are
+  /// required with a GSTIN (B2B). Business data; never logged in full.
+  billingAddressLine1 String? @map("billing_address_line1")
+  billingCity         String? @map("billing_city")
 
   // Dodo Integration
   dodoSubscriptionId String? @unique @map("dodo_subscription_id")
@@ -2453,13 +2458,30 @@ model SubscriptionPayment {
   paidAt         DateTime? @map("paid_at")
   refundedPaise  Int       @default(0) @map("refunded_paise")
   refundedAt     DateTime? @map("refunded_at")
+  /// dodo | fake | razorpay (CHECK): who collected it. Our own GST invoice
+  /// is issued for every gateway that is not a merchant of record (BE-INV-06).
+  gateway          String  @default("dodo")
+  /// The gateway's payment id, unique per gateway (backfilled from
+  /// `dodo_payment_id`, which stays for the Dodo rows).
+  gatewayPaymentId String? @map("gateway_payment_id")
+  /// upi | card | netbanking | ... when the gateway reports it.
+  method           String?
+  /// The gateway's fee and the GST on it (input tax credit), paise.
+  feePaise         Int?    @map("fee_paise")
+  feeTaxPaise      Int?    @map("fee_tax_paise")
+  settlementId     String? @map("settlement_id")
+  /// gateway | ocopus (CHECK): who issues the GST invoice, fixed at capture
+  /// so a later DODO_MERCHANT_OF_RECORD change never re-invoices a charge.
+  invoicedBy       String  @default("gateway") @map("invoiced_by")
   createdAt      DateTime  @default(now()) @map("created_at")
   updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  restaurant   Restaurant?          @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
-  subscription Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
-  refunds      SubscriptionRefund[]
+  restaurant       Restaurant?          @relation(fields: [restaurantId], references: [id], onDelete: SetNull)
+  subscription     Subscription?        @relation(fields: [subscriptionId], references: [id], onDelete: SetNull)
+  refunds          SubscriptionRefund[]
+  platformInvoices PlatformInvoice[]
 
+  @@unique([gateway, gatewayPaymentId])
   @@index([restaurantId, paidAt(sort: Desc)])
   @@index([paidAt])
   @@map("subscription_payments")
@@ -2479,12 +2501,106 @@ model SubscriptionRefund {
   refundedAt    DateTime @map("refunded_at")
   createdAt     DateTime @default(now()) @map("created_at")
 
-  payment SubscriptionPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  payment          SubscriptionPayment? @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  platformInvoices PlatformInvoice[]
 
   @@index([dodoPaymentId])
   @@index([restaurantId, refundedAt])
   @@index([refundedAt])
   @@map("subscription_refunds")
+}
+
+/// Our own GST tax invoices and credit notes to the businesses we bill
+/// (Razorpay brief §8, BE-INV-01). Never the restaurants' invoices to their
+/// customers (`orders.invoice_number`). Immutable once issued: a mistake is a
+/// credit note plus a new invoice, so the series stays gapless. Kept 8 years
+/// (CGST s.36, D17), hence RESTRICT on the business.
+///
+/// CHECKs (migration): taxable + cgst + sgst + igst = total; `intra` has no
+/// IGST and `inter` no CGST/SGST; a credit note names its invoice and an
+/// invoice doesn't; one invoice per payment and one credit note per refund
+/// (partial unique indexes).
+model PlatformInvoice {
+  id                 String    @id @default(uuid())
+  /// invoice | credit_note
+  kind               String
+  /// `OC/26-27/000123` or `OCCN/26-27/00012`: at most 16 characters (Rule 46).
+  number             String    @unique
+  /// invoice | credit_note: the counter series.
+  series             String
+  /// `2026-27`, the IST financial year of `issuedAt`.
+  financialYear      String    @map("financial_year")
+  originalInvoiceId  String?   @map("original_invoice_id")
+  restaurantId       String    @map("restaurant_id")
+  subscriptionId     String?   @map("subscription_id")
+  paymentId          String?   @map("payment_id")
+  refundId           String?   @map("refund_id")
+  issuedAt           DateTime  @map("issued_at")
+  supplyFrom         DateTime? @map("supply_from")
+  supplyTo           DateTime? @map("supply_to")
+  /// Our seller block as it was at issue (plaintext; our own public data).
+  seller             Json
+  /// The buyer block as it was at issue. `legalName`, `gstin` and
+  /// `addressLine1` are field-encrypted (billing-identity.ts).
+  buyer              Json
+  /// State code of the buyer's GSTIN (B2B), plaintext for the GST return.
+  buyerGstinState    String?   @map("buyer_gstin_state")
+  placeOfSupplyState String    @map("place_of_supply_state")
+  /// intra | inter
+  supplyType         String    @map("supply_type")
+  b2b                Boolean
+  sac                String
+  description        String
+  taxablePaise       Int       @map("taxable_paise")
+  cgstPaise          Int       @default(0) @map("cgst_paise")
+  sgstPaise          Int       @default(0) @map("sgst_paise")
+  igstPaise          Int       @default(0) @map("igst_paise")
+  totalPaise         Int       @map("total_paise")
+  /// GST rate in basis points at issue (1800 = 18%).
+  rateBp             Int       @map("rate_bp")
+  currency           String    @default("INR")
+  /// Payment reference printed on the invoice (gateway payment id, method).
+  paymentRef         String?   @map("payment_ref")
+  paymentMethod      String?   @map("payment_method")
+
+  // E-invoicing (IRN) seam, BE-INV-11 / D13: not_required until enabled.
+  /// not_required | pending | registered | failed | cancelled
+  einvoiceStatus     String    @default("not_required") @map("einvoice_status")
+  irn                String?
+  ackNo              String?   @map("ack_no")
+  ackDate            DateTime? @map("ack_date")
+  signedQr           String?   @map("signed_qr")
+  signedInvoice      Json?     @map("signed_invoice")
+
+  /// Object-storage key of a cached PDF (unused in phase A: rendered on demand).
+  pdfKey             String?   @map("pdf_key")
+  emailedAt          DateTime? @map("emailed_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+
+  restaurant      Restaurant           @relation(fields: [restaurantId], references: [id], onDelete: Restrict)
+  payment         SubscriptionPayment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  refund          SubscriptionRefund?  @relation(fields: [refundId], references: [id], onDelete: Restrict)
+  originalInvoice PlatformInvoice?     @relation("CreditNoteOf", fields: [originalInvoiceId], references: [id], onDelete: Restrict)
+  creditNotes     PlatformInvoice[]    @relation("CreditNoteOf")
+
+  @@index([restaurantId, issuedAt(sort: Desc)])
+  @@index([issuedAt])
+  @@index([paymentId])
+  @@index([originalInvoiceId])
+  @@map("platform_invoices")
+}
+
+/// Gapless numbering per series and financial year (BE-INV-05): bumped with
+/// INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the issuing
+/// transaction, so a rolled-back issue never uses a number.
+model PlatformInvoiceCounter {
+  series        String
+  financialYear String   @map("financial_year")
+  lastNumber    Int      @default(0) @map("last_number")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@id([series, financialYear])
+  @@map("platform_invoice_counters")
 }
 
 /// MRR movement ledger (§7 P1/P2): one row per change of a business's
