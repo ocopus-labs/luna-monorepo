@@ -1282,7 +1282,8 @@ export const ERROR_CODES = {
   NOTHING_TO_RESUME: {
     httpStatus: 409,
     area: 'assistant',
-    description: 'There is no interrupted assistant turn to resume.',
+    description:
+      'No pending action to answer: already answered (here or on another device), superseded, or a branched copy.',
   },
   NOTHING_TO_REGENERATE: {
     httpStatus: 409,
@@ -1298,6 +1299,36 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'assistant',
     description: 'Invalid usage date range.',
+  },
+  CONSENT_REQUIRED: {
+    httpStatus: 403,
+    area: 'assistant',
+    description:
+      'The user has not acknowledged the current assistant data disclosure for this business (BE-AI-03).',
+  },
+  CONSENT_VERSION_MISMATCH: {
+    httpStatus: 409,
+    area: 'assistant',
+    description:
+      'The acknowledged disclosure version or provider list is not the current one; re-read status and ask again.',
+  },
+  INVALID_MESSAGE_PARTS: {
+    httpStatus: 400,
+    area: 'assistant',
+    description:
+      'A chat message may only carry user text parts within the size limit; approvals go in `approvals` (BE-AI-02).',
+  },
+  APPROVAL_INCOMPLETE: {
+    httpStatus: 400,
+    area: 'assistant',
+    description:
+      'An approval continuation must answer every pending action in the turn, once each.',
+  },
+  PROVIDER_ERROR: {
+    httpStatus: null,
+    area: 'assistant',
+    description:
+      'The AI provider failed mid-answer (stream error part only; the partial turn is saved).',
   },
   INVALID_FEEDBACK_TARGET: {
     httpStatus: 400,

@@ -7,6 +7,8 @@ import type { IconName } from '@ocopus/ui';
  */
 const ICONS: Record<string, IconName> = {
   Award: 'loyalty',
+  // Already a registry name (the assistant has no Lucide-era alias).
+  assistant: 'assistant',
   Banknote: 'cash',
   Bike: 'delivery',
   CalendarCheck: 'reservations',
@@ -25,7 +27,6 @@ const ICONS: Record<string, IconName> = {
   Receipt: 'receipts',
   ReceiptIndianRupee: 'tax',
   Settings: 'settings',
-  Sparkles: 'assistant',
   Star: 'reviews',
   Table2: 'tables',
   TicketPercent: 'coupons',
