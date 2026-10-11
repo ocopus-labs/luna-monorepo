@@ -19,6 +19,7 @@ import {
   type LanguageModelMiddleware,
   type ToolSet,
   type UIMessage,
+  type UIMessageChunk,
   type UIMessageStreamWriter,
 } from 'ai';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -27,6 +28,14 @@ import { ModelCatalogService } from 'src/modules/ai/model-catalog.service';
 import { stripAssistantReasoning } from 'src/modules/ai/prompt-compat';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
+import {
+  AgentAllowanceService,
+  type AllowanceReservation,
+} from './agent-allowance.service';
+import { AgentSettingsService } from './agent-settings.service';
+import { ASSISTANT_TURN_TOKEN_CEILING } from '@ocopus/domain';
+import { endedByCeiling, turnTokens, turnTooLargeParts } from './turn-ceiling';
+import type { AiProviderDefinition } from 'src/modules/ai/provider-registry';
 import { buildSystemPrompt, isDestructiveTool } from './system-prompt';
 import { resolveToolApprovalSecret } from './tool-approval-secret';
 import { selectTools } from './tool-selection';
@@ -135,6 +144,8 @@ export class AgentChatService {
     private readonly usage: AgentUsageService,
     private readonly sessions: AgentSessionService,
     private readonly consent: AgentConsentService,
+    private readonly allowance: AgentAllowanceService,
+    private readonly settings: AgentSettingsService,
   ) {}
 
   /**
@@ -156,19 +167,16 @@ export class AgentChatService {
     const approvalSecret = resolveToolApprovalSecret();
 
     // BE-AI-03: nothing leaves for a provider until this person has read which
-    // providers it goes to. Checked against the providers usable *now*, so a
+    // providers it goes to. Checked against the providers usable *now* for
+    // this business (platform-enabled minus the owner's opt-outs, D19), so a
     // provider added since they agreed asks again (D18).
-    const usable = await this.providers.getUsableProviders();
+    const usable = await this.settings.usableProviders(req.restaurantId);
     if (!usable.length) throw noProvider();
     await this.consent.assertConsented(
       req.restaurantId,
       req.userId,
       usable.map((p) => p.slug),
     );
-
-    // Before anything is persisted: a turn refused for quota should not leave
-    // the operator's question in a transcript that never got an answer.
-    await this.usage.assertWithinQuota(req.restaurantId, req.userId);
 
     const context = await this.loadContext(
       req.userId,
@@ -203,18 +211,12 @@ export class AgentChatService {
     // safe. In the other order a failed turn left the question sitting in the
     // transcript unanswered, and any retry filed it a second time.
     const { model, providerSlug, modelId, maxTools } = await this.resolveModel(
+      usable,
       req.providerSlug,
     );
 
-    const {
-      messages: uiMessages,
-      approvalParts,
-      claim,
-    } = await this.buildConversation(req);
-    const last = uiMessages[uiMessages.length - 1];
-    const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
-
-    // Two-tier tool exposure. The highest-value tools go directly (models
+    // Two-tier tool exposure, decided before the reservation so nothing
+    // between it and the first provider call can fail unreleased. The highest-value tools go directly (models
     // pick those more reliably and it costs no extra round trip); everything
     // else stays reachable through the router. Two slots are reserved for
     // the router tools themselves.
@@ -234,8 +236,44 @@ export class AgentChatService {
       );
     }
 
+    // BE-AI-05: one message is reserved for a user turn (a send, a
+    // regeneration, an edit-and-resend) before anything is persisted or the
+    // model runs, so concurrent sends cannot overshoot and a refused turn
+    // leaves no unanswered question behind. An approval continuation is part
+    // of the turn that paused, and is free.
+    const reservation: AllowanceReservation | undefined = req.approvals
+      ? undefined
+      : await this.allowance.reserve({
+          restaurantId: req.restaurantId,
+          userId: req.userId,
+          sessionId: req.sessionId,
+        });
+    // Everything between the reservation and the first provider call can
+    // still refuse the turn (a regeneration target gone, a transcript that
+    // will not convert); the message goes back when it does.
+    const releaseOnFailure = async (err: unknown): Promise<never> => {
+      if (reservation) await this.allowance.release(reservation);
+      throw err;
+    };
+
+    const {
+      messages: uiMessages,
+      approvalParts,
+      claim,
+      priorUsage,
+    } = await this.buildConversation(req).catch(releaseOnFailure);
+    // BE-AI-07 across approvals: a continuation is part of the turn that
+    // paused, so the ceiling counts what that turn already spent.
+    const priorTokens =
+      (priorUsage?.promptTokens ?? 0) + (priorUsage?.completionTokens ?? 0);
+    const last = uiMessages[uiMessages.length - 1];
+    const continuedMessageId = last?.role === 'assistant' ? last.id : undefined;
+
     const startedAt = Date.now();
     let usage: { promptTokens: number; completionTokens: number } | undefined;
+    // Set when the provider failed; with no tokens spent the turn is given
+    // back (an outage must not burn the allowance).
+    let providerFailed = false;
 
     // Per-call bookkeeping the message parts do not carry.
     //
@@ -262,7 +300,12 @@ export class AgentChatService {
     };
     res.on('close', abortOnDisconnect);
 
-    const modelMessages = await convertToModelMessages(uiMessages);
+    const modelMessages = await convertToModelMessages(uiMessages).catch(
+      (err: unknown) => {
+        res.off('close', abortOnDisconnect);
+        return releaseOnFailure(err);
+      },
+    );
 
     // BE-AI-01: claim the answered approvals as late as possible — after every
     // step above that can still throw — and before the SDK can run anything.
@@ -294,18 +337,33 @@ export class AgentChatService {
         );
         return streamErrorText(error);
       },
-      execute: ({ writer }) => {
+      execute: async ({ writer }) => {
         // When each answer was given (v1.7 `data-approval`). Already in the
         // stored turn; written here so the live client has it too.
         for (const part of approvalParts) writer.write(part);
 
+        // BE-AI-07: set by the stop condition when the run's tokens reach
+        // the ceiling, which ends the loop before the next model step.
+        let ceilingHit = false;
         const result = streamText({
           model,
           instructions: buildSystemPrompt(context),
           messages: modelMessages,
           tools,
           abortSignal: abort.signal,
-          stopWhen: stepCountIs(MAX_STEPS),
+          stopWhen: [
+            stepCountIs(MAX_STEPS),
+            ({ steps }) => {
+              if (
+                priorTokens + turnTokens(steps) <
+                ASSISTANT_TURN_TOKEN_CEILING
+              ) {
+                return false;
+              }
+              ceilingHit = true;
+              return true;
+            },
+          ],
           // Destructive tools pause for explicit user approval. The secret
           // HMAC-signs each approval request so a client cannot forge one for
           // a tool the model never actually asked to run.
@@ -319,6 +377,7 @@ export class AgentChatService {
           // Logged here instead of the SDK's console.error default; the client
           // gets the coded part from `toUIMessageStream` below.
           onError: ({ error }) => {
+            providerFailed = true;
             this.logger.warn(
               `Model error on session ${req.sessionId}: ` +
                 describeError(error),
@@ -340,14 +399,55 @@ export class AgentChatService {
 
         // The SDK maps model errors to an error part here, not in the outer
         // stream's `onError`, so the coded text has to be supplied twice.
-        writer.merge(
-          result.toUIMessageStream({ onError: (e) => streamErrorText(e) }),
-        );
+        //
+        // Forwarded chunk by chunk rather than merged, holding back `finish`,
+        // so a turn the ceiling ended can carry its `TURN_TOO_LARGE` part
+        // (persisted with the message) and error (for the live client) before
+        // the stream closes, in order.
+        let finish: UIMessageChunk | undefined;
+        let approvalPending = false;
+        for await (const chunk of result.toUIMessageStream({
+          onError: (e) => streamErrorText(e),
+        })) {
+          if (chunk.type === 'finish') {
+            finish = chunk;
+            continue;
+          }
+          if (chunk.type === 'tool-approval-request') approvalPending = true;
+          writer.write(chunk);
+        }
+        if (
+          endedByCeiling({
+            ceilingHit,
+            approvalPending,
+            aborted: abort.signal.aborted,
+          })
+        ) {
+          const { dataPart, errorText } = turnTooLargeParts();
+          this.logger.log(
+            `Turn on session ${req.sessionId} reached the ${ASSISTANT_TURN_TOKEN_CEILING}-token ceiling.`,
+          );
+          writer.write(dataPart);
+          writer.write({ type: 'error', errorText });
+        }
+        if (finish) writer.write(finish);
       },
       // Awaited, so the response does not close until the turn and its
       // tool-call rows are stored: an approval answered the instant the stream
       // ends must find the row it claims (BE-AI-01).
       onEnd: async ({ responseMessage, isAborted }) => {
+        // The provider failed before spending anything (an outage, a bad key
+        // upstream): the operator got no answer, so the message goes back.
+        // A stop, a partial answer or a mid-answer drop still counts.
+        if (
+          reservation &&
+          providerFailed &&
+          !isAborted &&
+          (usage?.promptTokens ?? 0) + (usage?.completionTokens ?? 0) === 0 &&
+          !hasVisibleOutput(responseMessage.parts)
+        ) {
+          await this.allowance.release(reservation);
+        }
         await this.persistAssistantTurn({
           sessionId: req.sessionId,
           restaurantId: req.restaurantId,
@@ -355,6 +455,7 @@ export class AgentChatService {
           continuedMessageId,
           parts: responseMessage.parts,
           usage,
+          priorUsage,
           latencyMs: Date.now() - startedAt,
           modelId,
           providerSlug,
@@ -368,7 +469,7 @@ export class AgentChatService {
       `Chat stream started: business=${req.restaurantId} session=${req.sessionId} provider=${providerSlug} tools=${surface.toolCount}`,
     );
 
-    pipeUIMessageStreamToResponse({
+    void pipeUIMessageStreamToResponse({
       response: res,
       stream,
       // Draining a tee'd copy keeps the generation being pulled even when
@@ -452,6 +553,8 @@ export class AgentChatService {
     approvalParts: ApprovalDataPart[];
     /** Set on an approval continuation; run just before streaming. */
     claim?: () => Promise<void>;
+    /** On a continuation: the tokens the paused turn already spent. */
+    priorUsage?: { promptTokens: number; completionTokens: number };
   }> {
     const history = req.regenerateFromMessageId
       ? await this.applyRegeneration(req, req.regenerateFromMessageId)
@@ -479,7 +582,18 @@ export class AgentChatService {
 
     if (req.approvals) {
       const resumed = this.resumeApprovals(req, messages);
-      return done(resumed.dataParts, resumed.claim);
+      const paused = history[history.length - 1]?.usage;
+      return {
+        ...done(resumed.dataParts, resumed.claim),
+        ...(paused
+          ? {
+              priorUsage: {
+                promptTokens: paused.promptTokens ?? 0,
+                completionTokens: paused.completionTokens ?? 0,
+              },
+            }
+          : {}),
+      };
     }
 
     // A plain regeneration contributes no new turn: the question is already the
@@ -625,16 +739,18 @@ export class AgentChatService {
     continuedMessageId?: string;
     parts: unknown[];
     usage?: { promptTokens: number; completionTokens: number };
+    /** What the paused turn had already spent (approval continuation). */
+    priorUsage?: { promptTokens: number; completionTokens: number };
     latencyMs: number;
     modelId: string;
     providerSlug: string;
     isAborted: boolean;
     durations: Map<string, number>;
   }): Promise<void> {
-    // Recorded even for an aborted turn: the tokens were spent whether or not
-    // anyone read the answer, and a quota that only counted completed turns
-    // would be trivial to sidestep by cancelling every one.
-    await this.usage.record({
+    // Tokens recorded even for an aborted turn: they were spent whether or
+    // not anyone read the answer. The message itself was counted when it was
+    // reserved, so cancelling a turn does not sidestep the allowance.
+    await this.usage.recordTokens({
       restaurantId: args.restaurantId,
       userId: args.userId,
       promptTokens: args.usage?.promptTokens ?? 0,
@@ -642,9 +758,18 @@ export class AgentChatService {
     });
 
     try {
+      // A continued turn stores the whole turn's tokens, so the next
+      // continuation's ceiling (and the Details tooltip) see all of it.
       const usage = {
-        promptTokens: args.usage?.promptTokens,
-        completionTokens: args.usage?.completionTokens,
+        promptTokens:
+          args.usage === undefined
+            ? undefined
+            : args.usage.promptTokens + (args.priorUsage?.promptTokens ?? 0),
+        completionTokens:
+          args.usage === undefined
+            ? undefined
+            : args.usage.completionTokens +
+              (args.priorUsage?.completionTokens ?? 0),
         latencyMs: args.latencyMs,
         modelId: args.modelId,
       };
@@ -691,7 +816,13 @@ export class AgentChatService {
 
       // An aborted turn is still worth keeping — a half-written answer is
       // useful context — but it is a poor thing to name the thread after.
-      if (!args.isAborted) await this.maybeAutoTitle(args.sessionId);
+      if (!args.isAborted) {
+        await this.maybeAutoTitle(
+          args.sessionId,
+          args.restaurantId,
+          args.userId,
+        );
+      }
     } catch (err) {
       // The response has already been streamed to the operator; throwing here
       // would only produce an unhandled rejection.
@@ -709,9 +840,13 @@ export class AgentChatService {
    * it never throws — an untitled session renders as "New conversation", which
    * is a far smaller problem than a failed request.
    */
-  private async maybeAutoTitle(sessionId: string): Promise<void> {
-    const session = await this.prisma.agentSession.findUnique({
-      where: { id: sessionId },
+  private async maybeAutoTitle(
+    sessionId: string,
+    restaurantId: string,
+    userId: string,
+  ): Promise<void> {
+    const session = await this.prisma.agentSession.findFirst({
+      where: { id: sessionId, restaurantId, userId },
       select: { title: true, messageCount: true },
     });
     // Only the first exchange. Later turns wander off-topic, and re-titling a
@@ -729,8 +864,10 @@ export class AgentChatService {
     if (!firstUserText) return;
 
     try {
-      const { model } = await this.resolveModel();
-      const { text } = await generateText({
+      const { model } = await this.resolveModel(
+        await this.settings.usableProviders(restaurantId),
+      );
+      const { text, usage } = await generateText({
         model,
         instructions:
           'You write short titles for saved conversations. Reply with the title only: ' +
@@ -740,6 +877,14 @@ export class AgentChatService {
         maxOutputTokens: TITLE_MAX_TOKENS,
       });
       await this.sessions.applyAutoTitle(sessionId, text);
+      // Metered as tokens with no message (BE-AI-05): the operator never
+      // asked for it, so it does not use the allowance.
+      await this.usage.recordTokens({
+        restaurantId,
+        userId,
+        promptTokens: usage?.inputTokens ?? 0,
+        completionTokens: usage?.outputTokens ?? 0,
+      });
     } catch (err) {
       this.logger.warn(
         `Auto-title skipped for session ${sessionId}: ` +
@@ -754,8 +899,10 @@ export class AgentChatService {
    * than failing the request — a provider can be enabled before its catalog
    * has been curated.
    */
-  private async resolveModel(preferred?: string) {
-    const usable = await this.providers.getUsableProviders();
+  private async resolveModel(
+    usable: readonly AiProviderDefinition[],
+    preferred?: string,
+  ) {
     if (!usable.length) throw noProvider();
 
     const ordered = preferred
@@ -852,6 +999,18 @@ function nothingToResume(): ConflictException {
   return new ConflictException({
     code: 'NOTHING_TO_RESUME',
     message: 'There is no pending action to approve in this conversation.',
+  });
+}
+
+/** Whether a turn showed the operator anything: text or a tool step. */
+export function hasVisibleOutput(parts: readonly unknown[]): boolean {
+  return parts.some((part) => {
+    if (isTextPart(part)) return part.text.trim().length > 0;
+    const type = (part as { type?: unknown } | null)?.type;
+    return (
+      typeof type === 'string' &&
+      (type.startsWith('tool-') || type === 'dynamic-tool')
+    );
   });
 }
 

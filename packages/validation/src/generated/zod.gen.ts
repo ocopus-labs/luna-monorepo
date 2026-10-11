@@ -330,6 +330,8 @@ export const zAdminBusinessListDto = z.object({
 });
 
 export const zAdminPlanDto = z.object({
+    aiMessagesPerPeriod: z.number(),
+    aiTrialMessages: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -365,6 +367,8 @@ export const zAdminPlanVersionRefDto = z.object({
 });
 
 export const zAdminPlanDetailDto = z.object({
+    aiMessagesPerPeriod: z.number(),
+    aiTrialMessages: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -1084,6 +1088,7 @@ export const zBillingDriftListDto = z.object({
 });
 
 export const zBillingPlanRefDto = z.object({
+    aiMessagesPerPeriod: z.number().nullable(),
     displayName: z.string(),
     id: z.string().nullable(),
     maxOrdersPerMonth: z.number().nullable(),
@@ -2322,6 +2327,8 @@ export const zCreatePaymentCheckoutDto = z.object({
 });
 
 export const zCreatePlanDto = z.object({
+    aiMessagesPerPeriod: z.number().gte(-1).optional(),
+    aiTrialMessages: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100),
@@ -7129,6 +7136,7 @@ export const zSubmitReviewDto = z.object({
 });
 
 export const zSubscriptionPlanDto = z.object({
+    aiMessagesPerPeriod: z.number().nullable(),
     currency: z.string(),
     description: z.string().nullable(),
     displayName: z.string(),
@@ -7733,6 +7741,13 @@ export const zUpdateAddressDto = z.object({
     state: z.string().max(100).optional()
 });
 
+export const zUpdateAgentSettingsDto = z.object({
+    dailyLimitPerPerson: z.number().gte(1).nullish(),
+    disabledProviders: z.array(z.string().max(40)).max(20).optional(),
+    expectedVersion: z.number().gte(0).optional(),
+    roles: z.array(z.string()).optional()
+});
+
 export const zUpdateAnnouncementDto = z.object({
     content: z.string().max(5000).optional(),
     expiresAt: z.string().nullish(),
@@ -8219,6 +8234,8 @@ export const zUpdateOrderingSettingsDto = z.object({
 });
 
 export const zUpdatePlanDto = z.object({
+    aiMessagesPerPeriod: z.number().gte(-1).optional(),
+    aiTrialMessages: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100).optional(),
@@ -9440,6 +9457,16 @@ export const zAgentControllerChatStreamPath = z.object({
     sessionId: z.string()
 });
 
+export const zAgentControllerGetSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zAgentControllerUpdateSettingsBody = zUpdateAgentSettingsDto;
+
+export const zAgentControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
 export const zAgentControllerStatusPath = z.object({
     businessId: z.string()
 });
@@ -9455,8 +9482,6 @@ export const zAgentControllerGetUsageQuery = z.object({
     to: z.string().optional(),
     scope: z.enum(['business', 'me']).optional()
 });
-
-export const zAgentControllerGetUsageResponse = z.record(z.string(), z.unknown());
 
 export const zAnalyticsControllerGetBreakdownPath = z.object({
     businessId: z.string()

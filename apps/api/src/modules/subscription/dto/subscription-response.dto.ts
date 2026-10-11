@@ -45,6 +45,11 @@ export class SubscriptionPlanDto {
   maxTeamMembers: number | null;
   /** Per business and IST calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
+  /**
+   * Assistant messages per business-local month (BE-AI-05), for the plan
+   * cards. null = unlimited, 0 = not included.
+   */
+  aiMessagesPerPeriod: number | null;
   features: PlanFeaturesDto;
   sortOrder: number;
 }

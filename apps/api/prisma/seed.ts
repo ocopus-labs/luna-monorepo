@@ -125,6 +125,8 @@ async function seedSubscriptionPlans() {
       maxLocations: 1,
       maxTeamMembers: 2,
       maxOrdersPerMonth: 100,
+      aiMessagesPerPeriod: 0,
+      aiTrialMessages: 0,
       features: {
         kitchenDisplay: false,
         analytics: 'basic',
@@ -149,6 +151,9 @@ async function seedSubscriptionPlans() {
       maxLocations: 5,
       maxTeamMembers: 15,
       maxOrdersPerMonth: -1, // unlimited
+      // Assistant allowance (BE-AI-05, D6): planning defaults, not pricing.
+      aiMessagesPerPeriod: 1000,
+      aiTrialMessages: 150,
       features: {
         kitchenDisplay: true,
         analytics: 'advanced',
@@ -173,6 +178,8 @@ async function seedSubscriptionPlans() {
       maxLocations: -1, // unlimited
       maxTeamMembers: -1, // unlimited
       maxOrdersPerMonth: -1, // unlimited
+      aiMessagesPerPeriod: 5000,
+      aiTrialMessages: 150,
       features: {
         kitchenDisplay: true,
         analytics: 'advanced',

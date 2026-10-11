@@ -62,6 +62,7 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     maxLocations: limitOrNull(plan.maxLocations),
     maxTeamMembers: limitOrNull(plan.maxTeamMembers),
     maxOrdersPerMonth: limitOrNull(plan.maxOrdersPerMonth),
+    aiMessagesPerPeriod: limitOrNull(plan.aiMessagesPerPeriod),
     features: featuresForPlan(plan.slug),
     sortOrder: plan.sortOrder,
   };

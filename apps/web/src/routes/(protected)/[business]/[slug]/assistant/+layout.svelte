@@ -1,15 +1,7 @@
 <script lang="ts">
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import {
-    agentKeys,
-    fetchAgentStatus,
-    fetchAgentSession,
-    toPresentedError,
-    type AgentStatus,
-  } from '@ocopus/client-core';
-  import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { browserStaffClient } from '$lib/session/staff';
+  import { fetchAgentSession, toPresentedError } from '@ocopus/client-core';
   import { publicEnv } from '$lib/env';
   import { tenantBase } from '$lib/tenant/paths';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -17,11 +9,7 @@
   import SessionsPanel from '$lib/assistant/SessionsPanel.svelte';
   import { codeForReason, stateForCode } from '$lib/assistant/states';
   import { conversationMarkdown, downloadText, exportFilename } from '$lib/assistant/export';
-  import {
-    setAssistantWorkspace,
-    storeFor,
-    type AssistantWorkspace,
-  } from '$lib/assistant/workspace.svelte';
+  import { assistantWorkspace } from '$lib/assistant/workspace.svelte';
   import type { LayoutProps } from './$types';
 
   /**
@@ -36,95 +24,13 @@
   const env = publicEnv();
   const access = $derived(data.assistant);
   const context = $derived(data.outcome === 'ok' ? data.context : null);
-  const businessId = $derived(context?.business.id ?? '');
   const tenant = $derived(context ? tenantBase(context.business.type, context.business.slug) : '');
-  const queryClient = useQueryClient();
-  const client = browserStaffClient();
-
-  // Status is read fresh (AI-FR-02). A provider outage is re-read with
-  // backoff, 10 s doubling to 60 s (§5.8).
-  let providerRetries = 0;
-  const status = createQuery(() => ({
-    queryKey: agentKeys.status(businessId),
-    queryFn: () => fetchAgentStatus(client, businessId),
-    enabled: !!access?.allowed && !!businessId,
-    staleTime: 0,
-    retry: false,
-    refetchInterval: (query: { state: { data?: AgentStatus } }) => {
-      const s = query.state.data;
-      if (s && !s.ready && s.code === 'NO_PROVIDER') {
-        providerRetries += 1;
-        return Math.min(60_000, 10_000 * 2 ** (providerRetries - 1));
-      }
-      providerRetries = 0;
-      return false;
-    },
-  }));
-
-  // `navigator.onLine`, kept live (§5.8 offline).
-  // Node has a `navigator` without `onLine`: only an explicit false is offline.
-  let online = $state(typeof navigator === 'undefined' || navigator.onLine !== false);
-  $effect(() => {
-    const up = () => (online = true);
-    const down = () => (online = false);
-    window.addEventListener('online', up);
-    window.addEventListener('offline', down);
-    return () => {
-      window.removeEventListener('online', up);
-      window.removeEventListener('offline', down);
-    };
-  });
-
-  const store = $derived(storeFor(businessId, queryClient));
-  const ready = $derived(status.data?.ready ? status.data : null);
-
-  const workspace: AssistantWorkspace = {
-    get businessId() {
-      return businessId;
-    },
-    get businessName() {
-      return context?.business.name ?? '';
-    },
-    get tenant() {
-      return tenant;
-    },
-    get role() {
-      return access?.role ?? '';
-    },
-    get canManage() {
-      return status.data?.canManage ?? access?.canManage ?? false;
-    },
-    get enabledFeatures() {
-      return access?.enabledFeatures ?? [];
-    },
-    get timezone() {
-      return ready?.locale.timezone || context?.business.timezone || '';
-    },
-    get currency() {
-      return ready?.locale.currency || context?.business.currency || '';
-    },
-    client,
-    get store() {
-      return store;
-    },
-    get status() {
-      return status.data ?? null;
-    },
-    get statusError() {
-      return status.error ?? null;
-    },
-    get online() {
-      return online;
-    },
-    supportEmail: env.PUBLIC_SUPPORT_EMAIL,
-    async refreshStatus() {
-      await status.refetch();
-    },
-    async refreshSessions() {
-      await queryClient.invalidateQueries({ queryKey: [...agentKeys.all(businessId), 'sessions'] });
-    },
-  };
-  setAssistantWorkspace(workspace);
+  // The workspace is the shell's (AssistantRoot), shared with the docked
+  // panel, so a stream started in one continues in the other (AI-FR-05).
+  // Present whenever access is allowed; a refused page never reads it.
+  // svelte-ignore state_referenced_locally
+  const workspace = access?.allowed ? assistantWorkspace() : null;
+  const client = workspace?.client;
 
   const activeId = $derived(page.params.sessionId ?? null);
 
@@ -134,10 +40,10 @@
     return !!el && (el.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName));
   }
   async function exportCurrent() {
-    if (!activeId) return;
+    if (!activeId || !workspace || !client) return;
     let pageData: Awaited<ReturnType<typeof fetchAgentSession>>;
     try {
-      pageData = await fetchAgentSession(client, businessId, activeId);
+      pageData = await fetchAgentSession(client, workspace.businessId, activeId);
     } catch (error) {
       toast.error("Couldn't export this conversation", {
         description: toPresentedError(error).message,

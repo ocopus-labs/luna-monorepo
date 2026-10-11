@@ -317,6 +317,8 @@ export interface Plan {
   readonly priceMonthly: string;
   readonly currency: string;
   readonly limits: Readonly<Record<PlanLimitKey, PlanLimit>>;
+  /** Assistant messages a month (BE-AI-05); `not-included` when the plan has none. */
+  readonly assistantMessages: PlanLimit;
   /** The plan's `features` map; values are `true`/`false` or a tier word (`basic`). */
   readonly features: Readonly<Record<string, boolean | string>>;
   /** Whether checkout can be started (a Dodo product exists). Null when unknown. */
@@ -351,6 +353,10 @@ export function parsePlan(p: Record<string, unknown>): Plan {
       maxTeamMembers: toPlanLimit(p.maxTeamMembers),
       maxOrdersPerMonth: toPlanLimit(p.maxOrdersPerMonth),
     },
+    assistantMessages:
+      p.aiMessagesPerPeriod === undefined
+        ? { kind: 'not-included' }
+        : toPlanLimit(p.aiMessagesPerPeriod),
     features: featureMap(p.features),
     purchasable:
       typeof p.purchasable === 'boolean'
