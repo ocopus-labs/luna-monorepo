@@ -1,5 +1,6 @@
 import { HttpStatus } from '@nestjs/common';
 import {
+  AuthFailureLimiter,
   FixedWindowRateLimiter,
   RateLimitedException,
   RATE_LIMIT_WINDOW_MS,
@@ -68,5 +69,32 @@ describe('FixedWindowRateLimiter', () => {
     } catch (err) {
       expect((err as RateLimitedException).retryAfterSeconds).toBe(1);
     }
+  });
+});
+
+describe('AuthFailureLimiter (BE-KEY-07)', () => {
+  it('lets ten failures through, then 429s the address for the window', () => {
+    const limiter = new AuthFailureLimiter(10, 60_000);
+    const t0 = 1_000_000;
+    for (let i = 0; i < 10; i++) {
+      expect(() => limiter.assertAllowed('1.2.3.4', t0)).not.toThrow();
+      limiter.recordFailure('1.2.3.4', t0);
+    }
+    expect(() => limiter.assertAllowed('1.2.3.4', t0 + 1000)).toThrow(
+      RateLimitedException,
+    );
+    // Another address is unaffected, and the window ends.
+    expect(() => limiter.assertAllowed('5.6.7.8', t0 + 1000)).not.toThrow();
+    expect(() => limiter.assertAllowed('1.2.3.4', t0 + 60_001)).not.toThrow();
+  });
+
+  it('stays bounded under many addresses', () => {
+    const limiter = new AuthFailureLimiter(10, 60_000, 100);
+    for (let i = 0; i < 1000; i++) {
+      limiter.recordFailure(`10.0.${i >> 8}.${i & 255}`, 5);
+    }
+    expect(
+      (limiter as unknown as { windows: Map<string, unknown> }).windows.size,
+    ).toBeLessThanOrEqual(100);
   });
 });

@@ -26,7 +26,13 @@
   const ctx = $derived(data.outcome === 'ok' ? data.context : null);
   const access = $derived(data.settings);
   // svelte-ignore state_referenced_locally
-  const ws = ctx && access ? createSettingsWorkspace(() => ctx!, () => access!) : null;
+  const ws =
+    ctx && access
+      ? createSettingsWorkspace(
+          () => ctx!,
+          () => access!,
+        )
+      : null;
 
   const groups = $derived(access ? visibleRail(access) : []);
   const current = $derived(ws ? activeSection(page.url.pathname, ws.base) : null);
@@ -96,7 +102,10 @@
     return {
       icon: 'forbidden' as const,
       title: `You can't open ${label.toLowerCase()}`,
-      body: "Your role in this business doesn't include this section. Ask an owner if you need access.",
+      body:
+        current.id === 'api-keys'
+          ? 'API keys are managed by the owner and managers.'
+          : "Your role in this business doesn't include this section. Ask an owner if you need access.",
       href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
       action: 'Open settings',
     };
@@ -130,13 +139,7 @@
   <div class="grid gap-x-8 xl:grid-cols-[14rem_minmax(0,1fr)] 2xl:gap-x-12" data-settings-shell>
     <aside class="hidden xl:block">
       <div class="sticky top-6 flex max-h-[calc(100dvh-3rem)] flex-col overflow-y-auto pb-6">
-        <SettingsRail
-          {groups}
-          base={ws.base}
-          active={current?.id ?? null}
-          {essentials}
-          {marks}
-        />
+        <SettingsRail {groups} base={ws.base} active={current?.id ?? null} {essentials} {marks} />
       </div>
     </aside>
 

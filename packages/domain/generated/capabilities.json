@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 656,
+  "routeCount": 659,
   "routes": [
     {
       "method": "GET",
@@ -3444,6 +3444,32 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "PATCH",
+      "path": "/api/v1/business/:businessId/api-keys/:keyId/expiry",
+      "routePath": "/business/:businessId/api-keys/:keyId/expiry",
+      "controller": "ApiKeyController",
+      "handler": "setExpiry",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "POST",
       "path": "/api/v1/business/:businessId/api-keys/:keyId/rotate",
       "routePath": "/business/:businessId/api-keys/:keyId/rotate",
@@ -3464,6 +3490,58 @@
       "features": [],
       "plan": null,
       "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/api-keys/activity",
+      "routePath": "/business/:businessId/api-keys/activity",
+      "controller": "ApiKeyController",
+      "handler": "activity",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/api-keys/catalogue",
+      "routePath": "/business/:businessId/api-keys/catalogue",
+      "controller": "ApiKeyController",
+      "handler": "catalogue",
+      "file": "src/modules/mcp/api-key.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
       "allowGraceWrites": false,
       "throttle": null,
       "skipThrottle": false,

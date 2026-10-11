@@ -2070,11 +2070,46 @@ export interface paths {
         /**
          * Owners see every key in the business; managers their own. STAFF and
          *     ACCOUNTANT get 403 ROLE_REQUIRED (Q36): they can't hold keys, so they
-         *     have nothing to list.
+         *     have nothing to list. `{ keys, limit, activeCount }` (BE-KEY-03); each
+         *     row carries `inactiveReason` (BE-KEY-02).
          */
         get: operations["ApiKeyController_list"];
         put?: never;
         post: operations["ApiKeyController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Recent key lifecycle rows: created, rotated, revoked (BE-KEY-12). */
+        get: operations["ApiKeyController_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/catalogue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Labels, read/write flags and limits for the create form (BE-KEY-10). */
+        get: operations["ApiKeyController_catalogue"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -2120,6 +2155,26 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/api-keys/{keyId}/expiry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Set or bring forward a key's expiry (BE-KEY-14), for keys minted before
+         *     expiry was required. Owners for any key, managers for their own.
+         */
+        patch: operations["ApiKeyController_setExpiry"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/api-keys/{keyId}/rotate": {
@@ -11366,7 +11421,11 @@ export interface components {
             type?: "info" | "warning" | "maintenance" | "critical";
         };
         CreateApiKeyDto: {
-            expiresAt?: string;
+            /**
+             * @description Required (BE-KEY-14, D13): in the future and at most a year away. The
+             *     service refuses anything else with `API_KEY_EXPIRY_INVALID`.
+             */
+            expiresAt: string;
             name: string;
             permissions: string[];
             scopes: string[];
@@ -17099,6 +17158,9 @@ export interface components {
             /** @enum {string} */
             type?: "info" | "warning" | "maintenance" | "critical";
         };
+        UpdateApiKeyExpiryDto: {
+            expiresAt: string;
+        };
         UpdateAppointmentStatusDto: {
             reason?: string;
             status: string;
@@ -21278,9 +21340,7 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content: {
-                    "application/json": Record<string, never>[];
-                };
+                content?: never;
             };
         };
     };
@@ -21304,6 +21364,46 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ApiKeyController_activity: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ApiKeyController_catalogue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
+                };
             };
         };
     };
@@ -21337,6 +21437,30 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ApiKeyController_setExpiry: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                keyId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateApiKeyExpiryDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

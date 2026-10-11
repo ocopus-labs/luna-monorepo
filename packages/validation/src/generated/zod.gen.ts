@@ -2047,8 +2047,8 @@ export const zCreateAnnouncementDto = z.object({
 });
 
 export const zCreateApiKeyDto = z.object({
-    expiresAt: z.string().optional(),
-    name: z.string().max(100),
+    expiresAt: z.string(),
+    name: z.string().min(1).max(100),
     permissions: z.array(z.string()),
     scopes: z.array(z.string()).min(1)
 });
@@ -7685,6 +7685,10 @@ export const zUpdateAnnouncementDto = z.object({
     ]).optional()
 });
 
+export const zUpdateApiKeyExpiryDto = z.object({
+    expiresAt: z.string()
+});
+
 export const zUpdateAppointmentStatusDto = z.object({
     reason: z.string().max(500).optional(),
     status: z.string()
@@ -9569,19 +9573,34 @@ export const zApiKeyControllerListPath = z.object({
     businessId: z.string()
 });
 
-export const zApiKeyControllerListResponse = z.array(z.record(z.string(), z.unknown()));
-
 export const zApiKeyControllerCreateBody = zCreateApiKeyDto;
 
 export const zApiKeyControllerCreatePath = z.object({
     businessId: z.string()
 });
 
+export const zApiKeyControllerActivityPath = z.object({
+    businessId: z.string()
+});
+
+export const zApiKeyControllerCataloguePath = z.object({
+    businessId: z.string()
+});
+
+export const zApiKeyControllerCatalogueResponse = z.record(z.string(), z.unknown());
+
 export const zApiKeyControllerGrantablePath = z.object({
     businessId: z.string()
 });
 
 export const zApiKeyControllerRevokePath = z.object({
+    businessId: z.string(),
+    keyId: z.string()
+});
+
+export const zApiKeyControllerSetExpiryBody = zUpdateApiKeyExpiryDto;
+
+export const zApiKeyControllerSetExpiryPath = z.object({
     businessId: z.string(),
     keyId: z.string()
 });

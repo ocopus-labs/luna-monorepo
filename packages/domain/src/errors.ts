@@ -612,10 +612,31 @@ export const ERROR_CODES = {
     description:
       'A feature swap needs two different extra (non-core) features: one on, one off. `details.reason` says which rule failed.',
   },
-  API_KEY_ROLE_REQUIRED: {
-    httpStatus: 403,
+  // `API_KEY_ROLE_REQUIRED` is retired (BE-KEY-11): the route guard always
+  // answered first with `ROLE_REQUIRED`, and the service now throws that too.
+  API_KEY_LIMIT_REACHED: {
+    httpStatus: 409,
     area: 'access',
-    description: 'The caller\'s role may not create or list API keys.',
+    description:
+      'The business already holds its limit of usable API keys (expired keys do not count, BE-KEY-04). `details.limit` is the cap.',
+  },
+  API_KEY_SCOPE_NOT_GRANTABLE: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'The key asks for scopes or permissions the caller cannot grant (their effective permissions; `destructive` is owners only). `details.refused` lists them.',
+  },
+  API_KEY_EXPIRY_INVALID: {
+    httpStatus: 400,
+    area: 'access',
+    description:
+      'The key expiry is in the past, more than a year away, or (when changing an existing key) later than its current expiry (BE-KEY-14). `details` = {reason: past | too_far | later_than_current, maxDays}.',
+  },
+  API_KEY_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'access',
+    description:
+      'No usable key with that id here for this caller: another business, a manager asking about someone else\'s key, or a key already revoked.',
   },
 
   // ── Rate limiting ────────────────────────────────────────────────────

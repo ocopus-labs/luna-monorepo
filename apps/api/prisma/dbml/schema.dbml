@@ -134,6 +134,7 @@ Table users {
   announcements announcements [not null]
   announcementDismissals announcement_dismissals [not null]
   apiKeys api_keys [not null]
+  revokedApiKeys api_keys [not null]
   ownedFranchises franchises [not null]
   franchiseUsers franchise_users [not null]
   cashDrawersOpened cash_drawer_sessions [not null]
@@ -2085,7 +2086,7 @@ index `impersonation_sessions_one_open_per_admin`, ended_at IS NULL).'
 Table api_keys {
   id String [pk]
   name String [not null]
-  keyPrefix String [unique, not null]
+  keyPrefix String [not null, note: 'Display prefix only (`pos_k_` + 8 public chars, BE-KEY-06); never a lookup key.']
   keyHash String [unique, not null]
   userId String [not null]
   restaurantId String [not null]
@@ -2095,9 +2096,15 @@ Table api_keys {
   expiresAt DateTime
   isActive Boolean [not null, default: true]
   rateLimit Int [not null, default: 60]
+  revokedAt DateTime [note: 'When and by whom the key was revoked or rotated out (BE-KEY-02).']
+  revokedById String
+  inactiveReason String [note: 'Stored reason: `revoked` | `rotated`. Expiry, minter, plan and business
+status are worked out when the list is read (they can change back).']
+  lastUsedIp String [note: 'Last caller address, truncated to /24 (IPv4) or /48 (IPv6) (BE-KEY-12).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   user users [not null]
+  revokedBy users
   restaurant restaurants [not null]
 }
 
@@ -3121,6 +3128,8 @@ Ref: announcement_dismissals.userId > users.id [delete: Cascade]
 Ref: platform_step_ups.sessionId - session.id [delete: Cascade]
 
 Ref: api_keys.userId > users.id [delete: Cascade]
+
+Ref: api_keys.revokedById > users.id [delete: Cascade]
 
 Ref: api_keys.restaurantId > restaurants.id [delete: Cascade]
 

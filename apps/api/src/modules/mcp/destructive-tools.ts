@@ -236,3 +236,47 @@ export function requiresApproval(toolName: string): boolean {
 
   return true;
 }
+
+/* -------------------------------------------------------------------------- *
+ * MCP money writes (BE-KEY-09)
+ *
+ * MCP has no human in the loop, so the assistant's approval gate can't help
+ * it. A key reaches a state-changing tool only with a write permission in that
+ * tool's scope (`scopeHasWriteAccess`), and the tools below — the ones that
+ * take or move money, void a sale, or change what something costs — also need
+ * the key to carry `destructive`, which only an owner can grant.
+ *
+ * Tools already in `DESTRUCTIVE_TOOL_CASES` (refund-like and delete tools)
+ * register behind `canDestruct()` on their own and aren't repeated here.
+ * -------------------------------------------------------------------------- */
+export const MCP_MONEY_TOOL_NAMES: ReadonlySet<string> = new Set([
+  // Payments and cash
+  'create-payment',
+  'open-cash-drawer',
+  'record-cash-drawer-transaction',
+  // Voids and order outcomes (cancel is a void; complete closes the bill)
+  'update-order-status',
+  // Prices, discounts, tax (a new item sets a price; a delivery zone sets
+  // the fee and minimum every order in it pays)
+  'update-item-price',
+  'update-menu-item',
+  'create-menu-item',
+  'create-delivery-zone',
+  'update-delivery-zone',
+  'create-coupon',
+  'update-coupon',
+  'update-tax-settings',
+  // Loyalty value
+  'create-loyalty-promotion',
+  'update-loyalty-settings',
+  'process-loyalty-referral',
+  // Spend, payables and stock value
+  'create-expense',
+  'create-purchase-order',
+  'receive-purchase-order-items',
+]);
+
+/** True for tools an MCP key may run only with `destructive` (BE-KEY-09). */
+export function isMcpMoneyTool(toolName: string): boolean {
+  return MCP_MONEY_TOOL_NAMES.has(normalizeToolName(toolName));
+}

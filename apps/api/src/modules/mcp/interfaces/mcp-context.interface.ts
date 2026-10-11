@@ -69,6 +69,26 @@ export interface McpContext {
    */
   readOnlyScopes?: readonly string[];
 
+  /**
+   * Where the call comes from. Anything but `agent` (the in-app assistant,
+   * which has its own approval gate and audit) gets the MCP write-scope
+   * policy and per-call audit in `registerAllTools` (BE-KEY-01/09). Fails
+   * closed: a context that forgets to say gets the policy.
+   */
+  source?: 'mcp' | 'agent';
+  /**
+   * Audit hooks for state-changing MCP tool calls (BE-KEY-01). `start` writes
+   * the row before the tool runs and throws if it can't, so an unaudited write
+   * never happens; `finish` records the outcome, best-effort.
+   */
+  toolAudit?: {
+    start(toolName: string, params: unknown): Promise<string>;
+    finish(
+      auditId: string,
+      outcome: { status: 'completed' | 'failed'; durationMs: number },
+    ): Promise<void>;
+  };
+
   hasScope(scope: string): boolean;
   hasPermission(perm: string): boolean;
   /**

@@ -12,6 +12,12 @@ import { registerAllTools } from './tools';
 import { registerAllResources } from './resources';
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
+/**
+ * Live sessions one key may hold (BE-KEY-08). A new `initialize` past this
+ * closes the key's least recently used session, so a leaked key or a client
+ * that never deletes its sessions can't grow memory without bound.
+ */
+export const MAX_SESSIONS_PER_KEY = 5;
 interface SessionEntry {
   transport: StreamableHTTPServerTransport;
   server: McpServer;
@@ -112,6 +118,12 @@ export class McpService implements OnModuleDestroy {
       const transport = new StreamableHTTPServerTransport({
         sessionIdGenerator: () => randomUUID(),
         onsessioninitialized: (sid) => {
+          for (const evicted of this.sessions.evictOldestForKey(
+            apiKeyContext.id,
+            MAX_SESSIONS_PER_KEY,
+          )) {
+            evicted.server.close().catch(() => {});
+          }
           this.sessions.add(sid, {
             transport,
             server,

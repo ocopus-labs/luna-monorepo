@@ -1,6 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpContext } from '../interfaces';
-import { isReadOnlyToolName } from '../destructive-tools';
+import { scopeHasWriteAccess } from '@ocopus/domain';
+import { isMcpMoneyTool, isReadOnlyToolName } from '../destructive-tools';
 import { registerOrderTools } from './order.tools';
 import { registerMenuTools } from './menu.tools';
 import { registerTableTools } from './table.tools';
@@ -116,6 +117,85 @@ function readOnlyView(server: McpServer): McpServer {
   });
 }
 
+/** Wrap a tool handler so each call is audited before it runs (BE-KEY-01). */
+function audited(
+  name: string,
+  handler: (...a: unknown[]) => unknown,
+  audit: NonNullable<McpContext['toolAudit']>,
+): (...a: unknown[]) => Promise<unknown> {
+  return async (...args: unknown[]) => {
+    // Fail closed: no audit row, no write. A tool with an input schema gets
+    // `(params, extra)`; one without gets only `extra`, which isn't input.
+    const auditId = await audit.start(
+      name,
+      args.length >= 2 ? args[0] : undefined,
+    );
+    const started = Date.now();
+    try {
+      const result = await handler(...args);
+      const failed =
+        !!result &&
+        typeof result === 'object' &&
+        (result as { isError?: unknown }).isError === true;
+      await audit.finish(auditId, {
+        status: failed ? 'failed' : 'completed',
+        durationMs: Date.now() - started,
+      });
+      return result;
+    } catch (err) {
+      await audit.finish(auditId, {
+        status: 'failed',
+        durationMs: Date.now() - started,
+      });
+      throw err;
+    }
+  };
+}
+
+/**
+ * The MCP write policy for one tool group (BE-KEY-09, AI-08). An API key has
+ * no human approving each call, so on MCP a state-changing tool registers
+ * only when the key holds a *write* permission of the group's scope, and a
+ * money tool (`MCP_MONEY_TOOL_NAMES`) only when it also holds `destructive`.
+ * Reads pass untouched. Every write that does register is audited.
+ */
+function mcpWritePolicyView(
+  server: McpServer,
+  scope: string,
+  ctx: McpContext,
+): McpServer {
+  const canWrite = scopeHasWriteAccess(scope, ctx.permissions);
+  return new Proxy(server, {
+    get(target, prop, receiver) {
+      if (prop === 'tool') {
+        return (name: string, ...rest: unknown[]) => {
+          const call = (args: unknown[]): unknown =>
+            (target.tool as (...a: unknown[]) => unknown).call(
+              target,
+              name,
+              ...args,
+            );
+          if (isReadOnlyToolName(name)) return call(rest);
+          if (!canWrite) return undefined;
+          if (isMcpMoneyTool(name) && !ctx.canDestruct()) return undefined;
+          const last = rest.length - 1;
+          if (ctx.toolAudit && typeof rest[last] === 'function') {
+            const args = [...rest];
+            args[last] = audited(
+              name,
+              rest[last] as (...a: unknown[]) => unknown,
+              ctx.toolAudit,
+            );
+            return call(args);
+          }
+          return call(rest);
+        };
+      }
+      return Reflect.get(target, prop, receiver) as unknown;
+    },
+  });
+}
+
 /**
  * Registers every tool group on a per-session MCP server.
  *
@@ -130,10 +210,18 @@ function readOnlyView(server: McpServer): McpServer {
  * Groups whose scope is in `ctx.readOnlyScopes` register their read tools only
  * — the MCP and assistant equivalent of the HTTP feature grace period, where
  * extras stay readable but writes 403 `FEATURE_GRACE_READONLY` (L3).
+ *
+ * Outside the assistant (`ctx.source !== 'agent'`) every group also goes through
+ * `mcpWritePolicyView`: writes need a write permission in the scope, money
+ * writes need `destructive`, and each write is audited (BE-KEY-01/09).
  */
 export function registerAllTools(server: McpServer, ctx: McpContext): void {
   const readOnly = new Set(ctx.readOnlyScopes ?? []);
   for (const [scope, register] of TOOL_GROUPS) {
-    register(readOnly.has(scope) ? readOnlyView(server) : server, ctx);
+    // Fails closed: anything that isn't the in-app assistant (which has its
+    // own approval gate) gets the MCP write policy.
+    const base =
+      ctx.source === 'agent' ? server : mcpWritePolicyView(server, scope, ctx);
+    register(readOnly.has(scope) ? readOnlyView(base) : base, ctx);
   }
 }

@@ -161,7 +161,8 @@ model User {
   twoFactorEntries       TwoFactor[]
   announcements          Announcement[]
   announcementDismissals AnnouncementDismissal[]
-  apiKeys                ApiKey[]
+  apiKeys                ApiKey[]                @relation("ApiKeyMinter")
+  revokedApiKeys         ApiKey[]                @relation("ApiKeyRevoker")
   ownedFranchises        Franchise[]             @relation("FranchiseOwner")
   franchiseUsers         FranchiseUser[]
   cashDrawersOpened      CashDrawerSession[]     @relation("DrawerOpenedBy")
@@ -2706,22 +2707,32 @@ model ImpersonationSession {
 // ==================== API KEY MODELS ====================
 
 model ApiKey {
-  id           String    @id @default(uuid())
-  name         String
-  keyPrefix    String    @unique @map("key_prefix")
-  keyHash      String    @unique @map("key_hash")
-  userId       String    @map("user_id")
-  restaurantId String    @map("restaurant_id")
-  permissions  String[]  @default([])
-  scopes       String[]  @default([])
-  lastUsedAt   DateTime? @map("last_used_at")
-  expiresAt    DateTime? @map("expires_at")
-  isActive     Boolean   @default(true) @map("is_active")
-  rateLimit    Int       @default(60) @map("rate_limit")
-  createdAt    DateTime  @default(now()) @map("created_at")
-  updatedAt    DateTime  @updatedAt @map("updated_at")
+  id             String    @id @default(uuid())
+  name           String
+  /// Display prefix only (`pos_k_` + 8 public chars, BE-KEY-06); never a lookup key.
+  keyPrefix      String    @map("key_prefix")
+  keyHash        String    @unique @map("key_hash")
+  userId         String    @map("user_id")
+  restaurantId   String    @map("restaurant_id")
+  permissions    String[]  @default([])
+  scopes         String[]  @default([])
+  lastUsedAt     DateTime? @map("last_used_at")
+  expiresAt      DateTime? @map("expires_at")
+  isActive       Boolean   @default(true) @map("is_active")
+  rateLimit      Int       @default(60) @map("rate_limit")
+  /// When and by whom the key was revoked or rotated out (BE-KEY-02).
+  revokedAt      DateTime? @map("revoked_at")
+  revokedById    String?   @map("revoked_by_id")
+  /// Stored reason: `revoked` | `rotated`. Expiry, minter, plan and business
+  /// status are worked out when the list is read (they can change back).
+  inactiveReason String?   @map("inactive_reason")
+  /// Last caller address, truncated to /24 (IPv4) or /48 (IPv6) (BE-KEY-12).
+  lastUsedIp     String?   @map("last_used_ip")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
 
-  user       User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user       User       @relation("ApiKeyMinter", fields: [userId], references: [id], onDelete: Cascade)
+  revokedBy  User?      @relation("ApiKeyRevoker", fields: [revokedById], references: [id], onDelete: SetNull)
   restaurant Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@index([keyHash])

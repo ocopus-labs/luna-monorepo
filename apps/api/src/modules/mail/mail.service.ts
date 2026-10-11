@@ -453,4 +453,17 @@ export class MailService implements OnModuleInit {
     });
     return { ...result, suppressed };
   }
+
+  /**
+   * A security notice to a business owner (API key with write access created
+   * or rotated, BE-KEY-13). Same escaped template as the billing notices; the
+   * body never carries the key, only its display prefix. `MAIL_DELIVERY=off`
+   * suppresses it like every other send.
+   */
+  async sendSecurityNotice(
+    email: string,
+    data: BillingNoticeData,
+  ): Promise<SendEmailResponse & { suppressed: boolean }> {
+    return this.sendBillingNotice(email, data);
+  }
 }
