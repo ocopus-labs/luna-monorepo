@@ -2,6 +2,7 @@ import {
   BUSINESS_TYPE_CONFIGS,
   FEATURE_REGISTRY,
   getAvailableFeatures,
+  getFeatureBySlug,
   getFeatureTypeConfig,
   isValidFeature,
 } from './feature-registry';
@@ -51,8 +52,13 @@ describe('feature registry and vertical configs agree', () => {
     const offered = new Set(
       verticals.flatMap(([, config]) => slugsFor(config)),
     );
+    // A plan-only feature (`full-analytics`) has no toggle, so no vertical
+    // offers it: the tier alone grants it.
     const unreachable = [...registrySlugs].filter(
-      (slug) => !offered.has(slug) && !DORMANT_SLUGS.includes(slug),
+      (slug) =>
+        !offered.has(slug) &&
+        !DORMANT_SLUGS.includes(slug) &&
+        !getFeatureBySlug(slug)?.planOnly,
     );
 
     // A registered feature no vertical offers is dead weight at best and a
@@ -238,7 +244,8 @@ describe('dine-in follows enabled features, not the type (PRD 05 TBL-FR-01)', ()
   it.each(['restaurant', 'cafe', 'bar', 'food_truck'])(
     'offers tables, reservations and qr-ordering to %s',
     (type) => {
-      const offered = getAvailableFeatures('FREE', type).map((f) => f.slug);
+      // QR ordering is a STARTER feature (plans v2); the type still offers it.
+      const offered = getAvailableFeatures('STARTER', type).map((f) => f.slug);
       expect(offered).toEqual(
         expect.arrayContaining(['tables', 'reservations', 'qr-ordering']),
       );

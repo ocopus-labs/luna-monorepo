@@ -25,26 +25,53 @@ export class PlanFeaturesDto {
 
 export class SubscriptionPlanDto {
   id: string;
-  /** `FREE` | `PRO` | `ENTERPRISE`. */
+  /** `FREE` | `STARTER` | `GROWTH` | `PRO` | `ENTERPRISE` (a version: `PRO_V3`). */
   name: string;
-  /** `free` | `pro` | `enterprise`. */
+  /** `free` | `starter` | `growth` | `pro` | `enterprise` (a version: `pro-v3`). */
   slug: string;
+  /** The tier this plan grants (plans v2 ladder, lowest first). */
+  @ApiProperty({ enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'] })
+  tier: 'FREE' | 'STARTER' | 'GROWTH' | 'PRO' | 'ENTERPRISE';
   displayName: string;
   description: string | null;
   /** Decimal as a string with two places (`"2499.00"`), in `currency`. */
   priceMonthly: string;
-  /** Decimal as a string; null when there is no yearly price. */
+  /**
+   * The yearly checkout price. null while yearly billing isn't on sale (D10,
+   * `YEARLY_BILLING_ENABLED`) or the plan has none.
+   */
   priceYearly: string | null;
+  /**
+   * The published yearly price, for display only ("₹249/mo billed yearly"):
+   * shown even while yearly checkout is closed. Never a checkout amount.
+   */
+  listPriceYearly: string | null;
+  /**
+   * No self-serve price: the card says "Contact us" (Enterprise). A paid
+   * tier whose monthly price is zero.
+   */
+  contactSales: boolean;
   /** ISO 4217. */
   currency: string;
-  /** True when checkout can sell this plan (it has a payment product). */
+  /**
+   * True when checkout can sell this plan (it has a payment product). False
+   * for the plans v2 paid plans until their gateway products exist: the page
+   * says upgrades open soon.
+   */
   purchasable: boolean;
   /** Deprecated (D6): there is no location limit; always ignored. */
   maxLocations: number | null;
   /** Per business. null = unlimited, 0 = not included. */
   maxTeamMembers: number | null;
-  /** Per business and IST calendar month. null = unlimited. */
+  /** Bills per business and business-local calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
+  /**
+   * Assistant messages per business-local month (BE-AI-05), for the plan
+   * cards. null = unlimited, 0 = not included.
+   */
+  aiMessagesPerPeriod: number | null;
+  /** The same allowance for the whole app-side trial on this plan. */
+  aiTrialMessages: number | null;
   features: PlanFeaturesDto;
   sortOrder: number;
 }
@@ -53,8 +80,8 @@ export class SubscriptionPlanDto {
 export class SubscriptionPlansResponseDto {
   plans: SubscriptionPlanDto[];
   /**
-   * The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):
-   * show "₹2,499 + 18% GST". False until confirmed: say nothing about GST.
+   * Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since
+   * plans v2): show "₹1,199 + 18% GST".
    */
   pricesTaxExclusive: boolean;
   gstRatePercent: number;

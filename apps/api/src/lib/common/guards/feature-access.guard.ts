@@ -5,7 +5,11 @@ import {
   ForbiddenException,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import { getFeatureBySlug, TIER_ORDER, type FeatureTier } from '@ocopus/domain';
+import {
+  featureGranted,
+  getFeatureBySlug,
+  type FeatureTier,
+} from '@ocopus/domain';
 import { BUSINESS_FEATURE_KEY } from '../decorators/require-business-feature.decorator';
 import { ALLOW_GRACE_WRITES_KEY } from '../decorators/allow-grace-writes.decorator';
 import type { BusinessAccessState } from '../utils/access-cache.util';
@@ -18,8 +22,9 @@ import type { BusinessAccessState } from '../utils/access-cache.util';
  * 1. Toggle: the slug must be in the business's `enabledFeatures`
  *    (`FEATURE_DISABLED`).
  * 2. Plan: the business's tier (`resolveEntitlement`, cached in
- *    `biz-features` by BusinessAccessGuard) must reach the feature's
- *    `minimumTier`. A feature that is on but no longer granted (downgrade,
+ *    `biz-features` by BusinessAccessGuard) must grant the feature
+ *    (`featureGranted`: its `minimumTier`, or one of the first two Free
+ *    picks on FREE). A plan-only feature (`full-analytics`) skips step 1. A feature that is on but no longer granted (downgrade,
  *    trial or comp end, on hold) is read-only while the business's grace
  *    window is open (`FEATURE_GRACE_READONLY`), then `FEATURE_NOT_IN_PLAN`
  *    with `{feature, requiredTier}`; the expiry job switches it off.
@@ -53,18 +58,18 @@ export class FeatureAccessGuard implements CanActivate {
     const restaurant = businessUser.restaurant as BusinessAccessState;
     const enabledFeatures: string[] = restaurant.enabledFeatures || [];
     const tier: FeatureTier = restaurant.tier ?? 'FREE';
-    const granted = (slug: string) => {
-      const def = getFeatureBySlug(slug);
-      if (!def) return false;
-      return (TIER_ORDER[tier] ?? 0) >= (TIER_ORDER[def.minimumTier] ?? 0);
-    };
+    const granted = (slug: string) =>
+      featureGranted(tier, slug, enabledFeatures);
+    // No toggle: the plan alone switches a plan-only feature on.
+    const enabled = (slug: string) =>
+      !!getFeatureBySlug(slug)?.planOnly || enabledFeatures.includes(slug);
 
     const requiredFeature =
-      requiredFeatures.find((f) => enabledFeatures.includes(f) && granted(f)) ??
-      requiredFeatures.find((f) => enabledFeatures.includes(f)) ??
+      requiredFeatures.find((f) => enabled(f) && granted(f)) ??
+      requiredFeatures.find((f) => enabled(f)) ??
       requiredFeatures[0];
 
-    if (!enabledFeatures.includes(requiredFeature)) {
+    if (!enabled(requiredFeature)) {
       throw new ForbiddenException({
         code: 'FEATURE_DISABLED',
         feature: requiredFeature,

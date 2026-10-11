@@ -1267,6 +1267,8 @@ export const zBusinessBillingStateDto = z.object({
     subscriptionId: z.string().nullable(),
     tier: z.enum([
         'FREE',
+        'STARTER',
+        'GROWTH',
         'PRO',
         'ENTERPRISE'
     ]),
@@ -1327,6 +1329,8 @@ export const zBusinessPlanSummaryDto = z.object({
     status: z.string(),
     tier: z.enum([
         'FREE',
+        'STARTER',
+        'GROWTH',
         'PRO',
         'ENTERPRISE'
     ]),
@@ -7060,11 +7064,15 @@ export const zSubmitReviewDto = z.object({
 });
 
 export const zSubscriptionPlanDto = z.object({
+    aiMessagesPerPeriod: z.number().nullable(),
+    aiTrialMessages: z.number().nullable(),
+    contactSales: z.boolean(),
     currency: z.string(),
     description: z.string().nullable(),
     displayName: z.string(),
     features: zPlanFeaturesDto,
     id: z.string(),
+    listPriceYearly: z.string().nullable(),
     maxLocations: z.number().nullable(),
     maxOrdersPerMonth: z.number().nullable(),
     maxTeamMembers: z.number().nullable(),
@@ -7073,7 +7081,14 @@ export const zSubscriptionPlanDto = z.object({
     priceYearly: z.string().nullable(),
     purchasable: z.boolean(),
     slug: z.string(),
-    sortOrder: z.number()
+    sortOrder: z.number(),
+    tier: z.enum([
+        'FREE',
+        'STARTER',
+        'GROWTH',
+        'PRO',
+        'ENTERPRISE'
+    ])
 });
 
 export const zSubscriptionPlansResponseDto = z.object({
@@ -10443,6 +10458,7 @@ export const zBusinessControllerDisableFeatureBody = z.object({
         'campaigns',
         'team',
         'analytics',
+        'full-analytics',
         'delivery',
         'scheduling',
         'kds',
@@ -10476,6 +10492,7 @@ export const zBusinessControllerEnableFeatureBody = z.object({
         'campaigns',
         'team',
         'analytics',
+        'full-analytics',
         'delivery',
         'scheduling',
         'kds',

@@ -51,12 +51,13 @@ describe('FeatureAccessGuard', () => {
   });
 
   it('allows when the required feature is enabled', async () => {
-    const guard = guardRequiring('inventory');
+    // A FREE-tier extra: granted on every plan, so the toggle decides.
+    const guard = guardRequiring('tables');
     const req = {
       method: 'GET',
       businessUser: {
         restaurant: {
-          enabledFeatures: ['pos', 'orders', 'inventory'],
+          enabledFeatures: ['pos', 'orders', 'tables'],
           featureGraceExpiresAt: null,
         },
       },
@@ -139,12 +140,12 @@ describe('FeatureAccessGuard', () => {
   });
 
   it('allows writes once the grace period has expired', async () => {
-    const guard = guardRequiring('inventory');
+    const guard = guardRequiring('tables');
     const req = {
       method: 'POST',
       businessUser: {
         restaurant: {
-          enabledFeatures: ['inventory'],
+          enabledFeatures: ['tables'],
           featureGraceExpiresAt: inPast(),
         },
       },
@@ -211,20 +212,20 @@ describe('FeatureAccessGuard — plan grant', () => {
     },
   });
 
-  it('a PRO feature on a PRO business passes', async () => {
+  it('a GROWTH feature on a PRO business passes', async () => {
     await expect(
       guardRequiring('kds').canActivate(makeCtx(req('PRO', 'POST'))),
     ).resolves.toBe(true);
   });
 
-  it('a PRO feature switched on but not granted is FEATURE_NOT_IN_PLAN with the required tier', async () => {
+  it('a GROWTH feature switched on but not granted is FEATURE_NOT_IN_PLAN with the required tier', async () => {
     const err = await guardRequiring('kds')
       .canActivate(makeCtx(req('FREE', 'GET')))
       .catch((e) => e);
     expect(err).toBeInstanceOf(ForbiddenException);
     expect(err.getResponse()).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
-      details: { feature: 'kds', requiredTier: 'PRO' },
+      details: { feature: 'kds', requiredTier: 'GROWTH' },
     });
   });
 
@@ -245,7 +246,7 @@ describe('FeatureAccessGuard — plan grant', () => {
       .catch((e) => e);
     expect(write.getResponse()).toMatchObject({
       code: 'FEATURE_GRACE_READONLY',
-      requiredTier: 'PRO',
+      requiredTier: 'GROWTH',
     });
     const over = await graceOpen
       .canActivate(makeCtx(req('FREE', 'GET', inPast())))
@@ -275,5 +276,88 @@ describe('FeatureAccessGuard — plan grant', () => {
     await expect(
       guardRequiring('pos').canActivate(makeCtx(req('FREE', 'POST'))),
     ).resolves.toBe(true);
+  });
+});
+
+describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
+  const req = (
+    tier: string | undefined,
+    enabledFeatures: string[],
+    method = 'GET',
+  ) => ({
+    method,
+    businessUser: {
+      restaurant: { enabledFeatures, featureGraceExpiresAt: null, tier },
+    },
+  });
+  const refusal = (slug: string, r: ReturnType<typeof req>) =>
+    guardRequiring(slug)
+      .canActivate(makeCtx(r))
+      .then(
+        () => null,
+        (e) => e.getResponse(),
+      );
+
+  it('Free grants the first two picks and refuses the third (FEATURE_NOT_IN_PLAN)', async () => {
+    const on = ['pos', 'tables', 'coupons', 'expenses', 'reservations'];
+    await expect(
+      guardRequiring('coupons').canActivate(makeCtx(req('FREE', on, 'POST'))),
+    ).resolves.toBe(true);
+    await expect(
+      guardRequiring('expenses').canActivate(makeCtx(req('FREE', on, 'POST'))),
+    ).resolves.toBe(true);
+    expect(await refusal('reservations', req('FREE', on))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      details: { feature: 'reservations', requiredTier: 'STARTER' },
+    });
+  });
+
+  it('Starter grants all three picks and QR ordering, not KDS', async () => {
+    const on = ['coupons', 'expenses', 'reservations', 'qr-ordering', 'kds'];
+    for (const slug of ['coupons', 'expenses', 'reservations', 'qr-ordering']) {
+      await expect(
+        guardRequiring(slug).canActivate(makeCtx(req('STARTER', on, 'POST'))),
+      ).resolves.toBe(true);
+    }
+    expect(await refusal('kds', req('STARTER', on))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'GROWTH',
+    });
+  });
+
+  it('Growth grants inventory, loyalty and KDS, not campaigns or the assistant', async () => {
+    const on = ['inventory', 'loyalty', 'kds', 'campaigns', 'ai-assistant'];
+    for (const slug of ['inventory', 'loyalty', 'kds']) {
+      await expect(
+        guardRequiring(slug).canActivate(makeCtx(req('GROWTH', on))),
+      ).resolves.toBe(true);
+    }
+    for (const slug of ['campaigns', 'ai-assistant']) {
+      expect(await refusal(slug, req('GROWTH', on))).toMatchObject({
+        code: 'FEATURE_NOT_IN_PLAN',
+        requiredTier: 'PRO',
+      });
+    }
+  });
+
+  it('full analytics is plan-only: no toggle, GROWTH and above', async () => {
+    // Not in enabledFeatures, yet granted on GROWTH.
+    await expect(
+      guardRequiring('full-analytics').canActivate(makeCtx(req('GROWTH', []))),
+    ).resolves.toBe(true);
+    // Below GROWTH it is not "disabled" (there is no switch) but not in plan.
+    expect(await refusal('full-analytics', req('STARTER', []))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+      requiredTier: 'GROWTH',
+    });
+    expect(await refusal('full-analytics', req('FREE', []))).toMatchObject({
+      code: 'FEATURE_NOT_IN_PLAN',
+    });
+  });
+
+  it('a toggle is still required for a granted feature', async () => {
+    expect(await refusal('inventory', req('ENTERPRISE', ['pos']))).toMatchObject({
+      code: 'FEATURE_DISABLED',
+    });
   });
 });

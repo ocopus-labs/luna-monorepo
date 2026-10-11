@@ -20,6 +20,7 @@ jest.mock('better-auth/node', () => ({
 
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import {
+  FREE_PICK_SLUGS,
   getDependents,
   getFeatureTypeConfig,
   getFeatureBySlug,
@@ -138,12 +139,16 @@ const expectNothingWritten = (
 // Pick features from the real registry so the test tracks it.
 const PARENT = 'tables';
 const DEPENDENTS = getDependents(PARENT);
-const EXTRAS = getFeatureTypeConfig('restaurant').availableFeatures.filter(
-  (f) =>
-    getFeatureBySlug(f)?.minimumTier === 'FREE' &&
-    !getFeatureBySlug(f)?.dependsOn?.length &&
-    getDependents(f).length === 0,
-);
+// The Free plan's module picks (plans v2): the only slot-limited extras.
+// Independent ones first; `reservations` (needs `tables`) comes last, so the
+// slot tests keep `tables` on (FREE-tier extras don't use a slot).
+const EXTRAS = [...FREE_PICK_SLUGS]
+  .filter((f) => getFeatureTypeConfig('restaurant').availableFeatures.includes(f))
+  .sort(
+    (a, b) =>
+      (getFeatureBySlug(a)?.dependsOn?.length ?? 0) -
+      (getFeatureBySlug(b)?.dependsOn?.length ?? 0),
+  );
 
 describe('registry assumptions', () => {
   it('has a restaurant feature with enabled-able dependents and enough independent extras', () => {
@@ -220,7 +225,7 @@ describe('BusinessService.enableFeature', () => {
 
   it('refuses past the FREE extra-slot limit with 403 FEATURE_SLOTS_EXHAUSTED', async () => {
     const full = EXTRAS.slice(0, FREE_SLOTS);
-    const m = makeMocks([...CORE, ...full]);
+    const m = makeMocks([...CORE, PARENT, ...full]);
     const { err, body } = await codeOf(
       m.service.enableFeature('biz-1', 'u-1', EXTRAS[FREE_SLOTS]),
     );
@@ -311,19 +316,20 @@ describe('BusinessService.swapFeatures', () => {
   const incoming = EXTRAS[FREE_SLOTS];
 
   it('on a full FREE plan, disabling A frees the slot for B (where enable alone 403s)', async () => {
-    const alone = makeMocks([...CORE, ...full]);
+    const alone = makeMocks([...CORE, PARENT, ...full]);
     const { body } = await codeOf(
       alone.service.enableFeature('biz-1', 'u-1', incoming),
     );
     expect(body.code).toBe('FEATURE_SLOTS_EXHAUSTED');
 
-    const m = makeMocks([...CORE, ...full]);
+    const m = makeMocks([...CORE, PARENT, ...full]);
     const res = await m.service.swapFeatures('biz-1', 'u-1', full[0], incoming);
 
     expect(m.prisma.$transaction).toHaveBeenCalledTimes(1);
     expectLockedRead(m.tx);
     expect(writtenFeatures(m.tx)).toEqual([
       ...CORE,
+      PARENT,
       ...full.slice(1),
       incoming,
     ]);
@@ -339,7 +345,7 @@ describe('BusinessService.swapFeatures', () => {
   });
 
   it('refuses the same slug on both sides with FEATURE_SWAP_INVALID same_feature, before any read', async () => {
-    const m = makeMocks([...CORE, ...full]);
+    const m = makeMocks([...CORE, PARENT, ...full]);
     const { body } = await codeOf(
       m.service.swapFeatures('biz-1', 'u-1', full[0], full[0]),
     );
@@ -358,7 +364,7 @@ describe('BusinessService.swapFeatures', () => {
     'refuses a core feature (%s side) with FEATURE_SWAP_INVALID core_feature',
     async (_side, pair) => {
       const [off, on] = pair();
-      const m = makeMocks([...CORE, ...full]);
+      const m = makeMocks([...CORE, PARENT, ...full]);
       const { body } = await codeOf(
         m.service.swapFeatures('biz-1', 'u-1', off, on),
       );
@@ -377,7 +383,7 @@ describe('BusinessService.swapFeatures', () => {
       'restaurant',
     ).availableFeatures.find((f) => getFeatureBySlug(f)?.minimumTier === 'PRO');
     expect(proFeature).toBeDefined();
-    const m = makeMocks([...CORE, ...full]);
+    const m = makeMocks([...CORE, PARENT, ...full]);
     const { err, body } = await codeOf(
       m.service.swapFeatures('biz-1', 'u-1', full[0], proFeature),
     );
@@ -387,7 +393,7 @@ describe('BusinessService.swapFeatures', () => {
   });
 
   it('a swap whose enable is unavailable for the type writes nothing', async () => {
-    const m = makeMocks([...CORE, ...full]);
+    const m = makeMocks([...CORE, PARENT, ...full]);
     const { body } = await codeOf(
       m.service.swapFeatures('biz-1', 'u-1', full[0], 'appointments'),
     );
@@ -406,5 +412,68 @@ describe('BusinessService.swapFeatures', () => {
       details: { reason: 'dependency_removed' },
     });
     expectNothingWritten(m);
+  });
+});
+
+describe('plans v2: the Free plan’s two module picks', () => {
+  it('Free-tier extras (tables, menu, team) never use a pick', async () => {
+    const m = makeMocks([...CORE, 'tables', 'menu', 'coupons', 'expenses']);
+    const res = await m.service.enableFeature('biz-1', 'u-1', 'team');
+    expect(res.enabled).toEqual(['team']);
+  });
+
+  it('a third pick on Free is FEATURE_SLOTS_EXHAUSTED with the pick count', async () => {
+    const m = makeMocks([...CORE, 'tables', 'coupons', 'expenses']);
+    const { err, body } = await codeOf(
+      m.service.enableFeature('biz-1', 'u-1', 'reservations'),
+    );
+    expect(err).toBeInstanceOf(ForbiddenException);
+    expect(body).toMatchObject({
+      code: 'FEATURE_SLOTS_EXHAUSTED',
+      details: { needed: 3, available: 2 },
+    });
+    expectNothingWritten(m);
+  });
+
+  it('a Starter-only feature that is not a pick is refused on Free', async () => {
+    const m = makeMocks([...CORE, 'tables']);
+    const { body } = await codeOf(
+      m.service.enableFeature('biz-1', 'u-1', 'qr-ordering'),
+    );
+    expect(body).toMatchObject({
+      code: 'PLAN_FEATURE_REQUIRED',
+      details: { feature: 'qr-ordering', minimumTier: 'STARTER' },
+    });
+    expectNothingWritten(m);
+  });
+
+  it('a paid plan has no slot limit', async () => {
+    const m = makeMocks([...CORE, 'tables', 'coupons', 'expenses'], {
+      plan: 'starter',
+    });
+    const res = await m.service.enableFeature('biz-1', 'u-1', 'reservations');
+    expect(res.enabled).toEqual(['reservations']);
+  });
+
+  it('getFeatures reports picks used and remaining on Free', async () => {
+    const m = makeMocks([]);
+    m.prisma.restaurant.findFirst.mockResolvedValue({
+      enabledFeatures: [...CORE, 'tables', 'menu', 'coupons'],
+      type: 'restaurant',
+      featureGraceExpiresAt: null,
+    });
+    const res = await m.service.getFeatures('biz-1');
+    expect(res).toMatchObject({
+      tier: 'FREE',
+      extraSlots: 2,
+      extraSlotsUsed: 1,
+      extraSlotsRemaining: 1,
+    });
+    const coupons = res.availableFeatures.find((f) => f.slug === 'coupons');
+    expect(coupons).toMatchObject({ minimumTier: 'STARTER', freePick: true });
+    // Not offered on Free at all: needs Starter and is not a pick.
+    expect(res.availableFeatures.map((f) => f.slug)).not.toContain(
+      'qr-ordering',
+    );
   });
 });

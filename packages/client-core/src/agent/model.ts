@@ -6,7 +6,9 @@
  * are not.
  */
 
-export type FeatureTier = 'FREE' | 'PRO' | 'ENTERPRISE';
+import { FEATURE_TIERS, type FeatureTier } from '@ocopus/domain';
+
+export type { FeatureTier };
 
 export interface AgentConsent {
   required: boolean;
@@ -131,7 +133,7 @@ export function parseAgentStatus(raw: unknown): AgentStatus {
         }
       : null,
     writes: s.writes === 'grace_readonly' ? 'grace_readonly' : 'allowed',
-    planTier: tier === 'PRO' || tier === 'ENTERPRISE' ? tier : 'FREE',
+    planTier: (FEATURE_TIERS as readonly string[]).includes(tier) ? (tier as FeatureTier) : 'FREE',
     canManage,
     consent: parseConsent(s.consent),
   };

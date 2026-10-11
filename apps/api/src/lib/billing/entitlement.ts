@@ -53,7 +53,7 @@ export const FREE_PLAN_FALLBACK = {
   slug: 'free',
   displayName: 'Free',
   maxTeamMembers: 2,
-  maxOrdersPerMonth: 100,
+  maxOrdersPerMonth: 300,
 } as const;
 
 export interface PlanRef {

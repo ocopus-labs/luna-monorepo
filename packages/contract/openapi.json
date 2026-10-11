@@ -4904,7 +4904,7 @@
             "type": "string"
           },
           "maxOrdersPerMonth": {
-            "description": "Per IST calendar month. null = unlimited.",
+            "description": "Bills per business-local calendar month. null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -5460,6 +5460,8 @@
           "tier": {
             "enum": [
               "FREE",
+              "STARTER",
+              "GROWTH",
               "PRO",
               "ENTERPRISE"
             ],
@@ -5943,6 +5945,8 @@
           "tier": {
             "enum": [
               "FREE",
+              "STARTER",
+              "GROWTH",
               "PRO",
               "ENTERPRISE"
             ],
@@ -6172,7 +6176,7 @@
             "type": "string"
           },
           "periodStart": {
-            "description": "IST calendar month, `[periodStart, periodEnd)`.",
+            "description": "Business-local calendar month (IST when unset), `[periodStart, periodEnd)`.",
             "format": "date-time",
             "type": "string"
           },
@@ -26272,6 +26276,20 @@
       },
       "SubscriptionPlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business-local month (BE-AI-05), for the plan\ncards. null = unlimited, 0 = not included.",
+            "nullable": true,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "The same allowance for the whole app-side trial on this plan.",
+            "nullable": true,
+            "type": "number"
+          },
+          "contactSales": {
+            "description": "No self-serve price: the card says \"Contact us\" (Enterprise). A paid\ntier whose monthly price is zero.",
+            "type": "boolean"
+          },
           "currency": {
             "description": "ISO 4217.",
             "type": "string"
@@ -26289,13 +26307,18 @@
           "id": {
             "type": "string"
           },
+          "listPriceYearly": {
+            "description": "The published yearly price, for display only (\"₹249/mo billed yearly\"):\nshown even while yearly checkout is closed. Never a checkout amount.",
+            "nullable": true,
+            "type": "string"
+          },
           "maxLocations": {
             "description": "Deprecated (D6): there is no location limit; always ignored.",
             "nullable": true,
             "type": "number"
           },
           "maxOrdersPerMonth": {
-            "description": "Per business and IST calendar month. null = unlimited.",
+            "description": "Bills per business and business-local calendar month. null = unlimited.",
             "nullable": true,
             "type": "number"
           },
@@ -26305,7 +26328,7 @@
             "type": "number"
           },
           "name": {
-            "description": "`FREE` | `PRO` | `ENTERPRISE`.",
+            "description": "`FREE` | `STARTER` | `GROWTH` | `PRO` | `ENTERPRISE` (a version: `PRO_V3`).",
             "type": "string"
           },
           "priceMonthly": {
@@ -26313,23 +26336,35 @@
             "type": "string"
           },
           "priceYearly": {
-            "description": "Decimal as a string; null when there is no yearly price.",
+            "description": "The yearly checkout price. null while yearly billing isn't on sale (D10,\n`YEARLY_BILLING_ENABLED`) or the plan has none.",
             "nullable": true,
             "type": "string"
           },
           "purchasable": {
-            "description": "True when checkout can sell this plan (it has a payment product).",
+            "description": "True when checkout can sell this plan (it has a payment product). False\nfor the plans v2 paid plans until their gateway products exist: the page\nsays upgrades open soon.",
             "type": "boolean"
           },
           "slug": {
-            "description": "`free` | `pro` | `enterprise`.",
+            "description": "`free` | `starter` | `growth` | `pro` | `enterprise` (a version: `pro-v3`).",
             "type": "string"
           },
           "sortOrder": {
             "type": "number"
+          },
+          "tier": {
+            "description": "The tier this plan grants (plans v2 ladder, lowest first).",
+            "enum": [
+              "FREE",
+              "STARTER",
+              "GROWTH",
+              "PRO",
+              "ENTERPRISE"
+            ],
+            "type": "string"
           }
         },
         "required": [
+          "tier",
           "id",
           "name",
           "slug",
@@ -26337,11 +26372,15 @@
           "description",
           "priceMonthly",
           "priceYearly",
+          "listPriceYearly",
+          "contactSales",
           "currency",
           "purchasable",
           "maxLocations",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "features",
           "sortOrder"
         ],
@@ -26359,7 +26398,7 @@
             "type": "array"
           },
           "pricesTaxExclusive": {
-            "description": "The Dodo products are tax-exclusive (`BILLING_PRICES_TAX_EXCLUSIVE`):\nshow \"₹2,499 + 18% GST\". False until confirmed: say nothing about GST.",
+            "description": "Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since\nplans v2): show \"₹1,199 + 18% GST\".",
             "type": "boolean"
           }
         },
@@ -40793,6 +40832,7 @@
                       "campaigns",
                       "team",
                       "analytics",
+                      "full-analytics",
                       "delivery",
                       "scheduling",
                       "kds",
@@ -40861,6 +40901,7 @@
                       "campaigns",
                       "team",
                       "analytics",
+                      "full-analytics",
                       "delivery",
                       "scheduling",
                       "kds",

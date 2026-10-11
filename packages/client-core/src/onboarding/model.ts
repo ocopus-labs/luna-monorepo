@@ -7,7 +7,12 @@
  */
 
 import type { Schema } from '@ocopus/contract';
-import { resolveBusinessPalette, type BusinessPalette } from '@ocopus/domain';
+import {
+  FEATURE_TIERS,
+  resolveBusinessPalette,
+  type BusinessPalette,
+  type FeatureTier,
+} from '@ocopus/domain';
 
 /** Server onboarding state (`OnboardingStateDto`). */
 export type OnboardingState = Schema<'OnboardingStateDto'>;
@@ -65,7 +70,7 @@ export interface FeatureOption {
   readonly slug: string;
   readonly label: string;
   readonly description: string;
-  readonly minimumTier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly minimumTier: FeatureTier;
   readonly dependsOn: readonly string[];
   readonly isCore: boolean;
   readonly isEnabled: boolean;
@@ -79,7 +84,7 @@ export interface BusinessFeatures {
   readonly extraSlots: number;
   readonly extraSlotsUsed: number;
   readonly extraSlotsRemaining: number;
-  readonly tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  readonly tier: FeatureTier;
   readonly businessType: string;
   readonly graceActive: boolean;
 }
@@ -159,8 +164,8 @@ const strMap = (v: unknown): Record<string, string> =>
         string
       >)
     : {};
-const tier = (v: unknown): 'FREE' | 'PRO' | 'ENTERPRISE' =>
-  v === 'PRO' || v === 'ENTERPRISE' ? v : 'FREE';
+const tier = (v: unknown): FeatureTier =>
+  typeof v === 'string' && (FEATURE_TIERS as readonly string[]).includes(v) ? (v as FeatureTier) : 'FREE';
 
 function parseHours(raw: unknown): Record<string, DayHours> | null {
   if (!isRecord(raw)) return null;

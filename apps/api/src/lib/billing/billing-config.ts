@@ -8,7 +8,7 @@
  * |---|---|---|
  * | `DODO_PER_SUBSCRIPTION_TAX_ID` | `true` | Can `tax_id` / `customer_business_name` differ per subscription for one customer? If `false` the GSTIN goes on the checkout only and is not PATCHed onto a live subscription. |
  * | `DODO_MERCHANT_OF_RECORD` | `true` | Is Dodo merchant of record for domestic Indian sales? If `false` we owe our own GST invoices (a separate module, D11); the API reports `ownInvoicesRequired` and logs at boot. |
- * | `BILLING_PRICES_TAX_EXCLUSIVE` | `false` | Are the Dodo products configured tax-exclusive? Only then do plan cards say "+ 18% GST". |
+ * | `BILLING_PRICES_TAX_EXCLUSIVE` | `true` | Plans v2 prices exclude GST, so every price shows "+ 18% GST". Set `false` only for a gateway product priced GST-inclusive. |
  * | `BILLING_PAST_DUE_GRACE_DAYS` | `7` | Dodo's subscription grace period (D9), used when a `past_due` event carries no `past_due_ends_at`. |
  *
  * Plain function, no `@Injectable` (src/lib). Read per call so tests can set
@@ -51,7 +51,7 @@ export function billingConfig(): BillingConfig {
   return {
     perSubscriptionTaxId: bool('DODO_PER_SUBSCRIPTION_TAX_ID', true),
     merchantOfRecord: bool('DODO_MERCHANT_OF_RECORD', true),
-    pricesTaxExclusive: bool('BILLING_PRICES_TAX_EXCLUSIVE', false),
+    pricesTaxExclusive: bool('BILLING_PRICES_TAX_EXCLUSIVE', true),
     gstRatePercent: int('BILLING_GST_RATE_PERCENT', 18),
     pastDueGraceDays: int('BILLING_PAST_DUE_GRACE_DAYS', 7, 1),
     trialDays: int('BILLING_TRIAL_DAYS', 14, 1),
