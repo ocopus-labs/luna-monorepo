@@ -7,12 +7,36 @@ import {
   ROUTER_INVOKE_TOOL,
   type RoutableToolSet,
 } from './tool-router.core';
+import { z } from 'zod';
 import { isDestructiveTool } from './system-prompt';
+import { requiresApproval } from 'src/modules/mcp/destructive-tools';
 
-function fakeTool(description: string, execute?: (input: unknown) => unknown) {
+/**
+ * The structural twin of the AI SDK's `zodSchema(...)`: a JSON schema for the
+ * model plus a `validate` that parses (defaults included). Built here rather
+ * than imported because `ai` is ESM-only and Jest runs CommonJS.
+ */
+function schemaOf(shape: z.ZodRawShape) {
+  const object = z.object(shape);
+  return {
+    jsonSchema: { type: 'object', properties: {} },
+    validate: async (value: unknown) => {
+      const r = await object.safeParseAsync(value);
+      return r.success
+        ? { success: true as const, value: r.data as unknown }
+        : { success: false as const, error: r.error };
+    },
+  };
+}
+
+function fakeTool(
+  description: string,
+  execute?: (input: unknown, options?: unknown) => unknown,
+  shape: z.ZodRawShape = {},
+) {
   return {
     description,
-    inputSchema: { jsonSchema: { type: 'object', properties: {} } },
+    inputSchema: schemaOf(shape),
     execute: execute ?? (() => ({ ok: true })),
   };
 }
@@ -166,7 +190,11 @@ describe('invokeTool', () => {
   it('executes the named tool with its arguments', async () => {
     const spy = jest.fn().mockReturnValue({ orders: [] });
     const out = await invokeTool(
-      { list_orders: fakeTool('List orders', spy) },
+      {
+        list_orders: fakeTool('List orders', spy, {
+          status: z.string().optional(),
+        }),
+      },
       'list_orders',
       { status: 'open' },
       { toolCallId: 't1' },
@@ -182,19 +210,26 @@ describe('invokeTool', () => {
     expect(out.error).toContain('Unknown tool');
   });
 
-  it('surfaces a failing tool as an error value rather than throwing', async () => {
-    const out = (await invokeTool(
-      {
-        boom: fakeTool('Explodes', () => {
-          throw new Error('upstream exploded');
-        }),
-      },
-      'boom',
-      {},
-      {},
-    )) as { error: string; tool: string };
-    expect(out.error).toBe('upstream exploded');
-    expect(out.tool).toBe('boom');
+  it('does not resolve inherited object keys as tools', async () => {
+    const out = (await invokeTool(ALL_TOOLS, 'constructor', {}, {})) as {
+      error: string;
+    };
+    expect(out.error).toContain('Unknown tool');
+  });
+
+  it('rethrows a failing tool so the SDK records output-error (AI-29)', async () => {
+    await expect(
+      invokeTool(
+        {
+          boom: fakeTool('Explodes', () => {
+            throw new Error('upstream exploded');
+          }),
+        },
+        'boom',
+        {},
+        {},
+      ),
+    ).rejects.toThrow('upstream exploded');
   });
 
   it('defaults missing arguments to an empty object', async () => {
@@ -211,6 +246,106 @@ describe('invokeTool', () => {
       {},
     )) as { error: string };
     expect(out.error).toContain('not executable');
+  });
+
+  it('refuses a tool with no validator rather than running it unchecked', async () => {
+    const spy = jest.fn();
+    const out = (await invokeTool(
+      {
+        bare: {
+          description: 'JSON schema only',
+          inputSchema: { jsonSchema: { type: 'object' } },
+          execute: spy,
+        },
+      },
+      'bare',
+      {},
+      {},
+    )) as { error: string };
+    expect(out.error).toContain('no input schema');
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  describe('applies the inner tool schema (AI-05, BE-AI-13)', () => {
+    const customers = () => {
+      const handler = jest.fn().mockResolvedValue({ customers: [] });
+      const tools: RoutableToolSet = {
+        'list-customers': fakeTool('List customers', handler, {
+          search: z.string().optional(),
+          limit: z.number().min(1).max(100).default(25),
+          offset: z.number().min(0).default(0),
+        }),
+      };
+      return { tools, handler };
+    };
+
+    it('list-customers {limit: 1e6} is a validation error and the handler never runs', async () => {
+      const { tools, handler } = customers();
+      const out = (await invokeTool(
+        tools,
+        'list-customers',
+        { limit: 1e6 },
+        {},
+      )) as { error: string; tool: string; issues: { path: string }[] };
+      expect(handler).not.toHaveBeenCalled();
+      expect(out.tool).toBe('list-customers');
+      expect(out.error).toContain('Invalid arguments');
+      expect(out.issues.map((i) => i.path)).toContain('limit');
+    });
+
+    it('a wrong type is refused too', async () => {
+      const { tools, handler } = customers();
+      const out = (await invokeTool(
+        tools,
+        'list-customers',
+        { search: 42 },
+        {},
+      )) as { issues: { path: string }[] };
+      expect(handler).not.toHaveBeenCalled();
+      expect(out.issues[0].path).toBe('search');
+    });
+
+    it('passes the parsed value, defaults applied, to the handler', async () => {
+      const { tools, handler } = customers();
+      await invokeTool(tools, 'list-customers', { search: 'priya' }, {});
+      expect(handler).toHaveBeenCalledWith(
+        { search: 'priya', limit: 25, offset: 0 },
+        {},
+      );
+    });
+
+    it('a negative payment amount never reaches create-payment', async () => {
+      const handler = jest.fn();
+      const out = (await invokeTool(
+        {
+          'create-payment': fakeTool('Record a payment', handler, {
+            orderId: z.string(),
+            amount: z.number().min(0.01),
+          }),
+        },
+        'create-payment',
+        { orderId: 'o1', amount: -500 },
+        {},
+      )) as { issues: { path: string }[] };
+      expect(handler).not.toHaveBeenCalled();
+      expect(out.issues[0].path).toBe('amount');
+    });
+
+    it('a routed write is still gated on its inner name', () => {
+      const input = {
+        name: 'create-payment',
+        arguments: { orderId: 'o1', amount: 450 },
+      };
+      // The approval gate (agent-chat `approvalFor`) asks about this name, so
+      // routing never launders a write past it.
+      expect(resolveEffectiveToolName(ROUTER_INVOKE_TOOL, input)).toBe(
+        'create-payment',
+      );
+      expect(
+        requiresApproval(resolveEffectiveToolName(ROUTER_INVOKE_TOOL, input)),
+      ).toBe(true);
+      expect(requiresApproval(ROUTER_INVOKE_TOOL)).toBe(true);
+    });
   });
 });
 

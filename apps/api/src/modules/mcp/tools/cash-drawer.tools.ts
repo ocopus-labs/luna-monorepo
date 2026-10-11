@@ -8,24 +8,29 @@ export function registerCashDrawerTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('cash-drawer')) return;
 
   if (ctx.hasPermission('billing:read_invoice')) {
-    server.tool(
-      'get-current-cash-drawer-session',
-      'Get the currently open cash drawer session with its opening float, recorded transactions and expected balance',
-      {},
-      async () => {
-        const result = await ctx.cashDrawerService.getCurrentSession(
-          ctx.businessId,
-        );
-        await ctx.audit(
-          'cash_drawer.current_session.read',
-          'cash_drawer',
-          null,
-        );
-        return {
-          content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
-        };
-      },
-    );
+    // The open session carries the float, every cash movement and the
+    // expected balance: a cash-drawer total, which the assistant never shows
+    // STAFF (BE-AI-12, brief §8.1). Revenue roles only.
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'get-current-cash-drawer-session',
+        'Get the currently open cash drawer session with its opening float, recorded transactions and expected balance',
+        {},
+        async () => {
+          const result = await ctx.cashDrawerService.getCurrentSession(
+            ctx.businessId,
+          );
+          await ctx.audit(
+            'cash_drawer.current_session.read',
+            'cash_drawer',
+            null,
+          );
+          return {
+            content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
+          };
+        },
+      );
+    }
 
     // Drawer history is MANAGER+ / ACCOUNTANT on MCP (REST: MANAGER+).
     if (ctx.hasPermission('analytics:view')) {

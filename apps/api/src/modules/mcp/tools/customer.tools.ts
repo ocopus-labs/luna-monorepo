@@ -206,27 +206,34 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
       },
     );
 
-    server.tool(
-      'get-customer-insights',
-      'Get customer insights: top spenders, at-risk customers, and behaviour trends',
-      {},
-      async () => {
-        const result = await ctx.customerService.getCustomerInsights(
-          ctx.businessId,
-        );
-        await ctx.audit('customer.insights', 'customer', null);
-        // STAFF get the top list without phone numbers (customers-brief §3).
-        const shown = seesFullContact(ctx)
-          ? result
-          : {
-              ...result,
-              topCustomers: (result.topCustomers ?? []).map(maskCustomerRow),
-            };
-        return {
-          content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }],
-        };
-      },
-    );
+    // Business-wide spend: top spenders' totals and average/maximum
+    // lifetime value. A money aggregate, so revenue roles only — the
+    // assistant never shows STAFF one (BE-AI-12, brief §8.1). Per-customer
+    // spend on a single record stays, as on the customers screen.
+    if (ctx.hasPermission('analytics:view')) {
+      server.tool(
+        'get-customer-insights',
+        'Get customer insights: top spenders, at-risk customers, and behaviour trends',
+        {},
+        async () => {
+          const result = await ctx.customerService.getCustomerInsights(
+            ctx.businessId,
+          );
+          await ctx.audit('customer.insights', 'customer', null);
+          // A caller without `customers:export` (e.g. a restricted API key)
+          // gets the top list without phone numbers (customers-brief §3).
+          const shown = seesFullContact(ctx)
+            ? result
+            : {
+                ...result,
+                topCustomers: (result.topCustomers ?? []).map(maskCustomerRow),
+              };
+          return {
+            content: [{ type: 'text', text: JSON.stringify(shown, null, 2) }],
+          };
+        },
+      );
+    }
   }
 
   // Figures only, no PII: ACCOUNTANT reads these too, as over REST.
@@ -309,7 +316,9 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
         status: z
           .enum(['active', 'inactive'])
           .optional()
-          .describe('Status: active or inactive (erase and merge are separate, manager-only actions)'),
+          .describe(
+            'Status: active or inactive (erase and merge are separate, manager-only actions)',
+          ),
       },
       async (params) => {
         const result = await ctx.customerService.update(

@@ -9,11 +9,67 @@
 export const ROUTER_SEARCH_TOOL = 'search_tools';
 export const ROUTER_INVOKE_TOOL = 'invoke_tool';
 
+/**
+ * The AI SDK's schema validator, structurally (`zodSchema(...)` provides it).
+ * Kept structural so this module stays free of the ESM-only `ai` import.
+ */
+export type SchemaValidation =
+  { success: true; value: unknown } | { success: false; error: unknown };
+
+export interface ValidatingSchema {
+  validate?: (
+    value: unknown,
+  ) => SchemaValidation | PromiseLike<SchemaValidation>;
+}
+
 /** Structural shape of an AI SDK tool — all this module needs to know. */
 export interface RoutableTool {
   description?: string;
   inputSchema?: unknown;
   execute?: (input: unknown, options: unknown) => unknown;
+}
+
+/** One validation problem, as the model is told about it. */
+export interface ArgumentIssue {
+  path: string;
+  message: string;
+}
+
+/** At most this many issues go back to the model; enough to self-correct. */
+const MAX_ISSUES = 10;
+
+function validatorOf(
+  inputSchema: unknown,
+): ValidatingSchema['validate'] | undefined {
+  if (!inputSchema || typeof inputSchema !== 'object') return undefined;
+  const schema = inputSchema as ValidatingSchema;
+  if (typeof schema.validate !== 'function') return undefined;
+  return (value: unknown) => schema.validate(value);
+}
+
+/** Zod-style `issues` flattened to `path: message`, or one generic line. */
+export function describeIssues(error: unknown): ArgumentIssue[] {
+  const issues =
+    error && typeof error === 'object'
+      ? (error as { issues?: unknown }).issues
+      : undefined;
+  if (!Array.isArray(issues) || issues.length === 0) {
+    return [
+      {
+        path: '',
+        message:
+          error instanceof Error && error.message
+            ? error.message.slice(0, 300)
+            : 'The arguments do not match the tool schema.',
+      },
+    ];
+  }
+  return (issues as unknown[]).slice(0, MAX_ISSUES).map((issue) => {
+    const i = (issue ?? {}) as { path?: unknown; message?: unknown };
+    const path = Array.isArray(i.path) ? i.path.map(String).join('.') : '';
+    const message = typeof i.message === 'string' ? i.message : 'Invalid value';
+    return { path, message };
+  });
 }
 
 export type RoutableToolSet = Record<string, RoutableTool>;
@@ -101,8 +157,20 @@ export function searchTools(
 /**
  * Run a tool by name on behalf of the router.
  *
- * Failures are returned as values rather than thrown: the model can recover
- * from a returned error by searching again, whereas a thrown one ends the step.
+ * The inner tool's own input schema is applied first (AI-05, BE-AI-13). The AI
+ * SDK validates only the *outer* `invoke_tool`, whose `arguments` is a free
+ * record, so without this a routed call reached the handler with whatever the
+ * model typed: `list-customers {limit: 100000}` past a `.max(100)`, a negative
+ * payment amount past `.min(0.01)`, and no defaults applied. The parsed value
+ * — defaults included — is what the handler receives. A tool without a
+ * validator is refused rather than run unchecked: every tool the assistant
+ * builds has one, so a missing validator is a wiring fault, not a tool.
+ *
+ * An unknown tool and invalid arguments come back as values, so the model can
+ * search again or fix its arguments within the same turn. A tool that
+ * *throws* is rethrown (AI-29): the SDK then records `output-error` and the UI
+ * shows the step as failed, instead of a "successful" call whose result says
+ * it went wrong — which also put a failed write in the audit trail as done.
  */
 export async function invokeTool(
   allTools: RoutableToolSet,
@@ -110,7 +178,9 @@ export async function invokeTool(
   args: Record<string, unknown> | undefined,
   options: unknown,
 ): Promise<unknown> {
-  const target = allTools[name];
+  const target = Object.prototype.hasOwnProperty.call(allTools, name)
+    ? allTools[name]
+    : undefined;
 
   if (!target) {
     return {
@@ -121,11 +191,26 @@ export async function invokeTool(
     return { error: `Tool "${name}" is not executable.` };
   }
 
-  try {
-    return await target.execute(args ?? {}, options);
-  } catch (e) {
-    return { error: e instanceof Error ? e.message : String(e), tool: name };
+  const validate = validatorOf(target.inputSchema);
+  if (!validate) {
+    return {
+      error: `Tool "${name}" has no input schema to check its arguments against, so it was not run.`,
+      tool: name,
+    };
   }
+
+  const checked = await validate(args ?? {});
+  // `'error' in` rather than `!success`: the API compiles without
+  // strictNullChecks, where a boolean discriminant does not narrow.
+  if ('error' in checked) {
+    return {
+      error: `Invalid arguments for "${name}". Fix them to match the input schema from ${ROUTER_SEARCH_TOOL} and try again.`,
+      tool: name,
+      issues: describeIssues(checked.error),
+    };
+  }
+
+  return target.execute(checked.value, options);
 }
 
 /**
