@@ -1,5 +1,5 @@
 // @ts-check
-/**
+/*
  * Post-build checks for the content pages (marketing-brief §3.1), run by
  * check-dist.mjs:
  *  - JSON-LD: every block parses with @context and @type; every indexable
@@ -45,12 +45,13 @@ export function checkContentDist(dist, pages) {
     for (const m of html.matchAll(/<script type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/g)) {
       ld++;
       try {
+        /** @type {any} */
         const o = JSON.parse(m[1] ?? '');
         if (o['@context'] !== 'https://schema.org' || !o['@type']) errors.push(`${name}: JSON-LD without @context/@type`);
         types.add(o['@type']);
         if (o['@type'] === 'FAQPage' && !(o.mainEntity?.length > 0)) errors.push(`${name}: empty FAQPage`);
-        if (o['@type'] === 'FAQPage' && o.mainEntity?.some((q) => q['@type'] !== 'Question' || !q.acceptedAnswer?.text)) errors.push(`${name}: FAQPage question without an answer`);
-        if (o['@type'] === 'BreadcrumbList' && o.itemListElement?.some((x, i) => x.position !== i + 1 || !x.item)) errors.push(`${name}: breadcrumb items`);
+        if (o['@type'] === 'FAQPage' && o.mainEntity?.some((/** @type {any} */ q) => q['@type'] !== 'Question' || !q.acceptedAnswer?.text)) errors.push(`${name}: FAQPage question without an answer`);
+        if (o['@type'] === 'BreadcrumbList' && o.itemListElement?.some((/** @type {any} */ x, /** @type {number} */ i) => x.position !== i + 1 || !x.item)) errors.push(`${name}: breadcrumb items`);
         if (/Article$/.test(o['@type']) && !(o.headline && o.dateModified && o.datePublished && o.author)) errors.push(`${name}: Article missing headline/dates/author`);
         if (o['@type'] === 'HowTo' && !(o.step?.length >= 2)) errors.push(`${name}: HowTo with fewer than 2 steps`);
         if (o['@type'] === 'DefinedTermSet' && !(o.hasDefinedTerm?.length > 0)) errors.push(`${name}: empty DefinedTermSet`);
