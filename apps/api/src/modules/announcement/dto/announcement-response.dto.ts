@@ -35,6 +35,8 @@ export class AnnouncementListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back for the next page. */
+  asOf: Date;
 }
 
 export class AnnouncementMutationDto {

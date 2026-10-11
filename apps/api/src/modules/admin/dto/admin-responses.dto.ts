@@ -97,6 +97,8 @@ export class AdminBusinessListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 export class AdminBusinessMemberDto {
@@ -213,6 +215,8 @@ export class AdminBusinessOrderListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 export class AdminPaymentOrderRefDto {
@@ -240,6 +244,8 @@ export class AdminBusinessPaymentListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 export class AdminTenantAuditRowDto {
@@ -260,6 +266,8 @@ export class AdminTenantAuditListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 // ── Users (pa04, pa05) ───────────────────────────────────────────────────
@@ -290,6 +298,8 @@ export class AdminUserListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 export class AdminUserBusinessRefDto {
@@ -442,6 +452,8 @@ export class AdminWebhookListDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
   /** Failed + needs-attention events platform-wide. */
   needsAttention: number;
 }

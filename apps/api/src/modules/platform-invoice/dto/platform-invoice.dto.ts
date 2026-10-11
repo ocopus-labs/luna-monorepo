@@ -1,15 +1,12 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
-  IsDateString,
   IsIn,
-  IsInt,
   IsOptional,
   IsString,
-  Max,
+  Matches,
   MaxLength,
-  Min,
 } from 'class-validator';
-import { Type } from 'class-transformer';
+import { AdminCursorListQueryDto } from 'src/lib/admin-list';
 
 export const PLATFORM_INVOICE_KINDS = ['invoice', 'credit_note'] as const;
 export const PLATFORM_SUPPLY_TYPES = ['intra', 'inter'] as const;
@@ -87,7 +84,21 @@ export class AdminPlatformInvoiceListDto {
   totals: AdminPlatformInvoiceTotalsDto;
 }
 
-export class AdminPlatformInvoiceQueryDto {
+export const PLATFORM_INVOICE_SORT_KEYS = [
+  'issuedAt',
+  'totalPaise',
+  'number',
+] as const;
+
+/**
+ * The admin invoice register (BE-INV-09): newest issued first by default,
+ * cursor-paged on (sort column, id). `from`/`to` are IST days, inclusive.
+ */
+export class AdminPlatformInvoiceQueryDto extends AdminCursorListQueryDto {
+  @IsOptional()
+  @IsIn(PLATFORM_INVOICE_SORT_KEYS)
+  sortBy?: (typeof PLATFORM_INVOICE_SORT_KEYS)[number];
+
   @IsOptional()
   @IsIn(PLATFORM_INVOICE_KINDS)
   kind?: (typeof PLATFORM_INVOICE_KINDS)[number];
@@ -95,33 +106,26 @@ export class AdminPlatformInvoiceQueryDto {
   @IsOptional()
   @IsString()
   @MaxLength(64)
+  @Matches(/^[A-Za-z0-9_-]+$/)
   businessId?: string;
 
   /** Exact or leading part of a document number. */
   @IsOptional()
   @IsString()
   @MaxLength(16)
+  @Matches(/^[A-Za-z0-9/_-]+$/)
   number?: string;
 
-  /** Issued on or after (ISO date or instant). */
   @IsOptional()
-  @IsDateString()
-  from?: string;
-
-  /** Issued before (exclusive). */
-  @IsOptional()
-  @IsDateString()
-  to?: string;
+  @IsIn(EINVOICE_STATUSES)
+  einvoiceStatus?: (typeof EINVOICE_STATUSES)[number];
 
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
-  cursor?: string;
+  @IsIn(PLATFORM_SUPPLY_TYPES)
+  supplyType?: (typeof PLATFORM_SUPPLY_TYPES)[number];
 
+  /** `true` = to a GSTIN (B2B), `false` = B2C. */
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  @Max(100)
-  limit?: number;
+  @IsIn(['true', 'false'])
+  b2b?: 'true' | 'false';
 }

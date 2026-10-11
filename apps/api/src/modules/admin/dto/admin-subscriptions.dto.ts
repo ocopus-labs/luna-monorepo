@@ -42,6 +42,8 @@ export class AdminSubscriptionListResponseDto {
   page: number;
   limit: number;
   totalPages: number;
+  /** Snapshot this page was read at; send it back as `asOf` for the next page. */
+  asOf: Date;
 }
 
 export class AdminSubscriptionBillingDetailsDto {

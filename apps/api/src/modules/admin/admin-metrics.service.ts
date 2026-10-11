@@ -41,6 +41,15 @@ import {
   type ReportingClient,
   type SalesFigures,
 } from 'src/lib/reporting';
+import {
+  column,
+  istDateRange,
+  nullsLast,
+  offsetPage,
+  searchText,
+  snapshotAt,
+  sortOrderBy,
+} from 'src/lib/admin-list';
 import { BillingReconcileService } from 'src/modules/subscription';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
@@ -52,6 +61,7 @@ import type {
   AdminHealthDto,
   AdminLiveStatsDto,
   BillingDriftListDto,
+  BillingDriftQueryDto,
   BillingDriftRowDto,
   BillingReconcileResultDto,
   CollectedBucketDto,
@@ -935,19 +945,54 @@ export class AdminMetricsService {
 
   // ── Billing drift (reconcile) ──────────────────────────────────────────
 
-  async drifts(
-    status: 'open' | 'resolved' = 'open',
-  ): Promise<BillingDriftListDto> {
-    const [rows, lastRun] = await Promise.all([
+  async drifts(q: BillingDriftQueryDto = {}): Promise<BillingDriftListDto> {
+    const status = q.status ?? 'open';
+    const p = offsetPage(q.page, q.limit, 50);
+    const asOf = snapshotAt(q.asOf);
+    const seen = istDateRange(q.from, q.to);
+    const search = searchText(q.search);
+    const where: Prisma.BillingDriftWhereInput = {
+      AND: [
+        status === 'open'
+          ? { resolvedAt: null }
+          : { resolvedAt: { not: null } },
+        { firstSeenAt: { lte: asOf } },
+        ...(q.field ? [{ field: q.field }] : []),
+        ...(seen ? [{ lastSeenAt: seen }] : []),
+        ...(search
+          ? [
+              {
+                OR: [
+                  { dodoSubscriptionId: search },
+                  {
+                    restaurantId: {
+                      in: await this.businessIdsNamed(search),
+                    },
+                  },
+                ],
+              },
+            ]
+          : []),
+      ],
+    };
+    const orderBy = sortOrderBy(
+      q.sortBy,
+      q.sortOrder,
+      {
+        lastSeenAt: column('lastSeenAt'),
+        firstSeenAt: column('firstSeenAt'),
+        resolvedAt: nullsLast('resolvedAt'),
+      },
+      status === 'open' ? 'lastSeenAt' : 'resolvedAt',
+    ) as Prisma.BillingDriftOrderByWithRelationInput[];
+    const [rows, total, lastRun] = await Promise.all([
       this.prisma.billingDrift.findMany({
-        where:
-          status === 'open'
-            ? { resolvedAt: null }
-            : { resolvedAt: { not: null } },
-        orderBy:
-          status === 'open' ? { lastSeenAt: 'desc' } : { resolvedAt: 'desc' },
-        take: 100,
+        where,
+        orderBy,
+        skip: p.skip,
+        take: p.limit,
       }),
+      this.prisma.billingDrift.count({ where }),
       this.prisma.platformAuditLog.findFirst({
         where: { action: 'system.billing_reconcile' },
         orderBy: { createdAt: 'desc' },
@@ -988,7 +1033,22 @@ export class AdminMetricsService {
         resolutionReason: r.resolutionReason,
       })),
       lastRunAt: lastRun?.createdAt ?? null,
+      total,
+      page: p.page,
+      limit: p.limit,
+      totalPages: Math.ceil(total / p.limit),
+      asOf,
     };
+  }
+
+  /** Businesses whose name contains `text` (drift rows carry only the id). */
+  private async businessIdsNamed(text: string): Promise<string[]> {
+    const rows = await this.prisma.restaurant.findMany({
+      where: { name: { contains: text, mode: 'insensitive' } },
+      select: { id: true },
+      take: 200,
+    });
+    return rows.map((r) => r.id);
   }
 
   /**
