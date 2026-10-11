@@ -21,7 +21,7 @@ import type { MaskedPaymentCredential } from './interfaces/payment-credentials.i
  * whose payments are never confirmed (no webhook secret = no settlement).
  */
 
-const NO_UPI = { platformCollect: false, upiEnabled: false, upiVpa: '' };
+const NO_UPI = { upiEnabled: false, upiVpa: '' };
 
 const cred = (
   provider: 'razorpay' | 'stripe',
@@ -95,30 +95,6 @@ describe('evaluatePaymentsReadiness', () => {
     expect(g.issues).toEqual(['test_mode', 'not_verified']);
   });
 
-  it('counts a platform credential as ready only when the masked view says it has both secrets', () => {
-    const notReady = evaluatePaymentsReadiness(
-      [
-        cred('stripe', {
-          source: 'platform',
-          lastVerifiedAt: undefined,
-          hasWebhookSecret: false,
-        }),
-      ],
-      { ...NO_UPI, platformCollect: true },
-    );
-    expect(notReady.ready).toBe(false);
-    expect(notReady.status).toBe('webhook_secret_missing');
-
-    const ready = evaluatePaymentsReadiness(
-      [cred('stripe', { source: 'platform', lastVerifiedAt: undefined })],
-      { ...NO_UPI, platformCollect: true },
-    );
-    expect(ready.ready).toBe(true);
-    expect(ready.platformCollect).toBe(true);
-    // Platform keys are never "unverified" business keys.
-    expect(gatewayOf(ready, 'stripe').issues).not.toContain('not_verified');
-  });
-
   it('prefers Razorpay when both gateways are ready', () => {
     const r = evaluatePaymentsReadiness(
       [cred('stripe'), cred('razorpay')],
@@ -138,11 +114,7 @@ describe('evaluatePaymentsReadiness', () => {
 
   it('UPI is ready only when enabled with a VPA', () => {
     const on = (upiEnabled: boolean, upiVpa: string) =>
-      evaluatePaymentsReadiness([], {
-        platformCollect: false,
-        upiEnabled,
-        upiVpa,
-      }).upi;
+      evaluatePaymentsReadiness([], { upiEnabled, upiVpa }).upi;
     expect(on(true, 'shop@okhdfc')).toEqual({
       enabled: true,
       hasVpa: true,
@@ -154,7 +126,6 @@ describe('evaluatePaymentsReadiness', () => {
 
   it('qrPaymentPath is UPI ready OR the platform order checkout; a business gateway does not count', () => {
     const upiOnly = evaluatePaymentsReadiness([], {
-      platformCollect: false,
       upiEnabled: true,
       upiVpa: 'shop@okhdfc',
     });
@@ -174,7 +145,7 @@ describe('evaluatePaymentsReadiness', () => {
 
     const neither = evaluatePaymentsReadiness(
       [cred('razorpay', { hasWebhookSecret: false })],
-      { platformCollect: false, upiEnabled: true, upiVpa: '' },
+      { upiEnabled: true, upiVpa: '' },
     );
     expect(neither.qrPaymentPath).toBe(false);
   });
@@ -216,6 +187,7 @@ describe('credentialKeyMode', () => {
 });
 
 describe('PaymentCredentialsService.getMaskedCredentials', () => {
+  // Platform keys present (and the old opt-in set): none of it may surface.
   const PLATFORM_ENV: Record<string, string> = {
     PAYMENTS_ALLOW_PLATFORM_COLLECT: 'true',
     STRIPE_SECRET_KEY: 'sk_test_platformSECRET9876',
@@ -261,11 +233,17 @@ describe('PaymentCredentialsService.getMaskedCredentials', () => {
     ]);
   });
 
-  it('never returns secretKeyLastFour for a platform-sourced credential', async () => {
+  it('reports a business without its own keys as not configured, whatever the platform env holds (BE-RZP-20)', async () => {
     const masked = await serviceWith(PLATFORM_ENV).getMaskedCredentials('r-1');
     for (const m of masked) {
-      expect(m.source).toBe('platform');
-      expect(m.hasSecretKey).toBe(true);
+      expect(m).toMatchObject({
+        enabled: false,
+        source: 'none',
+        hasSecretKey: false,
+        hasWebhookSecret: false,
+      });
+      expect(m.keyId).toBeUndefined();
+      expect(m.publishableKey).toBeUndefined();
       expect(m.secretKeyLastFour).toBeUndefined();
     }
     // And no part of the platform secret leaks anywhere in the payload.
@@ -273,6 +251,18 @@ describe('PaymentCredentialsService.getMaskedCredentials', () => {
     expect(json).not.toContain('9876');
     expect(json).not.toContain('1234');
     expect(json).not.toContain('platformSECRET');
+    expect(json).not.toContain('rzp_test_platform');
+    expect(json).not.toContain('pk_test_platform');
+  });
+
+  it('readiness for such a business is not_configured, with no platform path', async () => {
+    const r = await serviceWith(PLATFORM_ENV).getReadiness('r-1');
+    expect(r).toMatchObject({
+      ready: false,
+      status: 'not_configured',
+      activeProvider: null,
+    });
+    expect(r).not.toHaveProperty('platformCollect');
   });
 
   it("returns the business's own lastFour for a business credential", async () => {

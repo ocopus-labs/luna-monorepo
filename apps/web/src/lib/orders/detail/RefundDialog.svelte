@@ -57,6 +57,12 @@
      * MANAGER+ only; ticked by default for retail items.
      */
     restockOrderId?: string | null;
+    /**
+     * Payment gateway settings, for owners only. When the business has no
+     * gateway keys of its own (`GATEWAY_NOT_CONFIGURED`, BE-RZP-20) an owner
+     * is sent there; everyone else is told to refund another way.
+     */
+    credentialsHref?: string | null;
   }
   let {
     open = $bindable(false),
@@ -67,6 +73,7 @@
     client,
     onDone,
     restockOrderId = null,
+    credentialsHref = null,
   }: Props = $props();
 
   const restockable = createQuery(() => ({
@@ -99,6 +106,7 @@
   const gateway = $derived(
     payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null,
   );
+  const gatewayName = $derived(gateway === 'stripe' ? 'Stripe' : 'Razorpay');
   const methodOptions = $derived<TenderOption[]>([
     ...(gateway
       ? [
@@ -121,6 +129,8 @@
   let reason = $state('');
   let busy = $state(false);
   let failure = $state<string | null>(null);
+  /** The refund needs a gateway this business hasn't connected. */
+  let notConnected = $state(false);
   let retryTimer: ReturnType<typeof setTimeout> | null = null;
 
   const amountMinor = $derived.by(() => {
@@ -159,6 +169,7 @@
     reason = '';
     step = 'form';
     failure = null;
+    notConnected = false;
   });
   $effect(() => () => {
     if (retryTimer) clearTimeout(retryTimer);
@@ -202,6 +213,7 @@
     }
     busy = true;
     failure = null;
+    notConnected = false;
     try {
       await refundPayment(client, businessId, {
         paymentId: payment.id,
@@ -246,8 +258,10 @@
       }
       refundAttempts.settle(payment.id);
       step = 'confirm';
-      failure =
-        e instanceof ApiError && e.code === 'GATEWAY_REFUND_FAILED'
+      notConnected = e instanceof ApiError && e.code === 'GATEWAY_NOT_CONFIGURED';
+      failure = notConnected
+        ? 'Nothing was refunded'
+        : e instanceof ApiError && e.code === 'GATEWAY_REFUND_FAILED'
           ? `Nothing was refunded: ${toPresentedError(e).message}`
           : toPresentedError(e).message;
       onDone();
@@ -294,7 +308,20 @@
           </dd>
         {/if}
       </dl>
-      {#if failure}<Alert tone="destructive" title={failure} />{/if}
+      {#if failure && notConnected && credentialsHref}
+        <Alert tone="destructive" title={failure}>
+          {gatewayName} isn't connected to this business, so the money can't go back the way it was
+          paid. Connect your {gatewayName} account in Settings, or go back and refund in cash or UPI.
+          {#snippet actions()}
+            <Button variant="outline" size="sm" href={credentialsHref}>Connect {gatewayName}</Button>
+          {/snippet}
+        </Alert>
+      {:else if failure && notConnected}
+        <Alert tone="destructive" title={failure}>
+          {gatewayName} isn't connected to this business, so the money can't go back the way it was
+          paid. Go back and refund in cash or UPI, or ask an owner to connect {gatewayName}.
+        </Alert>
+      {:else if failure}<Alert tone="destructive" title={failure} />{/if}
       <Dialog.Footer>
         <Button variant="outline" size="touch" disabled={busy} onclick={() => (step = 'form')}
           >Back</Button
@@ -316,7 +343,11 @@
         class="flex flex-col gap-5"
         onsubmit={(e) => {
           e.preventDefault();
-          if (!amountError) step = 'confirm';
+          if (!amountError) {
+            failure = null;
+            notConnected = false;
+            step = 'confirm';
+          }
         }}
       >
         <Field.Root invalid={!!amountError && amountText !== ''}>

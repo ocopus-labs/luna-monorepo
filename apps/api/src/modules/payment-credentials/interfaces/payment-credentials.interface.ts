@@ -32,7 +32,8 @@ export interface DecryptedPaymentCredential {
   keyId?: string;
   secretKey?: string; // decrypted
   webhookSecret?: string; // decrypted
-  source: 'business' | 'platform'; // where the credential came from
+  /** Where the credential came from: `platform` is only ever Dodo (billing). */
+  source: 'business' | 'platform';
 }
 
 /**
@@ -48,5 +49,6 @@ export interface MaskedPaymentCredential {
   hasSecretKey: boolean;
   hasWebhookSecret: boolean;
   lastVerifiedAt?: string;
-  source: 'business' | 'platform' | 'none';
+  /** Stripe/Razorpay have no platform fallback (BE-RZP-20). */
+  source: 'business' | 'none';
 }

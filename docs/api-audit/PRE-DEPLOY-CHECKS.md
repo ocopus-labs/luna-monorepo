@@ -95,8 +95,8 @@ GROUP BY order_id HAVING count(*) > 1;
 - **Health:** point the proxy and monitoring at `/health/ready`. The Docker HEALTHCHECK uses `/health/live`. Add alerts for memory, disk, and `redis.degraded: true`.
 - **Shutdown:** give the container a stop grace period of at least 30 s so BullMQ finishes active jobs.
 - **Sticky sessions** at the proxy if you run more than one instance (Socket.IO polling transport).
-- **Stripe webhooks:** each business's Stripe account must send `payment_intent.succeeded` to `POST /webhook/stripe/:businessId`. Online Stripe orders are now settled **only** by this webhook, and the platform endpoint only records events.
-- **`PAYMENTS_ALLOW_PLATFORM_COLLECT`**: leave unset. Customer-facing charges then require the business's own gateway keys; set it to `true` only if the platform deliberately collects on behalf of businesses.
+- **Stripe webhooks:** each business's Stripe account must send `payment_intent.succeeded` to `POST /webhook/stripe/:businessId`. Online Stripe orders are now settled **only** by this webhook. There is no platform `/webhook/stripe` endpoint any more.
+- **No platform-key fallback (BE-RZP-20):** customer-facing charges always need the business's own gateway keys. `PAYMENTS_ALLOW_PLATFORM_COLLECT` is gone and `STRIPE_*` is not read. Leave `RAZORPAY_LEGACY_PLATFORM_REFUNDS` unset unless payments were taken on the platform Razorpay account before; it only allows refunding those. Stripe has no such legacy path: before deploying, confirm no Stripe payments were taken on platform keys (`PAYMENTS_ALLOW_PLATFORM_COLLECT=true` deployments).
 - **Razorpay webhooks:** each business's Razorpay dashboard must send `payment.captured` (and `order.paid`) to `POST /webhook/razorpay/:businessId` with its webhook secret saved in payment credentials. Without this, a verify that fails after capture is only recovered when the customer's browser retries.
 - **Refunds:** Razorpay and Stripe refunds now go through the gateway. A refund stuck `pending` (gateway outcome unknown) is resumed on the next refund request for that payment; there is no automatic reconciler yet.
 
