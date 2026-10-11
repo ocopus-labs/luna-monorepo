@@ -1532,6 +1532,7 @@ export class BusinessBillingService {
       },
     });
     if (!primary?.restaurantId || !primary.dodoSubscriptionId) {
+      // dodo-only
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
         message: 'There is no plan to move.',

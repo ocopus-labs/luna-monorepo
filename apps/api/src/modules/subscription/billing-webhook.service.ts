@@ -29,7 +29,11 @@ import {
   PlatformInvoiceIssueError,
   PlatformInvoiceService,
 } from '../platform-invoice';
-import { CreditNoteError } from 'src/lib/billing';
+import {
+  CreditNoteError,
+  gatewaySubscriptionIdOf,
+  hasGatewaySubscription,
+} from 'src/lib/billing';
 import {
   RZP_BILLING_PROVIDER,
   RzpBillingWebhookService,
@@ -651,11 +655,14 @@ export class BillingWebhookService implements OnModuleInit {
     const live = await tx.subscription.findFirst({
       where: { restaurantId, status: { in: [...LIVE_STATUSES] } },
     });
-    if (live?.dodoSubscriptionId && live.dodoSubscriptionId !== subId) {
+    if (
+      hasGatewaySubscription(live) &&
+      gatewaySubscriptionIdOf(live) !== subId
+    ) {
       // A second paid subscription for one business (double checkout). Don't
       // orphan either: an admin cancels one at Dodo (BE-PA-09).
       throw new PermanentWebhookError(
-        `business already has live Dodo subscription ${live.dodoSubscriptionId}; second subscription ${subId} needs cancelling`,
+        `business already has a live paid subscription (${gatewaySubscriptionIdOf(live)}); second Dodo subscription ${subId} needs cancelling`,
       );
     }
     if (live) {
