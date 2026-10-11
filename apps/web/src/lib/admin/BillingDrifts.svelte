@@ -15,6 +15,7 @@
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
   import {
     Button,
+    EmptyState,
     ErrorState,
     Field,
     Icon,
@@ -189,7 +190,15 @@
   {#if section.current.status === 'loading'}
     <TableSkeleton
       label="Loading reconcile findings"
-      headers={['Business', 'What differs', 'Our record', 'Dodo says', 'First seen', 'Last seen', '']}
+      headers={[
+        'Business',
+        'What differs',
+        'Our record',
+        'Dodo says',
+        'First seen',
+        'Last seen',
+        '',
+      ]}
       rows={3}
     />
   {:else if section.current.status === 'error'}
@@ -201,8 +210,10 @@
       retrying={drifts.isFetching}
       class="items-start text-left"
     />
-  {:else if section.current.status === 'empty' && (list.view.activeFilters > 0 || resolved)}
-    <ListEmpty {list} icon="check-circle" title="No resolved findings yet" />
+  {:else if section.current.status === 'empty' && resolved && list.view.activeFilters === 1}
+    <EmptyState align="start" level={3} icon="check-circle" title="No resolved findings yet" />
+  {:else if section.current.status === 'empty' && list.view.activeFilters > 0}
+    <ListEmpty {list} icon="check-circle" title="No findings" />
   {:else if section.current.status === 'empty'}
     <p class="flex items-center gap-2 border-b py-4 text-sm text-muted-foreground">
       <Icon name="check-circle" size={16} class="text-success" /> Our records and Dodo agree.
@@ -249,13 +260,17 @@
               >{formatDateTime(row.firstSeenAt)}</Table.Cell
             >
             <Table.Cell class="text-sm text-muted-foreground tabular-nums"
-              >{formatDateTime(resolved && row.resolvedAt ? row.resolvedAt : row.lastSeenAt)}</Table.Cell
+              >{formatDateTime(
+                resolved && row.resolvedAt ? row.resolvedAt : row.lastSeenAt,
+              )}</Table.Cell
             >
             <Table.Cell class="text-right">
               {#if !row.resolvedAt}
                 <Button variant="ghost" size="sm" onclick={() => ask(row)}>Acknowledge</Button>
               {:else if row.resolution}
-                <span class="text-xs text-muted-foreground">{row.resolution.replace(/_/g, ' ')}</span>
+                <span class="text-xs text-muted-foreground"
+                  >{row.resolution.replace(/_/g, ' ')}</span
+                >
               {/if}
             </Table.Cell>
           </Table.Row>

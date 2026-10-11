@@ -146,5 +146,12 @@ export function sortChange(
 
 /** A stable signature of everything but the page (snapshot ownership). */
 export function filterSignature(view: ListView): string {
-  return JSON.stringify([view.facets, view.search, view.from, view.to, view.sortBy, view.sortOrder]);
+  return JSON.stringify([
+    view.facets,
+    view.search,
+    view.from,
+    view.to,
+    view.sortBy,
+    view.sortOrder,
+  ]);
 }

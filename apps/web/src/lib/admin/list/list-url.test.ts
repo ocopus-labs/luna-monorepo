@@ -36,7 +36,9 @@ describe('readList (URL → list state)', () => {
 
   it('reads facets, search, IST days, sort and page', () => {
     const v = readList(
-      at('?status=active&plan=pro&q=%20bandra%20&from=2026-10-01&to=2026-10-11&sort=name&order=asc&page=3'),
+      at(
+        '?status=active&plan=pro&q=%20bandra%20&from=2026-10-01&to=2026-10-11&sort=name&order=asc&page=3',
+      ),
       SPEC,
     );
     expect(v.facets).toEqual({ status: 'active', plan: 'pro' });

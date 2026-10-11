@@ -67,11 +67,7 @@ export class AdminList {
 
   /** Set list parameters by their plain names; the page goes back to 1. */
   set(next: Record<string, string | null>, keepPage = false): void {
-    setUrlParams(
-      page.url,
-      toUrl(this.spec, keepPage ? next : { ...next, page: null }),
-      true,
-    );
+    setUrlParams(page.url, toUrl(this.spec, keepPage ? next : { ...next, page: null }), true);
   }
 
   setPage(n: number): void {

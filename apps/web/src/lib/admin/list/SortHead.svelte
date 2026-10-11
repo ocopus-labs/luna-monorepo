@@ -25,7 +25,13 @@
     active ? (order === 'asc' ? 'ascending' : 'descending') : ('none' as const),
   );
   const next = $derived(
-    active ? (order === 'asc' ? 'descending' : 'ascending') : first === 'asc' ? 'ascending' : 'descending',
+    active
+      ? order === 'asc'
+        ? 'descending'
+        : 'ascending'
+      : first === 'asc'
+        ? 'ascending'
+        : 'descending',
   );
 </script>
 
@@ -33,7 +39,7 @@
   <Button
     variant="ghost"
     size="sm"
-    class="-mx-2 h-8 gap-1.5 px-2 text-xs font-medium {active
+    class="-mx-2 gap-1.5 px-2 text-xs font-medium {active
       ? 'text-foreground'
       : 'text-muted-foreground'} hover:text-foreground"
     aria-label="{label}, sort {next}"

@@ -49,7 +49,7 @@
   const view = $derived(list.view);
   const hasControls = $derived(!!(list.spec.search || filters || dateLabel));
 
-  let search = $state(list.view.search ?? '');
+  let search = $state('');
   let timer: ReturnType<typeof setTimeout> | undefined;
   // Follow back/forward and Reset; a pending debounce wins until it fires.
   $effect(() => {
@@ -93,7 +93,8 @@
         <DateRangeFilter {list} label={dateLabel} />
       {/if}
       {#if view.activeFilters > 0}
-        <Button variant="ghost" onclick={reset}><Icon name="close" size={16} /> Reset filters</Button
+        <Button variant="ghost" onclick={reset}
+          ><Icon name="close" size={16} /> Reset filters</Button
         >
       {/if}
     </div>

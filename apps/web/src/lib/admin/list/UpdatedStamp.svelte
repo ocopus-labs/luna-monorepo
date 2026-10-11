@@ -33,14 +33,8 @@
   {#if words}
     <span class="tabular-nums" title={formatTime(updatedAt)}>{words}</span>
   {/if}
-  <Button
-    variant="ghost"
-    size="sm"
-    onclick={onRefresh}
-    disabled={fetching}
-    aria-label={fetching ? 'Refreshing' : 'Refresh'}
-  >
-    <Icon name="refresh" size={16} class={fetching ? 'animate-spin' : ''} />
+  <Button variant="ghost" size="sm" onclick={onRefresh} disabled={fetching}>
+    <Icon name="refresh" size={16} class={fetching ? 'motion-safe:animate-spin' : ''} />
     {fetching ? 'Refreshing' : 'Refresh'}
   </Button>
 </div>

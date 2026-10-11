@@ -9,7 +9,17 @@
     type PlatformAuditRow,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { Badge, Button, ErrorState, Field, Icon, Select, Table, type IconName } from '@ocopus/ui';
+  import {
+    Badge,
+    Button,
+    ErrorState,
+    Field,
+    Icon,
+    IconButton,
+    Select,
+    Table,
+    type IconName,
+  } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
@@ -171,25 +181,25 @@
       {#if list.view.facets.actor}
         <Badge tone="info" class="gap-1.5">
           By one person
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            class="size-6"
-            aria-label="Clear the person filter"
-            onclick={() => list.set({ actor: null })}><Icon name="close" size={16} /></Button
-          >
+          <IconButton
+            label="Clear the person filter"
+            icon="close"
+            size="sm"
+            class="-my-1 size-6 after:-inset-2.5"
+            onclick={() => list.set({ actor: null })}
+          />
         </Badge>
       {/if}
       {#if list.view.facets.businessId}
         <Badge tone="info" class="gap-1.5">
           One business
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            class="size-6"
-            aria-label="Clear the business filter"
-            onclick={() => list.set({ businessId: null })}><Icon name="close" size={16} /></Button
-          >
+          <IconButton
+            label="Clear the business filter"
+            icon="close"
+            size="sm"
+            class="-my-1 size-6 after:-inset-2.5"
+            onclick={() => list.set({ businessId: null })}
+          />
         </Badge>
       {/if}
     {/snippet}

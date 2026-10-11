@@ -103,7 +103,9 @@
               </div>
               <span class="font-mono text-xs text-muted-foreground">{p.slug}</span>
             </Table.Cell>
-            <Table.Cell><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell>
+            <Table.Cell
+              ><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell
+            >
             <Table.Cell numeric class="text-sm font-medium">
               {#if planSlugToTier(p.slug) === 'FREE'}Free{:else if contactSales(p)}Custom{:else}{list(
                   p.priceMonthly,
@@ -134,9 +136,7 @@
             <Table.Cell class="text-xs text-muted-foreground">
               {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
                 >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
-                online{:else}<span class="text-warning"
-                  >None yet</span
-                >{/if}
+                online{:else}<span class="text-warning">None yet</span>{/if}
             </Table.Cell>
           </Table.Row>
         {/each}

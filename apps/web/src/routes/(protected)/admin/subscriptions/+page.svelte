@@ -152,7 +152,16 @@
   {#if section.current.status === 'loading'}
     <TableSkeleton
       label="Loading subscriptions"
-      headers={['Business', 'Payer', 'Plan', 'Status', 'Source', 'MRR', 'Renews or ends', 'Started']}
+      headers={[
+        'Business',
+        'Payer',
+        'Plan',
+        'Status',
+        'Source',
+        'MRR',
+        'Renews or ends',
+        'Started',
+      ]}
     />
   {:else if section.current.status === 'error'}
     <ErrorState

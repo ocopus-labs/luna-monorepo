@@ -58,8 +58,7 @@ export const adminConsoleKeys = {
   overview: () => ['admin', 'overview'] as const,
   businesses: (q: object) => ['admin', 'businesses', q] as const,
   business: (id: string) => ['admin', 'business', id] as const,
-  businessTab: (id: string, tab: string, q: object) =>
-    ['admin', 'business', id, tab, q] as const,
+  businessTab: (id: string, tab: string, q: object) => ['admin', 'business', id, tab, q] as const,
   users: (q: object) => ['admin', 'users', q] as const,
   user: (id: string) => ['admin', 'user', id] as const,
   userSessions: (id: string) => ['admin', 'user', id, 'sessions'] as const,

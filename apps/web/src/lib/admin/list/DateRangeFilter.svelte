@@ -73,7 +73,7 @@
       }}
     />
   </Field.Root>
-  <Field.Root class="w-40">
+  <Field.Root class="w-40" invalid={editing && !!customError}>
     <Field.Label>To</Field.Label>
     <Input
       type="date"
@@ -84,6 +84,7 @@
         customTo = (e.currentTarget as HTMLInputElement).value;
       }}
     />
+    {#if editing && customError}<Field.Error>{customError}</Field.Error>{/if}
   </Field.Root>
   {#if editing}
     <Button variant="outline" onclick={apply} disabled={!!customError}>Apply</Button>

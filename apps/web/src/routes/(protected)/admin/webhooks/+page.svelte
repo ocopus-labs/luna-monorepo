@@ -166,7 +166,7 @@
         <Button
           variant="link"
           size="sm"
-          class="h-auto px-0 text-warning"
+          class="px-0 text-warning-soft-foreground"
           onclick={() => list.set({ status: 'needs_attention' })}
           >{fmt.format(result.data.needsAttention)}
           {result.data.needsAttention === 1 ? 'needs' : 'need'} attention platform-wide</Button
