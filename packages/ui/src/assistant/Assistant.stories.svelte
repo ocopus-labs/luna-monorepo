@@ -36,16 +36,30 @@
 <Story name="Tool steps">
   <div class="flex max-w-xl flex-col gap-6">
     <ToolSteps
-      steps={[{ id: '1', label: "Looking up today's orders", state: 'running', resource: 'Orders' }]}
+      steps={[
+        { id: '1', label: "Looking up today's orders", state: 'running', resource: 'Orders' },
+      ]}
     />
     <ToolSteps
       open
       steps={[
-        { id: '1', label: "Read today's orders", state: 'done', resource: 'Orders', durationMs: 320 },
+        {
+          id: '1',
+          label: "Read today's orders",
+          state: 'done',
+          resource: 'Orders',
+          durationMs: 320,
+        },
         { id: '2', label: 'Read the menu', state: 'done', resource: 'Menu', durationMs: 140 },
         { id: '3', label: 'Cancel order ORD-1043', state: 'waiting', resource: 'Orders' },
         { id: '4', label: 'Read cash drawer', state: 'refused', resource: 'Cash drawer' },
-        { id: '5', label: 'Update stock', state: 'failed', detail: 'Item not found', resource: 'Inventory' },
+        {
+          id: '5',
+          label: 'Update stock',
+          state: 'failed',
+          detail: 'Item not found',
+          resource: 'Inventory',
+        },
       ]}
     />
   </div>
@@ -64,9 +78,24 @@
     />
     <ApprovalCard consequence="Mark table 4 as cleaning" toolLabel="update table" />
     <ApprovalCard consequence="Mark table 4 as cleaning" toolLabel="update table" state="sending" />
-    <ApprovalCard consequence="Cancel order ORD-1043" toolLabel="x" state="running" answeredAt="14:32" />
-    <ApprovalCard consequence="Cancel order ORD-1043" toolLabel="x" state="done" answeredAt="14:32" />
-    <ApprovalCard consequence="Cancel order ORD-1043" toolLabel="x" state="declined" answeredAt="14:32" />
+    <ApprovalCard
+      consequence="Cancel order ORD-1043"
+      toolLabel="x"
+      state="running"
+      answeredAt="14:32"
+    />
+    <ApprovalCard
+      consequence="Cancel order ORD-1043"
+      toolLabel="x"
+      state="done"
+      answeredAt="14:32"
+    />
+    <ApprovalCard
+      consequence="Cancel order ORD-1043"
+      toolLabel="x"
+      state="declined"
+      answeredAt="14:32"
+    />
     <ApprovalCard
       consequence="Cancel order ORD-1043"
       toolLabel="x"
@@ -114,7 +143,14 @@
     <EnvelopeView
       currency="INR"
       timeZone="Asia/Kolkata"
-      output={{ kind: 'series', unit: 'count', points: [{ t: '12:00', v: 14 }, { t: '13:00', v: 22 }] }}
+      output={{
+        kind: 'series',
+        unit: 'count',
+        points: [
+          { t: '12:00', v: 14 },
+          { t: '13:00', v: 22 },
+        ],
+      }}
     />
   </div>
 </Story>

@@ -86,7 +86,8 @@
   const at = $derived(answeredAt ? ` · ${answeredAt}` : '');
 
   $effect(() => {
-    if (autofocus && current === 'awaiting' && declineRef) declineRef.focus({ preventScroll: true });
+    if (autofocus && current === 'awaiting' && declineRef)
+      declineRef.focus({ preventScroll: true });
   });
 
   function swallowEnter(event: KeyboardEvent) {
@@ -131,7 +132,10 @@
           <Icon
             name="chevron-right"
             size={16}
-            class={cn('transition-transform motion-reduce:transition-none', showDetails && 'rotate-90')}
+            class={cn(
+              'transition-transform motion-reduce:transition-none',
+              showDetails && 'rotate-90',
+            )}
           />Details
         </button>
         {#if showDetails}
@@ -148,11 +152,16 @@
     {/if}
 
     <div class="flex flex-wrap items-center gap-2 pt-1">
-      <Button bind:ref={declineRef} variant="outline" disabled={sending} onclick={() => onDecline?.()}>
+      <Button
+        bind:ref={declineRef}
+        variant="outline"
+        disabled={sending}
+        onclick={() => onDecline?.()}
+      >
         Don't do it
       </Button>
       <Button
-        variant={severity === 'high' ? 'destructive' : 'primary'}
+        variant={severity === 'high' ? 'destructive' : 'secondary'}
         disabled={sending}
         onclick={() => onApprove?.()}
       >

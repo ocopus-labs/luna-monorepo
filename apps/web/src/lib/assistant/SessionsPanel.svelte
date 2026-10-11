@@ -73,7 +73,11 @@
     if (!moreCursor || loadingMore) return;
     loadingMore = true;
     try {
-      const page = await listAgentSessions(ws.client, ws.businessId, { q: term, archived, cursor: moreCursor });
+      const page = await listAgentSessions(ws.client, ws.businessId, {
+        q: term,
+        archived,
+        cursor: moreCursor,
+      });
       const known = new Set([...(list.data?.sessions ?? []), ...more].map((s) => s.id));
       more = [...more, ...page.sessions.filter((s) => !known.has(s.id))];
       moreCursor = page.nextCursor;
@@ -86,7 +90,10 @@
   const sessions = $derived([...(list.data?.sessions ?? []), ...more]);
   const refresh = () => queryClient.invalidateQueries({ queryKey: agentKeys.all(ws.businessId) });
 
-  async function patch(s: AgentSession, change: { pinned?: boolean; archived?: boolean; title?: string }) {
+  async function patch(
+    s: AgentSession,
+    change: { pinned?: boolean; archived?: boolean; title?: string },
+  ) {
     try {
       await updateAgentSession(ws.client, ws.businessId, s.id, change);
       await refresh();
@@ -194,7 +201,11 @@
       </ul>
     {:else if sessions.length === 0}
       <p class="px-3 py-6 text-sm text-muted-foreground" data-testid="sessions-empty">
-        {term ? `No conversations match ‘${term}’` : archived ? 'Nothing archived' : 'No conversations yet'}
+        {term
+          ? `No conversations match ‘${term}’`
+          : archived
+            ? 'Nothing archived'
+            : 'No conversations yet'}
       </p>
     {:else}
       <ul class="flex flex-col gap-0.5" data-testid="sessions-list">
@@ -211,7 +222,11 @@
               class="flex min-h-11 min-w-0 flex-1 flex-col justify-center gap-0.5 rounded-lg px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring"
             >
               <span class="flex items-center gap-1.5">
-                {#if s.pinned}<Icon name="pin" size={16} class="shrink-0 text-muted-foreground" />{/if}
+                {#if s.pinned}<Icon
+                    name="pin"
+                    size={16}
+                    class="shrink-0 text-muted-foreground"
+                  />{/if}
                 <span class="truncate text-sm text-foreground">{titleOf(s)}</span>
               </span>
               <span class="text-xs text-muted-foreground">{formatRelative(s.lastMessageAt)}</span>
@@ -229,7 +244,9 @@
                 {/snippet}
               </DropdownMenu.Trigger>
               <DropdownMenu.Content align="end">
-                <DropdownMenu.Item onSelect={() => startRename(s)}><Icon name="edit" size={16} />Rename</DropdownMenu.Item>
+                <DropdownMenu.Item onSelect={() => startRename(s)}
+                  ><Icon name="edit" size={16} />Rename</DropdownMenu.Item
+                >
                 <DropdownMenu.Item onSelect={() => void patch(s, { pinned: !s.pinned })}
                   ><Icon name="pin" size={16} />{s.pinned ? 'Unpin' : 'Pin'}</DropdownMenu.Item
                 >
@@ -256,8 +273,12 @@
         {/each}
       </ul>
       {#if moreCursor}
-        <Button variant="ghost" size="sm" class="mt-2 w-full" loading={loadingMore} onclick={loadMore}
-          >Load more</Button
+        <Button
+          variant="ghost"
+          size="sm"
+          class="mt-2 w-full"
+          loading={loadingMore}
+          onclick={loadMore}>Load more</Button
         >
       {/if}
     {/if}
@@ -276,7 +297,12 @@
     </Field.Root>
     <Dialog.Footer>
       <Button variant="ghost" onclick={() => (renameOpen = false)}>Cancel</Button>
-      <Button disabled={!renameValue.trim()} loading={renameBusy} onclick={saveRename}>Save</Button>
+      <Button
+        variant="secondary"
+        disabled={!renameValue.trim()}
+        loading={renameBusy}
+        onclick={saveRename}>Save</Button
+      >
     </Dialog.Footer>
   </Dialog.Content>
 </Dialog.Root>

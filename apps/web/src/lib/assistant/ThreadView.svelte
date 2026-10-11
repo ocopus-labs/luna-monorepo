@@ -183,8 +183,12 @@
             {currency}
             interrupted={interrupted && message.id === lastId && message.role === 'assistant'}
             focusApproval={message.id === lastId}
-            onRegenerate={message.role === 'assistant' ? () => void thread.regenerate(message.id) : undefined}
-            onEdit={message.role === 'user' ? (text) => void thread.editAndResend(message.id, text) : undefined}
+            onRegenerate={message.role === 'assistant'
+              ? () => void thread.regenerate(message.id)
+              : undefined}
+            onEdit={message.role === 'user'
+              ? (text) => void thread.editAndResend(message.id, text)
+              : undefined}
             onBranch={() => void branch(message.id)}
             onRate={(r) => void rate(message.id, r)}
           />

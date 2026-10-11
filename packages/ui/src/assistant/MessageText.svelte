@@ -30,11 +30,12 @@
   {#each tokens as token, i (i)}
     {#if token.kind === 'text'}{token.text}{:else if token.kind === 'strong'}<strong
         class="font-semibold">{@render inline(token.children)}</strong
-      >{:else if token.kind === 'em'}<em>{@render inline(token.children)}</em>{:else if token.kind === 'code'}<code
+      >{:else if token.kind === 'em'}<em>{@render inline(token.children)}</em
+      >{:else if token.kind === 'code'}<code
         class="rounded bg-muted px-1 py-0.5 font-mono text-[0.875em]">{token.text}</code
       >{:else if token.kind === 'link'}<a
         href={token.href}
-        class="font-medium text-foreground underline underline-offset-4 hover:text-primary"
+        class="font-medium text-foreground underline underline-offset-4 hover:decoration-2"
         >{@render inline(token.children)}</a
       >{/if}
   {/each}
@@ -57,7 +58,9 @@
   {#each blocks as block, b (b)}
     {@const last = b === blocks.length - 1}
     {#if block.kind === 'paragraph'}
-      <p class="text-pretty">{@render inline(block.inline)}{#if streaming && last}{@render caret()}{/if}</p>
+      <p class="text-pretty">
+        {@render inline(block.inline)}{#if streaming && last}{@render caret()}{/if}
+      </p>
     {:else if block.kind === 'heading'}
       <p class="font-semibold">{@render inline(block.inline)}</p>
     {:else if block.kind === 'list'}
@@ -67,7 +70,9 @@
       >
         {#each block.items as item, i (i)}
           <li class="pl-1 marker:text-muted-foreground">
-            {@render inline(item)}{#if streaming && last && i === block.items.length - 1}{@render caret()}{/if}
+            {@render inline(
+              item,
+            )}{#if streaming && last && i === block.items.length - 1}{@render caret()}{/if}
           </li>
         {/each}
       </svelte:element>

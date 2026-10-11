@@ -86,7 +86,12 @@
       {#each envelope.fields as field, i (i)}
         <div class="grid grid-cols-[minmax(7rem,35%)_1fr] gap-3 py-2">
           <dt class="text-muted-foreground">{field.label}</dt>
-          <dd class={cn('break-words text-foreground', isNumericFormat(field.format) && 'tabular-nums')}>
+          <dd
+            class={cn(
+              'break-words text-foreground',
+              isNumericFormat(field.format) && 'tabular-nums',
+            )}
+          >
             {formatValue(field.value, field.format, ctx)}
           </dd>
         </div>
@@ -124,7 +129,8 @@
   {:else}
     {@const data = envelope?.kind === 'raw' ? envelope.data : output}
     <pre
-      class="max-h-64 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs leading-5 text-foreground">{typeof data === 'string'
+      class="max-h-64 overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-xs leading-5 text-foreground">{typeof data ===
+      'string'
         ? data
         : JSON.stringify(data, null, 2)}</pre>
   {/if}

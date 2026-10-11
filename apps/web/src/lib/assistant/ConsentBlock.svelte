@@ -33,7 +33,8 @@
       queueMicrotask(() => onDone?.());
     } catch (cause) {
       // A new version or provider list: re-read and show the new text.
-      if ((cause as { code?: string }).code === 'CONSENT_VERSION_MISMATCH') await ws.refreshStatus();
+      if ((cause as { code?: string }).code === 'CONSENT_VERSION_MISMATCH')
+        await ws.refreshStatus();
       else failed = true;
     } finally {
       saving = false;

@@ -25,7 +25,11 @@ const SUGGESTIONS: readonly Suggestion[] = [
   { text: 'Which menu items are switched off?', feature: 'menu' },
 ];
 
-export function suggestionsFor(role: string, enabledFeatures: readonly string[], count = 4): string[] {
+export function suggestionsFor(
+  role: string,
+  enabledFeatures: readonly string[],
+  count = 4,
+): string[] {
   const staffLike = role === USER_ROLES.STAFF;
   const enabled = new Set(enabledFeatures);
   return SUGGESTIONS.filter((s) => !(staffLike && s.money))

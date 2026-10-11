@@ -97,7 +97,9 @@
         </span>
       {:else}
         <span>{toolStepsSummary(steps)}</span>
-        {#if waiting}<span class="-ml-1 text-warning-soft-foreground">· {waiting} waiting for you</span>{/if}
+        {#if waiting}<span class="-ml-1 text-warning-soft-foreground"
+            >· {waiting} waiting for you</span
+          >{/if}
         {#if failed}<span class="-ml-1 text-destructive">· Not all finished</span>{/if}
       {/if}
     </button>
@@ -114,7 +116,7 @@
                   : step.state === 'done'
                     ? 'bg-foreground/40'
                     : step.state === 'running'
-                      ? 'bg-primary'
+                      ? 'bg-foreground'
                       : 'bg-warning',
               )}
               aria-hidden="true"
@@ -127,11 +129,18 @@
                   >{/if}{toolStepStateWord(step.state)}
               </span>
               {#if duration(step.durationMs)}
-                <span class="text-xs text-muted-foreground tabular-nums">{duration(step.durationMs)}</span>
+                <span class="text-xs text-muted-foreground tabular-nums"
+                  >{duration(step.durationMs)}</span
+                >
               {/if}
             </div>
             {#if step.detail}
-              <p class={cn('text-xs text-pretty', step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground')}>
+              <p
+                class={cn(
+                  'text-xs text-pretty',
+                  step.state === 'failed' ? 'text-destructive' : 'text-muted-foreground',
+                )}
+              >
                 {step.detail}
               </p>
             {/if}

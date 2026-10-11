@@ -1,8 +1,5 @@
 <script lang="ts">
-  import {
-    ASSISTANT_DISCLOSURE_IS_DRAFT,
-    assistantDisclosure,
-  } from '@ocopus/domain';
+  import { ASSISTANT_DISCLOSURE_IS_DRAFT, assistantDisclosure } from '@ocopus/domain';
   import { Button, Checkbox, Field } from '@ocopus/ui';
 
   /**
@@ -60,7 +57,12 @@
         <Checkbox bind:checked={understood} disabled={saving} />
         <Field.Label>{copy.checkbox}</Field.Label>
       </Field.Root>
-      <Button disabled={!understood} loading={saving} onclick={() => onAcknowledge?.()}>
+      <Button
+        variant="secondary"
+        disabled={!understood}
+        loading={saving}
+        onclick={() => onAcknowledge?.()}
+      >
         {copy.action}
       </Button>
     </div>

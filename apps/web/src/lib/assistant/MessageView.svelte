@@ -81,7 +81,10 @@
 
   function unreadable(call: ToolCallView): boolean {
     const out = call.output as { error?: unknown } | undefined;
-    return call.errorText === UNREADABLE || (!!out && typeof out === 'object' && out.error === UNREADABLE);
+    return (
+      call.errorText === UNREADABLE ||
+      (!!out && typeof out === 'object' && out.error === UNREADABLE)
+    );
   }
 
   function stepOf(call: ToolCallView): ToolStep {
@@ -149,7 +152,10 @@
       .filter(([, v]) => v !== undefined && v !== null && v !== '')
       .slice(0, 12)
       .map(([k, v]) => ({
-        label: k.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[_-]+/g, ' ').replace(/^./, (c) => c.toUpperCase()),
+        label: k
+          .replace(/([a-z])([A-Z])/g, '$1 $2')
+          .replace(/[_-]+/g, ' ')
+          .replace(/^./, (c) => c.toUpperCase()),
         value: typeof v === 'object' ? JSON.stringify(v) : String(v),
       }));
   }
@@ -164,7 +170,9 @@
   }
   // Results worth showing under the answer; the rest stay in the steps.
   const envelopes = $derived(
-    calls.filter((c) => c.state === 'output-available' && !unreadable(c) && hasContent(c.output)).slice(-3),
+    calls
+      .filter((c) => c.state === 'output-available' && !unreadable(c) && hasContent(c.output))
+      .slice(-3),
   );
   const shownBelow = $derived(new Set(envelopes.map((c) => c.toolCallId)));
   const resources = $derived([...new Set(steps.map((s) => s.resource).filter(Boolean))].join(', '));
@@ -210,11 +218,18 @@
           <div
             class="flex items-center gap-1 opacity-100 transition-opacity focus-within:opacity-100 md:opacity-0 md:group-hover:opacity-100"
           >
-            {#if time(message.createdAt)}<span class="px-1 text-xs text-muted-foreground tabular-nums"
+            {#if time(message.createdAt)}<span
+                class="px-1 text-xs text-muted-foreground tabular-nums"
                 >{time(message.createdAt)}</span
               >{/if}
             {#if onEdit && !message.id.startsWith('local-')}
-              <IconButton label="Edit question" icon="edit" size="sm" class="text-muted-foreground" onclick={startEdit} />
+              <IconButton
+                label="Edit question"
+                icon="edit"
+                size="sm"
+                class="text-muted-foreground"
+                onclick={startEdit}
+              />
             {/if}
           </div>
         {/if}
@@ -233,14 +248,23 @@
         {#snippet result(step)}
           {@const call = calls.find((c) => c.toolCallId === step.id)}
           {#if call && !unreadable(call) && !shownBelow.has(call.toolCallId)}
-            <EnvelopeView output={call.output} {currency} timeZone={timezone} formatMoney={money} maxRows={10} />
+            <EnvelopeView
+              output={call.output}
+              {currency}
+              timeZone={timezone}
+              formatMoney={money}
+              maxRows={10}
+            />
           {/if}
         {/snippet}
       </ToolSteps>
     {/if}
 
     {#if text || streaming}
-      <MessageText {text} streaming={streaming && !calls.some((c) => c.state === 'input-available')} />
+      <MessageText
+        {text}
+        streaming={streaming && !calls.some((c) => c.state === 'input-available')}
+      />
     {/if}
 
     {#each envelopes as call (call.toolCallId)}
@@ -269,16 +293,30 @@
       <p class="text-sm text-muted-foreground">Stopped</p>
     {/if}
     {#if interrupted}
-      <p class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground" data-testid="interrupted">
-        Interrupted. The answer above is what arrived before the connection to the AI service dropped.
+      <p
+        class="flex flex-wrap items-center gap-2 text-sm text-muted-foreground"
+        data-testid="interrupted"
+      >
+        Interrupted. The answer above is what arrived before the connection to the AI service
+        dropped.
       </p>
     {/if}
 
     {#if !streaming && !message.id.startsWith('local-')}
       <div class="-ml-2 flex flex-wrap items-center gap-1" data-testid="message-actions">
         {#if text}<CopyButton value={text} variant="ghost" aria-label="Copy answer" />{/if}
-        {#if onRegenerate}<IconButton label="Regenerate" icon="refresh" size="sm" onclick={() => onRegenerate?.()} />{/if}
-        {#if onBranch}<IconButton label="Branch from here" icon="branch" size="sm" onclick={() => onBranch?.()} />{/if}
+        {#if onRegenerate}<IconButton
+            label="Regenerate"
+            icon="refresh"
+            size="sm"
+            onclick={() => onRegenerate?.()}
+          />{/if}
+        {#if onBranch}<IconButton
+            label="Branch from here"
+            icon="branch"
+            size="sm"
+            onclick={() => onBranch?.()}
+          />{/if}
         <IconButton
           label="Good answer"
           icon="thumb-up"
@@ -296,14 +334,19 @@
           onclick={() => message.feedback !== 'down' && onRate?.('down')}
         />
         {#if resources}
-          <Button variant="link" size="sm" class="text-muted-foreground" onclick={() => (stepsOpen = !stepsOpen)}
-            >Used: {resources}</Button
+          <Button
+            variant="link"
+            size="sm"
+            class="text-muted-foreground"
+            onclick={() => (stepsOpen = !stepsOpen)}>Used: {resources}</Button
           >
         {/if}
         {#if details$}
           <Tooltip content={details$}>
             {#snippet trigger(props)}
-              <Button {...props} variant="ghost" size="sm" class="text-muted-foreground">Details</Button>
+              <Button {...props} variant="ghost" size="sm" class="text-muted-foreground"
+                >Details</Button
+              >
             {/snippet}
           </Tooltip>
         {/if}

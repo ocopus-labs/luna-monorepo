@@ -26,7 +26,10 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
   it('feature off: the owner gets the Features link, others ask the owner', () => {
     const o = stateForCode('FEATURE_DISABLED', owner);
     expect(o.title).toBe('The assistant is off for Masala Junction');
-    expect(o.action).toEqual({ label: 'Turn on in Features', href: '/restaurant/masala/settings/features' });
+    expect(o.action).toEqual({
+      label: 'Turn on in Features',
+      href: '/restaurant/masala/settings/features',
+    });
     const s = stateForCode('FEATURE_DISABLED', staff);
     expect(s.body).toBe('Ask the owner to turn it on.');
     expect(s.action).toBeUndefined();
@@ -37,9 +40,31 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
     expect(stateForCode('PLAN_FEATURE_REQUIRED', staff).action).toBeUndefined();
   });
 
+  it("the feature guard's plan code reads the same as PLAN_FEATURE_REQUIRED", () => {
+    expect(stateForCode('FEATURE_NOT_IN_PLAN', owner).action).toEqual({
+      label: 'See plans',
+      href: '/restaurant/masala/settings/billing',
+    });
+  });
+
+  it('downgraded in grace: readable history, no Retry, billing for the owner', () => {
+    const o = stateForCode('FEATURE_GRACE_READONLY', owner);
+    expect(o.retry).toBeUndefined();
+    expect(o.action?.label).toBe('Update billing');
+    expect(stateForCode('FEATURE_GRACE_READONLY', staff).action).toBeUndefined();
+  });
+
+  it('a vanished message is not retried', () => {
+    expect(stateForCode('MESSAGE_NOT_FOUND', owner).retry).toBeUndefined();
+    expect(stateForCode('NOTHING_TO_REGENERATE', owner).retry).toBeUndefined();
+  });
+
   it('provider down and unknown errors offer Retry', () => {
     expect(stateForCode('NO_PROVIDER', staff).retry).toBe(true);
-    expect(stateForCode('SOMETHING_NEW', staff)).toMatchObject({ code: 'SOMETHING_NEW', retry: true });
+    expect(stateForCode('SOMETHING_NEW', staff)).toMatchObject({
+      code: 'SOMETHING_NEW',
+      retry: true,
+    });
   });
 
   it('maps capability reasons to codes', () => {
@@ -52,13 +77,21 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
     expect(composerNotice('RATE_LIMITED', { retryInSeconds: 12 })?.line).toBe(
       'Too many messages at once. Try again in 12 s',
     );
-    expect(composerNotice('QUOTA_EXCEEDED', {})?.reason).toBe("Today's assistant allowance is used up");
+    expect(composerNotice('QUOTA_EXCEEDED', {})?.reason).toBe(
+      "Today's assistant allowance is used up",
+    );
     expect(composerNotice('TURN_TOO_LARGE', {})?.line).toMatch(/narrower range/);
     expect(composerNotice('UNKNOWN', {})).toBeNull();
   });
 
   it('never uses AI cliché copy', () => {
-    const codes = ['ROLE_REQUIRED', 'NO_TOOLS', 'FEATURE_DISABLED', 'PLAN_FEATURE_REQUIRED', 'NO_PROVIDER'];
+    const codes = [
+      'ROLE_REQUIRED',
+      'NO_TOOLS',
+      'FEATURE_DISABLED',
+      'PLAN_FEATURE_REQUIRED',
+      'NO_PROVIDER',
+    ];
     for (const code of codes) {
       const s = stateForCode(code, owner);
       expect(`${s.title} ${s.body}`).not.toMatch(/magic|✨|AI-powered|sparkle/i);
@@ -79,7 +112,9 @@ describe('suggestions (§5.1, D3)', () => {
     );
   });
   it('only suggests what the business has switched on', () => {
-    expect(suggestionsFor(USER_ROLES.MANAGER, ['orders'])).toEqual(['Which orders are still being prepared?']);
+    expect(suggestionsFor(USER_ROLES.MANAGER, ['orders'])).toEqual([
+      'Which orders are still being prepared?',
+    ]);
   });
 });
 
@@ -88,12 +123,22 @@ describe('export (AI-FR-08)', () => {
     const md = conversationMarkdown(
       'Low stock',
       [
-        { id: '1', role: 'user', parts: [{ type: 'text', text: 'What is low?' }], createdAt: '2026-10-11T08:30:00Z' },
+        {
+          id: '1',
+          role: 'user',
+          parts: [{ type: 'text', text: 'What is low?' }],
+          createdAt: '2026-10-11T08:30:00Z',
+        },
         {
           id: '2',
           role: 'assistant',
           parts: [
-            { type: 'dynamic-tool', toolName: 'get-low-stock-alerts', toolCallId: 'c', state: 'output-available' },
+            {
+              type: 'dynamic-tool',
+              toolName: 'get-low-stock-alerts',
+              toolCallId: 'c',
+              state: 'output-available',
+            },
             { type: 'text', text: 'Paneer is low.' },
           ],
           createdAt: '2026-10-11T08:30:05Z',
@@ -109,7 +154,11 @@ describe('export (AI-FR-08)', () => {
   });
 });
 
-function context(role: string, enabledFeatures: string[], tier: 'PRO' | 'FREE' = 'PRO'): BusinessContext {
+function context(
+  role: string,
+  enabledFeatures: string[],
+  tier: 'PRO' | 'FREE' = 'PRO',
+): BusinessContext {
   return {
     role,
     graceActive: false,

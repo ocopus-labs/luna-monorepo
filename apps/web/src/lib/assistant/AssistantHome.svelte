@@ -71,8 +71,10 @@
         />
       {:else}
         <div class="flex flex-col gap-4">
-          <span class="flex size-12 items-center justify-center rounded-xl bg-muted text-foreground">
-            <Icon name="assistant" variant="duotone" size={24} class="size-7" />
+          <span
+            class="flex size-12 items-center justify-center rounded-xl bg-muted text-foreground"
+          >
+            <Icon name="assistant" variant="duotone" size={24} />
           </span>
           <h1 class="max-w-md text-xl font-semibold tracking-tight text-balance text-foreground">
             Ask about your orders, menu, stock and team.
@@ -80,7 +82,10 @@
         </div>
         {#if checking}
           <div class="flex flex-wrap gap-2" aria-hidden="true">
-            {#each [176, 208, 160] as w (w)}<Skeleton class="h-9 rounded-lg" style="width: {w}px" />{/each}
+            {#each [176, 208, 160] as w (w)}<Skeleton
+                class="h-9 rounded-lg"
+                style="width: {w}px"
+              />{/each}
           </div>
         {:else if status?.ready}
           <ul class="flex flex-wrap gap-2" aria-label="Suggested questions">

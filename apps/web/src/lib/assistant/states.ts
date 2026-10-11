@@ -26,8 +26,6 @@ export interface StateContext {
   supportEmail?: string;
 }
 
-const BILLING_HREF = '/dashboard/billing';
-
 export function stateForCode(code: string, ctx: StateContext): AssistantState {
   switch (code) {
     case 'ROLE_REQUIRED':
@@ -61,13 +59,14 @@ export function stateForCode(code: string, ctx: StateContext): AssistantState {
             icon: 'assistant',
           };
     case 'PLAN_FEATURE_REQUIRED':
+    case 'FEATURE_NOT_IN_PLAN':
       return ctx.canManage
         ? {
             code,
             title: 'The assistant is part of Pro',
             body: 'Upgrade to ask about orders, menu, stock and team.',
             icon: 'assistant',
-            action: { label: 'See plans', href: BILLING_HREF },
+            action: { label: 'See plans', href: `${ctx.tenant}/settings/billing` },
           }
         : {
             code,
@@ -75,6 +74,31 @@ export function stateForCode(code: string, ctx: StateContext): AssistantState {
             body: 'Ask the owner about upgrading.',
             icon: 'assistant',
           };
+    case 'FEATURE_GRACE_READONLY':
+      // The plan dropped below the assistant's tier and grace is running:
+      // conversations stay readable, nothing can be sent.
+      return ctx.canManage
+        ? {
+            code,
+            title: 'Your plan no longer includes the assistant',
+            body: 'Past conversations stay readable until the grace period ends. Choose a plan to keep asking.',
+            icon: 'assistant',
+            action: { label: 'Update billing', href: `${ctx.tenant}/settings/billing` },
+          }
+        : {
+            code,
+            title: 'The assistant is paused',
+            body: 'Past conversations stay readable. Ask the owner about the plan.',
+            icon: 'assistant',
+          };
+    case 'MESSAGE_NOT_FOUND':
+    case 'NOTHING_TO_REGENERATE':
+      return {
+        code,
+        title: 'That message is no longer in this conversation',
+        body: 'The conversation changed. Reload it to see the latest.',
+        icon: 'not-found',
+      };
     case 'NO_PROVIDER':
     case 'PROVIDER_ERROR':
       return {

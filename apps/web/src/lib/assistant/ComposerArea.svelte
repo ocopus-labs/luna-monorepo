@@ -57,7 +57,9 @@
   const limited = $derived(limitedUntil !== null && limitedUntil > now);
   const limitNotice = $derived(
     limited
-      ? composerNotice('RATE_LIMITED', { retryInSeconds: Math.ceil(((limitedUntil ?? now) - now) / 1000) })
+      ? composerNotice('RATE_LIMITED', {
+          retryInSeconds: Math.ceil(((limitedUntil ?? now) - now) / 1000),
+        })
       : null,
   );
   const codeNotice = $derived(
@@ -135,7 +137,9 @@
       {#if blockedState.retry}
         <Button variant="outline" size="sm" loading={retrying} onclick={retryStatus}>Retry</Button>
       {:else if blockedState.action}
-        <Button variant="outline" size="sm" href={blockedState.action.href}>{blockedState.action.label}</Button>
+        <Button variant="outline" size="sm" href={blockedState.action.href}
+          >{blockedState.action.label}</Button
+        >
       {/if}
     </div>
   {:else}
@@ -149,12 +153,18 @@
     >
       {#snippet above()}
         {#if ready?.writes === 'grace_readonly'}
-          <div class="flex items-start gap-2 px-1 text-sm text-warning-soft-foreground" data-testid="grace-line">
+          <div
+            class="flex items-start gap-2 px-1 text-sm text-warning-soft-foreground"
+            data-testid="grace-line"
+          >
             <Icon name="warning" size={16} class="mt-0.5" />
             <p>
               Billing is overdue, so the assistant can only read. Changes are paused.
-              {#if ws.canManage}<Button variant="link" size="sm" class="h-auto px-0 align-baseline" href="/dashboard/billing"
-                  >Update billing</Button
+              {#if ws.canManage}<Button
+                  variant="link"
+                  size="sm"
+                  class="h-auto px-0 align-baseline text-foreground underline"
+                  href={`${ws.tenant}/settings/billing`}>Update billing</Button
                 >{/if}
             </p>
           </div>
@@ -165,7 +175,11 @@
           </p>
         {/if}
         {#if limitNotice?.line}
-          <p class="px-1 text-sm text-warning-soft-foreground" role="status" data-testid="rate-line">
+          <p
+            class="px-1 text-sm text-warning-soft-foreground"
+            role="status"
+            data-testid="rate-line"
+          >
             {limitNotice.line}
           </p>
         {:else if codeNotice?.line}

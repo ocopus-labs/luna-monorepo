@@ -89,20 +89,13 @@
       {disabled}
       {onkeydown}
       class={cn(
-        'max-h-[12.5rem] min-h-11 flex-1 resize-none bg-transparent px-2 py-2.5 text-base text-foreground [field-sizing:content] outline-none',
+        '[field-sizing:content] max-h-[12.5rem] min-h-11 flex-1 resize-none bg-transparent px-2 py-2.5 text-base text-foreground outline-none',
         'placeholder:text-muted-foreground disabled:cursor-not-allowed md:text-[0.9375rem]',
-      )}
-    ></textarea>
+      )}></textarea>
     {#if streaming}
       <IconButton label="Stop" icon="stop" variant="outline" onclick={() => onStop?.()} />
     {:else}
-      <IconButton
-        label="Send"
-        icon="send"
-        variant="primary"
-        disabled={!sendable}
-        onclick={send}
-      />
+      <IconButton label="Send" icon="send" variant="primary" disabled={!sendable} onclick={send} />
     {/if}
   </div>
   {#if disabled}<span id={`${uid}-reason`} class="sr-only">{disabledReason}</span>{/if}
