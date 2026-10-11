@@ -18,6 +18,7 @@ const item = (over: Partial<MenuItemDraft> = {}): MenuItemDraft => ({
   isVegan: false,
   isGlutenFree: false,
   isAvailable: true,
+  kitchen: 'inherit',
   preparationTime: '',
   image: null,
   taxCode: '',
@@ -64,6 +65,13 @@ describe('moneyString (CAT-FR-10, decimal-safe)', () => {
 });
 
 describe('menuItemDraftSchema: one schema for create and edit (GAPS-41)', () => {
+  it('takes the ready-to-serve override as inherit / ready / prep only', () => {
+    const schema = menuItemDraftSchema();
+    for (const kitchen of ['inherit', 'ready', 'prep'] as const) {
+      expect(schema.safeParse(item({ kitchen })).success).toBe(true);
+    }
+    expect(schema.safeParse(item({ kitchen: 'maybe' as never })).success).toBe(false);
+  });
   const schema = menuItemDraftSchema();
   it('accepts a complete item', () => {
     expect(schema.safeParse(item()).success).toBe(true);

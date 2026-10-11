@@ -21,6 +21,12 @@ export interface OrderLine {
   readonly unitMinor: bigint;
   readonly categoryId: string | null;
   readonly cancellationReason: string | null;
+  /**
+   * Ready to serve (bottled water): skips the kitchen, starts `ready`, and
+   * only the waiter moves it (to served). Stamped by the server when the
+   * line was added.
+   */
+  readonly readyToServe: boolean;
 }
 
 export interface OrderAuditEntry {
@@ -104,6 +110,7 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
     unitMinor: minorFromApi(li.unitPrice ?? li.basePrice, currency),
     categoryId: sn(li.categoryId),
     cancellationReason: sn(li.cancellationReason),
+    readyToServe: li.readyToServe === true,
   };
 }
 

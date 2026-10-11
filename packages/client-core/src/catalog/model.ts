@@ -48,6 +48,11 @@ export interface CatalogItem {
   readonly isCombo: boolean;
   readonly comboComponents: readonly ComboComponent[];
   readonly preparationTime: number | null;
+  /**
+   * The item's own kitchen setting: `false` = ready to serve, `true` = needs
+   * the kitchen, `null` = the category's.
+   */
+  readonly requiresKitchen: boolean | null;
   readonly sortOrder: number;
   readonly modifiers: CatalogItemModifiers;
   /** Linked library groups, in order (BE-43). Empty until the API returns them. */
@@ -179,6 +184,7 @@ export function parseCatalogItem(raw: unknown): CatalogItem {
         : [],
     ),
     preparationTime: numOrNull(r.preparationTime),
+    requiresKitchen: typeof r.requiresKitchen === 'boolean' ? r.requiresKitchen : null,
     sortOrder: num(r.sortOrder),
     modifiers: {
       sizes: options(m.sizes),
