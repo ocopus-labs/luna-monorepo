@@ -9,7 +9,15 @@ import type {
   PlanFeaturesDto,
   SubscriptionPlanDto,
 } from './dto/subscription-response.dto';
-import { billingConfig } from 'src/lib/billing/billing-config';
+import {
+  billingConfig,
+  rzpBillingUsable,
+} from 'src/lib/billing/billing-config';
+
+/** Razorpay can take a checkout here: the fake, or usable keys. */
+function razorpaySelling(): boolean {
+  return billingConfig().gateway === 'fake' || rzpBillingUsable();
+}
 
 /**
  * Plan rows store "unlimited" as `-1`. On the wire it is `null`; `0` stays
@@ -75,7 +83,7 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     // Razorpay plan id while Razorpay (or the fake) is on, else Dodo.
     purchasable:
       !!(billingConfig().razorpayCheckout
-        ? plan.rzpPlanIdMonthly
+        ? plan.rzpPlanIdMonthly && razorpaySelling()
         : plan.dodoProductId) &&
       plan.status === 'active' &&
       plan.isPublic &&

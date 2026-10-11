@@ -1,6 +1,17 @@
 import { Prisma } from '@prisma/client';
 import { limitOrNull, toPlanDto } from './subscription.mapper';
 
+// The Dodo checkout path (BILLING_GATEWAY=dodo); Razorpay is the default and
+// has its own suites (razorpay/*.spec.ts).
+const previousGateway = process.env.BILLING_GATEWAY;
+beforeAll(() => {
+  process.env.BILLING_GATEWAY = 'dodo';
+});
+afterAll(() => {
+  if (previousGateway === undefined) delete process.env.BILLING_GATEWAY;
+  else process.env.BILLING_GATEWAY = previousGateway;
+});
+
 /**
  * Billing responses (PRD 18 BIL-FR-*): limits go out as `null` = unlimited,
  * `0` = not included, never the stored `-1`; prices are two-place strings
@@ -181,5 +192,36 @@ describe('toPlanDto: plans v2 ladder', () => {
       api: true,
       whiteLabel: true,
     });
+  });
+});
+
+describe('purchasable with Razorpay as the default gateway', () => {
+  const saved = { ...process.env };
+  afterEach(() => {
+    process.env = { ...saved, BILLING_GATEWAY: 'dodo' };
+  });
+  const rzpPro = () =>
+    ({
+      ...PRO,
+      dodoProductId: null,
+      rzpPlanIdMonthly: 'plan_ProMonthly00001',
+    }) as any;
+
+  it('Razorpay is the default; without usable keys nothing is on sale', () => {
+    delete process.env.BILLING_GATEWAY;
+    delete process.env.RZP_BILLING_KEY_ID;
+    delete process.env.RZP_BILLING_KEY_SECRET;
+    expect(toPlanDto(rzpPro()).purchasable).toBe(false);
+  });
+
+  it('with the fake (or allowed keys) a plan with a Razorpay plan id is on sale', () => {
+    process.env.BILLING_GATEWAY = 'fake';
+    process.env.NODE_ENV = 'test';
+    expect(toPlanDto(rzpPro()).purchasable).toBe(true);
+    delete process.env.BILLING_GATEWAY;
+    process.env.RZP_BILLING_KEY_ID = 'rzp_test_ABCDEFGHIJKLMN';
+    process.env.RZP_BILLING_KEY_SECRET = 'x';
+    process.env.RZP_BILLING_ALLOW_TEST_KEYS = 'true';
+    expect(toPlanDto(rzpPro()).purchasable).toBe(true);
   });
 });

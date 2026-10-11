@@ -15,6 +15,17 @@ import {
   seedBusiness,
 } from '../../../test/helpers/fake-billing-db';
 
+// The Dodo checkout path (BILLING_GATEWAY=dodo); Razorpay is the default and
+// has its own suites (razorpay/*.spec.ts).
+const previousGateway = process.env.BILLING_GATEWAY;
+beforeAll(() => {
+  process.env.BILLING_GATEWAY = 'dodo';
+});
+afterAll(() => {
+  if (previousGateway === undefined) delete process.env.BILLING_GATEWAY;
+  else process.env.BILLING_GATEWAY = previousGateway;
+});
+
 /**
  * Owner billing per business (platform-admin brief §4, §12.1; BE-PA-09/18/41).
  * Money path: double checkout, Dodo-first writes, plan-change rules.
