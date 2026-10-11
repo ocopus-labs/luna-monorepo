@@ -22,6 +22,7 @@ import {
   gatewayErrorMessage,
   gatewayErrorStatus,
   isDefinitiveGatewayRejection,
+  tenantWebhookEventId,
 } from 'src/lib/payments';
 import { StripeSettlementService } from './stripe-settlement.service';
 import { GatewayAttemptService } from '../gateway-attempt.service';
@@ -79,9 +80,11 @@ export class StripeWebhookController {
 
     this.logger.log(`Stripe webhook: ${eventType} (business=${businessId})`);
 
-    // Idempotency: Stripe event ids are stable across redeliveries.
-    const eventId = String(payload?.id ?? '');
-    if (!eventId) throw new BadRequestException('Event id missing');
+    // Idempotency: Stripe event ids are stable across redeliveries. Scoped to
+    // this business's endpoint so another tenant can't shadow the event.
+    const stripeEventId = String(payload?.id ?? '');
+    if (!stripeEventId) throw new BadRequestException('Event id missing');
+    const eventId = tenantWebhookEventId('stripe', businessId, stripeEventId);
     const existing = await this.prisma.webhookEvent.findUnique({
       where: { eventId },
     });
@@ -132,6 +135,7 @@ export class StripeWebhookController {
               provider: 'stripe',
               eventType,
               eventId,
+              restaurantId: businessId,
               payload: payload as Prisma.InputJsonValue,
               status: 'failed',
               errorMessage: (error as Error)?.message ?? 'unknown error',
@@ -178,6 +182,7 @@ export class StripeWebhookController {
         provider: 'stripe',
         eventType,
         eventId,
+        restaurantId: businessId,
         payload: payload as Prisma.InputJsonValue,
         status,
         errorMessage,

@@ -61,7 +61,8 @@ const event = {
   event: 'payment.captured',
   payload: { payment: { entity: { id: 'pay_123' } } },
 };
-const eventId = 'rzp_payment.captured_pay_123';
+// The legacy platform endpoint has no business: its key says so.
+const eventId = 'razorpay:platform:payment.captured:pay_123';
 const req = (rawBody: unknown) => ({ rawBody }) as any;
 
 describe('RazorpayWebhookController.handleWebhook (legacy platform endpoint) — signature gate', () => {

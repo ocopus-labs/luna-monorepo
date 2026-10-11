@@ -154,7 +154,8 @@ describe('Razorpay webhook settlement', () => {
     });
     expect(db.webhookEvents[0]).toMatchObject({
       provider: 'razorpay',
-      eventId: `rzp_payment.captured_${RZP_PAYMENT}`,
+      eventId: `razorpay:r-1:payment.captured:${RZP_PAYMENT}`,
+      restaurantId: 'r-1',
       status: 'processed',
     });
   });
@@ -173,6 +174,79 @@ describe('Razorpay webhook settlement', () => {
     expect(rows()).toHaveLength(0);
     expect(razorpay.fetchOrderForBusiness).not.toHaveBeenCalled();
     expect(db.webhookEvents[0]).toMatchObject({ status: 'processed' });
+  });
+
+  it("cross-tenant replay: another business's signed event for this payment can't shadow the real delivery", async () => {
+    const { db, razorpay, controller, order, rows } = setup();
+    // Tenant B signs (with its own secret) an event naming A's payment. B's
+    // keys don't know the payment, so settling it is refused and recorded
+    // as ignored, on B's key only.
+    razorpay.fetchOrderForBusiness.mockImplementation((businessId: string) =>
+      businessId === 'r-2'
+        ? Promise.reject({
+            statusCode: 400,
+            error: { description: 'The id provided does not exist' },
+          })
+        : Promise.resolve({
+            id: RZP_ORDER,
+            amount: 50000,
+            currency: 'INR',
+            notes: { orderId: ORDER_ID, source: 'online_order' },
+          }),
+    );
+    await controller.handleBusinessWebhook(
+      'r-2',
+      'sig',
+      req(capturedEvent()),
+      makeRes(),
+    );
+    expect(db.webhookEvents).toEqual([
+      expect.objectContaining({
+        eventId: `razorpay:r-2:payment.captured:${RZP_PAYMENT}`,
+        restaurantId: 'r-2',
+        status: 'ignored',
+      }),
+    ]);
+
+    // A's real delivery is not "already processed": it settles.
+    const res = makeRes();
+    await controller.handleBusinessWebhook(
+      'r-1',
+      'sig',
+      req(capturedEvent()),
+      res,
+    );
+    expect(res.json).toHaveBeenCalledWith({ received: true });
+    expect(rows()).toHaveLength(1);
+    expect(order()).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    expect(
+      db.webhookEvents.find((e) => e.restaurantId === 'r-1'),
+    ).toMatchObject({
+      eventId: `razorpay:r-1:payment.captured:${RZP_PAYMENT}`,
+      status: 'processed',
+    });
+  });
+
+  it("a redelivery to the same business's endpoint is still deduplicated", async () => {
+    const { controller, razorpay } = setup();
+    await controller.handleBusinessWebhook(
+      'r-1',
+      'sig',
+      req(capturedEvent()),
+      makeRes(),
+    );
+    const res = makeRes();
+    await controller.handleBusinessWebhook(
+      'r-1',
+      'sig',
+      req(capturedEvent()),
+      res,
+    );
+    expect(res.json).toHaveBeenCalledWith({
+      received: true,
+      status: 'already_processed',
+    });
+    expect(razorpay.fetchOrderForBusiness).toHaveBeenCalledTimes(1);
   });
 
   it('a webhook after verify is a no-op', async () => {
