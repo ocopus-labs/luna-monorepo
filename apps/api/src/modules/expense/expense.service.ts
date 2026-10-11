@@ -447,7 +447,7 @@ export class ExpenseService {
     const where: Prisma.ExpenseWhereInput = {
       restaurantId,
       ...(options.categoryId && { categoryId: options.categoryId }),
-      ...(options.createdBy && { createdBy: options.createdBy }),
+      ...(options.createdBy !== undefined && { createdBy: options.createdBy }),
       ...dateWindow(range),
     };
     return { where, currency, range };
@@ -505,7 +505,7 @@ export class ExpenseService {
         groups.map((g) => ({ status: g.status, count: g._count._all })),
       ),
       currency,
-      scope: options.createdBy ? 'own' : 'all',
+      scope: options.createdBy !== undefined ? 'own' : 'all',
     };
   }
 

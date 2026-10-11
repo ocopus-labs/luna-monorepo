@@ -63,8 +63,9 @@
             ? ` · closed ${formatDateTime(s.closedAt, { timeZone: p.timezone })} by ${s.closedBy?.name ?? 'someone'}`
             : ' · still open'}
         </Sheet.Description>
-        {#if diff && s.status === 'closed'}<Badge tone={diff.tone} class="self-start"
-            >{diff.label}</Badge
+        {#if diff && s.status === 'closed' && s.difference !== null}<Badge
+            tone={diff.tone}
+            class="self-start">{diff.label}</Badge
           >{/if}
       </header>
       <div class="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 py-5">

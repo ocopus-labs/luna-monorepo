@@ -101,7 +101,7 @@
     enabled: ready,
   }));
 
-  const cur = $derived(summary.data?.currency ?? p?.currency ?? 'INR');
+  const cur = $derived(summary.data?.currency ?? list.data?.currency ?? p?.currency ?? 'INR');
   const own = $derived(!access?.summary || list.data?.scope === 'own');
   const vs = $derived(before ? shortDay(before) : '');
   const prev = $derived(previous.data ?? null);
@@ -202,17 +202,17 @@
     />
   {/snippet}
 
-  {#if !totals}
-    <!-- No business totals for this role: the list below is their own. -->
-  {:else if summary.isError && !summary.data}
-    <ErrorState
-      title="Couldn’t load the day’s totals"
-      message={summary.error.message}
-      onRetry={() => summary.refetch()}
-      class="items-start text-left"
-    />
-  {:else}
-    <FigureStrip label="Expenses, {dayLabel}" caption={dayLabel} loading={summary.isPending} {lead} {figures} />
+  {#if totals}
+    {#if summary.isError && !summary.data}
+      <ErrorState
+        title="Couldn’t load the day’s totals"
+        message={summary.error.message}
+        onRetry={() => summary.refetch()}
+        class="items-start text-left"
+      />
+    {:else}
+      <FigureStrip label="Expenses, {dayLabel}" caption={dayLabel} loading={summary.isPending} {lead} {figures} />
+    {/if}
   {/if}
 
   <section aria-labelledby="list-h" class="flex flex-col gap-3">

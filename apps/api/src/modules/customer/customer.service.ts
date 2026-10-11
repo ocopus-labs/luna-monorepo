@@ -591,7 +591,7 @@ export class CustomerService {
     businessId: string,
     customerId: string,
     limit = 10,
-    money = true,
+    money = false,
   ) {
     await this.loadLive(businessId, customerId);
     const where = { restaurantId: businessId, customerId, deletedAt: null };
@@ -630,8 +630,12 @@ export class CustomerService {
     };
   }
 
-  /** MCP: the decrypted record plus order stats (net of refunds). */
-  async findWithOrders(businessId: string, customerId: string) {
+  /**
+   * MCP: the decrypted record plus order stats (net of refunds). Without
+   * `money` (STAFF) the spend is null and each order is reduced to what it
+   * is, not what it cost: no pricing, payment or item prices.
+   */
+  async findWithOrders(businessId: string, customerId: string, money = false) {
     await this.loadLive(businessId, customerId);
     const customer = await this.prisma.customer.findFirst({
       where: { id: customerId, restaurantId: businessId },
@@ -651,11 +655,24 @@ export class CustomerService {
       await loadCustomerAggregates(this.prisma, businessId, [customerId])
     ).get(customerId);
     const totalOrders = customer.orders.length;
-    const totalSpent = aggregate?.spendNet ?? 0;
+    const totalSpent = money ? (aggregate?.spendNet ?? 0) : null;
     const lastOrder = customer.orders[0] || null;
+    const decrypted = this.decryptCustomer(customer);
 
     return {
-      customer: this.decryptCustomer(customer),
+      customer: money
+        ? decrypted
+        : {
+            ...decrypted,
+            orders: customer.orders.map((o) => ({
+              id: o.id,
+              orderNumber: o.orderNumber,
+              orderType: o.orderType,
+              status: o.status,
+              paymentStatus: o.paymentStatus,
+              createdAt: o.createdAt,
+            })),
+          },
       orderStats: {
         totalOrders,
         totalSpent,

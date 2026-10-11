@@ -142,7 +142,7 @@
 {:else if (current === 'month' || current === 'range') && !access.summary}
   <StateNotice
     icon="forbidden"
-    title="Expense totals are for managers"
+    title="Your role can’t see expense totals"
     body="You can add expenses and follow the ones you submitted on the Day view."
     href={p ? `${p.tenant}/expenses` : null}
     action="Open your expenses"

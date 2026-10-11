@@ -681,6 +681,34 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
       });
     });
 
+    it('findWithOrders (the MCP history): no spend or order pricing without money', async () => {
+      const run = async (money: boolean) => {
+        const { service, prisma } = makeMocks();
+        prisma.customer.findFirst.mockResolvedValue({
+          ...profileRow,
+          orders: [
+            {
+              id: 'o-1',
+              orderNumber: '101',
+              orderType: 'dine_in',
+              status: 'completed',
+              paymentStatus: 'paid',
+              pricing: { total: 640 },
+              createdAt: new Date('2026-10-01T00:00:00Z'),
+            },
+          ],
+        });
+        prisma.$queryRaw.mockResolvedValue(AGG);
+        return service.findWithOrders('r-1', 'c-1', money);
+      };
+      const staff = await run(false);
+      expect(staff.orderStats.totalSpent).toBeNull();
+      expect(JSON.stringify(staff)).not.toMatch(/2480|640|pricing/);
+      expect(staff.orderStats.totalOrders).toBe(1);
+      const manager = await run(true);
+      expect(manager.orderStats.totalSpent).toBe(2480);
+    });
+
     it('order history: totals only when money is allowed', async () => {
       const order = {
         id: 'o-1',

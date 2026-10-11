@@ -174,7 +174,7 @@ export class SearchService {
     const expenses = await this.prisma.expense.findMany({
       where: {
         restaurantId: businessId,
-        ...(createdBy && { createdBy }),
+        ...(createdBy !== undefined && { createdBy }),
         OR: [
           { title: { contains: query, mode: 'insensitive' } },
           { vendorName: { contains: query, mode: 'insensitive' } },

@@ -108,18 +108,16 @@
   }
 
   const lastClose = $derived(current.data?.lastClosed ?? null);
-  const lastDiff = $derived(
-    lastClose && !blind ? differenceView(lastClose.difference, cur) : null,
-  );
+  const lastDiff = $derived(lastClose && !blind ? differenceView(lastClose.difference, cur) : null);
 
   const lead = $derived<Figure>(
     session
       ? blind
         ? {
             id: 'open',
-            label: 'Drawer open',
-            value: `Since ${time(session.openedAt)}`,
-            hint: `Opened with ${money(session.openingAmount, cur)}. You count blind.`,
+            label: 'Opening float',
+            value: money(session.openingAmount, cur),
+            hint: 'You count the cash when you close.',
           }
         : {
             id: 'expected',
@@ -151,10 +149,7 @@
           {
             id: 'refunds',
             label: 'Cash refunds',
-            value:
-              totals.refundsTotal > 0
-                ? minus(totals.refundsTotal, cur)
-                : money(0, cur),
+            value: totals.refundsTotal > 0 ? minus(totals.refundsTotal, cur) : money(0, cur),
             hint: `${totals.refundsCount} ${totals.refundsCount === 1 ? 'refund' : 'refunds'}`,
           },
           {
@@ -240,13 +235,21 @@
           label="Cash drawer"
           loading
           lead={{ id: 'x', label: 'Drawer', value: null }}
-          figures={[]}
+          figures={access.history
+            ? [
+                { id: 'a', label: 'Cash sales', value: null },
+                { id: 'b', label: 'Cash refunds', value: null },
+                { id: 'c', label: 'Open since', value: null },
+              ]
+            : []}
         />
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
-              <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
-            </div>{/each}
-        </div>
+        {#if access.history}
+          <div class="divide-y border-y">
+            {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
+                <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
+              </div>{/each}
+          </div>
+        {/if}
       </div>
     {:else if current.isError && !current.data}
       <ErrorState
@@ -258,21 +261,19 @@
     {:else}
       <FigureStrip label="Cash drawer" {lead} {figures} />
 
-      {#if session && !blind}
+      {#if session && !blind && totals && session.expectedAmount !== null}
         <div class="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
           <section aria-labelledby="ledger-h" class="flex flex-col gap-2">
             <h2 id="ledger-h" class="text-[0.9375rem] font-semibold text-foreground">
               Reconciliation
             </h2>
-            {#if totals && session.expectedAmount !== null}
-              <LedgerTable
-                caption="Reconciliation"
-                hideCaption
-                size="touch"
-                rows={ledgerRows(totals, cur)}
-                total={{ label: 'Expected in drawer', amount: money(session.expectedAmount, cur) }}
-              />
-            {/if}
+            <LedgerTable
+              caption="Reconciliation"
+              hideCaption
+              size="touch"
+              rows={ledgerRows(totals, cur)}
+              total={{ label: 'Expected in drawer', amount: money(session.expectedAmount, cur) }}
+            />
           </section>
           <section aria-labelledby="mov-h" class="flex flex-col gap-2">
             <h2 id="mov-h" class="text-[0.9375rem] font-semibold text-foreground">Movements</h2>
@@ -286,7 +287,9 @@
         </div>
       {:else if session && blind}
         <section aria-labelledby="blind-h" class="flex max-w-prose flex-col gap-2">
-          <h2 id="blind-h" class="text-[0.9375rem] font-semibold text-foreground">Blind count</h2>
+          <h2 id="blind-h" class="text-[0.9375rem] font-semibold text-foreground">
+            Counting at close
+          </h2>
           <p class="text-[0.875rem] leading-6 text-muted-foreground">
             Count what’s in the drawer when you close it. The expected amount and the takings stay
             with your manager, who reviews the count.

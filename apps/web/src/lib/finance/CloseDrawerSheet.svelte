@@ -79,6 +79,7 @@
   /** Blind count: the server said this close needs a note. */
   let noteAsked = $state(false);
   let cancelRef = $state<HTMLButtonElement | null>(null);
+  let noteRef = $state<HTMLTextAreaElement | null>(null);
 
   $effect(() => {
     if (open) {
@@ -130,7 +131,7 @@
         mode === 'count' ? 'Count at least one note or coin.' : 'Enter the total you counted.';
       return;
     }
-    if (!blind && needsNote && !notes.trim()) {
+    if (needsNote && !notes.trim()) {
       noteError = true;
       return;
     }
@@ -165,6 +166,8 @@
         noteAsked = true;
         noteError = true;
         error = blind ? null : toPresentedError(e).message;
+        // The note field appears on this step for a blind count: take the user to it.
+        if (blind) queueMicrotask(() => noteRef?.focus());
       } else {
         error = toPresentedError(e).message;
       }
@@ -184,7 +187,7 @@
         {#if step === 'confirm'}{blind
             ? 'Check your count. Closing can’t be undone.'
             : 'Check the figures. Closing can’t be undone.'}
-        {:else if expectedMinor === null}Count what’s in the drawer. Your manager reviews the count.
+        {:else if expectedMinor === null}Count what’s in the drawer. A manager reviews the count.
         {:else}Expected {money(expectedMinor / 100, currency)} from the ledger.{/if}
       </Sheet.Description>
     </header>
@@ -220,11 +223,8 @@
           </Field.Root>
         {/if}
 
-        <Field.Root
-          invalid={noteError && needsNote && !notes.trim()}
-          required={!blind && needsNote}
-        >
-          <Field.Label>Notes{!blind && needsNote ? '' : ' (optional)'}</Field.Label>
+        <Field.Root invalid={noteError && needsNote && !notes.trim()} required={needsNote}>
+          <Field.Label>Notes{needsNote ? '' : ' (optional)'}</Field.Label>
           <Textarea
             bind:value={notes}
             rows={3}
@@ -232,7 +232,11 @@
             placeholder="Say what happened (e.g. change given from tips)"
           />
           {#if noteError && needsNote && !notes.trim()}
-            <Field.Error>A difference of {money(100, currency)} or more needs a note.</Field.Error>
+            <Field.Error
+              >{blind
+                ? 'This count needs a note. Say what happened before you close.'
+                : `A difference of ${money(100, currency)} or more needs a note.`}</Field.Error
+            >
           {:else}
             <Field.Description>{notes.length}/{DRAWER_NOTE_MAX_LENGTH}</Field.Description>
           {/if}
@@ -290,6 +294,7 @@
             <Field.Label>Notes</Field.Label>
             <Textarea
               bind:value={notes}
+              bind:ref={noteRef}
               rows={3}
               maxlength={DRAWER_NOTE_MAX_LENGTH}
               placeholder="Say what happened (e.g. change given from tips)"
