@@ -63,7 +63,11 @@ const seedOrder = (overrides: Record<string, unknown> = {}) => ({
 });
 
 function setup(
-  seed: { orders?: any[]; payments?: any[]; settings?: Record<string, unknown> } = {},
+  seed: {
+    orders?: any[];
+    payments?: any[];
+    settings?: Record<string, unknown>;
+  } = {},
   qrCheckout = false,
 ) {
   const db = createFakeMoneyDb({
@@ -501,9 +505,9 @@ describe('BE-QR-03: table-QR orders are paid at the end, not self-reported', () 
       { orders: [seedOrder({ status: 'pending_approval' })] },
       true,
     );
-    expect((await online.service.getOrderByToken('tok')).order.canPayOnline).toBe(
-      true,
-    );
+    expect(
+      (await online.service.getOrderByToken('tok')).order.canPayOnline,
+    ).toBe(true);
   });
 
   it('Pay by UPI shows on a QR order from Accepted, only with UPI set up', async () => {
@@ -512,7 +516,10 @@ describe('BE-QR-03: table-QR orders are paid at the end, not self-reported', () 
     expect((await waiting.service.getOrderByToken('tok')).order.canPayUpi).toBe(
       false,
     );
-    const accepted = setup({ orders: [qr({ status: 'active' })], settings: UPI });
+    const accepted = setup({
+      orders: [qr({ status: 'active' })],
+      settings: UPI,
+    });
     expect(
       (await accepted.service.getOrderByToken('tok')).order.canPayUpi,
     ).toBe(true);
@@ -534,9 +541,9 @@ describe('BE-QR-03: table-QR orders are paid at the end, not self-reported', () 
       orders: [seedOrder({ status: 'active' })],
       settings: UPI,
     });
-    expect(
-      (await online.service.getOrderByToken('tok')).order.canPayUpi,
-    ).toBe(false);
+    expect((await online.service.getOrderByToken('tok')).order.canPayUpi).toBe(
+      false,
+    );
   });
 
   it('a legacy open self-report on a QR order is still shown as awaiting staff', async () => {

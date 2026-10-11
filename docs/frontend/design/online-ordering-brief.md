@@ -59,7 +59,7 @@ All of these are anonymous routes (PRD 19 §3). They never call the staff sessio
 | `/order-online/:slug/checkout` | Checkout: contact, address + pin, coupon, bill, payment, place | `POST …/quote`, `…/checkout` (+ idempotency key), gateway routes |
 | `/order-online/:slug/account` | Account: profile, addresses, orders, loyalty, devices, privacy | `/customer-auth/me/**`, `/order-online/:slug/me/reviews` |
 | `/order/:slug/:table` (`?t=` QR token) | QR menu and cart | `GET /public/order/:slug`, `…/menu`; `POST …/quote` |
-| `/order/:slug/:table/checkout` | QR details + place + prepay | `POST …/place` (+ key), `…/payment-qr` (by tracking token), Dodo |
+| `/order/:slug/:table/checkout` | QR details + place (then straight to the tracker; paid at the end, qr-ordering-simple-brief) | `POST …/place` (+ key) |
 | `/order/track/:token` | Tracker (QR and online) | `GET /public/order/track/:token` (polled), `…/cancel`, `…/payment`, `…/feedback`, Dodo pay |
 
 ### 2.1 Online: takeaway / delivery
@@ -82,10 +82,12 @@ Every retry of a Place uses the same idempotency key (ONL-FR-26). Once the order
 
 ```
 Scan → /order/cafe/12?t=… → Menu (table chip "Table 12") → cart → Details (name, phone)
-     → Place (key) → [requirePrepayment or diner chooses "Pay now"]
-         UPI QR for the placed balance → "I've paid" (UPI / bank transfer + ref) → Tracker "Awaiting confirmation"
-     → "Pay at the counter" → Tracker (unpaid)
+     → "Send order to the restaurant" (key) → Tracker ?placed=1 "Sent to the restaurant"
+     → staff (STAFF+) Accept → "Accepted" → Preparing → Served
+     → from Accepted, the tracker's pay section: Pay by UPI (QR for the balance) · Pay online · or the counter
 ```
+
+Updated 2026-10-11 (`qr-ordering-simple-brief.md`): no pay step at checkout, no prepay, no "I've paid" self-report on table QR. Guests pay at the end; staff record the payment.
 
 The table token is checked when the page loads (BE-OO-18), so a rotated or stale QR says so before the diner builds a cart. The same check says whether the table is seated, needs a PIN or is paused (BE-OO-25..29, §7.1), so "Ask a staff member to seat you" shows before the cart, not at Place.
 
@@ -266,7 +268,7 @@ Compared PRD 06 with what `apps/api` serves on `dev` (customer-order, customer-a
 | BE-OO-27 | No QR limits beyond the per-IP throttle. At most 2 `pending_approval` QR orders per table (409 `TABLE_PENDING_LIMIT`); hourly caps per device (6) and per phone (6) per business in Redis (429 `QR_DEVICE_LIMIT`, `QR_PHONE_LIMIT`), counted on placed orders, failing open when Redis is down; `QR_PLACE_HOURLY_LIMIT` raises them outside production like the IP limit. Device id: the API sets a first-party `qr_did` cookie (httpOnly, SameSite=Lax, 1 year) on the public QR routes when absent and also reads `x-device-id` (the web app's localStorage uuid), cookie first. Only an HMAC of it is stored (`orders.qr_device_hash`). | QR anti-abuse, ONL-FR-29 | P1 | **fixed** |
 | BE-OO-28 | Staff had nothing to judge a QR order by. `riskFlags: string[]` on the order (staff order detail, list, active orders and the socket payload): `firstOrderOnTable`, `newDevice`, `farFromStore` (only when the diner volunteered `location {lat,lng}` on place and the business has coordinates; over 1 km; the location is not stored), `repeatRejectedDevice` (a rejected order from this device here in the last 7 days), `tableNotSeated` (2026-10-11: nobody had seated the table, only possible with BE-OO-25's gate off). Hints only, never a refusal. `offStoreNetwork` skipped: there is no business IP setting. | QR anti-abuse | P1 | **fixed** |
 | BE-OO-29 | Staff couldn't stop a prankster. Reject takes `reason: "spam"`: the order's device hash and phone (HMAC, never plaintext) are blocked from QR ordering at this business for 30 days (`qr_blocks`, purged after expiry by the daily retention sweep; QR orders only), and the third spam reject on one table within an hour pauses QR ordering there (`tables.qr_paused_at`, `tableQrPaused: true` on the reject response). `POST …/tables/:id/qr/resume` (MANAGER+, audited) resumes. A blocked device or phone gets 403 `QR_ORDERING_BLOCKED`, a paused table 409 `TABLE_QR_PAUSED`, both with the generic "Ordering is unavailable, please ask staff". | QR anti-abuse | P1 | **fixed** |
-| BE-OO-30 | Big QR orders were cooked unpaid. Setting `qrPrepayAbove` (number or null; default null = off; 0 = every QR order): a QR order whose total exceeds it is placed with `prepayRequired: true` and can't be accepted until `paymentStatus` is `paid` (a staff-confirmed UPI self-report or a gateway payment): 409 `PREPAYMENT_PENDING`. `prepayRequired` is on the place response, the tracker and staff order payloads; `business.ordering.qrPrepayAbove` on the QR info. The unpaid sweep (BE-OO-06) also expires these after 30 minutes untouched (`expiresAt` on the tracker). A 0.00 order is never prepay-required. The flag is fixed at place time (a later staff edit or setting change doesn't re-evaluate it). | QR anti-abuse | P1 | **fixed** |
+| BE-OO-30 | **removed 2026-10-11, see `qr-ordering-simple-brief.md`** (BE-QR-01/02: table QR is paid at the end and nothing gates accept on payment; the setting, `PREPAYMENT_PENDING` and the sweep's QR branch are gone). Original: Big QR orders were cooked unpaid. Setting `qrPrepayAbove` (number or null; default null = off; 0 = every QR order): a QR order whose total exceeds it is placed with `prepayRequired: true` and can't be accepted until `paymentStatus` is `paid` (a staff-confirmed UPI self-report or a gateway payment): 409 `PREPAYMENT_PENDING`. `prepayRequired` is on the place response, the tracker and staff order payloads; `business.ordering.qrPrepayAbove` on the QR info. The unpaid sweep (BE-OO-06) also expires these after 30 minutes untouched (`expiresAt` on the tracker). A 0.00 order is never prepay-required. The flag is fixed at place time (a later staff edit or setting change doesn't re-evaluate it). | QR anti-abuse | P1 | **fixed** |
 | BE-OO-31 | The tracker had no map data or courier. Added `deliveryArea` (the drop pin rounded to 3 dp), `deliveryStatus`, `deliveryEstimatedMinutes` and `courier {name, phone}` once a rider is assigned. The tracker's `business` also carries `palette` for the accent. | U01 tracking | P1 | **fixed** |
 
 Audit follow-ups also in the API PR: the quote throttle is 6/2 s and 60/min (it checks coupon codes, so it can't be a faster oracle than `coupon/preview`); a tracker cancel refuses a suspended business like the other public paths.
@@ -284,7 +286,7 @@ The six measures:
 3. **Limits**: 2 waiting QR orders per table; hourly caps per device and per phone; on top of the IP throttle (BE-OO-27).
 4. **Risk flags** on the approval card: first order on the table, new device, far from the store, repeat rejected device (BE-OO-28).
 5. **Reject as spam**: blocks the device and phone for 30 days; three in an hour on one table pauses its QR until staff resume (BE-OO-29).
-6. **Prepay above a total** (`qrPrepayAbove`, default off): paid before staff can accept (BE-OO-30).
+6. ~~**Prepay above a total** (`qrPrepayAbove`, default off): paid before staff can accept (BE-OO-30).~~ Removed 2026-10-11, see `qr-ordering-simple-brief.md`. Staff Accept is the gate; the guest pays at the end.
 
 New states the customer sees (QR page, from the info `table` flags on load and the place error codes):
 
@@ -296,7 +298,7 @@ New states the customer sees (QR page, from the info `table` flags on load and t
 | Blocked | place 403 `QR_ORDERING_BLOCKED` | "Ordering is unavailable, please ask staff." Nothing else (never says why). |
 | Paused table | `table.paused` on load, or place 409 `TABLE_QR_PAUSED` | Same generic "Ordering is unavailable, please ask staff." |
 | Busy table / caps | 409 `TABLE_PENDING_LIMIT`, 429 `QR_DEVICE_LIMIT` / `QR_PHONE_LIMIT` | "This table already has orders waiting" / "Too many orders, please ask staff." |
-| Prepay required | `order.prepayRequired` on the place response and tracker | Pay now (UPI or gateway) is the primary action; "The restaurant starts your order once it's paid"; `expiresAt` countdown (30 minutes untouched). |
+| ~~Prepay required~~ | Removed 2026-10-11, see `qr-ordering-simple-brief.md` | The tracker shows "Sent to the restaurant", then a pay section from Accepted (UPI, online, counter). |
 
 The web app sends `x-device-id` (a localStorage uuid) on the public QR calls and may send `location {lat,lng}` on place only after the diner allows it (never asked up front). The API's `qr_did` cookie works without either.
 
@@ -332,7 +334,7 @@ The web app sends `x-device-id` (a localStorage uuid) on the public QR calls and
 | D6 | Guest vs sign-in | Guest by default when `authEnabled=false`; Google offered after the order ("track orders and earn points"); with `authEnabled=true`, a gate at checkout only. |
 | D7 | Marketing consent | No checkbox until BE-20 can store it (never a checkbox that does nothing). |
 | D8 | Self-report methods | UPI and bank transfer. |
-| D9 | QR payment | Place first, always. Then "Pay now (UPI)" when UPI is configured, "Pay at the counter" otherwise or by choice; prepay required only when `requirePrepayment`, or when the order came back `prepayRequired` (over `qrPrepayAbove`, BE-OO-30). |
+| D9 | QR payment | Place first, always, then straight to the tracker. **Updated 2026-10-11 (`qr-ordering-simple-brief.md`):** table QR is paid at the end; from Accepted the tracker offers "Pay by UPI" (when UPI is set up), "Pay online" (when the platform checkout is), and the counter. No prepay and no "I've paid" self-report on table QR. |
 | D10 | Accent and identity | U01: monochrome with the business palette as the one accent (cart pill, progress, active); the wordmark or logo leads; "Powered by" small in the footer. |
 | D11 | Item presentation | U01: "Recommended for you" as two-up photo cards on soft plates; the full menu keeps rows with a right-hand photo and the overlapping ADD so a long menu stays scannable. |
 | D12 | Item detail | U01: full-height sheet with a grab handle, hero on a soft surface, tag chips, groups divided by hairlines, sticky stepper + dark "Add to cart ₹price" pill; a centred sheet from 768 px. |

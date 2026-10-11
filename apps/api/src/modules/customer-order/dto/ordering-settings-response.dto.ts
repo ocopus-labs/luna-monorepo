@@ -1,5 +1,8 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ONLINE_PAYMENT_METHODS, type OnlinePaymentMethod } from '@ocopus/domain';
+import {
+  ONLINE_PAYMENT_METHODS,
+  type OnlinePaymentMethod,
+} from '@ocopus/domain';
 
 /** `settings.ordering.onlineOrdering` (the storefront). */
 export class OnlineOrderingConfigDto {

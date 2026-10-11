@@ -1,6 +1,6 @@
 # QR ordering, simplified: design brief
 
-- **Status:** proposal, 2026-10-11. Research and docs only; no app code changes in this PR.
+- **Status:** **built** 2026-10-11 on `feat/qr-simple` (API + web + docs; see §9 Build notes). Proposal merged as #142.
 - **Why:** the user asked "don't you think we made the flow too much complicated". It is. A table-QR order can meet up to eight gates, and two of them deadlock.
 - **Decisions fixed by the user (2026-10-11):**
   1. A QR order goes to staff, who tap **Accept**, and then it goes to the kitchen. No other gate in the default flow.
@@ -335,3 +335,21 @@ Out of scope: geofence (§6), call-waiter, split bill on the guest phone, droppi
 6. **Seated gate and table PIN:** stay available, both off by default (unchanged).
 7. **Caps:** unchanged (2 waiting per table, 6/hour per device and per phone).
 8. **Call waiter:** not in this pass.
+
+---
+
+## 9. Build notes (2026-10-11)
+
+All of §7 is built (BE-QR-01..06, WEB-QR-01..06, DOC-QR-01). The §8 defaults were confirmed by the user as written: STAFF and up accept/reject table-QR dine-in orders (ACCOUNTANT never; online stays MANAGER+), the tracker's pay section shows from Accepted, no geofence or location prompt, seated check and PIN stay optional and off, caps and blocklist unchanged, no call-waiter.
+
+Where the build goes beyond or differs from the brief:
+
+- **Server-side "pay from Accepted".** The brief only hid the pay buttons. The money-path review asked for the rule on the server too: every public route that starts a payment (UPI QR by tracking token, Dodo, Razorpay, Stripe) answers 409 `QR_ORDER_NOT_ACCEPTED` on a table-QR order still `pending_approval`.
+- **`canPayUpi`** on the tracker view (new): table QR, accepted, unpaid, business UPI enabled with an id. The web uses it for "Pay by UPI"; the QR is drawn for the server-side balance.
+- **Customer cancel** keeps the "no open self-report" clause. New QR orders can't self-report, but reports made before this change may still be open, and cancelling under one would leave a claimed payment on a cancelled order.
+- **Who decides:** one rule in `@ocopus/domain` `canDecidePendingOrder(role, order)`, used by the API (accept, reject incl. spam, `PATCH …/status` out of `pending_approval`) and the web (per-order `canDecide`). The 403 keeps its code `ORDER_APPROVAL_REQUIRES_MANAGER`. STAFF rejecting a QR order with a gateway payment on it (legacy only) triggers the BE-44 automatic refund.
+- **Removed codes:** `PREPAYMENT_PENDING` and `PAYMENT_PATH_REQUIRED` are retired from `ERROR_CODES` (comment left in place); `SELF_REPORT_NOT_AVAILABLE` and `QR_ORDER_NOT_ACCEPTED` are new.
+- **Staff order payloads** still carry `prepayRequired: false` at runtime (raw rows) until the column drop; the contract no longer lists it.
+- **One-time owner note** (§4.3 item 4): skipped; there is no settings notes pattern, and the cleanup strips the keys, so a release note covers it.
+- **"Order more"** on the tracker links back to the table's menu (the checkout remembers it for that tracking token); name and phone are not prefilled.
+- **Cleanup script** `apps/api/scripts/strip-qr-prepay.ts` (dry run by default, `--apply` to write, idempotent): on the dev DB the dry run listed 152 businesses with a legacy key (two with a live value: `apla-adda` `qrPrepayAbove: 200`, one with `requirePrepayment: true`) and 0 open QR orders flagged `prepay_required`; `--apply` cleaned 152 and cleared 0; a re-run finds none. Production: run after the new API build is live.

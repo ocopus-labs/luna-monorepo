@@ -15510,8 +15510,9 @@ export interface components {
             /** @description The platform order checkout QR customers can pay through is configured. */
             qrCheckout: boolean;
             /**
-             * @description QR prepayment can be paid: UPI is ready or the platform order checkout is
-             *     configured (the business's own gateway isn't offered on QR).
+             * @description Table-QR guests can pay from their phone at the end: UPI is ready or the
+             *     platform order checkout is configured (the business's own gateway isn't
+             *     offered on QR). Otherwise they pay at the counter.
              */
             qrPaymentPath: boolean;
             /** @description A gateway is ready: online payment can be offered. */

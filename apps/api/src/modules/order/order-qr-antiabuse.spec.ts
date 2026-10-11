@@ -169,7 +169,12 @@ describe('BE-QR-01: payment never gates accepting a QR order (BE-OO-30 removed)'
     const { service, order } = setup([
       qrOrder({
         balanceDue: 10000,
-        pricing: { subtotal: 10000, taxAmount: 0, discountAmount: 0, total: 10000 },
+        pricing: {
+          subtotal: 10000,
+          taxAmount: 0,
+          discountAmount: 0,
+          total: 10000,
+        },
       }),
     ]);
     await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
@@ -186,12 +191,21 @@ describe('BE-QR-01: payment never gates accepting a QR order (BE-OO-30 removed)'
   });
 
   it('every not-fully-paid state is accepted, through accept and PATCH …/status alike', async () => {
-    for (const paymentStatus of ['pending', 'partial', 'partially_refunded', 'refunded']) {
-      const viaAccept = setup([qrOrder({ prepayRequired: true, paymentStatus })]);
+    for (const paymentStatus of [
+      'pending',
+      'partial',
+      'partially_refunded',
+      'refunded',
+    ]) {
+      const viaAccept = setup([
+        qrOrder({ prepayRequired: true, paymentStatus }),
+      ]);
       await viaAccept.service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
       expect(viaAccept.order().status).toBe('active');
 
-      const viaStatus = setup([qrOrder({ prepayRequired: true, paymentStatus })]);
+      const viaStatus = setup([
+        qrOrder({ prepayRequired: true, paymentStatus }),
+      ]);
       await viaStatus.service.updateOrderStatus(
         'r-1',
         'o-1',
@@ -220,11 +234,18 @@ describe('BE-QR-04: who decides a QR dine-in order', () => {
     await rejected.service.rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', STAFF);
     expect(rejected.order().status).toBe('cancelled');
     expect(rejected.order().timestamps.rejectedAsSpam).toBe(true);
-    expect(rejected.blocks.map((b) => b.kind).sort()).toEqual(['device', 'phone']);
+    expect(rejected.blocks.map((b) => b.kind).sort()).toEqual([
+      'device',
+      'phone',
+    ]);
   });
 
   it('ACCOUNTANT, a missing role and an unknown role are refused: 403, nothing changes', async () => {
-    for (const actor of [{ role: 'accountant' }, undefined, { role: 'viewer' }]) {
+    for (const actor of [
+      { role: 'accountant' },
+      undefined,
+      { role: 'viewer' },
+    ]) {
       const { service, order } = setup([qrOrder()]);
       const accept = await service
         .acceptQrOrder('r-1', 'o-1', 'u-1', actor as never)

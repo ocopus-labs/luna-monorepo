@@ -376,7 +376,6 @@ export async function computeQrRiskFlags(
   return flags;
 }
 
-
 /**
  * BE-QR-03: a table-QR order is paid at the end, so no payment starts on it
  * before staff accept it (nothing to refund if they reject it). The tracker
@@ -387,7 +386,10 @@ export function assertQrOrderPayable(order: {
   orderSource?: string | null;
   status: string;
 }): void {
-  if (order.orderSource === 'customer_qr' && order.status === 'pending_approval') {
+  if (
+    order.orderSource === 'customer_qr' &&
+    order.status === 'pending_approval'
+  ) {
     throw new ConflictException({
       code: 'QR_ORDER_NOT_ACCEPTED',
       message:

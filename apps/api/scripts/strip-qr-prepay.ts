@@ -74,7 +74,9 @@ async function main() {
         const ordering = (settings.ordering ?? {}) as Record<string, unknown>;
         const removed = legacyOrderingKeysOf(ordering);
         const show = (k: string) =>
-          k in removed ? JSON.stringify(removed[k as keyof typeof removed]) : '-';
+          k in removed
+            ? JSON.stringify(removed[k as keyof typeof removed])
+            : '-';
         console.log(
           `${row.slug}, ${show('qrPrepayAbove')}, ${show('requirePrepayment')}`,
         );
@@ -87,7 +89,7 @@ async function main() {
         );
         await tx.restaurant.update({
           where: { id: row.id },
-          data: { settings: next as Prisma.InputJsonValue },
+          data: { settings: next },
         });
         await tx.auditLog.create({
           data: {
@@ -97,7 +99,8 @@ async function main() {
             resource: 'ordering',
             details: {
               removed,
-              reason: 'qr-ordering-simple-brief BE-QR-06: table QR is paid at the end',
+              reason:
+                'qr-ordering-simple-brief BE-QR-06: table QR is paid at the end',
             } as Prisma.InputJsonValue,
           },
         });
@@ -128,6 +131,9 @@ async function main() {
 }
 
 main().catch((error: unknown) => {
-  console.error('failed:', error instanceof Error ? error.message : 'unknown error');
+  console.error(
+    'failed:',
+    error instanceof Error ? error.message : 'unknown error',
+  );
   process.exit(1);
 });

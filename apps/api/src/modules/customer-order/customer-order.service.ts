@@ -1061,7 +1061,10 @@ export class CustomerOrderService {
     const settings = (business.settings ?? {}) as Record<string, unknown>;
     const isReady = order.status === 'ready' || order.status === 'serving';
     const isQr = order.orderSource === 'customer_qr';
-    const upiSettings = settings.upi as { enabled?: unknown; vpa?: unknown } | null;
+    const upiSettings = settings.upi as {
+      enabled?: unknown;
+      vpa?: unknown;
+    } | null;
     const upiReady =
       upiSettings?.enabled === true &&
       typeof upiSettings.vpa === 'string' &&

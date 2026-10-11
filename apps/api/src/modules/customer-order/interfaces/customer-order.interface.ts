@@ -20,7 +20,10 @@ export interface OnlineOrderingConfig {
  * threshold and "pay before the kitchen starts" are gone. Stored values are
  * inert; reads drop them and the one-off cleanup strips them.
  */
-export const LEGACY_ORDERING_KEYS = ['qrPrepayAbove', 'requirePrepayment'] as const;
+export const LEGACY_ORDERING_KEYS = [
+  'qrPrepayAbove',
+  'requirePrepayment',
+] as const;
 
 /** `stored` without the {@link LEGACY_ORDERING_KEYS}. */
 export function withoutLegacyOrderingKeys<T extends object>(
@@ -41,7 +44,8 @@ export function legacyOrderingKeysOf(
   const found: Record<string, unknown> = {};
   const source = (stored ?? {}) as Record<string, unknown>;
   for (const key of LEGACY_ORDERING_KEYS) {
-    if (Object.prototype.hasOwnProperty.call(source, key)) found[key] = source[key];
+    if (Object.prototype.hasOwnProperty.call(source, key))
+      found[key] = source[key];
   }
   return found;
 }

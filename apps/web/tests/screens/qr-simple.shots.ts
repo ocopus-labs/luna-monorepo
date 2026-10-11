@@ -121,6 +121,14 @@ test('table-QR simple flow screens', async ({ browser }) => {
   const staff = await staffContext.newPage();
   await signIn(staff, seed.staff.email);
   await passConsent(staff);
+  // A platform announcement on the shared dev DB isn't part of this flow.
+  await staff.goto(`${seed.host.business.base}/orders/pending-approval`);
+  await settle(staff);
+  const dismiss = staff.getByRole('button', { name: /Dismiss (announcement|maintenance notice)/ });
+  while (await dismiss.first().isVisible().catch(() => false)) {
+    await dismiss.first().click();
+    await staff.waitForTimeout(300);
+  }
   const queue = `${seed.host.business.base}/orders/pending-approval`;
   for (const [width, height] of SIZES) {
     for (const theme of THEMES) {

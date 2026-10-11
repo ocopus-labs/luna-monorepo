@@ -92,13 +92,17 @@ function setup(row: Record<string, unknown>) {
 describe('BE-QR-03: no payment starts on a QR order before Accept', () => {
   it('the rule: only a table-QR order waiting for staff is refused', () => {
     expect(() => assertQrOrderPayable(order())).toThrow();
-    expect(codeOf((() => {
-      try {
-        assertQrOrderPayable(order());
-      } catch (e) {
-        return e;
-      }
-    })())).toBe('QR_ORDER_NOT_ACCEPTED');
+    expect(
+      codeOf(
+        (() => {
+          try {
+            assertQrOrderPayable(order());
+          } catch (e) {
+            return e;
+          }
+        })(),
+      ),
+    ).toBe('QR_ORDER_NOT_ACCEPTED');
     for (const status of ['active', 'preparing', 'ready', 'serving']) {
       expect(() => assertQrOrderPayable(order({ status }))).not.toThrow();
     }
@@ -133,7 +137,10 @@ describe('BE-QR-03: no payment starts on a QR order before Accept', () => {
     try {
       const waiting = setup(order());
       const err = await waiting.service
-        .createDodoPaymentSession('tok', 'http://localhost:5185/order/track/tok')
+        .createDodoPaymentSession(
+          'tok',
+          'http://localhost:5185/order/track/tok',
+        )
         .catch((e) => e);
       expect(codeOf(err)).toBe('QR_ORDER_NOT_ACCEPTED');
       expect(waiting.dodo.createOrderPaymentCheckout).not.toHaveBeenCalled();

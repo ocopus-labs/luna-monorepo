@@ -259,9 +259,9 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
       expect(settings.ordering).toEqual({ selfOrderEnabled: true });
       expect(result).not.toHaveProperty('qrPrepayAbove');
       expect(result).not.toHaveProperty('requirePrepayment');
-      expect(
-        tx.auditLog.create.mock.calls[0][0].data.details.changes,
-      ).toEqual({ selfOrderEnabled: true });
+      expect(tx.auditLog.create.mock.calls[0][0].data.details.changes).toEqual({
+        selfOrderEnabled: true,
+      });
       expect(dodo.isOrderPaymentConfigured).not.toHaveBeenCalled();
     },
   );
@@ -282,7 +282,11 @@ describe('CustomerOrderService.updateOrderingSettings', () => {
 
   it('BE-QR-02: a save drops a stored legacy prepay key, and reads never echo one', async () => {
     const { service, tx, prisma } = makeMocks({
-      ordering: { selfOrderEnabled: true, qrPrepayAbove: 200, requirePrepayment: true },
+      ordering: {
+        selfOrderEnabled: true,
+        qrPrepayAbove: 200,
+        requirePrepayment: true,
+      },
     });
     await service.updateOrderingSettings('r-1', { qrTablePin: true }, 'u-1');
     expect(writtenSettings(tx).ordering).toEqual({
