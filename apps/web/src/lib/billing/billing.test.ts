@@ -337,7 +337,10 @@ const V2: Plan[] = parsePlans({
       maxTeamMembers: 2,
       maxOrdersPerMonth: 300,
     },
-    { ...paidRow('starter', 'STARTER', '299.00', '2990.00', 0, 0, 1), description: 'QR ordering at the table' },
+    {
+      ...paidRow('starter', 'STARTER', '299.00', '2990.00', 0, 0, 1),
+      description: 'QR ordering at the table',
+    },
     paidRow('growth', 'GROWTH', '699.00', '6990.00', 0, 0, 2),
     paidRow('pro', 'PRO', '1199.00', '11990.00', 1000, 150, 3),
     {
@@ -650,5 +653,66 @@ describe('plan card assistant line (BE-AI-05)', () => {
     );
     expect(assistantAllowanceLine(with_({ kind: 'not-included' }))).toBeNull();
     expect(assistantAllowanceLine(PRO)).toBeNull();
+  });
+});
+
+describe('Razorpay AutoPay on the billing page (billing-razorpay phase B)', () => {
+  it('an AutoPay row shows the masked method and the next debit, not Dodo', () => {
+    const f = facts(
+      paid({
+        source: 'razorpay',
+        gateway: 'razorpay',
+        razorpay: {
+          mandateMethod: 'upi',
+          mandateMasked: 'UPI · r***@okhdfc',
+          nextChargeAt: '2026-11-12T00:00:00Z',
+          checkout: null,
+        },
+      } as Partial<BusinessBilling>),
+    );
+    expect(f['Pays with']).toBe('UPI · r***@okhdfc, AutoPay');
+    expect(f['Next debit']).toBe('12 Nov 2026');
+    expect(f['Billed by']).toBeUndefined();
+  });
+
+  it('an approved trial conversion says when AutoPay starts', () => {
+    const f = facts(
+      b({
+        plan: ref('pro'),
+        entitled: 'trial',
+        status: 'trialing',
+        source: 'trial',
+        trialEndsAt: '2026-10-30T10:00:00Z',
+        razorpay: {
+          mandateMethod: null,
+          mandateMasked: null,
+          nextChargeAt: null,
+          checkout: {
+            state: 'authorized',
+            planSlug: 'pro',
+            interval: 'month',
+            firstChargeAt: '2026-10-30T10:00:00Z',
+            startedAt: '2026-10-20T10:00:00Z',
+          },
+        },
+      } as Partial<BusinessBilling>),
+    );
+    expect(f['Then']).toBe('Pro on AutoPay, first debit 30 Oct 2026');
+    expect(f['Card']).toBeUndefined();
+  });
+
+  it('a checkout during a trial with a day or more left charges at the trial end (D5)', () => {
+    const trial = b({
+      plan: ref('pro'),
+      entitled: 'trial',
+      status: 'trialing',
+      source: 'trial',
+      trialEndsAt: new Date(Date.now() + 5 * 86_400_000).toISOString(),
+    });
+    expect(planChoice(trial, PRO, PLANS).note).toMatch(
+      /^Approve AutoPay now; the first debit is on /,
+    );
+    const lastDay = b({ ...trial, trialEndsAt: new Date(Date.now() + 3_600_000).toISOString() });
+    expect(planChoice(lastDay, PRO, PLANS).note).toBe('Billing starts today; the trial ends.');
   });
 });

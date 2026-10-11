@@ -225,6 +225,24 @@ async function bootstrap() {
   app.use('/webhook/dodo', captureRawBody);
   app.use('/webhook/razorpay', captureRawBody);
   app.use('/webhook/stripe', captureRawBody);
+  // Platform billing on Razorpay (BE-RZP-08): its own route, a 1 MB cap.
+  // `type: '*/*'` so a wrong content type still reaches the signature check
+  // (and fails it) instead of skipping the capture.
+  app.use(
+    '/webhook/rzp-billing',
+    bodyParser.raw({ type: '*/*', limit: '1mb' }),
+    (
+      req: { body?: unknown; rawBody?: string },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8');
+        req.body = {};
+      }
+      next();
+    },
+  );
 
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());

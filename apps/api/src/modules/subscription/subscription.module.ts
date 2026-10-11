@@ -16,9 +16,19 @@ import { DodoService } from './dodo/dodo.service';
 import { DodoOrderSettlement } from './dodo/dodo-order-settlement';
 import { DodoWebhookController } from './dodo/dodo-webhook.controller';
 import { DodoWebhookRetryService } from './dodo/dodo-webhook-retry.service';
-import { BILLING_GATEWAY } from './billing-gateway';
+import { BILLING_GATEWAY, RZP_BILLING_GATEWAY } from './billing-gateway';
 import { FakeBillingGateway } from './fake-billing-gateway';
-import { billingConfig } from 'src/lib/billing';
+import { billingConfig, rzpBillingBootProblems } from 'src/lib/billing';
+import {
+  FakeRazorpayGateway,
+  RazorpayBillingClient,
+  RzpBillingAdminController,
+  RzpBillingWebhookController,
+  RzpBillingWebhookRetryService,
+  RzpBillingWebhookService,
+  RzpCheckoutService,
+  RzpFakeAdvanceController,
+} from './razorpay';
 
 @Module({
   imports: [PrismaModule, ConfigModule, MailModule, PlatformInvoiceModule],
@@ -26,6 +36,9 @@ import { billingConfig } from 'src/lib/billing';
     SubscriptionController,
     BusinessBillingController,
     DodoWebhookController,
+    RzpBillingWebhookController,
+    RzpBillingAdminController,
+    RzpFakeAdvanceController,
   ],
   providers: [
     SubscriptionService,
@@ -38,6 +51,32 @@ import { billingConfig } from 'src/lib/billing';
     DodoService,
     DodoOrderSettlement,
     DodoWebhookRetryService,
+    RzpBillingWebhookService,
+    RzpBillingWebhookRetryService,
+    RzpCheckoutService,
+    {
+      // The Razorpay-shaped gateway (BE-RZP-01/-17): the fake in e2e, the
+      // real client when RZP_BILLING_* keys are set and allowed, else null
+      // (Razorpay off; new checkouts stay on Dodo). Key/mode problems stop
+      // the boot: a live key outside production never starts.
+      provide: RZP_BILLING_GATEWAY,
+      useFactory: () => {
+        const cfg = billingConfig();
+        if (cfg.fakeRefused) {
+          throw new Error(
+            'BILLING_GATEWAY=fake is refused when NODE_ENV=production.',
+          );
+        }
+        if (cfg.gateway === 'fake') return new FakeRazorpayGateway();
+        const problems = rzpBillingBootProblems();
+        if (problems.length > 0) {
+          throw new Error(
+            `Razorpay billing misconfigured: ${problems.join('; ')}`,
+          );
+        }
+        return cfg.rzp.keyId ? new RazorpayBillingClient() : null;
+      },
+    },
     {
       // Dodo, or the network-free fake for e2e (never in production).
       provide: BILLING_GATEWAY,
@@ -50,6 +89,8 @@ import { billingConfig } from 'src/lib/billing';
             'BILLING_GATEWAY=fake is refused when NODE_ENV=production. Start the API with NODE_ENV=development for e2e.',
           );
         }
+        // Dodo rows only (`isDodoRow`): in e2e the Dodo-shaped fake, so no
+        // test reaches Dodo even for a legacy row.
         return cfg.gateway === 'fake' ? new FakeBillingGateway() : dodo;
       },
       inject: [DodoService],
@@ -65,6 +106,9 @@ import { billingConfig } from 'src/lib/billing';
     UsageTrackingService,
     DodoService,
     BILLING_GATEWAY,
+    RZP_BILLING_GATEWAY,
+    RzpBillingWebhookService,
+    RzpCheckoutService,
   ],
 })
 export class SubscriptionModule {}

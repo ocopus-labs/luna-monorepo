@@ -84,7 +84,13 @@ function setup(
   const cache = { get: jest.fn(), set: jest.fn() };
   const plans = new PlanService(db as any, cache as any);
   const lifecycle = new SubscriptionService(db as any, plans);
-  const service = new BusinessBillingService(db as any, plans, lifecycle, gw);
+  const service = new BusinessBillingService(
+    db as any,
+    plans,
+    lifecycle,
+    gw,
+    {} as any,
+  );
   return { db, gw, service };
 }
 
@@ -106,8 +112,12 @@ describe('checkout', () => {
   it('builds the checkout with server metadata and the server return URL', async () => {
     const t = setup();
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
-    ).resolves.toEqual({ checkoutUrl: 'https://pay.test/cs_1' });
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
+    ).resolves.toEqual({
+      gateway: 'dodo',
+      checkoutUrl: 'https://pay.test/cs_1',
+      razorpay: null,
+    });
     const input = t.gw.createSubscriptionCheckout.mock.calls[0][0];
     expect(input.productId).toBe('pdt_pro');
     expect(input.metadata).toMatchObject({
@@ -124,7 +134,7 @@ describe('checkout', () => {
   it('a paying business gets ALREADY_SUBSCRIBED and no checkout (BE-PA-09)', async () => {
     const t = setup(paidRow());
     await expect(
-      t.service.checkout('biz-1', OWNER, 'enterprise', NOW),
+      t.service.checkout('biz-1', OWNER, 'enterprise', 'month', NOW),
     ).rejects.toMatchObject({
       response: { code: 'ALREADY_SUBSCRIBED' },
     });
@@ -133,12 +143,16 @@ describe('checkout', () => {
 
   it('double checkout: the same plan reuses the open session, another plan is refused', async () => {
     const t = setup();
-    await t.service.checkout('biz-1', OWNER, 'pro', NOW);
+    await t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW);
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
-    ).resolves.toEqual({ checkoutUrl: 'https://pay.test/cs_1' });
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
+    ).resolves.toEqual({
+      gateway: 'dodo',
+      checkoutUrl: 'https://pay.test/cs_1',
+      razorpay: null,
+    });
     await expect(
-      t.service.checkout('biz-1', OWNER, 'enterprise', NOW),
+      t.service.checkout('biz-1', OWNER, 'enterprise', 'month', NOW),
     ).rejects.toMatchObject({
       response: { code: 'CHECKOUT_IN_PROGRESS' },
     });
@@ -156,10 +170,10 @@ describe('checkout', () => {
               r({ checkoutUrl: 'https://pay.test/cs_1', sessionId: 'cs_1' })),
         ),
     );
-    const first = t.service.checkout('biz-1', OWNER, 'pro', NOW);
+    const first = t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW);
     await new Promise((r) => setImmediate(r));
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
     ).rejects.toMatchObject({
       response: { code: 'CHECKOUT_IN_PROGRESS' },
     });
@@ -170,9 +184,9 @@ describe('checkout', () => {
 
   it('the hold expires after 30 minutes', async () => {
     const t = setup();
-    await t.service.checkout('biz-1', OWNER, 'pro', NOW);
+    await t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW);
     const later = new Date(NOW.getTime() + 31 * 60_000);
-    await t.service.checkout('biz-1', OWNER, 'enterprise', later);
+    await t.service.checkout('biz-1', OWNER, 'enterprise', 'month', later);
     expect(t.gw.createSubscriptionCheckout).toHaveBeenCalledTimes(2);
   });
 
@@ -180,7 +194,7 @@ describe('checkout', () => {
     const t = setup();
     t.gw.createSubscriptionCheckout.mockRejectedValueOnce(new Error('503'));
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
     ).rejects.toMatchObject({
       response: { code: 'BILLING_PROVIDER_ERROR' },
     });
@@ -188,7 +202,7 @@ describe('checkout', () => {
       t.db.tables.subscription[0].metadata?.pendingCheckout,
     ).toBeUndefined();
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
     ).resolves.toBeDefined();
   });
 
@@ -197,7 +211,7 @@ describe('checkout', () => {
     async (slug) => {
       const t = setup();
       await expect(
-        t.service.checkout('biz-1', OWNER, slug, NOW),
+        t.service.checkout('biz-1', OWNER, slug, 'month', NOW),
       ).rejects.toMatchObject({
         response: { code: 'PLAN_NOT_PURCHASABLE' },
       });
@@ -212,7 +226,7 @@ describe('checkout', () => {
       trialEnd: new Date('2026-10-30'),
     });
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
     ).resolves.toBeDefined();
   });
 });
@@ -467,7 +481,7 @@ describe('a kept paid period (scheduled cancel executed by Dodo)', () => {
   it('checkout is refused and no Free row appears mid-period', async () => {
     const t = kept();
     await expect(
-      t.service.checkout('biz-1', OWNER, 'pro', NOW),
+      t.service.checkout('biz-1', OWNER, 'pro', 'month', NOW),
     ).rejects.toMatchObject({
       response: { code: 'ALREADY_SUBSCRIBED' },
     });

@@ -3,6 +3,7 @@ import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
+  GoneException,
   Inject,
   Injectable,
   Logger,
@@ -27,6 +28,11 @@ import {
   gstinStateMismatchMessage,
   normaliseGstin,
   resolveEntitlement,
+  gatewayOfRow,
+  hasGatewaySubscription,
+  isDodoRow,
+  isGatewayBilled,
+  isRazorpayRow,
   type Entitlement,
   type PlanRef,
 } from 'src/lib/billing';
@@ -35,6 +41,7 @@ import { validateRegistrationNumber } from 'src/modules/tax';
 import { PlatformInvoiceService } from '../platform-invoice';
 import { BILLING_GATEWAY, type BillingGateway } from './billing-gateway';
 import { PlanService } from './plan.service';
+import { RzpCheckoutService } from './razorpay/rzp-checkout.service';
 import {
   SubscriptionService,
   carryBillingDetails,
@@ -45,7 +52,10 @@ import type {
   BillingInvoicesResponseDto,
   BillingPlanRefDto,
   BusinessBillingStateDto,
+  BusinessCheckoutResponseDto,
   ChangePlanResultDto,
+  CheckoutConfirmDto,
+  CheckoutConfirmResponseDto,
   UpdateBillingDetailsDto,
 } from './dto/business-billing.dto';
 
@@ -124,7 +134,26 @@ export class BusinessBillingService {
     private readonly plans: PlanService,
     private readonly lifecycle: SubscriptionService,
     @Inject(BILLING_GATEWAY) private readonly gateway: BillingGateway,
+    private readonly rzpCheckout: RzpCheckoutService,
   ) {}
+
+  /**
+   * Razorpay rows are mandates: plan changes, cancel and resume are new
+   * subscriptions or deferred cancels (phase C, BE-RZP-11/-12). Until then
+   * the Dodo in-place calls must never run for them.
+   */
+  private refuseRazorpay(
+    row: Pick<Subscription, 'source' | 'razorpaySubscriptionId'>,
+  ) {
+    if (isRazorpayRow(row)) {
+      throw new ConflictException({
+        code: 'BILLING_CHANGE_UNAVAILABLE',
+        message:
+          'Changing or cancelling an AutoPay plan here opens soon. Write to support and we will do it for you; you can also cancel the AutoPay from your UPI app or bank.',
+        details: { gateway: 'razorpay' },
+      });
+    }
+  }
 
   private async gatewayCall<T>(what: string, fn: () => Promise<T>): Promise<T> {
     try {
@@ -239,12 +268,13 @@ export class BusinessBillingService {
           ? business.featureGraceExpiresAt
           : null,
       recurringAmountPaise:
-        row && row.source === 'dodo' && row.recurringAmountPaise
+        row && isGatewayBilled(row) && row.recurringAmountPaise
           ? monthlyPaise(row.recurringAmountPaise, row.billingInterval)
           : null,
       currency: row?.currency ?? 'INR',
-      hasBillingAccount: !!e.dodoCustomerId,
-      hasPaidSubscription: e.hasDodoSubscription,
+      // The hosted portal is Dodo's; Razorpay has none (§4.4).
+      hasBillingAccount: !!e.dodoCustomerId && !isRazorpayRow(row),
+      hasPaidSubscription: e.hasGatewaySubscription,
       canManage,
       ownerName: business.owner?.name ?? null,
       trialIneligibleReason:
@@ -254,6 +284,8 @@ export class BusinessBillingService {
           ? reason
           : null,
       ownInvoicesRequired: !billingConfig().merchantOfRecord,
+      gateway: gatewayOfRow(row),
+      razorpay: RzpCheckoutService.stateOf(row, now),
     };
   }
 
@@ -425,8 +457,10 @@ export class BusinessBillingService {
     const row = await this.prisma.$transaction((tx) =>
       this.liveRow(tx, businessId),
     );
-    if (row.dodoSubscriptionId) {
-      this.assertPayer(row, actor);
+    // A gateway-billed plan's buyer is its payer. Only Dodo gets a PATCH:
+    // Razorpay never needs the GSTIN, it only goes on our invoice (§3).
+    if (hasGatewaySubscription(row)) this.assertPayer(row, actor);
+    if (isDodoRow(row)) {
       await this.gatewayCall('billing details update', () =>
         this.gateway.updateBillingDetails(row.dodoSubscriptionId!, {
           legalName: details.billingLegalName,
@@ -474,20 +508,67 @@ export class BusinessBillingService {
 
   // ── Checkout (§4 step 3) ───────────────────────────────────────────────
 
+  /**
+   * Start a paid plan. New checkouts go to the configured gateway
+   * (`BILLING_GATEWAY`): Razorpay (or its fake) returns a Checkout.js
+   * session (BE-RZP-05); Dodo returns its hosted checkout URL.
+   */
   async checkout(
     businessId: string,
     actor: BillingActor,
     planSlug: string,
+    interval: 'month' | 'year' = 'month',
     now = new Date(),
+  ): Promise<BusinessCheckoutResponseDto> {
+    if (billingConfig().razorpayCheckout) {
+      return this.rzpCheckout.checkout(
+        businessId,
+        actor,
+        planSlug,
+        interval,
+        now,
+      );
+    }
+    if (interval !== 'month') {
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: 'Yearly billing opens with the new payment provider.',
+      });
+    }
+    const { checkoutUrl } = await this.dodoCheckout(
+      businessId,
+      actor,
+      planSlug,
+      now,
+    );
+    return { gateway: 'dodo', checkoutUrl, razorpay: null };
+  }
+
+  /** The Checkout.js handler response: verified, UX state only (BE-RZP-06). */
+  confirmCheckout(
+    businessId: string,
+    actor: BillingActor,
+    dto: CheckoutConfirmDto,
+  ): Promise<CheckoutConfirmResponseDto> {
+    return this.rzpCheckout.confirm(businessId, actor, dto);
+  }
+
+  private async dodoCheckout(
+    businessId: string,
+    actor: BillingActor,
+    planSlug: string,
+    now: Date,
   ): Promise<{ checkoutUrl: string }> {
-    const plan = await this.plans.getPurchasablePlan(planSlug);
+    const plan = await this.plans.getPurchasablePlan(planSlug, {
+      gateway: 'dodo',
+    });
 
     // Step 1, under the business lock: refuse a paying business, reuse or
     // refuse a checkout already in flight, and mark ours.
     const claim = await this.prisma.$transaction(async (tx) => {
       await this.lockBusiness(tx, businessId);
       const row = await this.liveRow(tx, businessId);
-      if (row.dodoSubscriptionId) {
+      if (isGatewayBilled(row)) {
         throw new ConflictException({
           code: 'ALREADY_SUBSCRIBED',
           message:
@@ -616,13 +697,15 @@ export class BusinessBillingService {
       where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
       include: { plan: true },
     });
-    if (!row?.dodoSubscriptionId) {
+    if (!row || !hasGatewaySubscription(row)) {
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
         message:
           'This business has no paid plan to change. Choose a plan to start one.',
       });
     }
+    // In-place changes, cancel and resume below are Dodo's (capabilities).
+    this.refuseRazorpay(row);
     return row;
   }
 
@@ -657,8 +740,10 @@ export class BusinessBillingService {
           'To move to Free, cancel the plan; it stays until the end of the period.',
       });
     }
-    const target = await this.plans.getPurchasablePlan(planSlug);
     const row = await this.paidRow(businessId);
+    const target = await this.plans.getPurchasablePlan(planSlug, {
+      gateway: 'dodo',
+    });
     this.assertPayer(row, actor);
     return this.applyPlanChange(row, target, now, {
       keep: () => this.cancelScheduledChange(businessId, actor),
@@ -870,8 +955,25 @@ export class BusinessBillingService {
   ): Promise<{ url: string }> {
     const live = await this.prisma.subscription.findFirst({
       where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
-      select: { billingUserId: true, dodoCustomerId: true },
+      select: {
+        billingUserId: true,
+        dodoCustomerId: true,
+        source: true,
+        razorpaySubscriptionId: true,
+      },
     });
+    if (isRazorpayRow(live)) {
+      // Razorpay has no hosted portal (§4.4, BE-RZP-21): the billing page
+      // shows the payment method and invoices itself.
+      throw new GoneException({
+        code: 'ENDPOINT_RETIRED',
+        message:
+          'AutoPay plans have no billing portal: invoices and the payment method are on this page.',
+        details: {
+          replacement: 'GET /business/:businessId/billing/subscription',
+        },
+      });
+    }
     const customerId =
       (live?.billingUserId === actor.id ? live.dodoCustomerId : null) ??
       (
@@ -933,7 +1035,7 @@ export class BusinessBillingService {
     if (
       !fresh ||
       !(LIVE_STATUSES as readonly string[]).includes(fresh.status) ||
-      fresh.dodoSubscriptionId
+      hasGatewaySubscription(fresh)
     ) {
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
@@ -1002,7 +1104,7 @@ export class BusinessBillingService {
     const row = await this.adminRow(subscriptionId);
     const record = this.adminRecorder(row, admin, reason);
 
-    if (!row.dodoSubscriptionId) {
+    if (!hasGatewaySubscription(row)) {
       if (row.source === 'free') {
         throw new ConflictException({
           code: 'NO_PAID_SUBSCRIPTION',
@@ -1039,6 +1141,7 @@ export class BusinessBillingService {
       return { status: 'canceled', cancelAtPeriodEnd: false };
     }
 
+    this.refuseRazorpay(row);
     const subId = row.dodoSubscriptionId;
     if (mode === 'period_end') {
       if (row.cancelAtPeriodEnd) {
@@ -1100,7 +1203,8 @@ export class BusinessBillingService {
   ): Promise<ChangePlanResultDto> {
     const reason = this.requireReason(reasonIn);
     const row = await this.adminRow(subscriptionId);
-    if (!row.dodoSubscriptionId) {
+    this.refuseRazorpay(row);
+    if (!isDodoRow(row)) {
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
         message:
@@ -1233,11 +1337,11 @@ export class BusinessBillingService {
   ): Promise<{ subscriptionId: string; compUntil: Date }> {
     const reason = this.requireReason(reasonIn);
     const row = await this.adminRow(subscriptionId);
-    if (row.dodoSubscriptionId) {
+    if (hasGatewaySubscription(row)) {
       throw new ConflictException({
         code: 'ALREADY_SUBSCRIBED',
         message:
-          'Dodo bills this business: cancel or change that plan instead of a comp.',
+          'A payment gateway bills this business: cancel or change that plan instead of a comp.',
       });
     }
     const until = input.until;
@@ -1344,7 +1448,7 @@ export class BusinessBillingService {
           pendingPlan: e.pendingPlan ? planRefDto(e.pendingPlan) : null,
           pendingPlanEffectiveAt: e.pendingPlanEffectiveAt,
           monthlyPaise:
-            row && row.source === 'dodo' && e.entitled !== 'free'
+            row && isGatewayBilled(row) && e.entitled !== 'free'
               ? monthlyPaise(row.recurringAmountPaise, row.billingInterval)
               : 0,
           currency: row?.currency ?? 'INR',
@@ -1421,13 +1525,14 @@ export class BusinessBillingService {
     const primary = await this.prisma.subscription.findFirst({
       where: {
         billingUserId: userId,
-        source: 'dodo',
+        source: 'dodo', // dodo-only: the account-era Dodo plan (§3.2)
         status: { in: ['active', 'past_due'] },
         restaurant: { ownerId: userId },
         metadata: { path: ['migratedPrimary'], equals: true },
       },
     });
     if (!primary?.restaurantId || !primary.dodoSubscriptionId) {
+      // dodo-only
       throw new ConflictException({
         code: 'NO_PAID_SUBSCRIPTION',
         message: 'There is no plan to move.',

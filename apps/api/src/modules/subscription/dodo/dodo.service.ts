@@ -1,12 +1,13 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import DodoPayments from 'dodopayments';
-import type {
-  BillingDetailsForGateway,
-  BillingGateway,
-  GatewayCheckoutInput,
-  GatewayProductInfo,
-  GatewaySubscriptionSnapshot,
+import {
+  DODO_CAPABILITIES,
+  type BillingDetailsForGateway,
+  type BillingGateway,
+  type GatewayCheckoutInput,
+  type GatewayProductInfo,
+  type GatewaySubscriptionSnapshot,
 } from '../billing-gateway';
 import { billingConfig } from 'src/lib/billing/billing-config';
 
@@ -23,6 +24,7 @@ function toDodoBilling(details: BillingDetailsForGateway | undefined) {
 @Injectable()
 export class DodoService implements BillingGateway {
   readonly kind = 'dodo' as const;
+  readonly capabilities = DODO_CAPABILITIES;
 
   /** Dodo invoices its own charges while it is merchant of record. */
   get issuesOwnInvoices(): boolean {

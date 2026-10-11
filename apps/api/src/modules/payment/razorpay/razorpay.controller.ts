@@ -286,7 +286,7 @@ export class RazorpayWebhookController {
       `${eventType}:${entity?.id || Date.now()}`,
     );
     const existing = await this.prisma.webhookEvent.findUnique({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
     });
     if (existing?.status === 'processed' || existing?.status === 'ignored') {
       return res.json({ received: true, status: 'already_processed' });
@@ -334,7 +334,7 @@ export class RazorpayWebhookController {
         } else {
           // Transient — record and fail so Razorpay redelivers.
           await this.prisma.webhookEvent.upsert({
-            where: { eventId },
+            where: { provider_eventId: { provider: 'razorpay', eventId } },
             create: {
               provider: 'razorpay',
               eventType,
@@ -367,7 +367,7 @@ export class RazorpayWebhookController {
     }
 
     await this.prisma.webhookEvent.upsert({
-      where: { eventId },
+      where: { provider_eventId: { provider: 'razorpay', eventId } },
       create: {
         provider: 'razorpay',
         eventType,

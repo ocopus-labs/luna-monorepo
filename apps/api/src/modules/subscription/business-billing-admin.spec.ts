@@ -91,7 +91,13 @@ function setup(
   const cache = { get: jest.fn(), set: jest.fn() };
   const plans = new PlanService(db as any, cache as any);
   const lifecycle = new SubscriptionService(db as any, plans);
-  const service = new BusinessBillingService(db as any, plans, lifecycle, gw);
+  const service = new BusinessBillingService(
+    db as any,
+    plans,
+    lifecycle,
+    gw,
+    {} as any,
+  );
   return { db, gw, service };
 }
 
@@ -505,7 +511,13 @@ describe('movePlan (restaurant_id NOT NULL: no swap through NULL)', () => {
     const cache = { get: jest.fn(), set: jest.fn() };
     const plans = new PlanService(db as any, cache as any);
     const lifecycle = new SubscriptionService(db as any, plans);
-    const service = new BusinessBillingService(db as any, plans, lifecycle, gw);
+    const service = new BusinessBillingService(
+      db as any,
+      plans,
+      lifecycle,
+      gw,
+      {} as any,
+    );
     return { db, gw, service };
   }
   const liveOf = (db: any, biz: string) =>

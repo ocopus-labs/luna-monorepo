@@ -1,11 +1,12 @@
 import { Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import type {
-  BillingDetailsForGateway,
-  BillingGateway,
-  GatewayCheckoutInput,
-  GatewayProductInfo,
-  GatewaySubscriptionSnapshot,
+import {
+  DODO_CAPABILITIES,
+  type BillingDetailsForGateway,
+  type BillingGateway,
+  type GatewayCheckoutInput,
+  type GatewayProductInfo,
+  type GatewaySubscriptionSnapshot,
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
@@ -31,7 +32,7 @@ interface FakeSub {
 }
 
 /**
- * Stand-in for Dodo in e2e runs (`BILLING_GATEWAY=fake`; `billingConfig()`
+ * Stand-in for Dodo, for Dodo rows, in e2e runs (`BILLING_GATEWAY=fake`; `billingConfig()`
  * refuses it in production). It never calls the network. Checkout returns
  * the server's own return URL and, a moment later, feeds signed-equivalent
  * `subscription.active` + `payment.succeeded` events through the real
@@ -40,6 +41,7 @@ interface FakeSub {
  */
 export class FakeBillingGateway implements BillingGateway {
   readonly kind = 'fake' as const;
+  readonly capabilities = DODO_CAPABILITIES;
   /** The fake stands in for a non-merchant-of-record gateway (Razorpay). */
   readonly issuesOwnInvoices = true;
   private readonly logger = new Logger(FakeBillingGateway.name);

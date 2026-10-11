@@ -350,17 +350,17 @@ export const ERROR_CODES = {
   ALREADY_SUBSCRIBED: {
     httpStatus: 409,
     area: 'billing',
-    description: 'The business already has a paid (Dodo) plan: change the plan instead of a second checkout (BE-PA-09).',
+    description: 'The business already has a paid (Dodo or Razorpay) plan, or an approved AutoPay that starts later: change the plan instead of a second checkout (BE-PA-09).',
   },
   CHECKOUT_IN_PROGRESS: {
     httpStatus: 409,
     area: 'billing',
-    description: 'A checkout for this business started in the last 30 minutes for another plan; finish it or wait.',
+    description: 'A checkout for this business started in the last 30 minutes for another plan (or is being confirmed); finish it or wait.',
   },
   PLAN_NOT_PURCHASABLE: {
     httpStatus: 400,
     area: 'billing',
-    description: 'The plan is Free, archived, private or has no payment product.',
+    description: 'The plan is Free, archived, private, has no payment product (Dodo product or Razorpay plan id) for the interval, or the interval is yearly while yearly billing is off.',
   },
   NO_PAID_SUBSCRIPTION: {
     httpStatus: 409,
@@ -395,7 +395,7 @@ export const ERROR_CODES = {
   BILLING_PROVIDER_ERROR: {
     httpStatus: 502,
     area: 'billing',
-    description: 'Dodo refused or failed the call; nothing changed locally. Safe to retry.',
+    description: 'The billing gateway (Dodo or Razorpay) refused or failed the call; nothing changed locally. Safe to retry.',
   },
   BILLING_DETAILS_INVALID: {
     httpStatus: 400,
@@ -411,6 +411,21 @@ export const ERROR_CODES = {
     httpStatus: 409,
     area: 'billing',
     description: 'The migrated plan has already been moved to another business once.',
+  },
+  CHECKOUT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'billing',
+    description: 'The Razorpay subscription in a checkout confirmation is not one this business started (billing-razorpay BE-RZP-06).',
+  },
+  CHECKOUT_SIGNATURE_INVALID: {
+    httpStatus: 400,
+    area: 'billing',
+    description: "The Checkout.js handler signature didn't verify. Nothing changes: billing state moves only on Razorpay's webhook or our own fetch (BE-RZP-06).",
+  },
+  BILLING_CHANGE_UNAVAILABLE: {
+    httpStatus: 409,
+    area: 'billing',
+    description: 'Plan changes, cancel and resume for Razorpay (AutoPay) plans open in billing phase C; until then they go through support. `details.gateway` names the gateway.',
   },
   METRICS_AT_INVALID: {
     httpStatus: 400,

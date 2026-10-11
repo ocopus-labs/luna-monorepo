@@ -8,3 +8,5 @@ export * from './billing-identity';
 export * from './metrics';
 export * from './platform-invoice';
 export * from './platform-seller';
+export * from './gateway-billed';
+export * from './rzp-billing';

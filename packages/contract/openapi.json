@@ -103,6 +103,7 @@
               "free",
               "trial",
               "dodo",
+              "razorpay",
               "comp",
               "admin"
             ],
@@ -5683,6 +5684,15 @@
             ],
             "type": "string"
           },
+          "gateway": {
+            "description": "The gateway that bills this row (null: Free, trial, comp, admin).",
+            "enum": [
+              "dodo",
+              "razorpay"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
           "graceExpiresAt": {
             "description": "Read-only window for extras after a downgrade, on hold or trial end.",
             "format": "date-time",
@@ -5690,11 +5700,11 @@
             "type": "string"
           },
           "hasBillingAccount": {
-            "description": "A Dodo customer exists, so the billing portal can open.",
+            "description": "Dodo's hosted billing portal can open (false for Razorpay rows: there is none).",
             "type": "boolean"
           },
           "hasPaidSubscription": {
-            "description": "A Dodo subscription backs this row.",
+            "description": "A gateway subscription (Dodo or Razorpay) backs this row.",
             "type": "boolean"
           },
           "ownInvoicesRequired": {
@@ -5734,6 +5744,16 @@
             ],
             "description": "The plan the business may use now."
           },
+          "razorpay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayBillingStateDto"
+              }
+            ],
+            "description": "Razorpay (AutoPay) details: the mandate and any checkout in flight.",
+            "nullable": true,
+            "type": "object"
+          },
           "recurringAmountPaise": {
             "description": "Ex-GST recurring amount per month, in paise; null when not paying.",
             "nullable": true,
@@ -5745,6 +5765,7 @@
               "free",
               "trial",
               "dodo",
+              "razorpay",
               "comp",
               "admin"
             ],
@@ -5799,6 +5820,7 @@
           "status",
           "source",
           "trialIneligibleReason",
+          "gateway",
           "businessId",
           "subscriptionId",
           "plan",
@@ -5818,7 +5840,8 @@
           "hasPaidSubscription",
           "canManage",
           "ownerName",
-          "ownInvoicesRequired"
+          "ownInvoicesRequired",
+          "razorpay"
         ],
         "type": "object"
       },
@@ -5833,15 +5856,56 @@
         ],
         "type": "object"
       },
-      "BusinessCheckoutResponseDto": {
+      "BusinessCheckoutDto": {
         "properties": {
-          "checkoutUrl": {
-            "description": "Hosted checkout; send the browser there.",
+          "interval": {
+            "description": "Default `month`. `year` only while yearly billing is open.",
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planSlug": {
+            "maxLength": 64,
             "type": "string"
           }
         },
         "required": [
-          "checkoutUrl"
+          "planSlug"
+        ],
+        "type": "object"
+      },
+      "BusinessCheckoutResponseDto": {
+        "properties": {
+          "checkoutUrl": {
+            "description": "Dodo: the hosted checkout; send the browser there. Null for Razorpay.",
+            "nullable": true,
+            "type": "string"
+          },
+          "gateway": {
+            "enum": [
+              "dodo",
+              "razorpay",
+              "fake"
+            ],
+            "type": "string"
+          },
+          "razorpay": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayCheckoutSessionDto"
+              }
+            ],
+            "description": "Razorpay (or the fake): open Checkout.js with this.",
+            "nullable": true,
+            "type": "object"
+          }
+        },
+        "required": [
+          "gateway",
+          "checkoutUrl",
+          "razorpay"
         ],
         "type": "object"
       },
@@ -7766,6 +7830,45 @@
         ],
         "type": "object"
       },
+      "CheckoutConfirmDto": {
+        "properties": {
+          "razorpayPaymentId": {
+            "pattern": "^pay_[A-Za-z0-9]{6,32}$",
+            "type": "string"
+          },
+          "razorpaySignature": {
+            "pattern": "^[0-9a-fA-F]{64}$",
+            "type": "string"
+          },
+          "razorpaySubscriptionId": {
+            "pattern": "^sub_[A-Za-z0-9]{6,32}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "razorpayPaymentId",
+          "razorpaySubscriptionId",
+          "razorpaySignature"
+        ],
+        "type": "object"
+      },
+      "CheckoutConfirmResponseDto": {
+        "properties": {
+          "status": {
+            "description": "`confirming`: verified, waiting for Razorpay (never a state change on\nits own); `active`: the plan is already on; `authorized`: AutoPay is\napproved for a later first debit.",
+            "enum": [
+              "confirming",
+              "active",
+              "authorized"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "type": "object"
+      },
       "ChurnedBusinessDto": {
         "properties": {
           "businessId": {
@@ -8106,8 +8209,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -9147,8 +9250,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -9172,9 +9275,9 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "monthly",
               "weekly"
             ],
             "type": "string"
@@ -9982,12 +10085,12 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
               "wallet",
               "cash",
-              "card",
               "net_banking"
             ],
             "type": "string"
@@ -10036,8 +10139,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -10537,8 +10640,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -13106,8 +13209,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -13136,9 +13239,9 @@
           },
           "recurringFrequency": {
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "monthly",
               "weekly"
             ],
             "nullable": true,
@@ -13156,8 +13259,8 @@
           "status": {
             "enum": [
               "approved",
-              "paid",
               "pending",
+              "paid",
               "rejected"
             ],
             "type": "string"
@@ -13336,6 +13439,62 @@
         },
         "required": [
           "summary"
+        ],
+        "type": "object"
+      },
+      "FakeAdvanceDto": {
+        "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "type": "string"
+          },
+          "to": {
+            "enum": [
+              "renewal",
+              "start",
+              "payment_failed",
+              "halted",
+              "recovered",
+              "customer_cancelled",
+              "customer_paused"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "to",
+          "businessId"
+        ],
+        "type": "object"
+      },
+      "FakeAdvanceResultDto": {
+        "properties": {
+          "status": {
+            "description": "The fake subscription's Razorpay state after the step.",
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriptionId",
+          "status"
+        ],
+        "type": "object"
+      },
+      "FakeCheckoutAuthorizationDto": {
+        "properties": {
+          "paymentId": {
+            "type": "string"
+          },
+          "signature": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "paymentId",
+          "signature"
         ],
         "type": "object"
       },
@@ -13789,9 +13948,9 @@
           "state": {
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
+              "pending",
               "failed",
               "none",
-              "pending",
               "settled"
             ],
             "type": "string"
@@ -19101,8 +19260,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -19174,9 +19333,9 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
               "pending_approval",
               "preparing",
               "serving"
@@ -19320,8 +19479,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -19366,9 +19525,9 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
               "pending_approval",
               "preparing",
               "serving"
@@ -20819,12 +20978,12 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
               "wallet",
               "cash",
-              "card",
               "net_banking"
             ],
             "type": "string"
@@ -20859,12 +21018,12 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
+              "completed",
+              "failed",
               "partially_refunded",
-              "refunded",
-              "completed"
+              "refunded"
             ],
             "type": "string"
           },
@@ -21006,12 +21165,12 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
+              "completed",
+              "failed",
               "partially_refunded",
-              "refunded",
-              "completed"
+              "refunded"
             ],
             "type": "string"
           },
@@ -21165,9 +21324,9 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
-              "completed"
+              "completed",
+              "failed"
             ],
             "type": "string"
           }
@@ -22002,12 +22161,12 @@
           "refundMethod": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
               "wallet",
               "cash",
-              "card",
               "net_banking"
             ],
             "type": "string"
@@ -22732,6 +22891,179 @@
         ],
         "type": "object"
       },
+      "RazorpayBillingStateDto": {
+        "properties": {
+          "checkout": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RazorpayCheckoutStateDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "mandateMasked": {
+            "description": "e.g. `UPI · r***@okhdfc`, `Visa ·· 4242`. Never the full VPA or card.",
+            "nullable": true,
+            "type": "string"
+          },
+          "mandateMethod": {
+            "description": "upi | card | emandate | ... from the last debit.",
+            "nullable": true,
+            "type": "string"
+          },
+          "nextChargeAt": {
+            "description": "Next debit (the period end) on an active AutoPay.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mandateMethod",
+          "mandateMasked",
+          "nextChargeAt",
+          "checkout"
+        ],
+        "type": "object"
+      },
+      "RazorpayCheckoutSessionDto": {
+        "properties": {
+          "amountPaise": {
+            "description": "What AutoPay debits per interval (price + GST), paise.",
+            "type": "number"
+          },
+          "expiresAt": {
+            "description": "The owner must approve before this.",
+            "format": "date-time",
+            "type": "string"
+          },
+          "fakeAuthorization": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FakeCheckoutAuthorizationDto"
+              }
+            ],
+            "description": "`BILLING_GATEWAY=fake` only: the fake modal posts this to confirm.",
+            "nullable": true,
+            "type": "object"
+          },
+          "firstChargeAt": {
+            "description": "A later first debit (the trial end, D5); null = the first debit is now.",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "keyId": {
+            "description": "Public key id (never the secret).",
+            "type": "string"
+          },
+          "planName": {
+            "type": "string"
+          },
+          "planSlug": {
+            "type": "string"
+          },
+          "prefill": {
+            "$ref": "#/components/schemas/RazorpayPrefillDto"
+          },
+          "pricePaise": {
+            "description": "Ex-GST plan price per interval, paise.",
+            "type": "number"
+          },
+          "shortUrl": {
+            "description": "Hosted authorisation page: the fallback when Checkout.js won't load.",
+            "nullable": true,
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          },
+          "taxPaise": {
+            "description": "GST on it, paise.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "interval",
+          "keyId",
+          "subscriptionId",
+          "shortUrl",
+          "prefill",
+          "planSlug",
+          "planName",
+          "pricePaise",
+          "taxPaise",
+          "amountPaise",
+          "firstChargeAt",
+          "expiresAt",
+          "fakeAuthorization"
+        ],
+        "type": "object"
+      },
+      "RazorpayCheckoutStateDto": {
+        "properties": {
+          "firstChargeAt": {
+            "description": "First debit, when it is later than now (the trial end).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planSlug": {
+            "type": "string"
+          },
+          "startedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "state": {
+            "description": "`awaiting_payment`: opened, not approved yet; `confirming`: the owner\napproved, we wait for Razorpay; `authorized`: AutoPay approved for a\nlater first debit (trial conversion, D5).",
+            "enum": [
+              "awaiting_payment",
+              "confirming",
+              "authorized"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "state",
+          "interval",
+          "planSlug",
+          "firstChargeAt",
+          "startedAt"
+        ],
+        "type": "object"
+      },
+      "RazorpayPrefillDto": {
+        "properties": {
+          "email": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "email"
+        ],
+        "type": "object"
+      },
       "RecallOrderDto": {
         "properties": {
           "reason": {
@@ -23157,8 +23489,8 @@
           "orderPaymentStatus": {
             "description": "Absent when a resumed gateway refund had already been finalised.",
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -24402,6 +24734,213 @@
         },
         "required": [
           "roster"
+        ],
+        "type": "object"
+      },
+      "RzpPlanIdInputDto": {
+        "properties": {
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planId": {
+            "description": "An existing Razorpay plan to adopt (`plan_` + 14 characters).",
+            "pattern": "^plan_[A-Za-z0-9]{14}$",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "interval",
+          "slug",
+          "planId"
+        ],
+        "type": "object"
+      },
+      "RzpPlanListDto": {
+        "properties": {
+          "enabled": {
+            "description": "Razorpay billing is configured (keys, or the fake).",
+            "type": "boolean"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanRowDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "mode",
+          "enabled",
+          "plans"
+        ],
+        "type": "object"
+      },
+      "RzpPlanRowDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "rzpPlanIdMonthly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanIdYearly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginMonthly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginYearly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rzpPlanOriginMonthly",
+          "rzpPlanOriginYearly",
+          "slug",
+          "version",
+          "displayName",
+          "rzpPlanIdMonthly",
+          "rzpPlanIdYearly"
+        ],
+        "type": "object"
+      },
+      "RzpPlanSyncItemDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "verified",
+              "adopted",
+              "created",
+              "would_adopt",
+              "would_create",
+              "mismatch",
+              "ambiguous",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "amountPaise": {
+            "description": "What Razorpay debits per cycle, incl. GST (paise).",
+            "type": "number"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "planId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "interval",
+          "action",
+          "origin",
+          "slug",
+          "version",
+          "amountPaise",
+          "planId"
+        ],
+        "type": "object"
+      },
+      "RzpPlanSyncRequestDto": {
+        "properties": {
+          "dryRun": {
+            "description": "Report only; nothing is created or stored. Default true.",
+            "type": "boolean"
+          },
+          "explicit": {
+            "description": "Existing Razorpay plans to adopt instead of matching or creating.",
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanIdInputDto"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "includeYearly": {
+            "description": "Yearly plans too (default: only while yearly billing is open).",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "RzpPlanSyncResultDto": {
+        "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanSyncItemDto"
+            },
+            "type": "array"
+          },
+          "mode": {
+            "enum": [
+              "test",
+              "live"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "dryRun",
+          "items"
         ],
         "type": "object"
       },
@@ -25719,12 +26258,12 @@
           "method": {
             "enum": [
               "other",
-              "upi",
               "razorpay",
+              "upi",
+              "card",
               "stripe",
               "wallet",
               "cash",
-              "card",
               "net_banking"
             ],
             "type": "string"
@@ -28842,8 +29381,8 @@
             "items": {
               "enum": [
                 "upi",
-                "cash",
                 "card",
+                "cash",
                 "digital"
               ],
               "type": "string"
@@ -29203,8 +29742,8 @@
             "enum": [
               "other",
               "upi",
-              "cash",
               "card",
+              "cash",
               "bank_transfer",
               "cheque"
             ],
@@ -29228,9 +29767,9 @@
           "recurringFrequency": {
             "description": "Required when `isRecurring`.",
             "enum": [
+              "monthly",
               "yearly",
               "daily",
-              "monthly",
               "weekly"
             ],
             "type": "string"
@@ -30041,9 +30580,9 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
+                "card",
                 "online",
-                "cash",
-                "card"
+                "cash"
               ],
               "type": "string"
             },
@@ -30095,9 +30634,9 @@
             "enum": [
               "active",
               "cancelled",
+              "completed",
               "ready",
               "refunded",
-              "completed",
               "preparing",
               "serving"
             ],
@@ -31754,6 +32293,37 @@
         ]
       }
     },
+    "/api/v1/__test__/billing/advance": {
+      "post": {
+        "operationId": "RzpFakeAdvanceController_advance",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FakeAdvanceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeAdvanceResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpFakeAdvance"
+        ]
+      }
+    },
     "/api/v1/account/businesses/summary": {
       "get": {
         "operationId": "AccountController_getBusinessesSummary",
@@ -33016,9 +33586,9 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "failed",
                 "registered",
                 "not_required"
               ],
@@ -33154,6 +33724,58 @@
         },
         "tags": [
           "PlatformInvoiceAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/razorpay/plans": {
+      "get": {
+        "operationId": "RzpBillingAdminController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RzpPlanListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpBillingAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/razorpay/plans/sync": {
+      "post": {
+        "operationId": "RzpBillingAdminController_sync",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RzpPlanSyncRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RzpPlanSyncResultDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpBillingAdmin"
         ]
       }
     },
@@ -34708,8 +35330,9 @@
               "enum": [
                 "admin",
                 "free",
-                "trial",
                 "dodo",
+                "razorpay",
+                "trial",
                 "comp"
               ],
               "type": "string"
@@ -34873,8 +35496,9 @@
               "enum": [
                 "admin",
                 "free",
-                "trial",
                 "dodo",
+                "razorpay",
+                "trial",
                 "comp"
               ],
               "type": "string"
@@ -35944,8 +36568,8 @@
             "schema": {
               "enum": [
                 "failed",
-                "processing",
                 "processed",
+                "processing",
                 "ignored",
                 "stale",
                 "needs_attention"
@@ -38939,7 +39563,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/BusinessPlanSlugDto"
+                "$ref": "#/components/schemas/BusinessCheckoutDto"
               }
             }
           },
@@ -38958,6 +39582,47 @@
           }
         },
         "summary": "Start a checkout for this business. Only from Free, trial or comp:\n`ALREADY_SUBSCRIBED` (409) when it already pays, `CHECKOUT_IN_PROGRESS`\n(409) while another checkout is open. The return URL is the server's.",
+        "tags": [
+          "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/checkout/confirm": {
+      "post": {
+        "operationId": "BusinessBillingController_confirmCheckout",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CheckoutConfirmDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckoutConfirmResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The Checkout.js handler response (BE-RZP-06). The signature is verified\n(timing-safe) and recorded for the \"Confirming…\" screen only; the plan\nchanges when Razorpay's webhook (or our own fetch) says so, so a forged\nsuccess never activates anything. `CHECKOUT_NOT_FOUND` (404) for a\nsubscription this business didn't start, `CHECKOUT_SIGNATURE_INVALID`\n(400) for a bad signature.",
         "tags": [
           "BusinessBilling"
         ]
@@ -48112,9 +48777,9 @@
               "enum": [
                 "active",
                 "cancelled",
+                "completed",
                 "ready",
                 "refunded",
-                "completed",
                 "pending_approval",
                 "preparing",
                 "serving"
@@ -48129,8 +48794,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -48640,9 +49305,9 @@
               "enum": [
                 "active",
                 "cancelled",
+                "completed",
                 "ready",
                 "refunded",
-                "completed",
                 "pending_approval",
                 "preparing",
                 "serving"
@@ -48657,8 +49322,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -50067,12 +50732,12 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
                 "razorpay",
+                "upi",
+                "card",
                 "stripe",
                 "wallet",
                 "cash",
-                "card",
                 "net_banking"
               ],
               "type": "string"
@@ -50084,12 +50749,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "completed",
+                "failed",
                 "partially_refunded",
-                "refunded",
-                "completed"
+                "refunded"
               ],
               "type": "string"
             }
@@ -50218,12 +50883,12 @@
             "schema": {
               "enum": [
                 "other",
-                "upi",
                 "razorpay",
+                "upi",
+                "card",
                 "stripe",
                 "wallet",
                 "cash",
-                "card",
                 "net_banking"
               ],
               "type": "string"
@@ -50235,12 +50900,12 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "completed",
+                "failed",
                 "partially_refunded",
-                "refunded",
-                "completed"
+                "refunded"
               ],
               "type": "string"
             }
@@ -58178,6 +58843,20 @@
         "summary": "Per-business webhook endpoint — uses business-specific credentials.\nEach business configures their Razorpay webhook to point at this URL\n(e.g. https://api.example.com/webhook/razorpay/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
         "tags": [
           "RazorpayWebhook"
+        ]
+      }
+    },
+    "/webhook/rzp-billing": {
+      "post": {
+        "operationId": "RzpBillingWebhookController_handle",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "RzpBillingWebhook"
         ]
       }
     },

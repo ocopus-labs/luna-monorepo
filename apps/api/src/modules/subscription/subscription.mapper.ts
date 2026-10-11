@@ -9,6 +9,7 @@ import type {
   PlanFeaturesDto,
   SubscriptionPlanDto,
 } from './dto/subscription-response.dto';
+import { billingConfig } from 'src/lib/billing/billing-config';
 
 /**
  * Plan rows store "unlimited" as `-1`. On the wire it is `null`; `0` stays
@@ -70,8 +71,12 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
         : null,
     contactSales: tier !== 'FREE' && !(monthly > 0),
     currency: plan.currency,
+    // On sale on the gateway that takes new checkouts (BE-RZP-04): a
+    // Razorpay plan id while Razorpay (or the fake) is on, else Dodo.
     purchasable:
-      !!plan.dodoProductId &&
+      !!(billingConfig().razorpayCheckout
+        ? plan.rzpPlanIdMonthly
+        : plan.dodoProductId) &&
       plan.status === 'active' &&
       plan.isPublic &&
       monthly > 0,

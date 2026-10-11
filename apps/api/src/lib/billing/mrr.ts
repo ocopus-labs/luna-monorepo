@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { isGatewayBilled } from './gateway-billed';
 
 /**
  * MRR ledger (platform-admin brief §7 P1/P2). MRR is per business: a business
@@ -23,7 +24,7 @@ export function monthlyPaise(
 }
 
 /**
- * The MRR a row contributes: paying = Dodo-billed, `active` or `past_due`
+ * The MRR a row contributes: paying = gateway-billed (Dodo or Razorpay), `active` or `past_due`
  * (past due is "at risk", still counted), recurring amount > 0. A scheduled
  * cancel stays `active` until Dodo executes it at the period end, so it
  * counts until then (P1). Trials, comps, on hold, Free and terminal rows
@@ -35,7 +36,7 @@ export function mrrOfRow(row: {
   recurringAmountPaise: number | null;
   billingInterval: string;
 }): number {
-  if (row.source !== 'dodo') return 0;
+  if (!isGatewayBilled(row)) return 0;
   if (row.status !== 'active' && row.status !== 'past_due') return 0;
   return monthlyPaise(row.recurringAmountPaise, row.billingInterval);
 }

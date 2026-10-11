@@ -1,5 +1,11 @@
 import { planSlugToTier, type FeatureTier } from '@ocopus/domain';
 import type { Prisma, Subscription, SubscriptionPlan } from '@prisma/client';
+import { conversionKeepsTrial } from './rzp-billing';
+import {
+  GATEWAY_BILLED_WHERE,
+  hasGatewaySubscription,
+  isDodoRow,
+} from './gateway-billed';
 
 /**
  * The one plan resolver (platform-admin brief §3.1). Every reader of "what may
@@ -32,6 +38,7 @@ export const SUBSCRIPTION_SOURCES = [
   'free',
   'trial',
   'dodo',
+  'razorpay',
   'comp',
   'admin',
 ] as const;
@@ -39,8 +46,8 @@ export type SubscriptionSource = (typeof SUBSCRIPTION_SOURCES)[number];
 
 /**
  * What the business is entitled to now:
- * - `paid`: a Dodo subscription in good standing (incl. cancel scheduled until
- *   its period end);
+ * - `paid`: a gateway (Dodo or Razorpay) subscription in good standing
+ *   (incl. cancel scheduled until its period end);
  * - `comp`: a complimentary plan (migration or admin) until `compUntil`;
  * - `trial`: the app-side trial until `trialEndsAt`;
  * - `grace`: past due, full access until Dodo's grace ends (`pastDueEndsAt`);
@@ -90,6 +97,9 @@ export interface Entitlement {
   trialEndsAt: Date | null;
   compUntil: Date | null;
   pastDueEndsAt: Date | null;
+  /** A gateway subscription (Dodo or Razorpay) backs the row. */
+  hasGatewaySubscription: boolean;
+  /** Dodo specifically: the only rows Dodo's API (portal, PATCH) applies to. */
   hasDodoSubscription: boolean;
   dodoCustomerId: string | null;
   billingUserId: string | null;
@@ -152,12 +162,18 @@ export function entitlementKindOf(
     | 'cancelAtPeriodEnd'
     | 'currentPeriodEnd'
     | 'dodoSubscriptionId'
-  >,
+    | 'razorpaySubscriptionId'
+  > &
+    Partial<Pick<Subscription, 'metadata' | 'pendingRzpSubscriptionId'>>,
   now: Date,
 ): EntitlementKind {
   switch (row.status) {
     case 'trialing':
-      return isBefore(row.trialEnd, now) ? 'trial' : 'free';
+      // An approved AutoPay conversion keeps the trial until Razorpay's
+      // first debit opens the paid row (D5), at most 48 h past its end.
+      return isBefore(row.trialEnd, now) || conversionKeepsTrial(row, now)
+        ? 'trial'
+        : 'free';
     case 'past_due':
       // Without Dodo's grace end we keep access: Dodo moves the row to
       // on_hold when grace is over, and that event is what drops it.
@@ -179,9 +195,9 @@ export function entitlementKindOf(
       }
       return 'paid';
     case 'canceled':
-      // A scheduled cancel that Dodo has executed keeps the plan until the
-      // period the owner paid for ends (§4 step 9).
-      return row.dodoSubscriptionId && isBefore(row.currentPeriodEnd, now)
+      // A cancel the gateway executed keeps the plan until the period the
+      // owner paid for ends (§4 step 9; a mandate cancelled from the UPI app).
+      return hasGatewaySubscription(row) && isBefore(row.currentPeriodEnd, now)
         ? 'paid'
         : 'free';
     default:
@@ -216,6 +232,7 @@ export function entitlementFromRow(
       trialEndsAt: null,
       compUntil: null,
       pastDueEndsAt: null,
+      hasGatewaySubscription: false,
       hasDodoSubscription: false,
       dodoCustomerId: null,
       billingUserId: null,
@@ -246,7 +263,8 @@ export function entitlementFromRow(
     trialEndsAt: row.trialEnd,
     compUntil: row.compUntil,
     pastDueEndsAt: row.pastDueEndsAt,
-    hasDodoSubscription: !!row.dodoSubscriptionId,
+    hasGatewaySubscription: hasGatewaySubscription(row),
+    hasDodoSubscription: isDodoRow(row),
     dodoCustomerId: row.dodoCustomerId,
     billingUserId: row.billingUserId,
     limits: {
@@ -277,7 +295,7 @@ export async function loadFreePlanRef(
 
 /**
  * The row that decides a business's entitlement: its live row, else a
- * cancelled Dodo row still inside the paid period (§4 step 9).
+ * cancelled gateway-billed row still inside the paid period (§4 step 9).
  */
 export async function loadEntitlementRow(
   prisma: EntitlementPrisma,
@@ -291,7 +309,7 @@ export async function loadEntitlementRow(
         { status: { in: [...LIVE_STATUSES] } },
         {
           status: 'canceled',
-          dodoSubscriptionId: { not: null },
+          source: GATEWAY_BILLED_WHERE,
           currentPeriodEnd: { gt: now },
         },
       ],

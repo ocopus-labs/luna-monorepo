@@ -23,6 +23,12 @@ import {
   type AuditRecord,
   type PlatformAuditEntry,
   type PlatformAuditTx,
+  GATEWAY_BILLED_WHERE,
+  gatewaySubscriptionIdOf,
+  hasGatewaySubscription,
+  isDodoRow,
+  isGatewayBilled,
+  isRazorpayRow,
 } from 'src/lib/billing';
 import {
   BILLING_GATEWAY,
@@ -547,7 +553,9 @@ export class AdminService {
         trialEnd: sub.trialEnd,
         compUntil: sub.compUntil,
         cancelAtPeriodEnd: sub.cancelAtPeriodEnd,
-        hasDodoSubscription: !!sub.dodoSubscriptionId,
+        // Gateway-billed (Dodo or Razorpay); the field name stays for the
+        // admin contract until the drawer shows the gateway (WEB-RZP-10).
+        hasDodoSubscription: hasGatewaySubscription(sub),
         createdAt: sub.createdAt,
         endedAt: sub.endedAt,
       })),
@@ -873,7 +881,7 @@ export class AdminService {
       this.prisma.subscription.count({
         where: {
           billingUserId: id,
-          dodoSubscriptionId: { not: null },
+          source: GATEWAY_BILLED_WHERE,
           status: { in: [...LIVE_STATUSES] },
         },
       }),
@@ -1242,9 +1250,9 @@ export class AdminService {
         orderBy: { occurredAt: 'desc' },
         take: 100,
       }),
-      sub.dodoSubscriptionId
+      gatewaySubscriptionIdOf(sub)
         ? this.prisma.webhookEvent.findMany({
-            where: { dodoSubscriptionId: sub.dodoSubscriptionId },
+            where: { gatewaySubscriptionId: gatewaySubscriptionIdOf(sub) },
             orderBy: { createdAt: 'desc' },
             take: 100,
             select: {
@@ -1568,9 +1576,20 @@ export class AdminService {
     });
     if (!event) return null;
     const [subscription, names] = await Promise.all([
-      event.dodoSubscriptionId
-        ? this.prisma.subscription.findUnique({
-            where: { dodoSubscriptionId: event.dodoSubscriptionId },
+      (event.gatewaySubscriptionId ?? event.dodoSubscriptionId)
+        ? this.prisma.subscription.findFirst({
+            where: {
+              OR: [
+                {
+                  dodoSubscriptionId:
+                    event.gatewaySubscriptionId ?? event.dodoSubscriptionId,
+                },
+                {
+                  razorpaySubscriptionId:
+                    event.gatewaySubscriptionId ?? event.dodoSubscriptionId,
+                },
+              ],
+            },
             select: {
               id: true,
               status: true,
@@ -2516,7 +2535,7 @@ export class AdminService {
     const paying = await this.prisma.subscription.count({
       where: {
         billingUserId: userId,
-        dodoSubscriptionId: { not: null },
+        source: GATEWAY_BILLED_WHERE,
         status: { in: [...LIVE_STATUSES] },
         cancelAtPeriodEnd: false,
       },
@@ -2548,7 +2567,7 @@ export class AdminService {
         tx.subscription.count({
           where: {
             billingUserId: userId,
-            dodoSubscriptionId: { not: null },
+            source: GATEWAY_BILLED_WHERE,
             status: { in: [...LIVE_STATUSES] },
             cancelAtPeriodEnd: false,
           },
@@ -2677,13 +2696,30 @@ export class AdminService {
       where: { restaurantId: businessId, status: { in: [...LIVE_STATUSES] } },
       select: {
         id: true,
+        source: true,
         dodoSubscriptionId: true,
+        razorpaySubscriptionId: true,
         billingUserId: true,
         cancelAtPeriodEnd: true,
       },
     });
+    if (
+      isRazorpayRow(live) &&
+      live.billingUserId !== newOwnerId &&
+      !live.cancelAtPeriodEnd
+    ) {
+      // An AutoPay mandate can't be cancelled at period end and undone like
+      // Dodo's; the deferred cancel is phase C (BE-RZP-12). Never leave the
+      // old owner paying for a business they no longer own.
+      throw new ConflictException({
+        code: 'BILLING_CHANGE_UNAVAILABLE',
+        message:
+          "This business pays by AutoPay from the current owner's account. Cancel that plan first (support can do it), then transfer.",
+        details: { gateway: 'razorpay' },
+      });
+    }
     const cancelOldPayer =
-      !!live?.dodoSubscriptionId &&
+      isDodoRow(live) &&
       live.billingUserId !== newOwnerId &&
       !live.cancelAtPeriodEnd;
     if (cancelOldPayer) {
@@ -2807,7 +2843,7 @@ export class AdminService {
       }),
     ]);
     if (!business || !live || live.billingUserId === newOwnerId) return;
-    if (live.source !== 'dodo' || !live.cancelAtPeriodEnd) return;
+    if (!isGatewayBilled(live) || !live.cancelAtPeriodEnd) return;
     const owner = await this.prisma.user.findUnique({
       where: { id: newOwnerId },
       select: { email: true },

@@ -24,6 +24,8 @@ import {
   type Movement,
   type ReplayedEvent,
   type TrialConversion,
+  GATEWAY_BILLED_WHERE,
+  isGatewayBilled,
 } from 'src/lib/billing';
 import {
   dayRangeInTz,
@@ -365,7 +367,7 @@ export class AdminMetricsService {
       pastDueMrrPaise: pastDue.reduce((s, r) => s + mrrOfRow(r), 0),
       onHold: onHold.length,
       onHoldRecurringPaise: onHold
-        .filter((r) => r.source === 'dodo')
+        .filter((r) => isGatewayBilled(r))
         .reduce(
           (s, r) => s + monthlyPaise(r.recurringAmountPaise, r.billingInterval),
           0,
@@ -464,7 +466,7 @@ export class AdminMetricsService {
         select: { id: true, name: true },
       }),
       this.prisma.subscription.findMany({
-        where: { restaurantId: { in: ids }, source: 'dodo' },
+        where: { restaurantId: { in: ids }, source: GATEWAY_BILLED_WHERE },
         orderBy: { createdAt: 'desc' },
         select: {
           restaurantId: true,
