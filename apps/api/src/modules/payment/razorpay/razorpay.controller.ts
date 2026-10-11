@@ -31,6 +31,7 @@ import {
   GatewayChargeNotTakenException,
   gatewayErrorStatus,
   roundMoney,
+  tenantWebhookEventId,
 } from 'src/lib/payments';
 import { GatewayAttemptService } from '../gateway-attempt.service';
 import { PosRazorpayCreateOrderDto, PosRazorpayVerifyDto } from './dto';
@@ -277,8 +278,13 @@ export class RazorpayWebhookController {
       `Razorpay webhook: ${eventType}${businessId ? ` (business=${businessId})` : ''}`,
     );
 
-    // Idempotency check
-    const eventId = `rzp_${payload.event}_${entity?.id || Date.now()}`;
+    // Idempotency, scoped to this business's endpoint (a key shared across
+    // businesses would let one tenant's signed event shadow another's).
+    const eventId = tenantWebhookEventId(
+      'razorpay',
+      businessId ?? null,
+      `${eventType}:${entity?.id || Date.now()}`,
+    );
     const existing = await this.prisma.webhookEvent.findUnique({
       where: { eventId },
     });
@@ -333,6 +339,7 @@ export class RazorpayWebhookController {
               provider: 'razorpay',
               eventType,
               eventId,
+              restaurantId: businessId ?? null,
               payload: payload as Prisma.InputJsonValue,
               status: 'failed',
               errorMessage: (error as Error)?.message ?? 'unknown error',
@@ -365,6 +372,7 @@ export class RazorpayWebhookController {
         provider: 'razorpay',
         eventType,
         eventId,
+        restaurantId: businessId ?? null,
         payload: payload as Prisma.InputJsonValue,
         status,
         errorMessage,
