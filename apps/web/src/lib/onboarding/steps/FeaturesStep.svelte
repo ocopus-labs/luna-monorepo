@@ -279,10 +279,7 @@
     {#if slotWarning}
       <Alert tone="warning">
         {slotWarning}
-        <a
-          href="/dashboard/billing"
-          class="font-medium text-primary underline-offset-4 hover:underline">See plans</a
-        >
+        <Button variant="link" size="sm" href="/dashboard/billing">See plans</Button>
       </Alert>
     {:else if notice}
       <Alert tone="info">{notice}</Alert>
@@ -333,12 +330,7 @@
           </div>
           <div class="flex shrink-0 flex-col items-end gap-1">
             <Badge tone="outline">{TIER_LABELS[feature.minimumTier]}</Badge>
-            <a
-              href="/dashboard/billing"
-              class="text-xs font-medium text-primary underline-offset-4 hover:underline"
-            >
-              See plans
-            </a>
+            <Button variant="link" size="sm" href="/dashboard/billing">See plans</Button>
           </div>
         </li>
       {/each}

@@ -127,7 +127,7 @@
             <Table.Cell class="text-xs text-muted-foreground">
               {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
                 >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
-                online{:else}<span class="text-warning-soft-foreground"
+                online{:else}<span class="text-warning"
                   >None yet</span
                 >{/if}
             </Table.Cell>

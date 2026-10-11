@@ -104,7 +104,7 @@
       </p>
     {:else if a.kind === 'soon'}
       <p
-        class="flex min-h-11 items-center justify-center gap-2 rounded-lg bg-muted px-3 text-sm font-medium text-muted-foreground"
+        class="flex min-h-11 items-center gap-2 text-sm font-medium text-muted-foreground"
       >
         <Icon name="time" size={16} class="shrink-0" />
         {choice.label}
