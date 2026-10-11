@@ -263,10 +263,12 @@ export class PlatformInvoiceService implements OnModuleInit {
   /** BE-INV-02 / BE-INV-11 boot checks. */
   onModuleInit() {
     const billing = billingConfig();
-    // Razorpay (and its fake) is never merchant of record: we invoice every
-    // charge, so production refuses to boot without the seller config.
+    // We invoice whenever something can charge without Dodo invoicing it:
+    // the fake, Razorpay keys, or Dodo (legacy rows charge whatever the
+    // new-checkout gateway is) not merchant of record. Razorpay by default
+    // without keys sells nothing, so it needs no seller config yet.
     const ownInvoicesRequired =
-      billing.gateway !== 'dodo' ||
+      billing.gateway === 'fake' ||
       !!billing.rzp.keyId ||
       !billing.merchantOfRecord;
     const problems = platformInvoiceBootProblems({
