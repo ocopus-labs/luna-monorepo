@@ -1,5 +1,6 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
+import { compactQuery, type AdminInvoiceListParams } from './list';
 
 /**
  * Every GST invoice and credit note ocopus issued to the businesses it bills
@@ -11,15 +12,8 @@ import type { PolicyClient } from '../http/clients';
 export type AdminPlatformInvoice = Schema<'AdminPlatformInvoiceRowDto'>;
 export type AdminPlatformInvoicePage = Schema<'AdminPlatformInvoiceListDto'>;
 
-export interface AdminInvoiceQuery {
-  kind?: 'invoice' | 'credit_note';
-  /** Leading part of a document number. */
-  number?: string;
-  /** ISO instants, `[from, to)`. */
-  from?: string;
-  to?: string;
-  cursor?: string | null;
-}
+/** Register query: IST days, newest issued first by default, cursor-paged. */
+export type AdminInvoiceQuery = AdminInvoiceListParams;
 
 export const adminInvoiceKeys = {
   list: (query: Omit<AdminInvoiceQuery, 'cursor'> = {}) =>
@@ -33,13 +27,10 @@ export function fetchAdminInvoices(
   return unwrap(
     client.api.GET('/api/v1/admin/billing/invoices', {
       params: {
-        query: {
-          ...(query.kind ? { kind: query.kind } : {}),
+        query: compactQuery({
+          ...query,
           ...(query.number ? { number: query.number.trim().toUpperCase() } : {}),
-          ...(query.from ? { from: query.from } : {}),
-          ...(query.to ? { to: query.to } : {}),
-          ...(query.cursor ? { cursor: query.cursor } : {}),
-        },
+        }),
       },
     }),
   );

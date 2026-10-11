@@ -27,6 +27,8 @@
   } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
+  import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
+  import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { count } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -46,12 +48,12 @@
   const providers = createQuery(() => ({
     queryKey: adminRevenueKeys.aiProviders(),
     queryFn: () => fetchAiProviders(client),
-    staleTime: 0,
+    ...listFreshness,
   }));
   const models = createQuery(() => ({
     queryKey: adminRevenueKeys.aiModels(),
     queryFn: () => fetchAiModels(client),
-    staleTime: 0,
+    ...listFreshness,
   }));
   const providerSection = sectionState(
     () => providers,
@@ -61,7 +63,8 @@
     () => models,
     () => ({ isEmpty: (d) => d.length === 0 }),
   );
-  const reread = () => queryClient.invalidateQueries({ queryKey: ['admin', 'ai'] });
+  // Every change is audited: re-read every admin list, the audit log too.
+  const reread = () => queryClient.invalidateQueries({ queryKey: ['admin'] });
 
   let busy = $state<Record<string, boolean>>({});
   async function toggleProvider(p: AiProviderView, enabled: boolean) {
@@ -152,7 +155,18 @@
     title="AI providers"
     lead="The providers and models the assistant can use, for every business. Keys are set in the API’s environment, never here."
     class="pb-0 sm:pb-0"
-  />
+  >
+    {#snippet actions()}
+      <UpdatedStamp
+        updatedAt={Math.min(providers.dataUpdatedAt, models.dataUpdatedAt)}
+        fetching={providers.isFetching || models.isFetching}
+        onRefresh={() => {
+          void providers.refetch();
+          void models.refetch();
+        }}
+      />
+    {/snippet}
+  </PageHeader>
 
   {#if providers.data && !providers.data.gateway.configured}
     <Alert tone="warning" title="The AI gateway isn’t set up">

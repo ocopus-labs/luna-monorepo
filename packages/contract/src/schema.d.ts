@@ -19156,12 +19156,12 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: string;
-                type?: string;
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
                 /** @description Live billing status. */
-                billingStatus?: string;
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -19219,12 +19219,12 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "name" | "type" | "status" | "createdAt" | "updatedAt";
-                status?: string;
-                type?: string;
+                status?: "active" | "inactive" | "suspended" | "deleted";
+                type?: "restaurant" | "cafe" | "bar" | "salon" | "gym" | "clinic" | "retail" | "other" | "food_truck" | "spa";
                 /** @description Live plan slug. */
                 plan?: string;
                 /** @description Live billing status. */
-                billingStatus?: string;
+                billingStatus?: "active" | "trialing" | "past_due" | "on_hold";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -19989,9 +19989,9 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: string;
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: string;
+                source?: "admin" | "free" | "trial" | "dodo" | "comp";
                 businessId?: string;
                 page?: number;
                 /**
@@ -20047,9 +20047,9 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "updatedAt" | "currentPeriodEnd";
                 /** @description Absent = live rows only; a status shows that state, history included. */
-                status?: string;
+                status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: string;
+                source?: "admin" | "free" | "trial" | "dodo" | "comp";
                 businessId?: string;
                 page?: number;
                 /**
@@ -20645,8 +20645,8 @@ export interface operations {
             query?: {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "processedAt" | "attempts";
-                provider?: string;
-                status?: string;
+                provider?: "dodo" | "razorpay" | "stripe";
+                status?: "failed" | "processing" | "processed" | "ignored" | "stale" | "needs_attention";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;

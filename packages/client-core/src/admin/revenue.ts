@@ -1,5 +1,10 @@
 import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
+import {
+  compactQuery,
+  type AdminAnnouncementListParams,
+  type BillingDriftListParams,
+} from './list';
 
 /**
  * Platform admin phase C (platform-admin brief §7, §12.2, §15.1): revenue
@@ -41,8 +46,8 @@ export const adminRevenueKeys = {
   analytics: (from: string, to: string) => ['admin', 'analytics', from, to] as const,
   liveStats: () => ['admin', 'live-stats'] as const,
   health: () => ['admin', 'health'] as const,
-  drifts: (status: 'open' | 'resolved') => ['admin', 'billing-drift', status] as const,
-  announcements: (page: number) => ['admin', 'announcements', page] as const,
+  drifts: (q: object) => ['admin', 'billing-drift', q] as const,
+  announcements: (q: object) => ['admin', 'announcements', q] as const,
   aiProviders: () => ['admin', 'ai', 'providers'] as const,
   aiModels: () => ['admin', 'ai', 'models'] as const,
 } as const;
@@ -138,9 +143,13 @@ export function fetchAdminHealth(client: PolicyClient): Promise<AdminHealth> {
 
 export function fetchBillingDrifts(
   client: PolicyClient,
-  status: 'open' | 'resolved' = 'open',
+  q: BillingDriftListParams = {},
 ): Promise<BillingDriftList> {
-  return unwrap(client.api.GET('/api/v1/admin/billing-drift', { params: { query: { status } } }));
+  return unwrap(
+    client.api.GET('/api/v1/admin/billing-drift', {
+      params: { query: compactQuery({ status: 'open' as const, limit: 25, ...q }) },
+    }),
+  );
 }
 
 export function acknowledgeBillingDrift(
@@ -197,10 +206,13 @@ export const ANNOUNCEMENT_TYPE_OPTIONS = [
   { value: 'maintenance', label: 'Maintenance' },
 ] as const;
 
-export function fetchAnnouncements(client: PolicyClient, page: number): Promise<AnnouncementList> {
+export function fetchAnnouncements(
+  client: PolicyClient,
+  q: AdminAnnouncementListParams = {},
+): Promise<AnnouncementList> {
   return unwrap(
     client.api.GET('/api/v1/admin/announcements', {
-      params: { query: { page: Math.max(1, page), limit: ANNOUNCEMENTS_PAGE_SIZE } },
+      params: { query: compactQuery({ limit: ANNOUNCEMENTS_PAGE_SIZE, ...q }) },
     }),
   );
 }

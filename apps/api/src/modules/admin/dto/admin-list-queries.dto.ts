@@ -45,11 +45,11 @@ export class AdminBusinessListQueryDto extends AdminOffsetListQueryDto {
 
   @IsOptional()
   @IsIn(BUSINESS_STATUSES)
-  status?: string;
+  status?: (typeof BUSINESS_STATUSES)[number];
 
   @IsOptional()
   @IsIn(Object.values(BUSINESS_TYPES))
-  type?: string;
+  type?: (typeof BUSINESS_TYPES)[keyof typeof BUSINESS_TYPES];
 
   /** Live plan slug. */
   @IsOptional()
@@ -59,7 +59,7 @@ export class AdminBusinessListQueryDto extends AdminOffsetListQueryDto {
   /** Live billing status. */
   @IsOptional()
   @IsIn(LIVE_STATUSES)
-  billingStatus?: string;
+  billingStatus?: (typeof LIVE_STATUSES)[number];
 }
 
 // ── Users (pa04) ─────────────────────────────────────────────────────────
@@ -111,7 +111,7 @@ export class AdminSubscriptionListQueryDto extends AdminOffsetListQueryDto {
   /** Absent = live rows only; a status shows that state, history included. */
   @IsOptional()
   @IsIn(SUBSCRIPTION_STATUSES)
-  status?: string;
+  status?: (typeof SUBSCRIPTION_STATUSES)[number];
 
   @IsOptional()
   @Matches(ID_TOKEN)
@@ -119,7 +119,7 @@ export class AdminSubscriptionListQueryDto extends AdminOffsetListQueryDto {
 
   @IsOptional()
   @IsIn(SUBSCRIPTION_SOURCES)
-  source?: string;
+  source?: (typeof SUBSCRIPTION_SOURCES)[number];
 
   @IsOptional()
   @Matches(ID_TOKEN)
@@ -151,11 +151,11 @@ export class AdminWebhookListQueryDto extends AdminOffsetListQueryDto {
 
   @IsOptional()
   @IsIn(WEBHOOK_PROVIDERS)
-  provider?: string;
+  provider?: (typeof WEBHOOK_PROVIDERS)[number];
 
   @IsOptional()
   @IsIn(WEBHOOK_EVENT_STATUSES)
-  status?: string;
+  status?: (typeof WEBHOOK_EVENT_STATUSES)[number];
 
   /** Part of an event type (`subscription.`, `payment.succeeded`). */
   @IsOptional()

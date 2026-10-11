@@ -21,7 +21,7 @@ const row = (over: Partial<AdminSubscriptionRow> = {}) =>
 
 describe('admin subscriptions (pa06)', () => {
   it('sends only the filters that are set, trimmed', () => {
-    expect(adminSubscriptionParams({ page: 0, status: '', search: '  ' })).toEqual({
+    expect(adminSubscriptionParams({ page: 0, status: '' as never, search: '  ' })).toEqual({
       page: 1,
       limit: 25,
     });

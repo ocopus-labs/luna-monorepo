@@ -10,6 +10,8 @@
   import { TIER_LABELS, planSlugToTier } from '@ocopus/domain';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
+  import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
+  import { listFreshness } from '$lib/admin/list/freshness.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -23,7 +25,7 @@
   const plans = createQuery(() => ({
     queryKey: adminConsoleKeys.plans(),
     queryFn: () => fetchAdminPlans(client),
-    staleTime: 0,
+    ...listFreshness,
   }));
   const section = sectionState(
     () => plans,
@@ -45,6 +47,11 @@
     lead="Prices are per business, per month, before GST. A plan with subscribers can’t change its price, product or limits: create a new version and move people with Change plan."
   >
     {#snippet actions()}
+      <UpdatedStamp
+        updatedAt={plans.dataUpdatedAt}
+        fetching={plans.isFetching}
+        onRefresh={() => plans.refetch()}
+      />
       <Button href="/admin/plans/new"><Icon name="plus" /> New plan</Button>
     {/snippet}
   </PageHeader>
@@ -96,7 +103,9 @@
               </div>
               <span class="font-mono text-xs text-muted-foreground">{p.slug}</span>
             </Table.Cell>
-            <Table.Cell><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell>
+            <Table.Cell
+              ><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell
+            >
             <Table.Cell numeric class="text-sm font-medium">
               {#if planSlugToTier(p.slug) === 'FREE'}Free{:else if contactSales(p)}Custom{:else}{list(
                   p.priceMonthly,
@@ -127,9 +136,7 @@
             <Table.Cell class="text-xs text-muted-foreground">
               {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
                 >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
-                online{:else}<span class="text-warning"
-                  >None yet</span
-                >{/if}
+                online{:else}<span class="text-warning">None yet</span>{/if}
             </Table.Cell>
           </Table.Row>
         {/each}

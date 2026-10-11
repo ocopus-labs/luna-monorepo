@@ -10,6 +10,7 @@
     fetchAdminUsers,
     fetchPlatformAudit,
     formatDateTime,
+    invalidateAdmin,
     setAdminBusinessStatus,
     sourceLabel,
     transferAdminBusiness,
@@ -44,7 +45,9 @@
     decimalMoney,
   } from '$lib/admin/format';
   import { billingDate } from '$lib/billing/copy';
-  import { pageParam, setUrlParams } from '$lib/admin/url';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -67,44 +70,61 @@
     const t = page.url.searchParams.get('tab');
     return (TABS as readonly string[]).includes(t ?? '') ? (t as Tab) : 'overview';
   });
-  const tabPage = $derived(pageParam(page.url));
 
   const detail = createQuery(() => ({
     queryKey: adminConsoleKeys.business(id),
     queryFn: () => fetchAdminBusiness(client, id),
-    staleTime: 0,
+    ...listFreshness,
   }));
   const section = sectionState(
     () => detail,
     () => ({ isEmpty: () => false }),
   );
 
+  // Each tab is its own newest-first list with its own page key
+  // (`orders_page`…) and snapshot, so page 2 never repeats a row.
+  const tabSpec = (prefix: string) =>
+    new AdminList({ prefix, facets: {}, sortKeys: ['createdAt'], defaultSort: 'createdAt' });
+  const ordersList = tabSpec('orders');
+  const paymentsList = tabSpec('payments');
+  const auditList = tabSpec('audit');
+  const tabQuery = (l: AdminList) => {
+    const { page: p, asOf } = l.params as { page: number; asOf?: string };
+    return asOf ? { page: p, asOf } : { page: p };
+  };
+
   const orders = createQuery(() => ({
-    queryKey: adminConsoleKeys.businessTab(id, 'orders', tabPage),
-    queryFn: () => fetchAdminBusinessOrders(client, id, tabPage),
+    queryKey: adminConsoleKeys.businessTab(id, 'orders', tabQuery(ordersList)),
+    queryFn: () => fetchAdminBusinessOrders(client, id, tabQuery(ordersList)),
     enabled: tab === 'orders',
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
   const payments = createQuery(() => ({
-    queryKey: adminConsoleKeys.businessTab(id, 'payments', tabPage),
-    queryFn: () => fetchAdminBusinessPayments(client, id, tabPage),
+    queryKey: adminConsoleKeys.businessTab(id, 'payments', tabQuery(paymentsList)),
+    queryFn: () => fetchAdminBusinessPayments(client, id, tabQuery(paymentsList)),
     enabled: tab === 'payments',
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
   const tenantAudit = createQuery(() => ({
-    queryKey: adminConsoleKeys.businessTab(id, 'audit', tabPage),
-    queryFn: () => fetchAdminBusinessAudit(client, id, tabPage),
+    queryKey: adminConsoleKeys.businessTab(id, 'audit', tabQuery(auditList)),
+    queryFn: () => fetchAdminBusinessAudit(client, id, tabQuery(auditList)),
     enabled: tab === 'audit',
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
+  $effect(() => {
+    if (orders.data && !orders.isPlaceholderData) ordersList.remember(orders.data.asOf);
+    if (payments.data && !payments.isPlaceholderData) paymentsList.remember(payments.data.asOf);
+    if (tenantAudit.data && !tenantAudit.isPlaceholderData)
+      auditList.remember(tenantAudit.data.asOf);
+  });
   const platformAudit = createQuery(() => ({
     queryKey: adminConsoleKeys.audit({ businessId: id }),
     queryFn: () => fetchPlatformAudit(client, { businessId: id }),
     enabled: tab === 'audit' || tab === 'billing',
-    staleTime: 0,
+    ...listFreshness,
   }));
 
   const tabs = $derived(
@@ -115,7 +135,7 @@
     })),
   );
 
-  const refresh = () => queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
+  const refresh = () => invalidateAdmin(queryClient);
 
   // ── Actions ────────────────────────────────────────────────────────────
   let statusOpen = $state(false);
@@ -374,6 +394,18 @@
         Customer details are masked. Reveal shows one order’s contact; you give a reason and it goes
         on the audit log.
       </p>
+      <ListToolbar
+        list={ordersList}
+        label="Orders"
+        total={orders.data?.total}
+        noun={['order', 'orders']}
+        updatedAt={orders.dataUpdatedAt}
+        fetching={orders.isFetching}
+        onRefresh={() => {
+          ordersList.release();
+          void orders.refetch();
+        }}
+      />
       {#if !orders.data}
         <TableSkeleton
           label="Loading orders"
@@ -434,12 +466,22 @@
         <Pager
           page={orders.data.page}
           totalPages={orders.data.totalPages}
-          total={orders.data.total}
-          noun={['order', 'orders']}
-          onPage={(p) => setUrlParams(page.url, { page: String(p) }, true)}
+          onPage={(p) => ordersList.setPage(p)}
         />
       {/if}
     {:else if tab === 'payments'}
+      <ListToolbar
+        list={paymentsList}
+        label="Payments"
+        total={payments.data?.total}
+        noun={['payment', 'payments']}
+        updatedAt={payments.dataUpdatedAt}
+        fetching={payments.isFetching}
+        onRefresh={() => {
+          paymentsList.release();
+          void payments.refetch();
+        }}
+      />
       {#if !payments.data}
         <TableSkeleton
           label="Loading payments"
@@ -485,9 +527,7 @@
         <Pager
           page={payments.data.page}
           totalPages={payments.data.totalPages}
-          total={payments.data.total}
-          noun={['payment', 'payments']}
-          onPage={(p) => setUrlParams(page.url, { page: String(p) }, true)}
+          onPage={(p) => paymentsList.setPage(p)}
         />
       {/if}
     {:else if tab === 'audit'}
@@ -514,6 +554,18 @@
       </section>
       <section aria-labelledby="tenant-rows" class="flex flex-col gap-3">
         <h2 id="tenant-rows" class="text-base font-semibold">The business’s own audit log</h2>
+        <ListToolbar
+          list={auditList}
+          label="Business audit log"
+          total={tenantAudit.data?.total}
+          noun={['entry', 'entries']}
+          updatedAt={tenantAudit.dataUpdatedAt}
+          fetching={tenantAudit.isFetching}
+          onRefresh={() => {
+            auditList.release();
+            void tenantAudit.refetch();
+          }}
+        />
         {#if !tenantAudit.data}
           <TableSkeleton label="Loading the audit log" headers={['Time', 'Who', 'Action', 'On']} />
         {:else}
@@ -553,9 +605,7 @@
           <Pager
             page={tenantAudit.data.page}
             totalPages={tenantAudit.data.totalPages}
-            total={tenantAudit.data.total}
-            noun={['entry', 'entries']}
-            onPage={(p) => setUrlParams(page.url, { page: String(p) }, true)}
+            onPage={(p) => auditList.setPage(p)}
           />
         {/if}
       </section>
