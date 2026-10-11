@@ -402,22 +402,18 @@
           : 'What each plan adds for this business. Every plan includes GST billing and kitchen tickets.',
       )}
       {#if plansSection.current.status === 'loading'}
-        <div
-          class="@container flex flex-col gap-5"
-          aria-busy="true"
-          aria-label="Loading plans"
-        >
+        <div class="@container flex flex-col gap-5" aria-busy="true" aria-label="Loading plans">
           <Skeleton class="h-10 w-64 rounded-lg" />
           <div class="grid gap-3 @xl:grid-cols-2 @[60rem]:grid-cols-4">
-          {#each [0, 1, 2, 3] as i (i)}
-            <div class="flex flex-col gap-4 rounded-xl border p-5">
-              <Skeleton class="h-5 w-24" /><Skeleton class="h-8 w-32" />
-              <Skeleton class="h-11 w-full" />
-              <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-4/5" /><Skeleton
-                class="h-4 w-3/5"
-              />
-            </div>
-          {/each}
+            {#each [0, 1, 2, 3] as i (i)}
+              <div class="flex flex-col gap-4 rounded-xl border p-5">
+                <Skeleton class="h-5 w-24" /><Skeleton class="h-8 w-32" />
+                <Skeleton class="h-11 w-full" />
+                <Skeleton class="h-4 w-full" /><Skeleton class="h-4 w-4/5" /><Skeleton
+                  class="h-4 w-3/5"
+                />
+              </div>
+            {/each}
           </div>
         </div>
       {:else if plansSection.current.status === 'error'}
@@ -461,7 +457,11 @@
         'Billing details',
         'Who the tax invoice is made out to. With a GSTIN you can claim the GST as input credit. Changes apply to future invoices.',
       )}
-      <BillingDetailsForm client={ws.client} businessId={ws.businessId} />
+      <BillingDetailsForm
+        client={ws.client}
+        businessId={ws.businessId}
+        readOnly={!ws.access.billingDetailsWrite}
+      />
     </section>
   {/if}
 </div>

@@ -37,6 +37,8 @@ export interface SettingsAccess {
   readonly isOwner: boolean;
   /** Our GST invoices: owners and the accountant (read-only, BE-INV-09). */
   readonly billingInvoices: boolean;
+  /** Saving the billing details (owners, active business). */
+  readonly billingDetailsWrite: boolean;
   readonly sections: Readonly<Record<SettingsSectionId, SectionAccess>>;
   /** General: identity + logo are owners only; defaults are MANAGER+. */
   readonly identityWrite: boolean;

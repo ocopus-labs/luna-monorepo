@@ -146,8 +146,7 @@
             class="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline"
           >
             Invoice <Icon name="arrow-up-right" size={16} /><span class="sr-only">
-              from Dodo Payments for {billingDate(inv.paidAt ?? inv.createdAt)}, opens in a new
-              tab</span
+              from Dodo Payments for {billingDate(inv.paidAt ?? inv.createdAt)}, opens in a new tab</span
             >
           </a>
         {:else if view.kind === 'pending'}
@@ -162,7 +161,7 @@
     {#if inv.creditNotes.length > 0}
       <ul class="flex flex-col gap-2 border-l-2 pl-4 sm:ml-36" aria-label="Credit notes">
         {#each inv.creditNotes as cn (cn.id)}
-          <li class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+          <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1">
             <span class="flex min-w-0 flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
               <Icon name="refund" size={16} />
               <span class="text-foreground">Credit note</span>
@@ -183,12 +182,14 @@
 {#if section.current.status === 'loading'}
   <ul class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading invoices">
     {#each [0, 1, 2] as i (i)}
-      <li class="grid items-center gap-4 py-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto]">
+      <li
+        class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-2 py-4 sm:grid-cols-[9rem_minmax(0,1fr)_auto]"
+      >
         <Skeleton class="h-4 w-24" />
-        <div class="flex flex-col gap-2">
+        <div class="col-start-1 row-start-2 flex flex-col gap-2 sm:col-start-2 sm:row-start-1">
           <Skeleton class="h-4 w-40" /><Skeleton class="h-3.5 w-64 max-w-full" />
         </div>
-        <Skeleton class="h-9 w-20 rounded-lg" />
+        <Skeleton class="row-span-2 h-9 w-20 justify-self-end rounded-lg sm:row-span-1" />
       </li>
     {/each}
   </ul>

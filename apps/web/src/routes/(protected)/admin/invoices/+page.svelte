@@ -113,6 +113,12 @@
   const set = (nextParams: Record<string, string | null>) => setUrlParams(page.url, nextParams);
   let numberText = $state(page.url.searchParams.get('number') ?? '');
   let timer: ReturnType<typeof setTimeout> | undefined;
+  // Follow back/forward and other URL changes; drop a pending debounce on leave.
+  $effect(() => {
+    const fromUrl = number;
+    if (fromUrl !== numberText.trim().toUpperCase()) numberText = fromUrl;
+  });
+  $effect(() => () => clearTimeout(timer));
   function onNumber(v: string) {
     numberText = v;
     clearTimeout(timer);
@@ -172,7 +178,8 @@
       <Table.Cell class="text-sm">
         <a
           href="/admin/businesses/{row.businessId}"
-          class="font-medium text-foreground underline-offset-4 hover:underline">{row.businessName}</a
+          class="font-medium text-foreground underline-offset-4 hover:underline"
+          >{row.businessName}</a
         >
       </Table.Cell>
       <Table.Cell class="text-sm">
@@ -238,6 +245,7 @@
         type="search"
         value={numberText}
         placeholder="OC/26-27/"
+        maxlength={16}
         class="uppercase tabular-nums"
         oninput={(e) => onNumber((e.currentTarget as HTMLInputElement).value)}
       />
