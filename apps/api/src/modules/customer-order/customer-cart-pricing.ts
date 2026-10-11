@@ -18,7 +18,7 @@ import {
 } from 'src/modules/tax/utils/order-pricing';
 import { roundMoney } from 'src/lib/payments';
 import type { OrderItem } from 'src/modules/order/interfaces';
-import { inventorySettingsOf } from '@ocopus/domain';
+import { inventorySettingsOf, resolveReadyToServe } from '@ocopus/domain';
 import { stockStateKey } from 'src/lib/inventory';
 import type {
   StockAvailabilityService,
@@ -83,6 +83,21 @@ export function resolveCartItems(
 ): { orderItems: OrderItem[]; menuItemMap: Map<string, CartMenuItem> } {
   const menuItemMap = new Map<string, CartMenuItem>();
   for (const mi of menu?.items ?? []) menuItemMap.set(mi.id, mi);
+  const categoryKitchen = new Map<string, { requiresKitchen?: boolean }>();
+  for (const c of menu?.categories ?? []) {
+    if (
+      c &&
+      typeof c === 'object' &&
+      typeof (c as { id?: unknown }).id === 'string'
+    ) {
+      const cat = c as { id: string; requiresKitchen?: unknown };
+      categoryKitchen.set(cat.id, {
+        ...(typeof cat.requiresKitchen === 'boolean' && {
+          requiresKitchen: cat.requiresKitchen,
+        }),
+      });
+    }
+  }
 
   const orderItems = lines.map((line, lineIndex): OrderItem => {
     const menuItem = menuItemMap.get(line.menuItemId);
@@ -122,6 +137,12 @@ export function resolveCartItems(
       line.modifiers,
       lineIndex,
     );
+    // Ready to serve, snapshotted now. The line still waits (`pending`) with
+    // the rest of the order for staff approval; accepting makes it `ready`.
+    const readyToServe = resolveReadyToServe(
+      menuItem,
+      menuItem.categoryId ? categoryKitchen.get(menuItem.categoryId) : null,
+    );
     return {
       id: uuidv4(),
       menuItemId: line.menuItemId,
@@ -134,6 +155,7 @@ export function resolveCartItems(
       ),
       ...(resolved.modifiers && { modifiers: resolved.modifiers }),
       status: 'pending' as const,
+      ...(readyToServe && { readyToServe: true }),
       categoryId: menuItem.categoryId,
     };
   });

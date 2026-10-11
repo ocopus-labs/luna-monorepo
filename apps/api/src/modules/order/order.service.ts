@@ -5,7 +5,13 @@ import {
   parseFinanceRange,
   type FinanceRange,
 } from 'src/lib/common/utils/finance-range.util';
-import { FINANCE_EXPORT_MAX_ROWS } from '@ocopus/domain';
+import {
+  FINANCE_EXPORT_MAX_ROWS,
+  canAddItems,
+  deriveOrderStatus as deriveStatusFromLines,
+  isKitchenLine,
+  resolveReadyToServe,
+} from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
@@ -892,33 +898,67 @@ export class OrderService {
   }
 
   /**
-   * Derive the order-level status from item statuses.
-   * Returns null if no transition should happen.
+   * Derive the order-level status from item statuses, or null for no change.
+   * The rules are `@ocopus/domain`'s `deriveOrderStatus`, shared with the web
+   * app: ready-to-serve lines are `ready` from the start and never hold the
+   * order, so an order of only those is `ready` at once and a mixed one moves
+   * to `preparing` only when the kitchen starts one of its own lines.
    */
   private deriveOrderStatus(
     items: OrderItem[],
     currentOrderStatus: string,
   ): string | null {
-    const nonCancelled = items.filter((i) => i.status !== 'cancelled');
-    if (nonCancelled.length === 0) return null;
+    return deriveStatusFromLines(items, currentOrderStatus);
+  }
 
-    const allServed = nonCancelled.every((i) => i.status === 'served');
-    const allReadyOrServed = nonCancelled.every(
-      (i) => i.status === 'ready' || i.status === 'served',
-    );
-    const anyPreparing = nonCancelled.some(
-      (i) =>
-        i.status === 'preparing' ||
-        i.status === 'ready' ||
-        i.status === 'served',
-    );
+  /**
+   * The menu's "ready to serve" resolution for a line (item override, else
+   * its category, else needs prep), stamped on the line once so a later menu
+   * edit never changes an open order.
+   */
+  static readyToServeOf(
+    menu: Pick<MenuResponse, 'categories'>,
+    menuItem: { categoryId?: string; requiresKitchen?: boolean | null },
+  ): boolean {
+    const category = menuItem.categoryId
+      ? menu.categories.find((c) => c.id === menuItem.categoryId)
+      : undefined;
+    return resolveReadyToServe(menuItem, category);
+  }
 
-    if (allServed && currentOrderStatus !== 'serving') return 'serving';
-    if (allReadyOrServed && !allServed && currentOrderStatus !== 'ready')
-      return 'ready';
-    if (anyPreparing && currentOrderStatus === 'active') return 'preparing';
-
-    return null;
+  /**
+   * The order status after lines join it (add-items, a merge), or null for
+   * no change. Only a `ready`/`serving` order moves: that one had only
+   * ready-to-serve lines left for the waiter. New kitchen lines send it back
+   * to the kitchen (`active`, or `preparing` when the kitchen already started
+   * one of its lines) and clear the stale `readyAt`/`servingAt`; ready-to-
+   * serve lines alone re-derive (served water + a new cola → `ready`). An
+   * `active` or `preparing` order keeps its status, as before.
+   */
+  static statusAfterAddingItems(
+    order: { status: string; timestamps: unknown },
+    newItems: readonly OrderItem[],
+    allItems: OrderItem[],
+    derive: (items: OrderItem[], current: string) => string | null,
+  ): { status: string; timestamps: OrderTimestamps } | null {
+    if (order.status !== 'ready' && order.status !== 'serving') return null;
+    const timestamps = {
+      ...((order.timestamps ?? {}) as OrderTimestamps),
+    };
+    const now = new Date().toISOString();
+    if (newItems.some(isKitchenLine)) {
+      delete timestamps.readyAt;
+      delete timestamps.servingAt;
+      const started = allItems.some(
+        (i) => isKitchenLine(i) && i.status !== 'pending',
+      );
+      return { status: started ? 'preparing' : 'active', timestamps };
+    }
+    const derived = derive(allItems, order.status);
+    if (!derived) return null;
+    if (derived === 'ready') timestamps.readyAt = now;
+    else if (derived === 'serving') timestamps.servingAt = now;
+    return { status: derived, timestamps };
   }
 
   /**
@@ -1507,19 +1547,6 @@ export class OrderService {
       if (!customer) throw new NotFoundException('Customer not found');
     }
 
-    // Build kitchen-requirement lookups for auto-ready logic
-    const categoryRequiresKitchenMap = new Map<string, boolean>();
-    for (const cat of menuForCategories.categories) {
-      categoryRequiresKitchenMap.set(cat.id, cat.requiresKitchen ?? true);
-    }
-    const menuItemRequiresKitchenMap = new Map<
-      string,
-      boolean | null | undefined
-    >();
-    for (const mi of menuForCategories.items) {
-      menuItemRequiresKitchenMap.set(mi.id, mi.requiresKitchen);
-    }
-
     const orderNumber = generateOrderNumber();
     const now = new Date().toISOString();
 
@@ -1527,12 +1554,11 @@ export class OrderService {
     const orderItems: OrderItem[] = priced.map((line, lineIndex) => {
       const menuItem = line.menuItem;
       const categoryId = menuItem.categoryId;
-      const itemRequiresKitchen = menuItemRequiresKitchenMap.get(menuItem.id);
-      const categoryRequiresKitchen = categoryId
-        ? categoryRequiresKitchenMap.get(categoryId)
-        : true;
-      const requiresKitchen =
-        itemRequiresKitchen ?? categoryRequiresKitchen ?? true;
+      // Ready to serve (bottled water): handed over as sold, never queued.
+      const readyToServe = OrderService.readyToServeOf(
+        menuForCategories,
+        menuItem,
+      );
 
       return {
         id: uuidv4(),
@@ -1542,7 +1568,8 @@ export class OrderService {
         basePrice: line.basePrice,
         totalPrice: line.totalPrice,
         ...(line.modifiers && { modifiers: line.modifiers }),
-        status: requiresKitchen ? 'pending' : 'ready',
+        status: readyToServe ? 'ready' : 'pending',
+        ...(readyToServe && { readyToServe: true }),
         categoryId,
         ...(overridden.has(lineIndex) && { stockOverride: true }),
       };
@@ -1718,11 +1745,28 @@ export class OrderService {
       options?.performedBy,
     );
 
+    // An order of only ready-to-serve lines (a water bottle, a cola) has
+    // nothing for the kitchen: it is `ready` as it is placed.
+    const initialStatus =
+      this.deriveOrderStatus(orderItems, 'active') === 'ready'
+        ? 'ready'
+        : 'active';
+    if (initialStatus === 'ready') {
+      timestamps.readyAt = now;
+      auditTrail.push({
+        action: 'order.auto_status_ready',
+        performedBy: 'system',
+        performedAt: now,
+        details: { trigger: 'ready_to_serve', previousStatus: 'active' },
+      });
+    }
+
     let order: Awaited<ReturnType<typeof this.createOrderTx>>;
     const tableSeat: { outcome?: TableSeatOutcome } = {};
     const stock: { states: CatalogStockStateChange[] } = { states: [] };
     try {
       order = await this.createOrderTx({
+        initialStatus,
         stock,
         tableSeat,
         seatTable,
@@ -1883,6 +1927,8 @@ export class OrderService {
     stock?: { states: CatalogStockStateChange[] };
     /** The business has the `tables` feature on. */
     seatTable?: boolean;
+    /** `ready` when every line is ready to serve; else `active`. */
+    initialStatus?: 'active' | 'ready';
   }) {
     const {
       businessId,
@@ -1937,7 +1983,7 @@ export class OrderService {
           // D10: a zero-total order is settled, so invoiced, as it is placed.
           ...(pricing.total > 0 ? {} : { invoicedAt: new Date() }),
           balanceDue: pricing.total,
-          status: 'active',
+          status: p.initialStatus ?? 'active',
           priority: dto.priority || 'normal',
           estimatedCompletionTime,
           timestamps: timestamps as unknown as object,
@@ -2437,8 +2483,10 @@ export class OrderService {
       const filteredOrders = orders
         .map((order) => {
           const items = order.items as unknown as OrderItem[];
+          // Ready to serve wins over routing: those lines reach no station.
           const stationItems = items.filter(
             (item) =>
+              isKitchenLine(item) &&
               item.categoryId &&
               station.categoryIds.includes(item.categoryId) &&
               item.status !== 'ready',
@@ -2447,7 +2495,7 @@ export class OrderService {
 
           const otherPendingItems = items.filter(
             (item) =>
-              item.status !== 'cancelled' &&
+              isKitchenLine(item) &&
               item.status !== 'served' &&
               (!item.categoryId ||
                 !station.categoryIds.includes(item.categoryId)),
@@ -2467,6 +2515,22 @@ export class OrderService {
         .filter(Boolean);
 
       return { orders: filteredOrders };
+    }
+
+    // The kitchen screen without a station: kitchen lines only, and an order
+    // with none (only ready-to-serve lines) isn't the kitchen's at all.
+    if (kitchenView) {
+      return {
+        orders: orders.flatMap((order) => {
+          const items = order.items as unknown as OrderItem[];
+          if (!items.some((item) => item.readyToServe)) return [order];
+          const kitchenItems = items.filter((item) => !item.readyToServe);
+          if (!kitchenItems.some(isKitchenLine)) return [];
+          return [
+            { ...order, items: kitchenItems as unknown as typeof order.items },
+          ];
+        }),
+      };
     }
 
     return { orders };
@@ -2871,6 +2935,7 @@ export class OrderService {
     const {
       order,
       previousStatus,
+      newStatus,
       existing,
       tableFreed,
       tableSeated,
@@ -3081,6 +3146,31 @@ export class OrderService {
           }
         }
 
+        // Accepting a QR / online order releases its ready-to-serve lines:
+        // they waited with the order and are `ready` now (never before staff
+        // approve). An order of only those is `ready` straight away.
+        let writtenStatus: string = dto.status;
+        if (dto.status === 'active' && existing.status === 'pending_approval') {
+          for (const item of items) {
+            if (item.readyToServe && item.status === 'pending') {
+              item.status = 'ready';
+            }
+          }
+          if (this.deriveOrderStatus(items, 'active') === 'ready') {
+            writtenStatus = 'ready';
+            timestamps.readyAt = now;
+            auditTrail.push({
+              action: 'order.auto_status_ready',
+              performedBy: 'system',
+              performedAt: now,
+              details: {
+                trigger: 'ready_to_serve',
+                previousStatus: 'active',
+              },
+            });
+          }
+        }
+
         const written = await tx.order.updateMany({
           where: {
             id: orderId,
@@ -3088,7 +3178,7 @@ export class OrderService {
             status: existing.status,
           },
           data: {
-            status: dto.status,
+            status: writtenStatus,
             items: items as unknown as object[],
             timestamps: timestamps as unknown as object,
             auditTrail: auditTrail as unknown as object[],
@@ -3293,6 +3383,7 @@ export class OrderService {
         return {
           order: updated,
           previousStatus: existing.status,
+          newStatus: writtenStatus,
           existing,
           tableFreed,
           tableSeated,
@@ -3313,7 +3404,7 @@ export class OrderService {
         businessId,
         orderId,
         previousStatus,
-        dto.status,
+        newStatus,
         order,
       ),
     );
@@ -3400,7 +3491,14 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
-        if (existing.status !== 'active') {
+        // Open while `active`, and on an order the kitchen has nothing on
+        // (only ready-to-serve lines: the water went first, food follows).
+        if (
+          !canAddItems({
+            status: existing.status,
+            items: existing.items as unknown as OrderItem[],
+          })
+        ) {
           throw new BadRequestException('Cannot modify a non-active order');
         }
         const afterPayment = OrderService.assertCanEditSettledOrder(
@@ -3412,18 +3510,22 @@ export class OrderService {
         const existingItems = existing.items as unknown as OrderItem[];
         const auditTrail = existing.auditTrail as unknown as OrderAuditEntry[];
 
-        const newItems: OrderItem[] = priced.map((line, lineIndex) => ({
-          id: uuidv4(),
-          menuItemId: line.menuItem.id,
-          name: line.name,
-          quantity: line.quantity,
-          basePrice: line.basePrice,
-          totalPrice: line.totalPrice,
-          ...(line.modifiers && { modifiers: line.modifiers }),
-          status: 'pending' as const,
-          categoryId: line.menuItem.categoryId,
-          ...(overridden.has(lineIndex) && { stockOverride: true }),
-        }));
+        const newItems: OrderItem[] = priced.map((line, lineIndex) => {
+          const readyToServe = OrderService.readyToServeOf(menu, line.menuItem);
+          return {
+            id: uuidv4(),
+            menuItemId: line.menuItem.id,
+            name: line.name,
+            quantity: line.quantity,
+            basePrice: line.basePrice,
+            totalPrice: line.totalPrice,
+            ...(line.modifiers && { modifiers: line.modifiers }),
+            status: readyToServe ? ('ready' as const) : ('pending' as const),
+            ...(readyToServe && { readyToServe: true }),
+            categoryId: line.menuItem.categoryId,
+            ...(overridden.has(lineIndex) && { stockOverride: true }),
+          };
+        });
         // New lines are rated under the order's own tax context (legacy
         // orders re-price at their blended rate regardless).
         const existingPricing = existing.pricing as unknown as OrderPricing;
@@ -3472,7 +3574,29 @@ export class OrderService {
           },
         });
 
-        return this.withStock(
+        // A kitchen line on an order that was `ready`/`serving` (only
+        // ready-to-serve lines so far) sends it back to the kitchen; ready-
+        // to-serve lines alone just re-derive (served water + a new cola →
+        // `ready`).
+        const moved = OrderService.statusAfterAddingItems(
+          existing,
+          newItems,
+          allItems,
+          (items, current) => this.deriveOrderStatus(items, current),
+        );
+        if (moved) {
+          auditTrail.push({
+            action: `order.auto_status_${moved.status}`,
+            performedBy: 'system',
+            performedAt: now,
+            details: {
+              trigger: 'items_added',
+              previousStatus: existing.status,
+            },
+          });
+        }
+
+        const written = await this.withStock(
           tx,
           businessId,
           existing.id,
@@ -3481,12 +3605,29 @@ export class OrderService {
             items: allItems,
             pricing,
             auditTrail,
+            ...(moved && {
+              status: moved.status,
+              timestamps: moved.timestamps,
+            }),
           }),
         );
+        return { ...written, moved, previousStatus: existing.status };
       },
     );
 
     emitCatalogStockState(this.eventEmitter, businessId, result.stockStates);
+    if (result.moved) {
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          orderId,
+          result.previousStatus,
+          result.moved.status,
+          result.order,
+        ),
+      );
+    }
     this.orderGateway.emitOrderUpdated(businessId, result.order);
     return {
       message: 'Items added to order',
@@ -3627,6 +3768,12 @@ export class OrderService {
             `Cannot move an item from '${oldStatus}' to '${status}'`,
           );
         }
+        // Ready to serve skips the kitchen: the waiter only serves it.
+        if (item.readyToServe && status !== 'served') {
+          throw new BadRequestException(
+            'This item is ready to serve and skips the kitchen. It can only be marked served.',
+          );
+        }
         item.status = status;
         OrderService.markKitchenStart(item, oldStatus);
 
@@ -3717,7 +3864,10 @@ export class OrderService {
           if (item.status === status) continue; // already there: no-op
           // Not allowed (e.g. a cancelled or served item): skip it rather
           // than fail the whole KDS bump.
-          if (!OrderService.canMoveItem(item.status, status)) {
+          if (
+            !OrderService.canMoveItem(item.status, status) ||
+            (item.readyToServe && status !== 'served')
+          ) {
             skippedItemIds.push(id);
             continue;
           }
@@ -4256,10 +4406,28 @@ export class OrderService {
         },
       });
 
+      // A `ready` target (only ready-to-serve lines) taking kitchen lines
+      // goes back to the kitchen, as add-items does.
+      const moved = OrderService.statusAfterAddingItems(
+        targetOrder,
+        sourceItems.filter((i) => i.status !== 'cancelled'),
+        mergedItems,
+        (items, current) => this.deriveOrderStatus(items, current),
+      );
+      if (moved) {
+        targetAudit.push({
+          action: `order.auto_status_${moved.status}`,
+          performedBy: 'system',
+          performedAt: now,
+          details: { trigger: 'merge', previousStatus: targetOrder.status },
+        });
+      }
+
       const written = await this.writeRepricedOrder(tx, targetOrder, staffId, {
         items: mergedItems,
         pricing: newPricing,
         auditTrail: targetAudit,
+        ...(moved && { status: moved.status, timestamps: moved.timestamps }),
       });
       // The moved lines' stock rows follow them (phase A follow-up): the
       // ledger, wastage log and refund restock read them by order.
@@ -4310,7 +4478,13 @@ export class OrderService {
         },
       });
 
-      return { updated: written.order, sourceOrder };
+      return {
+        updated: written.order,
+        sourceOrder,
+        targetMoved: moved
+          ? { from: targetOrder.status, to: moved.status }
+          : null,
+      };
     });
 
     // End source table session
@@ -4338,6 +4512,18 @@ export class OrderService {
         { ...result.sourceOrder, status: 'cancelled' },
       ),
     );
+    if (result.targetMoved && result.updated) {
+      this.eventEmitter.emit(
+        'order.status_changed',
+        new OrderStatusChangedEvent(
+          businessId,
+          result.updated.id,
+          result.targetMoved.from,
+          result.targetMoved.to,
+          result.updated,
+        ),
+      );
+    }
     this.orderGateway.emitOrderUpdated(businessId, result.updated);
 
     return { message: 'Orders merged', order: result.updated };
@@ -5052,6 +5238,13 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        // Only ready-to-serve lines (a water bottle): there is no ticket to
+        // print, so nothing is logged either.
+        if (!(existing.items as unknown as OrderItem[]).some(isKitchenLine)) {
+          throw new BadRequestException(
+            'Nothing on this order goes to the kitchen.',
+          );
+        }
         const auditTrail = (existing.auditTrail ??
           []) as unknown as OrderAuditEntry[];
         const printedBefore = auditTrail.some(
@@ -5089,9 +5282,9 @@ export class OrderService {
         ...(tableQrPin && { tableQrPin }),
         staffName: order.staffName,
         orderType: order.orderType,
-        items: (order.items as unknown as OrderItem[]).filter(
-          (item) => item.status !== 'cancelled',
-        ),
+        // Kitchen lines only: ready-to-serve lines are handed over at the
+        // till and never reach the kitchen, on the first print or a reprint.
+        items: (order.items as unknown as OrderItem[]).filter(isKitchenLine),
         createdAt: order.createdAt,
         printedAt: now,
         ...(isReprint && { reprintedAt: now }),

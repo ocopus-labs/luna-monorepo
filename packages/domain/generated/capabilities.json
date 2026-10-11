@@ -13,7 +13,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 668,
+  "routeCount": 669,
   "routes": [
     {
       "method": "GET",
@@ -7932,6 +7932,34 @@
       "routePath": "/business/:businessId/kitchen-stations/:stationId",
       "controller": "KitchenStationController",
       "handler": "update",
+      "file": "src/modules/kitchen-station/kitchen-station.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "kds"
+      ],
+      "plan": "kds",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/kitchen-stations/routes/:categoryId",
+      "routePath": "/business/:businessId/kitchen-stations/routes/:categoryId",
+      "controller": "KitchenStationController",
+      "handler": "routeCategory",
       "file": "src/modules/kitchen-station/kitchen-station.controller.ts",
       "mounted": true,
       "public": false,

@@ -175,7 +175,7 @@
                   {/snippet}
                 </DropdownMenu.Trigger>
                 <DropdownMenu.Content align="end" class="min-w-52">
-                  {#if canAddRound && o.orderType === 'dine_in' && o.status === 'active'}
+                  {#if canAddRound && o.orderType === 'dine_in' && o.canAddRound}
                     <DropdownMenu.Item onSelect={() => onRound(o)}
                       ><Icon name="plus" />Add items</DropdownMenu.Item
                     >

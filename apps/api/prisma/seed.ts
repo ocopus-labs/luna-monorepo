@@ -944,6 +944,40 @@ async function seedMenuItems() {
         createdAt: now,
         updatedAt: now,
       },
+      // Ready to serve: handed over as sold, never sent to the kitchen
+      // (`requiresKitchen: false` overrides the Beverages category).
+      {
+        id: uuidv4(),
+        name: 'Bottled Water',
+        description: 'Packaged drinking water, 500 ml',
+        price: 1.49,
+        categoryId: categories[6].id,
+        isAvailable: true,
+        isVegetarian: true,
+        isVegan: true,
+        isGlutenFree: true,
+        requiresKitchen: false,
+        preparationTime: 0,
+        sortOrder: 6,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: uuidv4(),
+        name: 'Cola (can)',
+        description: 'Chilled 330 ml can',
+        price: 1.99,
+        categoryId: categories[6].id,
+        isAvailable: true,
+        isVegetarian: true,
+        isVegan: true,
+        isGlutenFree: true,
+        requiresKitchen: false,
+        preparationTime: 0,
+        sortOrder: 7,
+        createdAt: now,
+        updatedAt: now,
+      },
 
       // Desserts
       {

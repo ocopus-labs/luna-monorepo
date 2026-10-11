@@ -34,6 +34,7 @@
     cn,
     type TenderOption,
   } from '@ocopus/ui';
+  import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import type { Snippet } from 'svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import { money, type QuoteView } from './money';
@@ -553,6 +554,10 @@
                       {m(serverLine?.unitMinor ?? v.menuAmountMinor / BigInt(line.quantity))} each
                     </span>
                   {/if}
+                {/if}
+                {#if v.item && !v.item.requiresKitchen}
+                  <!-- Handed over as sold: no kitchen ticket, ready at once. -->
+                  <ReadyToServeMark />
                 {/if}
                 {#if line.issue}
                   <span

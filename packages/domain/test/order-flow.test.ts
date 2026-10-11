@@ -11,11 +11,16 @@ import {
   ORDER_STATUS_META,
   ORDER_TRANSITIONS,
   ageBand,
+  canAddItems,
   canMoveItem,
   canMoveOrder,
   deriveOrderStatus,
   deriveReadiness,
+  isKitchenLine,
   isOpenSelfReport,
+  kitchenOverrideOf,
+  requiresKitchenOf,
+  resolveReadyToServe,
   lateByMinutes,
   nextItemStep,
   nextOrderVerb,
@@ -96,6 +101,67 @@ describe('deriveReadiness', () => {
     expect(deriveOrderStatus([{ status: 'served' }], 'ready')).toBe('serving');
     expect(deriveOrderStatus([{ status: 'pending' }], 'active')).toBeNull();
     expect(deriveOrderStatus([{ status: 'cancelled' }], 'active')).toBeNull();
+  });
+});
+
+describe('ready to serve (no kitchen)', () => {
+  it('the API derives order status through this package, so the two cannot drift', () => {
+    expect(service).toMatch(/deriveOrderStatus as deriveStatusFromLines/);
+    expect(service).toMatch(/return deriveStatusFromLines\(items, currentOrderStatus\)/);
+  });
+  it('resolves the item override, else the category, else needs prep', () => {
+    expect(resolveReadyToServe({ requiresKitchen: false }, { requiresKitchen: true })).toBe(true);
+    expect(resolveReadyToServe({ requiresKitchen: true }, { requiresKitchen: false })).toBe(false);
+    expect(resolveReadyToServe({ requiresKitchen: null }, { requiresKitchen: false })).toBe(true);
+    expect(resolveReadyToServe({}, { requiresKitchen: true })).toBe(false);
+    expect(resolveReadyToServe({}, {})).toBe(false);
+    expect(resolveReadyToServe(null, null)).toBe(false);
+  });
+  it('maps the tri-state override both ways', () => {
+    expect(kitchenOverrideOf(undefined)).toBe('inherit');
+    expect(kitchenOverrideOf(null)).toBe('inherit');
+    expect(kitchenOverrideOf(false)).toBe('ready');
+    expect(kitchenOverrideOf(true)).toBe('prep');
+    for (const o of ['inherit', 'ready', 'prep'] as const) expect(kitchenOverrideOf(requiresKitchenOf(o))).toBe(o);
+  });
+  it('an order of only ready-to-serve lines is ready at once', () => {
+    const items = [{ status: 'ready', readyToServe: true }, { status: 'ready', readyToServe: true }];
+    expect(deriveOrderStatus(items, 'active')).toBe('ready');
+    expect(deriveReadiness(items)).toMatchObject({ allReady: true, anyStarted: false, kitchen: 0 });
+  });
+  it('a mixed order waits only on its prep lines', () => {
+    const rts = { status: 'ready', readyToServe: true };
+    expect(deriveOrderStatus([{ status: 'pending' }, rts], 'active')).toBeNull();
+    expect(deriveOrderStatus([{ status: 'pending' }, { status: 'served', readyToServe: true }], 'active')).toBeNull();
+    expect(deriveOrderStatus([{ status: 'preparing' }, rts], 'active')).toBe('preparing');
+    expect(deriveOrderStatus([{ status: 'ready' }, rts], 'preparing')).toBe('ready');
+    // A legacy line created `ready` without the flag still counts as kitchen-started.
+    expect(deriveOrderStatus([{ status: 'pending' }, { status: 'ready' }], 'active')).toBe('preparing');
+    // The verb stays Start on a mixed order whose kitchen hasn't begun.
+    expect(nextOrderVerb({ status: 'active', items: [{ status: 'pending' }, rts] })).toEqual({
+      verb: 'start',
+      to: 'preparing',
+    });
+  });
+  it('a ready-to-serve line only moves to served', () => {
+    expect(canMoveItem('ready', 'served', 'active', true)).toBe(true);
+    expect(canMoveItem('ready', 'preparing', 'active', true)).toBe(false);
+    expect(canMoveItem('ready', 'preparing', 'active', false)).toBe(true);
+  });
+  it('kitchen lines leave out ready-to-serve and cancelled lines', () => {
+    expect(isKitchenLine({ status: 'pending' })).toBe(true);
+    expect(isKitchenLine({ status: 'ready', readyToServe: true })).toBe(false);
+    expect(isKitchenLine({ status: 'cancelled' })).toBe(false);
+  });
+  it('add-items is open on active orders and on orders the kitchen has nothing on', () => {
+    const rts = { status: 'ready', readyToServe: true };
+    expect(canAddItems({ status: 'active', items: [{ status: 'preparing' }] })).toBe(true);
+    expect(canAddItems({ status: 'ready', items: [rts] })).toBe(true);
+    expect(canAddItems({ status: 'serving', items: [{ status: 'served', readyToServe: true }] })).toBe(true);
+    expect(canAddItems({ status: 'ready', items: [rts, { status: 'ready' }] })).toBe(false);
+    expect(canAddItems({ status: 'preparing', items: [{ status: 'preparing' }] })).toBe(false);
+    expect(canAddItems({ status: 'completed', items: [rts] })).toBe(false);
+    expect(canAddItems({ status: 'pending_approval', items: [rts] })).toBe(false);
   });
 });
 

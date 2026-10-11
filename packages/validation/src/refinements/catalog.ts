@@ -145,6 +145,13 @@ export type ItemModifiersDraft = z.input<typeof itemModifiersDraftSchema>;
 export const FOOD_TYPES = ['veg', 'non_veg', 'unmarked'] as const;
 export type FoodType = (typeof FOOD_TYPES)[number];
 
+/**
+ * Ready to serve (no kitchen), per item: inherit the category's setting, or
+ * override it (`ready` = skips the kitchen, `prep` = needs the kitchen).
+ * Mirrors `@ocopus/domain` `KitchenOverride`.
+ */
+export const KITCHEN_OVERRIDES = ['inherit', 'ready', 'prep'] as const;
+
 export const comboComponentDraftSchema = z.object({
   menuItemId: z.string().min(1),
   name: z.string(),
@@ -167,6 +174,7 @@ export function menuItemDraftSchema(options: { minorDigits?: number; itemId?: st
       isVegan: z.boolean(),
       isGlutenFree: z.boolean(),
       isAvailable: z.boolean(),
+      kitchen: z.enum(KITCHEN_OVERRIDES),
       preparationTime: wholeString(
         0,
         CATALOG_LIMITS.preparationTime,
