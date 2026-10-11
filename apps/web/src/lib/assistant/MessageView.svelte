@@ -49,6 +49,8 @@
     onBranch?: () => void;
     onRate?: (rating: 'up' | 'down') => void;
     focusApproval?: boolean;
+    /** A stopped turn says it counted when the allowance is short (§5.2). */
+    stoppedCounts?: boolean;
   }
 
   let {
@@ -58,6 +60,7 @@
     timezone,
     currency,
     interrupted = false,
+    stoppedCounts = false,
     onRegenerate,
     onEdit,
     onBranch,
@@ -177,6 +180,15 @@
   const shownBelow = $derived(new Set(envelopes.map((c) => c.toolCallId)));
   const resources = $derived([...new Set(steps.map((s) => s.resource).filter(Boolean))].join(', '));
   const stopped = $derived(view.stopped.includes(message.id));
+  // BE-AI-07: a turn the per-turn ceiling ended carries a persisted part, so
+  // a reopened thread still says why it stopped.
+  const turnTooLarge = $derived(
+    message.parts.some(
+      (p) =>
+        p.type === 'data-turn-error' &&
+        (p.data as { code?: unknown } | undefined)?.code === 'TURN_TOO_LARGE',
+    ),
+  );
 
   // ── edit (user turn) ──
   let editing = $state(false);
@@ -289,8 +301,16 @@
       />
     {/each}
 
+    {#if turnTooLarge}
+      <p class="text-sm text-muted-foreground" data-testid="turn-too-large">
+        Stopped here. That question needed too much work in one go; try a narrower range or one item
+        at a time.
+      </p>
+    {/if}
     {#if stopped}
-      <p class="text-sm text-muted-foreground">Stopped</p>
+      <p class="text-sm text-muted-foreground">
+        Stopped{stoppedCounts ? ' · this still counted towards the allowance' : ''}
+      </p>
     {/if}
     {#if interrupted}
       <p

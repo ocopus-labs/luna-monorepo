@@ -59,7 +59,7 @@
         ? periodLabel(range, today)
         : '',
   );
-  const ready = $derived(!!p && !!access?.read && !!range.from);
+  const ready = $derived(!!p && !!access?.read && !!access?.summary && !!range.from);
 
   const summary = createQuery(() => ({
     queryKey: expenseKeys.summary(p?.businessId ?? '', range.from, range.to),

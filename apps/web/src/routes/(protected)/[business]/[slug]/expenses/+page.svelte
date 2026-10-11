@@ -42,7 +42,9 @@
    * server summary as a figure strip with deltas against the day before,
    * status tabs with the server's counts, a category filter, and the day's
    * expenses. `?date=` holds the day (a business-timezone key), so a past
-   * day is a link; filters and the page survive reload.
+   * day is a link; filters and the page survive reload. Without the summary
+   * (STAFF) there is no figure strip: the list is their own expenses, with
+   * each one's amount and approval status, and no totals.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -66,6 +68,7 @@
   const pageNo = $derived(Math.max(1, Number(params.get('page')) || 1));
   const openId = $derived(params.get('expense'));
   const ready = $derived(!!p && !!access?.read);
+  const totals = $derived(ready && !!access?.summary);
 
   const filters = $derived<ExpenseListFilters>({
     from: day,
@@ -79,12 +82,12 @@
   const summary = createQuery(() => ({
     queryKey: expenseKeys.summary(p?.businessId ?? '', day, day),
     queryFn: () => fetchExpenseSummary(client, p!.businessId, day, day),
-    enabled: ready && !!day,
+    enabled: totals && !!day,
   }));
   const previous = createQuery(() => ({
     queryKey: expenseKeys.summary(p?.businessId ?? '', before, before),
     queryFn: () => fetchExpenseSummary(client, p!.businessId, before, before),
-    enabled: ready && !!before,
+    enabled: totals && !!before,
   }));
   const list = createQuery(() => ({
     queryKey: expenseKeys.list(p?.businessId ?? '', filters),
@@ -98,7 +101,8 @@
     enabled: ready,
   }));
 
-  const cur = $derived(summary.data?.currency ?? p?.currency ?? 'INR');
+  const cur = $derived(summary.data?.currency ?? list.data?.currency ?? p?.currency ?? 'INR');
+  const own = $derived(!access?.summary || list.data?.scope === 'own');
   const vs = $derived(before ? shortDay(before) : '');
   const prev = $derived(previous.data ?? null);
   const s = $derived(summary.data ?? null);
@@ -183,7 +187,9 @@
   current="day"
   {today}
   defaultDate={day}
-  lead="What was spent, by day, and what still needs approving."
+  lead={own
+    ? 'The expenses you added, and where each one stands.'
+    : 'What was spent, by day, and what still needs approving.'}
   {exportHref}
 >
   {#snippet controls()}
@@ -196,15 +202,17 @@
     />
   {/snippet}
 
-  {#if summary.isError && !summary.data}
-    <ErrorState
-      title="Couldn’t load the day’s totals"
-      message={summary.error.message}
-      onRetry={() => summary.refetch()}
-      class="items-start text-left"
-    />
-  {:else}
-    <FigureStrip label="Expenses, {dayLabel}" caption={dayLabel} loading={summary.isPending} {lead} {figures} />
+  {#if totals}
+    {#if summary.isError && !summary.data}
+      <ErrorState
+        title="Couldn’t load the day’s totals"
+        message={summary.error.message}
+        onRetry={() => summary.refetch()}
+        class="items-start text-left"
+      />
+    {:else}
+      <FigureStrip label="Expenses, {dayLabel}" caption={dayLabel} loading={summary.isPending} {lead} {figures} />
+    {/if}
   {/if}
 
   <section aria-labelledby="list-h" class="flex flex-col gap-3">
@@ -251,7 +259,11 @@
       <EmptyState
         icon="receipts"
         align="start"
-        title={status || categoryId ? 'No expenses match these filters' : `Nothing spent on ${dayLabel}`}
+        title={status || categoryId
+          ? 'No expenses match these filters'
+          : own
+            ? `You added no expenses on ${dayLabel}`
+            : `Nothing spent on ${dayLabel}`}
         description={status || categoryId
           ? 'Try another day or clear the filters.'
           : access?.create

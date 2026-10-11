@@ -78,6 +78,7 @@ export function planRefDto(plan: PlanRef): BillingPlanRefDto {
     displayName: plan.displayName,
     maxTeamMembers: limitForApi(plan.maxTeamMembers),
     maxOrdersPerMonth: limitForApi(plan.maxOrdersPerMonth),
+    aiMessagesPerPeriod: limitForApi(plan.aiMessagesPerPeriod),
   };
 }
 

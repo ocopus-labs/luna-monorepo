@@ -124,7 +124,10 @@ export function createFakeModel(modelId = FAKE_MODEL_ID): MockLanguageModelV4 {
         chunks.push({
           type: 'finish',
           finishReason: { unified: 'tool-calls', raw: 'tool_calls' },
-          usage: usage(inputTokens, estimateTokens(plan.calls)),
+          usage: usage(
+            plan.inputTokens ?? inputTokens,
+            estimateTokens(plan.calls),
+          ),
         });
       } else {
         text('t1', plan.partial);

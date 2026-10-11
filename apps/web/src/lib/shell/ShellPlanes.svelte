@@ -39,6 +39,11 @@
      * column, and the page pins its own composer above the bottom nav.
      */
     flush?: boolean;
+    /**
+     * A third plane beside the page (the docked assistant, ≥ 1440 px). It
+     * positions itself; narrower widths overlay or use a sheet.
+     */
+    aside?: Snippet;
     children: Snippet;
   }
 
@@ -51,6 +56,7 @@
     contentClass = 'max-w-4xl',
     rail = 'full',
     flush = false,
+    aside,
     children,
   }: Props = $props();
 </script>
@@ -108,4 +114,5 @@
       </main>
     {/if}
   </div>
+  {#if aside}{@render aside()}{/if}
 </div>

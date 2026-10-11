@@ -70,6 +70,11 @@
   let price = $state(seed ? String(Number(seed.priceMonthly)) : '');
   let team = $state(limitIn(seed?.maxTeamMembers));
   let orders = $state(limitIn(seed?.maxOrdersPerMonth));
+  // Assistant allowance (BE-AI-05): planning numbers, not frozen with the
+  // price, so they can be tuned on a plan that has subscribers.
+  // A new plan starts with no assistant messages (the API default), not unlimited.
+  let aiMonth = $state(limitIn(seed?.aiMessagesPerPeriod ?? 0));
+  let aiTrial = $state(limitIn(seed?.aiTrialMessages ?? 0));
   let product = $state(seed?.dodoProductId ?? '');
   let isPublic = $state(seed?.isPublic ?? true);
   let sortOrder = $state(String(seed?.sortOrder ?? 0));
@@ -118,6 +123,8 @@
             currency: 'INR',
             maxTeamMembers: limitOut(team),
             maxOrdersPerMonth: limitOut(orders),
+            aiMessagesPerPeriod: limitOut(aiMonth),
+            aiTrialMessages: limitOut(aiTrial),
             dodoProductId: product.trim() || undefined,
             isPublic,
             sortOrder: Number(sortOrder) || 0,
@@ -133,6 +140,8 @@
         description: description.trim() || undefined,
         isPublic,
         sortOrder: Number(sortOrder) || 0,
+        aiMessagesPerPeriod: limitOut(aiMonth),
+        aiTrialMessages: limitOut(aiTrial),
       };
       if (!frozen) {
         body.priceMonthly = priceNum;
@@ -362,6 +371,27 @@
             placeholder="Unlimited"
           />
           <Field.Description>{limitPreview(orders, 'orders')}</Field.Description>
+        </Field.Root>
+      </div>
+    </div>
+    <div class="grid gap-4 py-5 md:grid-cols-[16rem_minmax(0,1fr)]">
+      <div>
+        <p class="text-sm font-medium">Assistant</p>
+        <p class="text-sm text-muted-foreground">
+          Messages each business can send the assistant. One question is one message. Blank is
+          unlimited; 0 means not included. Can be changed while the plan has subscribers.
+        </p>
+      </div>
+      <div class="grid max-w-xl gap-4 sm:grid-cols-2">
+        <Field.Root>
+          <Field.Label>Assistant messages per month</Field.Label>
+          <Input bind:value={aiMonth} inputmode="numeric" placeholder="Unlimited" />
+          <Field.Description>{limitPreview(aiMonth, 'messages a month')}</Field.Description>
+        </Field.Root>
+        <Field.Root>
+          <Field.Label>Assistant messages in the trial</Field.Label>
+          <Input bind:value={aiTrial} inputmode="numeric" placeholder="Unlimited" />
+          <Field.Description>{limitPreview(aiTrial, 'messages for the trial')}</Field.Description>
         </Field.Root>
       </div>
     </div>

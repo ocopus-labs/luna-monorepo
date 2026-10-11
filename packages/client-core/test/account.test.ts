@@ -220,10 +220,10 @@ describe('plans v2 (tiers, yearly list price, contact sales)', () => {
   });
 
   it('reads the assistant allowance; a missing one is not included', () => {
-    expect(pro.aiMessages).toEqual({ kind: 'limited', max: 1000 });
+    expect(pro.assistantMessages).toEqual({ kind: 'limited', max: 1000 });
     expect(pro.aiTrialMessages).toEqual({ kind: 'limited', max: 150 });
-    expect(free.aiMessages).toEqual({ kind: 'not-included' });
-    expect(starter.aiMessages).toEqual({ kind: 'not-included' });
+    expect(free.assistantMessages).toEqual({ kind: 'not-included' });
+    expect(starter.assistantMessages).toEqual({ kind: 'not-included' });
   });
 
   it('a contact-sales plan priced 0.00 is not the Free plan', () => {

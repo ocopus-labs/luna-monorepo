@@ -13,6 +13,11 @@ export interface CustomersAccess {
   readonly reason: CapabilityReason | null;
   /** The figure strip (ACCOUNTANT too). */
   readonly stats: boolean;
+  /**
+   * Money figures: spend, average order and order totals (MANAGER+). STAFF
+   * get them as null from the API, so the columns are not rendered at all.
+   */
+  readonly money: boolean;
   readonly create: boolean;
   readonly edit: boolean;
   /** Merge, erase, data export, consent writes, CSV (MANAGER+). */

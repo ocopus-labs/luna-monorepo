@@ -42,7 +42,10 @@
    * the current session; OWN/FO/MGR/STAFF open and close it; MANAGER+ read
    * history. The expected amount, the ledger and the movements are the
    * server's (BE-FIN-01); the page polls every 30 s while visible. A failed
-   * load hides Open: it never says "Drawer closed" after an error.
+   * load hides Open: it never says "Drawer closed" after an error. A blind
+   * count (STAFF, D7) is the server's call too: the response says `blind`
+   * and carries no expected amount, difference, totals or movements, so the
+   * page shows only the float and what the caller counted.
    */
   let { data }: PageProps = $props();
   const p = $derived(financePage(data));
@@ -70,7 +73,7 @@
 
   const session = $derived(current.data?.session ?? null);
   const cur = $derived(current.data?.currency ?? p?.currency ?? 'INR');
-  const blind = $derived(!!access?.blindCount);
+  const blind = $derived(!!current.data?.blind);
   let openDialog = $state(false);
   let closeSheet = $state(false);
   let notice = $state<{ tone: 'info' | 'warning'; text: string } | null>(null);
@@ -105,21 +108,21 @@
   }
 
   const lastClose = $derived(current.data?.lastClosed ?? null);
-  const lastDiff = $derived(lastClose ? differenceView(lastClose.difference, cur) : null);
+  const lastDiff = $derived(lastClose && !blind ? differenceView(lastClose.difference, cur) : null);
 
   const lead = $derived<Figure>(
     session
       ? blind
         ? {
             id: 'open',
-            label: 'Drawer open',
-            value: `Since ${time(session.openedAt)}`,
-            hint: 'You’ll see the expected amount after you count.',
+            label: 'Opening float',
+            value: money(session.openingAmount, cur),
+            hint: 'You count the cash when you close.',
           }
         : {
             id: 'expected',
             label: 'Expected in drawer',
-            value: money(session.expectedAmount, cur),
+            value: session.expectedAmount === null ? null : money(session.expectedAmount, cur),
             hint: `Opened with ${money(session.openingAmount, cur)}`,
             title: 'Opening float plus cash sales, minus cash refunds, from the server.',
           }
@@ -129,27 +132,25 @@
           value: 'Closed',
           tone: 'muted',
           hint: lastClose
-            ? `Closed ${when(lastClose.closedAt)} by ${lastClose.closedBy?.name ?? 'someone'} · ${lastDiff?.label.toLowerCase()}`
+            ? `Closed ${when(lastClose.closedAt)} by ${lastClose.closedBy?.name ?? 'someone'}${lastDiff ? ` · ${lastDiff.label.toLowerCase()}` : ''}`
             : 'Not opened yet. Count the float to start.',
         },
   );
+  const totals = $derived(blind ? null : (session?.totals ?? null));
   const figures = $derived<Figure[]>(
-    session && !blind
+    session && totals
       ? [
           {
             id: 'sales',
             label: 'Cash sales',
-            value: signed(session.totals.salesTotal, cur),
-            hint: `${session.totals.salesCount} ${session.totals.salesCount === 1 ? 'sale' : 'sales'}`,
+            value: signed(totals.salesTotal, cur),
+            hint: `${totals.salesCount} ${totals.salesCount === 1 ? 'sale' : 'sales'}`,
           },
           {
             id: 'refunds',
             label: 'Cash refunds',
-            value:
-              session.totals.refundsTotal > 0
-                ? minus(session.totals.refundsTotal, cur)
-                : money(0, cur),
-            hint: `${session.totals.refundsCount} ${session.totals.refundsCount === 1 ? 'refund' : 'refunds'}`,
+            value: totals.refundsTotal > 0 ? minus(totals.refundsTotal, cur) : money(0, cur),
+            hint: `${totals.refundsCount} ${totals.refundsCount === 1 ? 'refund' : 'refunds'}`,
           },
           {
             id: 'opened',
@@ -208,7 +209,13 @@
     {#if notice}
       <Alert tone={notice.tone}>{notice.text}</Alert>
     {/if}
-    {#if justClosed}
+    {#if justClosed?.blind}
+      <Alert tone="success" title="Drawer closed">
+        You counted {justClosed.actualAmount === null
+          ? '—'
+          : money(justClosed.actualAmount, justClosed.currency)}. A manager reviews the count.
+      </Alert>
+    {:else if justClosed && justClosed.expectedAmount !== null}
       {@const d = differenceView(justClosed.difference, justClosed.currency)}
       <Alert
         tone={d.tone === 'success' ? 'success' : d.tone === 'destructive' ? 'warning' : 'info'}
@@ -227,17 +234,22 @@
         <FigureStrip
           label="Cash drawer"
           loading
-          lead={{ id: 'x', label: 'Expected in drawer', value: null }}
-          figures={[
-            { id: 'a', label: 'Cash sales', value: null },
-            { id: 'b', label: 'Cash refunds', value: null },
-          ]}
+          lead={{ id: 'x', label: 'Drawer', value: null }}
+          figures={access.history
+            ? [
+                { id: 'a', label: 'Cash sales', value: null },
+                { id: 'b', label: 'Cash refunds', value: null },
+                { id: 'c', label: 'Open since', value: null },
+              ]
+            : []}
         />
-        <div class="divide-y border-y">
-          {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
-              <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
-            </div>{/each}
-        </div>
+        {#if access.history}
+          <div class="divide-y border-y">
+            {#each [0, 1, 2, 3] as i (i)}<div class="flex justify-between py-3">
+                <Skeleton class="h-4 w-32" /><Skeleton class="h-4 w-24" />
+              </div>{/each}
+          </div>
+        {/if}
       </div>
     {:else if current.isError && !current.data}
       <ErrorState
@@ -249,25 +261,19 @@
     {:else}
       <FigureStrip label="Cash drawer" {lead} {figures} />
 
-      {#if session}
+      {#if session && !blind && totals && session.expectedAmount !== null}
         <div class="grid gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-12">
           <section aria-labelledby="ledger-h" class="flex flex-col gap-2">
             <h2 id="ledger-h" class="text-[0.9375rem] font-semibold text-foreground">
               Reconciliation
             </h2>
-            {#if blind}
-              <p class="text-[0.875rem] text-muted-foreground">
-                You count blind: the expected amount shows on the last step of closing.
-              </p>
-            {:else}
-              <LedgerTable
-                caption="Reconciliation"
-                hideCaption
-                size="touch"
-                rows={ledgerRows(session.totals, cur)}
-                total={{ label: 'Expected in drawer', amount: money(session.expectedAmount, cur) }}
-              />
-            {/if}
+            <LedgerTable
+              caption="Reconciliation"
+              hideCaption
+              size="touch"
+              rows={ledgerRows(totals, cur)}
+              total={{ label: 'Expected in drawer', amount: money(session.expectedAmount, cur) }}
+            />
           </section>
           <section aria-labelledby="mov-h" class="flex flex-col gap-2">
             <h2 id="mov-h" class="text-[0.9375rem] font-semibold text-foreground">Movements</h2>
@@ -279,6 +285,16 @@
             />
           </section>
         </div>
+      {:else if session && blind}
+        <section aria-labelledby="blind-h" class="flex max-w-prose flex-col gap-2">
+          <h2 id="blind-h" class="text-[0.9375rem] font-semibold text-foreground">
+            Counting at close
+          </h2>
+          <p class="text-[0.875rem] leading-6 text-muted-foreground">
+            Count what’s in the drawer when you close it. The expected amount and the takings stay
+            with your manager, who reviews the count.
+          </p>
+        </section>
       {/if}
     {/if}
 
@@ -348,7 +364,7 @@
                       >{money(s.openingAmount, s.currency)}</td
                     >
                     <td class="py-2 pr-3 text-right text-foreground"
-                      >{money(s.expectedAmount, s.currency)}</td
+                      >{s.expectedAmount === null ? '—' : money(s.expectedAmount, s.currency)}</td
                     >
                     <td class="py-2 pr-3 text-right text-foreground"
                       >{s.actualAmount === null ? '—' : money(s.actualAmount, s.currency)}</td

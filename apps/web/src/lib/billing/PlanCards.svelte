@@ -15,7 +15,7 @@
     type UsageMetric,
   } from '@ocopus/client-core';
   import { Badge, Button, Icon, SegmentedControl } from '@ocopus/ui';
-  import { METRIC_COPY, count, priceView } from './copy';
+  import { METRIC_COPY, assistantAllowanceLine, count, priceView } from './copy';
   import { tierFeatures } from './plan-features';
   import { planChoice, plansNotice, type GstFlags } from './summary';
 
@@ -73,11 +73,7 @@
   }
 
   /** Pro's assistant allowance: "1,000 assistant messages a month". */
-  function assistantLine(plan: Plan): string | null {
-    if (plan.aiMessages.kind === 'not-included') return null;
-    if (plan.aiMessages.kind === 'unlimited') return 'Unlimited assistant messages';
-    return `${count(plan.aiMessages.max)} assistant messages a month`;
-  }
+  const assistantLine = assistantAllowanceLine;
   function trialLine(plan: Plan): string | null {
     return plan.aiTrialMessages.kind === 'limited'
       ? `${count(plan.aiTrialMessages.max)} during the trial`

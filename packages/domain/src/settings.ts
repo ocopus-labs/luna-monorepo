@@ -36,6 +36,8 @@ export const SETTINGS_SECTIONS = [
   'inventory',
   /** `settings.display`: the public order board switch and ready window. */
   'display',
+  /** `settings.assistant` (`PUT …/agent/settings`, owners). */
+  'assistant',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

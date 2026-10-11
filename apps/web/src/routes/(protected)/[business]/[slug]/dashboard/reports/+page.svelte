@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AskPrompt from '$lib/assistant/AskPrompt.svelte';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -501,9 +502,13 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if access.assistant}
-          <Button href="{base}/assistant" variant="ghost">
-            <Icon name="assistant" size={16} />Ask the assistant
-          </Button>
+          <!-- ANL-FR-50: names the range on screen so "this" reaches the assistant. -->
+          <AskPrompt
+            variant="popover"
+            label="Ask about this"
+            placeholder="Ask about these reports"
+            about={`Reports, ${rangeText}`}
+          />
         {/if}
         <PeriodStepper
           label={rangeText}

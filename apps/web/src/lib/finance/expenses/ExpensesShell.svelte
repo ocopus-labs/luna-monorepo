@@ -19,8 +19,8 @@
 
   /**
    * The frame every expenses screen shares (finance-brief §5.3): the
-   * "Expenses" header with the route tabs (Day · Month · Range · Approvals
-   * with the server's count, MGR+), the period control and actions on the
+   * "Expenses" header with the route tabs (Day · Month · Range for roles that
+   * read totals · Approvals with the server's count, MGR+), the period control and actions on the
    * right, and the sheets and dialogs — the expense sheet (`?expense=`), the
    * add/edit sheet and categories. The screen renders its content as
    * children. The feature-off and forbidden states render here, once.
@@ -75,10 +75,15 @@
   let conflict = $state(false);
 
   const base = $derived(p ? `${p.tenant}/expenses` : '');
+  // Month and Range are business totals: only for roles that read the summary.
   const tabs = $derived([
     { href: base, label: 'Day', current: current === 'day' },
-    { href: `${base}/month`, label: 'Month', current: current === 'month' },
-    { href: `${base}/range`, label: 'Range', current: current === 'range' },
+    ...(access?.summary
+      ? [
+          { href: `${base}/month`, label: 'Month', current: current === 'month' },
+          { href: `${base}/range`, label: 'Range', current: current === 'range' },
+        ]
+      : []),
     ...(access?.queue
       ? [
           {
@@ -133,6 +138,14 @@
     icon="forbidden"
     title="Your role can’t see expenses"
     body="Ask an owner if you need access."
+  />
+{:else if (current === 'month' || current === 'range') && !access.summary}
+  <StateNotice
+    icon="forbidden"
+    title="Your role can’t see expense totals"
+    body="You can add expenses and follow the ones you submitted on the Day view."
+    href={p ? `${p.tenant}/expenses` : null}
+    action="Open your expenses"
   />
 {:else}
   <div class="flex flex-col gap-6 pb-24 sm:pb-8">

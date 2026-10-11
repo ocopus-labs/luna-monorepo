@@ -1821,6 +1821,14 @@
       },
       "AdminPlanDetailDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05).",
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -1937,6 +1945,8 @@
           "dodoProductId",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "isPublic",
           "sortOrder",
           "status",
@@ -1968,6 +1978,14 @@
       },
       "AdminPlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per month; -1 = unlimited, 0 = none (BE-AI-05).",
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial.",
+            "type": "number"
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -2054,6 +2072,8 @@
           "dodoProductId",
           "maxTeamMembers",
           "maxOrdersPerMonth",
+          "aiMessagesPerPeriod",
+          "aiTrialMessages",
           "isPublic",
           "sortOrder",
           "status",
@@ -4895,6 +4915,11 @@
       },
       "BillingPlanRefDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business-local month. null = unlimited, 0 = none.",
+            "nullable": true,
+            "type": "number"
+          },
           "displayName": {
             "type": "string"
           },
@@ -4922,7 +4947,8 @@
           "slug",
           "displayName",
           "maxTeamMembers",
-          "maxOrdersPerMonth"
+          "maxOrdersPerMonth",
+          "aiMessagesPerPeriod"
         ],
         "type": "object"
       },
@@ -9751,6 +9777,16 @@
       },
       "CreatePlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business per month (BE-AI-05); -1 = unlimited,\n0 = none. Not frozen on subscribed plans: a planning number, tuned after\nlaunch. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial on this plan. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -10514,6 +10550,10 @@
             "description": "When these figures were computed (ISO).",
             "type": "string"
           },
+          "blind": {
+            "description": "The caller counts blind (no expected amount, difference or totals).",
+            "type": "boolean"
+          },
           "currency": {
             "type": "string"
           },
@@ -10542,6 +10582,7 @@
           }
         },
         "required": [
+          "blind",
           "session",
           "lastClosed",
           "currency",
@@ -10772,6 +10813,8 @@
       "CustomerFiguresDto": {
         "properties": {
           "avgOrder": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           },
           "firstVisitAt": {
@@ -10786,6 +10829,8 @@
             "type": "number"
           },
           "spendNet": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           }
         },
@@ -10928,7 +10973,8 @@
             "type": "number"
           },
           "spendNet": {
-            "description": "Spend on completed, paid orders net of refunds.",
+            "description": "Spend on completed, paid orders net of refunds. Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           },
           "status": {
@@ -11140,6 +11186,8 @@
             "type": "string"
           },
           "total": {
+            "description": "Null for STAFF (no money figures).",
+            "nullable": true,
             "type": "number"
           }
         },
@@ -11836,6 +11884,7 @@
             "type": "object"
           },
           "difference": {
+            "description": "Null for a blind viewer.",
             "nullable": true,
             "type": "number"
           },
@@ -11921,6 +11970,10 @@
             "nullable": true,
             "type": "number"
           },
+          "blind": {
+            "description": "True for a blind count (STAFF, or any role without money access): the\nexpected amount, the difference, the totals and the movements are left\nout (null / empty), so the till never sees what it should hold.",
+            "type": "boolean"
+          },
           "closedAt": {
             "format": "date-time",
             "nullable": true,
@@ -11946,19 +11999,20 @@
             "type": "object"
           },
           "difference": {
-            "description": "actual − expected: negative is short, positive is over.",
+            "description": "actual − expected: negative is short, positive is over. Null when `blind`.",
             "nullable": true,
             "type": "number"
           },
           "expectedAmount": {
-            "description": "Stored at close; for an open session, the live expected amount.",
+            "description": "Stored at close; for an open session, the live expected amount. Null when `blind`.",
+            "nullable": true,
             "type": "number"
           },
           "id": {
             "type": "string"
           },
           "movements": {
-            "description": "Every cash movement, newest first.",
+            "description": "Every cash movement, newest first. Empty when `blind`.",
             "items": {
               "$ref": "#/components/schemas/DrawerMovementDto"
             },
@@ -11992,7 +12046,14 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/DrawerTotalsDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerTotalsDto"
+              }
+            ],
+            "description": "The reconciliation ledger; null when `blind`.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
@@ -12000,6 +12061,7 @@
           "id",
           "status",
           "currency",
+          "blind",
           "openingAmount",
           "expectedAmount",
           "actualAmount",
@@ -12019,6 +12081,10 @@
           "actualAmount": {
             "nullable": true,
             "type": "number"
+          },
+          "blind": {
+            "description": "True for a blind count (STAFF, or any role without money access): the\nexpected amount, the difference, the totals and the movements are left\nout (null / empty), so the till never sees what it should hold.",
+            "type": "boolean"
           },
           "closedAt": {
             "format": "date-time",
@@ -12045,12 +12111,13 @@
             "type": "object"
           },
           "difference": {
-            "description": "actual − expected: negative is short, positive is over.",
+            "description": "actual − expected: negative is short, positive is over. Null when `blind`.",
             "nullable": true,
             "type": "number"
           },
           "expectedAmount": {
-            "description": "Stored at close; for an open session, the live expected amount.",
+            "description": "Stored at close; for an open session, the live expected amount. Null when `blind`.",
+            "nullable": true,
             "type": "number"
           },
           "id": {
@@ -12084,13 +12151,21 @@
             "type": "string"
           },
           "totals": {
-            "$ref": "#/components/schemas/DrawerTotalsDto"
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DrawerTotalsDto"
+              }
+            ],
+            "description": "The reconciliation ledger; null when `blind`.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
           "id",
           "status",
           "currency",
+          "blind",
           "openingAmount",
           "expectedAmount",
           "actualAmount",
@@ -12549,6 +12624,14 @@
             },
             "type": "array"
           },
+          "scope": {
+            "description": "`own` when the list is narrowed to the caller's own expenses (STAFF:\nthey never see what others spent); `all` for the whole business.",
+            "enum": [
+              "all",
+              "own"
+            ],
+            "type": "string"
+          },
           "total": {
             "type": "number"
           }
@@ -12557,7 +12640,8 @@
           "expenses",
           "total",
           "counts",
-          "currency"
+          "currency",
+          "scope"
         ],
         "type": "object"
       },
@@ -28147,6 +28231,38 @@
         },
         "type": "object"
       },
+      "UpdateAgentSettingsDto": {
+        "properties": {
+          "dailyLimitPerPerson": {
+            "description": "Messages per person per business-local day; `null` = no extra limit.",
+            "minimum": 1,
+            "nullable": true,
+            "type": "number"
+          },
+          "disabledProviders": {
+            "description": "Provider slugs this business opts out of (D19).",
+            "items": {
+              "maxLength": 40,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "expectedVersion": {
+            "description": "`version` from the last read; a stale one is 409 SETTINGS_CONFLICT.",
+            "minimum": 0,
+            "type": "number"
+          },
+          "roles": {
+            "description": "Which of manager and staff may use the assistant (owners always can).",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
       "UpdateAnnouncementDto": {
         "properties": {
           "content": {
@@ -29662,6 +29778,16 @@
       },
       "UpdatePlanDto": {
         "properties": {
+          "aiMessagesPerPeriod": {
+            "description": "Assistant messages per business per month (BE-AI-05); -1 = unlimited,\n0 = none. Not frozen on subscribed plans: a planning number, tuned after\nlaunch. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
+          "aiTrialMessages": {
+            "description": "Assistant messages for the whole trial on this plan. Defaults to 0.",
+            "minimum": -1,
+            "type": "number"
+          },
           "currency": {
             "default": "INR",
             "description": "ISO 4217, upper case.",
@@ -35182,6 +35308,60 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/agent/settings": {
+      "get": {
+        "operationId": "AgentController_getSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Agent"
+        ]
+      },
+      "put": {
+        "operationId": "AgentController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAgentSettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "Agent"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/agent/status": {
       "get": {
         "operationId": "AgentController_status",
@@ -35258,13 +35438,6 @@
         ],
         "responses": {
           "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
             "description": ""
           }
         },
@@ -38010,7 +38183,7 @@
             "description": ""
           }
         },
-        "summary": "Every member reads the open session and its ledger (finance-brief §3).",
+        "summary": "Every member reads the open session (finance-brief §3). The ledger, the\nexpected amount and the movements only reach the money roles; STAFF get\nthe blind view (`blind: true`).",
         "tags": [
           "CashDrawer"
         ]
@@ -38855,7 +39028,7 @@
             "description": ""
           }
         },
-        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).",
+        "summary": "Insights: net spend, business-timezone month, top customers by name only\n(no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).\nLifetime value and top spenders are money figures: MANAGER+ only, never\nSTAFF (ACCOUNTANT stays off the customer book).",
         "tags": [
           "Customer"
         ]
@@ -39603,6 +39776,7 @@
             "description": ""
           }
         },
+        "summary": "The latest orders; each `total` is null for STAFF (no money figures).",
         "tags": [
           "Customer"
         ]
@@ -40002,7 +40176,7 @@
             "description": ""
           }
         },
-        "summary": "A page of expenses (newest date first) with per-status counts for the\ntabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).",
+        "summary": "A page of expenses (newest date first) with per-status counts for the\ntabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9). STAFF\nget only their own rows, and the counts cover only those.",
         "tags": [
           "Expense"
         ]
@@ -40447,7 +40621,7 @@
             "description": ""
           }
         },
-        "summary": "Totals for a range (BE-FIN-08): pending + approved + paid, rejected\napart, by category and by month. Omit `from`/`to` for all time.",
+        "summary": "Totals for a range (BE-FIN-08): pending + approved + paid, rejected\napart, by category and by month. Omit `from`/`to` for all time. Money\nroles only: STAFF never see expense totals.",
         "tags": [
           "Expense"
         ]
@@ -40523,6 +40697,7 @@
             "description": ""
           }
         },
+        "summary": "One expense; STAFF only their own (someone else's is a 404).",
         "tags": [
           "Expense"
         ]
@@ -51141,6 +51316,7 @@
             "description": ""
           }
         },
+        "summary": "STAFF find only their own expenses (search never widens a list).",
         "tags": [
           "Search"
         ]

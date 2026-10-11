@@ -334,8 +334,8 @@ export interface Plan {
   readonly contactSales: boolean;
   readonly currency: string;
   readonly limits: Readonly<Record<PlanLimitKey, PlanLimit>>;
-  /** Assistant messages a business-local month; `not-included` = none. */
-  readonly aiMessages: PlanLimit;
+  /** Assistant messages a month (BE-AI-05); `not-included` when the plan has none. */
+  readonly assistantMessages: PlanLimit;
   /** The assistant allowance for a whole trial on this plan. */
   readonly aiTrialMessages: PlanLimit;
   /** The plan's `features` map; values are `true`/`false` or a tier word (`basic`). */
@@ -394,7 +394,7 @@ export function parsePlan(p: Record<string, unknown>): Plan {
       maxTeamMembers: toPlanLimit(p.maxTeamMembers),
       maxOrdersPerMonth: toPlanLimit(p.maxOrdersPerMonth),
     },
-    aiMessages: optionalLimit(p.aiMessagesPerPeriod),
+    assistantMessages: optionalLimit(p.aiMessagesPerPeriod),
     aiTrialMessages: optionalLimit(p.aiTrialMessages),
     features: featureMap(p.features),
     purchasable:

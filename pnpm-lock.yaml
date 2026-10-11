@@ -451,7 +451,7 @@ importers:
         specifier: ^5.104.1
         version: 5.104.1
       ai:
-        specifier: 7.0.128
+        specifier: ^7.0.128
         version: 7.0.128(zod@4.6.5)
       socket.io-client:
         specifier: ^4.8.4

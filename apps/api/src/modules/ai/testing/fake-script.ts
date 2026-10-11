@@ -16,6 +16,7 @@
  * | "fail" | calls `get-order` with an id that doesn't exist (tool error) |
  * | "provider error" | starts answering, then the provider drops |
  * | "slow" | a long answer streamed slowly (streaming screenshots) |
+ * | "everything" | keeps calling tools at 25k tokens a step (`TURN_TOO_LARGE`) |
  * | anything else | a short plain answer |
  *
  * A tool the role can't reach is called through `invoke_tool` when only the
@@ -28,6 +29,8 @@ export type FakePlan =
       kind: 'tool';
       preface?: string;
       calls: { toolName: string; input: Record<string, unknown> }[];
+      /** Reported input tokens for the step, overriding the estimate. */
+      inputTokens?: number;
     }
   | { kind: 'provider-error'; partial: string };
 
@@ -38,6 +41,9 @@ export interface FakePromptMessage {
 }
 
 const DEFAULT_DELAY_MS = 15;
+
+/** Tokens a "heavy" step reports, so three steps pass the 60k ceiling. */
+export const HEAVY_STEP_TOKENS = 25_000;
 const SLOW_DELAY_MS = 120;
 
 const INTRO =
@@ -142,6 +148,22 @@ export function planFakeTurn(
 ): FakePlan {
   const tools = new Set(toolNames);
   const last = prompt[prompt.length - 1];
+
+  const lastUserText = textOf(
+    [...prompt].reverse().find((m) => m.role === 'user')?.content,
+  ).toLowerCase();
+  // "Everything": a turn that never settles, so the per-turn token ceiling
+  // (BE-AI-07) is what ends it.
+  if (lastUserText.includes('everything')) {
+    const call = reach(tools, 'get-active-orders', {});
+    if (call) {
+      return {
+        kind: 'tool',
+        calls: [call],
+        inputTokens: HEAVY_STEP_TOKENS,
+      };
+    }
+  }
 
   // Tool results (or answered approvals) came back: close the turn in prose.
   if (last?.role === 'tool') {

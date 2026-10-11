@@ -22,6 +22,7 @@ export type SettingsSectionId =
   | 'inventory'
   | 'features'
   | 'api-keys'
+  | 'assistant-usage'
   | 'billing';
 
 export interface SectionAccess {
@@ -187,6 +188,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/features',
         icon: 'layers',
         description: 'What this business runs',
+      },
+      {
+        id: 'assistant-usage',
+        label: 'Assistant usage',
+        path: '/assistant-usage',
+        icon: 'assistant',
+        description: 'Messages used against the allowance',
       },
       {
         id: 'api-keys',

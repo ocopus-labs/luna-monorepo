@@ -39,16 +39,17 @@ export function drawerAccess(context: BusinessContext): DrawerAccess {
     open: check(businessRoute('cash-drawer/open', 'POST')).allowed,
     close: check(businessRoute('cash-drawer/close', 'POST')).allowed,
     history: check(businessRoute('cash-drawer/history')).allowed,
-    // D7: STAFF count blind; managers and owners see the expected amount while counting.
-    blindCount: context.role === 'staff',
+    // The blind count (D7) is the API's: STAFF responses carry `blind: true`
+    // and no expected amount, difference, totals or movements.
   };
 }
 
 /**
  * Expenses (finance-brief §3, §5.3): every member of a business with the
- * `expenses` feature reads; STAFF add; MANAGER+ edit, approve, reject and
- * manage categories; owners mark paid and delete; ACCOUNTANT reads and
- * exports (D3). A feature in grace keeps reads and disables every write.
+ * `expenses` feature reads; STAFF add and read only their own (no totals);
+ * MANAGER+ edit, approve, reject and manage categories; owners mark paid and
+ * delete; ACCOUNTANT reads and exports (D3). A feature in grace keeps reads
+ * and disables every write.
  */
 export function expensesAccess(context: BusinessContext): ExpensesAccess {
   const ctx = capabilityContext(context);
@@ -59,6 +60,7 @@ export function expensesAccess(context: BusinessContext): ExpensesAccess {
   return {
     read: read.allowed,
     reason: read.allowed ? null : read.reason,
+    summary: read.allowed && check(businessRoute('expenses/summary')).allowed,
     graceReadOnly: read.allowed && !create.allowed && create.reason === 'grace_readonly',
     create: create.allowed,
     edit: check(businessRoute('expenses/:id', 'PATCH')).allowed,

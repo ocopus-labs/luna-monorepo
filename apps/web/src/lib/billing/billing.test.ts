@@ -63,6 +63,7 @@ const ref = (slug: string, name = slug[0]!.toUpperCase() + slug.slice(1)) => ({
   displayName: name,
   maxTeamMembers: null,
   maxOrdersPerMonth: null,
+  aiMessagesPerPeriod: null,
 });
 
 function b(over: Partial<BusinessBilling> = {}): BusinessBilling {
@@ -486,9 +487,9 @@ describe('plans v2: tier feature lists from the registry', () => {
   });
 
   it('reads the Pro assistant allowance', () => {
-    expect(V_PRO.aiMessages).toEqual({ kind: 'limited', max: 1000 });
+    expect(V_PRO.assistantMessages).toEqual({ kind: 'limited', max: 1000 });
     expect(V_PRO.aiTrialMessages).toEqual({ kind: 'limited', max: 150 });
-    expect(V_STARTER.aiMessages).toEqual({ kind: 'not-included' });
+    expect(V_STARTER.assistantMessages).toEqual({ kind: 'not-included' });
   });
 });
 
@@ -634,5 +635,20 @@ describe('money guardrail', () => {
       expect(text, file).not.toMatch(/\.reduce\s*\(/);
       expect(text, file).not.toMatch(/(?:mrr|monthly|amount|tax|refunded)Paise\s*[+-]=?\s*[\w(]/i);
     }
+  });
+});
+
+describe('plan card assistant line (BE-AI-05)', () => {
+  it('states messages a month, unlimited, or nothing', async () => {
+    const { assistantAllowanceLine } = await import('./copy');
+    const with_ = (limit: unknown) => ({ ...PRO, assistantMessages: limit }) as unknown as Plan;
+    expect(assistantAllowanceLine(with_({ kind: 'limited', max: 1000 }))).toBe(
+      '1,000 assistant messages a month',
+    );
+    expect(assistantAllowanceLine(with_({ kind: 'unlimited' }))).toBe(
+      'Unlimited assistant messages',
+    );
+    expect(assistantAllowanceLine(with_({ kind: 'not-included' }))).toBeNull();
+    expect(assistantAllowanceLine(PRO)).toBeNull();
   });
 });

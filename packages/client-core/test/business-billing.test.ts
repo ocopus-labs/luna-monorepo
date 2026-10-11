@@ -19,7 +19,7 @@ const NOW = new Date('2026-10-20T10:00:00Z');
 const plan = (slug: string, price: string, purchasable = slug !== 'free'): Plan =>
   ({ slug, displayName: slug, priceMonthly: price, purchasable }) as unknown as Plan;
 const PLANS = [plan('free', '0.00'), plan('pro', '2499.00'), plan('enterprise', '8499.00')];
-const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null });
+const ref = (slug: string) => ({ id: slug, slug, displayName: slug, maxTeamMembers: null, maxOrdersPerMonth: null, aiMessagesPerPeriod: null });
 
 function b(over: Partial<BusinessBilling> = {}): BusinessBilling {
   return {

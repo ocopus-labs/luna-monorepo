@@ -64,6 +64,22 @@ export class CreatePlanDto {
   @Min(-1)
   maxOrdersPerMonth: number;
 
+  /**
+   * Assistant messages per business per month (BE-AI-05); -1 = unlimited,
+   * 0 = none. Not frozen on subscribed plans: a planning number, tuned after
+   * launch. Defaults to 0.
+   */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  aiMessagesPerPeriod?: number;
+
+  /** Assistant messages for the whole trial on this plan. Defaults to 0. */
+  @IsOptional()
+  @IsInt()
+  @Min(-1)
+  aiTrialMessages?: number;
+
   /** Display-only (D7: the registry decides access). Defaults to {}. */
   @IsOptional()
   @IsObject()

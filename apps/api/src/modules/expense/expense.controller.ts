@@ -10,6 +10,7 @@ import {
   Req,
   Res,
   HttpCode,
+  NotFoundException,
   HttpStatus,
   UsePipes,
   ValidationPipe,
@@ -57,7 +58,7 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 
 /** Add an expense: everyone who works the floor, never the accountant (D3). */
 const EXPENSE_CREATE_ROLES = [
@@ -89,6 +90,23 @@ const EXPENSE_EXPORT_ROLES = [
   USER_ROLES.ACCOUNTANT,
 ] as const;
 
+/**
+ * Business-wide expense figures (the summary and category totals): the money
+ * roles, MANAGER+ and ACCOUNTANT (`canSeeRevenue`). STAFF see no totals.
+ */
+const EXPENSE_SUMMARY_ROLES = [
+  ...EXPENSE_MANAGE_ROLES,
+  USER_ROLES.ACCOUNTANT,
+] as const;
+
+/**
+ * Whose expenses the caller may read. Money roles read the whole business;
+ * everyone else (STAFF, or an unknown role) reads only the rows they
+ * submitted, so the floor never sees what others spent.
+ */
+const ownRowsOnly = (req: AuditRequest, session: UserSession) =>
+  canSeeRevenue(req?.businessUser?.role) ? undefined : session.user.id;
+
 type AuditRequest = {
   businessUser?: { role?: string };
   ip?: string;
@@ -104,9 +122,10 @@ const ctxOf = (req: AuditRequest) => {
 };
 
 /**
- * Expenses (PRD 13 §5.3). Reads are open to every member of a business with
- * the `expenses` feature; writes per the role matrix in finance-brief §3
- * (ACCOUNTANT is read-only and may export, D3).
+ * Expenses (PRD 13 §5.3). Lists and single rows are open to every member of a
+ * business with the `expenses` feature, but STAFF get only the expenses they
+ * submitted; the summary is for the money roles. Writes per the role matrix
+ * in finance-brief §3 (ACCOUNTANT is read-only and may export, D3).
  */
 @Controller('business/:businessId/expenses')
 @UsePipes(new ValidationPipe({ transform: true }))
@@ -238,16 +257,20 @@ export class ExpenseController {
 
   /**
    * A page of expenses (newest date first) with per-status counts for the
-   * tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).
+   * tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9). STAFF
+   * get only their own rows, and the counts cover only those.
    */
   @Get()
   @ApiOkResponse({ type: ExpenseListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
     @Query() query: ExpenseListQueryDto,
+    @Session() session: UserSession,
+    @Req() req: AuditRequest,
   ) {
     const pagination = clampPagination(query.limit, query.offset);
     return this.expenseService.findAll(businessId, {
+      createdBy: ownRowsOnly(req, session),
       categoryId: query.categoryId,
       status: query.status,
       from: query.from ?? query.startDate,
@@ -344,10 +367,12 @@ export class ExpenseController {
 
   /**
    * Totals for a range (BE-FIN-08): pending + approved + paid, rejected
-   * apart, by category and by month. Omit `from`/`to` for all time.
+   * apart, by category and by month. Omit `from`/`to` for all time. Money
+   * roles only: STAFF never see expense totals.
    */
   @Get('summary')
   @ApiOkResponse({ type: ExpenseSummaryResponseDto })
+  @BusinessRoles(...EXPENSE_SUMMARY_ROLES)
   async getSummary(
     @Param('businessId') businessId: string,
     @Query() query: ExpenseSummaryQueryDto,
@@ -372,13 +397,20 @@ export class ExpenseController {
     return this.expenseService.findPending(businessId, pagination);
   }
 
+  /** One expense; STAFF only their own (someone else's is a 404). */
   @Get(':id')
   @ApiOkResponse({ type: ExpenseResponseDto })
   async findById(
     @Param('businessId') businessId: string,
     @Param('id') id: string,
+    @Session() session: UserSession,
+    @Req() req: AuditRequest,
   ) {
     const expense = await this.expenseService.findByIdOrFail(businessId, id);
+    const own = ownRowsOnly(req, session);
+    if (own !== undefined && expense.createdBy?.id !== own) {
+      throw new NotFoundException(`Expense with ID ${id} not found`);
+    }
     return { expense };
   }
 

@@ -127,7 +127,9 @@
 
 {#if !ws || !access}
   {@render children()}
-{:else if groups.length === 0 || !access.sections.general.read}
+{:else if (groups.length === 0 || !access.sections.general.read) && !(current?.id === 'assistant-usage' && readable)}
+  <!-- Staff have no other settings, but they read their own assistant usage
+       (brief §5.10), so that one page opens with the rail it shares. -->
   <StateNotice
     icon="forbidden"
     title="Settings are for owners and managers"
