@@ -97,9 +97,9 @@ export class BusinessBillingStateDto {
   /** Ex-GST recurring amount per month, in paise; null when not paying. */
   recurringAmountPaise: number | null;
   currency: string;
-  /** A Dodo customer exists, so the billing portal can open. */
+  /** Dodo's hosted billing portal can open (false for Razorpay rows: there is none). */
   hasBillingAccount: boolean;
-  /** A Dodo subscription backs this row. */
+  /** A gateway subscription (Dodo or Razorpay) backs this row. */
   hasPaidSubscription: boolean;
   /** The caller may change the plan (owner); managers read only. */
   canManage: boolean;

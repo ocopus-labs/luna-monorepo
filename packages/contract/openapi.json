@@ -5700,11 +5700,11 @@
             "type": "string"
           },
           "hasBillingAccount": {
-            "description": "A Dodo customer exists, so the billing portal can open.",
+            "description": "Dodo's hosted billing portal can open (false for Razorpay rows: there is none).",
             "type": "boolean"
           },
           "hasPaidSubscription": {
-            "description": "A Dodo subscription backs this row.",
+            "description": "A gateway subscription (Dodo or Razorpay) backs this row.",
             "type": "boolean"
           },
           "ownInvoicesRequired": {
@@ -13444,6 +13444,10 @@
       },
       "FakeAdvanceDto": {
         "properties": {
+          "businessId": {
+            "maxLength": 64,
+            "type": "string"
+          },
           "to": {
             "enum": [
               "renewal",
@@ -13458,7 +13462,24 @@
           }
         },
         "required": [
-          "to"
+          "to",
+          "businessId"
+        ],
+        "type": "object"
+      },
+      "FakeAdvanceResultDto": {
+        "properties": {
+          "status": {
+            "description": "The fake subscription's Razorpay state after the step.",
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "subscriptionId",
+          "status"
         ],
         "type": "object"
       },
@@ -24716,8 +24737,38 @@
         ],
         "type": "object"
       },
+      "RzpPlanIdInputDto": {
+        "properties": {
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "planId": {
+            "description": "An existing Razorpay plan to adopt (`plan_` + 14 characters).",
+            "pattern": "^plan_[A-Za-z0-9]{14}$",
+            "type": "string"
+          },
+          "slug": {
+            "maxLength": 64,
+            "type": "string"
+          }
+        },
+        "required": [
+          "interval",
+          "slug",
+          "planId"
+        ],
+        "type": "object"
+      },
       "RzpPlanListDto": {
         "properties": {
+          "enabled": {
+            "description": "Razorpay billing is configured (keys, or the fake).",
+            "type": "boolean"
+          },
           "mode": {
             "enum": [
               "test",
@@ -24725,19 +24776,159 @@
             ],
             "nullable": true,
             "type": "string"
+          },
+          "plans": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanRowDto"
+            },
+            "type": "array"
           }
         },
         "required": [
-          "mode"
+          "mode",
+          "enabled",
+          "plans"
+        ],
+        "type": "object"
+      },
+      "RzpPlanRowDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "rzpPlanIdMonthly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanIdYearly": {
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginMonthly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "rzpPlanOriginYearly": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "rzpPlanOriginMonthly",
+          "rzpPlanOriginYearly",
+          "slug",
+          "version",
+          "displayName",
+          "rzpPlanIdMonthly",
+          "rzpPlanIdYearly"
+        ],
+        "type": "object"
+      },
+      "RzpPlanSyncItemDto": {
+        "properties": {
+          "action": {
+            "enum": [
+              "verified",
+              "adopted",
+              "created",
+              "would_adopt",
+              "would_create",
+              "mismatch",
+              "ambiguous",
+              "refused"
+            ],
+            "type": "string"
+          },
+          "amountPaise": {
+            "description": "What Razorpay debits per cycle, incl. GST (paise).",
+            "type": "number"
+          },
+          "interval": {
+            "enum": [
+              "month",
+              "year"
+            ],
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "created",
+              "adopted"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "planId": {
+            "nullable": true,
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "version": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "interval",
+          "action",
+          "origin",
+          "slug",
+          "version",
+          "amountPaise",
+          "planId"
         ],
         "type": "object"
       },
       "RzpPlanSyncRequestDto": {
-        "properties": {},
+        "properties": {
+          "dryRun": {
+            "description": "Report only; nothing is created or stored. Default true.",
+            "type": "boolean"
+          },
+          "explicit": {
+            "description": "Existing Razorpay plans to adopt instead of matching or creating.",
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanIdInputDto"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "includeYearly": {
+            "description": "Yearly plans too (default: only while yearly billing is open).",
+            "type": "boolean"
+          }
+        },
         "type": "object"
       },
       "RzpPlanSyncResultDto": {
         "properties": {
+          "dryRun": {
+            "type": "boolean"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/RzpPlanSyncItemDto"
+            },
+            "type": "array"
+          },
           "mode": {
             "enum": [
               "test",
@@ -24747,7 +24938,9 @@
           }
         },
         "required": [
-          "mode"
+          "mode",
+          "dryRun",
+          "items"
         ],
         "type": "object"
       },
@@ -32116,6 +32309,13 @@
         },
         "responses": {
           "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FakeAdvanceResultDto"
+                }
+              }
+            },
             "description": ""
           }
         },

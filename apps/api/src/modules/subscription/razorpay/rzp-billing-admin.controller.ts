@@ -14,20 +14,8 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiProperty } from '@nestjs/swagger';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
-import { Type } from 'class-transformer';
-import {
-  ArrayMaxSize,
-  IsArray,
-  IsBoolean,
-  IsIn,
-  IsOptional,
-  IsString,
-  Matches,
-  MaxLength,
-  ValidateNested,
-} from 'class-validator';
 import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { UserSession } from 'src/lib/common';
@@ -36,95 +24,12 @@ import { AdminTwoFactorGuard } from 'src/modules/admin/admin-two-factor.guard';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RZP_BILLING_GATEWAY, type BillingGatewayV2 } from '../billing-gateway';
 import { PlanService } from '../plan.service';
-import { syncRzpPlans, type PlanSyncAction } from './rzp-plan-sync';
-
-const SYNC_ACTIONS: PlanSyncAction[] = [
-  'verified',
-  'adopted',
-  'created',
-  'would_adopt',
-  'would_create',
-  'mismatch',
-  'ambiguous',
-  'refused',
-];
-
-export class RzpPlanIdInputDto {
-  @IsString()
-  @MaxLength(64)
-  slug: string;
-
-  @ApiProperty({ enum: ['month', 'year'] })
-  @IsIn(['month', 'year'])
-  interval: 'month' | 'year';
-
-  /** An existing Razorpay plan to adopt (`plan_` + 14 characters). */
-  @IsString()
-  @Matches(/^plan_[A-Za-z0-9]{14}$/)
-  planId: string;
-}
-
-export class RzpPlanSyncRequestDto {
-  /** Report only; nothing is created or stored. Default true. */
-  @IsOptional()
-  @IsBoolean()
-  dryRun?: boolean;
-
-  /** Yearly plans too (default: only while yearly billing is open). */
-  @IsOptional()
-  @IsBoolean()
-  includeYearly?: boolean;
-
-  /** Existing Razorpay plans to adopt instead of matching or creating. */
-  @IsOptional()
-  @IsArray()
-  @ArrayMaxSize(20)
-  @ValidateNested({ each: true })
-  @Type(() => RzpPlanIdInputDto)
-  explicit?: RzpPlanIdInputDto[];
-}
-
-export class RzpPlanSyncItemDto {
-  slug: string;
-  version: number;
-  @ApiProperty({ enum: ['month', 'year'] })
-  interval: 'month' | 'year';
-  /** What Razorpay debits per cycle, incl. GST (paise). */
-  amountPaise: number;
-  @ApiProperty({ enum: SYNC_ACTIONS })
-  action: PlanSyncAction;
-  planId: string | null;
-  @ApiProperty({ enum: ['created', 'adopted'], nullable: true })
-  origin: 'created' | 'adopted' | null;
-  reason?: string;
-}
-
-export class RzpPlanSyncResultDto {
-  dryRun: boolean;
-  @ApiProperty({ enum: ['test', 'live'] })
-  mode: 'test' | 'live';
-  items: RzpPlanSyncItemDto[];
-}
-
-export class RzpPlanRowDto {
-  slug: string;
-  version: number;
-  displayName: string;
-  rzpPlanIdMonthly: string | null;
-  @ApiProperty({ enum: ['created', 'adopted'], nullable: true })
-  rzpPlanOriginMonthly: 'created' | 'adopted' | null;
-  rzpPlanIdYearly: string | null;
-  @ApiProperty({ enum: ['created', 'adopted'], nullable: true })
-  rzpPlanOriginYearly: 'created' | 'adopted' | null;
-}
-
-export class RzpPlanListDto {
-  /** Razorpay billing is configured (keys, or the fake). */
-  enabled: boolean;
-  @ApiProperty({ enum: ['test', 'live'], nullable: true })
-  mode: 'test' | 'live' | null;
-  plans: RzpPlanRowDto[];
-}
+import { syncRzpPlans } from './rzp-plan-sync';
+import {
+  RzpPlanListDto,
+  RzpPlanSyncRequestDto,
+  RzpPlanSyncResultDto,
+} from './dto/rzp-billing-admin.dto';
 
 /**
  * Razorpay plan ids (BE-RZP-04): read them, and run the idempotent sync that

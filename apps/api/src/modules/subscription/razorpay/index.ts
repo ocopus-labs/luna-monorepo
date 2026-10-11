@@ -9,3 +9,5 @@ export * from './rzp-webhook-secrets';
 export * from './rzp-entities';
 export * from './rzp-billing-admin.controller';
 export * from './rzp-fake-advance.controller';
+export * from './dto/rzp-billing-admin.dto';
+export * from './dto/rzp-fake-advance.dto';

@@ -10823,9 +10823,9 @@ export interface components {
              * @description Read-only window for extras after a downgrade, on hold or trial end.
              */
             graceExpiresAt: string | null;
-            /** @description A Dodo customer exists, so the billing portal can open. */
+            /** @description Dodo's hosted billing portal can open (false for Razorpay rows: there is none). */
             hasBillingAccount: boolean;
-            /** @description A Dodo subscription backs this row. */
+            /** @description A gateway subscription (Dodo or Razorpay) backs this row. */
             hasPaidSubscription: boolean;
             /** @description `DODO_MERCHANT_OF_RECORD=false`: we owe our own GST invoices. */
             ownInvoicesRequired: boolean;
@@ -13133,8 +13133,14 @@ export interface components {
             summary: components["schemas"]["ExpenseSummaryDto"];
         };
         FakeAdvanceDto: {
+            businessId: string;
             /** @enum {string} */
             to: "renewal" | "start" | "payment_failed" | "halted" | "recovered" | "customer_cancelled" | "customer_paused";
+        };
+        FakeAdvanceResultDto: {
+            /** @description The fake subscription's Razorpay state after the step. */
+            status: string;
+            subscriptionId: string;
         };
         FakeCheckoutAuthorizationDto: {
             paymentId: string;
@@ -16430,12 +16436,56 @@ export interface components {
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
         };
+        RzpPlanIdInputDto: {
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @description An existing Razorpay plan to adopt (`plan_` + 14 characters). */
+            planId: string;
+            slug: string;
+        };
         RzpPlanListDto: {
+            /** @description Razorpay billing is configured (keys, or the fake). */
+            enabled: boolean;
             /** @enum {string|null} */
             mode: "test" | "live" | null;
+            plans: components["schemas"]["RzpPlanRowDto"][];
         };
-        RzpPlanSyncRequestDto: Record<string, never>;
+        RzpPlanRowDto: {
+            displayName: string;
+            rzpPlanIdMonthly: string | null;
+            rzpPlanIdYearly: string | null;
+            /** @enum {string|null} */
+            rzpPlanOriginMonthly: "created" | "adopted" | null;
+            /** @enum {string|null} */
+            rzpPlanOriginYearly: "created" | "adopted" | null;
+            slug: string;
+            version: number;
+        };
+        RzpPlanSyncItemDto: {
+            /** @enum {string} */
+            action: "verified" | "adopted" | "created" | "would_adopt" | "would_create" | "mismatch" | "ambiguous" | "refused";
+            /** @description What Razorpay debits per cycle, incl. GST (paise). */
+            amountPaise: number;
+            /** @enum {string} */
+            interval: "month" | "year";
+            /** @enum {string|null} */
+            origin: "created" | "adopted" | null;
+            planId: string | null;
+            reason?: string;
+            slug: string;
+            version: number;
+        };
+        RzpPlanSyncRequestDto: {
+            /** @description Report only; nothing is created or stored. Default true. */
+            dryRun?: boolean;
+            /** @description Existing Razorpay plans to adopt instead of matching or creating. */
+            explicit?: components["schemas"]["RzpPlanIdInputDto"][];
+            /** @description Yearly plans too (default: only while yearly billing is open). */
+            includeYearly?: boolean;
+        };
         RzpPlanSyncResultDto: {
+            dryRun: boolean;
+            items: components["schemas"]["RzpPlanSyncItemDto"][];
             /** @enum {string} */
             mode: "test" | "live";
         };
@@ -18717,7 +18767,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["FakeAdvanceResultDto"];
+                };
             };
         };
     };

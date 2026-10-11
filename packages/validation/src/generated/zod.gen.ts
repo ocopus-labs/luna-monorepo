@@ -3079,6 +3079,7 @@ export const zExpenseSummaryResponseDto = z.object({
 });
 
 export const zFakeAdvanceDto = z.object({
+    businessId: z.string().max(64),
     to: z.enum([
         'renewal',
         'start',
@@ -3088,6 +3089,11 @@ export const zFakeAdvanceDto = z.object({
         'customer_cancelled',
         'customer_paused'
     ])
+});
+
+export const zFakeAdvanceResultDto = z.object({
+    status: z.string(),
+    subscriptionId: z.string()
 });
 
 export const zFakeCheckoutAuthorizationDto = z.object({
@@ -6420,13 +6426,57 @@ export const zRevenuePointDto = z.object({
     revenue: z.number()
 });
 
-export const zRzpPlanListDto = z.object({
-    mode: z.enum(['test', 'live'])
+export const zRzpPlanIdInputDto = z.object({
+    interval: z.enum(['month', 'year']),
+    planId: z.string().regex(/^plan_[A-Za-z0-9]{14}$/),
+    slug: z.string().max(64)
 });
 
-export const zRzpPlanSyncRequestDto = z.record(z.string(), z.unknown());
+export const zRzpPlanRowDto = z.object({
+    displayName: z.string(),
+    rzpPlanIdMonthly: z.string().nullable(),
+    rzpPlanIdYearly: z.string().nullable(),
+    rzpPlanOriginMonthly: z.enum(['created', 'adopted']),
+    rzpPlanOriginYearly: z.enum(['created', 'adopted']),
+    slug: z.string(),
+    version: z.number()
+});
+
+export const zRzpPlanListDto = z.object({
+    enabled: z.boolean(),
+    mode: z.enum(['test', 'live']),
+    plans: z.array(zRzpPlanRowDto)
+});
+
+export const zRzpPlanSyncItemDto = z.object({
+    action: z.enum([
+        'verified',
+        'adopted',
+        'created',
+        'would_adopt',
+        'would_create',
+        'mismatch',
+        'ambiguous',
+        'refused'
+    ]),
+    amountPaise: z.number(),
+    interval: z.enum(['month', 'year']),
+    origin: z.enum(['created', 'adopted']),
+    planId: z.string().nullable(),
+    reason: z.string().optional(),
+    slug: z.string(),
+    version: z.number()
+});
+
+export const zRzpPlanSyncRequestDto = z.object({
+    dryRun: z.boolean().optional(),
+    explicit: z.array(zRzpPlanIdInputDto).max(20).optional(),
+    includeYearly: z.boolean().optional()
+});
 
 export const zRzpPlanSyncResultDto = z.object({
+    dryRun: z.boolean(),
+    items: z.array(zRzpPlanSyncItemDto),
     mode: z.enum(['test', 'live'])
 });
 
@@ -8882,8 +8932,6 @@ export const zWastageReportDto = z.object({
     totalValue: z.string().optional()
 });
 
-export const zRzpPlanSyncRequestDtoWritable = z.record(z.string(), z.unknown());
-
 export const zUpdateBusinessDtoWritable = z.object({
     address: zAddressDto.optional(),
     contact: zContactDto.optional(),
@@ -8910,6 +8958,8 @@ export const zUpdateBusinessDtoWritable = z.object({
 export const zAppControllerGetHelloResponse = z.string();
 
 export const zRzpFakeAdvanceControllerAdvanceBody = zFakeAdvanceDto;
+
+export const zRzpFakeAdvanceControllerAdvanceResponse = zFakeAdvanceResultDto;
 
 export const zAccountControllerGetBusinessesSummaryResponse = zBusinessSummariesResponseDto;
 
@@ -9154,7 +9204,7 @@ export const zPlatformInvoiceAdminControllerPdfResponse = z.string();
 
 export const zRzpBillingAdminControllerListResponse = zRzpPlanListDto;
 
-export const zRzpBillingAdminControllerSyncBody = zRzpPlanSyncRequestDtoWritable;
+export const zRzpBillingAdminControllerSyncBody = zRzpPlanSyncRequestDto;
 
 export const zRzpBillingAdminControllerSyncResponse = zRzpPlanSyncResultDto;
 

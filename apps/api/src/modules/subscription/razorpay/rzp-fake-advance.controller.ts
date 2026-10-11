@@ -10,26 +10,15 @@ import {
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { AllowAnonymous } from '@thallesp/nestjs-better-auth';
-import { IsIn, IsString, MaxLength } from 'class-validator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { RZP_BILLING_GATEWAY, type BillingGatewayV2 } from '../billing-gateway';
+import { FakeRazorpayGateway } from './fake-razorpay-gateway';
 import {
-  FAKE_RZP_ADVANCES,
-  FakeRazorpayGateway,
-  type FakeRzpAdvance,
-} from './fake-razorpay-gateway';
-
-export class FakeAdvanceDto {
-  @IsString()
-  @MaxLength(64)
-  businessId: string;
-
-  @ApiProperty({ enum: FAKE_RZP_ADVANCES })
-  @IsIn(FAKE_RZP_ADVANCES)
-  to: FakeRzpAdvance;
-}
+  FakeAdvanceDto,
+  FakeAdvanceResultDto,
+} from './dto/rzp-fake-advance.dto';
 
 /**
  * `POST /api/v1/__test__/billing/advance` (§13.3): e2e time travel for the
@@ -51,7 +40,8 @@ export class RzpFakeAdvanceController {
 
   @Post('advance')
   @HttpCode(HttpStatus.OK)
-  async advance(@Body() dto: FakeAdvanceDto) {
+  @ApiOkResponse({ type: FakeAdvanceResultDto })
+  async advance(@Body() dto: FakeAdvanceDto): Promise<FakeAdvanceResultDto> {
     const fake = this.gateway;
     if (
       !(fake instanceof FakeRazorpayGateway) ||
