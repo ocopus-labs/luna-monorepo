@@ -8,70 +8,95 @@
     type AdminWebhookQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import {
-    Button,
-    EmptyState,
-    ErrorState,
-    Field,
-    Input,
-    Select,
-    StatusBadge,
-    Table,
-  } from '@ocopus/ui';
+  import { Badge, Button, ErrorState, Field, Input, Select, StatusBadge, Table } from '@ocopus/ui';
+  import { onMount } from 'svelte';
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import WebhookDrawer from '$lib/admin/WebhookDrawer.svelte';
-  import { pageParam, setUrlParams } from '$lib/admin/url';
+  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import SortHead from '$lib/admin/list/SortHead.svelte';
+  import { listFreshness, livePoll, pageVisibility } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
    * pa13 Webhooks (platform-admin §5, §15.1): every delivery from the
-   * payment providers with its outcome; filter by status (the §5 set),
-   * event type and business. "Needs attention" are permanent failures (no
-   * matching subscription or plan); "Failed" are transient and retried on a
-   * schedule. A row opens pa14.
+   * payment providers with its outcome, newest first, polled every 30 s
+   * while the tab is visible. The server filters by provider, status (the
+   * §5 set), event type, business and received day (IST); search is an
+   * exact event, row or Dodo subscription id. "Needs attention" are
+   * permanent failures; "Failed" are transient and retried on a schedule.
+   * A row opens pa14.
    */
   const env = publicEnv();
   const client = browserStaffClient();
+  const visibility = pageVisibility();
 
-  const query = $derived.by((): AdminWebhookQuery => {
-    const p = page.url.searchParams;
-    return {
-      page: pageParam(page.url),
-      status: p.get('status'),
-      eventType: p.get('type'),
-      businessId: p.get('business'),
-    };
+  const list = new AdminList({
+    facets: {
+      provider: ['dodo', 'razorpay', 'stripe'],
+      status: Object.keys(WEBHOOK_STATUS),
+      eventType: null,
+      businessId: null,
+    },
+    sortKeys: ['createdAt', 'processedAt', 'attempts'],
+    defaultSort: 'createdAt',
+    dates: true,
+    search: true,
   });
-  const list = createQuery(() => ({
+  const query = $derived(list.params as AdminWebhookQuery);
+
+  const result = createQuery(() => ({
     queryKey: adminConsoleKeys.webhooks(query),
     queryFn: () => fetchAdminWebhooks(client, query),
-    staleTime: 0,
+    ...listFreshness,
+    ...livePoll(visibility.visible),
     placeholderData: (previous) => previous,
   }));
+  $effect(() => {
+    if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
+  });
   const section = sectionState(
-    () => list,
+    () => result,
     () => ({ isEmpty: (r) => r.data.length === 0 }),
   );
+  function refresh() {
+    list.release();
+    void result.refetch();
+  }
 
   const ALL = '';
   const statusOptions = [
     { value: ALL, label: 'Any status' },
     ...Object.entries(WEBHOOK_STATUS).map(([value, v]) => ({ value, label: v.label })),
   ];
-  const set = (next: Record<string, string | null>, keepPage = false) =>
-    setUrlParams(page.url, next, keepPage);
-  let typeText = $state(page.url.searchParams.get('type') ?? '');
+  const providerOptions = [
+    { value: ALL, label: 'Any provider' },
+    { value: 'dodo', label: 'Dodo' },
+    { value: 'razorpay', label: 'Razorpay' },
+    { value: 'stripe', label: 'Stripe' },
+  ];
+  const facet = (k: string) => list.view.facets[k] ?? ALL;
+
+  let typeText = $state(list.view.facets.eventType ?? '');
   let timer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const fromUrl = list.view.facets.eventType ?? '';
+    if (timer === undefined && fromUrl !== typeText.trim()) typeText = fromUrl;
+  });
+  onMount(() => () => clearTimeout(timer));
   function onType(v: string) {
     typeText = v;
     clearTimeout(timer);
-    timer = setTimeout(() => set({ type: v.trim() || null }), 300);
+    timer = setTimeout(() => {
+      timer = undefined;
+      list.set({ eventType: v.trim() || null });
+    }, 300);
   }
-  const filtered = $derived(!!(query.status || query.eventType || query.businessId));
 
   let openId = $state<string | null>(null);
   let drawerOpen = $state(false);
@@ -91,40 +116,64 @@
 <div class="flex flex-col">
   <PageHeader
     title="Webhooks"
-    lead={list.data && list.data.needsAttention > 0
-      ? `${fmt.format(list.data.needsAttention)} ${list.data.needsAttention === 1 ? 'event needs' : 'events need'} attention across the platform. Open one to see why and retry it.`
-      : 'Deliveries from Dodo and the payment gateways, with what our handler did with each.'}
+    lead="Deliveries from Dodo and the payment gateways, with what our handler did with each. The list refreshes every 30 seconds while it’s open."
   />
 
-  <div class="flex flex-wrap items-end gap-3 pb-5" role="search" aria-label="Filter webhook events">
-    <Field.Root class="w-48">
-      <Field.Label>Status</Field.Label>
-      <Select
-        options={statusOptions}
-        value={query.status ?? ALL}
-        onValueChange={(v) => set({ status: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-full max-w-xs">
-      <Field.Label>Event type</Field.Label>
-      <Input
-        type="search"
-        value={typeText}
-        placeholder="subscription.renewed"
-        class="font-mono"
-        oninput={(e) => onType((e.currentTarget as HTMLInputElement).value)}
-      />
-    </Field.Root>
-    {#if filtered}
-      <Button
-        variant="ghost"
-        onclick={() => {
-          typeText = '';
-          set({ status: null, type: null, business: null });
-        }}>Clear filters</Button
-      >
-    {/if}
-  </div>
+  <ListToolbar
+    {list}
+    label="Filter webhook events"
+    searchPlaceholder="Event, row or Dodo subscription id"
+    dateLabel="Received"
+    total={result.data?.total}
+    noun={['event', 'events']}
+    updatedAt={result.dataUpdatedAt}
+    fetching={result.isFetching}
+    onRefresh={refresh}
+  >
+    {#snippet filters()}
+      <Field.Root class="w-44">
+        <Field.Label>Status</Field.Label>
+        <Select
+          options={statusOptions}
+          value={facet('status')}
+          onValueChange={(v) => list.set({ status: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Provider</Field.Label>
+        <Select
+          options={providerOptions}
+          value={facet('provider')}
+          onValueChange={(v) => list.set({ provider: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-52">
+        <Field.Label>Event type</Field.Label>
+        <Input
+          type="search"
+          value={typeText}
+          placeholder="subscription.renewed"
+          class="font-mono"
+          oninput={(e) => onType((e.currentTarget as HTMLInputElement).value)}
+        />
+      </Field.Root>
+    {/snippet}
+    {#snippet meta()}
+      {#if list.view.facets.businessId}
+        <Badge tone="info">One business</Badge>
+      {/if}
+      {#if result.data && result.data.needsAttention > 0}
+        <Button
+          variant="link"
+          size="sm"
+          class="h-auto px-0 text-warning"
+          onclick={() => list.set({ status: 'needs_attention' })}
+          >{fmt.format(result.data.needsAttention)}
+          {result.data.needsAttention === 1 ? 'needs' : 'need'} attention platform-wide</Button
+        >
+      {/if}
+    {/snippet}
+  </ListToolbar>
 
   {#if section.current.status === 'loading'}
     <TableSkeleton
@@ -136,35 +185,29 @@
       level={2}
       title="Couldn’t load the webhook events"
       message={section.current.error.message}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+      onRetry={() => result.refetch()}
+      retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
-      icon="link"
-      title={filtered ? 'No events match' : 'No webhook events yet'}
-      description={filtered ? 'Try another status or event type.' : undefined}
-    />
-  {:else if list.data}
-    {@const result = list.data}
+    <ListEmpty {list} icon="link" title="No webhook events yet" />
+  {:else if result.data}
+    {@const data = result.data}
     <Table.Root
-      label="Webhook events, newest first"
+      label="Webhook events, page {data.page} of {Math.max(1, data.totalPages)}"
       rowNavigation
-      class={list.isFetching ? 'opacity-70 transition-opacity' : ''}
+      class={result.isFetching && !result.isRefetching ? 'opacity-70 transition-opacity' : ''}
     >
       <Table.Header>
         <tr class="border-b">
           <Table.Head>Event</Table.Head>
           <Table.Head>Status</Table.Head>
           <Table.Head>Business</Table.Head>
-          <Table.Head numeric>Attempts</Table.Head>
-          <Table.Head>Received</Table.Head>
+          <SortHead {list} key="attempts" label="Attempts" numeric />
+          <SortHead {list} key="createdAt" label="Received" />
         </tr>
       </Table.Header>
       <Table.Body>
-        {#each result.data as w (w.id)}
+        {#each data.data as w (w.id)}
           {@const status = webhookStatus(w.status)}
           <Table.Row interactive class="cursor-pointer" onclick={() => open(w.id)}>
             <Table.Cell class="h-14 py-2">
@@ -194,13 +237,7 @@
         {/each}
       </Table.Body>
     </Table.Root>
-    <Pager
-      page={result.page}
-      totalPages={result.totalPages}
-      total={result.total}
-      noun={['event', 'events']}
-      onPage={(p) => set({ page: String(p) }, true)}
-    />
+    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
   {/if}
 </div>
 

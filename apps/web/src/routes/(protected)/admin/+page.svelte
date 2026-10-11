@@ -3,6 +3,8 @@
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import { ErrorState, FigureStrip, Icon, Skeleton, type Figure } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';
+  import { listFreshness, livePoll, pageVisibility } from '$lib/admin/list/freshness.svelte';
   import { paise, count } from '$lib/billing/copy';
   import { businessTypeLabel, dateOrDash } from '$lib/admin/format';
   import { publicEnv } from '$lib/env';
@@ -13,14 +15,18 @@
    * figures, each a server aggregate with its own label and a link into its
    * list; then what needs attention, the newest businesses and sign-ups.
    * Revenue movement, churn and collected money are phase C (pa10).
+   * Live-ish: refetched on focus and on return, and every 30 s while the
+   * tab is visible.
    */
   const env = publicEnv();
   const client = browserStaffClient();
+  const visibility = pageVisibility();
 
   const overview = createQuery(() => ({
     queryKey: adminConsoleKeys.overview(),
     queryFn: () => fetchAdminOverview(client),
-    staleTime: 0,
+    ...listFreshness,
+    ...livePoll(visibility.visible),
   }));
   const section = sectionState(
     () => overview,
@@ -96,7 +102,15 @@
       ? `Platform figures as of ${formatDateTime(overview.data.asOf)}. Revenue movement and churn arrive with the revenue page.`
       : 'Platform figures, what needs attention, and the newest businesses and sign-ups.'}
     class="pb-0 sm:pb-0"
-  />
+  >
+    {#snippet actions()}
+      <UpdatedStamp
+        updatedAt={overview.dataUpdatedAt}
+        fetching={overview.isFetching}
+        onRefresh={() => overview.refetch()}
+      />
+    {/snippet}
+  </PageHeader>
 
   <FigureStrip
     label="Platform figures"

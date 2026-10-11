@@ -130,7 +130,7 @@
             sortOrder: Number(sortOrder) || 0,
           }),
         );
-        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.plans() });
+        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
         toast.success('Plan created');
         await goto('/admin/plans');
         return;

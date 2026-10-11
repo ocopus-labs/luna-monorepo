@@ -2,6 +2,14 @@ import { unwrap, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
 import type { BillingTone } from '../billing/business-billing';
+import {
+  compactQuery,
+  type AdminBusinessListParams,
+  type AdminBusinessTabParams,
+  type AdminUserListParams,
+  type AdminWebhookListParams,
+  type PlatformAuditListParams,
+} from './list';
 
 /**
  * The platform admin console, phase B (platform-admin brief §15.1: pa01–pa05,
@@ -43,18 +51,6 @@ export type CreatePlanVersionBody = Schema<'CreatePlanVersionDto'>;
 
 export const ADMIN_PAGE_SIZE = 25;
 
-/** Drop empty values; the API reads absent and empty the same way. */
-type Compacted<T> = { [K in keyof T]?: Exclude<T[K], null> };
-
-function compact<T extends Record<string, unknown>>(q: T): Compacted<T> {
-  const out: Compacted<T> = {};
-  for (const [k, v] of Object.entries(q)) {
-    if (v === undefined || v === null || v === '') continue;
-    (out as Record<string, unknown>)[k] = typeof v === 'string' ? v.trim() : v;
-  }
-  return out;
-}
-
 // ── Keys ───────────────────────────────────────────────────────────────
 
 export const adminConsoleKeys = {
@@ -62,8 +58,8 @@ export const adminConsoleKeys = {
   overview: () => ['admin', 'overview'] as const,
   businesses: (q: object) => ['admin', 'businesses', q] as const,
   business: (id: string) => ['admin', 'business', id] as const,
-  businessTab: (id: string, tab: string, page: number) =>
-    ['admin', 'business', id, tab, page] as const,
+  businessTab: (id: string, tab: string, q: object) =>
+    ['admin', 'business', id, tab, q] as const,
   users: (q: object) => ['admin', 'users', q] as const,
   user: (id: string) => ['admin', 'user', id] as const,
   userSessions: (id: string) => ['admin', 'user', id, 'sessions'] as const,
@@ -85,27 +81,11 @@ export function fetchAdminOverview(client: PolicyClient): Promise<AdminOverview>
 
 // ── Businesses (pa02, pa03) ────────────────────────────────────────────
 
-export interface AdminBusinessQuery {
-  readonly page: number;
-  readonly status?: string | null;
-  readonly type?: string | null;
-  readonly plan?: string | null;
-  readonly billingStatus?: string | null;
-  readonly search?: string | null;
-}
+/** pa02 query: the server sorts, filters and pages (newest first by default). */
+export type AdminBusinessQuery = AdminBusinessListParams;
 
-export function adminBusinessParams(q: AdminBusinessQuery) {
-  return {
-    page: Math.max(1, Math.floor(q.page) || 1),
-    limit: ADMIN_PAGE_SIZE,
-    ...compact({
-      status: q.status,
-      type: q.type,
-      plan: q.plan,
-      billingStatus: q.billingStatus,
-      search: q.search,
-    }),
-  };
+export function adminBusinessParams(q: AdminBusinessQuery): AdminBusinessQuery {
+  return compactQuery({ limit: ADMIN_PAGE_SIZE, ...q });
 }
 
 export function fetchAdminBusinesses(
@@ -127,14 +107,19 @@ export async function fetchAdminBusiness(
   return r.business;
 }
 
+/** pa03 tabs: newest first, 20 a page, `asOf` pins page 2+. */
+export type AdminBusinessTabQuery = AdminBusinessTabParams;
+
+const tabQuery = (q: AdminBusinessTabQuery) => compactQuery({ limit: 20, ...q });
+
 export function fetchAdminBusinessOrders(
   client: PolicyClient,
   id: string,
-  page: number,
+  q: AdminBusinessTabQuery = {},
 ): Promise<AdminBusinessOrderList> {
   return unwrap(
     client.api.GET('/api/v1/admin/businesses/{id}/orders', {
-      params: { path: { id }, query: { page, limit: 20 } },
+      params: { path: { id }, query: tabQuery(q) },
     }),
   );
 }
@@ -142,11 +127,12 @@ export function fetchAdminBusinessOrders(
 export function fetchAdminBusinessPayments(
   client: PolicyClient,
   id: string,
-  page: number,
+  q: AdminBusinessTabQuery = {},
 ): Promise<AdminBusinessPaymentList> {
+  const { status: _status, ...rest } = q;
   return unwrap(
     client.api.GET('/api/v1/admin/businesses/{id}/payments', {
-      params: { path: { id }, query: { page, limit: 20 } },
+      params: { path: { id }, query: tabQuery(rest) },
     }),
   );
 }
@@ -154,11 +140,12 @@ export function fetchAdminBusinessPayments(
 export function fetchAdminBusinessAudit(
   client: PolicyClient,
   id: string,
-  page: number,
+  q: AdminBusinessTabQuery = {},
 ): Promise<AdminTenantAuditList> {
+  const { status: _status, ...rest } = q;
   return unwrap(
     client.api.GET('/api/v1/admin/businesses/{id}/audit-logs', {
-      params: { path: { id }, query: { page, limit: 20 } },
+      params: { path: { id }, query: tabQuery(rest) },
     }),
   );
 }
@@ -220,20 +207,11 @@ export async function bulkAdminBusinesses(
 
 // ── Users (pa04, pa05) ─────────────────────────────────────────────────
 
-export interface AdminUserQuery {
-  readonly page: number;
-  readonly role?: string | null;
-  readonly banned?: string | null;
-  readonly twoFactor?: string | null;
-  readonly search?: string | null;
-}
+/** pa04 query: newest first by default. */
+export type AdminUserQuery = AdminUserListParams;
 
-export function adminUserParams(q: AdminUserQuery) {
-  return {
-    page: Math.max(1, Math.floor(q.page) || 1),
-    limit: ADMIN_PAGE_SIZE,
-    ...compact({ role: q.role, banned: q.banned, twoFactor: q.twoFactor, search: q.search }),
-  };
+export function adminUserParams(q: AdminUserQuery): AdminUserQuery {
+  return compactQuery({ limit: ADMIN_PAGE_SIZE, ...q });
 }
 
 export function fetchAdminUsers(client: PolicyClient, q: AdminUserQuery): Promise<AdminUserList> {
@@ -434,12 +412,8 @@ export function planLimitText(limit: number, unit: string): string {
 
 // ── Webhooks (pa13, pa14) ──────────────────────────────────────────────
 
-export interface AdminWebhookQuery {
-  readonly page: number;
-  readonly status?: string | null;
-  readonly eventType?: string | null;
-  readonly businessId?: string | null;
-}
+/** pa13 query: newest first by default. */
+export type AdminWebhookQuery = AdminWebhookListParams;
 
 export function fetchAdminWebhooks(
   client: PolicyClient,
@@ -447,13 +421,7 @@ export function fetchAdminWebhooks(
 ): Promise<AdminWebhookList> {
   return unwrap(
     client.api.GET('/api/v1/admin/webhooks', {
-      params: {
-        query: {
-          page: Math.max(1, q.page),
-          limit: ADMIN_PAGE_SIZE,
-          ...compact({ status: q.status, eventType: q.eventType, businessId: q.businessId }),
-        },
-      },
+      params: { query: compactQuery({ limit: ADMIN_PAGE_SIZE, ...q }) },
     }),
   );
 }
@@ -492,23 +460,13 @@ export const webhookRetryable = (s: string) => s === 'failed' || s === 'needs_at
 
 // ── Platform audit (pa15) ──────────────────────────────────────────────
 
-export interface PlatformAuditQuery {
-  readonly action?: string | null;
-  readonly actor?: string | null;
-  readonly businessId?: string | null;
-  readonly from?: string | null;
-  readonly to?: string | null;
-  readonly cursor?: string | null;
-}
+/** pa15 query: IST days, newest first unless `sortOrder=asc`, cursor-paged. */
+export type PlatformAuditQuery = PlatformAuditListParams;
 
-export function platformAuditParams(q: PlatformAuditQuery) {
-  return compact({
-    action: q.action,
-    actor: q.actor,
-    businessId: q.businessId,
-    from: q.from,
-    to: q.to,
-  });
+/** The filters an export repeats (no cursor, no page size). */
+export function platformAuditParams(q: PlatformAuditQuery): PlatformAuditQuery {
+  const { cursor: _cursor, limit: _limit, ...filters } = q;
+  return compactQuery(filters);
 }
 
 export function fetchPlatformAudit(
@@ -517,7 +475,7 @@ export function fetchPlatformAudit(
 ): Promise<PlatformAuditList> {
   return unwrap(
     client.api.GET('/api/v1/admin/audit/platform', {
-      params: { query: { ...platformAuditParams(q), ...compact({ cursor: q.cursor }), limit: 50 } },
+      params: { query: compactQuery({ limit: 50, ...q }) },
     }),
   );
 }
