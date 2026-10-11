@@ -41,6 +41,20 @@ export function usageTimeZone(timezone: string | null | undefined): string {
   return isValidTimeZone(timezone) ? timezone : PLATFORM_TIME_ZONE;
 }
 
+const monthFormatters = new Map<string, Intl.DateTimeFormat>();
+function monthFormatterFor(zone: string): Intl.DateTimeFormat {
+  let f = monthFormatters.get(zone);
+  if (!f) {
+    f = new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+    });
+    monthFormatters.set(zone, f);
+  }
+  return f;
+}
+
 /**
  * The business-local calendar month containing `instant`, half-open
  * `[start, end)` from local midnight on the 1st. Orders per month are
@@ -51,11 +65,7 @@ export function businessMonthRange(
   timezone: string | null | undefined,
 ): { start: Date; end: Date } {
   const zone = usageTimeZone(timezone);
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-  }).formatToParts(instant);
+  const parts = monthFormatterFor(zone).formatToParts(instant);
   const year = Number(parts.find((p) => p.type === 'year')?.value);
   const month = Number(parts.find((p) => p.type === 'month')?.value);
   return {

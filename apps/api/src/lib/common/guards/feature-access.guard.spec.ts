@@ -295,7 +295,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
       .canActivate(makeCtx(r))
       .then(
         () => null,
-        (e) => e.getResponse(),
+        (e: ForbiddenException) => e.getResponse() as Record<string, unknown>,
       );
 
   it('Free grants the first two picks and refuses the third (FEATURE_NOT_IN_PLAN)', async () => {
@@ -366,7 +366,7 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
         },
       },
     };
-    expect(await refusal('full-analytics', r as any)).toMatchObject({
+    expect(await refusal('full-analytics', r)).toMatchObject({
       code: 'FEATURE_NOT_IN_PLAN',
       requiredTier: 'GROWTH',
     });
@@ -377,7 +377,9 @@ describe('FeatureAccessGuard — plans v2 tiers and Free picks', () => {
   });
 
   it('a toggle is still required for a granted feature', async () => {
-    expect(await refusal('inventory', req('ENTERPRISE', ['pos']))).toMatchObject({
+    expect(
+      await refusal('inventory', req('ENTERPRISE', ['pos'])),
+    ).toMatchObject({
       code: 'FEATURE_DISABLED',
     });
   });

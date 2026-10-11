@@ -8,6 +8,7 @@
 --   growth      Rs 699    / 6,990 yearly
 --   pro         Rs 1,199  / 11,990 yearly, 1,000 assistant messages (trial 150)
 --   enterprise  custom ("Contact us"), no self-serve price, 5,000 messages
+--               (trial 150: the assistant phase B default for every trial)
 --
 -- 1. The assistant allowance columns, in the shape of assistant phase B
 --    (`20261031100000_assistant_allowance`, feat/assistant-allowance-api).
@@ -106,5 +107,15 @@ BEGIN
          features, sort_order)
   LEFT JOIN plans_v2_retired r ON r.fam = v.slug;
 END $$;
+
+-- 4. Retired Pro / Enterprise rows keep the assistant allowance of their
+--    tier: gateway-billed subscribers stay on them until the gateway moves.
+--    Only rows still at the column default are touched (idempotent).
+UPDATE "subscription_plans"
+  SET "ai_messages_per_period" = 1000, "ai_trial_messages" = 150, "updated_at" = CURRENT_TIMESTAMP
+  WHERE "slug" LIKE 'pro-v%' AND "status" = 'archived' AND "ai_messages_per_period" = 0;
+UPDATE "subscription_plans"
+  SET "ai_messages_per_period" = 5000, "ai_trial_messages" = 150, "updated_at" = CURRENT_TIMESTAMP
+  WHERE "slug" LIKE 'enterprise-v%' AND "status" = 'archived' AND "ai_messages_per_period" = 0;
 
 COMMIT;

@@ -150,7 +150,10 @@ export function can(
       return deny('feature_unavailable_for_type', feature);
     if (!ctx.enabledFeatures.includes(feature))
       return deny('feature_disabled', feature);
-    if (ctx.planFeatures && ctx.planFeatures[feature] === false)
+    // While the business's feature grace is open the API still serves reads
+    // of a switched-on feature the plan dropped (FEATURE_GRACE_READONLY on
+    // writes, below); outside it, FEATURE_NOT_IN_PLAN.
+    if (ctx.planFeatures && ctx.planFeatures[feature] === false && !ctx.graceActive)
       return deny('plan', feature);
     return undefined;
   };
@@ -172,7 +175,13 @@ export function can(
     }
   }
 
-  if (route?.plan && !ctx.planFeatures?.[route.plan]) return deny('plan');
+  const planOnlyRoute = !!route?.plan && !!getFeatureBySlug(route.plan)?.planOnly;
+  if (
+    route?.plan &&
+    !ctx.planFeatures?.[route.plan] &&
+    (planOnlyRoute || !ctx.graceActive)
+  )
+    return deny('plan');
 
   if (
     req.write &&

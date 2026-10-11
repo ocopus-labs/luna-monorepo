@@ -45,7 +45,10 @@ import {
   resolveEntitlement,
 } from 'src/lib/billing';
 import { SubscriptionService } from 'src/modules/subscription/subscription.service';
-import { isGatewayBilled, retiredToV2 } from 'src/lib/billing/plans-v2-migration';
+import {
+  isGatewayBilled,
+  retiredToV2,
+} from 'src/lib/billing/plans-v2-migration';
 
 const STEPS = ['move', 'grace'] as const;
 type Step = (typeof STEPS)[number];

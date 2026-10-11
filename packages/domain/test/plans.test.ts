@@ -211,4 +211,13 @@ describe('can(): a plan grants, a toggle enables', () => {
     );
     expect(r).toEqual({ allowed: true });
   });
+
+  it('in feature grace a dropped feature stays readable, plan-only never does', () => {
+    const graced = { ...ctx('FREE', ['pos', 'inventory']), graceActive: true };
+    expect(can(graced, { features: ['inventory'] })).toEqual({ allowed: true });
+    expect(can(graced, { features: ['inventory'], write: true })).toMatchObject({
+      reason: 'grace_readonly',
+    });
+    expect(can(graced, { features: ['full-analytics'] })).toMatchObject({ reason: 'plan' });
+  });
 });

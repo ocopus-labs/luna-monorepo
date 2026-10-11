@@ -224,3 +224,70 @@ describe('consumeOrderQuota: plans v2 Free (300 a month, business timezone)', ()
     expect(businessMonthRange(NOW, 'UTC')).toEqual(platformMonthRange(NOW));
   });
 });
+
+describe('consumeOrderQuota: the count survives a key change (plans v2)', () => {
+  const FREE_V2 = { ...PLANS.free, maxOrdersPerMonth: 300 };
+  const MID_OCT = new Date('2026-10-20T10:00:00Z');
+
+  function setupKeyed(
+    timezone: string,
+    rows: { zone: string; count: number }[],
+  ) {
+    const db = createFakeBillingDb({
+      subscriptionPlan: [FREE_V2],
+      restaurant: [seedBusiness('biz-1', 'u-owner', { timezone })],
+      subscription: [
+        {
+          id: 's1',
+          restaurantId: 'biz-1',
+          billingUserId: 'u',
+          planId: 'plan-free',
+          status: 'active',
+          source: 'free',
+          dodoSubscriptionId: null,
+          createdAt: MID_OCT,
+        },
+      ],
+    });
+    rows.forEach((r, i) => {
+      const { start, end } = businessMonthRange(MID_OCT, r.zone);
+      db.tables.usageRecord.push({
+        id: `u${i}`,
+        restaurantId: 'biz-1',
+        periodStart: start,
+        periodEnd: end,
+        ordersCount: r.count,
+      });
+    });
+    return db;
+  }
+
+  it('a non-IST business keeps its pre-v2 IST count at deploy', async () => {
+    // Before v2 every business counted under the IST month key.
+    const db = setupKeyed('Asia/Dubai', [{ zone: 'Asia/Kolkata', count: 299 }]);
+    await expect(
+      consumeOrderQuota(db as any, 'biz-1', { now: MID_OCT }),
+    ).resolves.toEqual({ used: 300, limit: 300 });
+    await expect(
+      consumeOrderQuota(db as any, 'biz-1', { now: MID_OCT }),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_LIMIT_REACHED' } });
+  });
+
+  it('changing the business timezone mid-month does not reset the count', async () => {
+    const db = setupKeyed('Asia/Singapore', [
+      { zone: 'Asia/Dubai', count: 300 },
+    ]);
+    await expect(
+      consumeOrderQuota(db as any, 'biz-1', { now: MID_OCT }),
+    ).rejects.toMatchObject({ response: { code: 'PLAN_LIMIT_REACHED' } });
+  });
+
+  it('last month’s row is not carried into a new month', async () => {
+    const db = setupKeyed('Asia/Dubai', [{ zone: 'Asia/Dubai', count: 300 }]);
+    await expect(
+      consumeOrderQuota(db as any, 'biz-1', {
+        now: new Date('2026-11-05T10:00:00Z'),
+      }),
+    ).resolves.toEqual({ used: 1, limit: 300 });
+  });
+});

@@ -7,7 +7,7 @@ export type OrderQuotaTx = EntitlementPrisma & {
   restaurant: Pick<Prisma.TransactionClient['restaurant'], 'findUnique'>;
   usageRecord: Pick<
     Prisma.TransactionClient['usageRecord'],
-    'createMany' | 'updateMany' | 'findUnique'
+    'createMany' | 'updateMany' | 'findUnique' | 'findMany'
   >;
 };
 
@@ -47,19 +47,31 @@ export async function consumeOrderQuota(
   });
   const { start, end } = businessMonthRange(now, biz?.timezone);
 
-  // INSERT … ON CONFLICT DO NOTHING: never a unique violation, which would
-  // abort the surrounding transaction.
-  await tx.usageRecord.createMany({
-    data: [
-      {
-        restaurantId,
-        periodStart: start,
-        periodEnd: end,
-        ordersCount: 0,
-      },
-    ],
-    skipDuplicates: true,
+  // The month's row, created on first use. A new key can overlap a row kept
+  // under another key: the IST month this count used before plans v2, or
+  // the old zone after the owner changed the business timezone. The new
+  // row starts from the highest overlapping count, so neither a deploy nor
+  // a timezone change hands out a fresh 300.
+  const existing = await tx.usageRecord.findUnique({
+    where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
+    select: { ordersCount: true },
   });
+  if (!existing) {
+    const carried = await carriedOrderCount(tx, restaurantId, start, end);
+    // INSERT … ON CONFLICT DO NOTHING: never a unique violation, which would
+    // abort the surrounding transaction.
+    await tx.usageRecord.createMany({
+      data: [
+        {
+          restaurantId,
+          periodStart: start,
+          periodEnd: end,
+          ordersCount: carried,
+        },
+      ],
+      skipDuplicates: true,
+    });
+  }
 
   const where: Prisma.UsageRecordWhereInput = {
     restaurantId,
@@ -97,4 +109,30 @@ export async function consumeOrderQuota(
     });
   }
   return { used, limit };
+}
+
+/**
+ * The highest count among this business's usage rows that overlap
+ * `[start, end)` under another key (0 when none). Read by the order
+ * counter when it creates a month row, and by the usage meter.
+ */
+export async function carriedOrderCount(
+  db: {
+    usageRecord: Pick<Prisma.TransactionClient['usageRecord'], 'findMany'>;
+  },
+  restaurantId: string,
+  start: Date,
+  end: Date,
+): Promise<number> {
+  const rows = await db.usageRecord.findMany({
+    where: {
+      restaurantId,
+      periodStart: { lt: end },
+      periodEnd: { gt: start },
+    },
+    select: { periodStart: true, ordersCount: true },
+  });
+  return rows
+    .filter((r) => r.periodStart.getTime() !== start.getTime())
+    .reduce((m, r) => Math.max(m, r.ordersCount), 0);
 }

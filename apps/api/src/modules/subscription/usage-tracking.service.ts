@@ -5,6 +5,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import {
   limitForApi,
   businessMonthRange,
+  carriedOrderCount,
   resolveEntitlement,
 } from 'src/lib/billing';
 import { LimitCheckResult } from './interfaces';
@@ -72,12 +73,17 @@ export class UsageTrackingService {
   }
 
   async ordersThisMonth(restaurantId: string, now = new Date()) {
-    const { start } = await this.monthRangeOf(restaurantId, now);
+    const { start, end } = await this.monthRangeOf(restaurantId, now);
     const row = await this.prisma.usageRecord.findUnique({
       where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
       select: { ordersCount: true },
     });
-    return row?.ordersCount ?? 0;
+    // Before this month's first order the counter carries an overlapping
+    // row (the pre-v2 IST key, or the zone before a timezone change).
+    return (
+      row?.ordersCount ??
+      (await carriedOrderCount(this.prisma, restaurantId, start, end))
+    );
   }
 
   /** The business-local month the bill count runs in (plans v2). */

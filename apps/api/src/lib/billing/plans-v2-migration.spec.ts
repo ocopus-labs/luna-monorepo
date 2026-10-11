@@ -46,8 +46,14 @@ describe('retiredToV2', () => {
 
 describe('isGatewayBilled', () => {
   it('a row with a Dodo subscription stays on its plan', () => {
-    expect(isGatewayBilled({ source: 'dodo', dodoSubscriptionId: 'sub_1' })).toBe(true);
-    expect(isGatewayBilled({ source: 'trial', dodoSubscriptionId: null })).toBe(false);
-    expect(isGatewayBilled({ source: 'comp', dodoSubscriptionId: null })).toBe(false);
+    expect(
+      isGatewayBilled({ source: 'dodo', dodoSubscriptionId: 'sub_1' }),
+    ).toBe(true);
+    expect(isGatewayBilled({ source: 'trial', dodoSubscriptionId: null })).toBe(
+      false,
+    );
+    expect(isGatewayBilled({ source: 'comp', dodoSubscriptionId: null })).toBe(
+      false,
+    );
   });
 });

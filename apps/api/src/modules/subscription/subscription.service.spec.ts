@@ -284,14 +284,35 @@ describe('features within a tier: plans v2', () => {
 
   it('Starter keeps QR ordering and every pick but drops Growth features', () => {
     const kept = SubscriptionService.featuresWithinTier(
-      biz(['pos', 'qr-ordering', 'coupons', 'expenses', 'reservations', 'kds', 'loyalty']),
+      biz([
+        'pos',
+        'qr-ordering',
+        'coupons',
+        'expenses',
+        'reservations',
+        'kds',
+        'loyalty',
+      ]),
       'STARTER',
     );
-    expect(kept).toEqual(['pos', 'qr-ordering', 'coupons', 'expenses', 'reservations']);
+    expect(kept).toEqual([
+      'pos',
+      'qr-ordering',
+      'coupons',
+      'expenses',
+      'reservations',
+    ]);
   });
 
   it('Growth keeps inventory, loyalty and KDS; Pro adds campaigns and the assistant', () => {
-    const on = ['pos', 'inventory', 'loyalty', 'kds', 'campaigns', 'ai-assistant'];
+    const on = [
+      'pos',
+      'inventory',
+      'loyalty',
+      'kds',
+      'campaigns',
+      'ai-assistant',
+    ];
     expect(SubscriptionService.featuresWithinTier(biz(on), 'GROWTH')).toEqual([
       'pos',
       'inventory',

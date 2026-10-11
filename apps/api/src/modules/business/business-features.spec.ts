@@ -75,7 +75,13 @@ const makeMocks = (
                 source: opts.plan === 'free' ? 'free' : 'dodo',
                 dodoSubscriptionId: opts.plan === 'free' ? null : 'sub_1',
                 cancelAtPeriodEnd: false,
-                plan: { id: `p-${opts.plan}`, slug: opts.plan, displayName: opts.plan, maxTeamMembers: -1, maxOrdersPerMonth: -1 },
+                plan: {
+                  id: `p-${opts.plan}`,
+                  slug: opts.plan,
+                  displayName: opts.plan,
+                  maxTeamMembers: -1,
+                  maxOrdersPerMonth: -1,
+                },
                 pendingPlan: null,
               },
             ]
@@ -143,7 +149,9 @@ const DEPENDENTS = getDependents(PARENT);
 // Independent ones first; `reservations` (needs `tables`) comes last, so the
 // slot tests keep `tables` on (FREE-tier extras don't use a slot).
 const EXTRAS = [...FREE_PICK_SLUGS]
-  .filter((f) => getFeatureTypeConfig('restaurant').availableFeatures.includes(f))
+  .filter((f) =>
+    getFeatureTypeConfig('restaurant').availableFeatures.includes(f),
+  )
   .sort(
     (a, b) =>
       (getFeatureBySlug(a)?.dependsOn?.length ?? 0) -

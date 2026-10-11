@@ -15,9 +15,11 @@ export interface PlanRow {
 }
 
 /**
- * Retired plan id -> its family's v2 plan id. A retired row is any row of a
- * v1 family (`pro`, `pro-v1`, `pro-v2`, ...) that is not the canonical v2
- * row; only archived rows qualify, so a live custom version is never moved.
+ * Retired plan id -> its family's v2 plan id. A retired row is any archived
+ * row of a v1 family (`pro-v1`, `pro-v2`, ...) other than the canonical v2
+ * row. The migration archives every version of the three families, so all
+ * of them move; a version an admin creates after it (`pro-v3`, active) is
+ * not a source.
  */
 export function retiredToV2(plans: PlanRow[]): Map<string, PlanRow> {
   const out = new Map<string, PlanRow>();
