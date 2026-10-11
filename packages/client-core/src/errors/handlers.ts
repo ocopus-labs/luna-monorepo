@@ -197,7 +197,12 @@ export const ERROR_HANDLERS = {
     kind: 'inline',
     message: 'This method must be paid through the gateway',
   },
-  GATEWAY_NOT_CONFIGURED: { kind: 'payment-blocked' },
+  // No platform fallback (BE-RZP-20): the business hasn't connected its own
+  // gateway. Plain words for staff; owner surfaces add the Settings link.
+  GATEWAY_NOT_CONFIGURED: {
+    kind: 'payment-blocked',
+    message: "Online payment isn't set up for this business",
+  },
   PHONE_VERIFICATION_REQUIRED: { kind: 'inline' },
   INVALID_ORIGIN: { kind: 'inline', message: "This store can't be reached from this address" },
   UNAUTHENTICATED: { kind: 'session-expired' },

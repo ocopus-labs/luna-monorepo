@@ -126,7 +126,7 @@ export interface PaymentCredential {
   readonly enabled: boolean;
   readonly hasSecretKey: boolean;
   readonly hasWebhookSecret: boolean;
-  readonly source: 'business' | 'platform' | 'none';
+  readonly source: 'business' | 'none';
 }
 
 export interface MenuCategory {
@@ -320,8 +320,7 @@ export function parsePaymentCredentials(raw: unknown): PaymentCredential[] {
             enabled: c.enabled === true,
             hasSecretKey: c.hasSecretKey === true,
             hasWebhookSecret: c.hasWebhookSecret === true,
-            source:
-              c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+            source: c.source === 'business' ? ('business' as const) : ('none' as const),
           },
         ]
       : [],

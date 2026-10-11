@@ -13652,10 +13652,9 @@
             "type": "boolean"
           },
           "source": {
-            "description": "Where the keys come from: the business's own, the platform's (platform collect), or none.",
+            "description": "Where the keys come from: the business's own, or none (no platform fallback, BE-RZP-20).",
             "enum": [
               "business",
-              "platform",
               "none"
             ],
             "type": "string"
@@ -21096,10 +21095,6 @@
             },
             "type": "array"
           },
-          "platformCollect": {
-            "description": "The deployment lets businesses without keys collect on the platform account.",
-            "type": "boolean"
-          },
           "qrCheckout": {
             "description": "The platform order checkout QR customers can pay through is configured.",
             "type": "boolean"
@@ -21137,7 +21132,6 @@
           "activeProvider",
           "gateways",
           "ready",
-          "platformCollect",
           "upi",
           "testModeBlocks",
           "qrCheckout",
@@ -56526,6 +56520,7 @@
             "description": ""
           }
         },
+        "summary": "The platform account's webhook. Businesses collect on their own accounts\n(BE-RZP-20), so this only exists for the refund-only legacy path\n(`RAZORPAY_LEGACY_PLATFORM_REFUNDS=true`): its events are verified with\nthe platform secret, recorded and ACKed, never settled. With the flag off\nthere is no secret and every event is refused.",
         "tags": [
           "RazorpayWebhook"
         ]
@@ -56563,29 +56558,6 @@
         ]
       }
     },
-    "/webhook/stripe": {
-      "post": {
-        "operationId": "StripeWebhookController_handleWebhook",
-        "parameters": [
-          {
-            "in": "header",
-            "name": "stripe-signature",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "tags": [
-          "StripeWebhook"
-        ]
-      }
-    },
     "/webhook/stripe/{businessId}": {
       "post": {
         "operationId": "StripeWebhookController_handleBusinessWebhook",
@@ -56612,7 +56584,7 @@
             "description": ""
           }
         },
-        "summary": "Per-business webhook endpoint — uses business-specific credentials.\nEach business configures their Stripe webhook to point at this URL\n(e.g. https://api.example.com/webhook/stripe/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
+        "summary": "Per-business webhook endpoint — uses business-specific credentials.\nThere is no platform endpoint: businesses collect on their own Stripe\naccounts (BE-RZP-20, ORD-15), so there is no platform secret to verify\nwith. Each business configures their Stripe webhook to point at this URL\n(e.g. https://api.example.com/webhook/stripe/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
         "tags": [
           "StripeWebhook"
         ]

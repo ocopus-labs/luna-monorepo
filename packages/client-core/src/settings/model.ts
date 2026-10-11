@@ -305,8 +305,7 @@ export function parsePaymentsReadiness(raw: unknown): PaymentsReadinessView {
     const row = isRecord(g) ? g : {};
     return {
       provider,
-      source:
-        row.source === 'business' || row.source === 'platform' ? row.source : ('none' as const),
+      source: row.source === 'business' ? 'business' : 'none',
       enabled: bool(row.enabled),
       mode: row.mode === 'live' ? 'live' : 'test',
       hasSecretKey: bool(row.hasSecretKey),
@@ -328,7 +327,6 @@ export function parsePaymentsReadiness(raw: unknown): PaymentsReadinessView {
     ready: bool(r.ready),
     status,
     activeProvider: active,
-    platformCollect: bool(r.platformCollect),
     gateways,
     upi: { enabled: bool(upi.enabled), hasVpa: bool(upi.hasVpa), ready: bool(upi.ready) },
     testModeBlocks: bool(r.testModeBlocks),
@@ -347,7 +345,8 @@ export interface MaskedCredential {
   readonly hasSecretKey: boolean;
   readonly hasWebhookSecret: boolean;
   readonly lastVerifiedAt: string | null;
-  readonly source: 'business' | 'platform' | 'none';
+  /** Only the business's own keys count: there is no platform fallback (BE-RZP-20). */
+  readonly source: 'business' | 'none';
 }
 
 export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
@@ -366,7 +365,7 @@ export function parseMaskedCredentials(raw: unknown): MaskedCredential[] {
       hasSecretKey: bool(c.hasSecretKey),
       hasWebhookSecret: bool(c.hasWebhookSecret),
       lastVerifiedAt: typeof c.lastVerifiedAt === 'string' ? c.lastVerifiedAt : null,
-      source: c.source === 'business' || c.source === 'platform' ? c.source : ('none' as const),
+      source: c.source === 'business' ? ('business' as const) : ('none' as const),
     };
   });
 }

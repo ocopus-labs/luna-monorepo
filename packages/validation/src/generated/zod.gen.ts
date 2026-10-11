@@ -3273,11 +3273,7 @@ export const zGatewayReadinessDto = z.object({
     mode: z.enum(['test', 'live']),
     provider: z.enum(['razorpay', 'stripe']),
     ready: z.boolean(),
-    source: z.enum([
-        'business',
-        'platform',
-        'none'
-    ])
+    source: z.enum(['business', 'none'])
 });
 
 export const zGenerateCustomerPaymentQrDto = z.object({
@@ -8390,7 +8386,6 @@ export const zUpiReadinessDto = z.object({
 export const zPaymentsReadinessDto = z.object({
     activeProvider: z.enum(['razorpay', 'stripe']),
     gateways: z.array(zGatewayReadinessDto),
-    platformCollect: z.boolean(),
     qrCheckout: z.boolean(),
     qrPaymentPath: z.boolean(),
     ready: z.boolean(),
@@ -13446,10 +13441,6 @@ export const zRazorpayWebhookControllerHandleBusinessWebhookHeaders = z.object({
 
 export const zRazorpayWebhookControllerHandleBusinessWebhookPath = z.object({
     businessId: z.string()
-});
-
-export const zStripeWebhookControllerHandleWebhookHeaders = z.object({
-    'stripe-signature': z.string()
 });
 
 export const zStripeWebhookControllerHandleBusinessWebhookHeaders = z.object({
