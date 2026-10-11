@@ -68,7 +68,8 @@ export function toPayment(e: Json): GatewayPaymentV2 {
     amountPaise: Math.max(0, num(e.amount) ?? 0),
     currency: (str(e.currency) ?? 'INR').toUpperCase(),
     method: masked.method,
-    masked: masked.masked,
+    // A stored (minimised) entity keeps only the masked label.
+    masked: str(e.masked) ?? masked.masked,
     feePaise: num(e.fee),
     feeTaxPaise: num(e.tax),
     createdAt: fromUnix(e.created_at),

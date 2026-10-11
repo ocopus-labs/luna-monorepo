@@ -960,3 +960,228 @@ describe('the retry job and the admin retry (§6.2 step 4)', () => {
     expect(spy).toHaveBeenCalledWith(ev.id, expect.any(Date));
   });
 });
+
+describe('review fixes: a captured charge is never lost (money-path B1-B4, S1, S2)', () => {
+  async function active() {
+    const w = world();
+    const s = await w.subscribe();
+    await w.deliverAll();
+    return { w, sub: s.subscriptionId };
+  }
+
+  it('B1: a late renewal charge, Razorpay down, after a newer state: still one payment and one invoice', async () => {
+    const { w, sub } = await active();
+    await w.gw.advance(sub, 'renewal');
+    await w.gw.flush();
+    const renewal = w.deliveries
+      .splice(0)
+      .filter((d) => d.rawBody.includes('subscription.charged'));
+    await w.gw.advance(sub, 'payment_failed');
+    await w.deliverAll();
+    // The late charged event carries an older timestamp; the fetch fails.
+    const late = JSON.parse(renewal[0].rawBody);
+    late.created_at = 1;
+    const raw = JSON.stringify(late);
+    w.gw.failNext.getSubscription = 1;
+    await w.post({
+      eventId: 'evt_late_charge',
+      rawBody: raw,
+      signature: signRzpWebhook(raw, SECRET),
+    });
+    expect(await w.processPending()).toEqual([
+      'subscription.charged:processed',
+    ]);
+    expect(w.db.tables.subscriptionPayment).toHaveLength(2);
+    expect(w.invoices.issueInvoiceForPayment).toHaveBeenCalledTimes(2);
+    expect(w.paid().status).toBe('past_due');
+  });
+
+  it('B2: charged, then cancelled from the UPI app before we processed anything: the paid month is kept and invoiced', async () => {
+    const trialEnd = new Date('2026-10-30T10:00:00Z');
+    const w = world({ trialEnd });
+    const s = await w.subscribe();
+    await w.deliverAll();
+    await w.gw.advance(s.subscriptionId, 'start', trialEnd);
+    await w.gw.flush();
+    const held = w.deliveries.splice(0);
+    await w.gw.advance(
+      s.subscriptionId,
+      'customer_cancelled',
+      new Date(trialEnd.getTime() + 60_000),
+    );
+    await w.gw.flush();
+    w.deliveries.splice(0);
+    for (const d of held) await w.post(d);
+    const out = await w.processPending();
+    expect(out.some((o) => o.endsWith(':ignored'))).toBe(false);
+    expect(w.paid()).toMatchObject({ source: 'razorpay', status: 'canceled' });
+    expect(w.db.tables.subscriptionPayment).toHaveLength(1);
+    expect(w.invoices.issueInvoiceForPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('B3: the lapse job keeps an approved conversion on its trial; no second mandate; the grant converts', async () => {
+    const trialEnd = new Date('2026-10-30T10:00:00Z');
+    const later = new Date(trialEnd.getTime() + 3_600_000);
+    const w = world({ trialEnd });
+    const s = await w.subscribe();
+    await w.deliverAll();
+    await new SubscriptionService(w.db as any, {} as any).handleLapses(later);
+    expect(w.live()).toMatchObject({
+      status: 'trialing',
+      pendingRzpSubscriptionId: s.subscriptionId,
+    });
+    const { resolveEntitlement } = jest.requireActual(
+      'src/lib/billing',
+    ) as typeof import('src/lib/billing');
+    expect(
+      (await resolveEntitlement(w.db as any, 'biz-1', later)).entitled,
+    ).toBe('trial');
+    await expect(
+      w.checkout.checkout('biz-1', w.owner, 'growth', 'month', later),
+    ).rejects.toMatchObject({
+      response: { code: 'ALREADY_SUBSCRIBED' },
+    });
+    await w.gw.advance(s.subscriptionId, 'start', trialEnd);
+    await w.deliverAll();
+    expect(w.paid()).toMatchObject({ status: 'active' });
+    expect(w.db.tables.trialGrant[0]).toMatchObject({ endReason: 'converted' });
+    // Bounded: a mandate that never starts doesn't keep the trial for ever.
+    const w2 = world({ trialEnd });
+    await w2.subscribe();
+    await w2.deliverAll();
+    await new SubscriptionService(w2.db as any, {} as any).handleLapses(
+      new Date(trialEnd.getTime() + 49 * 3_600_000),
+    );
+    expect(w2.live()).toMatchObject({ source: 'free' });
+  });
+
+  it('B4: a plan whose Razorpay plan bills another amount is not sold', async () => {
+    const w = world();
+    w.db.tables.subscriptionPlan.find(
+      (p: any) => p.slug === 'growth',
+    ).priceMonthly = new Prisma.Decimal(799);
+    w.gw.connect(async () => ({ amountPaise: 82482, period: 'monthly' }));
+    await expect(
+      w.checkout.checkout('biz-1', w.owner, 'growth', 'month', NOW),
+    ).rejects.toMatchObject({
+      response: { code: 'PLAN_NOT_PURCHASABLE' },
+    });
+  });
+
+  it('S1: a refund that arrives before its charge waits for it', async () => {
+    const w = world();
+    const event = {
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_00000000000009',
+            payment_id: 'pay_notyetrecorded',
+            amount: 100,
+          },
+        },
+      },
+      created_at: 1,
+    };
+    const raw = JSON.stringify(event);
+    await w.post({
+      eventId: 'evt_early_refund',
+      rawBody: raw,
+      signature: signRzpWebhook(raw, SECRET),
+    });
+    expect(await w.processPending()).toEqual(['refund.processed:failed']);
+    expect(w.db.tables.webhookEvent[0].status).toBe('failed');
+  });
+
+  it('S2: a refund whose credit note cannot be issued is booked and parked for a person', async () => {
+    const { CreditNoteError } = jest.requireActual(
+      'src/lib/billing',
+    ) as typeof import('src/lib/billing');
+    const { w } = await active();
+    w.invoices.issueCreditNoteForRefund.mockRejectedValueOnce(
+      new CreditNoteError('WINDOW_CLOSED', 'late'),
+    );
+    const pay = w.db.tables.subscriptionPayment[0];
+    const raw = JSON.stringify({
+      event: 'refund.processed',
+      payload: {
+        refund: {
+          entity: {
+            id: 'rfnd_00000000000010',
+            payment_id: pay.gatewayPaymentId,
+            amount: 100,
+          },
+        },
+      },
+      created_at: 1,
+    });
+    await w.post({
+      eventId: 'evt_refund_cn',
+      rawBody: raw,
+      signature: signRzpWebhook(raw, SECRET),
+    });
+    expect(await w.processPending()).toEqual([
+      'refund.processed:needs_attention',
+    ]);
+    expect(w.db.tables.subscriptionRefund).toHaveLength(1);
+  });
+});
+
+describe('review fixes: tenant and PII (audits)', () => {
+  it('a Razorpay subscription without our restaurant note never matches a checkout', async () => {
+    const w = world();
+    const s = await w.subscribe();
+    delete (w.gw as any).subs.get(s.subscriptionId).entity.notes.restaurant_id;
+    const out = await w.deliverAll();
+    expect(out.some((o) => o.endsWith(':needs_attention'))).toBe(true);
+    expect(w.paid()).toBeUndefined();
+  });
+
+  it('a paid row never takes an event whose notes name another business', async () => {
+    const w = world();
+    const s = await w.subscribe();
+    await w.deliverAll();
+    (w.gw as any).subs.get(s.subscriptionId).entity.notes.restaurant_id =
+      'biz-2';
+    await w.gw.advance(s.subscriptionId, 'halted');
+    const out = await w.deliverAll();
+    expect(out).toEqual(['subscription.halted:needs_attention']);
+    expect(w.paid().status).toBe('active');
+  });
+
+  it('the stored event keeps no payer email, phone or full VPA, and no tenant label before matching', async () => {
+    const w = world();
+    const raw = JSON.stringify({
+      event: 'payment.captured',
+      payload: {
+        payment: {
+          entity: {
+            id: 'pay_00000000000001',
+            amount: 100,
+            currency: 'INR',
+            status: 'captured',
+            method: 'upi',
+            vpa: 'owner.name@okhdfc',
+            email: 'owner@example.com',
+            contact: '+919999999999',
+            acquirer_data: { rrn: '123' },
+            notes: { restaurant_id: 'biz-2' },
+          },
+        },
+      },
+      created_at: 1,
+    });
+    await w.post({
+      eventId: 'evt_pii',
+      rawBody: raw,
+      signature: signRzpWebhook(raw, SECRET),
+    });
+    const stored = JSON.stringify(w.db.tables.webhookEvent[0].payload);
+    expect(stored).not.toContain('owner@example.com');
+    expect(stored).not.toContain('9999999999');
+    expect(stored).not.toContain('owner.name@okhdfc');
+    expect(stored).not.toContain('rrn');
+    expect(stored).toContain('o***@okhdfc');
+    expect(w.db.tables.webhookEvent[0].restaurantId).toBeNull();
+  });
+});

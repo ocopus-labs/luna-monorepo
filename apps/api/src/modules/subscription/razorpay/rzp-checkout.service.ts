@@ -14,8 +14,10 @@ import { PrismaService } from '../../prisma/prisma.service';
 import {
   billingConfig,
   isGatewayBilled,
+  hasAuthorizedConversion,
   loadEntitlementRow,
   rzpPlanAmountPaiseFor,
+  rzpPlanMatches,
   trialConversionStartAt,
 } from 'src/lib/billing';
 import {
@@ -269,6 +271,30 @@ export class RzpCheckoutService implements OnModuleInit {
     const cfg = billingConfig().rzp;
     const holdMs = cfg.checkoutExpireMinutes * 60_000;
 
+    // The Razorpay plan must debit what we show (price x 1.18): a plan
+    // edited after its Razorpay plan was made would otherwise show one
+    // amount and debit another (money-path B4).
+    const amountPaise = rzpPlanAmountPaiseFor(plan, interval);
+    const rzpPlan = await this.gatewayCall('plan check', () =>
+      gw.describePlan(rzpPlanId),
+    );
+    if (
+      !rzpPlan ||
+      !rzpPlanMatches(rzpPlan, {
+        interval,
+        amountPaise,
+        currency: plan.currency || 'INR',
+      })
+    ) {
+      this.logger.error(
+        `BILLING_NEEDS_ATTENTION plan=${plan.slug} interval=${interval} reason="Razorpay plan ${rzpPlanId} doesn't bill ${amountPaise} paise"`,
+      );
+      throw new BadRequestException({
+        code: 'PLAN_NOT_PURCHASABLE',
+        message: `The ${plan.displayName} plan can't be bought online right now. Try again later, or email support.`,
+      });
+    }
+
     // Step 1, under the business lock: refuse a paying business, reuse or
     // refuse a checkout in flight, and claim ours.
     const claim: {
@@ -288,8 +314,21 @@ export class RzpCheckoutService implements OnModuleInit {
         });
       }
       const meta = metaOf(row);
-      if (row.pendingRzpSubscriptionId && meta.rzpAuthorizedAt) {
-        const first = iso(meta.rzpFirstChargeAt);
+      // Any row of this business (not just the live one) holding an
+      // approved mandate blocks a second one (money-path B3).
+      const approved = hasAuthorizedConversion(row)
+        ? row
+        : ((
+            await tx.subscription.findMany({
+              where: {
+                restaurantId: businessId,
+                pendingRzpSubscriptionId: { not: null },
+              },
+              take: 5,
+            })
+          ).find((r) => hasAuthorizedConversion(r)) ?? null);
+      if (approved) {
+        const first = iso(metaOf(approved).rzpFirstChargeAt);
         throw new ConflictException({
           code: 'ALREADY_SUBSCRIBED',
           message: first

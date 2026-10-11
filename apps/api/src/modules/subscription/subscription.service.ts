@@ -33,6 +33,7 @@ import {
   type Entitlement,
   GATEWAY_BILLED_WHERE,
   isDodoRow,
+  conversionKeepsTrial,
 } from 'src/lib/billing';
 import { blindIndex } from 'src/lib/crypto/field-encryption';
 import { PrismaService } from '../prisma/prisma.service';
@@ -476,6 +477,12 @@ export class SubscriptionService implements OnModuleInit {
             where: { id: row.id },
           });
           if (!fresh || fresh.status !== row.status) return;
+          // An approved AutoPay conversion starts at the trial end: keep the
+          // trial until Razorpay's first debit lands (bounded), so the
+          // business never drops to Free and can't start a second mandate.
+          if (fresh.status === 'trialing' && conversionKeepsTrial(fresh, now)) {
+            return;
+          }
           await this.lapseToFree(tx, row.restaurantId!, 'expired', now);
           if (row.status === 'trialing') {
             await tx.trialGrant.updateMany({

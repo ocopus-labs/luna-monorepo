@@ -11,6 +11,7 @@
  * | `RZP_TOTAL_COUNT_MONTHLY` / `_YEARLY` | `120` / `10` | Subscription length in cycles (D21). |
  * | `RZP_CUSTOMER_NOTIFY` | `false` | We send receipts and invoices (D9). |
  * | `RZP_CHECKOUT_EXPIRE_MINUTES` | `30` | `expire_by` on a new checkout, and the pending-checkout hold. |
+ * | `BILLING_ENV` | NODE_ENV | Written to Razorpay `notes.env` and checked on every event, so two deployments sharing an account never apply each other's events. |
  * | `RZP_TRIAL_START_MIN_HOURS` | `24` | A trial conversion starts at the trial end when at least this much trial is left (D5). |
  * | `RZP_CANCEL_LEAD_HOURS` / `RZP_SWITCH_FREEZE_HOURS` | `72` / `48` | Phase C (deferred cancel, switch freeze). |
  * | `DODO_PER_SUBSCRIPTION_TAX_ID` | `true` | Dodo rows only. Can `tax_id` / `customer_business_name` differ per subscription for one customer? |

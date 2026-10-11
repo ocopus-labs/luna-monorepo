@@ -1,5 +1,6 @@
 import { planSlugToTier, type FeatureTier } from '@ocopus/domain';
 import type { Prisma, Subscription, SubscriptionPlan } from '@prisma/client';
+import { conversionKeepsTrial } from './rzp-billing';
 import {
   GATEWAY_BILLED_WHERE,
   hasGatewaySubscription,
@@ -162,12 +163,17 @@ export function entitlementKindOf(
     | 'currentPeriodEnd'
     | 'dodoSubscriptionId'
     | 'razorpaySubscriptionId'
-  >,
+  > &
+    Partial<Pick<Subscription, 'metadata' | 'pendingRzpSubscriptionId'>>,
   now: Date,
 ): EntitlementKind {
   switch (row.status) {
     case 'trialing':
-      return isBefore(row.trialEnd, now) ? 'trial' : 'free';
+      // An approved AutoPay conversion keeps the trial until Razorpay's
+      // first debit opens the paid row (D5), at most 48 h past its end.
+      return isBefore(row.trialEnd, now) || conversionKeepsTrial(row, now)
+        ? 'trial'
+        : 'free';
     case 'past_due':
       // Without Dodo's grace end we keep access: Dodo moves the row to
       // on_hold when grace is over, and that event is what drops it.

@@ -8,8 +8,10 @@ import {
   fromUnix,
   LIVE_STATUSES,
   mrrOfRow,
+  planPricePaise,
   rateBpOf,
   recordMrr,
+  rzpPlanAmountPaiseFor,
   rzpStateRank,
   splitPlatformTax,
   CreditNoteError,
@@ -103,6 +105,48 @@ function str(v: unknown): string | null {
   return typeof v === 'string' && v ? v : null;
 }
 
+/** Payment fields processing reads; everything else (email, contact, VPA, bank refs) is dropped before storing. */
+const KEPT_PAYMENT_FIELDS = [
+  'id',
+  'entity',
+  'status',
+  'amount',
+  'currency',
+  'method',
+  'bank',
+  'fee',
+  'tax',
+  'invoice_id',
+  'error_code',
+  'captured',
+  'created_at',
+] as const;
+
+/**
+ * The event as we keep it in `webhook_events` (PII minimisation): Razorpay's
+ * payment entity carries the payer's email, phone, full VPA and bank
+ * references, none of which billing reads. The signature was already checked
+ * on the raw body, and replays read this stored copy.
+ */
+export function minimiseRzpPayload(payload: RzpEventPayload): RzpEventPayload {
+  const payment = payload.payload?.payment?.entity;
+  if (!payment) return payload;
+  const kept: Json = {};
+  for (const k of KEPT_PAYMENT_FIELDS) if (k in payment) kept[k] = payment[k];
+  const masked = toPayment(payment).masked;
+  if (masked) kept.masked = masked;
+  const card =
+    payment.card && typeof payment.card === 'object'
+      ? (payment.card as Json)
+      : null;
+  if (card)
+    kept.card = { network: card.network ?? null, last4: card.last4 ?? null };
+  return {
+    ...payload,
+    payload: { ...payload.payload, payment: { entity: kept } },
+  };
+}
+
 function metaOf(row: Pick<Subscription, 'metadata'> | null): Json {
   return row?.metadata &&
     typeof row.metadata === 'object' &&
@@ -111,8 +155,13 @@ function metaOf(row: Pick<Subscription, 'metadata'> | null): Json {
     : {};
 }
 
+/**
+ * The environment written into `notes.env` and checked on every event:
+ * `BILLING_ENV` when set (staging and production both run
+ * NODE_ENV=production and may share a test-mode account), else NODE_ENV.
+ */
 export function currentBillingEnv(): string {
-  return process.env.NODE_ENV ?? 'development';
+  return process.env.BILLING_ENV || process.env.NODE_ENV || 'development';
 }
 
 /**
@@ -170,8 +219,8 @@ export class RzpBillingWebhookService {
   ): Promise<{ id: string; duplicate: boolean }> {
     const sub = payload.payload?.subscription?.entity;
     const subId = str(sub?.id);
-    const restaurantId = str(notesOf(sub?.notes).restaurant_id);
     const eventAt = fromUnix(payload.created_at);
+    const stored = minimiseRzpPayload(payload);
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       INSERT INTO "webhook_events"
         ("id", "provider", "event_type", "event_id", "payload", "status",
@@ -179,8 +228,8 @@ export class RzpBillingWebhookService {
          "restaurant_id", "created_at", "updated_at")
       VALUES
         (gen_random_uuid()::text, ${RZP_BILLING_PROVIDER}, ${payload.event},
-         ${eventId}, ${JSON.stringify(payload)}::jsonb, 'pending', 0,
-         ${eventAt}::timestamp, ${subId}, ${restaurantId},
+         ${eventId}, ${JSON.stringify(stored)}::jsonb, 'pending', 0,
+         ${eventAt}::timestamp, ${subId}, ${null},
          ${now}::timestamp, ${now}::timestamp)
       ON CONFLICT ("provider", "event_id") DO NOTHING
       RETURNING "id"`;
@@ -287,7 +336,13 @@ export class RzpBillingWebhookService {
     } catch (error) {
       if (error instanceof ClaimLostError) return 'processing';
       if (error instanceof RzpPermanentError) {
-        await this.finish(id, 'needs_attention', error.reason, now);
+        await this.finish(
+          id,
+          event.attempts,
+          'needs_attention',
+          error.reason,
+          now,
+        );
         this.logger.error(
           `BILLING_NEEDS_ATTENTION webhook=${id} provider=razorpay type=${payload.event} reason="${error.reason}"`,
         );
@@ -301,8 +356,10 @@ export class RzpBillingWebhookService {
         ] ?? 1;
       const raw = error instanceof Error ? error.message : String(error);
       const message = raw.split('\n')[0].trim().slice(0, 1000);
-      await this.prisma.webhookEvent.update({
-        where: { id },
+      // Fenced like the success path: a worker whose claim went stale must
+      // not overwrite what the newer holder recorded.
+      await this.prisma.webhookEvent.updateMany({
+        where: { id, status: 'processing', attempts: event.attempts },
         data: exhausted
           ? {
               status: 'needs_attention',
@@ -329,12 +386,13 @@ export class RzpBillingWebhookService {
 
   private async finish(
     id: string,
+    attempts: number,
     status: RzpWebhookOutcome,
     reason: string | null,
     now: Date,
   ) {
-    await this.prisma.webhookEvent.update({
-      where: { id },
+    await this.prisma.webhookEvent.updateMany({
+      where: { id, status: 'processing', attempts },
       data: {
         status,
         processedAt: now,
@@ -513,12 +571,11 @@ export class RzpBillingWebhookService {
     }
     const interval: 'month' | 'year' =
       plan.rzpPlanIdYearly === rzpPlanId ? 'year' : 'month';
-    const price = interval === 'year' ? plan.priceYearly : plan.priceMonthly;
     return {
       plan,
       interval,
       /** Ex-GST recurring amount (the MRR source, like Dodo's pre-tax). */
-      recurringPaise: price ? Math.round(Number(price) * 100) : 0,
+      recurringPaise: planPricePaise(plan, interval),
     };
   }
 
@@ -536,6 +593,17 @@ export class RzpBillingWebhookService {
       where: { razorpaySubscriptionId: sub.id },
     });
     if (paid) {
+      // Defence in depth: the id is UNIQUE and only ever copied from a
+      // matched checkout, but a row must never take another business's
+      // charge (tenant audit).
+      if (
+        sub.notes.restaurant_id &&
+        sub.notes.restaurant_id !== paid.restaurantId
+      ) {
+        throw new RzpPermanentError(
+          `Razorpay subscription ${sub.id} notes name another business`,
+        );
+      }
       await this.lockKey(tx, `billing:${paid.restaurantId}`);
       const fresh = await tx.subscription.findUnique({
         where: { id: paid.id },
@@ -543,10 +611,17 @@ export class RzpBillingWebhookService {
       return this.applyToPaidRow(tx, fresh, payload, snapshot, eventAt, now);
     }
 
-    const pendingRow = await tx.subscription.findUnique({
+    const found = await tx.subscription.findUnique({
       where: { pendingRzpSubscriptionId: sub.id },
+      select: { id: true, restaurantId: true },
     });
-    if (!pendingRow) {
+    if (!found) {
+      // A captured charge is never `ignored` (money moved): a person looks.
+      if (this.chargeOf(payload) || sub.paidCount > 0) {
+        throw new RzpPermanentError(
+          `Razorpay subscription ${sub.id} (${sub.status}) was paid but matches no row of ours`,
+        );
+      }
       if (
         ['created', 'expired', 'cancelled', 'completed'].includes(sub.status)
       ) {
@@ -560,13 +635,19 @@ export class RzpBillingWebhookService {
         `Razorpay subscription ${sub.id} (${sub.status}) matches no checkout of ours`,
       );
     }
-    const restaurantId = pendingRow.restaurantId;
-    if (sub.notes.restaurant_id && sub.notes.restaurant_id !== restaurantId) {
+    const restaurantId = found.restaurantId;
+    // Every subscription we create names its business; one without the
+    // note wasn't made by our checkout (tenant audit: fail closed).
+    if (sub.notes.restaurant_id !== restaurantId) {
       throw new RzpPermanentError(
-        `Razorpay subscription ${sub.id} notes name another business`,
+        `Razorpay subscription ${sub.id} notes don't name this business`,
       );
     }
     await this.lockKey(tx, `billing:${restaurantId}`);
+    // Re-read under the lock: the lapse job may have just closed it.
+    const pendingRow = await tx.subscription.findUnique({
+      where: { id: found.id },
+    });
 
     // A same-second replay of an older state can't move a pending row back.
     if (snapshot.source === 'event') {
@@ -576,7 +657,13 @@ export class RzpBillingWebhookService {
       }
     }
 
-    const status = rowStatusFor(sub.status);
+    // Paid, then cancelled or completed before we processed anything (an
+    // owner stopping the mandate right after the first debit): the period
+    // they paid for is theirs, and the charge is recorded (money-path B2).
+    const paidThenEnded =
+      ['cancelled', 'completed', 'expired'].includes(sub.status) &&
+      (sub.paidCount > 0 || !!this.chargeOf(payload));
+    const status = paidThenEnded ? 'canceled' : rowStatusFor(sub.status);
     if (status) {
       return this.openPaidRow(
         tx,
@@ -656,7 +743,7 @@ export class RzpBillingWebhookService {
     tx: Tx,
     pendingRow: Subscription,
     sub: GatewaySubscriptionV2,
-    status: 'active' | 'past_due' | 'on_hold',
+    status: 'active' | 'past_due' | 'on_hold' | 'canceled',
     payload: RzpEventPayload,
     eventAt: Date,
     now: Date,
@@ -692,12 +779,17 @@ export class RzpBillingWebhookService {
         where: { id: live.id },
         data: { status: 'expired', endedAt: now, cancelAtPeriodEnd: false },
       });
-      if (live.source === 'trial') {
-        await tx.trialGrant.updateMany({
-          where: { ownerUserId: live.billingUserId, endedAt: null },
-          data: { endedAt: now, endReason: 'converted' },
-        });
-      }
+    }
+    // The trial converted, even if the lapse job closed it a moment before
+    // the first debit landed.
+    if (live?.source === 'trial' || pendingRow.source === 'trial') {
+      await tx.trialGrant.updateMany({
+        where: {
+          ownerUserId: pendingRow.billingUserId,
+          OR: [{ endedAt: null }, { endReason: { in: ['ended', 'expired'] } }],
+        },
+        data: { endedAt: now, endReason: 'converted' },
+      });
     }
     const payment = payload.payload?.payment?.entity
       ? toPayment(payload.payload.payment.entity)
@@ -710,6 +802,13 @@ export class RzpBillingWebhookService {
         status,
         source: 'razorpay',
         billingInterval: interval,
+        // Paid, then the mandate was stopped: kept to the period end.
+        ...(status === 'canceled'
+          ? {
+              canceledAt: sub.endedAt ?? eventAt,
+              endedAt: sub.currentEnd && now < sub.currentEnd ? null : now,
+            }
+          : {}),
         razorpaySubscriptionId: sub.id,
         razorpayCustomerId: sub.customerId ?? pendingRow.razorpayCustomerId,
         mandateMethod:
@@ -740,6 +839,8 @@ export class RzpBillingWebhookService {
       where: { id: restaurantId },
       data: { featureGraceExpiresAt: null },
     });
+    if (created.endedAt)
+      await this.lifecycle.ensureLiveRow(tx, restaurantId, now);
     await recordMrr(tx, {
       restaurantId,
       subscriptionId: created.id,
@@ -785,11 +886,22 @@ export class RzpBillingWebhookService {
         eventAt.getTime() === row.lastEventAt.getTime() &&
         rzpStateRank(sub.status) < rzpStateRank(str(metaOf(row).rzpStatus));
       if (older || tieLower) {
-        return {
-          status: 'stale',
-          restaurantId,
-          reason: 'older than applied (event entity)',
-        };
+        // The state doesn't move back, but a captured charge is always
+        // recorded and invoiced (money-path B1): it's deduped per payment.
+        const doc = await this.maybeRecordCharge(
+          tx,
+          row,
+          payload,
+          sub,
+          eventAt,
+        );
+        return doc || this.chargeOf(payload)
+          ? { status: 'processed', restaurantId, documentId: doc }
+          : {
+              status: 'stale',
+              restaurantId,
+              reason: 'older than applied (event entity)',
+            };
       }
     }
     if (TERMINAL.has(row.status)) {
@@ -991,10 +1103,18 @@ export class RzpBillingWebhookService {
     const charged = payload.payload?.subscription?.entity
       ? toSubscription(payload.payload.subscription.entity)
       : sub;
-    const { interval } = await this.planForRzpPlan(
+    const { plan, interval } = await this.planForRzpPlan(
       tx,
       charged.planId || sub.planId,
     );
+    const expected = rzpPlanAmountPaiseFor(plan, interval);
+    if (expected !== payment.amountPaise) {
+      // Invoiced as charged (the gateway is the truth for money); a person
+      // checks the plan against its Razorpay plan (money-path B4).
+      this.logger.error(
+        `BILLING_NEEDS_ATTENTION provider=razorpay payment=${payment.id} reason="charged ${payment.amountPaise} paise; the plan amount is ${expected}"`,
+      );
+    }
     const rateBp = rateBpOf(billingConfig().gstRatePercent);
     const taxable = splitPlatformTax(
       payment.amountPaise,
@@ -1133,11 +1253,11 @@ export class RzpBillingWebhookService {
         },
       },
     });
-    if (!payment)
-      return {
-        status: 'ignored',
-        reason: 'refund of a payment we never mirrored',
-      };
+    if (!payment) {
+      // The charge may still be retrying or parked: wait for it (a refund
+      // must never vanish), parked after the usual attempts (S1).
+      throw new Error('refund waits for its payment to be recorded');
+    }
     const amount = Math.max(
       0,
       Math.round(Number(refund?.amount ?? payment.amountPaise)),
@@ -1189,9 +1309,16 @@ export class RzpBillingWebhookService {
         if (note && !note.emailedAt) documentId = note.id;
       } catch (err) {
         if (!(err instanceof CreditNoteError)) throw err;
+        // We are the seller of record: a refund without its credit note is
+        // a GST gap. The refund stays booked; the admin queue shows it.
         this.logger.error(
           `BILLING_NEEDS_ATTENTION refund=${refundId} reason="credit note not issued: ${err.reason}"`,
         );
+        return {
+          status: 'needs_attention',
+          restaurantId: payment.restaurantId,
+          reason: `refund recorded; credit note not issued: ${err.reason}`,
+        };
       }
     }
     return {

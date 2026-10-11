@@ -244,3 +244,44 @@ export function rzpPlanAmountPaiseFor(
 ): number {
   return rzpPlanAmountPaise(planPricePaise(plan, interval));
 }
+
+// ── Trial conversions (D5) ───────────────────────────────────────────────
+
+/**
+ * How long past the trial end an approved conversion keeps the trial while
+ * Razorpay debits and its webhook lands. Bounded: a mandate Razorpay never
+ * starts must not extend a trial for ever.
+ */
+export const RZP_CONVERSION_GRACE_MS = 48 * 3_600_000;
+
+/** The row holds an AutoPay mandate approved for a later start. */
+export function hasAuthorizedConversion(row: {
+  pendingRzpSubscriptionId?: string | null;
+  metadata?: unknown;
+}): boolean {
+  const meta =
+    row.metadata &&
+    typeof row.metadata === 'object' &&
+    !Array.isArray(row.metadata)
+      ? (row.metadata as Record<string, unknown>)
+      : {};
+  return (
+    !!row.pendingRzpSubscriptionId && typeof meta.rzpAuthorizedAt === 'string'
+  );
+}
+
+/** A trial whose approved conversion hasn't started yet still counts as the trial. */
+export function conversionKeepsTrial(
+  row: {
+    trialEnd: Date | null;
+    pendingRzpSubscriptionId?: string | null;
+    metadata?: unknown;
+  },
+  now: Date,
+): boolean {
+  return (
+    !!row.trialEnd &&
+    hasAuthorizedConversion(row) &&
+    now.getTime() < row.trialEnd.getTime() + RZP_CONVERSION_GRACE_MS
+  );
+}
