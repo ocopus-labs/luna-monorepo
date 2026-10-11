@@ -4,7 +4,8 @@ import type { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   limitForApi,
-  platformMonthRange,
+  businessMonthRange,
+  carriedOrderCount,
   resolveEntitlement,
 } from 'src/lib/billing';
 import { LimitCheckResult } from './interfaces';
@@ -18,7 +19,7 @@ export interface BusinessUsage {
 
 /**
  * Plan limits, per business (platform-admin brief §3.4, D6): team members and
- * orders per IST calendar month. There is no location limit any more: every
+ * bills per business-local calendar month. There is no location limit any more: every
  * business pays for itself.
  *
  * Orders are *counted* inside the order transaction (`consumeOrderQuota` in
@@ -62,7 +63,7 @@ export class UsageTrackingService {
     };
   }
 
-  /** Read-only: orders counted this IST month against the limit. */
+  /** Read-only: orders counted this business-local month against the limit. */
   async checkOrderLimit(restaurantId: string): Promise<LimitCheckResult> {
     const entitlement = await resolveEntitlement(this.prisma, restaurantId);
     const limit = entitlement.limits.ordersPerMonth;
@@ -72,12 +73,26 @@ export class UsageTrackingService {
   }
 
   async ordersThisMonth(restaurantId: string, now = new Date()) {
-    const { start } = platformMonthRange(now);
+    const { start, end } = await this.monthRangeOf(restaurantId, now);
     const row = await this.prisma.usageRecord.findUnique({
       where: { restaurantId_periodStart: { restaurantId, periodStart: start } },
       select: { ordersCount: true },
     });
-    return row?.ordersCount ?? 0;
+    // Before this month's first order the counter carries an overlapping
+    // row (the pre-v2 IST key, or the zone before a timezone change).
+    return (
+      row?.ordersCount ??
+      (await carriedOrderCount(this.prisma, restaurantId, start, end))
+    );
+  }
+
+  /** The business-local month the bill count runs in (plans v2). */
+  private async monthRangeOf(restaurantId: string, now: Date) {
+    const biz = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: { timezone: true },
+    });
+    return businessMonthRange(now, biz?.timezone);
   }
 
   /** `GET /business/:id/billing/usage` (§12.1). */
@@ -89,7 +104,7 @@ export class UsageTrackingService {
     periodEnd: Date;
     usage: BusinessUsage[];
   }> {
-    const { start, end } = platformMonthRange(now);
+    const { start, end } = await this.monthRangeOf(restaurantId, now);
     const [entitlement, seats, orders] = await Promise.all([
       resolveEntitlement(this.prisma, restaurantId, now),
       this.countSeats(this.prisma, restaurantId),

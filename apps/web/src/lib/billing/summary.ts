@@ -1,5 +1,6 @@
 import {
   TRIAL_INELIGIBLE_COPY,
+  type BillingInterval,
   USAGE_METRICS,
   USAGE_METRIC_LIMIT,
   businessPlanAction,
@@ -8,8 +9,8 @@ import {
   type BusinessPlanAction,
   type Plan,
 } from '@ocopus/client-core';
-import { planFeatureLabel } from '@ocopus/domain';
 import { METRIC_COPY, billingDate, gstSuffix, paise, planPrice } from './copy';
+import { tierFeatures } from './plan-features';
 
 /**
  * pa22 as plain values (platform-admin §4), so every state is unit-tested:
@@ -24,7 +25,7 @@ export interface SummaryFact {
   readonly value: string;
 }
 
-/** What the plan includes, as one phrase ("2 team members, 100 orders a month"). */
+/** What the plan includes, as one phrase ("2 team members, 300 bills a month"). */
 export function planIncludes(plan: Plan): string {
   return USAGE_METRICS.map((m) => {
     const limit = plan.limits[USAGE_METRIC_LIMIT[m]];
@@ -36,12 +37,13 @@ export function planIncludes(plan: Plan): string {
     .join(', ');
 }
 
-function planAdds(plan: Plan, over: Plan): string {
-  const labels = Object.entries(plan.features)
-    .filter(([key, value]) => value && !over.features[key])
-    .map(([key, value]) => planFeatureLabel(key, value))
-    .filter((l): l is string => !!l);
-  return labels.length ? labels.join(', ') : planIncludes(plan);
+/** What a tier adds, from the registry ("QR ordering at the table, Coupons, …"). */
+function planAdds(plan: Plan, businessType: string): string {
+  if (plan.description) return plan.description;
+  const lines = tierFeatures(plan.tier, businessType).lines;
+  if (!lines.length) return planIncludes(plan);
+  const [first, ...rest] = lines;
+  return [first, ...rest.map((l) => l.charAt(0).toLowerCase() + l.slice(1))].join(', ');
 }
 
 /** The monthly price line under the plan name; null = no charge. */
@@ -57,6 +59,7 @@ export function summaryFacts(
   b: BusinessBilling,
   plans: readonly Plan[],
   gst: GstFlags = null,
+  businessType = 'restaurant',
 ): SummaryFact[] {
   const list: SummaryFact[] = [];
   const end = b.currentPeriodEnd ? billingDate(b.currentPeriodEnd) : null;
@@ -104,12 +107,14 @@ export function summaryFacts(
     if (b.trialIneligibleReason && b.status !== 'on_hold') {
       list.push({ label: 'No free trial', value: TRIAL_INELIGIBLE_COPY[b.trialIneligibleReason] });
     }
-    const next = plans.find((p) => p.sortOrder > current.sortOrder && !isFreePlan(p)) ?? null;
+    const next =
+      plans.find((p) => p.sortOrder > current.sortOrder && !isFreePlan(p) && !p.contactSales) ??
+      null;
     if (next) {
       const suffix = gstSuffix(gst);
       list.push({
         label: `${next.name} adds`,
-        value: `${planAdds(next, current)}, for ${planPrice(next)} a month${suffix ? ` ${suffix}` : ''}`,
+        value: `${planAdds(next, businessType)}, for ${planPrice(next)} a month${suffix ? ` ${suffix}` : ''}`,
       });
     }
   } else if (b.hasPaidSubscription && b.status !== 'on_hold') {
@@ -179,6 +184,16 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
       break;
     case 'contact':
       label = 'Talk to us';
+      note = 'Custom pricing for groups, franchises and integrations.';
+      break;
+    case 'soon':
+      // The why is said once above the cards (`plansNotice`); the trial
+      // card adds when the trial runs to.
+      label = 'Upgrades open soon';
+      note =
+        b.entitled === 'trial' && b.plan.slug === plan.slug && provisionalAt
+          ? `Your trial runs until ${billingDate(provisionalAt)}, then Free.`
+          : null;
       break;
     case 'blocked':
       note = action.reason;
@@ -197,4 +212,31 @@ export function planChoice(b: BusinessBilling, plan: Plan, plans: readonly Plan[
     label,
     note,
   };
+}
+
+/**
+ * The one line above the plan cards about what can't be bought yet, said
+ * once rather than on every card: paid plans nobody can buy until the new
+ * payment provider, and yearly billing while it is closed (D10). Null when
+ * there is nothing to say (the monthly view with every plan on sale).
+ */
+export function plansNotice(
+  plans: readonly Plan[],
+  b: BusinessBilling,
+  interval: BillingInterval,
+): string | null {
+  const paid = plans.filter((p) => !isFreePlan(p) && !p.contactSales);
+  const soon = b.canManage && paid.some((p) => p.purchasable === false);
+  const yearlyClosed = interval === 'yearly' && paid.every((p) => p.priceYearly === null);
+  // A business already paying keeps its billing; only say "nothing is
+  // charged" where nothing is.
+  const free = b.hasPaidSubscription ? '' : ' Nothing is charged until then.';
+  if (soon && yearlyClosed) {
+    return `Paid plans go on sale soon, with our new payment provider, and yearly billing opens then too.${free}`;
+  }
+  if (soon) return `Paid plans go on sale soon, with our new payment provider.${free}`;
+  if (yearlyClosed) {
+    return 'Yearly billing opens with our new payment provider. Until then every plan is billed monthly.';
+  }
+  return null;
 }

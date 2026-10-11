@@ -20,6 +20,7 @@
   import StartCountDialog from '$lib/inventory/StartCountDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -79,17 +80,21 @@
   <!-- the tenant layout renders the outcome -->
 {:else if !access.counts}
   <InventoryHeader page={p} {access} current="counts" title="Counts" lead="Stock counts." />
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled'
-      ? 'Inventory is turned off'
-      : 'You can’t open counts'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features to count stock.'
-      : `Your role in ${p.businessName} doesn’t include stock counts.`}
-    href={featureHref}
-    action="Open Features"
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled'
+        ? 'Inventory is turned off'
+        : 'You can’t open counts'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features to count stock.'
+        : `Your role in ${p.businessName} doesn’t include stock counts.`}
+      href={featureHref}
+      action="Open Features"
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <InventoryHeader

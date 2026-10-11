@@ -14,15 +14,17 @@
     billing: BusinessBilling;
     plans?: readonly Plan[] | null;
     catalog?: GstFlags;
+    businessType?: string;
     actions?: Snippet;
   }
 
-  let { billing, plans = null, catalog = null, actions }: Props = $props();
+  let { billing, plans = null, catalog = null, businessType = 'restaurant', actions }: Props =
+    $props();
 
   const status = $derived(billingStatusView(billing));
   const gst = $derived(gstSuffix(catalog));
   const price = $derived(summaryPrice(billing, plans ?? []));
-  const facts = $derived(summaryFacts(billing, plans ?? [], catalog));
+  const facts = $derived(summaryFacts(billing, plans ?? [], catalog, businessType));
 </script>
 
 <section

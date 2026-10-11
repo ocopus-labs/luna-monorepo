@@ -80,11 +80,13 @@ export class PlanService {
       plan.status !== 'active' ||
       !plan.isPublic ||
       !plan.dodoProductId ||
-      plan.slug === 'free'
+      plan.slug === 'free' ||
+      // No self-serve price (Enterprise: contact us).
+      !(Number(plan.priceMonthly) > 0)
     ) {
       throw new BadRequestException({
         code: 'PLAN_NOT_PURCHASABLE',
-        message: `The plan '${slug}' can't be bought.`,
+        message: `The plan '${slug}' can't be bought online yet.`,
       });
     }
     return plan;

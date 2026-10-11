@@ -209,13 +209,21 @@ export type BusinessPlanAction =
   | { readonly kind: 'scheduled'; readonly effectiveAt: string | null }
   /** Free = cancel at the period end. */
   | { readonly kind: 'cancel' }
+  /** No self-serve price (Enterprise, `contactSales`): "Talk to us". */
   | { readonly kind: 'contact' }
+  /**
+   * A paid plan with no payment product yet (plans v2, before the new
+   * payment provider): an honest "Upgrades open soon", never a checkout.
+   */
+  | { readonly kind: 'soon' }
   | { readonly kind: 'blocked'; readonly reason: string };
 
 /**
  * What choosing `target` means for this business (§4). Checkout only from
  * Free, trial or comp; a paid business changes in place; past due and a
- * scheduled cancel block changes; managers never get an action.
+ * scheduled cancel block changes; managers never get an action. A plan with
+ * no self-serve price is "contact"; a paid plan nobody can buy yet (no
+ * payment product) is "soon", so nothing attempts a checkout that would fail.
  */
 export function businessPlanAction(
   b: Pick<
@@ -240,7 +248,8 @@ export function businessPlanAction(
     if (!paid) return { kind: 'current' };
     return b.cancelAtPeriodEnd ? { kind: 'scheduled', effectiveAt: null } : { kind: 'cancel' };
   }
-  if (target.purchasable === false) return { kind: 'contact' };
+  if (target.contactSales) return { kind: 'contact' };
+  if (target.purchasable === false) return { kind: 'soon' };
   if (!paid) return { kind: 'checkout' };
   if (b.cancelAtPeriodEnd) {
     return { kind: 'blocked', reason: 'Keep the plan first, then change it.' };

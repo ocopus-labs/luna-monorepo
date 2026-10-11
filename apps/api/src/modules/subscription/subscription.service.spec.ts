@@ -248,3 +248,77 @@ describe('features within a tier', () => {
     ).toBe(false);
   });
 });
+
+describe('features within a tier: plans v2', () => {
+  const biz = (enabledFeatures: string[]) => ({
+    type: 'restaurant',
+    enabledFeatures,
+  });
+
+  it('Free keeps tables/menu/team and the two oldest picks; drops the rest', () => {
+    const kept = SubscriptionService.featuresWithinTier(
+      biz([
+        'pos',
+        'orders',
+        'tables',
+        'menu',
+        'team',
+        'expenses',
+        'qr-ordering',
+        'reservations',
+        'inventory',
+        'coupons',
+      ]),
+      'FREE',
+    );
+    expect(kept).toEqual([
+      'pos',
+      'orders',
+      'tables',
+      'menu',
+      'team',
+      'expenses',
+      'reservations',
+    ]);
+  });
+
+  it('Starter keeps QR ordering and every pick but drops Growth features', () => {
+    const kept = SubscriptionService.featuresWithinTier(
+      biz([
+        'pos',
+        'qr-ordering',
+        'coupons',
+        'expenses',
+        'reservations',
+        'kds',
+        'loyalty',
+      ]),
+      'STARTER',
+    );
+    expect(kept).toEqual([
+      'pos',
+      'qr-ordering',
+      'coupons',
+      'expenses',
+      'reservations',
+    ]);
+  });
+
+  it('Growth keeps inventory, loyalty and KDS; Pro adds campaigns and the assistant', () => {
+    const on = [
+      'pos',
+      'inventory',
+      'loyalty',
+      'kds',
+      'campaigns',
+      'ai-assistant',
+    ];
+    expect(SubscriptionService.featuresWithinTier(biz(on), 'GROWTH')).toEqual([
+      'pos',
+      'inventory',
+      'loyalty',
+      'kds',
+    ]);
+    expect(SubscriptionService.exceedsTier(biz(on), 'PRO')).toBe(false);
+  });
+});

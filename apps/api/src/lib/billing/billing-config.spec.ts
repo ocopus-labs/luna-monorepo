@@ -13,7 +13,8 @@ describe('billingConfig', () => {
     expect(cfg).toMatchObject({
       perSubscriptionTaxId: true,
       merchantOfRecord: true,
-      pricesTaxExclusive: false,
+      // Plans v2 prices exclude GST: "+ 18% GST" by default.
+      pricesTaxExclusive: true,
       pastDueGraceDays: 7,
       trialDays: 14,
       gateway: 'dodo',

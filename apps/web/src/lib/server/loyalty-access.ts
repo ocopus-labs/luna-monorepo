@@ -1,6 +1,7 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import { businessRoute, can, type RouteRef } from '@ocopus/domain';
 import { capabilityContext } from '$lib/nav/tenant-nav';
+import { denialReason } from './plan-gate';
 import type { CustomerLoyaltyAccess, LoyaltyAccess } from '$lib/loyalty/access';
 
 /**
@@ -18,14 +19,15 @@ export function loyaltyAccess(context: BusinessContext): LoyaltyAccess {
   const editTiers = check(businessRoute('loyalty/tiers', 'PUT'));
   return {
     featureOn: context.business.enabledFeatures.includes('loyalty'),
+    planLocked: !tiers.allowed && denialReason(context, tiers) === 'plan',
     overview: overview.allowed,
-    overviewReason: overview.allowed ? null : overview.reason,
+    overviewReason: denialReason(context, overview),
     topMembers: check(businessRoute('loyalty/leaderboard')).allowed,
     tiers: tiers.allowed,
-    tiersReason: tiers.allowed ? null : tiers.reason,
+    tiersReason: denialReason(context, tiers),
     editTiers: editTiers.allowed,
     promotions: promotions.allowed,
-    promotionsReason: promotions.allowed ? null : promotions.reason,
+    promotionsReason: denialReason(context, promotions),
     managePromotions: check(businessRoute('loyalty/promotions', 'POST')).allowed,
     settings: check(businessRoute('loyalty/settings')).allowed,
     canEnableFeature: can(ctx, { route: businessRoute('features/enable', 'POST') }).allowed,

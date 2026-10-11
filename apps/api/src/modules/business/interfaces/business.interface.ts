@@ -1,4 +1,5 @@
 import { Restaurant, BusinessUser } from '@prisma/client';
+import type { FeatureTier } from '@ocopus/domain';
 
 export interface BusinessAddress {
   street: string;
@@ -66,7 +67,7 @@ export type BusinessListItem = Business & {
 export interface BusinessPlanSummary {
   planSlug: string;
   planName: string;
-  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  tier: FeatureTier;
   entitled: 'paid' | 'comp' | 'trial' | 'grace' | 'free';
   status: string;
   source: string;

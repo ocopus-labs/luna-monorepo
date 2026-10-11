@@ -55,6 +55,7 @@
   } from '@ocopus/ui';
   import { methodLabel } from '$lib/finance/format';
   import SectionView from '$lib/section/SectionView.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
@@ -343,7 +344,24 @@
   </div>
 {/snippet}
 
-{#if business && access && !access.allowed}
+{#if business && access && access.planLocked}
+  <div class="mx-auto flex w-full max-w-6xl flex-col gap-2 pb-24 sm:pb-8" data-builder>
+    <a
+      href="{base}/dashboard/reports"
+      class="inline-flex min-h-11 items-center gap-1 self-start rounded-md text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+      ><Icon name="arrow-left" size={16} />Reports</a
+    >
+    <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground">
+      Report builder
+    </h1>
+    <PlanLockedNotice
+      feature="full-analytics"
+      tenant={base}
+      owner={access.owner}
+      body="Group sales by up to two fields, choose the figures, save the report and export it."
+    />
+  </div>
+{:else if business && access && !access.allowed}
   <StateNotice
     icon="forbidden"
     title="The report builder is for managers and owners"
