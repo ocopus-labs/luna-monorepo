@@ -385,7 +385,7 @@ export const ERROR_CODES = {
   BILLING_DETAILS_INVALID: {
     httpStatus: 400,
     area: 'billing',
-    description: 'GSTIN, billing state or pincode failed validation. `details.field` names it.',
+    description: 'GSTIN, billing state, address or pincode failed validation (state required; with a GSTIN the state must match it and the address is required). `details.field` names it.',
   },
   NOT_BILLING_PAYER: {
     httpStatus: 403,

@@ -23,6 +23,11 @@ function toDodoBilling(details: BillingDetailsForGateway | undefined) {
 @Injectable()
 export class DodoService implements BillingGateway {
   readonly kind = 'dodo' as const;
+
+  /** Dodo invoices its own charges while it is merchant of record. */
+  get issuesOwnInvoices(): boolean {
+    return !billingConfig().merchantOfRecord;
+  }
   private client: DodoPayments;
   private readonly logger = new Logger(DodoService.name);
   private readonly webhookSecret: string;

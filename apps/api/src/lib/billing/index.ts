@@ -6,3 +6,5 @@ export * from './mrr';
 export * from './platform-audit';
 export * from './billing-identity';
 export * from './metrics';
+export * from './platform-invoice';
+export * from './platform-seller';

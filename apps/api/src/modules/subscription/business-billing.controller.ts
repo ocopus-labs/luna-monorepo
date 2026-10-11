@@ -24,6 +24,7 @@ import type { RequestBusinessUser } from 'src/lib/common/types/business-user.typ
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { BusinessBillingService } from './business-billing.service';
 import { UsageTrackingService } from './usage-tracking.service';
+import { PLATFORM_INVOICE_READERS } from '../platform-invoice';
 import {
   BillingActionResultDto,
   BillingDetailsResponseDto,
@@ -98,10 +99,14 @@ export class BusinessBillingController {
     return this.usage.getBusinessUsage(businessId);
   }
 
-  /** Dodo payments for this business, newest first, 20 per page. */
+  /**
+   * Subscription payments with their GST documents (Dodo's, or ours and
+   * their credit notes), newest first, 20 per page. Owners and the
+   * accountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.
+   */
   @Get('invoices')
   @AllowInactiveBusiness()
-  @BusinessRoles(...BILLING_MANAGERS)
+  @BusinessRoles(...PLATFORM_INVOICE_READERS)
   @ApiQuery({ name: 'cursor', required: false })
   @ApiOkResponse({ type: BillingInvoicesResponseDto })
   invoices(
@@ -121,7 +126,10 @@ export class BusinessBillingController {
     return { details: await this.billing.getBillingDetails(businessId) };
   }
 
-  /** GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying. */
+  /**
+   * GSTIN, legal name, state, address and pincode (BE-INV-12), for future
+   * invoices; PATCHed onto Dodo while it is the gateway.
+   */
   @Put('billing-details')
   @BusinessRoles(...BILLING_MANAGERS)
   @ApiOkResponse({ type: BillingDetailsResponseDto })

@@ -11,6 +11,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { PlatformInvoiceSummaryDto } from 'src/modules/platform-invoice';
 
 export const ENTITLEMENT_KINDS = [
   'paid',
@@ -128,8 +129,18 @@ export class BillingInvoiceDto {
   taxPaise: number;
   refundedPaise: number;
   currency: string;
-  /** Dodo's invoice (Dodo issues the GST invoice, D11). */
+  /**
+   * Who issued the GST invoice: `dodo` while Dodo is merchant of record
+   * (its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).
+   */
+  @ApiProperty({ enum: ['dodo', 'ocopus'] })
+  issuer: 'dodo' | 'ocopus';
+  /** Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours. */
   invoiceUrl: string | null;
+  /** Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`. */
+  document: PlatformInvoiceSummaryDto | null;
+  /** Our credit notes against it (refunds), oldest first. */
+  creditNotes: PlatformInvoiceSummaryDto[];
 }
 
 export class BillingInvoicesResponseDto {
@@ -142,6 +153,9 @@ export class BillingDetailsDto {
   gstin: string | null;
   /** GST state code, two digits (e.g. `27` Maharashtra). */
   stateCode: string | null;
+  /** Street address, line 1 (required with a GSTIN). */
+  addressLine1: string | null;
+  city: string | null;
   pincode: string | null;
   /** True when nothing is saved yet and these come from the business's tax settings and address. */
   prefilled: boolean;
@@ -151,6 +165,11 @@ export class BillingDetailsResponseDto {
   details: BillingDetailsDto;
 }
 
+/**
+ * BE-INV-12: the state is required; a GSTIN is optional (B2C), and with one
+ * the state must be the GSTIN's and the address (line 1, city) is required.
+ * Changes apply to future invoices only.
+ */
 export class UpdateBillingDetailsDto {
   @IsOptional()
   @IsString()
@@ -164,12 +183,21 @@ export class UpdateBillingDetailsDto {
   @MaxLength(15)
   gstin?: string | null;
 
-  @IsOptional()
   @IsString()
   @Matches(/^\d{2}$/, {
     message: 'stateCode must be a two-digit GST state code',
   })
-  stateCode?: string | null;
+  stateCode: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(200)
+  addressLine1?: string | null;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  city?: string | null;
 
   @IsOptional()
   @IsString()

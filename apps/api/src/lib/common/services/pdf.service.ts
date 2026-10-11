@@ -33,6 +33,54 @@ export interface InvoicePdfData {
   brand?: BrandContext;
 }
 
+/**
+ * Our own GST tax invoice or credit note to a business we bill (Razorpay
+ * brief §8.7, BE-INV-08). Every field comes from the stored snapshot, so a
+ * re-render is the same document. Amounts are pre-formatted strings
+ * (`824.82`): the PDF standard fonts have no ₹ glyph, so the currency is
+ * named in the column headers instead.
+ */
+export interface TaxInvoicePdfData {
+  kind: 'invoice' | 'credit_note';
+  number: string;
+  /** "12 Oct 2026" (IST). */
+  issuedOn: string;
+  /** The issue instant, used as the PDF creation date (deterministic output). */
+  issuedAt: Date;
+  seller: {
+    legalName: string;
+    tradeName: string;
+    address: string;
+    gstin: string;
+    pan: string;
+    stateLine: string;
+    cin: string | null;
+    email: string | null;
+    signatory: string | null;
+  };
+  buyer: {
+    legalName: string;
+    gstin: string | null;
+    addressLines: string[];
+    stateLine: string | null;
+  };
+  /** "29 – Karnataka". */
+  placeOfSupply: string;
+  /** The original invoice, on a credit note: "OC/26-27/000123 of 12 Oct 2026". */
+  against: string | null;
+  line: { description: string; sac: string; taxable: string };
+  /** CGST/SGST(UTGST) or IGST, with the rate. */
+  taxes: Array<{ label: string; amount: string }>;
+  taxable: string;
+  total: string;
+  totalInWords: string;
+  currency: string;
+  /** "pay_… · UPI". */
+  paymentRef: string | null;
+  /** E-invoice IRN and acknowledgement, once registered (none in phase A). */
+  irn: string | null;
+}
+
 export interface ReportPdfData {
   title: string;
   businessName: string;
@@ -441,6 +489,290 @@ export class PdfService {
           text: 'Thank you for your business.',
           style: 'muted',
           alignment: 'center',
+          margin: [0, 32, 0, 0],
+        },
+      ],
+    };
+
+    return this.render(docDefinition);
+  }
+
+  /**
+   * Tax invoice / credit note (CGST Rule 46 and 53): seller and buyer blocks
+   * with GSTINs, consecutive number and date, place of supply with the state
+   * name, SAC, taxable value, each tax head with its rate, total in figures
+   * and words, "reverse charge: No", and the computer-generated statement in
+   * place of a signature (D15). Deterministic: no clock, no network.
+   */
+  async generateTaxInvoice(data: TaxInvoicePdfData): Promise<Buffer> {
+    const accent = tokens.accent.default;
+    const isCredit = data.kind === 'credit_note';
+    const title = isCredit ? 'Credit Note' : 'Tax Invoice';
+    const cur = data.currency;
+
+    const party = (
+      label: string,
+      lines: Array<string | null | undefined>,
+      align: 'left' | 'right' = 'left',
+    ) => ({
+      stack: [
+        { text: label, style: 'label', alignment: align },
+        ...lines
+          .filter((l): l is string => !!l)
+          .map((text, i) =>
+            i === 0
+              ? {
+                  text,
+                  bold: true,
+                  color: COLORS.ink900,
+                  margin: [0, 4, 0, 2],
+                  alignment: align,
+                }
+              : { text, style: 'muted', alignment: align },
+          ),
+      ],
+    });
+
+    const metaRows: Array<[string, string]> = [
+      [isCredit ? 'Credit note no.' : 'Invoice no.', data.number],
+      ['Date', data.issuedOn],
+      ['Place of supply', data.placeOfSupply],
+      ...(data.against
+        ? ([['Against invoice', data.against]] as Array<[string, string]>)
+        : []),
+      ['Reverse charge', 'No'],
+    ];
+
+    const lineTable = {
+      table: {
+        headerRows: 1,
+        widths: ['*', 'auto', 'auto', 'auto'],
+        body: [
+          [
+            { text: 'DESCRIPTION', style: 'tableHeader' },
+            { text: 'SAC', style: 'tableHeader' },
+            { text: 'QTY', style: 'tableHeader', alignment: 'right' },
+            {
+              text: `TAXABLE VALUE (${cur})`,
+              style: 'tableHeader',
+              alignment: 'right',
+            },
+          ],
+          [
+            { text: data.line.description, color: COLORS.ink900 },
+            { text: data.line.sac },
+            { text: '1', alignment: 'right' },
+            {
+              text: data.line.taxable,
+              alignment: 'right',
+              color: COLORS.ink900,
+            },
+          ],
+        ],
+      },
+      layout: {
+        hLineWidth: (i: number, node: { table: { body: unknown[] } }) =>
+          i === 0 || i === node.table.body.length ? 0 : 1,
+        hLineColor: () => COLORS.ink500,
+        vLineWidth: () => 0,
+        paddingTop: () => 8,
+        paddingBottom: () => 8,
+        paddingLeft: () => 4,
+        paddingRight: () => 4,
+      },
+      margin: [0, 0, 0, 14],
+    };
+
+    const totalsBody: any[] = [
+      [
+        { text: 'Taxable value', style: 'muted', alignment: 'right' },
+        { text: data.taxable, alignment: 'right' },
+      ],
+      ...data.taxes.map((t) => [
+        { text: t.label, style: 'muted', alignment: 'right' },
+        { text: t.amount, alignment: 'right' },
+      ]),
+      [
+        {
+          text: `${isCredit ? 'Total credit' : 'Total'} (${cur})`,
+          alignment: 'right',
+          bold: true,
+          color: COLORS.ink900,
+          fontSize: 12,
+        },
+        {
+          text: data.total,
+          alignment: 'right',
+          bold: true,
+          color: COLORS.ink900,
+          fontSize: 12,
+        },
+      ],
+    ];
+
+    const docDefinition: any = {
+      ...this.docShell({
+        brand: platformBrand(),
+        accent,
+        footerLine: `${data.seller.legalName} · GSTIN ${data.seller.gstin}`,
+      }),
+      info: {
+        title: `${title} ${data.number}`,
+        author: data.seller.legalName,
+        creationDate: data.issuedAt,
+      },
+      content: [
+        {
+          columns: [
+            party('', [
+              data.seller.tradeName,
+              data.seller.tradeName !== data.seller.legalName
+                ? data.seller.legalName
+                : null,
+              data.seller.address,
+              data.seller.stateLine,
+              `GSTIN ${data.seller.gstin} · PAN ${data.seller.pan}`,
+              data.seller.cin ? `CIN ${data.seller.cin}` : null,
+              data.seller.email,
+            ]),
+            {
+              width: 'auto',
+              stack: [
+                {
+                  text: title.toUpperCase(),
+                  fontSize: 11,
+                  bold: true,
+                  color: accent,
+                  characterSpacing: 1,
+                  alignment: 'right',
+                  margin: [0, 0, 0, 6],
+                },
+                ...metaRows.map(([label, value]) => ({
+                  columns: [
+                    {
+                      text: label,
+                      style: 'muted',
+                      alignment: 'right',
+                      width: '*',
+                    },
+                    {
+                      text: value,
+                      color: COLORS.ink900,
+                      bold: true,
+                      alignment: 'right',
+                      width: 'auto',
+                      margin: [10, 0, 0, 0],
+                    },
+                  ],
+                  margin: [0, 0, 0, 2],
+                })),
+              ],
+            },
+          ],
+        },
+        {
+          canvas: [
+            {
+              type: 'line',
+              x1: 0,
+              y1: 6,
+              x2: 515,
+              y2: 6,
+              lineWidth: 1.2,
+              lineColor: accent,
+            },
+          ],
+          margin: [0, 8, 0, 16],
+        },
+        {
+          ...party(isCredit ? 'ISSUED TO' : 'BILL TO', [
+            data.buyer.legalName,
+            ...data.buyer.addressLines,
+            data.buyer.stateLine,
+            data.buyer.gstin
+              ? `GSTIN ${data.buyer.gstin}`
+              : 'Unregistered (no GSTIN)',
+          ]),
+          margin: [0, 0, 0, 18],
+        },
+        lineTable,
+        {
+          columns: [
+            {
+              width: '*',
+              stack: [
+                { text: 'AMOUNT IN WORDS', style: 'label' },
+                {
+                  text: data.totalInWords,
+                  color: COLORS.ink900,
+                  margin: [0, 4, 0, 0],
+                },
+                ...(data.paymentRef
+                  ? [
+                      {
+                        text: 'PAYMENT',
+                        style: 'label',
+                        margin: [0, 12, 0, 0],
+                      },
+                      {
+                        text: data.paymentRef,
+                        style: 'muted',
+                        margin: [0, 4, 0, 0],
+                      },
+                    ]
+                  : []),
+              ],
+            },
+            {
+              width: 230,
+              table: { widths: ['*', 'auto'], body: totalsBody },
+              layout: {
+                hLineWidth: (i: number) =>
+                  i === totalsBody.length - 1 ? 1.2 : 0,
+                hLineColor: () => accent,
+                vLineWidth: () => 0,
+                paddingLeft: () => 6,
+                paddingRight: () => 0,
+                paddingTop: () => 4,
+                paddingBottom: () => 4,
+              },
+            },
+          ],
+          columnGap: 24,
+        },
+        ...(data.irn
+          ? [
+              {
+                text: `IRN ${data.irn}`,
+                style: 'muted',
+                margin: [0, 18, 0, 0],
+              },
+            ]
+          : []),
+        {
+          stack: [
+            {
+              text: `For ${data.seller.legalName}`,
+              color: COLORS.ink900,
+              bold: true,
+              alignment: 'right',
+            },
+            ...(data.seller.signatory
+              ? [
+                  {
+                    text: `${data.seller.signatory}, authorised signatory`,
+                    style: 'muted',
+                    alignment: 'right',
+                  },
+                ]
+              : []),
+            {
+              text: 'This is a computer-generated document and does not require a signature.',
+              style: 'muted',
+              alignment: 'right',
+              margin: [0, 6, 0, 0],
+            },
+          ],
           margin: [0, 32, 0, 0],
         },
       ],

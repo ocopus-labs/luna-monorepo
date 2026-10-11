@@ -61,6 +61,7 @@ Table restaurants {
   subscriptions subscriptions [not null]
   trialGrants trial_grants [not null]
   subscriptionPayments subscription_payments [not null]
+  platformInvoices platform_invoices [not null]
   subscriptionMrrEvents subscription_mrr_events [not null]
   apiKeys api_keys [not null]
   loyaltyAccounts loyalty_accounts [not null]
@@ -1813,6 +1814,9 @@ discounts, in paise (the MRR source, §7). NULL until Dodo reports it.']
   billingLegalName String
   billingStateCode String
   billingPincode String
+  billingAddressLine1 String [note: 'Buyer address for our own GST invoices (BE-INV-12): line 1 + city are
+required with a GSTIN (B2B). Business data; never logged in full.']
+  billingCity String
   dodoSubscriptionId String [unique]
   dodoCustomerId String
   metadata Json
@@ -1878,11 +1882,24 @@ Table subscription_payments {
   paidAt DateTime
   refundedPaise Int [not null, default: 0]
   refundedAt DateTime
+  gateway String [not null, default: 'dodo', note: 'dodo | fake | razorpay (CHECK): who collected it. Our own GST invoice
+is issued for every gateway that is not a merchant of record (BE-INV-06).']
+  gatewayPaymentId String [note: 'The gateway\'s payment id, unique per gateway (backfilled from
+`dodo_payment_id`, which stays for the Dodo rows).']
+  method String [note: 'upi | card | netbanking | ... when the gateway reports it.']
+  feePaise Int [note: 'The gateway\'s fee and the GST on it (input tax credit), paise.']
+  feeTaxPaise Int
+  settlementId String
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants
   subscription subscriptions
   refunds subscription_refunds [not null]
+  platformInvoices platform_invoices [not null]
+
+  indexes {
+    (gateway, gatewayPaymentId) [unique]
+  }
 
   Note: 'Mirror of Dodo payments for business subscriptions: invoices and collected
 money (§3.7, P9). Amounts in paise.'
@@ -1899,10 +1916,85 @@ Table subscription_refunds {
   refundedAt DateTime [not null]
   createdAt DateTime [default: `now()`, not null]
   payment subscription_payments
+  platformInvoices platform_invoices [not null]
 
   Note: 'One row per Dodo refund (deduplicated by refund id), so concurrent
 partial refunds can\'t lose each other and Collected (§7 P9) subtracts
 each refund in the month it happened.'
+}
+
+Table platform_invoices {
+  id String [pk]
+  kind String [not null, note: 'invoice | credit_note']
+  number String [unique, not null, note: '`OC/26-27/000123` or `OCCN/26-27/00012`: at most 16 characters (Rule 46).']
+  series String [not null, note: 'invoice | credit_note: the counter series.']
+  financialYear String [not null, note: '`2026-27`, the IST financial year of `issuedAt`.']
+  originalInvoiceId String
+  restaurantId String [not null]
+  subscriptionId String
+  paymentId String
+  refundId String
+  issuedAt DateTime [not null]
+  supplyFrom DateTime
+  supplyTo DateTime
+  seller Json [not null, note: 'Our seller block as it was at issue (plaintext; our own public data).']
+  buyer Json [not null, note: 'The buyer block as it was at issue. `legalName`, `gstin` and
+`addressLine1` are field-encrypted (billing-identity.ts).']
+  buyerGstinState String [note: 'State code of the buyer\'s GSTIN (B2B), plaintext for the GST return.']
+  placeOfSupplyState String [not null]
+  supplyType String [not null, note: 'intra | inter']
+  b2b Boolean [not null]
+  sac String [not null]
+  description String [not null]
+  taxablePaise Int [not null]
+  cgstPaise Int [not null, default: 0]
+  sgstPaise Int [not null, default: 0]
+  igstPaise Int [not null, default: 0]
+  totalPaise Int [not null]
+  rateBp Int [not null, note: 'GST rate in basis points at issue (1800 = 18%).']
+  currency String [not null, default: 'INR']
+  paymentRef String [note: 'Payment reference printed on the invoice (gateway payment id, method).']
+  paymentMethod String
+  einvoiceStatus String [not null, default: 'not_required', note: 'not_required | pending | registered | failed | cancelled']
+  irn String
+  ackNo String
+  ackDate DateTime
+  signedQr String
+  signedInvoice Json
+  pdfKey String [note: 'Object-storage key of a cached PDF (unused in phase A: rendered on demand).']
+  emailedAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+  payment subscription_payments
+  refund subscription_refunds
+  originalInvoice platform_invoices
+  creditNotes platform_invoices [not null]
+
+  Note: 'Our own GST tax invoices and credit notes to the businesses we bill
+(Razorpay brief §8, BE-INV-01). Never the restaurants\' invoices to their
+customers (`orders.invoice_number`). Immutable once issued: a mistake is a
+credit note plus a new invoice, so the series stays gapless. Kept 8 years
+(CGST s.36, D17), hence RESTRICT on the business.
+
+CHECKs (migration): taxable + cgst + sgst + igst = total; `intra` has no
+IGST and `inter` no CGST/SGST; a credit note names its invoice and an
+invoice doesn\'t; one invoice per payment and one credit note per refund
+(partial unique indexes).'
+}
+
+Table platform_invoice_counters {
+  series String [not null]
+  financialYear String [not null]
+  lastNumber Int [not null, default: 0]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (series, financialYear) [pk]
+  }
+
+  Note: 'Gapless numbering per series and financial year (BE-INV-05): bumped with
+INSERT ... ON CONFLICT DO UPDATE ... RETURNING inside the issuing
+transaction, so a rolled-back issue never uses a number.'
 }
 
 Table subscription_mrr_events {
@@ -3114,6 +3206,14 @@ Ref: subscription_payments.restaurantId > restaurants.id [delete: Set Null]
 Ref: subscription_payments.subscriptionId > subscriptions.id [delete: Set Null]
 
 Ref: subscription_refunds.paymentId > subscription_payments.id [delete: Set Null]
+
+Ref: platform_invoices.restaurantId > restaurants.id [delete: Restrict]
+
+Ref: platform_invoices.paymentId > subscription_payments.id [delete: Restrict]
+
+Ref: platform_invoices.refundId > subscription_refunds.id [delete: Restrict]
+
+Ref: platform_invoices.originalInvoiceId - platform_invoices.id [delete: Restrict]
 
 Ref: subscription_mrr_events.restaurantId > restaurants.id [delete: Set Null]
 

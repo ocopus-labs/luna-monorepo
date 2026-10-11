@@ -34,6 +34,8 @@ interface FakeSub {
  */
 export class FakeBillingGateway implements BillingGateway {
   readonly kind = 'fake' as const;
+  /** The fake stands in for a non-merchant-of-record gateway (Razorpay). */
+  readonly issuesOwnInvoices = true;
   private readonly logger = new Logger(FakeBillingGateway.name);
   private readonly subs = new Map<string, FakeSub>();
   private sink: Sink | null = null;

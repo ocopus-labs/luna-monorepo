@@ -2119,6 +2119,181 @@
         ],
         "type": "object"
       },
+      "AdminPlatformInvoiceListDto": {
+        "properties": {
+          "invoices": {
+            "items": {
+              "$ref": "#/components/schemas/AdminPlatformInvoiceRowDto"
+            },
+            "type": "array"
+          },
+          "nextCursor": {
+            "nullable": true,
+            "type": "string"
+          },
+          "totals": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AdminPlatformInvoiceTotalsDto"
+              }
+            ],
+            "description": "Over the whole filter (not just this page); credit notes subtract."
+          }
+        },
+        "required": [
+          "invoices",
+          "nextCursor",
+          "totals"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformInvoiceRowDto": {
+        "properties": {
+          "b2b": {
+            "type": "boolean"
+          },
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "businessSlug": {
+            "type": "string"
+          },
+          "businessType": {
+            "type": "string"
+          },
+          "cgstPaise": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "einvoiceStatus": {
+            "enum": [
+              "not_required",
+              "pending",
+              "registered",
+              "failed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "emailedAt": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "financialYear": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "credit_note"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "type": "string"
+          },
+          "originalNumber": {
+            "description": "The invoice a credit note is against.",
+            "nullable": true,
+            "type": "string"
+          },
+          "placeOfSupplyName": {
+            "type": "string"
+          },
+          "placeOfSupplyState": {
+            "description": "GST state code, two digits.",
+            "type": "string"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "supplyType": {
+            "enum": [
+              "intra",
+              "inter"
+            ],
+            "type": "string"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "supplyType",
+          "einvoiceStatus",
+          "id",
+          "number",
+          "financialYear",
+          "issuedAt",
+          "businessId",
+          "businessName",
+          "businessSlug",
+          "businessType",
+          "originalNumber",
+          "b2b",
+          "placeOfSupplyState",
+          "placeOfSupplyName",
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise",
+          "currency",
+          "emailedAt"
+        ],
+        "type": "object"
+      },
+      "AdminPlatformInvoiceTotalsDto": {
+        "properties": {
+          "cgstPaise": {
+            "type": "number"
+          },
+          "count": {
+            "type": "number"
+          },
+          "igstPaise": {
+            "type": "number"
+          },
+          "sgstPaise": {
+            "type": "number"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "count",
+          "taxablePaise",
+          "cgstPaise",
+          "sgstPaise",
+          "igstPaise",
+          "totalPaise"
+        ],
+        "type": "object"
+      },
       "AdminRecentBusinessDto": {
         "properties": {
           "createdAt": {
@@ -4688,6 +4863,15 @@
       },
       "BillingDetailsDto": {
         "properties": {
+          "addressLine1": {
+            "description": "Street address, line 1 (required with a GSTIN).",
+            "nullable": true,
+            "type": "string"
+          },
+          "city": {
+            "nullable": true,
+            "type": "string"
+          },
           "gstin": {
             "nullable": true,
             "type": "string"
@@ -4714,6 +4898,8 @@
           "legalName",
           "gstin",
           "stateCode",
+          "addressLine1",
+          "city",
           "pincode",
           "prefilled"
         ],
@@ -4831,15 +5017,40 @@
             "format": "date-time",
             "type": "string"
           },
+          "creditNotes": {
+            "description": "Our credit notes against it (refunds), oldest first.",
+            "items": {
+              "$ref": "#/components/schemas/PlatformInvoiceSummaryDto"
+            },
+            "type": "array"
+          },
           "currency": {
             "type": "string"
+          },
+          "document": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PlatformInvoiceSummaryDto"
+              }
+            ],
+            "description": "Our tax invoice for this payment; the PDF is `…/invoices/:id/pdf`.",
+            "nullable": true,
+            "type": "object"
           },
           "id": {
             "type": "string"
           },
           "invoiceUrl": {
-            "description": "Dodo's invoice (Dodo issues the GST invoice, D11).",
+            "description": "Dodo's invoice (Dodo issues the GST invoice, D11). Null on ours.",
             "nullable": true,
+            "type": "string"
+          },
+          "issuer": {
+            "description": "Who issued the GST invoice: `dodo` while Dodo is merchant of record\n(its `invoiceUrl`), `ocopus` for ours (`document`, BE-INV-09).",
+            "enum": [
+              "dodo",
+              "ocopus"
+            ],
             "type": "string"
           },
           "paidAt": {
@@ -4863,6 +5074,7 @@
         },
         "required": [
           "status",
+          "issuer",
           "id",
           "paidAt",
           "createdAt",
@@ -4870,7 +5082,9 @@
           "taxPaise",
           "refundedPaise",
           "currency",
-          "invoiceUrl"
+          "invoiceUrl",
+          "document",
+          "creditNotes"
         ],
         "type": "object"
       },
@@ -8860,8 +9074,8 @@
             "enum": [
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "monthly",
+              "weekly"
             ],
             "type": "string"
           },
@@ -9669,12 +9883,12 @@
             "enum": [
               "other",
               "upi",
-              "cash",
-              "card",
               "razorpay",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "card",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -12814,8 +13028,8 @@
             "enum": [
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "monthly",
+              "weekly"
             ],
             "nullable": true,
             "type": "string"
@@ -18854,9 +19068,9 @@
               "ready",
               "refunded",
               "completed",
+              "pending_approval",
               "preparing",
-              "serving",
-              "pending_approval"
+              "serving"
             ],
             "type": "string"
           },
@@ -19046,9 +19260,9 @@
               "ready",
               "refunded",
               "completed",
+              "pending_approval",
               "preparing",
-              "serving",
-              "pending_approval"
+              "serving"
             ],
             "type": "string"
           },
@@ -20497,12 +20711,12 @@
             "enum": [
               "other",
               "upi",
-              "cash",
-              "card",
               "razorpay",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "card",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -21263,6 +21477,69 @@
         ],
         "type": "object"
       },
+      "PlatformInvoiceSummaryDto": {
+        "properties": {
+          "currency": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "issuedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "invoice",
+              "credit_note"
+            ],
+            "type": "string"
+          },
+          "number": {
+            "description": "`OC/26-27/000123`.",
+            "type": "string"
+          },
+          "supplyFrom": {
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "supplyTo": {
+            "description": "End of the billed period (exclusive).",
+            "format": "date-time",
+            "nullable": true,
+            "type": "string"
+          },
+          "taxPaise": {
+            "description": "CGST + SGST/UTGST + IGST.",
+            "type": "number"
+          },
+          "taxablePaise": {
+            "type": "number"
+          },
+          "totalPaise": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "kind",
+          "id",
+          "number",
+          "issuedAt",
+          "supplyFrom",
+          "supplyTo",
+          "description",
+          "taxablePaise",
+          "taxPaise",
+          "totalPaise",
+          "currency"
+        ],
+        "type": "object"
+      },
       "PosLayoutResponseDto": {
         "properties": {
           "posLayout": {
@@ -21611,12 +21888,12 @@
             "enum": [
               "other",
               "upi",
-              "cash",
-              "card",
               "razorpay",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "card",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -25328,12 +25605,12 @@
             "enum": [
               "other",
               "upi",
-              "cash",
-              "card",
               "razorpay",
               "stripe",
-              "net_banking",
-              "wallet"
+              "wallet",
+              "cash",
+              "card",
+              "net_banking"
             ],
             "type": "string"
           },
@@ -26677,8 +26954,8 @@
           "benchSides": {
             "items": {
               "enum": [
-                "left",
                 "right",
+                "left",
                 "top",
                 "bottom"
               ],
@@ -28237,6 +28514,16 @@
       },
       "UpdateBillingDetailsDto": {
         "properties": {
+          "addressLine1": {
+            "maxLength": 200,
+            "nullable": true,
+            "type": "string"
+          },
+          "city": {
+            "maxLength": 80,
+            "nullable": true,
+            "type": "string"
+          },
           "gstin": {
             "description": "Optional; validated (format, state code, checksum). Blank clears it.",
             "maxLength": 15,
@@ -28255,11 +28542,13 @@
             "type": "string"
           },
           "stateCode": {
-            "nullable": true,
             "pattern": "^\\d{2}$",
             "type": "string"
           }
         },
+        "required": [
+          "stateCode"
+        ],
         "type": "object"
       },
       "UpdateBusinessDto": {
@@ -28759,8 +29048,8 @@
             "enum": [
               "yearly",
               "daily",
-              "weekly",
-              "monthly"
+              "monthly",
+              "weekly"
             ],
             "type": "string"
           },
@@ -32197,6 +32486,127 @@
         "summary": "Close a finding after fixing the row; changes no billing state.",
         "tags": [
           "AdminMetrics"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/invoices": {
+      "get": {
+        "operationId": "PlatformInvoiceAdminController_list",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "kind",
+            "required": false,
+            "schema": {
+              "enum": [
+                "invoice",
+                "credit_note"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact or leading part of a document number.",
+            "in": "query",
+            "name": "number",
+            "required": false,
+            "schema": {
+              "maxLength": 16,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Issued on or after (ISO date or instant).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Issued before (exclusive).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminPlatformInvoiceListDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "PlatformInvoiceAdmin"
+        ]
+      }
+    },
+    "/api/v1/admin/billing/invoices/{id}/pdf": {
+      "get": {
+        "operationId": "PlatformInvoiceAdminController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The tax invoice or credit note as a PDF (audited)."
+          }
+        },
+        "tags": [
+          "PlatformInvoiceAdmin"
         ]
       }
     },
@@ -37078,7 +37488,7 @@
             "description": ""
           }
         },
-        "summary": "GSTIN, legal name, billing state and pincode; PATCHed onto Dodo when paying.",
+        "summary": "GSTIN, legal name, state, address and pincode (BE-INV-12), for future\ninvoices; PATCHed onto Dodo while it is the gateway.",
         "tags": [
           "BusinessBilling"
         ]
@@ -37254,9 +37664,48 @@
             "description": ""
           }
         },
-        "summary": "Dodo payments for this business, newest first, 20 per page.",
+        "summary": "Subscription payments with their GST documents (Dodo's, or ours and\ntheir credit notes), newest first, 20 per page. Owners and the\naccountant (read-only, BE-INV-09); the PDF is PlatformInvoiceController.",
         "tags": [
           "BusinessBilling"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/billing/invoices/{invoiceId}/pdf": {
+      "get": {
+        "operationId": "PlatformInvoiceController_pdf",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "invoiceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/pdf": {
+                "schema": {
+                  "format": "binary",
+                  "type": "string"
+                }
+              }
+            },
+            "description": "The tax invoice or credit note as a PDF."
+          }
+        },
+        "tags": [
+          "PlatformInvoice"
         ]
       }
     },
@@ -46334,9 +46783,9 @@
                 "ready",
                 "refunded",
                 "completed",
+                "pending_approval",
                 "preparing",
-                "serving",
-                "pending_approval"
+                "serving"
               ],
               "type": "string"
             }
@@ -46862,9 +47311,9 @@
                 "ready",
                 "refunded",
                 "completed",
+                "pending_approval",
                 "preparing",
-                "serving",
-                "pending_approval"
+                "serving"
               ],
               "type": "string"
             }
@@ -48287,12 +48736,12 @@
               "enum": [
                 "other",
                 "upi",
-                "cash",
-                "card",
                 "razorpay",
                 "stripe",
-                "net_banking",
-                "wallet"
+                "wallet",
+                "cash",
+                "card",
+                "net_banking"
               ],
               "type": "string"
             }
@@ -48438,12 +48887,12 @@
               "enum": [
                 "other",
                 "upi",
-                "cash",
-                "card",
                 "razorpay",
                 "stripe",
-                "net_banking",
-                "wallet"
+                "wallet",
+                "cash",
+                "card",
+                "net_banking"
               ],
               "type": "string"
             }
