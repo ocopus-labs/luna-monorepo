@@ -425,7 +425,6 @@ export class SubscriptionService implements OnModuleInit {
   async handleLapses(now = new Date()): Promise<number> {
     const due = await this.prisma.subscription.findMany({
       where: {
-        restaurantId: { not: null },
         OR: [
           { status: 'trialing', trialEnd: { lte: now } },
           {
@@ -442,7 +441,6 @@ export class SubscriptionService implements OnModuleInit {
     // Cancelled Dodo rows past their period, with no live row yet.
     const cancelled = await this.prisma.subscription.findMany({
       where: {
-        restaurantId: { not: null },
         status: 'canceled',
         dodoSubscriptionId: { not: null },
         currentPeriodEnd: { lte: now },
