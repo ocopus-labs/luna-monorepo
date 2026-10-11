@@ -31,10 +31,12 @@
    * Close the drawer (finance-brief §5.2, FIN-FR-25/-26). Two modes, each
    * keeping its own value: count notes and coins, or enter the total. The
    * result line compares with the server's expected amount, except in a
-   * blind count (D7), where STAFF see what they counted and the difference
-   * only on the confirm step. A note is required at a difference of ₹100 or
-   * more (D6). The server re-checks all of it; a close that lost the race
-   * says "Someone else closed this drawer".
+   * blind count (D7): STAFF get no expected amount from the API, so they see
+   * only what they counted, before and after closing. A note is required at
+   * a difference of ₹100 or more (D6); in a blind count only the server knows,
+   * and asks for the note without saying by how much. The server re-checks
+   * all of it; a close that lost the race says "Someone else closed this
+   * drawer".
    */
   interface Props {
     open: boolean;
@@ -74,6 +76,8 @@
   let busy = $state(false);
   let error = $state<string | null>(null);
   let noteError = $state(false);
+  /** Blind count: the server said this close needs a note. */
+  let noteAsked = $state(false);
   let cancelRef = $state<HTMLButtonElement | null>(null);
 
   $effect(() => {
@@ -85,6 +89,7 @@
       step = 'count';
       error = null;
       noteError = false;
+      noteAsked = false;
     }
   });
 
@@ -97,13 +102,19 @@
       return null;
     }
   });
-  const expectedMinor = $derived(Math.round(session.expectedAmount * 100));
-  const differenceMinor = $derived(countedMinor === null ? null : countedMinor - expectedMinor);
+  const expectedMinor = $derived(
+    blind || session.expectedAmount === null ? null : Math.round(session.expectedAmount * 100),
+  );
+  const differenceMinor = $derived(
+    countedMinor === null || expectedMinor === null ? null : countedMinor - expectedMinor,
+  );
   const diff = $derived(
     differenceMinor === null ? null : differenceView(differenceMinor / 100, currency),
   );
   const needsNote = $derived(
-    differenceMinor !== null && drawerNoteRequired(differenceMinor / 100, currency),
+    blind
+      ? noteAsked
+      : differenceMinor !== null && drawerNoteRequired(differenceMinor / 100, currency),
   );
   const toneText = {
     success: 'text-success',
@@ -119,7 +130,6 @@
         mode === 'count' ? 'Count at least one note or coin.' : 'Enter the total you counted.';
       return;
     }
-    // Staff counting blind see the difference only now, so the note rule waits for this step.
     if (!blind && needsNote && !notes.trim()) {
       noteError = true;
       return;
@@ -152,8 +162,9 @@
         open = false;
         onConflict();
       } else if (e instanceof ApiError && e.code === 'DRAWER_NOTE_REQUIRED') {
+        noteAsked = true;
         noteError = true;
-        error = toPresentedError(e).message;
+        error = blind ? null : toPresentedError(e).message;
       } else {
         error = toPresentedError(e).message;
       }
@@ -170,9 +181,11 @@
         {step === 'confirm' ? 'Close the drawer?' : 'Close drawer'}
       </Sheet.Title>
       <Sheet.Description class="text-[0.8125rem] text-muted-foreground">
-        {#if step === 'confirm'}Check the figures. Closing can’t be undone.
-        {:else if blind}Count what’s in the drawer. You’ll see how it compares before you close.
-        {:else}Expected {money(session.expectedAmount, currency)} from the ledger.{/if}
+        {#if step === 'confirm'}{blind
+            ? 'Check your count. Closing can’t be undone.'
+            : 'Check the figures. Closing can’t be undone.'}
+        {:else if expectedMinor === null}Count what’s in the drawer. Your manager reviews the count.
+        {:else}Expected {money(expectedMinor / 100, currency)} from the ledger.{/if}
       </Sheet.Description>
     </header>
 
@@ -250,15 +263,17 @@
     {:else}
       <div class="min-h-0 flex-1 space-y-5 overflow-y-auto px-6 py-5">
         <dl class="divide-y border-y text-[0.9375rem] tabular-nums">
-          <div class="flex justify-between py-3">
-            <dt class="text-muted-foreground">Expected</dt>
-            <dd class="text-foreground">{money(session.expectedAmount, currency)}</dd>
-          </div>
+          {#if expectedMinor !== null}
+            <div class="flex justify-between py-3">
+              <dt class="text-muted-foreground">Expected</dt>
+              <dd class="text-foreground">{money(expectedMinor / 100, currency)}</dd>
+            </div>
+          {/if}
           <div class="flex justify-between py-3">
             <dt class="text-muted-foreground">Counted</dt>
             <dd class="text-foreground">{money((countedMinor ?? 0) / 100, currency)}</dd>
           </div>
-          <div class="flex justify-between py-3">
+          {#if diff}<div class="flex justify-between py-3">
             <dt class="font-medium text-foreground">Difference</dt>
             <dd
               class={cn(
@@ -268,7 +283,7 @@
             >
               {#if diff?.icon}<Icon name={diff.icon} size={16} />{/if}{diff?.label}
             </dd>
-          </div>
+          </div>{/if}
         </dl>
         {#if blind && needsNote}
           <Field.Root invalid={noteError && !notes.trim()} required>
@@ -280,7 +295,7 @@
               placeholder="Say what happened (e.g. change given from tips)"
             />
             {#if noteError && !notes.trim()}<Field.Error
-                >A difference of {money(100, currency)} or more needs a note.</Field.Error
+                >This count needs a note. Say what happened before you close.</Field.Error
               >{/if}
           </Field.Root>
         {:else if notes.trim()}

@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { canSeeRevenue } from 'src/lib/auth/roles.constants';
 
 export interface SearchResult {
   type:
@@ -15,11 +16,17 @@ export interface SearchResult {
 export class SearchService {
   constructor(private readonly prisma: PrismaService) {}
 
+  /**
+   * `viewer` decides whose expenses are searched: a money role (MANAGER+,
+   * ACCOUNTANT) searches the business's; anyone else (STAFF) only the ones
+   * they submitted, as on the expenses list.
+   */
   async globalSearch(
     businessId: string,
     query: string,
-    types?: string[],
-    limitPerType: number = 5,
+    types: string[] | undefined,
+    limitPerType: number,
+    viewer: { userId: string; role: string | null | undefined },
   ) {
     const searchTypes = types || [
       'orders',
@@ -46,7 +53,14 @@ export class SearchService {
       searches.push(this.searchTables(businessId, query, limitPerType));
     }
     if (searchTypes.includes('expenses')) {
-      searches.push(this.searchExpenses(businessId, query, limitPerType));
+      searches.push(
+        this.searchExpenses(
+          businessId,
+          query,
+          limitPerType,
+          canSeeRevenue(viewer.role) ? undefined : viewer.userId,
+        ),
+      );
     }
     if (searchTypes.includes('inventory')) {
       searches.push(this.searchInventory(businessId, query, limitPerType));
@@ -155,10 +169,12 @@ export class SearchService {
     businessId: string,
     query: string,
     limit: number,
+    createdBy?: string,
   ): Promise<SearchResult[]> {
     const expenses = await this.prisma.expense.findMany({
       where: {
         restaurantId: businessId,
+        ...(createdBy && { createdBy }),
         OR: [
           { title: { contains: query, mode: 'insensitive' } },
           { vendorName: { contains: query, mode: 'insensitive' } },
@@ -170,7 +186,6 @@ export class SearchService {
         id: true,
         title: true,
         vendorName: true,
-        amount: true,
         status: true,
       },
     });

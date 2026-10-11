@@ -68,11 +68,13 @@
           >{/if}
       </header>
       <div class="min-h-0 flex-1 space-y-7 overflow-y-auto px-6 py-5">
-        <LedgerTable
-          caption="Reconciliation"
-          rows={ledgerRows(s.totals, s.currency)}
-          total={{ label: 'Expected in drawer', amount: money(s.expectedAmount, s.currency) }}
-        />
+        {#if s.totals && s.expectedAmount !== null}
+          <LedgerTable
+            caption="Reconciliation"
+            rows={ledgerRows(s.totals, s.currency)}
+            total={{ label: 'Expected in drawer', amount: money(s.expectedAmount, s.currency) }}
+          />
+        {/if}
         {#if s.status === 'closed'}
           <dl class="divide-y border-y text-[0.9375rem] tabular-nums">
             <div class="flex justify-between py-3">

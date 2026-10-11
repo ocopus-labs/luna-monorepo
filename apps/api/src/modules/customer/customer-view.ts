@@ -122,11 +122,14 @@ export interface DecryptedCustomerRow {
 /**
  * The list row (§5.1). STAFF get `phone`/`email` as null and only the masked
  * forms (D8, BE-CUS-23); managers get both. Erased rows carry no contact.
+ * `spendNet` is null unless `money` (the caller may see revenue): STAFF never
+ * see what a customer spent.
  */
 export function shapeListRow(
   c: DecryptedCustomerRow,
   opts: {
     manager: boolean;
+    money: boolean;
     aggregate: CustomerAggregate;
     emailConsent: string | null;
     loyalty: { points: number; tierName: string | null } | null;
@@ -146,7 +149,7 @@ export function shapeListRow(
     hasEmail: !!email,
     emailConsent: opts.emailConsent,
     visits: opts.aggregate.visits,
-    spendNet: opts.aggregate.spendNet,
+    spendNet: opts.money ? opts.aggregate.spendNet : null,
     lastVisitAt: opts.aggregate.lastVisitAt,
     points: opts.loyalty?.points ?? null,
     tierName: opts.loyalty?.tierName ?? null,

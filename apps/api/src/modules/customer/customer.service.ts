@@ -8,7 +8,11 @@ import {
   PayloadTooLargeException,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
-import { CUSTOMER_STAFF_PAGE_SIZE, maskPhoneLast4 } from '@ocopus/domain';
+import {
+  CUSTOMER_STAFF_PAGE_SIZE,
+  canSeeRevenue,
+  maskPhoneLast4,
+} from '@ocopus/domain';
 import { REVENUE_PAYMENT_STATUSES } from 'src/lib/payments';
 import { roundMoney } from 'src/lib/payments/order-payment.util';
 import {
@@ -267,6 +271,7 @@ export class CustomerService {
       customers: rows.map((r) =>
         shapeListRow(this.decryptCustomer(r), {
           manager,
+          money: canSeeRevenue(viewer.role),
           aggregate: aggregates.get(r.id) ?? EMPTY_AGGREGATE,
           emailConsent: consentOf.get(r.id) ?? null,
           loyalty: biz.loyaltyOn ? (loyaltyOf.get(r.id) ?? { points: 0, tierName: null }) : null,
@@ -474,6 +479,7 @@ export class CustomerService {
       },
     });
     const agg = aggregates.get(c.id) ?? EMPTY_AGGREGATE;
+    const money = canSeeRevenue(viewer.role);
     return {
       customer: {
         id: c.id,
@@ -490,10 +496,16 @@ export class CustomerService {
         updatedAt: c.updatedAt,
         erasedAt: c.erasedAt,
       },
+      // Spend and average order are money figures: null unless the caller
+      // may see revenue (STAFF see the visit count only).
       figures: {
-        spendNet: agg.spendNet,
+        spendNet: money ? agg.spendNet : null,
         orders: agg.visits,
-        avgOrder: agg.visits ? roundMoney(agg.spendNet / agg.visits) : 0,
+        avgOrder: money
+          ? agg.visits
+            ? roundMoney(agg.spendNet / agg.visits)
+            : 0
+          : null,
         lastVisitAt: agg.lastVisitAt,
         firstVisitAt: agg.firstVisitAt,
       },
@@ -571,8 +583,16 @@ export class CustomerService {
     };
   }
 
-  /** The profile's Orders section: the latest orders, no PII. */
-  async listOrders(businessId: string, customerId: string, limit = 10) {
+  /**
+   * The profile's Orders section: the latest orders, no PII. Each order's
+   * `total` is null unless `money` (STAFF see the orders, not what they cost).
+   */
+  async listOrders(
+    businessId: string,
+    customerId: string,
+    limit = 10,
+    money = true,
+  ) {
     await this.loadLive(businessId, customerId);
     const where = { restaurantId: businessId, customerId, deletedAt: null };
     const [orders, total] = await Promise.all([
@@ -599,7 +619,9 @@ export class CustomerService {
         orderType: o.orderType,
         status: o.status,
         paymentStatus: o.paymentStatus,
-        total: roundMoney(Number((o.pricing as { total?: unknown } | null)?.total ?? 0)),
+        total: money
+          ? roundMoney(Number((o.pricing as { total?: unknown } | null)?.total ?? 0))
+          : null,
         createdAt: o.createdAt,
       })),
       total,

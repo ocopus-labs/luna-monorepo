@@ -30,6 +30,8 @@ export function registerSearchTools(server: McpServer, ctx: McpContext) {
           query,
           types,
           limit,
+          // STAFF find only their own expenses, as on the REST list.
+          { userId: ctx.userId, role: ctx.role },
         );
         await ctx.audit('search.global', 'search', null, { query, types });
         return {

@@ -49,11 +49,17 @@ export class DrawerSessionDto {
   id: string;
   status: 'open' | 'closed';
   currency: string;
+  /**
+   * True for a blind count (STAFF, or any role without money access): the
+   * expected amount, the difference, the totals and the movements are left
+   * out (null / empty), so the till never sees what it should hold.
+   */
+  blind: boolean;
   openingAmount: number;
-  /** Stored at close; for an open session, the live expected amount. */
-  expectedAmount: number;
+  /** Stored at close; for an open session, the live expected amount. Null when `blind`. */
+  expectedAmount: number | null;
   actualAmount: number | null;
-  /** actual − expected: negative is short, positive is over. */
+  /** actual − expected: negative is short, positive is over. Null when `blind`. */
   difference: number | null;
   denominations: Record<string, number> | null;
   notes: string | null;
@@ -61,11 +67,12 @@ export class DrawerSessionDto {
   closedAt: Date | null;
   openedBy: DrawerUserDto | null;
   closedBy: DrawerUserDto | null;
-  totals: DrawerTotalsDto;
+  /** The reconciliation ledger; null when `blind`. */
+  totals: DrawerTotalsDto | null;
 }
 
 export class DrawerSessionDetailDto extends DrawerSessionDto {
-  /** Every cash movement, newest first. */
+  /** Every cash movement, newest first. Empty when `blind`. */
   movements: DrawerMovementDto[];
 }
 
@@ -73,10 +80,13 @@ export class DrawerLastCloseDto {
   id: string;
   closedAt: Date | null;
   closedBy: DrawerUserDto | null;
+  /** Null for a blind viewer. */
   difference: number | null;
 }
 
 export class CurrentDrawerResponseDto {
+  /** The caller counts blind (no expected amount, difference or totals). */
+  blind: boolean;
   session: DrawerSessionDetailDto | null;
   /** The most recent closed session, shown on the "Drawer closed" state. */
   lastClosed: DrawerLastCloseDto | null;

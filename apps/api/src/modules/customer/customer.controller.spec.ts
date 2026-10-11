@@ -65,6 +65,8 @@ const ALL_ROUTES = [
 ] as const satisfies readonly (keyof CustomerController)[];
 
 const MANAGER_ONLY = [
+  // Lifetime value and top spenders: a money figure, never STAFF.
+  'getInsights',
   'exportCsv',
   'duplicates',
   'mergePreview',
@@ -161,6 +163,20 @@ describe('CustomerController — delegation', () => {
       {},
       { userId: 'u-1', role: 'staff' },
     );
+  });
+
+  it('order history asks for totals only for a revenue role', async () => {
+    const customerService = { listOrders: jest.fn().mockResolvedValue({}) };
+    const ctrl = new CustomerController(
+      customerService as never,
+      {} as never,
+      {} as never,
+      {} as never,
+    );
+    await ctrl.listOrders('r-1', 'c-1', { role: 'staff' } as never);
+    expect(customerService.listOrders).toHaveBeenLastCalledWith('r-1', 'c-1', 10, false);
+    await ctrl.listOrders('r-1', 'c-1', { role: 'manager' } as never);
+    expect(customerService.listOrders).toHaveBeenLastCalledWith('r-1', 'c-1', 10, true);
   });
 
   it('search moves the term out of the filters', async () => {

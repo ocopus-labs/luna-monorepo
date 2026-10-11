@@ -67,14 +67,99 @@ describe('ExpenseController role gates', () => {
     }
   });
 
-  it('reads carry no role list (every member of the feature)', () => {
-    for (const h of [
-      'findAll',
-      'getSummary',
-      'findById',
-      'findAllCategories',
-    ] as const) {
+  it('list, single row and categories carry no role list (every member of the feature)', () => {
+    for (const h of ['findAll', 'findById', 'findAllCategories'] as const) {
       expect(rolesOf(h)).toBeUndefined();
     }
+  });
+
+  it('the summary is for the money roles: MANAGER+ and ACCOUNTANT, never STAFF', () => {
+    const roles = rolesOf('getSummary');
+    expect(roles).not.toContain(USER_ROLES.STAFF);
+    expect(roles).toEqual(
+      expect.arrayContaining([
+        USER_ROLES.MANAGER,
+        USER_ROLES.RESTAURANT_OWNER,
+        USER_ROLES.ACCOUNTANT,
+      ]),
+    );
+  });
+});
+
+describe('ExpenseController: STAFF read only their own expenses', () => {
+  const session = { user: { id: 'u-staff' } } as never;
+  const reqAs = (role: string) => ({ businessUser: { role } }) as never;
+
+  const make = () => {
+    const service = {
+      findAll: jest.fn().mockResolvedValue({ expenses: [] }),
+      findByIdOrFail: jest.fn(),
+    };
+    return {
+      service,
+      controller: new ExpenseController(service as never),
+    };
+  };
+
+  it('STAFF list is narrowed to the rows they submitted', async () => {
+    const { service, controller } = make();
+    await controller.findAll('b-1', {} as never, session, reqAs('staff'));
+    expect(service.findAll).toHaveBeenCalledWith(
+      'b-1',
+      expect.objectContaining({ createdBy: 'u-staff' }),
+    );
+  });
+
+  it('a missing role fails closed to own rows', async () => {
+    const { service, controller } = make();
+    await controller.findAll('b-1', {} as never, session, {} as never);
+    expect(service.findAll).toHaveBeenCalledWith(
+      'b-1',
+      expect.objectContaining({ createdBy: 'u-staff' }),
+    );
+  });
+
+  it.each([USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.ACCOUNTANT])(
+    '%s still lists the whole business',
+    async (role) => {
+      const { service, controller } = make();
+      await controller.findAll('b-1', {} as never, session, reqAs(role));
+      expect(service.findAll.mock.calls[0][1].createdBy).toBeUndefined();
+    },
+  );
+
+  it('STAFF opening someone else’s expense get a 404', async () => {
+    const { service, controller } = make();
+    service.findByIdOrFail.mockResolvedValue({
+      id: 'e-1',
+      amount: 900,
+      createdBy: { id: 'u-other', name: 'Other' },
+    });
+    await expect(
+      controller.findById('b-1', 'e-1', session, reqAs('staff')),
+    ).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('STAFF open their own expense with its amount and status', async () => {
+    const { service, controller } = make();
+    const own = {
+      id: 'e-2',
+      amount: 450,
+      status: 'pending',
+      createdBy: { id: 'u-staff', name: 'Me' },
+    };
+    service.findByIdOrFail.mockResolvedValue(own);
+    await expect(
+      controller.findById('b-1', 'e-2', session, reqAs('staff')),
+    ).resolves.toEqual({ expense: own });
+  });
+
+  it('MANAGER opens anyone’s expense', async () => {
+    const { service, controller } = make();
+    const other = { id: 'e-1', createdBy: { id: 'u-other', name: 'O' } };
+    service.findByIdOrFail.mockResolvedValue(other);
+    await expect(
+      controller.findById('b-1', 'e-1', session, reqAs(USER_ROLES.MANAGER)),
+    ).resolves.toEqual({ expense: other });
   });
 });

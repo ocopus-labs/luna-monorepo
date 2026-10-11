@@ -505,6 +505,7 @@ export class ExpenseService {
         groups.map((g) => ({ status: g.status, count: g._count._all })),
       ),
       currency,
+      scope: options.createdBy ? 'own' : 'all',
     };
   }
 

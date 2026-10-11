@@ -397,6 +397,30 @@ describe('CashDrawerService', () => {
       },
     );
 
+    it('a note-required refusal names the difference to a manager, never to a blind count', async () => {
+      const detailsOf = async (blind: boolean) => {
+        const { service } = makeDb({ sessions: [OPEN] });
+        try {
+          await service.closeDrawer(
+            'r-1',
+            'u-ravi',
+            { actualAmount: 1000 },
+            { blind },
+          );
+        } catch (e) {
+          return (e as { getResponse: () => { code: string; details: object } })
+            .getResponse();
+        }
+        throw new Error('expected DRAWER_NOTE_REQUIRED');
+      };
+      const manager = await detailsOf(false);
+      expect(manager.code).toBe('DRAWER_NOTE_REQUIRED');
+      expect(manager.details).toHaveProperty('difference');
+      const staff = await detailsOf(true);
+      expect(staff.code).toBe('DRAWER_NOTE_REQUIRED');
+      expect(staff.details).not.toHaveProperty('difference');
+    });
+
     it('a cash sale after the close is not recorded into the closed session', async () => {
       const { state, service } = makeDb({ sessions: [OPEN] });
       await service.closeDrawer('r-1', 'u-ravi', { actualAmount: 2000 });

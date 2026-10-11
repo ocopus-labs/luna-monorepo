@@ -47,7 +47,7 @@
   const prevMonth = $derived(month ? shift(month, -1) : '');
   const prevFrom = $derived(prevMonth ? `${prevMonth}-01` : '');
   const prevTo = $derived(prevFrom ? monthEnd(prevFrom) : '');
-  const ready = $derived(!!p && !!access?.read && !!month);
+  const ready = $derived(!!p && !!access?.read && !!access?.summary && !!month);
 
   const name = (m: string, withYear = true) =>
     m

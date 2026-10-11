@@ -301,9 +301,13 @@
               </dd>
             </div>
           {/snippet}
-          {@render fig('Spend', money(d.figures.spendNet, p.currency))}
+          <!-- Spend and average order are money: MANAGER+ only (STAFF get null). -->
+          {#if access.money}{@render fig('Spend', money(d.figures.spendNet, p.currency))}{/if}
           {@render fig('Orders', String(d.figures.orders))}
-          {@render fig('Avg order', d.figures.orders ? money(d.figures.avgOrder, p.currency) : '—')}
+          {#if access.money}{@render fig(
+              'Avg order',
+              d.figures.orders ? money(d.figures.avgOrder, p.currency) : '—',
+            )}{/if}
           {@render fig('Last visit', day(d.figures.lastVisitAt, p))}
           {@render fig('First visit', day(d.figures.firstVisitAt, p))}
         </dl>
@@ -415,9 +419,11 @@
                       </span>
                       <span class="flex shrink-0 items-center gap-2">
                         {#if row.status !== 'completed'}<Badge tone={st.tone}>{st.label}</Badge>{/if}
-                        <span class="font-medium text-foreground tabular-nums"
-                          >{money(row.total, p.currency)}</span
-                        >
+                        {#if access.money && row.total !== null}
+                          <span class="font-medium text-foreground tabular-nums"
+                            >{money(row.total, p.currency)}</span
+                          >
+                        {/if}
                       </span>
                     </Button>
                   </li>

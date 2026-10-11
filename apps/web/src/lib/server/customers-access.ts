@@ -18,6 +18,9 @@ export function customersAccess(context: BusinessContext): CustomersAccess {
     read: read.allowed,
     reason: read.allowed ? null : read.reason,
     stats: check(businessRoute('customers/stats')).allowed,
+    // The insights route (lifetime value, top spenders) admits exactly the
+    // roles the API sends spend and order totals to.
+    money: check(businessRoute('customers/insights')).allowed,
     create: check(businessRoute('customers', 'POST')).allowed,
     edit: check(businessRoute('customers/:customerId', 'PATCH')).allowed,
     manage: merge,

@@ -57,7 +57,7 @@ import {
   UserSession,
 } from 'src/lib/common';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 import type { CustomerViewer } from './customer-view';
 
 /*
@@ -189,8 +189,11 @@ export class CustomerController {
   /**
    * Insights: net spend, business-timezone month, top customers by name only
    * (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
+   * Lifetime value and top spenders are money figures: MANAGER+ only, never
+   * STAFF (ACCOUNTANT stays off the customer book).
    */
   @Get('insights')
+  @BusinessRoles(...CUSTOMER_MANAGER_ROLES)
   @ApiOkResponse({ type: CustomerInsightsResponseDto })
   async getInsights(@Param('businessId') businessId: string) {
     return this.customerService.getCustomerInsights(businessId);
@@ -299,13 +302,20 @@ export class CustomerController {
     return this.customerService.profile(businessId, customerId, viewerOf(session, bu), ctxOf(req));
   }
 
+  /** The latest orders; each `total` is null for STAFF (no money figures). */
   @Get(':customerId/orders')
   @ApiOkResponse({ type: CustomerOrdersResponseDto })
   async listOrders(
     @Param('businessId') businessId: string,
     @Param('customerId', ParseUUIDPipe) customerId: string,
+    @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
-    return this.customerService.listOrders(businessId, customerId, 10);
+    return this.customerService.listOrders(
+      businessId,
+      customerId,
+      10,
+      canSeeRevenue(bu?.role),
+    );
   }
 
   /** Consent state and history; PII-free, so STAFF read it too. */

@@ -622,6 +622,89 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
     expect(JSON.stringify(audit)).not.toMatch(/9876|asha@/);
   });
 
+  describe('money figures are for revenue roles, never STAFF', () => {
+    const AGG = [
+      {
+        customer_id: 'c-1',
+        visits: 4,
+        spend_net: '2480.00',
+        last_visit_at: new Date('2026-10-01T00:00:00Z'),
+        first_visit_at: new Date('2026-08-01T00:00:00Z'),
+      },
+    ];
+    const profileRow = {
+      id: 'c-1',
+      name: 'Asha',
+      status: 'active',
+      phone: encryptField(E164),
+      email: null,
+      phoneLast4: '3210',
+      tags: [],
+    };
+
+    it('list: STAFF rows carry spendNet null; a manager gets the figure', async () => {
+      for (const [viewer, expected] of [
+        [STAFF, null],
+        [MANAGER, 2480],
+      ] as const) {
+        const { service, prisma } = makeMocks();
+        prisma.customer.findMany.mockResolvedValue([listRow()]);
+        prisma.$queryRaw.mockResolvedValue(AGG);
+        const res = await service.list('r-1', {} as any, viewer);
+        expect(res.customers[0]).toMatchObject({ visits: 4, spendNet: expected });
+      }
+    });
+
+    it('profile: STAFF see the visit count, not spend or average order', async () => {
+      const { service, prisma } = makeMocks();
+      prisma.customer.findFirst.mockResolvedValue(profileRow);
+      prisma.$queryRaw.mockResolvedValue(AGG);
+      const res = await service.profile('r-1', 'c-1', STAFF);
+      expect(res.figures).toMatchObject({
+        orders: 4,
+        spendNet: null,
+        avgOrder: null,
+      });
+      expect(JSON.stringify(res.figures)).not.toContain('2480');
+    });
+
+    it('profile: a manager keeps spend and average order', async () => {
+      const { service, prisma } = makeMocks();
+      prisma.customer.findFirst.mockResolvedValue(profileRow);
+      prisma.$queryRaw.mockResolvedValue(AGG);
+      const res = await service.profile('r-1', 'c-1', MANAGER);
+      expect(res.figures).toMatchObject({
+        orders: 4,
+        spendNet: 2480,
+        avgOrder: 620,
+      });
+    });
+
+    it('order history: totals only when money is allowed', async () => {
+      const order = {
+        id: 'o-1',
+        orderNumber: '101',
+        orderType: 'dine_in',
+        status: 'completed',
+        paymentStatus: 'paid',
+        pricing: { total: 640 },
+        createdAt: new Date('2026-10-01T00:00:00Z'),
+      };
+      const run = async (money: boolean) => {
+        const { service, prisma } = makeMocks();
+        prisma.customer.findFirst.mockResolvedValue(profileRow);
+        prisma.order.findMany.mockResolvedValue([order]);
+        prisma.order.count.mockResolvedValue(1);
+        return service.listOrders('r-1', 'c-1', 10, money);
+      };
+      expect((await run(false)).orders[0]).toMatchObject({
+        orderNumber: '101',
+        total: null,
+      });
+      expect((await run(true)).orders[0].total).toBe(640);
+    });
+  });
+
   describe('delete', () => {
     it.each([
       ['orders', 'order'],
