@@ -33182,6 +33182,12 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
               "type": "string"
             }
           },
@@ -33190,6 +33196,18 @@
             "name": "type",
             "required": false,
             "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
               "type": "string"
             }
           },
@@ -33209,6 +33227,12 @@
             "name": "billingStatus",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
               "type": "string"
             }
           },
@@ -33346,6 +33370,12 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
               "type": "string"
             }
           },
@@ -33354,6 +33384,18 @@
             "name": "type",
             "required": false,
             "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
               "type": "string"
             }
           },
@@ -33373,6 +33415,12 @@
             "name": "billingStatus",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
               "type": "string"
             }
           },
@@ -34632,6 +34680,15 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
@@ -34648,6 +34705,13 @@
             "name": "source",
             "required": false,
             "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "trial",
+                "dodo",
+                "comp"
+              ],
               "type": "string"
             }
           },
@@ -34781,6 +34845,15 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
@@ -34797,6 +34870,13 @@
             "name": "source",
             "required": false,
             "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "trial",
+                "dodo",
+                "comp"
+              ],
               "type": "string"
             }
           },
@@ -35849,6 +35929,11 @@
             "name": "provider",
             "required": false,
             "schema": {
+              "enum": [
+                "dodo",
+                "razorpay",
+                "stripe"
+              ],
               "type": "string"
             }
           },
@@ -35857,6 +35942,14 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "failed",
+                "processing",
+                "processed",
+                "ignored",
+                "stale",
+                "needs_attention"
+              ],
               "type": "string"
             }
           },
