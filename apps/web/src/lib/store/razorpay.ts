@@ -15,7 +15,7 @@ interface RazorpayResponse {
   razorpay_signature: string;
 }
 
-interface RazorpayCtor {
+export interface RazorpayCtor {
   new (options: Record<string, unknown>): { open(): void; on(event: string, cb: () => void): void };
 }
 
@@ -27,7 +27,8 @@ declare global {
 
 let loading: Promise<RazorpayCtor> | undefined;
 
-function load(): Promise<RazorpayCtor> {
+/** Load Checkout.js once, on demand (storefront orders and platform AutoPay). */
+export function loadRazorpay(): Promise<RazorpayCtor> {
   if (window.Razorpay) return Promise.resolve(window.Razorpay);
   loading ??= new Promise((resolve, reject) => {
     const s = document.createElement('script');
@@ -60,7 +61,7 @@ export async function payWithRazorpay(opts: {
 }): Promise<RazorpayOutcome> {
   let Razorpay: RazorpayCtor;
   try {
-    Razorpay = await load();
+    Razorpay = await loadRazorpay();
   } catch {
     return {
       kind: 'failed',
