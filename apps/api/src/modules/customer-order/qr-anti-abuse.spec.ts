@@ -68,6 +68,7 @@ import {
 } from 'src/lib/qr-abuse';
 import { CustomerOrderService } from './customer-order.service';
 import { qrPrepayRequired } from './qr-order-guard';
+import { DEFAULT_ORDERING_SETTINGS } from './interfaces';
 
 type Row = Record<string, any>;
 
@@ -258,9 +259,143 @@ afterEach(() => {
   jest.restoreAllMocks();
 });
 
-describe('BE-OO-25: the seated-table gate (default on)', () => {
-  it('a table nobody seated refuses QR place with 409 TABLE_NOT_SEATED, writing nothing', async () => {
+describe('BE-OO-25: the seated-table gate is off by default (2026-10-11)', () => {
+  const free = { status: 'available', currentSession: null };
+
+  it('the default is off, and a business that never saved it reads off', async () => {
+    expect(DEFAULT_ORDERING_SETTINGS.qrRequireSeated).toBe(false);
+    const { service, prisma } = world();
+    prisma.restaurant.findUnique.mockResolvedValueOnce({
+      settings: {},
+    } as never);
+    const read = await service.getOrderingSettings('r-1');
+    expect(read.qrRequireSeated).toBe(false);
+  });
+
+  it('a table nobody seated takes the order, pending approval, flagged tableNotSeated', async () => {
+    const { service, created } = world({ table: free });
+    await service.placeCustomerOrder('cafe', body() as never, DEVICE);
+    expect(created).toHaveLength(1);
+    expect(created[0].status).toBe('pending_approval');
+    expect(created[0].riskFlags).toContain('tableNotSeated');
+  });
+
+  it('a seated table is not flagged', async () => {
+    const { service, created } = world();
+    await service.placeCustomerOrder('cafe', body() as never, DEVICE);
+    expect(created[0].riskFlags).not.toContain('tableNotSeated');
+  });
+
+  it('an owner who turned it on keeps it: explicit true still refuses', async () => {
     const { service, created } = world({
+      ordering: { qrRequireSeated: true },
+      table: free,
+    });
+    const err = await service
+      .placeCustomerOrder('cafe', body() as never, DEVICE)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('TABLE_NOT_SEATED');
+    expect(created).toHaveLength(0);
+  });
+
+  it('the QR info route says a free table can order (seated: true), so the page does not block', async () => {
+    const { service } = world({ table: free });
+    const info = await service.getPublicBusinessInfo(
+      'cafe',
+      '4',
+      undefined,
+      DEVICE,
+    );
+    expect(info.table).toMatchObject({ status: 'ok', seated: true });
+    // An invalid QR still reveals nothing.
+    const stale = world({ table: { ...free, qrToken: 'tok' } });
+    const bad = await stale.service.getPublicBusinessInfo(
+      'cafe',
+      '4',
+      'wrong',
+      DEVICE,
+    );
+    expect(bad.table).toMatchObject({ status: 'invalid', seated: false });
+  });
+
+  it('the caps still apply on an unseated table: TABLE_PENDING_LIMIT, QR_DEVICE_LIMIT, QR_PHONE_LIMIT', async () => {
+    const pending = (id: string) => ({
+      id,
+      restaurantId: 'r-1',
+      tableId: 't-1',
+      orderSource: 'customer_qr',
+      status: 'pending_approval',
+      deletedAt: null,
+    });
+    const full = world({
+      table: free,
+      orders: [pending('p-1'), pending('p-2')],
+    });
+    const err = await full.service
+      .placeCustomerOrder('cafe', body() as never, DEVICE)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('TABLE_PENDING_LIMIT');
+    expect(full.created).toHaveLength(0);
+
+    const capped = world({ table: free });
+    counters.counts.set(
+      `dev:r-1:${qrAbuseHash('device', DEVICE.id)}`,
+      QR_DEVICE_HOURLY_DEFAULT,
+    );
+    const capErr = await capped.service
+      .placeCustomerOrder('cafe', body() as never, DEVICE)
+      .catch((e) => e);
+    expect(codeOf(capErr)).toBe('QR_DEVICE_LIMIT');
+
+    const phone = '+919812345679';
+    counters.counts.set(
+      `ph:r-1:${qrPhoneHash(phone)}`,
+      QR_PHONE_HOURLY_DEFAULT,
+    );
+    const phoneErr = await world({ table: free })
+      .service.placeCustomerOrder(
+        'cafe',
+        body({ customerPhone: phone }) as never,
+        OTHER,
+      )
+      .catch((e) => e);
+    expect(codeOf(phoneErr)).toBe('QR_PHONE_LIMIT');
+  });
+
+  it('the spam blocklist and a paused table still refuse an unseated table', async () => {
+    const future = new Date(Date.now() + 86_400_000);
+    const blocked = world({
+      table: free,
+      blocks: [
+        {
+          restaurantId: 'r-1',
+          kind: 'device',
+          valueHash: qrAbuseHash('device', DEVICE.id),
+          expiresAt: future,
+        },
+      ],
+    });
+    const err = await blocked.service
+      .placeCustomerOrder('cafe', body() as never, DEVICE)
+      .catch((e) => e);
+    expect(codeOf(err)).toBe('QR_ORDERING_BLOCKED');
+    expect(blocked.created).toHaveLength(0);
+
+    const paused = world({ table: { ...free, qrPausedAt: new Date() } });
+    const pausedErr = await paused.service
+      .placeCustomerOrder('cafe', body() as never, DEVICE)
+      .catch((e) => e);
+    expect(codeOf(pausedErr)).toBe('TABLE_QR_PAUSED');
+  });
+});
+
+describe('BE-OO-25: the seated-table gate, when the owner turns it on', () => {
+  // Off by default since 2026-10-11; these run with it switched on.
+  const gated = (o: Parameters<typeof world>[0] = {}) =>
+    world({ ...o, ordering: { qrRequireSeated: true, ...o.ordering } });
+
+  it('a table nobody seated refuses QR place with 409 TABLE_NOT_SEATED, writing nothing', async () => {
+    const { service, created } = gated({
       table: { status: 'available', currentSession: null },
     });
     const err = await service
@@ -272,13 +407,13 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
   });
 
   it('an occupied table (seated through the tables flow) takes the order', async () => {
-    const { service, created } = world();
+    const { service, created } = gated();
     await service.placeCustomerOrder('cafe', body() as never, DEVICE);
     expect(created).toHaveLength(1);
   });
 
   it('an order staff opened on a free-looking table counts as seated', async () => {
-    const { service, created } = world({
+    const { service, created } = gated({
       table: { status: 'available', currentSession: null },
       orders: [
         {
@@ -295,7 +430,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
   });
 
   it('a QR order still waiting for approval does not seat the table', async () => {
-    const { service } = world({
+    const { service } = gated({
       table: { status: 'available', currentSession: null },
       orders: [
         {
@@ -315,7 +450,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
   });
 
   it('a closed bill (completed order, table freed) is not seated', async () => {
-    const { service } = world({
+    const { service } = gated({
       table: { status: 'available', currentSession: null },
       orders: [
         {
@@ -343,7 +478,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
   });
 
   it('the QR info route reports seated / pinRequired / paused for a valid QR only', async () => {
-    const seated = world({ ordering: { qrTablePin: true } });
+    const seated = gated({ ordering: { qrTablePin: true } });
     const info = await seated.service.getPublicBusinessInfo(
       'cafe',
       '4',
@@ -360,7 +495,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
     // The PIN itself is never on the public route.
     expect(JSON.stringify(info)).not.toContain('4821');
 
-    const free = world({
+    const free = gated({
       table: { status: 'available', currentSession: null },
     });
     const freeInfo = await free.service.getPublicBusinessInfo(
@@ -375,7 +510,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
       pinRequired: false,
     });
 
-    const paused = world({ table: { qrPausedAt: new Date(), qrToken: 'tok' } });
+    const paused = gated({ table: { qrPausedAt: new Date(), qrToken: 'tok' } });
     const stale = await paused.service.getPublicBusinessInfo(
       'cafe',
       '4',
@@ -399,7 +534,7 @@ describe('BE-OO-25: the seated-table gate (default on)', () => {
   });
 
   it('the quote stays browsable on a table nobody seated', async () => {
-    const { service } = world({
+    const { service } = gated({
       table: { status: 'available', currentSession: null },
     });
     const quote = await service.quoteCustomerOrder('cafe', {
@@ -591,6 +726,7 @@ describe('BE-OO-27: limits', () => {
 
   it('counters only move on a placed order, keyed by hash (no raw device id or phone)', async () => {
     const { service } = world({
+      ordering: { qrRequireSeated: true },
       table: { status: 'available', currentSession: null },
     });
     await service

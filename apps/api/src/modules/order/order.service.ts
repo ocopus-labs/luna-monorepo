@@ -249,6 +249,8 @@ export interface OrderActor {
   role?: string | null;
   /** The signed-in user; manager approvals are bound to them. */
   userId?: string | null;
+  /** Display name, for a table session an accept starts (BE-OO-25). */
+  name?: string | null;
 }
 
 type ItemStatus = OrderItem['status'];
@@ -2770,6 +2772,27 @@ export class OrderService {
     return other !== null;
   }
 
+  /**
+   * Whether this QR order's accept started the table's current session
+   * (BE-OO-25): the session is marked `qrSeated` and names the order.
+   */
+  private static async tableSeatedByQrAccept(
+    tx: Prisma.TransactionClient,
+    businessId: string,
+    tableId: string,
+    orderId: string,
+  ): Promise<boolean> {
+    const table = await tx.table.findFirst({
+      where: { id: tableId, restaurantId: businessId },
+      select: { currentSession: true },
+    });
+    const session = table?.currentSession as {
+      qrSeated?: unknown;
+      orderId?: unknown;
+    } | null;
+    return session?.qrSeated === true && session.orderId === orderId;
+  }
+
   /** Move order status forward when item statuses say so (inside the tx). */
   private applyDerivedStatus(
     items: OrderItem[],
@@ -2850,6 +2873,7 @@ export class OrderService {
       previousStatus,
       existing,
       tableFreed,
+      tableSeated,
       qrPaused,
       stockStates,
     } = await this.withLockedOrder(
@@ -3078,6 +3102,50 @@ export class OrderService {
             'This order was changed by someone else. Refresh and try again.',
           );
         }
+        // Accepting a dine-in QR order seats its table, in this transaction
+        // (BE-OO-25): with the seated gate off a diner can order before staff
+        // seat them, and the accepted order is the table's session from then
+        // on. A table already seated keeps its session; one out of service
+        // or under maintenance stays as it is (the order is still accepted).
+        let tableSeated: TableSeatOutcome | null = null;
+        if (
+          existing.status === 'pending_approval' &&
+          dto.status === 'active' &&
+          existing.orderType === 'dine_in' &&
+          existing.tableId
+        ) {
+          try {
+            tableSeated = await seatOrderAtTable(tx, {
+              restaurantId: businessId,
+              tableId: existing.tableId,
+              orderId,
+              orderNumber: existing.orderNumber,
+              staffId: auditUserId,
+              staffName: actor?.name ?? null,
+              seatedByQrAccept: true,
+            });
+          } catch (err) {
+            // Thrown before any write: an unusable table is left alone.
+            if (!(err instanceof BadRequestException)) throw err;
+          }
+          if (tableSeated && tableSeated !== 'already_occupied') {
+            await tx.auditLog.create({
+              data: {
+                restaurantId: businessId,
+                userId: auditUserId,
+                action: 'START_SESSION',
+                resource: 'table',
+                resourceId: existing.tableId,
+                details: {
+                  orderId,
+                  orderNumber: existing.orderNumber,
+                  outcome: tableSeated,
+                  trigger: 'order_accepted',
+                } as object,
+              },
+            });
+          }
+        }
         // The rollup (BE-ANA-10): a cancel moves the day's order counts (and
         // an invoiced order's item lines). Savepointed: never blocks.
         if (dto.status === 'cancelled') {
@@ -3128,13 +3196,24 @@ export class OrderService {
         // Free the table — only within this tenant (ORD-11). Not again for a
         // recalled order: another party may be seated there by now. Not
         // while another order on the table is still open either (a second
-        // round): the table is that order's too. A cancelled QR order never
-        // frees it (a reject, a spam reject, an expiry, the customer's own
-        // cancel): a QR order doesn't seat the table, the host did, and the
-        // party is still there (BE-OO-25).
+        // round): the table is that order's too. A cancelled QR order
+        // doesn't free a table the host seated (a reject, a spam reject, an
+        // expiry, the customer's own cancel): the party is still there
+        // (BE-OO-25). One whose accept seated the table (its session is
+        // marked `qrSeated` and names it) frees it like any other order.
         let tableFreed = false;
         const qrCancel =
-          dto.status === 'cancelled' && existing.orderSource === 'customer_qr';
+          dto.status === 'cancelled' &&
+          existing.orderSource === 'customer_qr' &&
+          !(
+            existing.tableId &&
+            (await OrderService.tableSeatedByQrAccept(
+              tx,
+              businessId,
+              existing.tableId,
+              orderId,
+            ))
+          );
         if (
           (dto.status === 'completed' || dto.status === 'cancelled') &&
           existing.tableId &&
@@ -3216,6 +3295,7 @@ export class OrderService {
           previousStatus: existing.status,
           existing,
           tableFreed,
+          tableSeated,
           qrPaused,
           stockStates,
         };
@@ -3259,6 +3339,26 @@ export class OrderService {
         'available',
         'session_ended',
       );
+    }
+    if (tableSeated && tableSeated !== 'already_occupied' && existing.tableId) {
+      emitTableUpdated(
+        this.eventEmitter,
+        businessId,
+        existing.tableId,
+        'occupied',
+        tableSeated === 'attached' ? 'order_attached' : 'session_started',
+      );
+      // A reserved table seated by this accept: mark today's booking seated,
+      // best effort, as a POS order does.
+      if (tableSeated === 'started_from_reservation') {
+        await this.tableService
+          .seatReservationForTable(businessId, existing.tableId)
+          .catch((err: unknown) =>
+            this.logger.warn(
+              `Failed to auto-seat the reservation for table ${existing.tableId}: ${err instanceof Error ? err.message : 'unknown error'}`,
+            ),
+          );
+      }
     }
     if (qrPaused && existing.tableId) {
       emitTableUpdated(

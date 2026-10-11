@@ -112,7 +112,10 @@ const mintDevice = (): QrDevice => resolveQrDevice(undefined, undefined);
 export interface PublicTableState {
   tableNumber: string;
   status: 'ok' | 'invalid';
-  /** The table has an open session: QR place is allowed (BE-OO-25). */
+  /**
+   * QR place is allowed without staff seating the table first (BE-OO-25):
+   * the gate is off, or the table has an open session.
+   */
   seated: boolean;
   /** This device must enter the table PIN before placing (BE-OO-26). */
   pinRequired: boolean;
@@ -266,18 +269,20 @@ export class CustomerOrderService {
           this.dodoService.isOrderPaymentConfigured(),
         );
       }
-      const currentOrdering = {
-        ...DEFAULT_ORDERING_SETTINGS,
+      // Only what is stored plus what was sent is written: persisting the
+      // defaults would pin them, so a later default change (BE-OO-25's
+      // `qrRequireSeated`, now off) would never reach this business.
+      const storedOrdering = {
         ...(existingSettings?.ordering as Partial<OrderingSettings>),
-      };
-
-      const newOrdering: OrderingSettings = {
-        ...currentOrdering,
         ...dto,
+      };
+      const newOrdering: OrderingSettings = {
+        ...DEFAULT_ORDERING_SETTINGS,
+        ...storedOrdering,
       };
 
       const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, ordering: newOrdering },
+        { ...existingSettings, ordering: storedOrdering },
         ['qrOrdering'],
       );
       await tx.restaurant.update({
@@ -379,7 +384,12 @@ export class CustomerOrderService {
       // BE-OO-25/26/29, only for a valid QR: so the page can say "ask staff
       // to seat you" or ask for the PIN before the diner builds a cart.
       if (row && status === 'ok') {
-        const seated = await isTableSeated(this.prisma, restaurant.id, row);
+        // `seated` answers "can this table order without staff seating it
+        // first": always yes with the gate off (BE-OO-25 default), so older
+        // pages that read it don't block a diner.
+        const seated =
+          !ordering.qrRequireSeated ||
+          (await isTableSeated(this.prisma, restaurant.id, row));
         const deviceHash = qrAbuseHash('device', (device ?? mintDevice()).id);
         table = {
           tableNumber,
@@ -667,10 +677,10 @@ export class CustomerOrderService {
       deviceHash,
       phoneHash,
     });
-    if (
-      ordering.qrRequireSeated &&
-      !(await isTableSeated(this.prisma, restaurant.id, table))
-    ) {
+    // BE-OO-25: with the gate on an unseated table is refused; with it off
+    // (the default) the order goes through and staff see `tableNotSeated`.
+    const seated = await isTableSeated(this.prisma, restaurant.id, table);
+    if (ordering.qrRequireSeated && !seated) {
       throw tableNotSeated();
     }
     if (ordering.qrTablePin) {
@@ -738,6 +748,7 @@ export class CustomerOrderService {
       deviceMinted: device.minted,
       location: dto.location,
       businessAddress: restaurant.address,
+      seated,
     });
     const prepayRequired = qrPrepayRequired(ordering, pricing.total);
 

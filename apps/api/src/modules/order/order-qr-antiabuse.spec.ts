@@ -38,6 +38,7 @@ jest.mock('src/lib/events', () => ({
 }));
 
 import { Logger } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
 import { emitTableUpdated } from 'src/lib/events';
 import { qrAbuseHash, qrPhoneHash } from 'src/lib/qr-abuse';
 import { OrderService } from './order.service';
@@ -458,5 +459,208 @@ describe('BE-OO-29: spam reject is a QR measure', () => {
     ]);
     await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'spam', MANAGER);
     expect(blocks).toHaveLength(0);
+  });
+});
+
+describe('BE-OO-25 (2026-10-11): accepting a QR order seats its table', () => {
+  const freeTable = (db: FakeMoneyDb, extra: Record<string, unknown> = {}) => {
+    Object.assign(db.tables[0], {
+      status: 'available',
+      currentSession: null,
+      ...extra,
+    });
+  };
+
+  it('an unseated table becomes occupied with a session naming the order, in the accept', async () => {
+    const { service, db, order } = setup([
+      qrOrder({ riskFlags: ['tableNotSeated'] }),
+    ]);
+    freeTable(db);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(order().status).toBe('active');
+    expect(db.tables[0].status).toBe('occupied');
+    expect(db.tables[0].currentSession).toMatchObject({
+      orderId: 'o-1',
+      orderNumber: 'ORD-1',
+      staffId: 'u-1',
+      startedAt: expect.any(String),
+      qrPin: expect.stringMatching(/^\d{4}$/),
+    });
+    expect(emitTableUpdated).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      't-1',
+      'occupied',
+      'session_started',
+    );
+  });
+
+  it('a table staff seated without an order keeps its session; the order is attached to it', async () => {
+    const { service, db } = setup([qrOrder()]);
+    const before = structuredClone(db.tables[0].currentSession);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(db.tables[0].status).toBe('occupied');
+    expect(db.tables[0].currentSession).toEqual({
+      ...before,
+      orderId: 'o-1',
+      orderNumber: 'ORD-1',
+    });
+    expect(emitTableUpdated).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      't-1',
+      'occupied',
+      'order_attached',
+    );
+  });
+
+  it('a table already running another order is left as it is', async () => {
+    const { service, db } = setup([qrOrder()]);
+    const session = {
+      startedAt: '2026-10-07T09:00:00.000Z',
+      qrPin: '4821',
+      orderId: 'o-pos',
+      orderNumber: 'ORD-POS',
+    };
+    db.tables[0].currentSession = session;
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(db.tables[0].currentSession).toEqual(session);
+    expect(emitTableUpdated).not.toHaveBeenCalled();
+  });
+
+  it('a table out of service is left alone; the order is still accepted', async () => {
+    const { service, db, order } = setup([qrOrder()]);
+    freeTable(db, { status: 'out_of_service' });
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(order().status).toBe('active');
+    expect(db.tables[0].status).toBe('out_of_service');
+    expect(db.tables[0].currentSession).toBeNull();
+  });
+
+  it('a reject does not seat it', async () => {
+    const { service, db } = setup([qrOrder()]);
+    freeTable(db);
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'Kitchen closed', MANAGER);
+    expect(db.tables[0].status).toBe('available');
+  });
+
+  it('a refused accept (prepay pending) seats nothing', async () => {
+    const { service, db } = setup([qrOrder({ prepayRequired: true })]);
+    freeTable(db);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER).catch(() => null);
+    expect(db.tables[0].status).toBe('available');
+  });
+});
+
+describe('BE-OO-25 (2026-10-11): a table an accept seated, and what frees it', () => {
+  const freeTable = (db: FakeMoneyDb, extra: Record<string, unknown> = {}) => {
+    Object.assign(db.tables[0], {
+      status: 'available',
+      currentSession: null,
+      ...extra,
+    });
+  };
+
+  it('the session it starts is marked qrSeated, named after the manager, and audited', async () => {
+    const { service, db } = setup([qrOrder()]);
+    freeTable(db);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', {
+      ...MANAGER,
+      name: 'Meera',
+    });
+    expect(db.tables[0].currentSession).toMatchObject({
+      qrSeated: true,
+      source: 'order',
+      staffName: 'Meera',
+    });
+    expect(db.auditLogs).toContainEqual(
+      expect.objectContaining({
+        action: 'START_SESSION',
+        resource: 'table',
+        resourceId: 't-1',
+        details: expect.objectContaining({
+          orderId: 'o-1',
+          outcome: 'started',
+          trigger: 'order_accepted',
+        }),
+      }),
+    );
+  });
+
+  it('cancelling the order its accept seated frees the table', async () => {
+    const { service, db, order } = setup([qrOrder()]);
+    freeTable(db);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    (emitTableUpdated as jest.Mock).mockClear();
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'cancelled', reason: 'Left' } as never,
+      MANAGER,
+    );
+    expect(order().status).toBe('cancelled');
+    expect(db.tables[0].status).toBe('available');
+    expect(db.tables[0].currentSession).toBe(Prisma.DbNull);
+    expect(emitTableUpdated).toHaveBeenCalledWith(
+      expect.anything(),
+      'r-1',
+      't-1',
+      'available',
+      'session_ended',
+    );
+  });
+
+  it('cancelling a QR order on a table the host seated keeps it seated, as before', async () => {
+    const { service, db } = setup([qrOrder()]);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    // The host's session (no qrSeated mark) got the order attached.
+    expect(db.tables[0].currentSession.qrSeated).toBeUndefined();
+    await service.updateOrderStatus(
+      'r-1',
+      'o-1',
+      'u-1',
+      { status: 'cancelled', reason: 'Wrong table' } as never,
+      MANAGER,
+    );
+    expect(db.tables[0].status).toBe('occupied');
+  });
+
+  it('a failure later in the accept rolls the seat back and emits nothing', async () => {
+    const { service, db, order } = setup([qrOrder()]);
+    freeTable(db);
+    jest
+      .spyOn(service as any, 'reconcileStock')
+      .mockRejectedValueOnce(new Error('stock down'));
+    await expect(
+      service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER),
+    ).rejects.toThrow('stock down');
+    expect(order().status).toBe('pending_approval');
+    expect(db.tables[0].status).toBe('available');
+    expect(db.tables[0].currentSession).toBeNull();
+    expect(emitTableUpdated).not.toHaveBeenCalled();
+  });
+
+  it('a reserved table: the booking is seated after commit; if that fails the accept still stands', async () => {
+    const { service, db, order } = setup([qrOrder()]);
+    freeTable(db, { status: 'reserved' });
+    const seatReservationForTable = jest
+      .fn()
+      .mockRejectedValue(new Error('no booking'));
+    (service as any).tableService = { seatReservationForTable };
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(order().status).toBe('active');
+    expect(db.tables[0].status).toBe('occupied');
+    expect(seatReservationForTable).toHaveBeenCalledTimes(1);
+    expect(seatReservationForTable).toHaveBeenCalledWith('r-1', 't-1');
+  });
+
+  it('a takeaway order waiting for approval seats nothing', async () => {
+    const { service, db } = setup([
+      qrOrder({ orderType: 'takeaway', orderSource: 'online' }),
+    ]);
+    freeTable(db);
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(db.tables[0].status).toBe('available');
   });
 });

@@ -1005,7 +1005,6 @@ export class OnlineOrderService {
       throw error;
     }
 
-
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
 
@@ -1414,13 +1413,17 @@ export class OnlineOrderService {
       };
       assertOnlineOrderingConfig(newOnlineConfig, readiness);
 
-      const newOrdering = {
-        ...existingOrdering,
-        onlineOrdering: newOnlineConfig,
-      };
-
+      // The QR keys are written back as stored, never as defaults: a
+      // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
+      // default change.
       const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, ordering: newOrdering },
+        {
+          ...existingSettings,
+          ordering: {
+            ...(existingSettings?.ordering as Partial<OrderingSettings>),
+            onlineOrdering: newOnlineConfig,
+          },
+        },
         ['onlineOrdering'],
       );
       await tx.restaurant.update({

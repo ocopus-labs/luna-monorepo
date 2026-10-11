@@ -196,7 +196,7 @@ export class UpdateOrderingSettingsDto {
   @IsBoolean()
   requirePrepayment?: boolean;
 
-  /** BE-OO-25: QR place only while the table is seated. Default true. */
+  /** BE-OO-25: QR place only while the table is seated. Default false. */
   @IsOptional()
   @IsBoolean()
   qrRequireSeated?: boolean;

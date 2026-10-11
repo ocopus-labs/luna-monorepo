@@ -202,9 +202,9 @@ describe('settings parsers', () => {
     expect(on.versions.display).toBe(2);
   });
 
-  it('QR ordering defaults: seated gate on, PIN off, prepay off', () => {
+  it('QR ordering defaults: seated gate off, PIN off, prepay off', () => {
     expect(parseQrOrderingSettings({ settings: {} })).toMatchObject({
-      qrRequireSeated: true,
+      qrRequireSeated: false,
       qrTablePin: false,
       qrPrepayAbove: null,
       version: 0,

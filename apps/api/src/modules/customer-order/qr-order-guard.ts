@@ -297,6 +297,9 @@ export async function assertNotBlockedOrPaused(
  *    the business's pin.
  *  - repeatRejectedDevice: staff rejected an order from this device here in
  *    the last 7 days.
+ *  - tableNotSeated: nobody had seated the table when the order came in
+ *    (only possible with `qrRequireSeated` off, BE-OO-25). Accepting it
+ *    seats the table.
  */
 export async function computeQrRiskFlags(
   db: GuardDb,
@@ -307,6 +310,8 @@ export async function computeQrRiskFlags(
     deviceMinted: boolean;
     location?: LatLng;
     businessAddress: unknown;
+    /** `isTableSeated` at place; omitted = seated (no flag). */
+    seated?: boolean;
     now?: Date;
   },
 ): Promise<QrRiskFlag[]> {
@@ -367,6 +372,8 @@ export async function computeQrRiskFlags(
       flags.push('repeatRejectedDevice');
     }
   }
+
+  if (p.seated === false) flags.push('tableNotSeated');
   return flags;
 }
 

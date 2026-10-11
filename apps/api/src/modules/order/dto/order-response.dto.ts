@@ -158,7 +158,8 @@ export class OrderDto {
   actualCompletionTime?: Date | null;
   /**
    * BE-OO-28: staff hints on a QR order (`firstOrderOnTable`, `newDevice`,
-   * `farFromStore`, `repeatRejectedDevice`). Hints only; [] on other orders.
+   * `farFromStore`, `repeatRejectedDevice`, `tableNotSeated`). Hints only;
+   * [] on other orders.
    */
   riskFlags: string[];
   /**

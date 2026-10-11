@@ -780,7 +780,7 @@ export class OrderController {
       businessId,
       orderId,
       session.user.id,
-      actorOf(req),
+      { ...actorOf(req), name: session.user.name || null },
     );
   }
 
