@@ -105,6 +105,7 @@ export class CashDrawerService {
       id: session.id,
       status: closed ? 'closed' : 'open',
       currency,
+      blind: false,
       openingAmount: totals.openingAmount,
       // A closed session keeps what was recorded at close; an open one shows
       // the live figure from the same function close uses.
@@ -237,6 +238,7 @@ export class CashDrawerService {
     ]);
 
     return {
+      blind: false,
       session: session ? await this.presentDetail(session, currency) : null,
       lastClosed: lastClosed
         ? {
@@ -306,6 +308,7 @@ export class CashDrawerService {
     restaurantId: string,
     userId: string,
     dto: CloseDrawerDto,
+    opts: { blind?: boolean } = {},
   ): Promise<DrawerSessionResponseDto> {
     const currency = await this.currencyOf(restaurantId);
     CashDrawerService.assertCount(dto, currency);
@@ -334,10 +337,11 @@ export class CashDrawerService {
           code: 'DRAWER_NOTE_REQUIRED',
           message:
             'Say what happened: the count is off by enough to need a note.',
-          details: {
-            threshold: drawerVarianceNoteThreshold(currency),
-            difference,
-          },
+          // A blind count (STAFF) never learns the difference, only that a
+          // note is needed.
+          details: opts.blind
+            ? { threshold: drawerVarianceNoteThreshold(currency) }
+            : { threshold: drawerVarianceNoteThreshold(currency), difference },
         });
       }
 

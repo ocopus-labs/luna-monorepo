@@ -2,7 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
-import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { USER_ROLES, canSeeRevenue } from 'src/lib/auth/roles.constants';
 import {
   paginatedTableResult,
   recordResult,
@@ -185,9 +185,12 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
       'Get a customer along with their order history',
       { customerId: z.string().describe('The customer UUID') },
       async ({ customerId }) => {
+        // Spend and order prices only for revenue roles: STAFF get the
+        // visit history without money, as on the customers screen.
         const result = await ctx.customerService.findWithOrders(
           ctx.businessId,
           customerId,
+          canSeeRevenue(ctx.role),
         );
         await ctx.audit('customer.read_orders', 'customer', customerId);
         return recordResult(result, {
@@ -209,7 +212,7 @@ export function registerCustomerTools(server: McpServer, ctx: McpContext) {
     // Business-wide spend: top spenders' totals and average/maximum
     // lifetime value. A money aggregate, so revenue roles only — the
     // assistant never shows STAFF one (BE-AI-12, brief §8.1). Per-customer
-    // spend on a single record stays, as on the customers screen.
+    // spend is revenue-roles only too (`get-customer-with-orders`).
     if (ctx.hasPermission('analytics:view')) {
       server.tool(
         'get-customer-insights',

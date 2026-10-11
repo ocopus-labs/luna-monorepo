@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest';
+import { FEATURE_REGISTRY, USER_ROLES } from '@ocopus/domain';
+import type { BusinessContext } from '@ocopus/client-core';
+import { drawerAccess, expensesAccess } from '$lib/server/finance-access';
+import { customersAccess } from '$lib/server/customers-access';
+
+/**
+ * STAFF see no money figures (the staff-money rule): the web gates come from
+ * the capability map, so STAFF get no expense totals, no customer spend and
+ * no drawer history, while MANAGER and ACCOUNTANT keep what they had.
+ */
+function context(role: string): BusinessContext {
+  return {
+    role,
+    graceActive: false,
+    business: {
+      id: 'b1',
+      slug: 'masala',
+      type: 'restaurant',
+      name: 'Masala',
+      status: 'active',
+      enabledFeatures: FEATURE_REGISTRY.map((f) => f.slug),
+      timezone: 'Asia/Kolkata',
+      currency: 'INR',
+      gst: false,
+    },
+    subscription: { planFeatures: {} },
+  } as unknown as BusinessContext;
+}
+
+describe('expenses: totals only for the money roles', () => {
+  it('STAFF read and add their own expenses, with no summary', () => {
+    const a = expensesAccess(context(USER_ROLES.STAFF));
+    expect(a.read).toBe(true);
+    expect(a.create).toBe(true);
+    expect(a.summary).toBe(false);
+  });
+  it.each([USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.ACCOUNTANT])(
+    '%s keep the summary',
+    (role) => {
+      expect(expensesAccess(context(role)).summary).toBe(true);
+    },
+  );
+});
+
+describe('customers: spend only for MANAGER+', () => {
+  it('STAFF read customers without money', () => {
+    const a = customersAccess(context(USER_ROLES.STAFF));
+    expect(a.read).toBe(true);
+    expect(a.money).toBe(false);
+  });
+  it('MANAGER keeps spend and order totals', () => {
+    expect(customersAccess(context(USER_ROLES.MANAGER)).money).toBe(true);
+  });
+});
+
+describe('cash drawer: STAFF open and close, no history', () => {
+  it('STAFF', () => {
+    const a = drawerAccess(context(USER_ROLES.STAFF));
+    expect(a).toMatchObject({ read: true, open: true, close: true, history: false });
+  });
+  it('MANAGER', () => {
+    expect(drawerAccess(context(USER_ROLES.MANAGER)).history).toBe(true);
+  });
+});

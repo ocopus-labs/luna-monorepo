@@ -2481,11 +2481,11 @@ export const zCustomerEmailConsentDto = z.object({
 });
 
 export const zCustomerFiguresDto = z.object({
-    avgOrder: z.number(),
+    avgOrder: z.number().nullable(),
     firstVisitAt: z.string().nullable(),
     lastVisitAt: z.string().nullable(),
     orders: z.number(),
-    spendNet: z.number()
+    spendNet: z.number().nullable()
 });
 
 export const zCustomerListRowDto = z.object({
@@ -2501,7 +2501,7 @@ export const zCustomerListRowDto = z.object({
     phone: z.string().nullable(),
     phoneMasked: z.string(),
     points: z.number().nullable(),
-    spendNet: z.number(),
+    spendNet: z.number().nullable(),
     status: z.string(),
     tags: z.array(z.string()),
     tierName: z.string().nullable(),
@@ -2566,7 +2566,7 @@ export const zCustomerOrderRowDto = z.object({
     orderType: z.string(),
     paymentStatus: z.string(),
     status: z.string(),
-    total: z.number()
+    total: z.number().nullable()
 });
 
 export const zCustomerDataExportDto = z.object({
@@ -2803,12 +2803,13 @@ export const zDrawerMovementDto = z.object({
 
 export const zDrawerSessionDetailDto = z.object({
     actualAmount: z.number().nullable(),
+    blind: z.boolean(),
     closedAt: z.iso.datetime().nullable(),
     closedBy: zDrawerUserDto.nullable(),
     currency: z.string(),
     denominations: z.record(z.string(), z.number()).nullable(),
     difference: z.number().nullable(),
-    expectedAmount: z.number(),
+    expectedAmount: z.number().nullable(),
     id: z.string(),
     movements: z.array(zDrawerMovementDto),
     notes: z.string().nullable(),
@@ -2816,11 +2817,12 @@ export const zDrawerSessionDetailDto = z.object({
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto
+    totals: zDrawerTotalsDto.nullable()
 });
 
 export const zCurrentDrawerResponseDto = z.object({
     asOf: z.string(),
+    blind: z.boolean(),
     currency: z.string(),
     lastClosed: zDrawerLastCloseDto.nullable(),
     session: zDrawerSessionDetailDto.nullable(),
@@ -2829,19 +2831,20 @@ export const zCurrentDrawerResponseDto = z.object({
 
 export const zDrawerSessionDto = z.object({
     actualAmount: z.number().nullable(),
+    blind: z.boolean(),
     closedAt: z.iso.datetime().nullable(),
     closedBy: zDrawerUserDto.nullable(),
     currency: z.string(),
     denominations: z.record(z.string(), z.number()).nullable(),
     difference: z.number().nullable(),
-    expectedAmount: z.number(),
+    expectedAmount: z.number().nullable(),
     id: z.string(),
     notes: z.string().nullable(),
     openedAt: z.iso.datetime(),
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto
+    totals: zDrawerTotalsDto.nullable()
 });
 
 export const zDrawerHistoryResponseDto = z.object({
@@ -3044,6 +3047,7 @@ export const zExpenseListResponseDto = z.object({
     counts: zExpenseStatusCountsDto,
     currency: z.string(),
     expenses: z.array(zExpenseRowDto),
+    scope: z.enum(['all', 'own']),
     total: z.number()
 });
 

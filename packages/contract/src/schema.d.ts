@@ -2691,7 +2691,11 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every member reads the open session and its ledger (finance-brief §3). */
+        /**
+         * Every member reads the open session (finance-brief §3). The ledger, the
+         *     expected amount and the movements only reach the money roles; STAFF get
+         *     the blind view (`blind: true`).
+         */
         get: operations["CashDrawerController_getCurrentSession"];
         put?: never;
         post?: never;
@@ -2949,6 +2953,8 @@ export interface paths {
         /**
          * Insights: net spend, business-timezone month, top customers by name only
          *     (no phone). Not cached: a cached copy outlived customer edits (BE-CUS-37).
+         *     Lifetime value and top spenders are money figures: MANAGER+ only, never
+         *     STAFF (ACCOUNTANT stays off the customer book).
          */
         get: operations["CustomerController_getInsights"];
         put?: never;
@@ -3188,6 +3194,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** The latest orders; each `total` is null for STAFF (no money figures). */
         get: operations["CustomerController_listOrders"];
         put?: never;
         post?: never;
@@ -3318,7 +3325,8 @@ export interface paths {
         };
         /**
          * A page of expenses (newest date first) with per-status counts for the
-         *     tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9).
+         *     tabs. `from`/`to` are inclusive calendar dates (BE-FIN-05, D9). STAFF
+         *     get only their own rows, and the counts cover only those.
          */
         get: operations["ExpenseController_findAll"];
         put?: never;
@@ -3410,7 +3418,8 @@ export interface paths {
         };
         /**
          * Totals for a range (BE-FIN-08): pending + approved + paid, rejected
-         *     apart, by category and by month. Omit `from`/`to` for all time.
+         *     apart, by category and by month. Omit `from`/`to` for all time. Money
+         *     roles only: STAFF never see expense totals.
          */
         get: operations["ExpenseController_getSummary"];
         put?: never;
@@ -3428,6 +3437,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** One expense; STAFF only their own (someone else's is a 404). */
         get: operations["ExpenseController_findById"];
         put?: never;
         post?: never;
@@ -6715,6 +6725,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** STAFF find only their own expenses (search never widens a list). */
         get: operations["SearchController_search"];
         put?: never;
         post?: never;
@@ -12124,6 +12135,8 @@ export interface components {
         CurrentDrawerResponseDto: {
             /** @description When these figures were computed (ISO). */
             asOf: string;
+            /** @description The caller counts blind (no expected amount, difference or totals). */
+            blind: boolean;
             currency: string;
             /** @description The most recent closed session, shown on the "Drawer closed" state. */
             lastClosed: components["schemas"]["DrawerLastCloseDto"] | null;
@@ -12188,11 +12201,13 @@ export interface components {
             updatedAt: string;
         };
         CustomerFiguresDto: {
-            avgOrder: number;
+            /** @description Null for STAFF (no money figures). */
+            avgOrder: number | null;
             firstVisitAt: string | null;
             lastVisitAt: string | null;
             orders: number;
-            spendNet: number;
+            /** @description Null for STAFF (no money figures). */
+            spendNet: number | null;
         };
         CustomerInsightsResponseDto: {
             avgClv: number;
@@ -12233,8 +12248,8 @@ export interface components {
             phoneMasked: string;
             /** @description Loyalty balance; null when loyalty is off. */
             points: number | null;
-            /** @description Spend on completed, paid orders net of refunds. */
-            spendNet: number;
+            /** @description Spend on completed, paid orders net of refunds. Null for STAFF (no money figures). */
+            spendNet: number | null;
             /** @description active | inactive | erased */
             status: string;
             tags: string[];
@@ -12285,7 +12300,8 @@ export interface components {
             orderType: string;
             paymentStatus: string;
             status: string;
-            total: number;
+            /** @description Null for STAFF (no money figures). */
+            total: number | null;
         };
         CustomerOrdersResponseDto: {
             orders: components["schemas"]["CustomerOrderRowDto"][];
@@ -12480,6 +12496,7 @@ export interface components {
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
+            /** @description Null for a blind viewer. */
             difference: number | null;
             id: string;
         };
@@ -12499,6 +12516,12 @@ export interface components {
         };
         DrawerSessionDetailDto: {
             actualAmount: number | null;
+            /**
+             * @description True for a blind count (STAFF, or any role without money access): the
+             *     expected amount, the difference, the totals and the movements are left
+             *     out (null / empty), so the till never sees what it should hold.
+             */
+            blind: boolean;
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
@@ -12506,12 +12529,12 @@ export interface components {
             denominations: {
                 [key: string]: number;
             } | null;
-            /** @description actual − expected: negative is short, positive is over. */
+            /** @description actual − expected: negative is short, positive is over. Null when `blind`. */
             difference: number | null;
-            /** @description Stored at close; for an open session, the live expected amount. */
-            expectedAmount: number;
+            /** @description Stored at close; for an open session, the live expected amount. Null when `blind`. */
+            expectedAmount: number | null;
             id: string;
-            /** @description Every cash movement, newest first. */
+            /** @description Every cash movement, newest first. Empty when `blind`. */
             movements: components["schemas"]["DrawerMovementDto"][];
             notes: string | null;
             /** Format: date-time */
@@ -12520,10 +12543,17 @@ export interface components {
             openingAmount: number;
             /** @enum {string} */
             status: "open" | "closed";
-            totals: components["schemas"]["DrawerTotalsDto"];
+            /** @description The reconciliation ledger; null when `blind`. */
+            totals: components["schemas"]["DrawerTotalsDto"] | null;
         };
         DrawerSessionDto: {
             actualAmount: number | null;
+            /**
+             * @description True for a blind count (STAFF, or any role without money access): the
+             *     expected amount, the difference, the totals and the movements are left
+             *     out (null / empty), so the till never sees what it should hold.
+             */
+            blind: boolean;
             /** Format: date-time */
             closedAt: string | null;
             closedBy: components["schemas"]["DrawerUserDto"] | null;
@@ -12531,10 +12561,10 @@ export interface components {
             denominations: {
                 [key: string]: number;
             } | null;
-            /** @description actual − expected: negative is short, positive is over. */
+            /** @description actual − expected: negative is short, positive is over. Null when `blind`. */
             difference: number | null;
-            /** @description Stored at close; for an open session, the live expected amount. */
-            expectedAmount: number;
+            /** @description Stored at close; for an open session, the live expected amount. Null when `blind`. */
+            expectedAmount: number | null;
             id: string;
             notes: string | null;
             /** Format: date-time */
@@ -12543,7 +12573,8 @@ export interface components {
             openingAmount: number;
             /** @enum {string} */
             status: "open" | "closed";
-            totals: components["schemas"]["DrawerTotalsDto"];
+            /** @description The reconciliation ledger; null when `blind`. */
+            totals: components["schemas"]["DrawerTotalsDto"] | null;
         };
         DrawerSessionResponseDto: {
             message?: string;
@@ -12675,6 +12706,12 @@ export interface components {
             counts: components["schemas"]["ExpenseStatusCountsDto"];
             currency: string;
             expenses: components["schemas"]["ExpenseRowDto"][];
+            /**
+             * @description `own` when the list is narrowed to the caller's own expenses (STAFF:
+             *     they never see what others spent); `all` for the whole business.
+             * @enum {string}
+             */
+            scope: "all" | "own";
             total: number;
         };
         ExpenseMessageResponseDto: {

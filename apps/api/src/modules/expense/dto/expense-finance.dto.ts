@@ -215,6 +215,11 @@ export class ExpenseListResponseDto {
   /** Counts per status for the same filters, ignoring `status` (the tabs). */
   counts: ExpenseStatusCountsDto;
   currency: string;
+  /**
+   * `own` when the list is narrowed to the caller's own expenses (STAFF:
+   * they never see what others spent); `all` for the whole business.
+   */
+  scope: 'all' | 'own';
 }
 
 export class ExpensePendingResponseDto {

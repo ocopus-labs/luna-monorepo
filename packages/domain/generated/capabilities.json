@@ -5250,8 +5250,7 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager",
-        "staff"
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -6263,7 +6262,13 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
