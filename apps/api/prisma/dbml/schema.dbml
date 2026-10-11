@@ -2112,7 +2112,7 @@ Table webhook_events {
   eventId String [not null, note: 'Unique per provider (BE-RZP-07): `x-razorpay-event-id`, Dodo\'s
 `webhook-id`, or a tenant-scoped key.']
   payload Json [not null]
-  status String [not null, default: 'processing', note: 'processing | processed | ignored | stale | failed | needs_attention']
+  status String [not null, default: 'processing', note: 'pending (stored, Razorpay billing) | processing | processed | ignored | stale | failed | needs_attention']
   processedAt DateTime
   errorMessage String
   attempts Int [not null, default: 0, note: 'Handler runs (deliveries and retries), counted once per claim.']

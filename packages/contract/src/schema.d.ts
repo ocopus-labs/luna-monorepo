@@ -11581,7 +11581,7 @@ export interface components {
         ConfirmSelfReportResponseDto: {
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -12185,7 +12185,7 @@ export interface components {
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             remainingBalance: number;
         };
@@ -12356,7 +12356,7 @@ export interface components {
             drawerWarning?: components["schemas"]["DrawerWarningDto"];
             message: string;
             /** @enum {string} */
-            orderPaymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description One row per part, in request order. */
             payments: components["schemas"]["PaymentDto"][];
             remainingBalance: number;
@@ -13091,7 +13091,7 @@ export interface components {
             recurringSourceId: string | null;
             rejectionReason: string | null;
             /** @enum {string} */
-            status: "approved" | "paid" | "pending" | "rejected";
+            status: "approved" | "pending" | "paid" | "rejected";
             tags: string[];
             taxAmount: number | null;
             taxPercentage: number | null;
@@ -13260,7 +13260,7 @@ export interface components {
              *     `none`: nothing was guarding the order.
              * @enum {string}
              */
-            state: "failed" | "none" | "pending" | "settled";
+            state: "pending" | "failed" | "none" | "settled";
         };
         GatewayAttemptClearResponseDto: {
             cleared: boolean;
@@ -14791,7 +14791,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /** @description Payment rows on the order (Prisma rows; Decimals as strings). */
             payments: Record<string, never>[];
             /**
@@ -14817,7 +14817,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
             table?: {
                 [key: string]: unknown;
             } | null;
@@ -14868,7 +14868,7 @@ export interface components {
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
-            paymentStatus: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            paymentStatus: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             /**
              * @description BE-OO-30: the QR order crossed the prepay threshold: accept is refused
              *     (409 `PREPAYMENT_PENDING`) until `paymentStatus` is `paid`.
@@ -14887,7 +14887,7 @@ export interface components {
             staffId?: string | null;
             staffName?: string | null;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
             tableId?: string | null;
             tableNumber?: string | null;
             /** Format: date-time */
@@ -15334,7 +15334,7 @@ export interface components {
             refunds: Record<string, never>[];
             restaurantId: string;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -15375,7 +15375,7 @@ export interface components {
             /** @description A customer's "I paid" report awaiting staff confirmation. */
             selfReport: boolean;
             /** @enum {string} */
-            status: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+            status: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
             transactionReference: string | null;
         };
         PaymentListWindowDto: {
@@ -15420,7 +15420,7 @@ export interface components {
             refundedBy: string;
             refundedByName: string | null;
             /** @enum {string} */
-            status: "failed" | "pending" | "completed";
+            status: "pending" | "completed" | "failed";
         };
         PaymentStatusCountsDto: {
             all: number;
@@ -16091,7 +16091,7 @@ export interface components {
              * @description Absent when a resumed gateway refund had already been finalised.
              * @enum {string}
              */
-            orderPaymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+            orderPaymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
             payment: components["schemas"]["PaymentDto"];
             refundAmount: number;
             /** @description True when this call completed an earlier, unconfirmed gateway refund. */
@@ -18105,7 +18105,7 @@ export interface components {
         };
         UpdateOnlineOrderingSettingsDto: {
             /** @description From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway. */
-            acceptedPaymentMethods?: ("online" | "card" | "cash")[];
+            acceptedPaymentMethods?: ("card" | "online" | "cash")[];
             acceptsDelivery?: boolean;
             acceptsTakeaway?: boolean;
             authEnabled?: boolean;
@@ -18123,7 +18123,7 @@ export interface components {
         UpdateOrderStatusDto: {
             reason?: string;
             /** @enum {string} */
-            status: "active" | "cancelled" | "ready" | "completed" | "refunded" | "preparing" | "serving";
+            status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "preparing" | "serving";
         };
         UpdateOrderingSettingsDto: {
             /**
@@ -19323,7 +19323,7 @@ export interface operations {
                 businessId?: string;
                 /** @description Exact or leading part of a document number. */
                 number?: string;
-                einvoiceStatus?: "failed" | "pending" | "cancelled" | "registered" | "not_required";
+                einvoiceStatus?: "pending" | "cancelled" | "failed" | "registered" | "not_required";
                 supplyType?: "intra" | "inter";
                 /** @description `true` = to a GSTIN (B2B), `false` = B2C. */
                 b2b?: "true" | "false";
@@ -20257,7 +20257,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "admin" | "free" | "trial" | "dodo" | "comp";
+                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
                 businessId?: string;
                 page?: number;
                 /**
@@ -20315,7 +20315,7 @@ export interface operations {
                 /** @description Absent = live rows only; a status shows that state, history included. */
                 status?: "active" | "expired" | "trialing" | "past_due" | "on_hold" | "canceled" | "failed";
                 planId?: string;
-                source?: "admin" | "free" | "trial" | "dodo" | "comp";
+                source?: "admin" | "free" | "dodo" | "razorpay" | "trial" | "comp";
                 businessId?: string;
                 page?: number;
                 /**
@@ -20912,7 +20912,7 @@ export interface operations {
                 /** @description Default `createdAt` (newest first). */
                 sortBy?: "createdAt" | "processedAt" | "attempts";
                 provider?: "dodo" | "razorpay" | "stripe";
-                status?: "failed" | "processing" | "processed" | "ignored" | "stale" | "needs_attention";
+                status?: "failed" | "processed" | "processing" | "ignored" | "stale" | "needs_attention";
                 /** @description Part of an event type (`subscription.`, `payment.succeeded`). */
                 eventType?: string;
                 businessId?: string;
@@ -27906,9 +27906,9 @@ export interface operations {
                 /** @description Default 20; values above 100 are clamped to 100. */
                 limit?: number;
                 offset?: number;
-                status?: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+                paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -28183,9 +28183,9 @@ export interface operations {
     OrderController_getOrdersSummary: {
         parameters: {
             query?: {
-                status?: "active" | "cancelled" | "ready" | "completed" | "refunded" | "pending_approval" | "preparing" | "serving";
+                status?: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
                 /** @description BE-47: `pending`, `partial`, `paid`, `partially_refunded`, `refunded`. */
-                paymentStatus?: "paid" | "pending" | "partially_refunded" | "refunded" | "partial";
+                paymentStatus?: "pending" | "paid" | "partially_refunded" | "refunded" | "partial";
                 orderType?: "delivery" | "online" | "dine_in" | "takeaway";
                 /** @description Created at or after this instant (inclusive). */
                 fromDate?: string;
@@ -28983,7 +28983,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
                 /** @description Last day, inclusive (`YYYY-MM-DD`, business timezone). */
@@ -29044,7 +29044,7 @@ export interface operations {
         parameters: {
             query?: {
                 method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
-                status?: "failed" | "pending" | "cancelled" | "completed" | "partially_refunded" | "refunded";
+                status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
                 /** @description Legacy alias of `from`. */

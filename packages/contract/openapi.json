@@ -8209,8 +8209,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -10139,8 +10139,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -10640,8 +10640,8 @@
           },
           "orderPaymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -13259,8 +13259,8 @@
           "status": {
             "enum": [
               "approved",
-              "paid",
               "pending",
+              "paid",
               "rejected"
             ],
             "type": "string"
@@ -13927,9 +13927,9 @@
           "state": {
             "description": "`settled`: the charge is recorded (refetch the order). `failed`: no money\nwas taken; the guard is gone. `pending`: still unknown; keep the guard.\n`none`: nothing was guarding the order.",
             "enum": [
+              "pending",
               "failed",
               "none",
-              "pending",
               "settled"
             ],
             "type": "string"
@@ -19239,8 +19239,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -19312,8 +19312,8 @@
             "enum": [
               "active",
               "cancelled",
-              "ready",
               "completed",
+              "ready",
               "refunded",
               "pending_approval",
               "preparing",
@@ -19458,8 +19458,8 @@
           },
           "paymentStatus": {
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -19504,8 +19504,8 @@
             "enum": [
               "active",
               "cancelled",
-              "ready",
               "completed",
+              "ready",
               "refunded",
               "pending_approval",
               "preparing",
@@ -20997,10 +20997,10 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
               "completed",
+              "failed",
               "partially_refunded",
               "refunded"
             ],
@@ -21144,10 +21144,10 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
               "cancelled",
               "completed",
+              "failed",
               "partially_refunded",
               "refunded"
             ],
@@ -21303,9 +21303,9 @@
           },
           "status": {
             "enum": [
-              "failed",
               "pending",
-              "completed"
+              "completed",
+              "failed"
             ],
             "type": "string"
           }
@@ -23468,8 +23468,8 @@
           "orderPaymentStatus": {
             "description": "Absent when a resumed gateway refund had already been finalised.",
             "enum": [
-              "paid",
               "pending",
+              "paid",
               "partially_refunded",
               "refunded",
               "partial"
@@ -30387,8 +30387,8 @@
             "description": "From `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`). `online` needs a ready gateway.",
             "items": {
               "enum": [
-                "online",
                 "card",
+                "online",
                 "cash"
               ],
               "type": "string"
@@ -30441,8 +30441,8 @@
             "enum": [
               "active",
               "cancelled",
-              "ready",
               "completed",
+              "ready",
               "refunded",
               "preparing",
               "serving"
@@ -33386,9 +33386,9 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
+                "failed",
                 "registered",
                 "not_required"
               ],
@@ -35130,8 +35130,9 @@
               "enum": [
                 "admin",
                 "free",
-                "trial",
                 "dodo",
+                "razorpay",
+                "trial",
                 "comp"
               ],
               "type": "string"
@@ -35295,8 +35296,9 @@
               "enum": [
                 "admin",
                 "free",
-                "trial",
                 "dodo",
+                "razorpay",
+                "trial",
                 "comp"
               ],
               "type": "string"
@@ -36366,8 +36368,8 @@
             "schema": {
               "enum": [
                 "failed",
-                "processing",
                 "processed",
+                "processing",
                 "ignored",
                 "stale",
                 "needs_attention"
@@ -48575,8 +48577,8 @@
               "enum": [
                 "active",
                 "cancelled",
-                "ready",
                 "completed",
+                "ready",
                 "refunded",
                 "pending_approval",
                 "preparing",
@@ -48592,8 +48594,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -49103,8 +49105,8 @@
               "enum": [
                 "active",
                 "cancelled",
-                "ready",
                 "completed",
+                "ready",
                 "refunded",
                 "pending_approval",
                 "preparing",
@@ -49120,8 +49122,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "paid",
                 "pending",
+                "paid",
                 "partially_refunded",
                 "refunded",
                 "partial"
@@ -50547,10 +50549,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
                 "completed",
+                "failed",
                 "partially_refunded",
                 "refunded"
               ],
@@ -50698,10 +50700,10 @@
             "required": false,
             "schema": {
               "enum": [
-                "failed",
                 "pending",
                 "cancelled",
                 "completed",
+                "failed",
                 "partially_refunded",
                 "refunded"
               ],
