@@ -232,8 +232,20 @@ export function adminUserParams(q: AdminUserQuery) {
   return {
     page: Math.max(1, Math.floor(q.page) || 1),
     limit: ADMIN_PAGE_SIZE,
-    ...compact({ role: q.role, banned: q.banned, twoFactor: q.twoFactor, search: q.search }),
+    ...compact({
+      role: oneOf(q.role, ['user', 'super_admin'] as const),
+      banned: oneOf(q.banned, FLAGS),
+      twoFactor: oneOf(q.twoFactor, FLAGS),
+      search: q.search,
+    }),
   };
+}
+
+const FLAGS = ['true', 'false'] as const;
+
+/** A URL value narrowed to the API's allowlist (anything else is dropped). */
+function oneOf<T extends string>(v: string | null | undefined, allowed: readonly T[]): T | null {
+  return v && (allowed as readonly string[]).includes(v) ? (v as T) : null;
 }
 
 export function fetchAdminUsers(client: PolicyClient, q: AdminUserQuery): Promise<AdminUserList> {
