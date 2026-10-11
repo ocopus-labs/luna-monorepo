@@ -8,7 +8,14 @@ import type { OrderItemStatus, OrderPaymentStatus, OrderPriority, OrderStatus } 
  * moves these tables allow, so a transition 400 is a bug, not a UX state.
  */
 
-/** Order status → statuses `PATCH …/status` accepts from it. */
+/**
+ * Order status → statuses `PATCH …/status` accepts from it. The server also
+ * makes moves no client can ask for, never offered as a verb: deriving from
+ * item states (`deriveOrderStatus`), accepting an order of only ready-to-
+ * serve lines (`pending_approval` → `ready`), and kitchen lines joining a
+ * `ready`/`serving` order through add-items or a merge (→ `active` or
+ * `preparing`; ready-to-serve lines alone: `serving` → `ready`).
+ */
 export const ORDER_TRANSITIONS: Readonly<Record<OrderStatus, readonly OrderStatus[]>> = {
   // Approval goes through `/accept` and `/reject` (MANAGER+, BE-29), not
   // `PATCH …/status`; the table still records the server's move.
@@ -41,11 +48,90 @@ export function canMoveOrder(from: string, to: string): boolean {
   return (ORDER_TRANSITIONS[from as OrderStatus] ?? []).includes(to as OrderStatus);
 }
 
-export function canMoveItem(from: string, to: string, orderStatus?: string): boolean {
+export function canMoveItem(
+  from: string,
+  to: string,
+  orderStatus?: string,
+  readyToServe?: boolean,
+): boolean {
   if (orderStatus !== undefined && !ITEM_EDITABLE_ORDER_STATUSES.includes(orderStatus as OrderStatus)) {
     return false;
   }
+  // A ready-to-serve line never goes through the kitchen: its only move is
+  // to the guest (`served`), the same rule `updateItemStatus` enforces.
+  if (readyToServe && to !== 'served') return false;
   return (ITEM_TRANSITIONS[from as OrderItemStatus] ?? []).includes(to as OrderItemStatus);
+}
+
+// ── Ready to serve (no kitchen) ──
+//
+// Bottled water, a cola, a packaged snack: handed over as they are sold. The
+// setting lives on the category (`requiresKitchen`, default true) with a
+// tri-state override on the item (`requiresKitchen`: true / false / absent =
+// inherit). Order create, add-items and QR place resolve it once and stamp
+// `readyToServe: true` on the line, so a later menu edit never changes an
+// open order. Such a line starts `ready` (a QR line when staff accept it),
+// is left off the KOT, the KDS and every station screen, and never holds the
+// order: `deriveOrderStatus` waits only on kitchen lines.
+
+/** A menu item's or category's own kitchen setting, as stored on the menu. */
+export interface KitchenSetting {
+  readonly requiresKitchen?: boolean | null;
+}
+
+/**
+ * Whether a menu item skips the kitchen: the item's own setting when it has
+ * one (`true` = needs prep, `false` = ready to serve), else its category's,
+ * else needs prep. Unknown category → needs prep.
+ */
+export function resolveReadyToServe(
+  item: KitchenSetting | null | undefined,
+  category: KitchenSetting | null | undefined,
+): boolean {
+  const own = item?.requiresKitchen;
+  if (typeof own === 'boolean') return !own;
+  const inherited = category?.requiresKitchen;
+  if (typeof inherited === 'boolean') return !inherited;
+  return false;
+}
+
+/** The item's tri-state override as the editor shows it. */
+export type KitchenOverride = 'inherit' | 'ready' | 'prep';
+
+export function kitchenOverrideOf(requiresKitchen: boolean | null | undefined): KitchenOverride {
+  if (requiresKitchen === true) return 'prep';
+  if (requiresKitchen === false) return 'ready';
+  return 'inherit';
+}
+
+/** The `requiresKitchen` value an override writes (`null` clears it: inherit). */
+export function requiresKitchenOf(override: KitchenOverride): boolean | null {
+  if (override === 'prep') return true;
+  if (override === 'ready') return false;
+  return null;
+}
+
+export interface KitchenLine {
+  readonly status: string;
+  readonly readyToServe?: boolean | null;
+}
+
+/** A line the kitchen makes: not ready to serve and not cancelled (KOT, KDS, stations). */
+export function isKitchenLine(line: KitchenLine): boolean {
+  return line.readyToServe !== true && line.status !== 'cancelled';
+}
+
+/**
+ * Add-items is open while the order is `active`, and also on an order the
+ * kitchen has nothing on: every live line ready to serve (water first, food
+ * later). Adding a kitchen line then moves it back to `active`.
+ */
+export const ADD_ITEMS_ORDER_STATUSES: readonly OrderStatus[] = ['active', 'ready', 'serving'];
+
+export function canAddItems(order: { readonly status: string; readonly items: readonly KitchenLine[] }): boolean {
+  if (order.status === 'active') return true;
+  if (!ADD_ITEMS_ORDER_STATUSES.includes(order.status as OrderStatus)) return false;
+  return !order.items.some(isKitchenLine);
 }
 
 /** The kitchen's next forward step for an item (KDS tap, ORD-FR-51); served is a separate action. */
@@ -65,6 +151,8 @@ export function previousItemStep(status: string): 'pending' | 'preparing' | null
 export interface ReadinessItem {
   readonly status: string;
   readonly quantity?: number;
+  /** Stamped at create: skips the kitchen and never holds the order. */
+  readonly readyToServe?: boolean | null;
 }
 
 export interface Readiness {
@@ -77,7 +165,10 @@ export interface Readiness {
   /** Every non-cancelled line is ready or served (and there is at least one). */
   readonly allReady: boolean;
   readonly allServed: boolean;
+  /** The kitchen has started a line it makes (ready-to-serve lines don't count). */
   readonly anyStarted: boolean;
+  /** Live lines the kitchen makes (not ready to serve). */
+  readonly kitchen: number;
 }
 
 /**
@@ -93,6 +184,7 @@ export function deriveReadiness(items: readonly ReadinessItem[]): Readiness {
   const ready = count('ready');
   const served = count('served');
   const total = live.length;
+  const kitchenLines = live.filter((i) => i.readyToServe !== true);
   return {
     total,
     pending,
@@ -101,11 +193,19 @@ export function deriveReadiness(items: readonly ReadinessItem[]): Readiness {
     served,
     allReady: total > 0 && ready + served === total,
     allServed: total > 0 && served === total,
-    anyStarted: preparing + ready + served > 0,
+    // A ready-to-serve line is `ready` from the start; it says nothing about
+    // whether the kitchen began, so a mixed order waits on its prep lines.
+    anyStarted: kitchenLines.some((i) => i.status !== 'pending'),
+    kitchen: kitchenLines.length,
   };
 }
 
-/** The order status the server derives after an item move, or null for no change (mirror of `deriveOrderStatus`). */
+/**
+ * The order status the server derives after an item move, or null for no
+ * change. The API's `deriveOrderStatus` calls this function, so the two can't
+ * drift. An order of only ready-to-serve lines is `ready` at once; a mixed one
+ * moves to `preparing` only when the kitchen starts one of its own lines.
+ */
 export function deriveOrderStatus(items: readonly ReadinessItem[], current: string): OrderStatus | null {
   const r = deriveReadiness(items);
   if (r.total === 0) return null;

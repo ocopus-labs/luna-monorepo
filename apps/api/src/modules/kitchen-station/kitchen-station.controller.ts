@@ -3,6 +3,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -12,9 +13,14 @@ import {
 
 } from '@nestjs/common';
 import { Session } from '@thallesp/nestjs-better-auth';
-import { ApiQuery } from '@nestjs/swagger';
+import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
 import { KitchenStationService } from './kitchen-station.service';
-import { CreateStationDto, UpdateStationDto } from './dto';
+import {
+  CategoryRouteResponseDto,
+  CreateStationDto,
+  RouteCategoryDto,
+  UpdateStationDto,
+} from './dto';
 import {
   BusinessRoles,
   RequireBusinessFeature,
@@ -71,6 +77,32 @@ export class KitchenStationController {
   )
   async getUnassignedCategories(@Param('businessId') businessId: string) {
     return this.kitchenStationService.getUnassignedCategories(businessId);
+  }
+
+  /**
+   * The category form's station picker: route a category to one station
+   * (`stationId`) or to none (`null`), moving it off any other station.
+   */
+  @Put('routes/:categoryId')
+  @ApiOkResponse({ type: CategoryRouteResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async routeCategory(
+    @Param('businessId') businessId: string,
+    @Param('categoryId') categoryId: string,
+    @Body() dto: RouteCategoryDto,
+    @Session() session: UserSession,
+  ) {
+    return this.kitchenStationService.routeCategory(
+      businessId,
+      categoryId,
+      dto.stationId ?? null,
+      session.user.id,
+    );
   }
 
   @Get(':stationId')

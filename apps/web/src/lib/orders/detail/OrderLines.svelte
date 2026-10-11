@@ -29,6 +29,7 @@
   import { money } from '$lib/pos/money';
   import { classifyWrite } from '../errors';
   import { itemStatus } from '../format';
+  import ReadyToServeMark from '../ReadyToServeMark.svelte';
 
   /**
    * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
@@ -36,7 +37,9 @@
    * a ready line offers Mark served at rest. Selecting a line (one at a time)
    * reveals only its legal actions: the kitchen step, Back, quantity, Cancel
    * item with a reason. A paid order's lines are locked for STAFF with the
-   * reason; a 403 from the server says the same.
+   * reason; a 403 from the server says the same. A ready-to-serve line
+   * (bottled water) skips the kitchen: it carries a marker and offers only
+   * Mark served, never Start / Mark ready / Back.
    */
   interface Props {
     order: OrderView;
@@ -113,8 +116,8 @@
     {@const st = itemStatus(line.status)}
     {@const cancelled = line.status === 'cancelled'}
     {@const isSel = selected === line.id}
-    {@const forward = nextItemStep(line.status)}
-    {@const back = previousItemStep(line.status)}
+    {@const forward = line.readyToServe ? null : nextItemStep(line.status)}
+    {@const back = line.readyToServe ? null : previousItemStep(line.status)}
     {@const canServe =
       canItemStatus && canMoveItem(line.status, 'served', order.status) && line.status === 'ready'}
     <li class={cn('relative', isSel && 'bg-muted/50')}>
@@ -144,6 +147,7 @@
             {#if line.options.length > 0}<span class="text-[0.8125rem] text-muted-foreground"
                 >{line.options.join(' · ')}</span
               >{/if}
+            {#if line.readyToServe && !cancelled}<ReadyToServeMark />{/if}
             {#if line.notes}<span class="text-[0.8125rem] font-medium text-warning"
                 >Note: {line.notes}</span
               >{/if}

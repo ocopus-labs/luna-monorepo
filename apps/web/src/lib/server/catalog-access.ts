@@ -28,6 +28,16 @@ export function catalogAccess(context: BusinessContext): CatalogAccess {
     route: businessRoute('features/enable', 'POST'),
   });
   const linkModifierGroups = CATALOG_API.itemModifierGroups && write.allowed;
+  // Kitchen stations (category routing) live behind the `kds` feature.
+  const stations = can(ctx, {
+    route: businessRoute('kitchen-stations', 'GET'),
+    features: ['kds'],
+  }).allowed;
+  const routeStations = can(ctx, {
+    route: businessRoute('kitchen-stations/routes/:categoryId', 'PUT'),
+    features: ['kds'],
+    write: true,
+  }).allowed;
 
   return {
     read: read.allowed,
@@ -46,5 +56,7 @@ export function catalogAccess(context: BusinessContext): CatalogAccess {
     editPosLayout: allowed(menu('PUT', '/pos-layout')),
     search: CATALOG_API.search,
     canEnableFeature: features.allowed,
+    stations,
+    routeStations: stations && routeStations,
   };
 }

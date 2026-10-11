@@ -1777,6 +1777,12 @@ export const zCategoryResponseDto = z.object({
     category: zCatalogCategory
 });
 
+export const zCategoryRouteResponseDto = z.object({
+    categoryId: z.string(),
+    message: z.string(),
+    stationId: z.string().nullable()
+});
+
 export const zChangePlanResultDto = z.object({
     effectiveAt: z.iso.datetime().nullable(),
     status: z.enum(['changed', 'scheduled'])
@@ -6420,6 +6426,10 @@ export const zRevenuePointDto = z.object({
     date: z.string(),
     orders: z.number(),
     revenue: z.number()
+});
+
+export const zRouteCategoryDto = z.object({
+    stationId: z.string().nullish()
 });
 
 export const zRzpPlanIdInputDto = z.object({
@@ -11512,6 +11522,15 @@ export const zKitchenStationControllerCreateBody = zCreateStationDto;
 export const zKitchenStationControllerCreatePath = z.object({
     businessId: z.string()
 });
+
+export const zKitchenStationControllerRouteCategoryBody = zRouteCategoryDto;
+
+export const zKitchenStationControllerRouteCategoryPath = z.object({
+    businessId: z.string(),
+    categoryId: z.string()
+});
+
+export const zKitchenStationControllerRouteCategoryResponse = zCategoryRouteResponseDto;
 
 export const zKitchenStationControllerGetUnassignedCategoriesPath = z.object({
     businessId: z.string()

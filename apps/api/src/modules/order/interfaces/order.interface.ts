@@ -43,6 +43,13 @@ export interface OrderItem {
   taxRate?: number;
   categoryId?: string;
   status: 'pending' | 'preparing' | 'ready' | 'served' | 'cancelled';
+  /**
+   * Ready to serve (no kitchen), resolved from the menu when the line was
+   * added and never re-read: the line starts `ready` (a QR line when staff
+   * accept the order), stays off the KOT, the KDS and station screens, and
+   * never holds the order. Absent = the kitchen makes it.
+   */
+  readyToServe?: boolean;
   cancellationReason?: CancellationReason;
   cancellationNote?: string;
   cancelledBy?: string;

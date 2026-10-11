@@ -4346,6 +4346,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * The category form's station picker: route a category to one station
+         *     (`stationId`) or to none (`null`), moving it off any other station.
+         */
+        put: operations["KitchenStationController_routeCategory"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/kitchen-stations/unassigned-categories": {
         parameters: {
             query?: never;
@@ -11444,6 +11464,12 @@ export interface components {
         CategoryResponseDto: {
             category: components["schemas"]["CatalogCategory"];
         };
+        CategoryRouteResponseDto: {
+            categoryId: string;
+            message: string;
+            /** @description The station the category now routes to, or null for none. */
+            stationId: string | null;
+        };
         ChangePlanResultDto: {
             /** Format: date-time */
             effectiveAt: string | null;
@@ -13919,7 +13945,7 @@ export interface components {
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber?: number | null;
             isReprint: boolean;
-            /** @description The order's non-cancelled lines. */
+            /** @description The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
             items: components["schemas"]["KotItemDto"][];
             orderNumber: string;
             orderType: string;
@@ -16433,6 +16459,9 @@ export interface components {
         };
         RosterResponseDto: {
             roster: components["schemas"]["RosterEntryDto"][];
+        };
+        RouteCategoryDto: {
+            stationId?: string | null;
         };
         RzpPlanIdInputDto: {
             /** @enum {string} */
@@ -26060,6 +26089,32 @@ export interface operations {
             };
         };
     };
+    KitchenStationController_routeCategory: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                categoryId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RouteCategoryDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CategoryRouteResponseDto"];
+                };
+            };
+        };
+    };
     KitchenStationController_getUnassignedCategories: {
         parameters: {
             query?: never;
@@ -28022,7 +28077,9 @@ export interface operations {
                  * @description `true` for kitchen screens (BE-ORD-05): leave out `pending_approval`
                  *     orders, which the kitchen must not start before a manager accepts them.
                  *     Default `false`, so POS open orders and the overview's approval prompt
-                 *     still see them.
+                 *     still see them. Kitchen screens also never get ready-to-serve lines
+                 *     (bottled water): they are dropped from each order, and an order with
+                 *     nothing else is left out.
                  */
                 excludePendingApproval?: boolean;
             };

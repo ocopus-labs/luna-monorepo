@@ -31,6 +31,10 @@ export interface CatalogAccess {
   readonly search: boolean;
   /** The caller may switch features on (Settings → Features). */
   readonly canEnableFeature: boolean;
+  /** Kitchen stations can be read (the `kds` feature is on): show each category's station. */
+  readonly stations: boolean;
+  /** The category form's station picker (MANAGER+, `kds` on). */
+  readonly routeStations: boolean;
 }
 
 /** The facts every catalog page reads from the tenant and catalog layouts. */

@@ -8,6 +8,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { MenuService } from 'src/modules/menu/menu.service';
 import { AuditLogService } from 'src/lib/common';
 import { CreateStationDto, UpdateStationDto } from './dto';
+import type { CategoryRouteResponseDto } from './dto';
 
 @Injectable()
 export class KitchenStationService {
@@ -177,6 +178,80 @@ export class KitchenStationService {
     return { message: 'Kitchen station deactivated' };
   }
 
+  /**
+   * Route a category to one station, or to none (`stationId: null`), from the
+   * category form. Categories are exclusive to a station, so this takes the
+   * category off every other station of the business in the same
+   * transaction. 404 for a category not on this business's menu or a station
+   * that isn't this business's (or is inactive).
+   */
+  async routeCategory(
+    restaurantId: string,
+    categoryId: string,
+    stationId: string | null,
+    userId: string,
+  ): Promise<CategoryRouteResponseDto> {
+    const menu = await this.menuService.getMenu(restaurantId);
+    if (!menu.categories.some((c) => c.id === categoryId)) {
+      throw new NotFoundException('Category not found');
+    }
+    if (stationId) {
+      const station = await this.prisma.kitchenStation.findFirst({
+        where: { id: stationId, restaurantId, isActive: true },
+        select: { id: true },
+      });
+      if (!station) throw new NotFoundException('Kitchen station not found');
+    }
+
+    const previous = await this.prisma.$transaction(async (tx) => {
+      // `categoryIds` is read, changed and written back: lock this
+      // business's station rows first so two routing edits can't interleave.
+      await tx.$queryRaw`SELECT id FROM kitchen_stations WHERE restaurant_id = ${restaurantId} FOR UPDATE`;
+      const holding = await tx.kitchenStation.findMany({
+        where: { restaurantId, categoryIds: { has: categoryId } },
+        select: { id: true, categoryIds: true },
+      });
+      for (const s of holding) {
+        if (s.id === stationId) continue;
+        await tx.kitchenStation.updateMany({
+          where: { id: s.id, restaurantId },
+          data: {
+            categoryIds: s.categoryIds.filter((id) => id !== categoryId),
+          },
+        });
+      }
+      if (stationId && !holding.some((s) => s.id === stationId)) {
+        const target = await tx.kitchenStation.findFirst({
+          where: { id: stationId, restaurantId, isActive: true },
+          select: { categoryIds: true },
+        });
+        if (!target) throw new NotFoundException('Kitchen station not found');
+        await tx.kitchenStation.updateMany({
+          where: { id: stationId, restaurantId },
+          data: { categoryIds: [...target.categoryIds, categoryId] },
+        });
+      }
+      return holding.map((s) => s.id);
+    });
+
+    await this.auditLogService.create(
+      restaurantId,
+      userId,
+      'UPDATE',
+      'kitchen_station',
+      stationId ?? categoryId,
+      { categoryId, stationId, previousStationIds: previous },
+    );
+
+    return {
+      message: stationId
+        ? 'Category routed to the station'
+        : 'Category removed from its station',
+      categoryId,
+      stationId,
+    };
+  }
+
   async getUnassignedCategories(restaurantId: string) {
     const menu = await this.menuService.getMenu(restaurantId);
     const stations = await this.prisma.kitchenStation.findMany({
@@ -186,9 +261,11 @@ export class KitchenStationService {
 
     const assignedIds = new Set(stations.flatMap((s) => s.categoryIds));
 
+    // A ready-to-serve category (bottled water) needs no station: its items
+    // never reach the kitchen, so it isn't "missing" one.
     return {
       categories: menu.categories
-        .filter((c) => !assignedIds.has(c.id))
+        .filter((c) => !assignedIds.has(c.id) && c.requiresKitchen !== false)
         .map((c) => ({ id: c.id, name: c.name })),
     };
   }
