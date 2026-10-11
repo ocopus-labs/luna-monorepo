@@ -23,6 +23,8 @@ export interface PricingMenuItem extends ModifierMenuItem {
   price: number;
   isAvailable?: boolean;
   categoryId?: string;
+  /** Own kitchen setting; absent/null = the category's (ready to serve). */
+  requiresKitchen?: boolean | null;
   isCombo?: boolean;
   comboComponents?: { menuItemId: string; name?: string; quantity: number }[];
 }

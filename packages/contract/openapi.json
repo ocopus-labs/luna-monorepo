@@ -7769,6 +7769,27 @@
         ],
         "type": "object"
       },
+      "CategoryRouteResponseDto": {
+        "properties": {
+          "categoryId": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          },
+          "stationId": {
+            "description": "The station the category now routes to, or null for none.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "categoryId",
+          "stationId"
+        ],
+        "type": "object"
+      },
       "ChangePlanResultDto": {
         "properties": {
           "effectiveAt": {
@@ -16240,7 +16261,7 @@
             "type": "boolean"
           },
           "items": {
-            "description": "The order's non-cancelled lines.",
+            "description": "The kitchen lines: not cancelled and not ready to serve (those skip the kitchen).",
             "items": {
               "$ref": "#/components/schemas/KotItemDto"
             },
@@ -24735,6 +24756,15 @@
         "required": [
           "roster"
         ],
+        "type": "object"
+      },
+      "RouteCategoryDto": {
+        "properties": {
+          "stationId": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "RzpPlanIdInputDto": {
@@ -45640,6 +45670,55 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/kitchen-stations/routes/{categoryId}": {
+      "put": {
+        "operationId": "KitchenStationController_routeCategory",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "categoryId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RouteCategoryDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CategoryRouteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The category form's station picker: route a category to one station\n(`stationId`) or to none (`null`), moving it off any other station.",
+        "tags": [
+          "KitchenStation"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/kitchen-stations/unassigned-categories": {
       "get": {
         "operationId": "KitchenStationController_getUnassignedCategories",
@@ -48933,7 +49012,7 @@
             }
           },
           {
-            "description": "`true` for kitchen screens (BE-ORD-05): leave out `pending_approval`\norders, which the kitchen must not start before a manager accepts them.\nDefault `false`, so POS open orders and the overview's approval prompt\nstill see them.",
+            "description": "`true` for kitchen screens (BE-ORD-05): leave out `pending_approval`\norders, which the kitchen must not start before a manager accepts them.\nDefault `false`, so POS open orders and the overview's approval prompt\nstill see them. Kitchen screens also never get ready-to-serve lines\n(bottled water): they are dropped from each order, and an order with\nnothing else is left out.",
             "in": "query",
             "name": "excludePendingApproval",
             "required": false,

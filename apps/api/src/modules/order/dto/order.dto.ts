@@ -625,7 +625,9 @@ export class ActiveOrdersQueryDto {
    * `true` for kitchen screens (BE-ORD-05): leave out `pending_approval`
    * orders, which the kitchen must not start before a manager accepts them.
    * Default `false`, so POS open orders and the overview's approval prompt
-   * still see them.
+   * still see them. Kitchen screens also never get ready-to-serve lines
+   * (bottled water): they are dropped from each order, and an order with
+   * nothing else is left out.
    */
   @IsOptional()
   @Transform(({ value }: { value: unknown }) =>
