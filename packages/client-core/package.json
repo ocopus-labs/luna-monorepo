@@ -30,6 +30,7 @@
     "@ocopus/domain": "workspace:*",
     "@ocopus/validation": "workspace:*",
     "@tanstack/query-core": "^5.104.1",
+    "ai": "^7.0.128",
     "socket.io-client": "^4.8.4"
   },
   "peerDependencies": {
