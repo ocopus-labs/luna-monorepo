@@ -1511,6 +1511,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/agent/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Acknowledge the data disclosure (BE-AI-03). The body echoes the version
+         *     and providers `status.consent` named; a stale echo is a 409 so nobody
+         *     agrees to text they were not shown.
+         */
+        post: operations["AgentController_acknowledgeConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/agent/messages/{messageId}/feedback": {
         parameters: {
             query?: never;
@@ -9899,6 +9920,12 @@ export interface components {
         };
         AgentChatDto: {
             /**
+             * @description Answers to the trailing turn's pending approvals (v1.7). Sent alone: the
+             *     server builds the answered tool parts from its own stored copy, so nothing
+             *     else about the turn is read from the client.
+             */
+            approvals?: components["schemas"]["ChatApprovalDto"][];
+            /**
              * @description Absent on a plain regeneration, where the question being re-asked is
              *     already the last thing in the transcript.
              */
@@ -9917,6 +9944,10 @@ export interface components {
              *     the batch that makes it true.
              */
             regenerateFromMessageId?: string;
+        };
+        AgentConsentDto: {
+            providers: string[];
+            version: string;
         };
         AiGatewayStatusDto: {
             accountEnv: string;
@@ -11057,17 +11088,16 @@ export interface components {
              */
             status: "changed" | "scheduled";
         };
+        ChatApprovalDto: {
+            approved: boolean;
+            toolCallId: string;
+        };
         ChatMessageDto: {
-            /** @description Client-generated id. Ignored for user turns — the server mints its own. */
+            /** @description Client-generated id. Ignored — the server mints its own. */
             id?: string;
             parts: Record<string, never>[];
-            /**
-             * @description `assistant` is accepted only as an approval continuation: the SDK re-sends
-             *     the pending assistant message once the operator has answered. Everything in
-             *     it except the approval responses is discarded server-side.
-             * @enum {string}
-             */
-            role: "user" | "assistant";
+            /** @description Always `user` from v1.7. */
+            role: string;
         };
         ChurnedBusinessDto: {
             businessId: string | null;
@@ -20343,6 +20373,31 @@ export interface operations {
                     "application/xml": string;
                     "text/csv": string;
                     "text/plain": string;
+                };
+            };
+        };
+    };
+    AgentController_acknowledgeConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AgentConsentDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": Record<string, never>;
                 };
             };
         };

@@ -478,13 +478,15 @@ export const OWNER_ROLES: readonly UserRole[] = [
  * The API guards every agent route with this list and the tool layer gives any
  * other role an empty tool set; the web hides the nav entry from the same list.
  */
-export const AGENT_ROLES: readonly UserRole[] = [
+// A literal tuple (`as const`), not `UserRole[]`: the capability generator
+// evaluates `@BusinessRoles(...AGENT_ROLES)` from the declared type.
+export const AGENT_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.MANAGER,
   USER_ROLES.STAFF,
-];
+] as const satisfies readonly UserRole[];
 
 /**
  * Roles that may read the whole business's assistant usage
@@ -495,12 +497,12 @@ export const AGENT_ROLES: readonly UserRole[] = [
 export const AGENT_MANAGE_ROLES: readonly UserRole[] = OWNER_ROLES;
 
 /** Roles that manage API keys (`/api-keys`, PRD 15 §2). */
-export const API_KEY_ROLES: readonly UserRole[] = [
+export const API_KEY_ROLES = [
   USER_ROLES.SUPER_ADMIN,
   USER_ROLES.FRANCHISE_OWNER,
   USER_ROLES.RESTAURANT_OWNER,
   USER_ROLES.MANAGER,
-];
+] as const satisfies readonly UserRole[];
 
 export function isAgentRole(role: string): boolean {
   return (AGENT_ROLES as readonly string[]).includes(role);

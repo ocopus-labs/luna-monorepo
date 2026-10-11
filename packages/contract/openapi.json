@@ -3379,6 +3379,15 @@
       },
       "AgentChatDto": {
         "properties": {
+          "approvals": {
+            "description": "Answers to the trailing turn's pending approvals (v1.7). Sent alone: the\nserver builds the answered tool parts from its own stored copy, so nothing\nelse about the turn is read from the client.",
+            "items": {
+              "$ref": "#/components/schemas/ChatApprovalDto"
+            },
+            "maxItems": 20,
+            "minItems": 1,
+            "type": "array"
+          },
           "message": {
             "allOf": [
               {
@@ -3396,6 +3405,27 @@
             "type": "string"
           }
         },
+        "type": "object"
+      },
+      "AgentConsentDto": {
+        "properties": {
+          "providers": {
+            "items": {
+              "maxLength": 100,
+              "type": "string"
+            },
+            "maxItems": 20,
+            "type": "array"
+          },
+          "version": {
+            "maxLength": 100,
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "providers"
+        ],
         "type": "object"
       },
       "AiGatewayStatusDto": {
@@ -7383,10 +7413,26 @@
         ],
         "type": "object"
       },
+      "ChatApprovalDto": {
+        "properties": {
+          "approved": {
+            "type": "boolean"
+          },
+          "toolCallId": {
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "required": [
+          "toolCallId",
+          "approved"
+        ],
+        "type": "object"
+      },
       "ChatMessageDto": {
         "properties": {
           "id": {
-            "description": "Client-generated id. Ignored for user turns — the server mints its own.",
+            "description": "Client-generated id. Ignored — the server mints its own.",
             "type": "string"
           },
           "parts": {
@@ -7396,11 +7442,7 @@
             "type": "array"
           },
           "role": {
-            "description": "`assistant` is accepted only as an approval continuation: the SDK re-sends\nthe pending assistant message once the operator has answered. Everything in\nit except the approval responses is discarded server-side.",
-            "enum": [
-              "user",
-              "assistant"
-            ],
+            "description": "Always `user` from v1.7.",
             "type": "string"
           }
         },
@@ -34690,6 +34732,47 @@
         "summary": "The file, any number of times (BE-FIN-19); each download is audited.",
         "tags": [
           "Accounting"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/agent/consent": {
+      "post": {
+        "operationId": "AgentController_acknowledgeConsent",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentConsentDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Acknowledge the data disclosure (BE-AI-03). The body echoes the version\nand providers `status.consent` named; a stale echo is a 409 so nobody\nagrees to text they were not shown.",
+        "tags": [
+          "Agent"
         ]
       }
     },
