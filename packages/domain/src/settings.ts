@@ -94,6 +94,24 @@ export const BUSINESS_GATEWAY_LABELS: Readonly<Record<BusinessGateway, string>> 
   };
 
 /**
+ * Whether a storefront checkout may be placed with `method`. The store's
+ * settings speak in `ONLINE_PAYMENT_METHODS` (`cash`, `online`, `card`); the
+ * checkout names the gateway the customer pays through (`razorpay`), and the
+ * owner's `online` covers the business's own gateways (`BUSINESS_GATEWAYS`).
+ * Whether that gateway is actually connected is checked separately.
+ */
+export function isCheckoutMethodAccepted(
+  accepted: readonly string[],
+  method: string,
+): boolean {
+  if (accepted.includes(method)) return true;
+  return (
+    accepted.includes('online') &&
+    (BUSINESS_GATEWAYS as readonly string[]).includes(method)
+  );
+}
+
+/**
  * Why one gateway isn't (fully) ready. `test_mode` and `not_verified` are
  * warnings: payments work, but not as an owner may expect.
  */

@@ -73,7 +73,13 @@ import {
   type OrderBlocker,
 } from './online-order-rules';
 import { Prisma } from '@prisma/client';
-import { resolveBusinessPalette, settingsVersionOf } from '@ocopus/domain';
+import {
+  BUSINESS_GATEWAYS,
+  isCheckoutMethodAccepted,
+  resolveBusinessPalette,
+  settingsVersionOf,
+  type BusinessGateway,
+} from '@ocopus/domain';
 import { v4 as uuidv4 } from 'uuid';
 import {
   assertBusinessPubliclyUsable,
@@ -744,13 +750,27 @@ export class OnlineOrderService {
       );
     }
 
-    // Validate payment method
-    if (!onlineConfig.acceptedPaymentMethods.includes(dto.paymentMethod)) {
+    // Validate payment method. The owner's `online` covers the business's
+    // own gateway the storefront pays through (`razorpay`).
+    if (
+      !isCheckoutMethodAccepted(
+        onlineConfig.acceptedPaymentMethods,
+        dto.paymentMethod,
+      )
+    ) {
       throw new BadRequestException({
         code: 'PAYMENT_METHOD_NOT_ACCEPTED',
         message: `Payment method "${dto.paymentMethod}" is not accepted. Accepted: ${onlineConfig.acceptedPaymentMethods.join(', ')}`,
         details: { accepted: onlineConfig.acceptedPaymentMethods },
       });
+    }
+    // Only the business's own connected gateway takes online payment (no
+    // platform fallback, BE-RZP-20): refuse before an unpayable order exists.
+    if ((BUSINESS_GATEWAYS as readonly string[]).includes(dto.paymentMethod)) {
+      await this.assertGatewayAvailable(
+        restaurant.id,
+        dto.paymentMethod as BusinessGateway,
+      );
     }
 
     // Per-phone spam protection

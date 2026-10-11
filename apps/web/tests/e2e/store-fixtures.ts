@@ -8,7 +8,7 @@ import { grantFeatures } from './support';
 /**
  * Online ordering and QR fixtures through the real API (PRD 06 release
  * criteria): a restaurant with online ordering (takeaway + delivery, cash and
- * Razorpay accepted), QR self-ordering, a menu with photos, sizes, add-ons, a
+ * Pay online accepted, on its own fake test-mode Razorpay keys), QR self-ordering, a menu with photos, sizes, add-ons, a
  * linked group, a sold-out item, and two tables.
  *
  * Photos: the item images point at `https://food.qa.example/…`, which
@@ -38,6 +38,34 @@ export async function routeFood(page: Page): Promise<void> {
   );
 }
 
+/** A made-up test-mode key id: the shape Razorpay keys have, never a real account. */
+export const FAKE_RAZORPAY_KEY_ID = 'rzp_test_e2eFakeKey0001';
+
+/**
+ * The fake Razorpay for the storefront: the server's Razorpay order and
+ * verify routes, and Razorpay's checkout script, are answered in the browser,
+ * so no request ever reaches Razorpay. Returns how many verifies were sent.
+ */
+export async function stubRazorpay(page: Page): Promise<{ verified: () => number }> {
+  let verified = 0;
+  await page.route('**/order-online/*/create-razorpay-order', (route) =>
+    route.fulfill({ json: { orderId: 'order_qa_1', amount: 21000, currency: 'INR' } }),
+  );
+  await page.route('**/order-online/*/verify-razorpay-payment', (route) => {
+    verified += 1;
+    return route.fulfill({ json: { paymentStatus: 'paid', refundRequired: false, balanceDue: 0 } });
+  });
+  await page.route('https://checkout.razorpay.com/**', (route) =>
+    route.fulfill({
+      contentType: 'application/javascript',
+      body: `window.Razorpay = function (o) { this.on = function () {}; this.open = function () {
+        setTimeout(function () { o.handler({ razorpay_order_id: o.order_id, razorpay_payment_id: 'pay_qa_1', razorpay_signature: 'sig' }); }, 50);
+      }; };`,
+    }),
+  );
+  return { verified: () => verified };
+}
+
 export interface StoreSeed {
   host: Owner;
   slug: string;
@@ -60,14 +88,24 @@ const idOf = (r: Created, key: 'item' | 'category' | 'modifierGroup' | 'table') 
 export async function storeOwner(tag: string, name = 'The Kitchen'): Promise<StoreSeed> {
   const host = await owner(tag, name);
   const biz = `/api/v1/business/${host.business.id}`;
+  // The business's own Razorpay keys (no platform fallback, BE-RZP-20), so
+  // 'online' passes the payments-readiness check and Pay online is offered.
+  // Fake test-mode keys: nothing calls Razorpay. Saving keys makes no gateway
+  // call, and the browser stubs the Razorpay order, checkout and verify
+  // (`stubRazorpay`).
+  await host.call('PUT', `${biz}/payment-credentials/razorpay`, {
+    enabled: true,
+    mode: 'test',
+    keyId: FAKE_RAZORPAY_KEY_ID,
+    secretKey: 'e2e_fake_razorpay_secret',
+    webhookSecret: 'e2e_fake_razorpay_webhook_secret',
+  });
   await host.call('PUT', `${biz}/online-ordering/settings`, {
     enabled: true,
     acceptsTakeaway: true,
     acceptsDelivery: true,
     minOrderAmount: 0,
-    // 'online' needs a ready gateway (PAYMENT_GATEWAY_NOT_READY); the Razorpay
-    // test stubs the store config instead.
-    acceptedPaymentMethods: ['cash'],
+    acceptedPaymentMethods: ['cash', 'online'],
     estimatedPrepTime: 25,
     authEnabled: false,
   });

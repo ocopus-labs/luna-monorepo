@@ -7,7 +7,7 @@
  * server quote.
  */
 
-import { orderCallNumber } from '@ocopus/domain';
+import { isCheckoutMethodAccepted, orderCallNumber } from '@ocopus/domain';
 
 type Json = Record<string, unknown>;
 
@@ -245,6 +245,45 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
       dodo: { enabled: bool(obj(g.dodo).enabled) },
     },
   };
+}
+
+/** A way to pay at the storefront checkout; `value` is the checkout's `paymentMethod`. */
+export interface CheckoutPaymentOption {
+  readonly value: 'razorpay' | 'dodo' | 'cash';
+  readonly label: string;
+  readonly description: string;
+}
+
+/**
+ * The checkout's payment choices. The owner's settings speak in `cash` /
+ * `online` / `card`; "Pay online" is offered when the store accepts `online`
+ * and the business's own Razorpay keys are connected (no platform fallback),
+ * and it places with `paymentMethod: 'razorpay'` (`isCheckoutMethodAccepted`).
+ */
+export function checkoutPaymentOptions(
+  config: Pick<StoreConfig, 'acceptedPaymentMethods' | 'gateways'>,
+  isDelivery: boolean,
+): CheckoutPaymentOption[] {
+  const opts: CheckoutPaymentOption[] = [];
+  const accepted = config.acceptedPaymentMethods;
+  if (config.gateways.razorpay.enabled && isCheckoutMethodAccepted(accepted, 'razorpay')) {
+    opts.push({
+      value: 'razorpay',
+      label: 'Pay online',
+      description: `UPI, cards and netbanking${config.gateways.razorpay.test ? ' · test mode' : ''}`,
+    });
+  }
+  if (config.gateways.dodo.enabled && isCheckoutMethodAccepted(accepted, 'dodo')) {
+    opts.push({ value: 'dodo', label: 'Pay with card', description: 'Secure hosted checkout' });
+  }
+  if (accepted.includes('cash')) {
+    opts.push({
+      value: 'cash',
+      label: isDelivery ? 'Pay on delivery' : 'Pay at pickup',
+      description: 'Cash or UPI to the restaurant',
+    });
+  }
+  return opts;
 }
 
 /** QR self-order business info (`GET /public/order/:slug`). */
