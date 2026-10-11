@@ -17,7 +17,8 @@ describe('billingConfig', () => {
       pricesTaxExclusive: true,
       pastDueGraceDays: 7,
       trialDays: 14,
-      gateway: 'dodo',
+      // Razorpay takes new checkouts by default (Dodo only when asked).
+      gateway: 'razorpay',
       fakeRefused: false,
     });
   });
@@ -31,7 +32,7 @@ describe('billingConfig', () => {
     });
     process.env.NODE_ENV = 'production';
     expect(billingConfig()).toMatchObject({
-      gateway: 'dodo',
+      gateway: 'razorpay',
       fakeRefused: true,
     });
   });
