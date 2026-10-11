@@ -69,6 +69,9 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
     features: section(b('features'), b('features/enable', 'POST')),
     'api-keys': apiKeys,
+    // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);
+    // owners also the whole business (brief §5.10). Nothing to write.
+    'assistant-usage': section(b('agent/usage'), b('agent/usage')),
     // Owners and managers read the plan; only owners change it (platform-admin §8).
     billing: section(b('billing/subscription'), b('billing/checkout', 'POST')),
   };

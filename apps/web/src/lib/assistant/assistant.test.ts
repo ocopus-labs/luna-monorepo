@@ -78,7 +78,7 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
       'Too many messages at once. Try again in 12 s',
     );
     expect(composerNotice('QUOTA_EXCEEDED', {})?.reason).toBe(
-      "Today's assistant allowance is used up",
+      'The assistant allowance is used up',
     );
     expect(composerNotice('TURN_TOO_LARGE', {})?.line).toMatch(/narrower range/);
     expect(composerNotice('UNKNOWN', {})).toBeNull();

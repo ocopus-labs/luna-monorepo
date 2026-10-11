@@ -2,6 +2,8 @@
   import { disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
+  import AssistantRoot from '$lib/assistant/AssistantRoot.svelte';
+  import { assistantPanel } from '$lib/assistant/panel.svelte';
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import TenantShell from '$lib/shell/TenantShell.svelte';
@@ -19,6 +21,8 @@
       void releaseBusiness(queryClient, previousBusinessId);
       // Abort the old business's assistant streams and drop its threads (AI-FR-05).
       disposeAgentStores(previousBusinessId);
+      // The panel's conversation and any handed-off question stay behind.
+      assistantPanel.reset();
     }
     previousBusinessId = id;
   });
@@ -34,18 +38,30 @@
       />
     {/key}
   {/if}
-  <TenantShell
-    context={data.context}
-    businesses={data.businesses}
-    nav={data.nav}
-    user={data.user}
-    roleLabel={data.roleLabel}
-    planBanner={data.planBanner}
-    deletion={data.deletion}
-    clock={data.clock}
-  >
-    {@render children()}
-  </TenantShell>
+  {#snippet shell()}
+    <TenantShell
+      context={data.context}
+      businesses={data.businesses}
+      nav={data.nav}
+      user={data.user}
+      roleLabel={data.roleLabel}
+      planBanner={data.planBanner}
+      deletion={data.deletion}
+      clock={data.clock}
+      assistant={data.assistant?.allowed === true}
+    >
+      {@render children()}
+    </TenantShell>
+  {/snippet}
+  {#if data.assistant?.allowed}
+    {#key data.context.business.id}
+      <AssistantRoot context={data.context} access={data.assistant}>
+        {@render shell()}
+      </AssistantRoot>
+    {/key}
+  {:else}
+    {@render shell()}
+  {/if}
 {:else}
   <ContextOutcome
     outcome={data.outcome}

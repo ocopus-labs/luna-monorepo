@@ -1,5 +1,5 @@
 /**
- * Assistant wire types (agent contract v1.7, `docs/contracts/agent-api.md`)
+ * Assistant wire types (agent contract v1.8, `docs/contracts/agent-api.md`)
  * and their parsers. The agent routes return untyped bodies in the OpenAPI
  * export, so every response is read through a parser here: unknown fields are
  * ignored, unknown part types are kept but never rendered as anything they
@@ -25,6 +25,42 @@ export interface AgentLocale {
   timezone: string;
 }
 
+/**
+ * The allowance (contract v1.8 §2, BE-AI-05/06), already trimmed by the
+ * server to what the caller's role may see: owners get counts, managers a
+ * percentage, staff only the state and the reset date (D6). Never money.
+ */
+export type AllowanceState = 'ok' | 'warning' | 'exhausted';
+
+export interface AgentBusinessQuota {
+  state: AllowanceState;
+  /** The period is a trial: it ends with the trial, not the month. */
+  trial: boolean;
+  periodStart: string;
+  /** When the allowance resets. */
+  periodEnd: string;
+  warnAt: number;
+  /** Owners and managers; null = unlimited. Absent for staff. */
+  percent?: number | null;
+  /** Owners only. */
+  used?: number;
+  /** Owners only; null = unlimited. */
+  limit?: number | null;
+  /** Owners only: pack and comp messages this period. */
+  bonus?: number;
+}
+
+export interface AgentPersonQuota {
+  used: number;
+  limit: number;
+  resetsAt: string;
+}
+
+export interface AgentQuota {
+  business: AgentBusinessQuota;
+  person: AgentPersonQuota | null;
+}
+
 export type AgentStatus =
   | {
       ready: true;
@@ -32,7 +68,8 @@ export type AgentStatus =
       providers: AgentProvider[];
       defaultProviderSlug: string;
       locale: AgentLocale;
-      quota: { messagesUsed: number; messagesLimit: number | null } | null;
+      /** Null only when the server sent no allowance block (fails open to "no meter"). */
+      quota: AgentQuota | null;
       writes: 'allowed' | 'grace_readonly';
       planTier: FeatureTier;
       canManage: boolean;
@@ -87,8 +124,10 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 const str = (v: unknown, fallback = '') => (typeof v === 'string' ? v : fallback);
-const num = (v: unknown, fallback = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : fallback);
-const strings = (v: unknown) => (Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : []);
+const num = (v: unknown, fallback = 0) =>
+  typeof v === 'number' && Number.isFinite(v) ? v : fallback;
+const strings = (v: unknown) =>
+  Array.isArray(v) ? v.filter((s): s is string => typeof s === 'string') : [];
 
 function parseConsent(raw: unknown): AgentConsent {
   const c = isRecord(raw) ? raw : {};
@@ -106,6 +145,31 @@ export function parseConsentResponse(raw: unknown): AgentConsent {
   return parseConsent(r);
 }
 
+export function parseAgentQuota(raw: unknown): AgentQuota | null {
+  if (!isRecord(raw) || !isRecord(raw.business)) return null;
+  const b = raw.business;
+  const state: AllowanceState = b.state === 'warning' || b.state === 'exhausted' ? b.state : 'ok';
+  const business: AgentBusinessQuota = {
+    state,
+    trial: b.trial === true,
+    periodStart: str(b.periodStart),
+    periodEnd: str(b.periodEnd),
+    warnAt: num(b.warnAt, 0.8),
+  };
+  if ('percent' in b) business.percent = typeof b.percent === 'number' ? b.percent : null;
+  if (typeof b.used === 'number') business.used = b.used;
+  if ('limit' in b) business.limit = typeof b.limit === 'number' ? b.limit : null;
+  if (typeof b.bonus === 'number') business.bonus = b.bonus;
+  const p = isRecord(raw.person) ? raw.person : null;
+  return {
+    business,
+    person:
+      p && typeof p.limit === 'number'
+        ? { used: num(p.used), limit: p.limit, resetsAt: str(p.resetsAt) }
+        : null,
+  };
+}
+
 export function parseAgentStatus(raw: unknown): AgentStatus {
   const s = isRecord(raw) ? raw : {};
   const canManage = s.canManage === true;
@@ -113,9 +177,10 @@ export function parseAgentStatus(raw: unknown): AgentStatus {
     return { ready: false, code: str(s.code, 'UNKNOWN'), message: str(s.message), canManage };
   }
   const locale = isRecord(s.locale) ? s.locale : {};
-  const quota = isRecord(s.quota) ? s.quota : null;
   const providers = Array.isArray(s.providers)
-    ? s.providers.filter(isRecord).map((p) => ({ slug: str(p.slug), label: str(p.label, str(p.slug)) }))
+    ? s.providers
+        .filter(isRecord)
+        .map((p) => ({ slug: str(p.slug), label: str(p.label, str(p.slug)) }))
     : [];
   const tier = str(s.planTier);
   return {
@@ -124,12 +189,7 @@ export function parseAgentStatus(raw: unknown): AgentStatus {
     providers,
     defaultProviderSlug: str(s.defaultProviderSlug, providers[0]?.slug ?? ''),
     locale: { currency: str(locale.currency), timezone: str(locale.timezone) },
-    quota: quota
-      ? {
-          messagesUsed: num(quota.messagesUsed),
-          messagesLimit: typeof quota.messagesLimit === 'number' ? quota.messagesLimit : null,
-        }
-      : null,
+    quota: parseAgentQuota(s.quota),
     writes: s.writes === 'grace_readonly' ? 'grace_readonly' : 'allowed',
     planTier: tier === 'PRO' || tier === 'ENTERPRISE' ? tier : 'FREE',
     canManage,
@@ -195,5 +255,89 @@ export function parseSessionPage(raw: unknown): SessionPage {
       .map(parseAgentMessage)
       .filter((m): m is AgentMessage => m !== null),
     prevCursor: typeof r.prevCursor === 'string' ? r.prevCursor : null,
+  };
+}
+
+// ==================== usage and settings (v1.8) ====================
+
+export interface AgentUsageDay {
+  /** Business-local `YYYY-MM-DD`. */
+  date: string;
+  messages: number;
+  tokens: number;
+}
+
+/** `GET /usage`. `costMinor` is ignored on purpose: it is not a real cost yet (D12). */
+export interface AgentUsage {
+  scope: 'me' | 'business';
+  from: string;
+  to: string;
+  totals: { messages: number; tokens: number; activePeople: number | null };
+  daily: AgentUsageDay[];
+  quota: AgentQuota | null;
+}
+
+export function parseAgentUsage(raw: unknown): AgentUsage {
+  const r = isRecord(raw) ? raw : {};
+  const totals = isRecord(r.totals) ? r.totals : {};
+  return {
+    scope: r.scope === 'business' ? 'business' : 'me',
+    from: str(r.from),
+    to: str(r.to),
+    totals: {
+      messages: num(totals.messages),
+      tokens: num(totals.tokens),
+      activePeople: typeof totals.activePeople === 'number' ? totals.activePeople : null,
+    },
+    daily: (Array.isArray(r.daily) ? r.daily : [])
+      .filter(isRecord)
+      .map((d) => ({ date: str(d.date), messages: num(d.messages), tokens: num(d.tokens) })),
+    quota: parseAgentQuota(r.quota),
+  };
+}
+
+export type AssistantOptionalRoleSlug = 'manager' | 'staff';
+
+/** `GET /settings` (owners, v1.8). */
+export interface AgentSettings {
+  dailyLimitPerPerson: number | null;
+  roles: AssistantOptionalRoleSlug[];
+  disabledProviders: string[];
+  version: number;
+  providers: { slug: string; label: string; enabled: boolean }[];
+  allowance: {
+    limit: number | null;
+    trial: boolean;
+    planName: string;
+    periodStart: string;
+    periodEnd: string;
+  };
+  consent: { acknowledged: number; people: number };
+}
+
+export function parseAgentSettings(raw: unknown): AgentSettings {
+  const r = isRecord(raw) ? raw : {};
+  const allowance = isRecord(r.allowance) ? r.allowance : {};
+  const consent = isRecord(r.consent) ? r.consent : {};
+  return {
+    dailyLimitPerPerson: typeof r.dailyLimitPerPerson === 'number' ? r.dailyLimitPerPerson : null,
+    roles: strings(r.roles).filter(
+      (x): x is AssistantOptionalRoleSlug => x === 'manager' || x === 'staff',
+    ),
+    disabledProviders: strings(r.disabledProviders),
+    version: num(r.version),
+    providers: (Array.isArray(r.providers) ? r.providers : []).filter(isRecord).map((p) => ({
+      slug: str(p.slug),
+      label: str(p.label, str(p.slug)),
+      enabled: p.enabled !== false,
+    })),
+    allowance: {
+      limit: typeof allowance.limit === 'number' ? allowance.limit : null,
+      trial: allowance.trial === true,
+      planName: str(allowance.planName),
+      periodStart: str(allowance.periodStart),
+      periodEnd: str(allowance.periodEnd),
+    },
+    consent: { acknowledged: num(consent.acknowledged), people: num(consent.people) },
   };
 }
