@@ -124,6 +124,7 @@
     contentClass="max-w-6xl"
     banner={banners}
     rail={page.data.shellRail === 'compact' ? 'compact' : 'full'}
+    flush={page.data.shellFlush === true}
   >
     {#snippet railHeader()}
       <div class="flex flex-col gap-4 pt-2">

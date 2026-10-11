@@ -33,6 +33,12 @@
      * readers). Styled in app.css through `data-rail-*` hooks on the rail's parts.
      */
     rail?: 'full' | 'compact';
+    /**
+     * A workspace page (the assistant) that owns its own scrolling: the plane
+     * is exactly one screen tall, the main area has no padding or content
+     * column, and the page pins its own composer above the bottom nav.
+     */
+    flush?: boolean;
     children: Snippet;
   }
 
@@ -44,6 +50,7 @@
     banner,
     contentClass = 'max-w-4xl',
     rail = 'full',
+    flush = false,
     children,
   }: Props = $props();
 </script>
@@ -66,7 +73,12 @@
   </aside>
 
   <div
-    class="flex min-h-dvh min-w-0 flex-1 flex-col bg-background sm:min-h-[calc(100dvh-1.5rem)] sm:rounded-[1.25rem] sm:shadow-xs"
+    class={cn(
+      'flex min-w-0 flex-1 flex-col bg-background sm:rounded-[1.25rem] sm:shadow-xs',
+      flush
+        ? 'h-dvh overflow-hidden pb-[calc(5.5rem+env(safe-area-inset-bottom))] sm:h-[calc(100dvh-1.5rem)] md:pb-0'
+        : 'min-h-dvh sm:min-h-[calc(100dvh-1.5rem)]',
+    )}
   >
     <header
       class="flex h-16 shrink-0 items-center justify-between gap-3 border-b px-4 sm:px-6 md:hidden"
@@ -78,16 +90,22 @@
         {@render banner()}
       </div>
     {/if}
-    <main
-      id="main"
-      tabindex="-1"
-      class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
-    >
-      <!-- The one content column: titles and content line up across tabs
-           (pages never set their own width). -->
-      <div class={cn('mx-auto flex w-full min-w-0 flex-1 flex-col', contentClass)}>
+    {#if flush}
+      <main id="main" tabindex="-1" class="flex min-h-0 w-full min-w-0 flex-1 flex-col outline-none">
         {@render children()}
-      </div>
-    </main>
+      </main>
+    {:else}
+      <main
+        id="main"
+        tabindex="-1"
+        class="flex w-full min-w-0 flex-1 flex-col px-4 pt-8 pb-32 outline-none sm:px-8 md:pb-14 lg:px-12 lg:pt-12"
+      >
+        <!-- The one content column: titles and content line up across tabs
+             (pages never set their own width). -->
+        <div class={cn('mx-auto flex w-full min-w-0 flex-1 flex-col', contentClass)}>
+          {@render children()}
+        </div>
+      </main>
+    {/if}
   </div>
 </div>
