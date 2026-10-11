@@ -271,4 +271,8 @@ export class PlatformAuditRowDto {
 export class PlatformAuditListDto {
   data: PlatformAuditRowDto[];
   nextCursor: string | null;
+  /** Rows matching the whole filter (every page). */
+  total: number;
+  /** When this page was read. */
+  asOf: Date;
 }

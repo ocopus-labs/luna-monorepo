@@ -1022,6 +1022,11 @@
       },
       "AdminBusinessListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessRowDto"
@@ -1046,7 +1051,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -1146,6 +1152,11 @@
       },
       "AdminBusinessOrderListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessOrderDto"
@@ -1170,7 +1181,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -1237,6 +1249,11 @@
       },
       "AdminBusinessPaymentListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminBusinessPaymentDto"
@@ -1261,7 +1278,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -2553,6 +2571,11 @@
       },
       "AdminSubscriptionListResponseDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminSubscriptionRowDto"
@@ -2577,7 +2600,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -2802,6 +2826,11 @@
       },
       "AdminTenantAuditListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminTenantAuditRowDto"
@@ -2826,7 +2855,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -3127,6 +3157,11 @@
       },
       "AdminUserListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminUserRowDto"
@@ -3151,7 +3186,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -3378,6 +3414,11 @@
       },
       "AdminWebhookListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back as `asOf` for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AdminWebhookRowDto"
@@ -3407,6 +3448,7 @@
           "page",
           "limit",
           "totalPages",
+          "asOf",
           "needsAttention"
         ],
         "type": "object"
@@ -4479,6 +4521,11 @@
       },
       "AnnouncementListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/AnnouncementDto"
@@ -4503,7 +4550,8 @@
           "total",
           "page",
           "limit",
-          "totalPages"
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -4938,6 +4986,11 @@
       },
       "BillingDriftListDto": {
         "properties": {
+          "asOf": {
+            "description": "Snapshot this page was read at; send it back for the next page.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/BillingDriftRowDto"
@@ -4948,11 +5001,28 @@
             "format": "date-time",
             "nullable": true,
             "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "page": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
           }
         },
         "required": [
           "data",
-          "lastRunAt"
+          "lastRunAt",
+          "total",
+          "page",
+          "limit",
+          "totalPages",
+          "asOf"
         ],
         "type": "object"
       },
@@ -21417,6 +21487,11 @@
       },
       "PlatformAuditListDto": {
         "properties": {
+          "asOf": {
+            "description": "When this page was read.",
+            "format": "date-time",
+            "type": "string"
+          },
           "data": {
             "items": {
               "$ref": "#/components/schemas/PlatformAuditRowDto"
@@ -21426,11 +21501,17 @@
           "nextCursor": {
             "nullable": true,
             "type": "string"
+          },
+          "total": {
+            "description": "Rows matching the whole filter (every page).",
+            "type": "number"
           }
         },
         "required": [
           "data",
-          "nextCursor"
+          "nextCursor",
+          "total",
+          "asOf"
         ],
         "type": "object"
       },
@@ -32048,10 +32129,114 @@
         "parameters": [
           {
             "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "expiresAt",
+                "publishAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "type",
+            "required": false,
+            "schema": {
+              "enum": [
+                "info",
+                "warning",
+                "maintenance",
+                "critical"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "schema": {
+              "enum": [
+                "staff",
+                "all",
+                "business_owners",
+                "specific_plan"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "state",
+            "required": false,
+            "schema": {
+              "enum": [
+                "off",
+                "expired",
+                "live",
+                "scheduled"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "page",
             "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
@@ -32059,6 +32244,7 @@
             "name": "limit",
             "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -32075,7 +32261,7 @@
             "description": ""
           }
         },
-        "summary": "All announcements (paginated, includes inactive/expired).",
+        "summary": "All announcements (paginated, includes inactive/expired), newest first.",
         "tags": [
           "AdminAnnouncement"
         ]
@@ -32349,10 +32535,12 @@
             }
           },
           {
+            "description": "Prefix (`admin.billing`); `admin.read` shows the read rows.",
             "in": "query",
             "name": "action",
             "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_.]{1,80}$",
               "type": "string"
             }
           },
@@ -32361,6 +32549,7 @@
             "name": "targetType",
             "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_]{1,40}$",
               "type": "string"
             }
           },
@@ -32369,6 +32558,7 @@
             "name": "target",
             "required": false,
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
@@ -32382,6 +32572,17 @@
           },
           {
             "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
             "name": "from",
             "required": false,
             "schema": {
@@ -32389,6 +32590,7 @@
             }
           },
           {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "to",
             "required": false,
@@ -32397,8 +32599,21 @@
             }
           },
           {
+            "description": "Default `desc` (newest first).",
             "in": "query",
-            "name": "cursor",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
             "required": false,
             "schema": {
               "type": "string"
@@ -32407,8 +32622,9 @@
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -32425,7 +32641,7 @@
             "description": ""
           }
         },
-        "summary": "Platform audit, newest first, cursor-paged (pa15).",
+        "summary": "Platform audit, newest first, cursor-paged (pa15). Days are IST.",
         "tags": [
           "Admin"
         ]
@@ -32438,57 +32654,103 @@
           {
             "in": "query",
             "name": "actor",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "description": "Prefix (`admin.billing`); `admin.read` shows the read rows.",
             "in": "query",
             "name": "action",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_.]{1,80}$",
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "targetType",
-            "required": true,
+            "required": false,
             "schema": {
+              "pattern": "^[a-z0-9_]{1,40}$",
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "target",
-            "required": true,
+            "required": false,
             "schema": {
+              "maxLength": 64,
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "businessId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
+            "in": "query",
+            "name": "cursor",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
             "in": "query",
             "name": "from",
-            "required": true,
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "to",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32517,6 +32779,104 @@
                 "resolved"
               ],
               "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "field",
+            "required": false,
+            "schema": {
+              "enum": [
+                "status",
+                "amount",
+                "plan",
+                "period_end",
+                "cancel_at_period_end",
+                "scheduled_change",
+                "ledger_mrr",
+                "missing_at_dodo"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `lastSeenAt` (open) or `resolvedAt` (resolved).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "firstSeenAt",
+                "lastSeenAt",
+                "resolvedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32606,6 +32966,19 @@
         "parameters": [
           {
             "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "number",
+                "issuedAt",
+                "totalPaise"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
             "name": "kind",
             "required": false,
             "schema": {
@@ -32622,6 +32995,7 @@
             "required": false,
             "schema": {
               "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
               "type": "string"
             }
           },
@@ -32632,24 +33006,47 @@
             "required": false,
             "schema": {
               "maxLength": 16,
+              "pattern": "^[A-Za-z0-9/_-]+$",
               "type": "string"
             }
           },
           {
-            "description": "Issued on or after (ISO date or instant).",
             "in": "query",
-            "name": "from",
+            "name": "einvoiceStatus",
             "required": false,
             "schema": {
+              "enum": [
+                "failed",
+                "pending",
+                "cancelled",
+                "registered",
+                "not_required"
+              ],
               "type": "string"
             }
           },
           {
-            "description": "Issued before (exclusive).",
             "in": "query",
-            "name": "to",
+            "name": "supplyType",
             "required": false,
             "schema": {
+              "enum": [
+                "intra",
+                "inter"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "`true` = to a GSTIN (B2B), `false` = B2C.",
+            "in": "query",
+            "name": "b2b",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             }
           },
@@ -32659,6 +33056,46 @@
             "required": false,
             "schema": {
               "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
               "type": "string"
             }
           },
@@ -32667,7 +33104,6 @@
             "name": "limit",
             "required": false,
             "schema": {
-              "maximum": 100,
               "minimum": 1,
               "type": "number"
             }
@@ -32726,19 +33162,19 @@
         "operationId": "AdminController_listAllBusinesses",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "type": "number"
+              "enum": [
+                "name",
+                "type",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ],
+              "type": "string"
             }
           },
           {
@@ -32746,6 +33182,12 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
               "type": "string"
             }
           },
@@ -32754,6 +33196,92 @@
             "name": "type",
             "required": false,
             "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live plan slug.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live billing status.",
+            "in": "query",
+            "name": "billingStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -32767,34 +33295,11 @@
           },
           {
             "in": "query",
-            "name": "plan",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "billingStatus",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortBy",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortOrder",
-            "required": false,
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32845,43 +33350,144 @@
         "operationId": "AdminController_exportBusinesses",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "name",
+                "type",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "inactive",
+                "suspended",
+                "deleted"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "type",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "restaurant",
+                "cafe",
+                "bar",
+                "salon",
+                "gym",
+                "clinic",
+                "retail",
+                "other",
+                "food_truck",
+                "spa"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live plan slug.",
+            "in": "query",
+            "name": "plan",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z0-9-]{1,64}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Live billing status.",
+            "in": "query",
+            "name": "billingStatus",
+            "required": false,
+            "schema": {
+              "enum": [
+                "active",
+                "trialing",
+                "past_due",
+                "on_hold"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "search",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "plan",
-            "required": true,
+            "name": "limit",
+            "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "billingStatus",
-            "required": true,
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -32991,18 +33597,78 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -33037,26 +33703,80 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
-          },
-          {
-            "in": "query",
-            "name": "status",
-            "required": false,
-            "schema": {}
           }
         ],
         "responses": {
@@ -33139,18 +33859,78 @@
             }
           },
           {
+            "description": "Orders tab only: one order status.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "pattern": "^[a-z_]{1,32}$",
+              "type": "string"
+            }
+          },
+          {
             "in": "query",
             "name": "page",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
             }
           },
           {
             "in": "query",
             "name": "limit",
-            "required": true,
+            "required": false,
             "schema": {
+              "minimum": 1,
               "type": "number"
             }
           }
@@ -33881,26 +34661,34 @@
         "operationId": "AdminController_getAllSubscriptions",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "currentPeriodEnd"
+              ],
+              "type": "string"
             }
           },
           {
-            "in": "query",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
+            "description": "Absent = live rows only; a status shows that state, history included.",
             "in": "query",
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
@@ -33917,6 +34705,70 @@
             "name": "source",
             "required": false,
             "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "trial",
+                "dodo",
+                "comp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -33930,10 +34782,11 @@
           },
           {
             "in": "query",
-            "name": "businessId",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -33973,17 +34826,41 @@
         "operationId": "AdminController_exportSubscriptions",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
+            "in": "query",
+            "name": "sortBy",
+            "required": false,
+            "schema": {
+              "enum": [
+                "createdAt",
+                "updatedAt",
+                "currentPeriodEnd"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Absent = live rows only; a status shows that state, history included.",
             "in": "query",
             "name": "status",
-            "required": true,
+            "required": false,
             "schema": {
+              "enum": [
+                "active",
+                "expired",
+                "trialing",
+                "past_due",
+                "on_hold",
+                "canceled",
+                "failed"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "planId",
-            "required": true,
+            "required": false,
             "schema": {
               "type": "string"
             }
@@ -33991,17 +34868,90 @@
           {
             "in": "query",
             "name": "source",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "admin",
+                "free",
+                "trial",
+                "dodo",
+                "comp"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "businessId",
+            "required": false,
             "schema": {
               "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "search",
-            "required": true,
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -34249,19 +35199,30 @@
         "operationId": "AdminController_listAllUsers",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "name",
+                "createdAt",
+                "updatedAt",
+                "email"
+              ],
+              "type": "string"
             }
           },
           {
             "in": "query",
-            "name": "limit",
-            "required": true,
+            "name": "role",
+            "required": false,
             "schema": {
-              "type": "number"
+              "enum": [
+                "user",
+                "super_admin"
+              ],
+              "type": "string"
             }
           },
           {
@@ -34269,6 +35230,10 @@
             "name": "banned",
             "required": false,
             "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
               "type": "string"
             }
           },
@@ -34277,6 +35242,71 @@
             "name": "twoFactor",
             "required": false,
             "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "emailVerified",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
               "type": "string"
             }
           },
@@ -34290,26 +35320,11 @@
           },
           {
             "in": "query",
-            "name": "role",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortBy",
-            "required": false,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "sortOrder",
-            "required": false,
-            "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -34360,35 +35375,132 @@
         "operationId": "AdminController_exportUsers",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "banned",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "twoFactor",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "in": "query",
-            "name": "search",
-            "required": true,
-            "schema": {
+              "enum": [
+                "name",
+                "createdAt",
+                "updatedAt",
+                "email"
+              ],
               "type": "string"
             }
           },
           {
             "in": "query",
             "name": "role",
-            "required": true,
+            "required": false,
+            "schema": {
+              "enum": [
+                "user",
+                "super_admin"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "banned",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "twoFactor",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "emailVerified",
+            "required": false,
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],
@@ -34799,19 +35911,17 @@
         "operationId": "AdminController_getWebhookEvents",
         "parameters": [
           {
+            "description": "Default `createdAt` (newest first).",
             "in": "query",
-            "name": "page",
-            "required": true,
+            "name": "sortBy",
+            "required": false,
             "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "in": "query",
-            "name": "limit",
-            "required": true,
-            "schema": {
-              "type": "number"
+              "enum": [
+                "createdAt",
+                "processedAt",
+                "attempts"
+              ],
+              "type": "string"
             }
           },
           {
@@ -34819,6 +35929,11 @@
             "name": "provider",
             "required": false,
             "schema": {
+              "enum": [
+                "dodo",
+                "razorpay",
+                "stripe"
+              ],
               "type": "string"
             }
           },
@@ -34827,10 +35942,19 @@
             "name": "status",
             "required": false,
             "schema": {
+              "enum": [
+                "failed",
+                "processing",
+                "processed",
+                "ignored",
+                "stale",
+                "needs_attention"
+              ],
               "type": "string"
             }
           },
           {
+            "description": "Part of an event type (`subscription.`, `payment.succeeded`).",
             "in": "query",
             "name": "eventType",
             "required": false,
@@ -34848,7 +35972,56 @@
           },
           {
             "in": "query",
-            "name": "startDate",
+            "name": "page",
+            "required": false,
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Snapshot from the first page's response. Rows created after it are left\nout, so page 2 never repeats a row that new arrivals pushed down.",
+            "in": "query",
+            "name": "asOf",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "First IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Last IST day, inclusive (`YYYY-MM-DD`).",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Default `desc` (newest first).",
+            "in": "query",
+            "name": "sortOrder",
+            "required": false,
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "search",
             "required": false,
             "schema": {
               "type": "string"
@@ -34856,10 +36029,11 @@
           },
           {
             "in": "query",
-            "name": "endDate",
+            "name": "limit",
             "required": false,
             "schema": {
-              "type": "string"
+              "minimum": 1,
+              "type": "number"
             }
           }
         ],

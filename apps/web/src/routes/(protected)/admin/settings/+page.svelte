@@ -93,6 +93,7 @@
     const run = () => setAdminMaintenance(client, body);
     const next = await (on ? withStepUp(run) : run());
     await queryClient.setQueryData(adminConsoleKeys.maintenance(), next);
+    await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
     await invalidate('admin:shell');
     toast.success(next.on ? 'Maintenance is on' : 'Maintenance is off');
   }

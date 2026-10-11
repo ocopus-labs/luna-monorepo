@@ -6,55 +6,61 @@
     type AdminUserQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import {
-    Badge,
-    Button,
-    EmptyState,
-    ErrorState,
-    Field,
-    Icon,
-    Input,
-    Select,
-    StatusBadge,
-    Table,
-  } from '@ocopus/ui';
-  import { page } from '$app/state';
+  import { Badge, Button, ErrorState, Field, Icon, Select, StatusBadge, Table } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { dateOrDash, roleLabel } from '$lib/admin/format';
-  import { pageParam, setUrlParams } from '$lib/admin/url';
+  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import SortHead from '$lib/admin/list/SortHead.svelte';
+  import { exportFilters, listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
    * pa04 Users (platform-admin §15.1): every account with its platform
-   * role, ban and 2FA state; filters role, banned, 2FA and a search; export
-   * streams the filtered list. A row opens pa05.
+   * role, ban, 2FA and email state, newest sign-ups first. The server sorts,
+   * filters and pages (role, banned, 2FA, verified, signed up in an IST
+   * range, search over name, email or id); export streams the filtered
+   * list. A row opens pa05.
    */
   const env = publicEnv();
   const client = browserStaffClient();
 
-  const query = $derived.by((): AdminUserQuery => {
-    const p = page.url.searchParams;
-    return {
-      page: pageParam(page.url),
-      role: p.get('role'),
-      banned: p.get('banned'),
-      twoFactor: p.get('2fa'),
-      search: p.get('q'),
-    };
+  const FLAGS = ['true', 'false'] as const;
+  const list = new AdminList({
+    facets: {
+      role: ['user', 'super_admin'],
+      banned: FLAGS,
+      twoFactor: FLAGS,
+      emailVerified: FLAGS,
+    },
+    sortKeys: ['createdAt', 'updatedAt', 'name', 'email'],
+    defaultSort: 'createdAt',
+    dates: true,
+    search: true,
   });
-  const list = createQuery(() => ({
+  const query = $derived(list.params as AdminUserQuery);
+
+  const result = createQuery(() => ({
     queryKey: adminConsoleKeys.users(query),
     queryFn: () => fetchAdminUsers(client, query),
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
+  $effect(() => {
+    if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
+  });
   const section = sectionState(
-    () => list,
+    () => result,
     () => ({ isEmpty: (r) => r.data.length === 0 }),
   );
+  function refresh() {
+    list.release();
+    void result.refetch();
+  }
 
   const ALL = '';
   const roleOptions = [
@@ -72,25 +78,14 @@
     { value: 'true', label: '2FA on' },
     { value: 'false', label: '2FA off' },
   ];
+  const verifiedOptions = [
+    { value: ALL, label: 'Verified or not' },
+    { value: 'true', label: 'Verified' },
+    { value: 'false', label: 'Unverified' },
+  ];
+  const facet = (k: string) => list.view.facets[k] ?? ALL;
 
-  const set = (next: Record<string, string | null>, keepPage = false) =>
-    setUrlParams(page.url, next, keepPage);
-  let search = $state(page.url.searchParams.get('q') ?? '');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(value: string) {
-    search = value;
-    clearTimeout(timer);
-    timer = setTimeout(() => set({ q: value.trim() || null }), 300);
-  }
-  const filtered = $derived(!!(query.role || query.banned || query.twoFactor || query.search));
-  const exportHref = $derived(
-    adminExportPath('users', {
-      role: query.role,
-      banned: query.banned,
-      twoFactor: query.twoFactor,
-      search: query.search,
-    }),
-  );
+  const exportHref = $derived(adminExportPath('users', exportFilters(list.filterParams)));
 </script>
 
 <svelte:head><title>Users · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -107,92 +102,88 @@
     {/snippet}
   </PageHeader>
 
-  <div class="flex flex-wrap items-end gap-3 pb-5" role="search" aria-label="Filter users">
-    <Field.Root class="w-full max-w-xs">
-      <Field.Label>Search</Field.Label>
-      <Input
-        type="search"
-        value={search}
-        placeholder="Name or email"
-        oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Role</Field.Label>
-      <Select
-        options={roleOptions}
-        value={query.role ?? ALL}
-        onValueChange={(v) => set({ role: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Banned</Field.Label>
-      <Select
-        options={bannedOptions}
-        value={query.banned ?? ALL}
-        onValueChange={(v) => set({ banned: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-36">
-      <Field.Label>2FA</Field.Label>
-      <Select
-        options={twoFactorOptions}
-        value={query.twoFactor ?? ALL}
-        onValueChange={(v) => set({ '2fa': v || null })}
-      />
-    </Field.Root>
-    {#if filtered}
-      <Button
-        variant="ghost"
-        onclick={() => {
-          search = '';
-          set({ q: null, role: null, banned: null, '2fa': null });
-        }}>Clear filters</Button
-      >
-    {/if}
-  </div>
+  <ListToolbar
+    {list}
+    label="Filter users"
+    searchPlaceholder="Name, email or id"
+    dateLabel="Joined"
+    total={result.data?.total}
+    noun={['user', 'users']}
+    updatedAt={result.dataUpdatedAt}
+    fetching={result.isFetching}
+    onRefresh={refresh}
+  >
+    {#snippet filters()}
+      <Field.Root class="w-36">
+        <Field.Label>Role</Field.Label>
+        <Select
+          options={roleOptions}
+          value={facet('role')}
+          onValueChange={(v) => list.set({ role: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Banned</Field.Label>
+        <Select
+          options={bannedOptions}
+          value={facet('banned')}
+          onValueChange={(v) => list.set({ banned: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-32">
+        <Field.Label>2FA</Field.Label>
+        <Select
+          options={twoFactorOptions}
+          value={facet('twoFactor')}
+          onValueChange={(v) => list.set({ twoFactor: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Email</Field.Label>
+        <Select
+          options={verifiedOptions}
+          value={facet('emailVerified')}
+          onValueChange={(v) => list.set({ emailVerified: v || null })}
+        />
+      </Field.Root>
+    {/snippet}
+  </ListToolbar>
 
   {#if section.current.status === 'loading'}
     <TableSkeleton
       label="Loading users"
-      headers={['User', 'Role', '2FA', 'Businesses', 'Status', 'Joined']}
+      headers={['User', 'Role', '2FA', 'Owns', 'Member of', 'Status', 'Joined']}
     />
   {:else if section.current.status === 'error'}
     <ErrorState
       level={2}
       title="Couldn’t load the users"
       message={section.current.error.message}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+      onRetry={() => result.refetch()}
+      retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
-      icon="team"
-      title={filtered ? 'No users match' : 'No users yet'}
-      description={filtered ? 'Try other filters, or clear the search.' : undefined}
-    />
-  {:else if list.data}
-    {@const result = list.data}
+    <ListEmpty {list} icon="team" title="No users yet" />
+  {:else if result.data}
+    {@const data = result.data}
     <Table.Root
-      label="Users, page {result.page} of {Math.max(1, result.totalPages)}"
+      label="Users, page {data.page} of {Math.max(1, data.totalPages)}"
       rowNavigation
-      class={list.isFetching ? 'opacity-70 transition-opacity' : ''}
+      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
     >
       <Table.Header>
         <tr class="border-b">
-          <Table.Head>User</Table.Head>
+          <SortHead {list} key="name" label="User" first="asc" />
           <Table.Head>Role</Table.Head>
           <Table.Head>2FA</Table.Head>
           <Table.Head numeric>Owns</Table.Head>
           <Table.Head numeric>Member of</Table.Head>
           <Table.Head>Status</Table.Head>
-          <Table.Head>Joined</Table.Head>
+          <SortHead {list} key="createdAt" label="Joined" />
         </tr>
       </Table.Header>
       <Table.Body>
-        {#each result.data as u (u.id)}
+        {#each data.data as u (u.id)}
           <Table.Row>
             <Table.Cell class="h-14 py-2">
               <div class="flex flex-col items-start">
@@ -233,12 +224,6 @@
         {/each}
       </Table.Body>
     </Table.Root>
-    <Pager
-      page={result.page}
-      totalPages={result.totalPages}
-      total={result.total}
-      noun={['user', 'users']}
-      onPage={(p) => set({ page: String(p) }, true)}
-    />
+    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
   {/if}
 </div>

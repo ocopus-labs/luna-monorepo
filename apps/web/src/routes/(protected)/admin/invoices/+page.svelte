@@ -13,22 +13,22 @@
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import {
     Button,
-    EmptyState,
     ErrorState,
     Field,
     Icon,
-    Input,
     SegmentedControl,
     Select,
     StatStrip,
     Table,
     toast,
   } from '@ocopus/ui';
-  import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
-  import { istMonth, monthLabel, shiftMonth } from '$lib/admin/months';
-  import { setUrlParams } from '$lib/admin/url';
+  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import SortHead from '$lib/admin/list/SortHead.svelte';
+  import { listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { saveBlob } from '$lib/billing/download';
   import { paise } from '$lib/billing/copy';
   import { publicEnv } from '$lib/env';
@@ -36,52 +36,54 @@
 
   /**
    * Platform invoices (Razorpay brief §8, BE-INV-09): every GST tax invoice
-   * and credit note ocopus issued to the businesses it bills, newest first.
-   * Filter by kind, IST month and number. The figures are over the whole
-   * filter, net of credit notes. The list has no buyer name or GSTIN; the
-   * PDF does, and each download is audited.
+   * and credit note ocopus issued to the businesses it bills, newest issued
+   * first. The server sorts (date, total, number), filters (kind, e-invoice
+   * status, supply type, B2B/B2C, issued on IST days, search over number or
+   * business) and pages by cursor. The figures are over the whole filter,
+   * net of credit notes. The list has no buyer name or GSTIN; the PDF does,
+   * and each download is audited.
    */
   const env = publicEnv();
   const client = browserStaffClient();
 
-  const p = $derived(page.url.searchParams);
-  const kind = $derived.by(() => {
-    const k = p.get('kind');
-    return k === 'invoice' || k === 'credit_note' ? k : undefined;
+  const list = new AdminList({
+    facets: {
+      kind: ['invoice', 'credit_note'],
+      einvoiceStatus: ['not_required', 'pending', 'registered', 'failed', 'cancelled'],
+      supplyType: ['intra', 'inter'],
+      b2b: ['true', 'false'],
+      businessId: null,
+    },
+    sortKeys: ['issuedAt', 'totalPaise', 'number'],
+    defaultSort: 'issuedAt',
+    dates: true,
+    search: true,
   });
-  const month = $derived(/^\d{4}-\d{2}$/.test(p.get('month') ?? '') ? p.get('month')! : null);
-  const number = $derived(p.get('number') ?? '');
+  const query = $derived(list.filterParams as Omit<AdminInvoiceQuery, 'cursor'>);
 
-  /** `[1st 00:00 IST, next 1st 00:00 IST)` as instants. */
-  const istStart = (key: string) => `${key}-01T00:00:00+05:30`;
-  const query = $derived.by((): Omit<AdminInvoiceQuery, 'cursor'> => ({
-    ...(kind ? { kind } : {}),
-    ...(number ? { number } : {}),
-    ...(month ? { from: istStart(month), to: istStart(shiftMonth(month, 1)) } : {}),
-  }));
-
-  const list = createQuery(() => ({
+  const result = createQuery(() => ({
     queryKey: adminInvoiceKeys.list(query),
     queryFn: () => fetchAdminInvoices(client, query),
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
   const section = sectionState(
-    () => list,
+    () => result,
     () => ({ isEmpty: (r) => r.invoices.length === 0 }),
   );
 
+  // "Load more" pages by cursor; a fresh first page starts the list again.
   let more = $state<AdminPlatformInvoice[]>([]);
   let cursor = $state<string | null | undefined>(undefined);
   let loadingMore = $state(false);
   let moreError = $state<string | null>(null);
   $effect(() => {
-    void list.dataUpdatedAt;
+    void result.dataUpdatedAt;
     more = [];
     cursor = undefined;
     moreError = null;
   });
-  const next = $derived(cursor === undefined ? (list.data?.nextCursor ?? null) : cursor);
+  const next = $derived(cursor === undefined ? (result.data?.nextCursor ?? null) : cursor);
 
   async function loadMore() {
     if (!next) return;
@@ -110,38 +112,35 @@
     }
   }
 
-  const set = (nextParams: Record<string, string | null>) => setUrlParams(page.url, nextParams);
-  let numberText = $state(page.url.searchParams.get('number') ?? '');
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  // Follow back/forward and other URL changes; drop a pending debounce on leave.
-  $effect(() => {
-    const fromUrl = number;
-    if (fromUrl !== numberText.trim().toUpperCase()) numberText = fromUrl;
-  });
-  $effect(() => () => clearTimeout(timer));
-  function onNumber(v: string) {
-    numberText = v;
-    clearTimeout(timer);
-    timer = setTimeout(() => set({ number: v.trim().toUpperCase() || null }), 300);
-  }
-
+  const ALL = '';
   const kindOptions = [
     { value: 'all', label: 'All' },
     { value: 'invoice', label: 'Invoices' },
     { value: 'credit_note', label: 'Credit notes' },
   ];
-  const thisMonth = istMonth();
-  const monthOptions = [
-    { value: 'all', label: 'Any month' },
-    ...Array.from({ length: 13 }, (_, i) => {
-      const key = shiftMonth(thisMonth, -i);
-      return { value: key, label: monthLabel(key) };
-    }),
+  const einvoiceOptions = [
+    { value: ALL, label: 'Any e-invoice state' },
+    { value: 'not_required', label: 'Not required' },
+    { value: 'pending', label: 'Pending' },
+    { value: 'registered', label: 'Registered (IRN)' },
+    { value: 'failed', label: 'Failed' },
+    { value: 'cancelled', label: 'Cancelled' },
   ];
-  const filtered = $derived(!!(kind || month || number));
+  const supplyOptions = [
+    { value: ALL, label: 'Intra or inter' },
+    { value: 'intra', label: 'Intra-state' },
+    { value: 'inter', label: 'Inter-state' },
+  ];
+  const buyerOptions = [
+    { value: ALL, label: 'B2B or B2C' },
+    { value: 'true', label: 'B2B (GSTIN)' },
+    { value: 'false', label: 'B2C' },
+  ];
+  const facet = (k: string) => list.view.facets[k] ?? ALL;
+  const filtered = $derived(list.view.activeFilters > 0);
 
   const stats = $derived.by(() => {
-    const t = list.data?.totals;
+    const t = result.data?.totals;
     const money = (v: number | undefined) => (t ? paise(v ?? 0) : null);
     return [
       { id: 'count', label: 'Documents', value: t ? String(t.count) : null },
@@ -218,51 +217,55 @@
     lead="Every GST tax invoice and credit note we issued to the businesses we bill. Buyer names and GSTINs are on the PDF; each download is audited."
   />
 
-  <div
-    class="flex flex-wrap items-end gap-3 pb-5"
-    role="search"
-    aria-label="Filter platform invoices"
+  <ListToolbar
+    {list}
+    label="Filter platform invoices"
+    searchPlaceholder="Number (OC/26-27/…) or business"
+    dateLabel="Issued"
+    total={result.data?.totals.count}
+    noun={['document', 'documents']}
+    updatedAt={result.dataUpdatedAt}
+    fetching={result.isFetching}
+    onRefresh={() => result.refetch()}
   >
-    <Field.Root>
-      <Field.Label>Kind</Field.Label>
-      <SegmentedControl
-        options={kindOptions}
-        value={kind ?? 'all'}
-        onValueChange={(v) => set({ kind: v === 'all' ? null : v })}
-      />
-    </Field.Root>
-    <Field.Root class="w-48">
-      <Field.Label>Issued in</Field.Label>
-      <Select
-        options={monthOptions}
-        value={month ?? 'all'}
-        onValueChange={(v) => set({ month: v === 'all' ? null : v })}
-      />
-    </Field.Root>
-    <Field.Root class="w-full max-w-56">
-      <Field.Label>Number</Field.Label>
-      <Input
-        type="search"
-        value={numberText}
-        placeholder="OC/26-27/"
-        maxlength={16}
-        class="uppercase tabular-nums"
-        oninput={(e) => onNumber((e.currentTarget as HTMLInputElement).value)}
-      />
-    </Field.Root>
-    {#if filtered}
-      <Button
-        variant="ghost"
-        onclick={() => {
-          numberText = '';
-          set({ kind: null, month: null, number: null });
-        }}>Clear filters</Button
-      >
-    {/if}
-  </div>
+    {#snippet filters()}
+      <Field.Root>
+        <Field.Label>Kind</Field.Label>
+        <SegmentedControl
+          options={kindOptions}
+          value={list.view.facets.kind ?? 'all'}
+          onValueChange={(v) => list.set({ kind: v === 'all' ? null : v })}
+        />
+      </Field.Root>
+      <Field.Root class="w-44">
+        <Field.Label>E-invoice</Field.Label>
+        <Select
+          options={einvoiceOptions}
+          value={facet('einvoiceStatus')}
+          onValueChange={(v) => list.set({ einvoiceStatus: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Supply</Field.Label>
+        <Select
+          options={supplyOptions}
+          value={facet('supplyType')}
+          onValueChange={(v) => list.set({ supplyType: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-36">
+        <Field.Label>Buyer</Field.Label>
+        <Select
+          options={buyerOptions}
+          value={facet('b2b')}
+          onValueChange={(v) => list.set({ b2b: v || null })}
+        />
+      </Field.Root>
+    {/snippet}
+  </ListToolbar>
 
   {#if section.current.status !== 'error'}
-    <StatStrip {stats} class="border-y py-5" />
+    <StatStrip {stats} class="border-b py-5" />
     <p class="pt-2 pb-6 text-xs text-muted-foreground">
       Over {filtered ? 'this filter' : 'all documents'}, net of credit notes. Amounts in INR.
     </p>
@@ -278,38 +281,35 @@
       level={2}
       title="Couldn’t load the invoices"
       message={section.current.error.message}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+      onRetry={() => result.refetch()}
+      retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
+    <ListEmpty
+      {list}
       icon="receipts"
-      title={filtered ? 'No invoices match' : 'No invoices yet'}
-      description={filtered
-        ? 'Try another kind, month or number.'
-        : 'Invoices appear here once a business pays through a gateway we invoice for. Charges Dodo Payments collected as merchant of record carry Dodo’s invoice instead.'}
+      title="No invoices yet"
+      description="Invoices appear here once a business pays through a gateway we invoice for. Charges Dodo Payments collected as merchant of record carry Dodo’s invoice instead."
     />
-  {:else if list.data}
+  {:else if result.data}
     <Table.Root
-      label="Platform invoices and credit notes, newest first"
-      class={list.isFetching ? 'opacity-70 transition-opacity' : ''}
+      label="Platform invoices and credit notes"
+      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
     >
       <Table.Header>
         <tr class="border-b">
-          <Table.Head>Number</Table.Head>
-          <Table.Head>Date</Table.Head>
+          <SortHead {list} key="number" label="Number" />
+          <SortHead {list} key="issuedAt" label="Date" />
           <Table.Head>Business</Table.Head>
           <Table.Head>Place of supply</Table.Head>
           <Table.Head numeric>Taxable</Table.Head>
           <Table.Head numeric>GST</Table.Head>
-          <Table.Head numeric>Total</Table.Head>
+          <SortHead {list} key="totalPaise" label="Total" numeric />
           <Table.Head><span class="sr-only">PDF</span></Table.Head>
         </tr>
       </Table.Header>
       <Table.Body>
-        {@render rows(list.data.invoices)}
+        {@render rows(result.data.invoices)}
         {@render rows(more)}
       </Table.Body>
     </Table.Root>

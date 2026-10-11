@@ -9,13 +9,12 @@ import {
   Body,
   HttpCode,
   HttpStatus,
-  ParseIntPipe,
   Req,
   UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
-import { ApiOkResponse, ApiQuery } from '@nestjs/swagger';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Roles, Session } from '@thallesp/nestjs-better-auth';
 import type { Request } from 'express';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
@@ -25,6 +24,7 @@ import {
 } from './announcement.service';
 import { CreateAnnouncementDto } from './dto/create-announcement.dto';
 import { UpdateAnnouncementDto } from './dto/update-announcement.dto';
+import { AdminAnnouncementListQueryDto } from './dto/announcement-list-query.dto';
 import {
   ActiveAnnouncementsDto,
   AnnouncementDto,
@@ -58,19 +58,13 @@ function actorOf(session: UserSession, req: Request): AnnouncementActor {
 export class AdminAnnouncementController {
   constructor(private announcementService: AnnouncementService) {}
 
-  /** All announcements (paginated, includes inactive/expired). */
+  /** All announcements (paginated, includes inactive/expired), newest first. */
   @Get()
   @ApiOkResponse({ type: AnnouncementListDto })
-  @ApiQuery({ name: 'page', required: false, type: Number })
-  @ApiQuery({ name: 'limit', required: false, type: Number })
   async getAll(
-    @Query('page', new ParseIntPipe({ optional: true })) page: number = 1,
-    @Query('limit', new ParseIntPipe({ optional: true })) limit: number = 20,
+    @Query() q: AdminAnnouncementListQueryDto,
   ): Promise<AnnouncementListDto> {
-    return this.announcementService.getAll(
-      page,
-      limit,
-    ) as Promise<AnnouncementListDto>;
+    return this.announcementService.getAll(q) as Promise<AnnouncementListDto>;
   }
 
   @Post()

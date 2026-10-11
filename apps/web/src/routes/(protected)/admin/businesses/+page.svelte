@@ -6,65 +6,75 @@
     bulkAdminBusinesses,
     fetchAdminBusinesses,
     fetchAdminPlans,
+    invalidateAdmin,
     type AdminBusinessQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { BUSINESS_TYPES } from '@ocopus/domain';
+  import { BUSINESS_STATUSES, BUSINESS_TYPES } from '@ocopus/domain';
   import {
     Button,
     Checkbox,
-    EmptyState,
     ErrorState,
     Field,
     Icon,
-    Input,
     Select,
     StatusBadge,
     Table,
     toast,
   } from '@ocopus/ui';
   import { SvelteSet } from 'svelte/reactivity';
-  import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import Pager from '$lib/admin/Pager.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { businessStatusView, businessTypeLabel, dateOrDash } from '$lib/admin/format';
+  import ListEmpty from '$lib/admin/list/ListEmpty.svelte';
+  import ListToolbar from '$lib/admin/list/ListToolbar.svelte';
+  import SortHead from '$lib/admin/list/SortHead.svelte';
+  import { exportFilters, listFreshness } from '$lib/admin/list/freshness.svelte';
+  import { AdminList } from '$lib/admin/list/list-state.svelte';
   import { withStepUp } from '$lib/admin/step-up.svelte';
-  import { pageParam, setUrlParams } from '$lib/admin/url';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
   /**
    * pa02 Businesses (platform-admin §15.1): every business with its owner,
-   * plan and billing state; filters in the URL (status incl. deleted, every
-   * business type, plan, billing status); bulk suspend/activate up to 50
-   * (over 10 asks for step-up); export streams the filtered list as CSV.
+   * plan and billing state, newest first. The server sorts, filters and
+   * pages; the view lives in the URL (status incl. deleted, every business
+   * type, plan, billing status, created in an IST range, and a search over
+   * name, slug, owner email or id). Bulk suspend/activate up to 50 (over 10
+   * asks for step-up); export streams the filtered list as CSV.
    */
   const env = publicEnv();
   const client = browserStaffClient();
   const queryClient = useQueryClient();
 
-  const query = $derived.by((): AdminBusinessQuery => {
-    const p = page.url.searchParams;
-    return {
-      page: pageParam(page.url),
-      status: p.get('status'),
-      type: p.get('type'),
-      plan: p.get('plan'),
-      billingStatus: p.get('billing'),
-      search: p.get('q'),
-    };
+  const BILLING_STATUSES = ['active', 'trialing', 'past_due', 'on_hold'] as const;
+  const list = new AdminList({
+    facets: {
+      status: BUSINESS_STATUSES,
+      type: Object.values(BUSINESS_TYPES),
+      plan: /^[a-z0-9-]{1,64}$/,
+      billingStatus: BILLING_STATUSES,
+    },
+    sortKeys: ['createdAt', 'updatedAt', 'name', 'status', 'type'],
+    defaultSort: 'createdAt',
+    dates: true,
+    search: true,
   });
+  const query = $derived(list.params as AdminBusinessQuery);
 
-  const list = createQuery(() => ({
+  const result = createQuery(() => ({
     queryKey: adminConsoleKeys.businesses(query),
     queryFn: () => fetchAdminBusinesses(client, query),
-    staleTime: 0,
+    ...listFreshness,
     placeholderData: (previous) => previous,
   }));
+  $effect(() => {
+    if (result.data && !result.isPlaceholderData) list.remember(result.data.asOf);
+  });
   const section = sectionState(
-    () => list,
+    () => result,
     () => ({ isEmpty: (r) => r.data.length === 0 }),
   );
   const plans = createQuery(() => ({
@@ -72,12 +82,15 @@
     queryFn: () => fetchAdminPlans(client),
   }));
 
+  function refresh() {
+    list.release();
+    void result.refetch();
+  }
+
   const ALL = '';
   const statusOptions = [
     { value: ALL, label: 'Any status' },
-    { value: 'active', label: 'Active' },
-    { value: 'suspended', label: 'Suspended' },
-    { value: 'deleted', label: 'Deleted' },
+    ...BUSINESS_STATUSES.map((s) => ({ value: s, label: businessStatusView(s).label })),
   ];
   const typeOptions = [
     { value: ALL, label: 'Any type' },
@@ -97,23 +110,10 @@
       label: p.version > 1 ? `${p.displayName} (v${p.version})` : p.displayName,
     })),
   ]);
-
-  const set = (next: Record<string, string | null>, keepPage = false) =>
-    setUrlParams(page.url, next, keepPage);
-
-  let search = $state(page.url.searchParams.get('q') ?? '');
-  let searchTimer: ReturnType<typeof setTimeout> | undefined;
-  function onSearch(value: string) {
-    search = value;
-    clearTimeout(searchTimer);
-    searchTimer = setTimeout(() => set({ q: value.trim() || null }), 300);
-  }
-  const filtered = $derived(
-    !!(query.status || query.type || query.plan || query.billingStatus || query.search),
-  );
+  const facet = (k: string) => list.view.facets[k] ?? ALL;
 
   const selected = new SvelteSet<string>();
-  const rows = $derived(list.data?.data ?? []);
+  const rows = $derived(result.data?.data ?? []);
   const allOnPage = $derived(rows.length > 0 && rows.every((r) => selected.has(r.id)));
   function toggle(id: string, on: boolean) {
     if (on) selected.add(id);
@@ -130,22 +130,14 @@
     const ids = [...selected];
     const r = await withStepUp(() => bulkAdminBusinesses(client, ids, bulkAction!));
     selected.clear();
-    await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
+    await invalidateAdmin(queryClient);
     toast.success(
       `${r.processed} ${r.processed === 1 ? 'business' : 'businesses'} ${bulkAction === 'suspend' ? 'suspended' : 'activated'}`,
       r.failed ? { description: `${r.failed} couldn’t be changed.` } : undefined,
     );
   }
 
-  const exportHref = $derived(
-    adminExportPath('businesses', {
-      status: query.status,
-      type: query.type,
-      plan: query.plan,
-      billingStatus: query.billingStatus,
-      search: query.search,
-    }),
-  );
+  const exportHref = $derived(adminExportPath('businesses', exportFilters(list.filterParams)));
 </script>
 
 <svelte:head><title>Businesses · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -162,58 +154,52 @@
     {/snippet}
   </PageHeader>
 
-  <div class="flex flex-wrap items-end gap-3 pb-5" role="search" aria-label="Filter businesses">
-    <Field.Root class="w-full max-w-xs">
-      <Field.Label>Search</Field.Label>
-      <Input
-        type="search"
-        value={search}
-        placeholder="Name or slug"
-        oninput={(e) => onSearch((e.currentTarget as HTMLInputElement).value)}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Status</Field.Label>
-      <Select
-        options={statusOptions}
-        value={query.status ?? ALL}
-        onValueChange={(v) => set({ status: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Type</Field.Label>
-      <Select
-        options={typeOptions}
-        value={query.type ?? ALL}
-        onValueChange={(v) => set({ type: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-40">
-      <Field.Label>Plan</Field.Label>
-      <Select
-        options={planOptions}
-        value={query.plan ?? ALL}
-        onValueChange={(v) => set({ plan: v || null })}
-      />
-    </Field.Root>
-    <Field.Root class="w-44">
-      <Field.Label>Billing</Field.Label>
-      <Select
-        options={billingOptions}
-        value={query.billingStatus ?? ALL}
-        onValueChange={(v) => set({ billing: v || null })}
-      />
-    </Field.Root>
-    {#if filtered}
-      <Button
-        variant="ghost"
-        onclick={() => {
-          search = '';
-          set({ q: null, status: null, type: null, plan: null, billing: null });
-        }}>Clear filters</Button
-      >
-    {/if}
-  </div>
+  <ListToolbar
+    {list}
+    label="Filter businesses"
+    searchPlaceholder="Name, slug, owner email or id"
+    dateLabel="Created"
+    total={result.data?.total}
+    noun={['business', 'businesses']}
+    updatedAt={result.dataUpdatedAt}
+    fetching={result.isFetching}
+    onRefresh={refresh}
+  >
+    {#snippet filters()}
+      <Field.Root class="w-36">
+        <Field.Label>Status</Field.Label>
+        <Select
+          options={statusOptions}
+          value={facet('status')}
+          onValueChange={(v) => list.set({ status: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-40">
+        <Field.Label>Type</Field.Label>
+        <Select
+          options={typeOptions}
+          value={facet('type')}
+          onValueChange={(v) => list.set({ type: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-40">
+        <Field.Label>Plan</Field.Label>
+        <Select
+          options={planOptions}
+          value={facet('plan')}
+          onValueChange={(v) => list.set({ plan: v || null })}
+        />
+      </Field.Root>
+      <Field.Root class="w-40">
+        <Field.Label>Billing</Field.Label>
+        <Select
+          options={billingOptions}
+          value={facet('billingStatus')}
+          onValueChange={(v) => list.set({ billingStatus: v || null })}
+        />
+      </Field.Root>
+    {/snippet}
+  </ListToolbar>
 
   {#if selected.size > 0}
     <div
@@ -251,32 +237,29 @@
   {#if section.current.status === 'loading'}
     <TableSkeleton
       label="Loading businesses"
-      headers={['Business', 'Owner', 'Plan', 'Billing', 'Status', 'Created']}
+      headers={['', 'Business', 'Owner', 'Plan', 'Billing', 'Status', 'Created']}
     />
   {:else if section.current.status === 'error'}
     <ErrorState
       level={2}
       title="Couldn’t load the businesses"
       message={section.current.error.message}
-      onRetry={() => list.refetch()}
-      retrying={list.isFetching}
+      onRetry={() => result.refetch()}
+      retrying={result.isFetching}
     />
   {:else if section.current.status === 'empty'}
-    <EmptyState
-      align="start"
-      level={2}
+    <ListEmpty
+      {list}
       icon="businesses"
-      title={filtered ? 'No businesses match' : 'No businesses yet'}
-      description={filtered
-        ? 'Try other filters, or clear the search.'
-        : 'Businesses appear here when owners create them.'}
+      title="No businesses yet"
+      description="Businesses appear here when owners create them."
     />
-  {:else if list.data}
-    {@const result = list.data}
+  {:else if result.data}
+    {@const data = result.data}
     <Table.Root
-      label="Businesses, page {result.page} of {Math.max(1, result.totalPages)}"
+      label="Businesses, page {data.page} of {Math.max(1, data.totalPages)}"
       rowNavigation
-      class={list.isFetching ? 'opacity-70 transition-opacity' : ''}
+      class={result.isFetching ? 'opacity-70 transition-opacity' : ''}
     >
       <Table.Header>
         <tr class="border-b">
@@ -287,16 +270,16 @@
               aria-label="Select every business on this page"
             />
           </Table.Head>
-          <Table.Head>Business</Table.Head>
+          <SortHead {list} key="name" label="Business" first="asc" />
           <Table.Head>Owner</Table.Head>
           <Table.Head>Plan</Table.Head>
           <Table.Head>Billing</Table.Head>
-          <Table.Head>Status</Table.Head>
-          <Table.Head>Created</Table.Head>
+          <SortHead {list} key="status" label="Status" first="asc" />
+          <SortHead {list} key="createdAt" label="Created" />
         </tr>
       </Table.Header>
       <Table.Body>
-        {#each result.data as b (b.id)}
+        {#each data.data as b (b.id)}
           {@const billing = adminBillingView(b.billing)}
           {@const status = businessStatusView(b.status)}
           <Table.Row>
@@ -336,13 +319,7 @@
         {/each}
       </Table.Body>
     </Table.Root>
-    <Pager
-      page={result.page}
-      totalPages={result.totalPages}
-      total={result.total}
-      noun={['business', 'businesses']}
-      onPage={(p) => set({ page: String(p) }, true)}
-    />
+    <Pager page={data.page} totalPages={data.totalPages} onPage={(p) => list.setPage(p)} />
   {/if}
 </div>
 

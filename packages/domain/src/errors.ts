@@ -51,6 +51,21 @@ export const ERROR_CODES = {
     area: 'request',
     description: 'The businessId path parameter is not a valid id (also a socket ack).',
   },
+  INVALID_DATE: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list date filter is not a YYYY-MM-DD calendar day, or asOf is not an instant.',
+  },
+  INVALID_DATE_RANGE: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list date range starts after it ends.',
+  },
+  INVALID_SORT: {
+    httpStatus: 400,
+    area: 'request',
+    description: 'A list sort key is not in that list’s allowlist.',
+  },
   UNAUTHENTICATED: {
     httpStatus: 401,
     area: 'auth',

@@ -130,6 +130,7 @@ model Restaurant {
   @@index([type])
   @@index([status])
   @@index([createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@index([franchiseId])
   @@map("restaurants")
 }
@@ -182,6 +183,7 @@ model User {
   agentConsents          AgentConsent[]
 
   @@index([email])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("users")
 }
 
@@ -2390,6 +2392,7 @@ model Subscription {
   @@index([planId])
   @@index([status])
   @@index([currentPeriodEnd])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("subscriptions")
 }
 
@@ -2585,6 +2588,7 @@ model PlatformInvoice {
 
   @@index([restaurantId, issuedAt(sort: Desc)])
   @@index([issuedAt])
+  @@index([issuedAt(sort: Desc), id(sort: Desc)])
   @@index([paymentId])
   @@index([originalInvoiceId])
   @@map("platform_invoices")
@@ -2727,6 +2731,8 @@ model WebhookEvent {
   @@index([dodoSubscriptionId])
   @@index([restaurantId])
   @@index([createdAt])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
   @@map("webhook_events")
 }
 
@@ -2775,6 +2781,7 @@ model Announcement {
   @@index([isActive, publishAt])
   @@index([expiresAt])
   @@index([type])
+  @@index([createdAt(sort: Desc), id(sort: Desc)])
   @@map("announcements")
 }
 

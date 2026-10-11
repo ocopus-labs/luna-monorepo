@@ -240,6 +240,7 @@ export const zAdminBusinessOrderDto = z.object({
 });
 
 export const zAdminBusinessOrderListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminBusinessOrderDto),
     limit: z.number(),
     page: z.number(),
@@ -288,6 +289,7 @@ export const zAdminBusinessPaymentDto = z.object({
 });
 
 export const zAdminBusinessPaymentListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminBusinessPaymentDto),
     limit: z.number(),
     page: z.number(),
@@ -322,6 +324,7 @@ export const zAdminBusinessRowDto = z.object({
 });
 
 export const zAdminBusinessListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminBusinessRowDto),
     limit: z.number(),
     page: z.number(),
@@ -591,6 +594,7 @@ export const zAdminSubscriptionRowDto = z.object({
 });
 
 export const zAdminSubscriptionListResponseDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminSubscriptionRowDto),
     limit: z.number(),
     page: z.number(),
@@ -637,6 +641,7 @@ export const zAdminTenantAuditRowDto = z.object({
 });
 
 export const zAdminTenantAuditListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminTenantAuditRowDto),
     limit: z.number(),
     page: z.number(),
@@ -729,6 +734,7 @@ export const zAdminUserRowDto = z.object({
 });
 
 export const zAdminUserListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminUserRowDto),
     limit: z.number(),
     page: z.number(),
@@ -778,6 +784,7 @@ export const zAdminWebhookRowDto = z.object({
 });
 
 export const zAdminWebhookListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAdminWebhookRowDto),
     limit: z.number(),
     needsAttention: z.number(),
@@ -969,6 +976,7 @@ export const zAnnouncementDto = z.object({
 });
 
 export const zAnnouncementListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zAnnouncementDto),
     limit: z.number(),
     page: z.number(),
@@ -1083,8 +1091,13 @@ export const zBillingDriftRowDto = z.object({
 });
 
 export const zBillingDriftListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zBillingDriftRowDto),
-    lastRunAt: z.iso.datetime().nullable()
+    lastRunAt: z.iso.datetime().nullable(),
+    limit: z.number(),
+    page: z.number(),
+    total: z.number(),
+    totalPages: z.number()
 });
 
 export const zBillingPlanRefDto = z.object({
@@ -5452,8 +5465,10 @@ export const zPlatformAuditRowDto = z.object({
 });
 
 export const zPlatformAuditListDto = z.object({
+    asOf: z.iso.datetime(),
     data: z.array(zPlatformAuditRowDto),
-    nextCursor: z.string().nullable()
+    nextCursor: z.string().nullable(),
+    total: z.number()
 });
 
 export const zPlatformInvoiceSummaryDto = z.object({
@@ -8857,8 +8872,36 @@ export const zAdminMetricsControllerAnalyticsQuery = z.object({
 export const zAdminMetricsControllerAnalyticsResponse = zAdminAnalyticsDto;
 
 export const zAdminAnnouncementControllerGetAllQuery = z.object({
-    page: z.number().optional(),
-    limit: z.number().optional()
+    sortBy: z.enum([
+        'createdAt',
+        'expiresAt',
+        'publishAt'
+    ]).optional(),
+    type: z.enum([
+        'info',
+        'warning',
+        'maintenance',
+        'critical'
+    ]).optional(),
+    target: z.enum([
+        'staff',
+        'all',
+        'business_owners',
+        'specific_plan'
+    ]).optional(),
+    state: z.enum([
+        'off',
+        'expired',
+        'live',
+        'scheduled'
+    ]).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminAnnouncementControllerGetAllResponse = zAnnouncementListDto;
@@ -8906,30 +8949,58 @@ export const zAdminControllerExportAuditLogsQuery = z.object({
 
 export const zAdminControllerListPlatformAuditQuery = z.object({
     actor: z.string().optional(),
-    action: z.string().optional(),
-    targetType: z.string().optional(),
-    target: z.string().optional(),
+    action: z.string().regex(/^[a-z0-9_.]{1,80}$/).optional(),
+    targetType: z.string().regex(/^[a-z0-9_]{1,40}$/).optional(),
+    target: z.string().max(64).optional(),
     businessId: z.string().optional(),
+    cursor: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     from: z.string().optional(),
     to: z.string().optional(),
-    cursor: z.string().optional(),
-    limit: z.number()
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerListPlatformAuditResponse = zPlatformAuditListDto;
 
 export const zAdminControllerExportPlatformAuditQuery = z.object({
-    actor: z.string(),
-    action: z.string(),
-    targetType: z.string(),
-    target: z.string(),
-    businessId: z.string(),
-    from: z.string(),
-    to: z.string()
+    actor: z.string().optional(),
+    action: z.string().regex(/^[a-z0-9_.]{1,80}$/).optional(),
+    targetType: z.string().regex(/^[a-z0-9_]{1,40}$/).optional(),
+    target: z.string().max(64).optional(),
+    businessId: z.string().optional(),
+    cursor: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminMetricsControllerDriftsQuery = z.object({
-    status: z.enum(['open', 'resolved']).optional()
+    status: z.enum(['open', 'resolved']).optional(),
+    field: z.enum([
+        'status',
+        'amount',
+        'plan',
+        'period_end',
+        'cancel_at_period_end',
+        'scheduled_change',
+        'ledger_mrr',
+        'missing_at_dodo'
+    ]).optional(),
+    sortBy: z.enum([
+        'firstSeenAt',
+        'lastSeenAt',
+        'resolvedAt'
+    ]).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminMetricsControllerDriftsResponse = zBillingDriftListDto;
@@ -8945,13 +9016,29 @@ export const zAdminMetricsControllerAcknowledgePath = z.object({
 export const zAdminMetricsControllerAcknowledgeResponse = zBillingDriftRowDto;
 
 export const zPlatformInvoiceAdminControllerListQuery = z.object({
+    sortBy: z.enum([
+        'number',
+        'issuedAt',
+        'totalPaise'
+    ]).optional(),
     kind: z.enum(['invoice', 'credit_note']).optional(),
-    businessId: z.string().max(64).optional(),
-    number: z.string().max(16).optional(),
+    businessId: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
+    number: z.string().max(16).regex(/^[A-Za-z0-9\/_-]+$/).optional(),
+    einvoiceStatus: z.enum([
+        'failed',
+        'pending',
+        'cancelled',
+        'registered',
+        'not_required'
+    ]).optional(),
+    supplyType: z.enum(['intra', 'inter']).optional(),
+    b2b: z.enum(['true', 'false']).optional(),
+    cursor: z.string().max(64).regex(/^[A-Za-z0-9_-]+$/).optional(),
     from: z.string().optional(),
     to: z.string().optional(),
-    cursor: z.string().max(64).optional(),
-    limit: z.number().gte(1).lte(100).optional()
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zPlatformInvoiceAdminControllerListResponse = zAdminPlatformInvoiceListDto;
@@ -8966,15 +9053,45 @@ export const zPlatformInvoiceAdminControllerPdfPath = z.object({
 export const zPlatformInvoiceAdminControllerPdfResponse = z.string();
 
 export const zAdminControllerListAllBusinessesQuery = z.object({
-    page: z.number(),
-    limit: z.number(),
-    status: z.string().optional(),
-    type: z.string().optional(),
+    sortBy: z.enum([
+        'name',
+        'type',
+        'status',
+        'createdAt',
+        'updatedAt'
+    ]).optional(),
+    status: z.enum([
+        'active',
+        'inactive',
+        'suspended',
+        'deleted'
+    ]).optional(),
+    type: z.enum([
+        'restaurant',
+        'cafe',
+        'bar',
+        'salon',
+        'gym',
+        'clinic',
+        'retail',
+        'other',
+        'food_truck',
+        'spa'
+    ]).optional(),
+    plan: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
+    billingStatus: z.enum([
+        'active',
+        'trialing',
+        'past_due',
+        'on_hold'
+    ]).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
     search: z.string().optional(),
-    plan: z.string().optional(),
-    billingStatus: z.string().optional(),
-    sortBy: z.string().optional(),
-    sortOrder: z.string().optional()
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerListAllBusinessesResponse = zAdminBusinessListDto;
@@ -8982,11 +9099,45 @@ export const zAdminControllerListAllBusinessesResponse = zAdminBusinessListDto;
 export const zAdminControllerBulkBusinessActionBody = zBulkBusinessActionDto;
 
 export const zAdminControllerExportBusinessesQuery = z.object({
-    status: z.string(),
-    type: z.string(),
-    search: z.string(),
-    plan: z.string(),
-    billingStatus: z.string()
+    sortBy: z.enum([
+        'name',
+        'type',
+        'status',
+        'createdAt',
+        'updatedAt'
+    ]).optional(),
+    status: z.enum([
+        'active',
+        'inactive',
+        'suspended',
+        'deleted'
+    ]).optional(),
+    type: z.enum([
+        'restaurant',
+        'cafe',
+        'bar',
+        'salon',
+        'gym',
+        'clinic',
+        'retail',
+        'other',
+        'food_truck',
+        'spa'
+    ]).optional(),
+    plan: z.string().regex(/^[a-z0-9-]{1,64}$/).optional(),
+    billingStatus: z.enum([
+        'active',
+        'trialing',
+        'past_due',
+        'on_hold'
+    ]).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerDeleteBusinessPath = z.object({
@@ -9010,8 +9161,14 @@ export const zAdminControllerGetBusinessAuditLogsPath = z.object({
 });
 
 export const zAdminControllerGetBusinessAuditLogsQuery = z.object({
-    page: z.number(),
-    limit: z.number()
+    status: z.string().regex(/^[a-z_]{1,32}$/).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetBusinessAuditLogsResponse = zAdminTenantAuditListDto;
@@ -9021,9 +9178,14 @@ export const zAdminControllerGetBusinessOrdersPath = z.object({
 });
 
 export const zAdminControllerGetBusinessOrdersQuery = z.object({
-    page: z.number(),
-    limit: z.number(),
-    status: z.unknown().optional()
+    status: z.string().regex(/^[a-z_]{1,32}$/).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetBusinessOrdersResponse = zAdminBusinessOrderListDto;
@@ -9042,8 +9204,14 @@ export const zAdminControllerGetBusinessPaymentsPath = z.object({
 });
 
 export const zAdminControllerGetBusinessPaymentsQuery = z.object({
-    page: z.number(),
-    limit: z.number()
+    status: z.string().regex(/^[a-z_]{1,32}$/).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetBusinessPaymentsResponse = zAdminBusinessPaymentListDto;
@@ -9149,22 +9317,71 @@ export const zAdminControllerVerifyStepUpBody = zStepUpDto;
 export const zAdminControllerVerifyStepUpResponse = zStepUpStatusDto;
 
 export const zAdminControllerGetAllSubscriptionsQuery = z.object({
-    page: z.number(),
-    limit: z.number(),
-    status: z.string().optional(),
+    sortBy: z.enum([
+        'createdAt',
+        'updatedAt',
+        'currentPeriodEnd'
+    ]).optional(),
+    status: z.enum([
+        'active',
+        'expired',
+        'trialing',
+        'past_due',
+        'on_hold',
+        'canceled',
+        'failed'
+    ]).optional(),
     planId: z.string().optional(),
-    source: z.string().optional(),
+    source: z.enum([
+        'admin',
+        'free',
+        'trial',
+        'dodo',
+        'comp'
+    ]).optional(),
+    businessId: z.string().optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
     search: z.string().optional(),
-    businessId: z.string().optional()
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetAllSubscriptionsResponse = zAdminSubscriptionListResponseDto;
 
 export const zAdminControllerExportSubscriptionsQuery = z.object({
-    status: z.string(),
-    planId: z.string(),
-    source: z.string(),
-    search: z.string()
+    sortBy: z.enum([
+        'createdAt',
+        'updatedAt',
+        'currentPeriodEnd'
+    ]).optional(),
+    status: z.enum([
+        'active',
+        'expired',
+        'trialing',
+        'past_due',
+        'on_hold',
+        'canceled',
+        'failed'
+    ]).optional(),
+    planId: z.string().optional(),
+    source: z.enum([
+        'admin',
+        'free',
+        'trial',
+        'dodo',
+        'comp'
+    ]).optional(),
+    businessId: z.string().optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetSubscriptionDetailPath = z.object({
@@ -9206,14 +9423,23 @@ export const zAdminControllerExtendTrialPath = z.object({
 export const zAdminControllerExtendTrialResponse = zAdminBillingActionResultDto;
 
 export const zAdminControllerListAllUsersQuery = z.object({
-    page: z.number(),
-    limit: z.number(),
-    banned: z.string().optional(),
-    twoFactor: z.string().optional(),
+    sortBy: z.enum([
+        'name',
+        'createdAt',
+        'updatedAt',
+        'email'
+    ]).optional(),
+    role: z.enum(['user', 'super_admin']).optional(),
+    banned: z.enum(['true', 'false']).optional(),
+    twoFactor: z.enum(['true', 'false']).optional(),
+    emailVerified: z.enum(['true', 'false']).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
     search: z.string().optional(),
-    role: z.string().optional(),
-    sortBy: z.string().optional(),
-    sortOrder: z.string().optional()
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerListAllUsersResponse = zAdminUserListDto;
@@ -9221,10 +9447,23 @@ export const zAdminControllerListAllUsersResponse = zAdminUserListDto;
 export const zAdminControllerBulkUserActionBody = zBulkUserActionDto;
 
 export const zAdminControllerExportUsersQuery = z.object({
-    banned: z.string(),
-    twoFactor: z.string(),
-    search: z.string(),
-    role: z.string()
+    sortBy: z.enum([
+        'name',
+        'createdAt',
+        'updatedAt',
+        'email'
+    ]).optional(),
+    role: z.enum(['user', 'super_admin']).optional(),
+    banned: z.enum(['true', 'false']).optional(),
+    twoFactor: z.enum(['true', 'false']).optional(),
+    emailVerified: z.enum(['true', 'false']).optional(),
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerDeleteUserPath = z.object({
@@ -9301,14 +9540,33 @@ export const zAdminControllerForceVerifyEmailPath = z.object({
 });
 
 export const zAdminControllerGetWebhookEventsQuery = z.object({
-    page: z.number(),
-    limit: z.number(),
-    provider: z.string().optional(),
-    status: z.string().optional(),
+    sortBy: z.enum([
+        'createdAt',
+        'processedAt',
+        'attempts'
+    ]).optional(),
+    provider: z.enum([
+        'dodo',
+        'razorpay',
+        'stripe'
+    ]).optional(),
+    status: z.enum([
+        'failed',
+        'processing',
+        'processed',
+        'ignored',
+        'stale',
+        'needs_attention'
+    ]).optional(),
     eventType: z.string().optional(),
     businessId: z.string().optional(),
-    startDate: z.string().optional(),
-    endDate: z.string().optional()
+    page: z.number().gte(1).optional(),
+    asOf: z.string().optional(),
+    from: z.string().optional(),
+    to: z.string().optional(),
+    sortOrder: z.enum(['asc', 'desc']).optional(),
+    search: z.string().optional(),
+    limit: z.number().gte(1).optional()
 });
 
 export const zAdminControllerGetWebhookEventsResponse = zAdminWebhookListDto;

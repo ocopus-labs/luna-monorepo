@@ -95,13 +95,9 @@
     .map((f) => f.labels.default.toLowerCase())
     .join(', ');
   /** A paid tier with no monthly price: sold by talking to us (Enterprise). */
-  const contactSales = $derived(
-    !!plan && tier !== 'FREE' && Number(plan.priceMonthly) === 0,
-  );
+  const contactSales = $derived(!!plan && tier !== 'FREE' && Number(plan.priceMonthly) === 0);
   /** A paid, priced plan with no payment product: listed, but nobody can buy it. */
-  const noProduct = $derived(
-    !!plan && tier !== 'FREE' && !contactSales && !plan.dodoProductId,
-  );
+  const noProduct = $derived(!!plan && tier !== 'FREE' && !contactSales && !plan.dodoProductId);
 
   let saving = $state(false);
   let error = $state<string | null>(null);
@@ -130,7 +126,7 @@
             sortOrder: Number(sortOrder) || 0,
           }),
         );
-        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.plans() });
+        await queryClient.invalidateQueries({ queryKey: adminConsoleKeys.all });
         toast.success('Plan created');
         await goto('/admin/plans');
         return;
@@ -319,7 +315,8 @@
         <Field.Root disabled={frozen} class="max-w-56">
           <Field.Label>Monthly price</Field.Label>
           <MoneyInput bind:value={price} currency="INR" disabled={frozen} />
-          {#if frozen}<Field.Description>{lockNote}</Field.Description>{:else if contactSales}<Field.Description
+          {#if frozen}<Field.Description>{lockNote}</Field.Description
+            >{:else if contactSales}<Field.Description
               >0 on a paid tier means custom pricing: the card says “Talk to us”.</Field.Description
             >{/if}
         </Field.Root>
