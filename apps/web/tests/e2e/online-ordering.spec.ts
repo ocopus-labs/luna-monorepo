@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { API_URL, expectNoA11yViolations } from './support';
-import { routeFood, seatTable, storeOwner, tableAt, type StoreSeed } from './store-fixtures';
+import { FAKE_RAZORPAY_KEY_ID, routeFood, seatTable, storeOwner, stubRazorpay, tableAt, type StoreSeed } from './store-fixtures';
 
 /**
  * PRD 06 release criteria in the browser, against the real API: browse, add
@@ -71,6 +71,8 @@ test('browse, add with options, cart, and a cash takeaway order that survives a 
   await expect(page).toHaveURL(new RegExp(`/order-online/${seed.slug}/checkout$`));
   await page.getByLabel('Name').fill('Asha Rao');
   await page.getByLabel('Mobile number').fill('98765 43210');
+  // Pay online is offered first (the store has its own Razorpay keys); pay at pickup.
+  await page.getByRole('radio', { name: /Pay at pickup/ }).click();
 
   // The first response is lost on the way back: the retry reuses the key.
   const before = await orderCount();
@@ -96,28 +98,10 @@ test('browse, add with options, cart, and a cash takeaway order that survives a 
 });
 
 test('Razorpay: the order is created first, then paid and verified (gateway stubbed)', async ({ page }) => {
-  await page.route('**/order-online/*/config', async (route) => {
-    const res = await route.fetch();
-    const body = await res.json();
-    body.paymentGateways.razorpay = { enabled: true, keyId: 'rzp_test_qa', mode: 'test' };
-    await route.fulfill({ response: res, json: body });
-  });
-  await page.route('**/order-online/*/create-razorpay-order', (route) =>
-    route.fulfill({ json: { orderId: 'order_qa_1', amount: 21000, currency: 'INR' } }),
-  );
-  let verified = 0;
-  await page.route('**/order-online/*/verify-razorpay-payment', (route) => {
-    verified += 1;
-    return route.fulfill({ json: { paymentStatus: 'paid', refundRequired: false, balanceDue: 0 } });
-  });
-  await page.route('https://checkout.razorpay.com/**', (route) =>
-    route.fulfill({
-      contentType: 'application/javascript',
-      body: `window.Razorpay = function (o) { this.on = function () {}; this.open = function () {
-        setTimeout(function () { o.handler({ razorpay_order_id: o.order_id, razorpay_payment_id: 'pay_qa_1', razorpay_signature: 'sig' }); }, 50);
-      }; };`,
-    }),
-  );
+  // The store config is the server's own: Pay online comes from the
+  // business's Razorpay keys, not from a stubbed config.
+  const config = page.waitForResponse((r) => /\/order-online\/[^/]+\/config/.test(r.url()));
+  const rzp = await stubRazorpay(page);
 
   await open(page, `/order-online/${seed.slug}`);
   await page.getByRole('button', { name: 'Add Chocolate fudge cake' }).first().click();
@@ -131,7 +115,9 @@ test('Razorpay: the order is created first, then paid and verified (gateway stub
   await page.getByRole('button', { name: /^Pay now/ }).filter({ visible: true }).click();
   // The place may wait out the 1-per-5 s throttle after the previous test.
   await expect(page).toHaveURL(/\/order\/track\/[^/?]+\?paid=1/, { timeout: 30_000 });
-  expect(verified).toBe(1);
+  expect(rzp.verified()).toBe(1);
+  const gateways = ((await (await config).json()) as { paymentGateways: { razorpay: unknown } }).paymentGateways;
+  expect(gateways.razorpay).toMatchObject({ enabled: true, keyId: FAKE_RAZORPAY_KEY_ID, mode: 'test' });
 });
 
 test('a closed store can be browsed but not checked out', async ({ page }) => {

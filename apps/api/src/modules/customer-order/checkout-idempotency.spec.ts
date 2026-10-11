@@ -88,7 +88,13 @@ const MENU_ITEM = {
   categoryId: 'c-1',
 };
 
-function world() {
+function world(
+  opts: {
+    accepted?: string[];
+    razorpay?: { enabled: boolean; secretKey?: string } | null;
+    stripe?: { enabled: boolean; secretKey?: string } | null;
+  } = {},
+) {
   const { store, insertOrder } = createFakeOrderStore({
     restaurant: {
       findUnique: jest.fn().mockResolvedValue({
@@ -104,7 +110,7 @@ function world() {
               enabled: true,
               acceptsTakeaway: true,
               acceptsDelivery: true,
-              acceptedPaymentMethods: ['cash'],
+              acceptedPaymentMethods: opts.accepted ?? ['cash'],
               estimatedPrepTime: 25,
             },
           },
@@ -136,6 +142,19 @@ function world() {
   };
   const gateway = { emitOrderCreated: jest.fn() };
   const tax = { getSettings: jest.fn().mockResolvedValue({ enabled: false }) };
+  const credentials = {
+    getCredential: jest
+      .fn()
+      .mockImplementation((_id: string, provider: string) =>
+        Promise.resolve(
+          provider === 'razorpay'
+            ? (opts.razorpay ?? null)
+            : provider === 'stripe'
+              ? (opts.stripe ?? null)
+              : null,
+        ),
+      ),
+  };
   const online = new OnlineOrderService(
     store.client,
     gateway as never,
@@ -143,7 +162,7 @@ function world() {
     none,
     tax as never,
     none,
-    none,
+    credentials as never,
     none,
     none,
     none,
@@ -158,7 +177,7 @@ function world() {
     none,
     tax as never,
   );
-  return { store, insertOrder, usage, gateway, online, qr };
+  return { store, insertOrder, usage, gateway, online, qr, credentials };
 }
 
 const onlineBody = (quantity = 1) =>
@@ -241,6 +260,93 @@ describe('online checkout — idempotency key (BE-01)', () => {
     await online.checkout('shop', body as never);
     await online.checkout('shop', body as never);
     expect(store.orders).toHaveLength(2);
+  });
+});
+
+describe('online checkout — payment method (BE-RZP-20)', () => {
+  const withMethod = (paymentMethod: string, key = `chk-${paymentMethod}-1`) =>
+    ({
+      ...(onlineBody() as object),
+      paymentMethod,
+      idempotencyKey: key,
+    }) as never;
+  const ownKeys = { enabled: true, secretKey: 'rzp_secret' };
+
+  it('Pay online (`razorpay`) is accepted when the owner accepts `online` and has their own keys', async () => {
+    const { online, store, credentials } = world({
+      accepted: ['cash', 'online'],
+      razorpay: ownKeys,
+    });
+    await online.checkout('shop', withMethod('razorpay'));
+    expect(store.orders).toHaveLength(1);
+    expect(store.orders[0].customerInfo).toMatchObject({
+      paymentMethod: 'razorpay',
+    });
+    expect(credentials.getCredential).toHaveBeenCalledWith('r-1', 'razorpay');
+  });
+
+  it('refuses `razorpay` when the store does not accept online payment', async () => {
+    const { online, store } = world({ accepted: ['cash'], razorpay: ownKeys });
+    await expect(
+      online.checkout('shop', withMethod('razorpay')),
+    ).rejects.toMatchObject({
+      response: { code: 'PAYMENT_METHOD_NOT_ACCEPTED' },
+    });
+    expect(store.orders).toHaveLength(0);
+  });
+
+  it.each([
+    ['no keys', null],
+    ['disabled keys', { enabled: false, secretKey: 'rzp_secret' }],
+    ['no secret', { enabled: true }],
+  ])(
+    'refuses `razorpay` with %s, before an unpayable order exists',
+    async (_label, razorpay) => {
+      const { online, store } = world({
+        accepted: ['cash', 'online'],
+        razorpay,
+      });
+      await expect(
+        online.checkout('shop', withMethod('razorpay')),
+      ).rejects.toMatchObject({ response: { code: 'PAYMENTS_UNAVAILABLE' } });
+      expect(store.orders).toHaveLength(0);
+      expect(store.sideEffects).toHaveLength(0);
+    },
+  );
+
+  it('a replay returns the placed order even after the keys are removed', async () => {
+    const w = world({ accepted: ['cash', 'online'], razorpay: ownKeys });
+    const first = await w.online.checkout('shop', withMethod('razorpay'));
+    w.credentials.getCredential.mockResolvedValue(null);
+    const retry = await w.online.checkout('shop', withMethod('razorpay'));
+    expect(retry.order.id).toBe(first.order.id);
+    expect(retry).toMatchObject({ idempotentReplay: true });
+    expect(w.store.orders).toHaveLength(1);
+  });
+
+  it('`online` also covers the business’s own Stripe, with its keys', async () => {
+    const withKeys = world({
+      accepted: ['online'],
+      stripe: { enabled: true, secretKey: 'sk_test_x' },
+    });
+    await withKeys.online.checkout('shop', withMethod('stripe'));
+    expect(withKeys.store.orders).toHaveLength(1);
+
+    const without = world({ accepted: ['online'], stripe: null });
+    await expect(
+      without.online.checkout('shop', withMethod('stripe')),
+    ).rejects.toMatchObject({ response: { code: 'PAYMENTS_UNAVAILABLE' } });
+    expect(without.store.orders).toHaveLength(0);
+  });
+
+  it('cash needs no gateway', async () => {
+    const { online, store, credentials } = world({
+      accepted: ['cash', 'online'],
+      razorpay: null,
+    });
+    await online.checkout('shop', withMethod('cash'));
+    expect(store.orders).toHaveLength(1);
+    expect(credentials.getCredential).not.toHaveBeenCalled();
   });
 });
 

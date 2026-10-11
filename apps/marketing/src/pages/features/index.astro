@@ -1,0 +1,50 @@
+---
+import { getCollection } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Breadcrumbs from '../../components/Breadcrumbs.astro';
+import Cta from '../../components/Cta.astro';
+import { brand, byOrder, pathOf, tierLine } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+
+const features = (await getCollection('features')).sort(byOrder);
+const crumbs = [
+  { name: 'Home', path: '/' },
+  { name: 'Features', path: '/features' },
+];
+const itemList = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Features',
+  itemListElement: features.map((f, i) => ({ '@type': 'ListItem', position: i + 1, name: f.data.label, url: new URL(pathOf('features', f.id), BRAND.siteUrl).toString() })),
+};
+---
+
+<Base
+  title={`Restaurant POS features: billing, KOT, tables, QR ordering · ${BRAND.name}`}
+  description="Every module in the app, one page each: what it does, the plan it's on and its limits. Billing with GST, kitchen tickets, tables, QR ordering, stock and more."
+  og="features"
+  crumbs={crumbs}
+  jsonLd={[itemList]}
+>
+  <section aria-labelledby="features-title">
+    <div class="wrap pt-10 pb-16 md:pt-14">
+      <Breadcrumbs crumbs={crumbs} />
+      <h1 id="features-title" class="h1 mt-8 max-w-4xl">What the app does, one module at a time</h1>
+      <p class="lede mt-6 max-w-3xl">
+        {BRAND.name} runs billing, the kitchen, tables and the back office for restaurants, cafés, bars and food trucks in India. Each page below says what a module does today, which plan it is on and what it doesn't do yet.
+      </p>
+      <ul class="hub hub-2 mt-12" role="list">
+        {
+          features.map((f) => (
+            <li>
+              <a class="hub-title" href={pathOf('features', f.id)}>{f.data.label}</a>
+              <p class="muted">{brand(f.data.description)}</p>
+              {tierLine(f.data.tierOf) && <p class="byline">{tierLine(f.data.tierOf)}</p>}
+            </li>
+          ))
+        }
+      </ul>
+      <div class="mt-12"><Cta placement="feature" /></div>
+    </div>
+  </section>
+</Base>

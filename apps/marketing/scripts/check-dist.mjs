@@ -38,21 +38,32 @@ function* files(dir, ext) {
 const gz = (buf) => gzipSync(buf, { level: 9 }).length;
 const kb = (n) => `${(n / 1024).toFixed(1)} KB`;
 
-// 2. Denied claims (visible text only, scripts and styles stripped).
+// 2. Denied claims (visible text only, scripts and styles stripped). A
+// comparison, a guide or the FAQ hub (which repeats them) may name another
+// product or say plainly what we don't integrate with: COMPARISON_ONLY in
+// src/content/claims.ts.
 const DENIED = [
-  'AI-powered', 'AI assistant', 'franchise', 'white label', 'white-label', 'API access', 'works offline', 'offline mode',
-  'delivery partner', 'Swiggy', 'Zomato', 'trusted by', 'bank-grade', 'uptime', 'ISO 27001', 'SOC 2', 'Petpooja',
+  'AI-powered', 'franchise', 'white label', 'white-label', 'API access', 'delivery partner', 'trusted by', 'bank-grade',
+  'uptime', 'ISO 27001', 'SOC 2',
 ];
+const COMPARISON_ONLY = ['Petpooja', 'Swiggy', 'Zomato', 'works offline', 'offline mode'];
 const pages = [...files(DIST, '.html')];
 for (const page of pages) {
+  const name = relative(DIST, page).replace(/\\/g, '/');
   const text = readFileSync(page, 'utf8')
     .replace(/<script[\s\S]*?<\/script>/g, ' ')
     .replace(/<style[\s\S]*?<\/style>/g, ' ')
     .replace(/<[^>]+>/g, ' ');
-  for (const phrase of DENIED) {
-    if (text.toLowerCase().includes(phrase.toLowerCase())) errors.push(`${relative(DIST, page)}: denied claim "${phrase}"`);
+  const comparison = /^(compare|guides)(\/|\.html$)/.test(name) || name === 'faq.html';
+  for (const phrase of [...DENIED, ...(comparison ? [] : COMPARISON_ONLY)]) {
+    if (text.toLowerCase().includes(phrase.toLowerCase())) errors.push(`${name}: denied claim "${phrase}"`);
   }
 }
+
+// 2b–2e. JSON-LD, internal links, the sitemap and llms.txt (check-content-dist.mjs).
+const { checkContentDist } = await import('./check-content-dist.mjs');
+const content = checkContentDist(DIST, pages);
+errors.push(...content.errors);
 
 // 3. JS budgets (brief §3.6): what each page runs before any interaction.
 const BEFORE = { 'index.html': 2 * 1024, 'pricing.html': 6 * 1024, default: 1 * 1024 };
@@ -89,4 +100,4 @@ if (errors.length) {
   console.error(`check-dist failed:\n  ${errors.join('\n  ')}`);
   process.exit(1);
 }
-console.log(`check-dist: ${pages.length} pages clean, JS within budget`);
+console.log(`check-dist: ${pages.length} pages clean (${content.ld} JSON-LD blocks, ${content.links} internal links; sitemap and llms.txt complete), JS within budget`);

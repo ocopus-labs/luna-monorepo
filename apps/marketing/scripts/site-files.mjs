@@ -12,14 +12,13 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Old routes → new (brief §5). `/product` and `/for/restaurants` move again in Phase B. */
+/** Old routes → new (brief §5). `/for/restaurants` is a live page again (brief §3.1). */
 export const REDIRECTS = [
-  ['/product', '/'],
+  ['/product', '/features'],
   ['/design-partners', '/'],
-  ['/for/salons', '/'],
-  ['/for/gyms', '/'],
-  ['/for/clinics', '/'],
-  ['/for/restaurants', '/'],
+  ['/for/salons', '/for'],
+  ['/for/gyms', '/for'],
+  ['/for/clinics', '/for'],
   ['/about', '/'],
 ];
 

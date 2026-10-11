@@ -11,7 +11,8 @@ import { mobile } from '../tests/e2e/customers-fixtures';
 import { accept, enableQrOrdering, orderTotal } from '../tests/e2e/orders-fixtures';
 import { passConsent, grantFeatures, settle, signIn } from '../tests/e2e/support';
 import { floorAreas } from '../tests/e2e/tables-fixtures';
-import { teamMember, teamOwner, istAt, type TeamMemberFixture } from '../tests/e2e/team-fixtures';
+import { teamMember, teamOwner, istAt, istMonday, plusDays, seedShift, type TeamMemberFixture } from '../tests/e2e/team-fixtures';
+import { addExpense, istKey, seedCategories } from '../tests/e2e/expense-fixtures';
 
 /**
  * Marketing re-shoot (docs/frontend/design/marketing-brief.md §8.1–8.2): one
@@ -338,6 +339,9 @@ async function seed(): Promise<Seed> {
     'team',
     'analytics',
     'loyalty',
+    'scheduling',
+    'coupons',
+    'ai-assistant',
   ]);
   // The owner's own session, after the rename (names are read live).
   host.call = await apiSession(host.email);
@@ -599,6 +603,9 @@ async function staffContext(browser: Browser, email: string): Promise<Page> {
     viewport: { width: 1280, height: 800 },
   });
   await food(context);
+  // A shared dev database may carry a platform announcement; no marketing
+  // frame shows one.
+  await context.route('**/api/v1/announcements/active', (route) => route.fulfill({ json: { announcements: [] } }));
   const page = await context.newPage();
   page.setDefaultTimeout(30_000);
   for (let attempt = 0; ; attempt++) {
@@ -652,6 +659,73 @@ async function shot(page: Page, name: string): Promise<void> {
 }
 
 const want = (name: string) => !ONLY || ONLY.includes(name);
+
+/**
+ * The content pages' extra frames (marketing-brief §3.1): kitchen stations
+ * with a ready-to-serve category, the takeaway store, the weekly rota,
+ * expenses, the assistant, the QR approvals queue and the reports page.
+ * Seeded here rather than in seed() so a reused seed gets them too; every
+ * call tolerates "already there".
+ */
+async function seedExtras(s: Seed): Promise<void> {
+  const host = s.host;
+  const soft = <T>(p: Promise<T>) => p.catch((e: unknown) => console.warn(`extras: ${e instanceof Error ? e.message : String(e)}`));
+  await grantFeatures(host.business.id, ['scheduling', 'coupons', 'ai-assistant', 'expenses']);
+
+  // Kitchen stations: the tandoor takes North Indian, the dosa counter South
+  // Indian; Beverages is ready to serve (requiresKitchen: false in seedMenu).
+  const cats = await soft(
+    host.call<{ categories?: { id: string; name: string }[] } | { id: string; name: string }[]>('GET', `${biz(host)}/menu/categories`),
+  );
+  const list = Array.isArray(cats) ? cats : (cats?.categories ?? []);
+  const catId = (name: string) => list.find((c) => c.name === name)?.id;
+  const stations = await soft(host.call<{ stations?: { name: string }[] } | { name: string }[]>('GET', `${biz(host)}/kitchen-stations`));
+  const have = new Set((Array.isArray(stations) ? stations : (stations?.stations ?? [])).map((x) => x.name));
+  for (const [name, cat] of [
+    ['Tandoor', 'North Indian'],
+    ['Dosa counter', 'South Indian'],
+  ] as const) {
+    const id = catId(cat);
+    if (!have.has(name) && id) await soft(host.call('POST', `${biz(host)}/kitchen-stations`, { name, categoryIds: [id] }));
+  }
+
+  // Takeaway ordering online: pickup only, pay at the counter.
+  await soft(
+    host.call('PUT', `${biz(host)}/online-ordering/settings`, {
+      enabled: true,
+      acceptsTakeaway: true,
+      acceptsDelivery: false,
+      acceptedPaymentMethods: ['cash', 'card'],
+      estimatedPrepTime: 20,
+      minOrderAmount: 0,
+    }),
+  );
+
+  // This week's rota for Arjun and Priya.
+  const monday = istMonday(0);
+  for (let d = 0; d < 6; d++) {
+    const date = plusDays(monday, d);
+    await soft(seedShift(host, { businessUserId: s.manager.id, date, startTime: '11:00', endTime: '19:00', breakMinutes: 30 }));
+    await soft(seedShift(host, { businessUserId: s.staff.id, date, startTime: d % 2 ? '16:00' : '12:00', endTime: d % 2 ? '23:00' : '20:00', breakMinutes: 30 }));
+  }
+
+  // A few of this month's expenses (once: a reused seed already has them).
+  const already = await db(async (cl) => {
+    const r = await cl.query<{ n: string }>('select count(*)::text as n from expenses where restaurant_id = $1', [host.business.id]);
+    return Number(r.rows[0]?.n ?? 0);
+  }).catch(() => 0);
+  const c = already > 0 ? null : await soft(seedCategories(host));
+  if (c) {
+    const rows = [
+      { title: 'Vegetables, KR Market', amount: 4860, categoryId: c.groceries, expenseDate: istKey(-1), paymentMethod: 'upi' as const, vendorName: 'Sri Lakshmi Vegetables' },
+      { title: 'Gas cylinders (2)', amount: 3790, categoryId: c.supplies, expenseDate: istKey(-3), paymentMethod: 'cash' as const },
+      { title: 'Electricity, September', amount: 11240, categoryId: c.utilities, expenseDate: istKey(-5), paymentMethod: 'upi' as const, vendorName: 'BESCOM' },
+      { title: 'Tandoor repair', amount: 2500, categoryId: c.repairs, expenseDate: istKey(-6), paymentMethod: 'cash' as const },
+    ];
+    for (const r of rows) await soft(addExpense(host.call, host, r));
+  }
+}
+
 
 // POS helpers (pos.shots.ts).
 const tile = (p: Page, name: string) =>
@@ -903,10 +977,15 @@ test('marketing shots', async ({ browser }) => {
       await cart.getByRole('button', { name: /Continue/ }).click();
       await g.getByLabel('Name').fill('Meera Krishnan');
       await g.getByLabel('Mobile number').fill('98450 12345');
-      await g.getByRole('button', { name: /Send order to the kitchen/ }).click();
-      await g.getByText(/is with the restaurant/).waitFor();
-      await g.getByRole('button', { name: 'Pay at the counter' }).click();
-      await g.waitForURL(/\/order\/track\//);
+      await g.getByRole('button', { name: /Send order to the (kitchen|restaurant)/ }).click();
+      // The simple QR flow (pay at the end) lands on "Sent to the restaurant";
+      // the older one asked how to pay first.
+      await g.getByText(/is with the restaurant|Sent to the restaurant/).first().waitFor();
+      const payAtCounter = g.getByRole('button', { name: 'Pay at the counter' });
+      if (await payAtCounter.isVisible().catch(() => false)) {
+        await payAtCounter.click();
+        await g.waitForURL(/\/order\/track\//);
+      }
       // The floor accepts it, as a manager would from the approvals queue.
       const pending = await s.host.call<{ orders: { id: string; status: string }[] }>(
         'GET',
@@ -924,5 +1003,82 @@ test('marketing shots', async ({ browser }) => {
     }
     await guest.close();
   }
+
+  // ── Content-page frames (marketing-brief §3.1) ──────────────────────────
+  await seedExtras(s).catch((e: unknown) => console.warn(`extras failed: ${String(e)}`));
+  const extra = async (name: string, fn: () => Promise<void>) => {
+    if (!want(name)) return;
+    try {
+      await fn();
+    } catch (e) {
+      console.warn(`shot ${name} failed: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+  {
+    const o = await staffContext(browser, s.host.email);
+    await extra('kitchen-stations', async () => {
+      await open(o, `${base}/settings/kitchen-stations`, desktop);
+      await o.getByText('Tandoor').first().waitFor({ timeout: 15_000 });
+      await collapseRail(o);
+      await shot(o, 'kitchen-stations');
+    });
+    await extra('team-schedule', async () => {
+      await open(o, `${base}/team/schedule`, desktop);
+      await o.getByText('Arjun Menon').first().waitFor({ timeout: 15_000 });
+      await collapseRail(o);
+      await shot(o, 'team-schedule');
+    });
+    await extra('expenses-month', async () => {
+      await open(o, `${base}/expenses/month`, desktop);
+      await o.getByRole('heading', { name: /Expenses/ }).first().waitFor({ timeout: 15_000 });
+      await o.getByText(/Vegetables, KR Market|Electricity|Gas cylinders/).first().waitFor({ timeout: 10_000 }).catch(() => console.warn('expenses: rows not visible'));
+      await collapseRail(o);
+      await shot(o, 'expenses-month');
+    });
+    await extra('reports', async () => {
+      await open(o, `${base}/dashboard/reports`, desktop);
+      await o.getByRole('heading').first().waitFor();
+      await o.waitForTimeout(1500);
+      await collapseRail(o);
+      await shot(o, 'reports');
+    });
+    await extra('assistant', async () => {
+      await open(o, `${base}/assistant/new`, desktop);
+      // Accept the first-use notice, as an owner does once, so the frame shows the assistant itself.
+      const understand = o.getByRole('checkbox', { name: 'I understand' });
+      if (await understand.isVisible().catch(() => false)) {
+        await understand.check();
+        await o.getByRole('button', { name: 'Start using the assistant' }).click();
+        await o.waitForTimeout(800);
+      }
+      await o.getByRole('textbox').first().waitFor({ timeout: 15_000 });
+      await collapseRail(o);
+      await shot(o, 'assistant');
+    });
+    await o.context().close();
+  }
+
+  // The takeaway store, on a phone.
+  await extra('online-store', async () => {
+    const guest = await browser.newContext({
+      viewport: { width: 390, height: 844 },
+      deviceScaleFactor: 2,
+      isMobile: true,
+      hasTouch: true,
+      colorScheme: 'light',
+      reducedMotion: 'reduce',
+      timezoneId: 'Asia/Kolkata',
+      locale: 'en-IN',
+    });
+    await food(guest);
+    const g = await guest.newPage();
+    g.setDefaultTimeout(30_000);
+    await g.goto(`/order-online/${s.host.business.slug}`);
+    await g.waitForLoadState('networkidle').catch(() => undefined);
+    await g.getByText('Masala dosa').first().waitFor();
+    await g.waitForTimeout(800);
+    await shot(g, 'online-store');
+    await guest.close();
+  });
 
 });

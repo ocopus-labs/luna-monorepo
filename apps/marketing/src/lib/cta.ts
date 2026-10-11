@@ -20,6 +20,12 @@ export const PLACEMENTS = [
   'final',
   '404',
   'contact',
+  'feature',
+  'use_case',
+  'guide',
+  'compare',
+  'faq',
+  'glossary',
 ] as const;
 export type Placement = (typeof PLACEMENTS)[number];
 

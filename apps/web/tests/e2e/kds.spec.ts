@@ -72,7 +72,11 @@ async function kds(
 
 test('the KDS shows accepted orders only (Q53) and is accessible', async ({ browser }) => {
   const page = await kds(browser);
-  await expect(page.getByRole('article', { name: orderName(s.dineIn) })).toBeVisible();
+  const dineIn = page.getByRole('article', { name: orderName(s.dineIn) });
+  await expect(dineIn).toBeVisible();
+  // Ready-to-serve drinks skip the kitchen: only the food is on the ticket.
+  await expect(dineIn.getByText('Paneer tikka')).toBeVisible();
+  await expect(dineIn.getByText(/Masala chai|Lime soda/)).toHaveCount(0);
   if (s.waiting) {
     await expect(page.getByRole('article', { name: orderName(s.waiting) })).toHaveCount(0);
   }
@@ -112,14 +116,31 @@ test('Complete waits three seconds with Undo; undo sends nothing', async ({ brow
 test('an accepted QR order reaches the kitchen live', async ({ browser }) => {
   test.skip(!s.waiting, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const page = await kds(browser);
+  // Food: a ready-to-serve drink would never reach the kitchen.
   const order = await qrOrder(host, 'T2', 'Ishaan Das', '9876500055', [
-    { menuItemId: s.menu.chai, name: 'Masala chai', quantity: 2, basePrice: 40 },
+    { menuItemId: s.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 },
   ]);
   const article = page.getByRole('article', { name: orderName(order) });
   await page.waitForTimeout(2500);
   await expect(article).toHaveCount(0);
   await accept(host, order.id);
   await expect(article).toBeVisible({ timeout: 12_000 });
+});
+
+test('a drinks-only order never reaches the kitchen: it is ready as placed', async ({ browser }) => {
+  const page = await kds(browser);
+  const drinks = await createOrder(host, {
+    orderType: 'takeaway',
+    items: [{ menuItemId: s.menu.soda, name: 'Lime soda', quantity: 2, basePrice: 90 }],
+  });
+  expect(drinks.items.map((i) => i.status)).toEqual(['ready']);
+  // A kitchen order placed after it arrives live, so the feed is current.
+  const food = await createOrder(host, {
+    orderType: 'takeaway',
+    items: [{ menuItemId: s.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 }],
+  });
+  await expect(page.getByRole('article', { name: orderName(food) })).toBeVisible({ timeout: 12_000 });
+  await expect(page.getByRole('article', { name: orderName(drinks) })).toHaveCount(0);
 });
 
 test('a new POS order arrives without a reload', async ({ browser }) => {

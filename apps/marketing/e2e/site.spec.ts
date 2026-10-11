@@ -1,7 +1,12 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
-const ROUTES = ['/', '/pricing', '/contact', '/privacy', '/terms', '/404'];
+// One of each template (brief §3.1), plus the fixed pages.
+const ROUTES = [
+  '/', '/pricing', '/contact', '/privacy', '/terms', '/404',
+  '/features', '/features/pos-billing', '/features/qr-table-ordering', '/for', '/for/cafes',
+  '/compare', '/compare/petpooja', '/guides', '/guides/gst-on-restaurant-bills', '/glossary', '/faq',
+];
 
 async function axe(page: Page) {
   const results = await new AxeBuilder({ page })
@@ -212,4 +217,57 @@ test('Retry keeps focus and announces the outcome', async ({ page }) => {
   await page.keyboard.press('Enter');
   await expect(page.locator('[data-retry-msg]')).toHaveText('Prices are still unavailable. Try again in a minute.');
   await expect(retry).toBeFocused();
+});
+
+test.describe('content templates', () => {
+  test('a guide answers first, is dated and cites its sources', async ({ page }) => {
+    await page.goto('/guides/gst-on-restaurant-bills');
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('GST on restaurant bills');
+    await expect(page.locator('header .lede')).toContainText('5%');
+    await expect(page.locator('.byline').first()).toContainText(/Updated .* 2026/);
+    await expect(page.getByRole('heading', { name: 'Sources' })).toBeVisible();
+    await expect(page.locator('.sources a').first()).toHaveAttribute('href', /cbic-gst\.gov\.in/);
+  });
+
+  test('breadcrumbs mark the current page and link back up', async ({ page }) => {
+    await page.goto('/features/pos-billing');
+    const crumbs = page.getByRole('navigation', { name: 'Breadcrumb' });
+    await expect(crumbs.getByRole('link', { name: 'Features' })).toHaveAttribute('href', '/features');
+    await expect(crumbs.locator('[aria-current="page"]')).toHaveText('POS and billing');
+  });
+
+  test('"On this page" links reach their sections with the keyboard', async ({ page }) => {
+    await page.goto('/guides/what-is-a-kot');
+    const toc = page.getByRole('navigation', { name: 'On this page' });
+    const first = toc.getByRole('link').first();
+    await first.focus();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/#/);
+  });
+
+  test('comparison pages say "as of" under competitor facts', async ({ page }) => {
+    await page.goto('/compare/petpooja');
+    await expect(page.locator('.asof').first()).toContainText(/as of 11 October 2026/i);
+    await expect(page.getByRole('heading', { name: /Where Petpooja is ahead/ })).toBeVisible();
+  });
+
+  test('the glossary jumps to a term by anchor', async ({ page }) => {
+    await page.goto('/glossary#kot');
+    await expect(page.locator('#kot dt')).toContainText('KOT');
+  });
+
+  test('llms.txt, robots.txt and the guides feed are served', async ({ request }) => {
+    const llms = await (await request.get('/llms.txt')).text();
+    expect(llms.startsWith('# ')).toBe(true);
+    expect(llms).toContain('/features/pos-billing');
+    const robots = await (await request.get('/robots.txt')).text();
+    expect(robots).toContain('User-agent: OAI-SearchBot');
+    const rss = await (await request.get('/guides/rss.xml')).text();
+    expect(rss).toContain('<rss version="2.0"');
+  });
+
+  test('the 404 page links to the main hubs', async ({ page }) => {
+    await page.goto('/404');
+    for (const name of ['Features', 'Pricing', 'Guides', 'Glossary']) await expect(page.getByRole('link', { name, exact: true }).first()).toBeVisible();
+  });
 });

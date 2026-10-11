@@ -7,6 +7,7 @@ import {
   restaurantOwner,
   seedOrdersScenario,
   type OrdersScenario,
+  type SeededOrder,
 } from './orders-fixtures';
 import { callOf, expectNoA11yViolations as axeCheck, passConsent, settle, signIn } from './support';
 import type { Browser } from '@playwright/test';
@@ -88,6 +89,19 @@ async function open(
   return page;
 }
 
+/**
+ * An order's row in the approval queue. A short call number ("7") can also be
+ * a count elsewhere in the page (the Open tab's badge), so the row is the
+ * list item that carries the number and its Accept action.
+ */
+function approvalRow(page: Page, short: string) {
+  return page
+    .getByRole('main')
+    .getByRole('listitem')
+    .filter({ has: page.getByText(short, { exact: true }) })
+    .filter({ has: page.getByRole('button', { name: 'Accept' }) });
+}
+
 test('open orders update live when another device creates an order', async ({ browser }) => {
   const page = await open(browser, host.email, '/orders/pending');
   const table = page.getByRole('table', { name: 'Open orders' });
@@ -111,6 +125,45 @@ test('the open list never offers an illegal move (ORD-FR-01)', async ({ browser 
   await expect(row.getByRole('button', { name: 'Complete' })).toHaveCount(0);
 });
 
+test('a ready-to-serve drink starts ready and can only be marked served; food walks the kitchen', async ({ browser }) => {
+  const order = await createOrder(host, {
+    orderType: 'takeaway',
+    items: [
+      { menuItemId: s.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 },
+      { menuItemId: s.menu.soda, name: 'Lime soda', quantity: 1, basePrice: 90 },
+    ],
+  });
+  const [food, drink] = order.items;
+  expect(food!.status).toBe('pending');
+  expect(drink!.status).toBe('ready');
+  const itemPath = (id: string) => `/api/v1/business/${host.business.id}/orders/${order.id}/items/${id}/status`;
+  // The drink skips the kitchen: no Start, no Back.
+  await expect(host.call('PATCH', itemPath(drink!.id), { status: 'preparing' })).rejects.toThrow(
+    /ready to serve and skips the kitchen/,
+  );
+  // The food goes pending → preparing → ready.
+  await host.call('PATCH', itemPath(food!.id), { status: 'preparing' });
+  await host.call('PATCH', itemPath(food!.id), { status: 'ready' });
+
+  const page = await open(browser, host.email, `/orders/${order.id}`);
+  const line = page.getByRole('main').getByRole('listitem').filter({ hasText: 'Lime soda' });
+  await expect(line.getByText('Ready to serve')).toBeVisible();
+  await line.getByRole('button', { name: /Lime soda/ }).click();
+  await expect(line.getByRole('button', { name: 'Start' })).toHaveCount(0);
+  await expect(line.getByRole('button', { name: 'Mark ready' })).toHaveCount(0);
+  await expect(line.getByRole('button', { name: 'Back' })).toHaveCount(0);
+  await line.getByRole('button', { name: 'Mark served' }).click();
+  await expect
+    .poll(async () => {
+      const r = await host.call<{ order?: SeededOrder } & Partial<SeededOrder>>(
+        'GET',
+        `/api/v1/business/${host.business.id}/orders/${order.id}`,
+      );
+      return (r.order ?? (r as SeededOrder)).items.find((i) => i.id === drink!.id)?.status;
+    })
+    .toBe('served');
+});
+
 test('a list that fails shows an error with Retry, not the empty state (ORD-FR-14)', async ({ browser }) => {
   const page = await open(browser, host.email, '/orders/pending', (p) =>
     p.route('**/orders/active**', (r) => r.fulfill({ status: 500, body: '{"message":"boom"}' })),
@@ -122,8 +175,7 @@ test('a list that fails shows an error with Retry, not the empty state (ORD-FR-1
 test('a QR order arrives in Approval live; STAFF can accept or reject it (BE-QR-04)', async ({ browser }) => {
   test.skip(!s.waiting || !s.reported, 'QR ordering is rate-limited (20 an hour per IP); run again later.');
   const page = await open(browser, staff.email, '/orders/pending-approval');
-  const waitingShort = callOf(s.waiting!);
-  const row = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(waitingShort, { exact: true }) });
+  const row = approvalRow(page, callOf(s.waiting!));
   await expect(row).toBeVisible();
   await expect(row.getByRole('button', { name: 'Accept' })).toBeVisible();
   await expect(row.getByRole('button', { name: 'Reject' })).toBeVisible();
@@ -140,7 +192,7 @@ test('a manager accepts; a second decision says it was already handled (ORD-FR-4
   ]);
   const page = await open(browser, host.email, '/orders/pending-approval');
   const freshShort = callOf(fresh);
-  const row = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(freshShort, { exact: true }) });
+  const row = approvalRow(page, freshShort);
   await expect(row).toBeVisible({ timeout: 17_000 });
   await row.getByRole('button', { name: 'Accept' }).click();
   await expect(page.getByText(`Accepted ${freshShort}`)).toBeVisible();
@@ -148,7 +200,7 @@ test('a manager accepts; a second decision says it was already handled (ORD-FR-4
 
   // Another manager accepts `extra` first.
   const extraShort = callOf(extra);
-  const extraRow = page.getByRole('main').getByRole('listitem').filter({ has: page.getByText(extraShort, { exact: true }) });
+  const extraRow = approvalRow(page, extraShort);
   await expect(extraRow).toBeVisible();
   await accept(host, extra.id);
   await extraRow.getByRole('button', { name: 'Accept' }).click({ timeout: 3_000 }).catch(() => {});

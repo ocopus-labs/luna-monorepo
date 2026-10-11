@@ -4,6 +4,8 @@ import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import { BRAND, CONFIG } from '../lib/config';
 import { tokensCss } from '../styles/tokens';
+import { breadcrumbLd, organizationLd, websiteLd, type Crumb } from '../lib/ld';
+import { ORG } from '../lib/seo';
 
 interface Props {
   title: string;
@@ -12,10 +14,15 @@ interface Props {
   og?: string;
   noindex?: boolean;
   /** JSON-LD objects for this page, on top of Organization + WebSite. */
-  jsonLd?: Record<string, unknown>[];
+  jsonLd?: (Record<string, unknown> | null)[];
+  /** Breadcrumb trail, Home first; emitted as BreadcrumbList. */
+  crumbs?: Crumb[];
+  ogType?: 'website' | 'article';
+  /** ISO date for article:modified_time. */
+  modified?: string;
 }
 
-const { title, description, og = 'home', noindex = false, jsonLd = [] } = Astro.props;
+const { title, description, og = 'home', noindex = false, jsonLd = [], crumbs, ogType = 'website', modified } = Astro.props;
 // Clean URLs, like the sitemap: `build.format: 'file'` makes the pathname
 // `/pricing.html` (and `/index.html`) at build.
 const cleanPath = Astro.url.pathname.replace(/\.html$/, '').replace(/(^|\/)index$/, '/').replace(/(.)\/$/, '$1') || '/';
@@ -24,16 +31,10 @@ const ogImage = new URL(`/og/${og}.png`, BRAND.siteUrl).toString();
 const robots = noindex || CONFIG.noindex ? 'noindex, nofollow' : 'index, follow';
 
 const ld = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    name: BRAND.name,
-    url: BRAND.siteUrl,
-    logo: new URL('/favicon.svg', BRAND.siteUrl).toString(),
-    contactPoint: [{ '@type': 'ContactPoint', contactType: 'customer support', email: BRAND.supportEmail, areaServed: 'IN', availableLanguage: ['en-IN'] }],
-  },
-  { '@context': 'https://schema.org', '@type': 'WebSite', name: BRAND.name, url: BRAND.siteUrl, inLanguage: 'en-IN' },
-  ...jsonLd,
+  organizationLd(ORG),
+  websiteLd(ORG),
+  ...(crumbs && crumbs.length > 1 ? [breadcrumbLd(crumbs, BRAND.siteUrl)] : []),
+  ...jsonLd.filter((o): o is Record<string, unknown> => !!o),
 ];
 
 // Before first paint: `js` lets below-the-fold sections fade in (brief §3.0).
@@ -57,8 +58,10 @@ const boot = `document.documentElement.classList.add('js')`;
     <link rel="alternate" hreflang="x-default" href={canonical} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="sitemap" href="/sitemap-index.xml" />
+    <link rel="alternate" type="application/rss+xml" title={`${BRAND.name} guides`} href="/guides/rss.xml" />
     <meta name="theme-color" content="#fdfefd" />
-    <meta property="og:type" content="website" />
+    <meta property="og:type" content={ogType} />
+    {modified && <meta property="article:modified_time" content={modified} />}
     <meta property="og:site_name" content={BRAND.name} />
     <meta property="og:locale" content="en_IN" />
     <meta property="og:title" content={title} />
