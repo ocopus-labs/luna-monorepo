@@ -63,7 +63,9 @@ export class CashDrawerController {
       session.user.id,
       dto,
     );
-    return isBlindDrawerViewer(bu?.role) ? blindSessionResponse(opened) : opened;
+    return isBlindDrawerViewer(bu?.role)
+      ? blindSessionResponse(opened)
+      : opened;
   }
 
   /**
@@ -78,7 +80,9 @@ export class CashDrawerController {
     @CurrentBusinessUser() bu: RequestBusinessUser,
   ) {
     const current = await this.cashDrawerService.getCurrentSession(businessId);
-    return isBlindDrawerViewer(bu?.role) ? blindCurrentDrawer(current) : current;
+    return isBlindDrawerViewer(bu?.role)
+      ? blindCurrentDrawer(current)
+      : current;
   }
 
   @Post('close')

@@ -119,14 +119,15 @@ describe('ExpenseController: STAFF read only their own expenses', () => {
     );
   });
 
-  it.each([USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.ACCOUNTANT])(
-    '%s still lists the whole business',
-    async (role) => {
-      const { service, controller } = make();
-      await controller.findAll('b-1', {} as never, session, reqAs(role));
-      expect(service.findAll.mock.calls[0][1].createdBy).toBeUndefined();
-    },
-  );
+  it.each([
+    USER_ROLES.MANAGER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.ACCOUNTANT,
+  ])('%s still lists the whole business', async (role) => {
+    const { service, controller } = make();
+    await controller.findAll('b-1', {} as never, session, reqAs(role));
+    expect(service.findAll.mock.calls[0][1].createdBy).toBeUndefined();
+  });
 
   it('STAFF opening someone else’s expense get a 404', async () => {
     const { service, controller } = make();

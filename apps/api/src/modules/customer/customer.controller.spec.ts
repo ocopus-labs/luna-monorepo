@@ -174,9 +174,19 @@ describe('CustomerController — delegation', () => {
       {} as never,
     );
     await ctrl.listOrders('r-1', 'c-1', { role: 'staff' } as never);
-    expect(customerService.listOrders).toHaveBeenLastCalledWith('r-1', 'c-1', 10, false);
+    expect(customerService.listOrders).toHaveBeenLastCalledWith(
+      'r-1',
+      'c-1',
+      10,
+      false,
+    );
     await ctrl.listOrders('r-1', 'c-1', { role: 'manager' } as never);
-    expect(customerService.listOrders).toHaveBeenLastCalledWith('r-1', 'c-1', 10, true);
+    expect(customerService.listOrders).toHaveBeenLastCalledWith(
+      'r-1',
+      'c-1',
+      10,
+      true,
+    );
   });
 
   it('search moves the term out of the filters', async () => {

@@ -408,8 +408,9 @@ describe('CashDrawerService', () => {
             { blind },
           );
         } catch (e) {
-          return (e as { getResponse: () => { code: string; details: object } })
-            .getResponse();
+          return (
+            e as { getResponse: () => { code: string; details: object } }
+          ).getResponse();
         }
         throw new Error('expected DRAWER_NOTE_REQUIRED');
       };

@@ -91,7 +91,14 @@ const session = { user: { id: 'u-1' } } as never;
 /** No figure the drawer computes may appear anywhere in a blind response. */
 const expectNoComputedMoney = (body: unknown) => {
   const json = JSON.stringify(body);
-  for (const figure of ['3250', '1450', '-150', '-75', 'salesTotal', 'cashInTotal']) {
+  for (const figure of [
+    '3250',
+    '1450',
+    '-150',
+    '-75',
+    'salesTotal',
+    'cashInTotal',
+  ]) {
     expect(json).not.toContain(figure);
   }
 };
@@ -99,7 +106,10 @@ const expectNoComputedMoney = (body: unknown) => {
 describe('CashDrawerController blind count for STAFF', () => {
   it('current: STAFF get blind: true and no expected, totals, movements or last difference', async () => {
     const { controller } = make();
-    const body = await controller.getCurrentSession('b-1', as(USER_ROLES.STAFF));
+    const body = await controller.getCurrentSession(
+      'b-1',
+      as(USER_ROLES.STAFF),
+    );
     expect(body.blind).toBe(true);
     expect(body.session).toMatchObject({
       blind: true,
@@ -156,30 +166,31 @@ describe('CashDrawerController blind count for STAFF', () => {
     expect(body.blind).toBe(true);
   });
 
-  it.each([USER_ROLES.MANAGER, USER_ROLES.RESTAURANT_OWNER, USER_ROLES.ACCOUNTANT])(
-    '%s keep the full drawer',
-    async (role) => {
-      const { controller, service } = make();
-      const current = await controller.getCurrentSession('b-1', as(role));
-      expect(current.blind).toBe(false);
-      expect(current.session?.expectedAmount).toBe(3250);
-      expect(current.session?.totals).toEqual(TOTALS);
-      expect(current.session?.movements).toHaveLength(1);
-      expect(current.lastClosed?.difference).toBe(-75);
+  it.each([
+    USER_ROLES.MANAGER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.ACCOUNTANT,
+  ])('%s keep the full drawer', async (role) => {
+    const { controller, service } = make();
+    const current = await controller.getCurrentSession('b-1', as(role));
+    expect(current.blind).toBe(false);
+    expect(current.session?.expectedAmount).toBe(3250);
+    expect(current.session?.totals).toEqual(TOTALS);
+    expect(current.session?.movements).toHaveLength(1);
+    expect(current.lastClosed?.difference).toBe(-75);
 
-      const closed = await controller.closeDrawer(
-        'b-1',
-        { actualAmount: 3100 } as never,
-        session,
-        as(role),
-      );
-      expect(service.closeDrawer).toHaveBeenLastCalledWith(
-        'b-1',
-        'u-1',
-        { actualAmount: 3100 },
-        { blind: false },
-      );
-      expect(closed.session.difference).toBe(-150);
-    },
-  );
+    const closed = await controller.closeDrawer(
+      'b-1',
+      { actualAmount: 3100 } as never,
+      session,
+      as(role),
+    );
+    expect(service.closeDrawer).toHaveBeenLastCalledWith(
+      'b-1',
+      'u-1',
+      { actualAmount: 3100 },
+      { blind: false },
+    );
+    expect(closed.session.difference).toBe(-150);
+  });
 });

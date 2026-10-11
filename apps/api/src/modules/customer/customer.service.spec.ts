@@ -87,13 +87,11 @@ const makeMocks = () => {
   };
   const prisma = {
     restaurant: {
-      findUnique: jest
-        .fn()
-        .mockResolvedValue({
-          name: 'Chai Point',
-          timezone: 'Asia/Kolkata',
-          enabledFeatures: [],
-        }),
+      findUnique: jest.fn().mockResolvedValue({
+        name: 'Chai Point',
+        timezone: 'Asia/Kolkata',
+        enabledFeatures: [],
+      }),
     },
     customer: {
       findFirst: jest.fn().mockResolvedValue(null),
@@ -651,7 +649,10 @@ describe('CustomerService — live-row guards, delete, figures, export', () => {
         prisma.customer.findMany.mockResolvedValue([listRow()]);
         prisma.$queryRaw.mockResolvedValue(AGG);
         const res = await service.list('r-1', {} as any, viewer);
-        expect(res.customers[0]).toMatchObject({ visits: 4, spendNet: expected });
+        expect(res.customers[0]).toMatchObject({
+          visits: 4,
+          spendNet: expected,
+        });
       }
     });
 

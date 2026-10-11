@@ -274,16 +274,16 @@
             <dd class="text-foreground">{money((countedMinor ?? 0) / 100, currency)}</dd>
           </div>
           {#if diff}<div class="flex justify-between py-3">
-            <dt class="font-medium text-foreground">Difference</dt>
-            <dd
-              class={cn(
-                'inline-flex items-center gap-1 font-semibold',
-                diff ? toneText[diff.tone] : '',
-              )}
-            >
-              {#if diff?.icon}<Icon name={diff.icon} size={16} />{/if}{diff?.label}
-            </dd>
-          </div>{/if}
+              <dt class="font-medium text-foreground">Difference</dt>
+              <dd
+                class={cn(
+                  'inline-flex items-center gap-1 font-semibold',
+                  diff ? toneText[diff.tone] : '',
+                )}
+              >
+                {#if diff?.icon}<Icon name={diff.icon} size={16} />{/if}{diff?.label}
+              </dd>
+            </div>{/if}
         </dl>
         {#if blind && needsNote}
           <Field.Root invalid={noteError && !notes.trim()} required>

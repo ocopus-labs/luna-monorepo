@@ -620,7 +620,9 @@ export class CustomerService {
         status: o.status,
         paymentStatus: o.paymentStatus,
         total: money
-          ? roundMoney(Number((o.pricing as { total?: unknown } | null)?.total ?? 0))
+          ? roundMoney(
+              Number((o.pricing as { total?: unknown } | null)?.total ?? 0),
+            )
           : null,
         createdAt: o.createdAt,
       })),
