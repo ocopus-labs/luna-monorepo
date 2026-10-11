@@ -4,6 +4,7 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 }));
 jest.mock('src/lib/common', () => ({
   BusinessRoles: () => () => undefined,
+  RequireBusinessFeature: () => () => undefined,
   HttpCacheTTL: () => () => undefined,
   Sanitize: () => () => undefined,
   generateCsv: jest.fn(),

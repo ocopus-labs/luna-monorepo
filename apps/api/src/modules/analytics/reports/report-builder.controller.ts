@@ -46,7 +46,8 @@ import {
  */
 @Controller('business/:businessId/analytics/reports')
 @ApiParam({ name: 'businessId', type: String })
-@RequireBusinessFeature('analytics')
+// The report builder is full analytics (plans v2, GROWTH and above).
+@RequireBusinessFeature('full-analytics')
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 @BusinessRoles(
   USER_ROLES.SUPER_ADMIN,

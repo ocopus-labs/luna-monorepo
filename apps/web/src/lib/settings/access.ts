@@ -246,9 +246,5 @@ export const OWNERS_ONLY = 'Only owners can change this.';
 export const MANAGERS_PLUS = 'Only owners and managers can change this.';
 export const FEATURES_OWNERS = 'Only owners can turn features on or off.';
 
-/** Plan tiers as people read them. */
-export const TIER_LABELS: Readonly<Record<string, string>> = {
-  FREE: 'Free',
-  PRO: 'Pro',
-  ENTERPRISE: 'Enterprise',
-};
+/** Plan tiers as people read them (the domain's labels, all five tiers). */
+export { TIER_LABELS } from '@ocopus/domain';

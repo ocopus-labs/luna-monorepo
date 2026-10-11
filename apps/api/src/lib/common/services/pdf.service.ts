@@ -636,7 +636,7 @@ export class PdfService {
               data.seller.email,
             ]),
             {
-              width: 'auto',
+              width: 250,
               stack: [
                 {
                   text: title.toUpperCase(),

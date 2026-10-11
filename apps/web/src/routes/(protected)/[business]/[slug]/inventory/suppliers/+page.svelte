@@ -39,6 +39,7 @@
   import SupplierFormDialog from '$lib/inventory/SupplierFormDialog.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -210,17 +211,21 @@
     title="Suppliers"
     lead="Who you buy from."
   />
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled'
-      ? 'Inventory is turned off'
-      : 'You can’t open suppliers'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features.'
-      : `Your role in ${p.businessName} doesn’t include purchasing.`}
-    href={featureHref}
-    action="Open Features"
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled'
+        ? 'Inventory is turned off'
+        : 'You can’t open suppliers'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features.'
+        : `Your role in ${p.businessName} doesn’t include purchasing.`}
+      href={featureHref}
+      action="Open Features"
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <InventoryHeader

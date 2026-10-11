@@ -44,6 +44,7 @@
   import SupplierPicker from '$lib/inventory/SupplierPicker.svelte';
   import SectionView from '$lib/section/SectionView.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
+  import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
 
@@ -121,15 +122,19 @@
 {#if !p || !access}
   <!-- the tenant layout renders the outcome -->
 {:else if !access.purchaseOrders}
-  <StateNotice
-    icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
-    title={access.reason === 'feature_disabled'
-      ? 'Inventory is turned off'
-      : 'You can’t open purchase orders'}
-    body={access.reason === 'feature_disabled'
-      ? 'Turn on Inventory in Settings → Features to order stock.'
-      : `Your role in ${p.businessName} doesn’t include purchasing.`}
-  />
+  {#if access.reason === 'plan'}
+    <PlanLockedNotice feature="inventory" tenant={p.tenant} owner={access.canEnableFeature} />
+  {:else}
+    <StateNotice
+      icon={access.reason === 'feature_disabled' ? 'lock' : 'forbidden'}
+      title={access.reason === 'feature_disabled'
+        ? 'Inventory is turned off'
+        : 'You can’t open purchase orders'}
+      body={access.reason === 'feature_disabled'
+        ? 'Turn on Inventory in Settings → Features to order stock.'
+        : `Your role in ${p.businessName} doesn’t include purchasing.`}
+    />
+  {/if}
 {:else}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8">
     <Button

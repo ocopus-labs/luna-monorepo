@@ -7,6 +7,7 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import { Badge, Button, EmptyState, ErrorState, Icon, StatusBadge, Table } from '@ocopus/ui';
+  import { TIER_LABELS, planSlugToTier } from '@ocopus/domain';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import { publicEnv } from '$lib/env';
@@ -29,6 +30,11 @@
     () => ({ isEmpty: (r) => r.length === 0 }),
   );
   const fmt = new Intl.NumberFormat('en-IN');
+  const list = (amount: string, currency: string) =>
+    formatMoney(amount, currency, { trimZeroFraction: true });
+  /** A paid tier priced 0: custom pricing, sold by talking to us. */
+  const contactSales = (p: { slug: string; priceMonthly: string }) =>
+    planSlugToTier(p.slug) !== 'FREE' && Number(p.priceMonthly) === 0;
 </script>
 
 <svelte:head><title>Plans · Admin · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -46,7 +52,7 @@
   {#if section.current.status === 'loading'}
     <TableSkeleton
       label="Loading plans"
-      headers={['Plan', 'Price', 'Team', 'Orders', 'Subscribers', 'Listing']}
+      headers={['Plan', 'Tier', 'Price', 'Team', 'Bills', 'Subscribers', 'Listing']}
       rows={4}
     />
   {:else if section.current.status === 'error'}
@@ -64,12 +70,13 @@
       <Table.Header>
         <tr class="border-b">
           <Table.Head>Plan</Table.Head>
+          <Table.Head>Tier</Table.Head>
           <Table.Head numeric>Price / month</Table.Head>
           <Table.Head>Team members</Table.Head>
-          <Table.Head>Orders / month</Table.Head>
+          <Table.Head>Bills / month</Table.Head>
           <Table.Head numeric>Subscribers</Table.Head>
           <Table.Head>Listing</Table.Head>
-          <Table.Head>Dodo product</Table.Head>
+          <Table.Head>Payment product</Table.Head>
         </tr>
       </Table.Header>
       <Table.Body>
@@ -89,11 +96,19 @@
               </div>
               <span class="font-mono text-xs text-muted-foreground">{p.slug}</span>
             </Table.Cell>
+            <Table.Cell><Badge tone="neutral">{TIER_LABELS[planSlugToTier(p.slug)]}</Badge></Table.Cell>
             <Table.Cell numeric class="text-sm font-medium">
-              {p.slug === 'free' ? 'Free' : formatMoney(p.priceMonthly, p.currency)}
+              {#if planSlugToTier(p.slug) === 'FREE'}Free{:else if contactSales(p)}Custom{:else}{list(
+                  p.priceMonthly,
+                  p.currency,
+                )}{/if}
+              {#if p.priceYearly && Number(p.priceYearly) > 0}<span
+                  class="block text-xs font-normal text-muted-foreground"
+                  >{list(p.priceYearly, p.currency)} a year</span
+                >{/if}
             </Table.Cell>
             <Table.Cell class="text-sm">{planLimitText(p.maxTeamMembers, 'members')}</Table.Cell>
-            <Table.Cell class="text-sm">{planLimitText(p.maxOrdersPerMonth, 'orders')}</Table.Cell>
+            <Table.Cell class="text-sm">{planLimitText(p.maxOrdersPerMonth, 'bills')}</Table.Cell>
             <Table.Cell numeric class="text-sm tabular-nums">
               {fmt.format(p.liveSubscribers)}
               {#if p.scheduledSubscribers > 0}<span class="block text-xs text-muted-foreground"
@@ -109,9 +124,13 @@
                   label="Public"
                 />{:else}<StatusBadge tone="info" label="Private" />{/if}
             </Table.Cell>
-            <Table.Cell class="font-mono text-xs text-muted-foreground"
-              >{p.dodoProductId ?? '—'}</Table.Cell
-            >
+            <Table.Cell class="text-xs text-muted-foreground">
+              {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
+                >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
+                online{:else}<span class="text-warning"
+                  >None yet</span
+                >{/if}
+            </Table.Cell>
           </Table.Row>
         {/each}
       </Table.Body>

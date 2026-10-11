@@ -14,7 +14,9 @@ import {
   getAvailableFeatures,
   getFeatureBySlug,
   getFeatureTypeConfig,
+  FREE_PICK_SLUGS,
   TIER_ORDER,
+  tierRank,
   type FeatureTier,
 } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
@@ -389,8 +391,10 @@ export class SubscriptionService implements OnModuleInit {
     const available = new Set(
       getAvailableFeatures(tier, biz.type).map((f) => f.slug),
     );
-    const slots = tier === 'FREE' ? config.freeExtraSlots : Infinity;
-    let extras = 0;
+    // Plans v2: only the Free picks are slot-limited, and only on FREE; the
+    // oldest picks (enabledFeatures order) are the ones kept.
+    const slots = tierRank(tier) === 0 ? config.freeExtraSlots : Infinity;
+    let picks = 0;
     const kept: string[] = [];
     for (const slug of biz.enabledFeatures) {
       if (core.has(slug)) {
@@ -398,8 +402,10 @@ export class SubscriptionService implements OnModuleInit {
         continue;
       }
       if (!available.has(slug)) continue;
-      if (extras >= slots) continue;
-      extras++;
+      if (FREE_PICK_SLUGS.includes(slug)) {
+        if (picks >= slots) continue;
+        picks++;
+      }
       kept.push(slug);
     }
     return kept;
@@ -634,7 +640,8 @@ export class SubscriptionService implements OnModuleInit {
   // ── Reads for other modules ────────────────────────────────────────────
 
   /**
-   * Franchise gate (D13, FRN-FR-04/08): a franchise needs a PRO-tier plan on
+   * Franchise gate (D13, FRN-FR-04/08; plans v2 moves it to Enterprise): a
+   * franchise needs an ENTERPRISE-tier plan on
    * a business the owner founds it from. Phase A has no founding-business
    * field on the create request, so any active business the owner owns on
    * PRO or above qualifies. Replaces the account-plan `maxLocations` check.
@@ -651,12 +658,12 @@ export class SubscriptionService implements OnModuleInit {
     });
     for (const b of owned) {
       const { tier } = await this.getEntitlement(b.id);
-      if (TIER_ORDER[tier] >= TIER_ORDER.PRO) return { allowed: true };
+      if (TIER_ORDER[tier] >= TIER_ORDER.ENTERPRISE) return { allowed: true };
     }
     return {
       allowed: false,
       message:
-        'A franchise needs a business on the Pro plan or above. Upgrade the business you want to run it from.',
+        'A franchise needs a business on the Enterprise plan. Contact us to set it up for the business you want to run it from.',
     };
   }
 

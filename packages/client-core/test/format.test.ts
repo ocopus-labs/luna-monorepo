@@ -11,6 +11,13 @@ import {
 } from '../src';
 
 describe('formatMoney (FND-FR-81)', () => {
+  it('drops a zero fraction only when asked (list prices)', () => {
+    expect(formatMoney('299.00', 'INR', { trimZeroFraction: true })).toBe('₹299');
+    expect(formatMoney('2990.00', 'INR', { trimZeroFraction: true })).toBe('₹2,990');
+    expect(formatMoney('249.50', 'INR', { trimZeroFraction: true })).toBe('₹249.50');
+    expect(formatMoney('299.00', 'INR')).toBe('₹299.00');
+  });
+
   it('uses lakh grouping for INR under en-IN', () => {
     expect(formatMoney(100000, 'INR')).toBe('₹1,00,000.00');
     expect(formatMoney('124500', 'INR')).toBe('₹1,24,500.00');

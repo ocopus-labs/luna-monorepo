@@ -6,7 +6,11 @@
  */
 
 import { ApiProperty } from '@nestjs/swagger';
-import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+import {
+  BUSINESS_PALETTES,
+  type BusinessPalette,
+  type FeatureTier,
+} from '@ocopus/domain';
 
 /** The tax switches the shell reads (the GST nav entry, finance-brief §2.1). */
 export class BusinessTaxFlagsDto {
@@ -101,8 +105,8 @@ export class BusinessListResponseDto {
 export class BusinessPlanSummaryDto {
   planSlug: string;
   planName: string;
-  @ApiProperty({ enum: ['FREE', 'PRO', 'ENTERPRISE'] })
-  tier: 'FREE' | 'PRO' | 'ENTERPRISE';
+  @ApiProperty({ enum: ['FREE', 'STARTER', 'GROWTH', 'PRO', 'ENTERPRISE'] })
+  tier: FeatureTier;
   @ApiProperty({ enum: ['paid', 'comp', 'trial', 'grace', 'free'] })
   entitled: 'paid' | 'comp' | 'trial' | 'grace' | 'free';
   /** Row status, or `none` when the business has no row (Free rules). */

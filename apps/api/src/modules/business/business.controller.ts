@@ -26,7 +26,8 @@ const FEATURE_KEY_BODY = {
     properties: {
       featureKey: {
         type: 'string' as const,
-        enum: FEATURE_REGISTRY.map((f) => f.slug),
+        // Plan-only features (full-analytics) have no switch.
+        enum: FEATURE_REGISTRY.filter((f) => !f.planOnly).map((f) => f.slug),
       },
     },
   },

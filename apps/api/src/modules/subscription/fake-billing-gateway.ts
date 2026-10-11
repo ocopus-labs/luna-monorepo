@@ -9,7 +9,12 @@ import type {
 } from './billing-gateway';
 import type { DodoEventPayload } from './billing-webhook.service';
 import { primaryFrontendUrl } from 'src/lib/common/utils';
-import { billingConfig, chargeForPrice, rateBpOf } from 'src/lib/billing';
+import {
+  billingConfig,
+  chargeForPrice,
+  rateBpOf,
+  splitPlatformTax,
+} from 'src/lib/billing';
 
 type Sink = (eventId: string, payload: DodoEventPayload) => Promise<unknown>;
 
@@ -97,14 +102,24 @@ export class FakeBillingGateway implements BillingGateway {
       customerId: input.customer.customerId || `fake_cus_${randomUUID()}`,
     };
     this.subs.set(sub.id, sub);
-    const rateBp = rateBpOf(billingConfig().gstRatePercent);
+    const cfg = billingConfig();
+    // Plans v2 prices are ex-GST (D2): charge price × (1 + rate), to the
+    // paisa. A GST-inclusive product charges the price as it is; either way
+    // our invoice splits the charged amount.
+    const total = cfg.pricesTaxExclusive
+      ? chargeForPrice(sub.amount, rateBpOf(cfg.gstRatePercent))
+      : sub.amount;
+    const taxable = splitPlatformTax(
+      total,
+      rateBpOf(cfg.gstRatePercent),
+      'inter',
+    ).taxablePaise;
     this.emit('subscription.active', sub);
     this.emit('payment.succeeded', sub, {
       payload_type: 'Payment',
       payment_id: `fake_pay_${randomUUID()}`,
-      // Tax-exclusive price × (1 + rate), the paisa-exact rule (D2).
-      total_amount: chargeForPrice(sub.amount, rateBp),
-      tax: chargeForPrice(sub.amount, rateBp) - sub.amount,
+      total_amount: total,
+      tax: total - taxable,
       created_at: now.toISOString(),
       invoice_url: `${primaryFrontendUrl()}/credits`,
     });

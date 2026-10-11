@@ -3,7 +3,7 @@ import {
   type HttpMethod,
   type RouteCapability,
 } from './capabilities';
-import { getFeatureTypeConfig } from './feature-registry';
+import { getFeatureBySlug, getFeatureTypeConfig } from './feature-registry';
 import { LAUNCH_CONFIG, type LaunchConfig } from './launch-config';
 
 /**
@@ -46,7 +46,8 @@ export interface CapabilityContext {
   /**
    * What this business's plan grants, keyed by registry slug (`kds`,
    * `ai-assistant`, `api`, `white-label`); derived from the server-resolved
-   * tier (D7). null = Free.
+   * tier and the Free picks (`featureGranted`, D7). null = Free, where a
+   * plan-only feature is not granted and toggles are trusted.
    */
   readonly planFeatures?: Readonly<Record<string, unknown>> | null;
   readonly graceActive?: boolean;
@@ -138,11 +139,22 @@ export function can(
     ...typeConfig.coreFeatures,
     ...typeConfig.availableFeatures,
   ]);
+  // A plan grants, a toggle enables: an enabled feature the plan doesn't
+  // grant is `plan` (the API's FEATURE_NOT_IN_PLAN). A plan-only feature
+  // (`full-analytics`) has no toggle, so only the plan is checked.
   const featureDenial = (feature: string): CapabilityResult | undefined => {
+    if (getFeatureBySlug(feature)?.planOnly) {
+      return ctx.planFeatures?.[feature] ? undefined : deny('plan', feature);
+    }
     if (!offered.has(feature))
       return deny('feature_unavailable_for_type', feature);
     if (!ctx.enabledFeatures.includes(feature))
       return deny('feature_disabled', feature);
+    // While the business's feature grace is open the API still serves reads
+    // of a switched-on feature the plan dropped (FEATURE_GRACE_READONLY on
+    // writes, below); outside it, FEATURE_NOT_IN_PLAN.
+    if (ctx.planFeatures && ctx.planFeatures[feature] === false && !ctx.graceActive)
+      return deny('plan', feature);
     return undefined;
   };
   for (const feature of surfaceFeatures) {
@@ -156,13 +168,20 @@ export function can(
     if (denials.length === routeLive.length) {
       // Prefer "switched off" (actionable) over "not offered for this type".
       return (
+        denials.find((d) => !d.allowed && d.reason === 'plan') ??
         denials.find((d) => !d.allowed && d.reason === 'feature_disabled') ??
         denials[0]
       );
     }
   }
 
-  if (route?.plan && !ctx.planFeatures?.[route.plan]) return deny('plan');
+  const planOnlyRoute = !!route?.plan && !!getFeatureBySlug(route.plan)?.planOnly;
+  if (
+    route?.plan &&
+    !ctx.planFeatures?.[route.plan] &&
+    (planOnlyRoute || !ctx.graceActive)
+  )
+    return deny('plan');
 
   if (
     req.write &&

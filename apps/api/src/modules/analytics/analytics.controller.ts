@@ -98,7 +98,9 @@ export class HomeController {
  * Analytics on the one definition of sales (analytics-brief §7). Money
  * routes are role-gated (BE-ANA-02): the overview for revenue roles, the
  * rest for MANAGER and above. `analytics` is core for every type
- * (BE-ANA-17); the feature guard stays as a defensive check.
+ * (BE-ANA-17); the feature guard stays as a defensive check. Trends,
+ * breakdowns, heatmap, item/staff reports and exports are full analytics
+ * (plans v2): `full-analytics`, granted by GROWTH and above, no toggle.
  */
 @Controller('business/:businessId/analytics')
 @RequireBusinessFeature('analytics')
@@ -141,6 +143,7 @@ export class AnalyticsController {
 
   /** an10: net/gross/refunds/bills per day (or week) with the comparison period. */
   @Get('trend')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...ANALYTICS_ROLES)
   @ApiOkResponse({ type: AnalyticsTrendResponseDto })
   getTrend(
@@ -153,6 +156,7 @@ export class AnalyticsController {
 
   /** an10–an12: ranked rows by item, category, source, staff or payment method. */
   @Get('breakdown')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...ANALYTICS_ROLES)
   @ApiOkResponse({ type: AnalyticsBreakdownResponseDto })
   getBreakdown(
@@ -165,6 +169,7 @@ export class AnalyticsController {
 
   /** an11: orders placed by weekday × hour on the business clock (M19, D6). */
   @Get('heatmap')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...ANALYTICS_ROLES)
   @ApiOkResponse({ type: AnalyticsHeatmapResponseDto })
   getHeatmap(
@@ -176,6 +181,7 @@ export class AnalyticsController {
   }
 
   @Get('top-items')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...ANALYTICS_ROLES)
   @ApiOkResponse({ type: TopItemsResponseDto })
   getTopItems(
@@ -191,6 +197,7 @@ export class AnalyticsController {
   }
 
   @Get('staff')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...ANALYTICS_ROLES)
   @ApiOkResponse({ type: StaffSalesResponseDto })
   getStaffPerformance(
@@ -205,6 +212,7 @@ export class AnalyticsController {
    * from the `sales_daily` rollup, today live (D8); uncached.
    */
   @Get('report')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...REVENUE_ROLES)
   @ApiOkResponse({ type: ReportHubResponseDto })
   getReport(
@@ -220,6 +228,7 @@ export class AnalyticsController {
    * payload; first line names the period and timezone. Audited.
    */
   @Get('report/export')
+  @RequireBusinessFeature('full-analytics')
   @BusinessRoles(...REVENUE_ROLES)
   @ApiProduces('text/csv')
   async exportReport(

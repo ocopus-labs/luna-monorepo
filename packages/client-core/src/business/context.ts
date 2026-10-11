@@ -3,7 +3,7 @@ import {
   LAUNCH_CONFIG,
   FEATURE_REGISTRY,
   FEATURE_TIERS,
-  TIER_ORDER,
+  featureGranted,
   planSlugToTier,
   resolveBusinessPalette,
   type BusinessPalette,
@@ -125,22 +125,32 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
   };
 }
 
-/** Every registry feature the tier grants, by slug (`can()`'s plan check). */
-function featuresForTier(tier: FeatureTier): Record<string, boolean> {
-  const level = TIER_ORDER[tier] ?? 0;
+/**
+ * Every registry feature the plan grants, by slug (`can()`'s plan check):
+ * the tier, plus the Free picks among the enabled features (`featureGranted`,
+ * the rule the API's FeatureAccessGuard applies).
+ */
+export function featuresForTier(
+  tier: FeatureTier,
+  enabledFeatures: readonly string[] = [],
+): Record<string, boolean> {
   const out: Record<string, boolean> = {};
-  for (const f of FEATURE_REGISTRY) out[f.slug] = level >= TIER_ORDER[f.minimumTier];
+  for (const f of FEATURE_REGISTRY) out[f.slug] = featureGranted(tier, f.slug, enabledFeatures);
   return out;
 }
 
-function toSubscription(raw: BusinessPlanSummary, tier: FeatureTier): SubscriptionView {
+function toSubscription(
+  raw: BusinessPlanSummary,
+  tier: FeatureTier,
+  enabledFeatures: readonly string[],
+): SubscriptionView {
   return {
     status: raw.status,
     cancelAtPeriodEnd: raw.cancelAtPeriodEnd,
     currentPeriodEnd: raw.currentPeriodEnd ?? null,
     planSlug: raw.planSlug,
     planName: raw.planName,
-    planFeatures: featuresForTier(tier),
+    planFeatures: featuresForTier(tier, enabledFeatures),
   };
 }
 
@@ -153,7 +163,7 @@ export function parseBusinessContext(
   const tier: FeatureTier = FEATURE_TIERS.includes(raw.billing.tier)
     ? raw.billing.tier
     : planSlugToTier(raw.billing.planSlug);
-  const subscription = toSubscription(raw.billing, tier);
+  const subscription = toSubscription(raw.billing, tier, business.enabledFeatures);
   const grace = business.featureGraceExpiresAt ? Date.parse(business.featureGraceExpiresAt) : NaN;
   return {
     business,
