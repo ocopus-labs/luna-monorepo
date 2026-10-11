@@ -28,11 +28,15 @@ export async function setBoard(
   await host.call('PATCH', `/api/v1/business/${host.business.id}/settings`, { display });
 }
 
-/** A takeaway chai: shows in Preparing once placed (POS orders start `active`). */
+/**
+ * A takeaway Paneer tikka: shows in Preparing once placed (POS orders start
+ * `active`). Food, not a drink: `seedPosMenu`'s Drinks are ready to serve, so
+ * a drinks-only order is `ready` as it is placed.
+ */
 export async function takeaway(b: BoardHost): Promise<SeededOrder> {
   return createOrder(b.host, {
     orderType: 'takeaway',
-    items: [{ menuItemId: b.menu.chai, name: 'Masala chai', quantity: 1, basePrice: 40 }],
+    items: [{ menuItemId: b.menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 }],
   });
 }
 

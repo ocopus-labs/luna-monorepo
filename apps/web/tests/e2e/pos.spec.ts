@@ -334,7 +334,8 @@ test('dine-in: Send to kitchen needs a table, seats it on create and prints the 
   await signedIn(page, host.email);
   await page.setViewportSize({ width: 1280, height: 800 });
   await openTill(page);
-  await tile(page, 'Masala chai').click();
+  // Food: a ready-to-serve drink has nothing for the kitchen (no KOT).
+  await tile(page, 'Paneer tikka').click();
   await expect(total(page)).toBeVisible();
   // No table: Send opens the table picker instead.
   await ticket(page)
@@ -375,6 +376,25 @@ test('dine-in: Send to kitchen needs a table, seats it on create and prints the 
   await expect(payment(page)).toBeVisible();
   await page.keyboard.press('Enter');
   await expect(paid(page)).toBeVisible();
+});
+
+test('dine-in drinks only: ready to serve, nothing for the kitchen, no KOT', async ({ page }) => {
+  const writes = watchWrites(page);
+  await signedIn(page, host.email);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await openTill(page);
+  await tile(page, 'Masala chai').click();
+  await ticket(page).getByRole('button', { name: 'Choose a table' }).click();
+  await page.getByRole('button', { name: /^Table T1\W+Free/ }).click();
+  await expect(total(page)).toBeVisible();
+  await ticket(page)
+    .getByRole('button', { name: /^Send to kitchen/ })
+    .click();
+  await expect(page.getByText(/^Order .* sent · Table T1$/)).toBeVisible();
+  await expect(page.getByText('Ready to serve. Nothing goes to the kitchen.')).toBeVisible();
+  const create = writes.find((w) => w.path === '/orders')!;
+  expect(create.body).toMatchObject({ orderType: 'dine_in' });
+  expect(writes.filter((w) => w.path.endsWith('/print-kot'))).toHaveLength(0);
 });
 
 test('a later round goes to the open order with POST …/orders/:id/items', async ({ page }) => {

@@ -121,7 +121,11 @@ export async function orderTotal(host: Owner, orderId: string): Promise<number> 
   return Number((r.order ?? r).pricing!.total);
 }
 
-/** The public QR routes' hourly per-IP limit is spent (20 orders an hour). */
+/**
+ * The public QR routes' hourly per-IP limit is spent (20 orders an hour;
+ * `QR_PLACE_HOURLY_LIMIT` raises it on a local API). The per-minute window
+ * (5 a minute) is waited out instead: a run places more than five.
+ */
 export class QrLimitError extends Error {
   constructor(readonly retryAfterSeconds: number) {
     super(`QR ordering is rate-limited for ${retryAfterSeconds} s`);
@@ -151,7 +155,7 @@ export async function qrOrder(
     });
     if (res.status === 429 && attempt < 8) {
       const wait = Number(res.headers.get('retry-after') ?? 5);
-      if (wait > 30) throw new QrLimitError(wait);
+      if (wait > 65) throw new QrLimitError(wait);
       await sleep((wait + 0.5) * 1000);
       continue;
     }
@@ -214,7 +218,7 @@ export async function selfReport(trackingToken: string, amount: number, referenc
     });
     if (res.status === 429 && attempt < 8) {
       const wait = Number(res.headers.get('retry-after') ?? 5);
-      if (wait > 30) throw new QrLimitError(wait);
+      if (wait > 65) throw new QrLimitError(wait);
       await sleep((wait + 0.5) * 1000);
       continue;
     }
@@ -295,16 +299,20 @@ export async function seedOrdersScenario(host: Owner): Promise<OrdersScenario> {
   const payment = await payCash(host, completed.id, total);
   await refund(host, payment.id, 40);
 
+  // Drinks are ready to serve (`seedPosMenu`): their lines start `ready`,
+  // skip the KDS and can only be marked served. Kitchen stages are walked on
+  // food (Paneer tikka), never on a drink.
   const dineIn = await createOrder(host, { orderType: 'dine_in', tableId: tables[0]!.id, items: [paneer(2), chai(2, 'Less sugar'), soda(1)] });
   await itemStatus(host, dineIn, 0, 'preparing');
-  await itemStatus(host, dineIn, 2, 'ready');
 
   const takeaway = await createOrder(host, { orderType: 'takeaway', items: [paneer(1), soda(2)] });
-  const urgent = await createOrder(host, { orderType: 'takeaway', priority: 'urgent', items: [chai(3, 'Extra hot'), paneer(1)] });
+  const urgent = await createOrder(host, { orderType: 'takeaway', priority: 'urgent', items: [paneer(1), chai(3, 'Extra hot')] });
   await itemStatus(host, urgent, 0, 'preparing');
 
-  const ready = await createOrder(host, { orderType: 'dine_in', tableId: tables[1]!.id, items: [soda(2), chai(1)] });
-  await allItems(host, ready, 'ready');
+  // Ready for pickup: the kitchen finished the food; the drinks were ready from the start.
+  const ready = await createOrder(host, { orderType: 'dine_in', tableId: tables[1]!.id, items: [paneer(1), soda(2), chai(1)] });
+  await itemStatus(host, ready, 0, 'preparing');
+  await itemStatus(host, ready, 0, 'ready');
 
   const qr = { menuItemId: menu.paneer, name: 'Paneer tikka', quantity: 1, basePrice: 260 };
   let reportedOrder: { id: string; orderNumber: string } | null = null;
