@@ -35,4 +35,31 @@ describe('billingConfig', () => {
       fakeRefused: true,
     });
   });
+
+  it('BILLING_DODO_FAKE keeps Dodo rows on the fake next to real Razorpay, never in production', () => {
+    process.env.BILLING_GATEWAY = 'razorpay';
+    process.env.BILLING_DODO_FAKE = '1';
+    process.env.NODE_ENV = 'development';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      razorpayCheckout: true,
+      dodoFake: true,
+      fakeRefused: false,
+    });
+    process.env.NODE_ENV = 'production';
+    expect(billingConfig()).toMatchObject({
+      gateway: 'razorpay',
+      dodoFake: false,
+      fakeRefused: true,
+    });
+  });
+
+  it('Dodo rows use the real Dodo only when neither fake is asked for', () => {
+    delete process.env.BILLING_DODO_FAKE;
+    process.env.NODE_ENV = 'development';
+    process.env.BILLING_GATEWAY = 'razorpay';
+    expect(billingConfig().dodoFake).toBe(false);
+    process.env.BILLING_GATEWAY = 'fake';
+    expect(billingConfig().dodoFake).toBe(true);
+  });
 });

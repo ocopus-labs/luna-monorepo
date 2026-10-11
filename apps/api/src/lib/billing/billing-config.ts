@@ -43,8 +43,18 @@ export interface BillingConfig {
    * (e2e only, a Razorpay stand-in; refused in production).
    */
   gateway: 'dodo' | 'razorpay' | 'fake';
-  /** `BILLING_GATEWAY=fake` was asked for under NODE_ENV=production. */
+  /**
+   * `BILLING_GATEWAY=fake`, or `BILLING_DODO_FAKE=1`, was asked for under
+   * NODE_ENV=production.
+   */
   fakeRefused: boolean;
+  /**
+   * Dodo rows (legacy subscriptions, the reconcile read) go to the
+   * network-free fake instead of the real Dodo API: `BILLING_GATEWAY=fake`,
+   * or `BILLING_DODO_FAKE=1` alongside `BILLING_GATEWAY=razorpay` to test real
+   * Razorpay (test mode) without ever calling Dodo. Never in production.
+   */
+  dodoFake: boolean;
   /** New checkouts go through the Razorpay pipeline (real or fake). */
   razorpayCheckout: boolean;
   rzp: RzpBillingConfig;
@@ -165,7 +175,9 @@ export function rzpBillingUsable(): boolean {
 export function billingConfig(): BillingConfig {
   const asked = (process.env.BILLING_GATEWAY ?? '').toLowerCase();
   const wantsFake = asked === 'fake';
-  const fake = wantsFake && process.env.NODE_ENV !== 'production';
+  const isProduction = process.env.NODE_ENV === 'production';
+  const fake = wantsFake && !isProduction;
+  const wantsDodoFake = bool('BILLING_DODO_FAKE', false);
   const gateway: BillingConfig['gateway'] = fake
     ? 'fake'
     : asked === 'razorpay'
@@ -184,7 +196,8 @@ export function billingConfig(): BillingConfig {
     noticeDailyCap: int('BILLING_NOTICE_DAILY_CAP', 2000, 1),
     noticePerMinute: int('BILLING_NOTICE_PER_MINUTE', 60, 1),
     gateway,
-    fakeRefused: wantsFake && process.env.NODE_ENV === 'production',
+    fakeRefused: (wantsFake || wantsDodoFake) && isProduction,
+    dodoFake: (fake || wantsDodoFake) && !isProduction,
     razorpayCheckout: gateway === 'razorpay' || gateway === 'fake',
     rzp: rzpBillingConfig(),
   };
