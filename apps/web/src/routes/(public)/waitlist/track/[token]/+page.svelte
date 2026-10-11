@@ -54,7 +54,8 @@
     const name = tracker.business.name;
     const { status, position } = tracker.entry;
     if (status === 'notified') return `Table ready · ${name}`;
-    if (status === 'waiting') return `${position <= 1 ? 'Next' : `${ordinal(position)} in line`} · ${name}`;
+    if (status === 'waiting')
+      return `${position <= 1 ? 'Next' : `${ordinal(position)} in line`} · ${name}`;
     return `Waitlist · ${name}`;
   });
 
@@ -205,39 +206,55 @@
           <Skeleton class="mt-3 h-3 w-24 bg-background/15 dark:bg-foreground/10" />
         {:else}
           <div class="flex items-center justify-between gap-3">
-            <p class="text-[0.8125rem] text-background/70 dark:text-muted-foreground">{t.business.name}</p>
+            <p class="text-[0.8125rem] text-background/70 dark:text-muted-foreground">
+              {t.business.name}
+            </p>
             {#if t.business.logo}
               <img src={t.business.logo} alt="" class="size-9 rounded-xl object-cover" />
             {/if}
           </div>
-          <h1 id="spot-title" class="mt-2 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty">
+          <h1
+            id="spot-title"
+            class="mt-2 text-[1.5rem] leading-8 font-semibold tracking-[-0.01em] text-pretty"
+          >
             {waitlistHeadline(t)}
           </h1>
           {#if waitlistDetail(t)}
-            <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">{waitlistDetail(t)}</p>
+            <p class="mt-1 text-sm text-background/70 dark:text-muted-foreground">
+              {waitlistDetail(t)}
+            </p>
           {/if}
 
           {#if t.entry.status === 'waiting'}
-            <p class="mt-6 text-[6rem] leading-none font-bold tracking-[-0.04em] tabular-nums dark:text-primary">
+            <!-- The sheet's ink in light (primary is ~2:1 there), the brand colour in dark. -->
+            <p
+              class="mt-6 text-[6rem] leading-none font-bold tracking-[-0.04em] tabular-nums dark:text-primary"
+            >
               <span class="sr-only">Position&nbsp;</span>{t.entry.position}
             </p>
-            <p class="mt-3 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground">
+            <p
+              class="mt-3 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
+            >
               Joined {clock(t.entry.joinedAt)}
             </p>
           {:else if t.entry.status === 'notified'}
             <div
-              class="table-ready mt-6 flex size-28 items-center justify-center rounded-full bg-primary text-primary-foreground"
+              class="table-ready mt-6 flex size-28 items-center justify-center rounded-full bg-primary text-primary-foreground ring-4 ring-background/70 dark:ring-0"
               aria-hidden="true"
             >
-              <Icon name="seat" variant="duotone" size={24} class="size-12" />
+              <Icon name="seat" variant="duotone" size={24} />
             </div>
             {#if t.entry.notifiedAt}
-              <p class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground">
+              <p
+                class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
+              >
                 Ready since {clock(t.entry.notifiedAt)}
               </p>
             {/if}
           {:else if t.entry.status === 'seated' && t.entry.seatedAt}
-            <p class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground">
+            <p
+              class="mt-4 text-[0.8125rem] text-background/60 tabular-nums dark:text-muted-foreground"
+            >
               Seated {clock(t.entry.seatedAt)}
             </p>
           {/if}
@@ -247,18 +264,27 @@
       <div class="flex flex-col divide-y divide-border px-6 pb-16">
         {#if !online}
           <div class="py-5">
-            <Alert tone="warning" title="You’re offline">This page will update when you’re back.</Alert>
+            <Alert tone="warning" title="You’re offline"
+              >This page will update when you’re back.</Alert
+            >
           </div>
         {/if}
         {#if t}
           {#if !waitlistEnded(t)}
-            <div class="flex items-center justify-between gap-3 py-3 text-[0.8125rem] text-muted-foreground">
+            <div
+              class="flex items-center justify-between gap-3 py-3 text-[0.8125rem] text-muted-foreground"
+            >
               {#if failed}
                 <p role="status">Can’t refresh right now. Retrying…</p>
               {:else if updatedAt !== null}
                 <p class="tabular-nums">Updated {clock(new Date(updatedAt).toISOString())}</p>
               {/if}
-              <Button variant="link" size="sm" class="h-11 px-0 text-muted-foreground" onclick={retryNow}>Refresh</Button>
+              <Button
+                variant="link"
+                size="sm"
+                class="h-11 px-0 text-muted-foreground"
+                onclick={retryNow}>Refresh</Button
+              >
             </div>
           {/if}
           <p class="py-5 text-[0.9375rem] text-pretty">

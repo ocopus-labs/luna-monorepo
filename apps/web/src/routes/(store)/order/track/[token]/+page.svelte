@@ -91,6 +91,9 @@
   const fmt = (n: number) => money(n, currency);
   const zone = $derived(order?.business?.timezone ?? 'Asia/Kolkata');
   const collect = $derived(!!order && readyToCollect(order));
+  // Delivery orders put the drop-area map beside the sheet on desktop; every
+  // other order is one centred column (brief §5.1, as the waitlist tracker).
+  const hasMap = $derived(order?.orderType === 'delivery' && !!order.deliveryArea);
 
   // ── The ready alert (D13): vibrate, title and live region always; the
   // chime only once the guest tapped "Alert me" (the tap unlocks audio).
@@ -290,6 +293,13 @@
       reportOpen = false;
       await refresh();
     } catch (err) {
+      const closed = trackingExpiredOf(err);
+      if (closed) {
+        reportOpen = false;
+        expired = closed;
+        order = null;
+        return;
+      }
       actionError = err instanceof ApiError ? err.message : 'We couldn’t send that. Try again.';
     } finally {
       busy = false;
@@ -303,6 +313,12 @@
       await sendFeedback(storeClient(), token, { rating, ...(comment.trim() && { comment: comment.trim() }) });
       feedbackState = 'sent';
     } catch (err) {
+      const closed = trackingExpiredOf(err);
+      if (closed) {
+        expired = closed;
+        order = null;
+        return;
+      }
       feedbackState = err instanceof ApiError && err.code === 'FEEDBACK_ALREADY_SUBMITTED' ? 'sent' : 'error';
     }
   }
@@ -377,8 +393,8 @@
     </div>
   </main>
 {:else}
-  <div class="min-h-dvh bg-background lg:grid lg:grid-cols-[minmax(0,1fr)_28rem]">
-    {#if order.orderType === 'delivery' && order.deliveryArea}
+  <div class={cn('min-h-dvh bg-background', hasMap ? 'lg:grid lg:grid-cols-[minmax(0,1fr)_28rem]' : 'lg:py-12')}>
+    {#if hasMap && order.deliveryArea}
       <div class="relative h-[42dvh] lg:sticky lg:top-0 lg:order-1 lg:h-dvh">
         <LocationPicker value={order.deliveryArea} onChange={() => {}} readonly class="h-[42dvh] lg:h-dvh" label="Delivery area" />
       </div>
@@ -387,12 +403,16 @@
     <main
       class={cn(
         'relative z-10 flex flex-col',
-        order.orderType === 'delivery' && order.deliveryArea ? '-mt-8 lg:mt-0' : '',
-        'lg:order-2 lg:min-h-dvh lg:border-l lg:border-border',
+        hasMap
+          ? '-mt-8 lg:order-2 lg:mt-0 lg:min-h-dvh lg:border-l lg:border-border'
+          : 'lg:mx-auto lg:w-full lg:max-w-[30rem]',
       )}
     >
       <section
-        class="rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background lg:rounded-none dark:bg-muted dark:text-foreground"
+        class={cn(
+          'rounded-t-[2rem] bg-foreground px-6 pt-7 pb-7 text-background dark:bg-muted dark:text-foreground',
+          hasMap ? 'lg:rounded-none' : 'lg:rounded-[2rem]',
+        )}
         aria-labelledby="status-title"
       >
         <div class="flex items-center justify-between gap-3">
@@ -409,7 +429,7 @@
           <div class="mt-5 flex flex-col items-center text-center" data-ready-moment>
             <p class="text-sm text-background/70 dark:text-muted-foreground">Your number</p>
             <p
-              class="ready-disc mt-3 inline-flex h-40 min-w-40 items-center justify-center rounded-full bg-primary px-8 text-[6rem] leading-none font-bold tracking-[-0.03em] text-primary-foreground tabular-nums"
+              class="ready-disc mt-3 inline-flex h-40 min-w-40 items-center justify-center rounded-full bg-primary px-8 text-[6rem] leading-none font-bold tracking-[-0.03em] text-primary-foreground tabular-nums ring-4 ring-background/70 dark:ring-0"
             >
               <span class="sr-only">Order&nbsp;</span>{order.callNumber}
             </p>
@@ -446,8 +466,11 @@
                 <span
                   class={cn(
                     'flex size-11 shrink-0 items-center justify-center rounded-full',
-                    s.state === 'current' && 'bg-primary text-primary-foreground',
-                    s.state === 'done' && 'text-primary',
+                    // The brand colour is too close to the light sheet for a
+                    // state cue (WCAG 1.4.11): done steps read in the sheet's
+                    // ink there, and the current disc gets an edge.
+                    s.state === 'current' && 'bg-primary text-primary-foreground ring-2 ring-background dark:ring-0',
+                    s.state === 'done' && 'text-background dark:text-primary',
                     s.state === 'upcoming' && 'text-background/40 dark:text-muted-foreground',
                   )}
                 >
@@ -458,7 +481,9 @@
                   <span
                     class={cn(
                       'mx-1 h-0 flex-1 border-t-2 border-dotted',
-                      s.state === 'done' ? 'border-primary' : 'border-background/30 dark:border-border',
+                      s.state === 'done'
+                        ? 'border-background dark:border-primary'
+                        : 'border-background/30 dark:border-muted-foreground/50',
                     )}
                     aria-hidden="true"
                   ></span>

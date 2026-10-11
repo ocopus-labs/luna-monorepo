@@ -33,7 +33,8 @@ function blockOf(err: unknown): { block: WaitlistTrackBlock; expiredName: string
       return { block: 'expired', expiredName: typeof name === 'string' ? name : null };
     }
     if (err.status === 404) return { block: 'missing', expiredName: null };
-    if (err.code === 'BUSINESS_SUSPENDED' || err.status === 403) return { block: 'unavailable', expiredName: null };
+    if (err.code === 'BUSINESS_SUSPENDED' || err.status === 403)
+      return { block: 'unavailable', expiredName: null };
   }
   return { block: 'unreachable', expiredName: null };
 }

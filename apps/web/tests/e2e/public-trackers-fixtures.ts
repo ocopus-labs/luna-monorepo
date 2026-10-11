@@ -80,7 +80,11 @@ export async function onlineTakeaway(seed: TrackerStore): Promise<TrackedSeed> {
 }
 
 /** Accept (when it waits for approval), then on to `status` one kitchen step at a time. */
-export async function moveTo(host: Owner, order: TrackedSeed, status: 'preparing' | 'ready' | 'completed'): Promise<void> {
+export async function moveTo(
+  host: Owner,
+  order: TrackedSeed,
+  status: 'preparing' | 'ready' | 'completed',
+): Promise<void> {
   await accept(host, order.id).catch(() => undefined);
   const path = ['preparing', 'ready', 'completed'] as const;
   for (const step of path.slice(0, path.indexOf(status) + 1)) {
@@ -92,7 +96,9 @@ export async function moveTo(host: Owner, order: TrackedSeed, status: 'preparing
 }
 
 async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
-  const client = new pg.Client({ connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL });
+  const client = new pg.Client({
+    connectionString: process.env.E2E_DATABASE_URL ?? process.env.DATABASE_URL,
+  });
   await client.connect();
   try {
     return await fn(client);
@@ -107,7 +113,10 @@ const utcAgo = (ms: number) => new Date(Date.now() - ms).toISOString().replace('
 /** BE-PUB-08: the order ended 31 days ago (its completion time). */
 export async function closeLongAgo(order: TrackedSeed, days = 31): Promise<void> {
   await db((c) =>
-    c.query(`update orders set actual_completion_time = $1 where id = $2`, [utcAgo(days * 86_400_000), order.id]),
+    c.query(`update orders set actual_completion_time = $1 where id = $2`, [
+      utcAgo(days * 86_400_000),
+      order.id,
+    ]),
   );
 }
 
@@ -117,7 +126,11 @@ export interface WaitlistSeed {
 }
 
 /** A party on the waitlist (staff add them; the token is on the entry). */
-export async function joinWaitlist(host: Owner, name: string, partySize: number): Promise<WaitlistSeed> {
+export async function joinWaitlist(
+  host: Owner,
+  name: string,
+  partySize: number,
+): Promise<WaitlistSeed> {
   const r = await host.call<{ entry: { id: string; trackingToken: string } }>(
     'POST',
     `/api/v1/business/${host.business.id}/waitlist`,
@@ -126,13 +139,24 @@ export async function joinWaitlist(host: Owner, name: string, partySize: number)
   return { id: r.entry.id, trackingToken: r.entry.trackingToken };
 }
 
-export async function waitlistAction(host: Owner, spot: WaitlistSeed, action: 'notify' | 'seat' | 'cancel'): Promise<void> {
-  await host.call('PATCH', `/api/v1/business/${host.business.id}/waitlist/${spot.id}/${action}`, {});
+export async function waitlistAction(
+  host: Owner,
+  spot: WaitlistSeed,
+  action: 'notify' | 'seat' | 'cancel',
+): Promise<void> {
+  await host.call(
+    'PATCH',
+    `/api/v1/business/${host.business.id}/waitlist/${spot.id}/${action}`,
+    {},
+  );
 }
 
 /** D11: the spot ended 25 h ago. */
 export async function endedLongAgo(spot: WaitlistSeed, hours = 25): Promise<void> {
   await db((c) =>
-    c.query(`update waitlist_entries set updated_at = $1 where id = $2`, [utcAgo(hours * 3_600_000), spot.id]),
+    c.query(`update waitlist_entries set updated_at = $1 where id = $2`, [
+      utcAgo(hours * 3_600_000),
+      spot.id,
+    ]),
   );
 }

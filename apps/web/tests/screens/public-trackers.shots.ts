@@ -18,20 +18,32 @@ import { tablesOwner } from '../e2e/tables-fixtures';
  * brief §5, docs/frontend/design/screens/public-trackers): the order tracker
  * preparing, ready, completed, offline and expired, and the waitlist tracker
  * in line, next, table ready, seated, ended and expired; 375 and 1280, light
- * and dark. Writes only into its own folder. Run this file alone:
+ * and dark. Writes only into its own folder. Run this file alone, by its
+ * path: Playwright matches a bare filter such as `public-trackers` against
+ * the whole absolute path, so inside a worktree named `public-trackers-*` it
+ * would run (and regenerate) every other domain's screens too.
  *
  *   E2E_BASE_URL=http://localhost:5176 E2E_API_URL=http://localhost:3003 \
- *     pnpm --filter web exec playwright test --config tests/screens/playwright.config.ts public-trackers
+ *     pnpm --filter web exec playwright test --config tests/screens/playwright.config.ts \
+ *     tests/screens/public-trackers.shots.ts
  */
 
-const DIR = fileURLToPath(new URL('../../../../docs/frontend/design/screens/public-trackers/', import.meta.url));
+const DIR = fileURLToPath(
+  new URL('../../../../docs/frontend/design/screens/public-trackers/', import.meta.url),
+);
 const SIZES = [
   [375, 812],
   [1280, 800],
 ] as const;
 const THEMES = ['light', 'dark'] as const;
 
-async function open(browser: Browser, url: string, width: number, height: number, theme: 'light' | 'dark') {
+async function open(
+  browser: Browser,
+  url: string,
+  width: number,
+  height: number,
+  theme: 'light' | 'dark',
+) {
   const context = await browser.newContext({
     viewport: { width, height },
     deviceScaleFactor: 2,
