@@ -60,6 +60,12 @@ CREATE UNIQUE INDEX "webhook_events_provider_event_id_key"
   ON "webhook_events"("provider", "event_id");
 DROP INDEX IF EXISTS "webhook_events_event_id_key";
 
+-- Razorpay billing stores an event first and processes it after the 200
+-- (BE-RZP-08): `pending` = stored, not yet run.
+ALTER TABLE "webhook_events" DROP CONSTRAINT IF EXISTS "webhook_events_status_check";
+ALTER TABLE "webhook_events" ADD CONSTRAINT "webhook_events_status_check"
+  CHECK ("status" IN ('pending', 'processing', 'processed', 'ignored', 'stale', 'failed', 'needs_attention'));
+
 ALTER TABLE "webhook_events" ADD COLUMN "gateway_subscription_id" TEXT;
 UPDATE "webhook_events"
    SET "gateway_subscription_id" = "dodo_subscription_id"

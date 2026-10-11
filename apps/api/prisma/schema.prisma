@@ -2737,7 +2737,7 @@ model WebhookEvent {
   /// `webhook-id`, or a tenant-scoped key.
   eventId            String    @map("event_id")
   payload            Json
-  /// processing | processed | ignored | stale | failed | needs_attention
+  /// pending (stored, Razorpay billing) | processing | processed | ignored | stale | failed | needs_attention
   status             String    @default("processing")
   processedAt        DateTime? @map("processed_at")
   errorMessage       String?   @map("error_message")
