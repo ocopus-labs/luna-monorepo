@@ -22,11 +22,11 @@ const kdsTier = TIER_LABELS[FEATURE_REGISTRY.find((f) => f.slug === 'kds')?.mini
 /** Four product sections (brief §3.0): facts only from the claims allowlist. */
 const products = [
   {
-    id: 'pos',
+    id: 'pos', href: '/features/pos-billing', more: 'More about billing',
     eyebrow: 'Billing',
     title: 'Bill at the counter in a few taps',
     facts: [
-      'GST worked out per item: CGST and SGST, or IGST for an out-of-state customer.',
+      'GST worked out on each line at its own rate, split into CGST and SGST.',
       'Cash, card, UPI or split on one bill. Show your UPI QR on the payment screen.',
       'Dine-in, takeaway and tables on one bill. Discounts above the limit need a manager’s approval.',
     ],
@@ -34,7 +34,7 @@ const products = [
     alt: 'Taking payment for a takeaway order: UPI selected with the restaurant’s UPI QR code, and the bill with CGST, SGST and the total.',
   },
   {
-    id: 'kitchen',
+    id: 'kitchen', href: '/features/kitchen-display', more: 'More about the kitchen display',
     eyebrow: 'Kitchen display',
     title: 'Orders reach the kitchen as they’re placed',
     facts: [
@@ -46,19 +46,19 @@ const products = [
     alt: 'The kitchen display: order tickets in columns with their items and timers; one ticket is marked late.',
   },
   {
-    id: 'tables',
+    id: 'tables', href: '/features/tables-floor-plan', more: 'More about tables',
     eyebrow: 'Tables and QR ordering',
     title: 'See the floor, and let tables order',
     facts: [
       'A floor plan with seat-accurate tables, coloured by status. Merge and move tables.',
-      'A QR code per table. Guests order from their phone and staff confirm each order. Only a seated table can order.',
+      'A QR code per table. Guests order from their phone and staff accept each order. You can let only seated tables order.',
       'Reservations on a timeline and a waitlist with quoted waits.',
     ],
     shot: 'tables-floor',
     alt: 'The floor plan: tables drawn with their chairs, coloured by status, with a legend for free, seated and booked.',
   },
   {
-    id: 'reports',
+    id: 'reports', href: '/features/gst-and-analytics', more: 'More about GST and analytics',
     eyebrow: 'Reports and GST',
     title: 'Close the day with the numbers done',
     facts: [
@@ -72,10 +72,10 @@ const products = [
 ];
 
 const caps = [
-  { icon: 'inventory' as const, title: 'Inventory', line: 'Stock comes off by recipe as you sell, with counts and suppliers.' },
-  { icon: 'customers' as const, title: 'Customers and loyalty', line: 'Phone numbers encrypted and masked in staff lists. Points earned on what the customer paid.' },
-  { icon: 'team' as const, title: 'Team and shifts', line: 'Roles that keep money figures from staff, a weekly rota and leave requests.' },
-  { icon: 'expenses' as const, title: 'Expenses', line: 'Record expenses by day or month, with approvals.' },
+  { icon: 'inventory' as const, title: 'Inventory', href: '/features/inventory-recipes', line: 'Stock comes off by recipe as you sell, with counts and suppliers.' },
+  { icon: 'customers' as const, title: 'Customers and loyalty', href: '/features/customers-loyalty', line: 'Phone numbers encrypted and masked in staff lists. Points earned on what the customer paid.' },
+  { icon: 'team' as const, title: 'Team and shifts', href: '/features/staff-shifts', line: 'Roles that keep money figures from staff, a weekly rota and leave requests.' },
+  { icon: 'expenses' as const, title: 'Expenses', href: '/features/expenses-cash-drawer', line: 'Record expenses by day or month, with approvals.' },
 ];
 
 const title = `Restaurant POS and billing software with GST · ${BRAND.name}`;
@@ -117,6 +117,9 @@ const ld = softwareApplicationLd(snap);
                   <li>{f}</li>
                 ))}
               </ul>
+              <a class="quiet mt-4" href={p.href}>
+                {p.more} <span aria-hidden="true">→</span>
+              </a>
             </div>
             <div class:list={['lg:col-span-7', i % 2 === 1 && 'lg:order-1']}>
               <Shot name={p.shot} alt={p.alt} sizes="(min-width: 64rem) 44rem, 92vw" />
@@ -130,6 +133,7 @@ const ld = softwareApplicationLd(snap);
   <section class="section reveal" aria-labelledby="caps-title">
     <div class="wrap">
       <h2 id="caps-title" class="h2 max-w-2xl">Also included</h2>
+      <p class="mt-4"><a class="quiet" href="/features">All features <span aria-hidden="true">→</span></a></p>
       <ul class="caps mt-12" role="list">
         {
           caps.map((c) => (
@@ -137,7 +141,9 @@ const ld = softwareApplicationLd(snap);
               <span class="cap-icon">
                 <Icon name={c.icon} />
               </span>
-              <h3 class="h3 mt-4">{c.title}</h3>
+              <h3 class="h3 mt-4">
+                <a class="cap-link" href={c.href}>{c.title}</a>
+              </h3>
               <p class="muted mt-2">{c.line}</p>
             </li>
           ))

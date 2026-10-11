@@ -8,7 +8,9 @@ import { PLAN_SLUG_TIERS } from '@ocopus/domain';
 import { BRAND, CONFIG } from '../lib/config';
 import { plansForBuild } from '../lib/plans';
 import { availability, featureGroups, freePicksNote } from '../lib/pricing';
-import { softwareApplicationLd } from '../lib/seo';
+import { pricingProductLd, softwareApplicationLd } from '../lib/seo';
+import { faqLd } from '../lib/ld';
+import { pricingFaq } from '../content/faq';
 import { planName, trialLine, trialOf } from '../lib/trial';
 
 const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
@@ -21,29 +23,15 @@ const gstLine = catalog?.pricesTaxExclusive ? ` Prices exclude ${catalog.gstRate
 const groups = featureGroups();
 const sub = `Prices in rupees, per outlet.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
 
-const faq = [
-  {
-    id: 'trial',
-    q: 'Who gets the free trial?',
-    a: trial
-      ? [`${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet, with no card. It’s one trial per owner; a returning owner starts on Free.`]
-      : ['Trials are off right now. Start on the Free plan, with no card.'],
-  },
-  { id: 'after-trial', q: 'What happens when the trial ends?', a: ['You move to Free, with its limits, unless you choose a plan.'] },
-  { id: 'gst-invoice', q: 'Do I get a GST invoice?', a: ['Yes. Add your GSTIN in billing and the invoice carries it.'] },
-  { id: 'change-plan', q: 'Can I change plans?', a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'] },
-  { id: 'failed-payment', q: 'What if a payment fails?', a: ['You get 7 days of grace to update your payment method before the plan changes.'] },
-  { id: 'outlets', q: 'I have more than one outlet.', a: ['Each outlet is its own business with its own plan. Switch between them in one account.'] },
-  { id: 'cut', q: 'Do you take a cut of my sales?', a: ['No. Online payments go through your own Razorpay or Stripe account, straight to you.'] },
-];
-const ld = softwareApplicationLd(snap);
+const faq = pricingFaq(trial ? { days: trial.days, plan: planName(trial.planSlug, catalog) } : null);
+const ld = [softwareApplicationLd(snap), pricingProductLd(snap), faqLd(faq.map((f) => ({ q: f.q, a: f.a.join(' ') })))];
 ---
 
 <Base
   title={`Pricing · ${BRAND.name}`}
   description={`Free, Starter, Growth, Pro and Enterprise plans in rupees per outlet, plus GST. A Free plan${trial ? ` and a ${trial.days}-day ${planName(trial.planSlug, catalog)} trial with no card` : ''}.`}
   og="pricing"
-  jsonLd={ld ? [ld] : []}
+  jsonLd={ld}
 >
   <section aria-labelledby="pricing-title">
     <div class="wrap pt-16 pb-12 md:pt-24">

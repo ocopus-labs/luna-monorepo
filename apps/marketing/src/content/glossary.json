@@ -1,0 +1,156 @@
+[
+  {
+    "id": "kot",
+    "term": "KOT",
+    "alt": "Kitchen order ticket",
+    "definition": "A KOT is the ticket that tells the kitchen what to prepare for an order: the table or order type, the items, quantities and any notes.",
+    "detail": "It is printed (or shown on a kitchen display) when the order is sent, before the bill. The bill is a separate document for the customer.",
+    "see": { "href": "/guides/what-is-a-kot", "label": "What a KOT is, in full" }
+  },
+  {
+    "id": "kds",
+    "term": "KDS",
+    "alt": "Kitchen display system",
+    "definition": "A KDS is a screen in the kitchen that shows open orders as tickets, with timers, in place of or alongside printed KOTs.",
+    "detail": "Cooks mark items as preparing and ready on the screen, and late orders are flagged.",
+    "see": { "href": "/features/kitchen-display", "label": "The kitchen display" }
+  },
+  {
+    "id": "bot",
+    "term": "BOT",
+    "alt": "Bar order ticket",
+    "definition": "A BOT is a KOT for the bar: the ticket that tells the bartender which drinks to make for an order.",
+    "detail": "In the app, a bar is a kitchen station, so drink categories routed to it print or show there.",
+    "see": { "href": "/for/bars", "label": "POS for bars" }
+  },
+  {
+    "id": "ready-to-serve",
+    "term": "Ready to serve",
+    "definition": "Ready to serve describes an item that needs no preparation, such as bottled water or a packaged dessert, so it skips the kitchen ticket and is ready as soon as it is ordered.",
+    "see": { "href": "/features/kitchen-display", "label": "Ready-to-serve items" }
+  },
+  {
+    "id": "covers",
+    "term": "Covers",
+    "definition": "Covers is the number of guests served, counted per person rather than per table or per bill.",
+    "detail": "A table of four that orders once is one bill and four covers. Revenue per cover is total sales divided by covers.",
+    "see": { "href": "/guides/table-turnover", "label": "Table turnover" }
+  },
+  {
+    "id": "table-turn",
+    "term": "Table turn",
+    "alt": "Table turnover",
+    "definition": "A table turn is one full use of a table, from seating a party to the table being ready for the next one; table turnover is how many turns a table gets in a service.",
+    "see": { "href": "/guides/table-turnover", "label": "Table turnover explained" }
+  },
+  {
+    "id": "food-cost-percentage",
+    "term": "Food cost %",
+    "definition": "Food cost percentage is the cost of the ingredients used, divided by food sales for the same period, times 100.",
+    "detail": "Cost of ingredients used = opening stock + purchases − closing stock. If you used ₹35,000 of ingredients to sell ₹1,00,000 of food, food cost is 35%.",
+    "see": { "href": "/guides/reducing-food-cost-with-recipes", "label": "Reducing food cost" }
+  },
+  {
+    "id": "par-level",
+    "term": "Par level",
+    "definition": "A par level is the amount of an ingredient you want on hand to get through until the next delivery; you reorder when stock falls below it.",
+    "see": { "href": "/features/inventory-recipes", "label": "Inventory and recipes" }
+  },
+  {
+    "id": "wastage",
+    "term": "Wastage",
+    "definition": "Wastage is stock that is used up without being sold: spoiled, spilled, burnt, over-produced, tasted or eaten as staff meals.",
+    "detail": "Recording it with a reason separates real waste from unexplained stock loss.",
+    "see": { "href": "/features/inventory-recipes", "label": "Wastage in inventory" }
+  },
+  {
+    "id": "gstin",
+    "term": "GSTIN",
+    "alt": "GST identification number",
+    "definition": "A GSTIN is the 15-character number every GST-registered business in India is given, one per state of registration.",
+    "detail": "The first two digits are the state code and the next ten are the business's PAN. A B2B invoice shows both the seller's and the buyer's GSTIN.",
+    "source": { "title": "GST portal", "url": "https://www.gst.gov.in/", "publisher": "GSTN", "kind": "primary", "accessed": "2026-10-11" }
+  },
+  {
+    "id": "hsn-sac",
+    "term": "HSN / SAC",
+    "alt": "Harmonised System of Nomenclature / Services Accounting Code",
+    "definition": "HSN codes classify goods and SAC codes classify services for GST; restaurant service is SAC 996331.",
+    "detail": "SAC 996331 covers services by restaurants, cafés and similar eating places, including takeaway and door delivery. The GST return includes a summary by code.",
+    "source": { "title": "Scheme of Classification of Services (Annexure to Notification 11/2017-Central Tax (Rate))", "url": "https://cbic-gst.gov.in/hindi/pdf/central-tax-rate/Notification11-CGST-Annexure.pdf", "publisher": "CBIC", "kind": "primary", "accessed": "2026-10-11" }
+  },
+  {
+    "id": "itc",
+    "term": "ITC",
+    "alt": "Input tax credit",
+    "definition": "Input tax credit is GST paid on business purchases that a registered business may set off against the GST it collects on sales.",
+    "detail": "Most restaurants charge 5% GST without ITC, so they cannot claim it. Restaurants in specified premises charge 18% and can.",
+    "see": { "href": "/guides/gst-on-restaurant-bills", "label": "GST on restaurant bills" }
+  },
+  {
+    "id": "specified-premises",
+    "term": "Specified premises",
+    "definition": "Specified premises are hotel premises where, in the previous financial year, any unit of accommodation was supplied at more than ₹7,500 a day, or that the hotel has declared as specified; restaurants there charge 18% GST with ITC.",
+    "see": { "href": "/guides/gst-on-restaurant-bills", "label": "GST on restaurant bills" }
+  },
+  {
+    "id": "place-of-supply",
+    "term": "Place of supply",
+    "definition": "Place of supply is the location that decides whether a supply is taxed as CGST plus SGST (same state) or IGST (between states).",
+    "detail": "For restaurant and catering services it is where the service is actually performed (section 12(4) of the IGST Act), so a restaurant bill is CGST plus SGST.",
+    "source": { "title": "GST Acts", "url": "https://cbic-gst.gov.in/gst-acts.html", "publisher": "CBIC", "kind": "primary", "accessed": "2026-10-11" }
+  },
+  {
+    "id": "composition-scheme",
+    "term": "Composition scheme",
+    "definition": "The composition scheme lets a small business pay GST at a flat rate on turnover instead of the normal rate; for restaurant service the rate is 5% and the limit is ₹1.5 crore of turnover in the previous year (₹75 lakh in special category states).",
+    "detail": "A composition taxpayer issues a bill of supply, cannot collect GST from customers and cannot claim ITC.",
+    "source": { "title": "FAQs on composition levy", "url": "https://cbic-gst.gov.in/pdf/faq-manual/faq-composition-levy-revised.pdf", "publisher": "CBIC", "kind": "primary", "accessed": "2026-10-11" }
+  },
+  {
+    "id": "bill-of-supply",
+    "term": "Bill of supply",
+    "definition": "A bill of supply is the document a composition taxpayer (or a supplier of exempt goods or services) issues instead of a tax invoice; it shows no GST.",
+    "source": { "title": "FAQs on composition levy", "url": "https://cbic-gst.gov.in/pdf/faq-manual/faq-composition-levy-revised.pdf", "publisher": "CBIC", "kind": "primary", "accessed": "2026-10-11" }
+  },
+  {
+    "id": "credit-note",
+    "term": "Credit note",
+    "definition": "A credit note is the GST document issued against an earlier invoice when value is reduced, for example on a refund, and it reduces the tax due.",
+    "see": { "href": "/features/gst-and-analytics", "label": "Credit notes in the GST return" }
+  },
+  {
+    "id": "b2cl",
+    "term": "B2CL / B2CS",
+    "alt": "Business to consumer, large / small",
+    "definition": "B2CL and B2CS are the GSTR-1 sections for invoices to unregistered buyers: B2CL holds inter-state invoices above ₹1 lakh, and B2CS holds everything else, summarised by rate.",
+    "see": { "href": "/features/gst-and-analytics", "label": "The GST page" }
+  },
+  {
+    "id": "e-invoice",
+    "term": "E-invoice",
+    "definition": "An e-invoice is a B2B invoice reported to the GST Invoice Registration Portal, which returns an IRN and a signed QR code; it is mandatory for businesses whose aggregate turnover crossed ₹5 crore in any year since 2017-18.",
+    "see": { "href": "/guides/e-invoicing-for-restaurants", "label": "E-invoicing for restaurants" }
+  },
+  {
+    "id": "irn",
+    "term": "IRN",
+    "alt": "Invoice reference number",
+    "definition": "An IRN is the unique number the Invoice Registration Portal gives an e-invoice when it is reported.",
+    "see": { "href": "/guides/e-invoicing-for-restaurants", "label": "E-invoicing for restaurants" }
+  },
+  {
+    "id": "upi-autopay",
+    "term": "UPI AutoPay",
+    "definition": "UPI AutoPay is a recurring UPI mandate: the customer approves it once with their UPI PIN, and later debits up to ₹15,000 go through without the PIN, with a notice before each debit.",
+    "detail": "It suits subscriptions and other repeat charges, not a single restaurant bill. For card mandates the same RBI rules apply.",
+    "see": { "href": "/guides/upi-payments-at-restaurants", "label": "UPI payments at restaurants" }
+  },
+  {
+    "id": "fssai",
+    "term": "FSSAI licence",
+    "definition": "An FSSAI registration or licence is the food business permit issued under the Food Safety and Standards Act, 2006; every food business in India needs one, and the number must be shown on bills and at the premises.",
+    "detail": "Small businesses need a basic registration and larger ones a state or central licence, depending on turnover and type. Check the current limits on the FoSCoS portal.",
+    "source": { "title": "FoSCoS (Food Safety Compliance System)", "url": "https://foscos.fssai.gov.in/", "publisher": "FSSAI", "kind": "primary", "accessed": "2026-10-11" }
+  }
+]

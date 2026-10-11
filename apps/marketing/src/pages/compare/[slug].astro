@@ -1,0 +1,40 @@
+---
+import { getCollection, render, type CollectionEntry } from 'astro:content';
+import Article from '../../layouts/Article.astro';
+import { brand, formatDate, pathOf } from '../../lib/content';
+import { BRAND } from '../../lib/config';
+
+export async function getStaticPaths() {
+  const all = await getCollection('compare');
+  return all.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
+}
+const { entry } = Astro.props as { entry: CollectionEntry<'compare'> };
+const d = entry.data;
+const { Content, headings } = await render(entry);
+---
+
+<Article
+  title={`${brand(d.title)} · ${BRAND.name}`}
+  description={brand(d.description)}
+  h1={brand(d.h1)}
+  eyebrow="Compare"
+  summary={brand(d.summary)}
+  updated={d.updated}
+  author={brand(d.author)}
+  reviewer={brand(d.reviewer)}
+  sources={d.sources}
+  faqs={d.faqs}
+  related={d.related}
+  crumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Compare', path: '/compare' },
+    { name: brand(d.h1), path: pathOf('compare', entry.id) },
+  ]}
+  og={`compare-${entry.id}`}
+  placement="compare"
+  toc={headings.filter((h) => h.depth === 2)}
+  note={`Facts about other products are as of ${formatDate(d.asOf)}, from the sources listed, and may have changed since. If something is out of date, email us and we’ll correct it.`}
+  article
+>
+  <Content />
+</Article>

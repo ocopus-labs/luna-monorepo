@@ -1,0 +1,29 @@
+---
+import { formatDate } from '../lib/content';
+
+/** Numbered sources with publisher and the date we read them. */
+interface Props {
+  sources: { title: string; url: string; publisher: string; kind: 'primary' | 'secondary'; accessed: Date }[];
+}
+const { sources } = Astro.props;
+---
+
+{
+  sources.length > 0 && (
+    <section class="mt-14" aria-labelledby="sources-title">
+      <h2 id="sources-title" class="h3">Sources</h2>
+      <ol class="sources mt-4">
+        {sources.map((s) => (
+          <li>
+            <a class="link" href={s.url} rel="noopener">{s.title}</a>
+            <span class="muted">
+              {' '}
+              · {s.publisher}
+              {s.kind === 'secondary' ? ' (secondary source)' : ''} · read {formatDate(s.accessed)}
+            </span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}

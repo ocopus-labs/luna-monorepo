@@ -2,7 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FEATURE_REGISTRY, LAUNCH_CONFIG, getFeatureTypeConfig } from '@ocopus/domain';
 import { describe, expect, it } from 'vitest';
-import { CAPABILITY_CLAIMS, DENIED_PHRASES, DENIED_SLUGS, MODULE_CLAIMS } from '../src/content/claims';
+import { CAPABILITY_CLAIMS, COMPARISON_ONLY_PHRASES, DENIED_PHRASES, DENIED_SLUGS, MODULE_CLAIMS } from '../src/content/claims';
 
 /** The claims allowlist (brief §4.5, G3): every claim is tied to a real web route. */
 const ROUTES = join(__dirname, '..', '..', 'web', 'src', 'routes');
@@ -54,9 +54,15 @@ describe('claims allowlist', () => {
       }
     };
     walk(src);
+    // Comparisons and guides may name other products, or say plainly what we don't integrate with.
+    const allowed = new Set<string>(COMPARISON_ONLY_PHRASES.map((p) => p.toLowerCase()));
     for (const f of files) {
       const text = readFileSync(f, 'utf8').toLowerCase();
-      for (const phrase of DENIED_PHRASES) expect(text.includes(phrase.toLowerCase()), `${f}: "${phrase}"`).toBe(false);
+      const comparison = /[\\/]content[\\/](compare|guides)[\\/]/.test(f);
+      for (const phrase of DENIED_PHRASES) {
+        if (comparison && allowed.has(phrase.toLowerCase())) continue;
+        expect(text.includes(phrase.toLowerCase()), `${f}: "${phrase}"`).toBe(false);
+      }
     }
   });
 
