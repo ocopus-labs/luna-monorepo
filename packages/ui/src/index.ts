@@ -208,6 +208,11 @@ export {
 } from './assistant/ApprovalCard.svelte';
 export { default as EnvelopeView } from './assistant/EnvelopeView.svelte';
 export {
+  default as UsageMeter,
+  usageHeadline,
+  usageTone,
+} from './assistant/UsageMeter.svelte';
+export {
   formatValue,
   readPath,
   toEnvelope,

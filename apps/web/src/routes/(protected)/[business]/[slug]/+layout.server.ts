@@ -15,6 +15,7 @@ import { ordersAccess } from '$lib/server/orders-access';
 import { clockAccess } from '$lib/server/team-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
 import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
+import { assistantAccess } from '$lib/server/assistant-access';
 import type { LayoutServerLoad } from './$types';
 
 /**
@@ -77,5 +78,8 @@ export const load: LayoutServerLoad = async (event) => {
     approvalAlerts: ordersAccess(context).approve,
     // The shell's time clock (team-brief §6.1): any member, `team` on.
     clock: clockAccess(context),
+    // The docked panel and its launcher (assistant brief §5.6): from the
+    // capability map, so a refused role never loads the agent client.
+    assistant: assistantAccess(context),
   } as const;
 };

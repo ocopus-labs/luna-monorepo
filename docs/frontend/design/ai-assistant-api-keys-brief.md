@@ -142,6 +142,7 @@ Searched and not used: Notion AI, Intercom Fin and Linear's in-product agent ret
 ### 4.2 Layout
 - **1280 (full page):** app shell sidebar · sessions column 280 px (search, New, list) · thread column centred at 760 px max with the composer pinned to the bottom of the column. No right drawer; tool details expand inline.
 - **1280 (panel):** docked right, 400 px, pushes the page (no overlay) on ≥ 1280; overlays as a non-modal region at 1024–1279. Header 48 px: "Assistant" + session title (truncated) · New chat `IconButton` · Open full page `IconButton` · Close `IconButton`.
+  - *Built (phase B):* docked from **1440**, overlay at 1024–1439. Pages lay out on viewport breakpoints, and pushing at 1280 left them about 490 px wide under a desktop layout (the dashboard's figures overlapped). The launcher is the sidebar's Assistant item (a modified click still opens the full page), the 44 px top-bar button below `md`, and the More sheet item.
 - **375:** full page = sessions list as its own screen (`/assistant`), the thread as a push screen (`/assistant/[id]`) with a back arrow; the composer sticks above the bottom nav and the keyboard. The panel becomes a full-height `Sheet` (modal, focus-trapped, `AI-FR-06`). The launcher is the "Assistant" item in the More sheet and a 44 px `IconButton` in the top bar — **no floating action bubble** over POS or KDS.
 - The launcher is **not mounted** on `/pos`, KDS, the hall board or `/display` (busy touch surfaces where a stray tap costs money). [PRD] AI-FR-06 says "every business page"; this narrows it (D17).
 

@@ -16,6 +16,8 @@
     /** Owners' plan-locked items link to billing (§4.3). */
     upgradeHref?: string;
     onNavigate?: (event: MouseEvent) => void;
+    /** Per item, before navigating; `preventDefault()` keeps the page. */
+    onItem?: (id: string, event: MouseEvent) => void;
   }
 
   let {
@@ -24,6 +26,7 @@
     label,
     upgradeHref = '/dashboard/billing',
     onNavigate,
+    onItem,
   }: Props = $props();
 </script>
 
@@ -39,7 +42,10 @@
           locked={item.visibility === 'locked'}
           count={item.badge === 'pendingApprovals' ? approvals.count : null}
           countLabel="waiting for approval"
-          onclick={onNavigate}
+          onclick={(event: MouseEvent) => {
+            onItem?.(item.id, event);
+            if (!event.defaultPrevented) onNavigate?.(event);
+          }}
         />
       {/each}
     </Sidebar.Group>
