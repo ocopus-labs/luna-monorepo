@@ -5,7 +5,10 @@
     STORAGE_KEYS,
     browserStorage,
     patchOnboarding,
+    readStored,
     removeStored,
+    takePlanIntent,
+    takeSignupSource,
     toPresentedError,
     type BusinessRecord,
     type OnboardingStatus,
@@ -42,6 +45,14 @@
   // Remounted per business (keyed in the page), so the initial props are the state.
   // svelte-ignore state_referenced_locally
   const wizard = new Wizard({ business, state: onboarding?.state ?? {} });
+
+  // The plan picked on pricing (AUTH-FR-10, MKT-BE-1): shown on the launch
+  // step, consumed once by Launch. Null on the server and for franchise locations.
+  // svelte-ignore state_referenced_locally
+  const planIntent =
+    mode.kind === 'franchise'
+      ? null
+      : readStored<string>(browserStorage(), STORAGE_KEYS.planIntent);
 
   let busy = $state(false);
   let launching = $state(false);
@@ -99,6 +110,10 @@
   });
 
   async function onCreated(created: BusinessRecord) {
+    // MKT-WEB-3: the sign-up source is kept until the first business exists.
+    // Storing it on the business (`signupSource`) needs an API field; until
+    // then it is only cleared here.
+    if (mode.kind !== 'franchise') takeSignupSource(browserStorage());
     // The API seeds the onboarding state on create (at the features step).
     // Reload through the server so capabilities are computed for the new role.
     await goto(`/business/setup?resume=${encodeURIComponent(created.id)}`, {
@@ -121,6 +136,7 @@
       // ONB-FR-28: launch only after the server records completion.
       await patchOnboarding(browserStaffClient(), wizard.business.id, { complete: true });
       removeStored(browserStorage(), STORAGE_KEYS.onboardingDraft, user.id);
+      takePlanIntent(browserStorage());
       const b = wizard.business;
       await goto(
         franchise
@@ -322,6 +338,7 @@
                   <LaunchStep
                     {wizard}
                     {launchError}
+                    {planIntent}
                     canReadCredentials={can?.readCredentials ?? false}
                     canSaveHours={can?.saveHours ?? false}
                     canChoosePalette={can?.editEssentials ?? false}

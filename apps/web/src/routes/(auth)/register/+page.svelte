@@ -5,6 +5,7 @@
     browserStorage,
     isAuthCode,
     rememberPlanIntent,
+    rememberSignupSource,
     safeReturnTo,
     toPresentedAuthError,
     validateEmail,
@@ -52,6 +53,8 @@
       page.url.searchParams.get('plan'),
       Object.keys(PLAN_SLUG_TIERS),
     );
+    // MKT-WEB-3: `src` + `utm_*` (allowlisted, no PII) until the first business.
+    rememberSignupSource(browserStorage(), page.url.searchParams);
   });
 
   function holdConsent() {

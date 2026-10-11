@@ -76,6 +76,19 @@ export class SubscriptionPlanDto {
   sortOrder: number;
 }
 
+/**
+ * The app-side trial an eligible owner gets on their first business
+ * (`BILLING_TRIAL_DAYS`, `BILLING_TRIAL_PLAN_SLUG`). Eligibility is per owner
+ * and decided at business creation; this only says what the trial is.
+ */
+export class SubscriptionPlansTrialDto {
+  /** Trial length in whole days. */
+  @ApiProperty({ type: 'integer', minimum: 1 })
+  days: number;
+  /** Slug of the plan the trial runs on; always one of `plans[].slug`. */
+  planSlug: string;
+}
+
 /** `GET /subscription/plans`: public, active plans in display order. */
 export class SubscriptionPlansResponseDto {
   plans: SubscriptionPlanDto[];
@@ -85,4 +98,9 @@ export class SubscriptionPlansResponseDto {
    */
   pricesTaxExclusive: boolean;
   gstRatePercent: number;
+  /**
+   * The trial new owners get, or null when trials are off: the trial plan
+   * (`BILLING_TRIAL_PLAN_SLUG`) is not a public, active plan.
+   */
+  trial: SubscriptionPlansTrialDto | null;
 }

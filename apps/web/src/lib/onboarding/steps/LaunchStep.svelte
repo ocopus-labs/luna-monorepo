@@ -6,6 +6,7 @@
     daysLeft,
     fetchBusinessBilling,
     fetchPaymentCredentials,
+    fetchPlanCatalog,
     hoursReadiness,
     paymentsReadiness,
     serviceChargeReadiness,
@@ -20,6 +21,7 @@
   import HoursSheet from '../HoursSheet.svelte';
   import PalettePicker from '../PalettePicker.svelte';
   import type { Wizard } from '../wizard.svelte';
+  import { planIntentNote } from '../plan-intent';
 
   /**
    * Step 6 (PRD 02 §5.8, ONB-FR-27/-28/-31): what's done or skipped, what's
@@ -33,11 +35,20 @@
     /** Owners choose the business palette here (ONB-FR-32). */
     canChoosePalette: boolean;
     launchError: string | null;
+    /** The plan picked on the pricing page before sign-up, if any (MKT-BE-1). */
+    planIntent?: string | null;
     onGoTo: (step: 'catalog' | 'tables' | 'payment') => void;
   }
 
-  let { wizard, canReadCredentials, canSaveHours, canChoosePalette, launchError, onGoTo }: Props =
-    $props();
+  let {
+    wizard,
+    canReadCredentials,
+    canSaveHours,
+    canChoosePalette,
+    launchError,
+    planIntent = null,
+    onGoTo,
+  }: Props = $props();
   const business = $derived(wizard.business!);
   const base = $derived(tenantBase(business.type, business.slug));
 
@@ -111,6 +122,34 @@
     };
   });
 
+  // A paid plan picked on pricing that this business doesn't start on: point
+  // the owner at it in billing (nothing is bought here; the trial is automatic).
+  const intent = $derived(
+    plan.status === 'ready' && plan.billing.canManage
+      ? planIntentNote(planIntent, plan.billing.plan, `${base}/settings/billing`)
+      : null,
+  );
+  let intentName = $state<string | null>(null);
+  $effect(() => {
+    const slug = intent?.slug;
+    intentName = null;
+    if (!slug) return;
+    // The plan's display name when the catalog answers; its slug otherwise,
+    // so the note never silently disappears. `live` drops a stale answer.
+    const fallback = slug.charAt(0).toUpperCase() + slug.slice(1);
+    let live = true;
+    fetchPlanCatalog(browserStaffClient())
+      .then((c) => {
+        if (live) intentName = c.plans.find((p) => p.slug === slug)?.name ?? fallback;
+      })
+      .catch(() => {
+        if (live) intentName = fallback;
+      });
+    return () => {
+      live = false;
+    };
+  });
+
   const hours = $derived(hoursReadiness(business.businessHours));
   // Label + status on one line, the action under them on phones and beside them from `sm`.
   const rowClass =
@@ -172,6 +211,18 @@
         <div class="flex min-w-0 flex-1 flex-col">
           <span class="text-sm font-medium text-foreground">{planLine.title}</span>
           <span class="text-sm text-muted-foreground">{planLine.detail}</span>
+          {#if intent && intentName}
+            <a
+              href={intent.href}
+              class="mt-1 inline-flex min-h-11 items-center gap-1 self-start text-sm font-medium text-primary underline-offset-4 hover:underline"
+              data-testid="launch-plan-intent"
+            >
+              You picked {intentName}. Choose it in billing <Icon
+                name="arrow-up-right"
+                class="size-4"
+              />
+            </a>
+          {/if}
         </div>
       {/if}
     </div>

@@ -37,6 +37,8 @@
     busySlug: string | null;
     supportEmail: string;
     onChoose: (plan: Plan, action: BusinessPlanAction) => void;
+    /** A plan picked before sign-up (`?plan=`, MKT-BE-1), marked "Your pick". */
+    suggestedSlug?: string | null;
   }
 
   let {
@@ -48,6 +50,7 @@
     busySlug,
     supportEmail,
     onChoose,
+    suggestedSlug = null,
   }: Props = $props();
 
   let interval = $state<BillingInterval>('yearly');
@@ -184,7 +187,8 @@
             <h3 id="plan-{plan.slug}" class="text-lg font-semibold tracking-tight text-foreground">
               {plan.name}
             </h3>
-            {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>{/if}
+            {#if choice.badge}<Badge tone="primary">{choice.badge}</Badge>
+            {:else if suggestedSlug === plan.slug}<Badge>Your pick</Badge>{/if}
           </div>
           {#if plan.description}
             <p class="text-sm leading-6 text-pretty text-muted-foreground">{plan.description}</p>

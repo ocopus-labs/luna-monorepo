@@ -1,0 +1,59 @@
+---
+import Base from '../layouts/Base.astro';
+import Cta from '../components/Cta.astro';
+import Faq from '../components/Faq.astro';
+import { objections } from '../content/faq';
+import { BRAND, CONFIG } from '../lib/config';
+import { mailto } from '../lib/cta';
+import { plansForBuild } from '../lib/plans';
+import { planName, trialOf } from '../lib/trial';
+
+const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
+const trial = trialOf(snap, CONFIG.trialDaysFallback);
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const rows = [
+  {
+    kind: 'support',
+    title: 'Support',
+    text: 'Questions about the app, your account or a bill.',
+    email: BRAND.supportEmail,
+    subject: `Support: ${BRAND.name}`,
+  },
+  {
+    kind: 'sales',
+    title: 'Sales',
+    text: 'A group or chain on Enterprise, or something the plans don’t cover.',
+    email: CONFIG.salesEmail,
+    subject: `Sales: ${BRAND.name}`,
+  },
+];
+---
+
+<Base title={`Contact · ${BRAND.name}`} description={`Email ${BRAND.name} support or sales. A person who builds the product answers.`} og="contact">
+  <section aria-labelledby="contact-title">
+    <div class="wrap py-14 md:py-20">
+      <h1 id="contact-title" class="h1">Contact</h1>
+      <p class="lede mt-6">Email is the fastest way to reach us. A person who builds the product reads and answers every one.</p>
+      <ul class="mt-12 border-t border-rule" role="list">
+        {
+          rows.map((r) => (
+            <li class="grid gap-2 border-b border-rule py-7 md:grid-cols-[14rem_1fr_auto] md:items-center md:gap-8">
+              <h2 class="h3">{r.title}</h2>
+              <p class="muted">{r.text}</p>
+              <a class="link text-[1.0625rem] font-medium" href={mailto(r.email, r.subject)} data-mailto={r.kind}>
+                {r.email}
+              </a>
+            </li>
+          ))
+        }
+      </ul>
+      <div class="mt-10"><Cta placement="contact" /></div>
+    </div>
+  </section>
+  <section class="border-t border-rule" aria-labelledby="contact-faq">
+    <div class="wrap py-16 md:py-20">
+      <h2 id="contact-faq" class="h2">Questions owners ask first</h2>
+      <div class="mt-10"><Faq items={objections({ trialDays: trial?.days ?? null, trialPlan: trial ? planName(trial.planSlug, catalog) : undefined })} /></div>
+    </div>
+  </section>
+</Base>

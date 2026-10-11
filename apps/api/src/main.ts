@@ -10,7 +10,7 @@ import { toNodeHandler } from 'better-auth/node';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import { AllExceptionsFilter } from './lib/common';
 import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
-import { frontendOrigins } from './lib/common/utils';
+import { corsOptionsDelegate } from './lib/common/utils';
 import {
   createCustomerAuthRequestMiddleware,
   createImpersonationAuthMiddleware,
@@ -185,11 +185,17 @@ async function bootstrap() {
     }
   }
 
-  // Enable CORS BEFORE any route handlers so all responses get CORS headers
-  app.enableCors({
-    origin: frontendOrigins(),
-    credentials: true,
+  // Enable CORS BEFORE any route handlers so all responses get CORS headers.
+  // FRONTEND_URL origins: credentialed, every route. MARKETING_URL origins:
+  // uncredentialed GET of the public plan list only (MKT-OPS-1).
+  // Every response varies by Origin (the delegate sends no CORS headers for
+  // an absent or unknown origin), so a shared cache never serves one
+  // origin's answer to another.
+  app.use((_req: unknown, res: { vary: (field: string) => void }, next: () => void) => {
+    res.vary('Origin');
+    next();
   });
+  app.enableCors(corsOptionsDelegate);
 
   // Mount Better Auth handler directly at Express level
   // NestJS middleware forRoutes('/api/auth') doesn't match sub-paths in path-to-regexp v8+

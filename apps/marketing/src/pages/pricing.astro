@@ -1,167 +1,119 @@
 ---
-import Layout from '../layouts/Layout.astro';
-import FaqList from '../components/FaqList.astro';
-import { CTA } from '../data/site';
-import { CORE_MODULES, ADDON_MODULES } from '../data/modules';
-import type { QA } from '../data/faq';
+import Base from '../layouts/Base.astro';
+import Cta from '../components/Cta.astro';
+import Faq from '../components/Faq.astro';
+import Plans from '../components/Plans.astro';
+import PricingScript from '../components/PricingScript.astro';
+import { PLAN_SLUG_TIERS } from '@ocopus/domain';
+import { BRAND, CONFIG } from '../lib/config';
+import { plansForBuild } from '../lib/plans';
+import { availability, featureGroups, freePicksNote } from '../lib/pricing';
+import { softwareApplicationLd } from '../lib/seo';
+import { planName, trialLine, trialOf } from '../lib/trial';
 
-/**
- * NO PRICES ON THIS PAGE — on purpose.
- *
- * Tier prices (₹2,499 / ₹8,499) are real and seeded, but per-module prices are
- * marked PROVISIONAL and "do not launch on them" in docs/PRICING-MODEL.md.
- * Publishing half the numbers would anchor buyers on a model that is not yet
- * billable. The page sells the SHAPE of the pricing instead, which is the part
- * that is genuinely differentiated.
- */
+const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
+const trial = trialOf(snap, CONFIG.trialDaysFallback);
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+const columns = catalog
+  ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name }))
+  : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug) }));
+const gstLine = catalog?.pricesTaxExclusive ? ` Prices exclude ${catalog.gstRatePercent}% GST.` : '';
+const groups = featureGroups();
+const sub = `Prices in rupees, per outlet.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
 
-const principles = [
-	{
-		title: 'The core is never the upsell',
-		body: 'Billing, orders and customers are included in everything, forever. Nobody should have to pay extra to ring up a sale, and no plan will ever cripple the till to make a higher one look better.',
-	},
-	{
-		title: 'You pay per outlet, not per company',
-		body: 'A second location adds only the modules that location actually needs. A small takeaway counter under a big kitchen should not cost the same as the kitchen.',
-	},
-	{
-		title: 'Off means off',
-		body: 'Turn a module off and billing for it stops at the end of the period. Your data stays exactly where it was. Switch it back on next season and nothing was lost.',
-	},
-	{
-		title: 'No lock-in, no setup fee',
-		body: 'Export your menu, customers, orders and invoices in standard formats whenever you want. I would rather you leave cleanly than stay because leaving is painful.',
-	},
+const faq = [
+  {
+    id: 'trial',
+    q: 'Who gets the free trial?',
+    a: trial
+      ? [`${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet, with no card. It’s one trial per owner; a returning owner starts on Free.`]
+      : ['Trials are off right now. Start on the Free plan, with no card.'],
+  },
+  { id: 'after-trial', q: 'What happens when the trial ends?', a: ['You move to Free, with its limits, unless you choose a plan.'] },
+  { id: 'gst-invoice', q: 'Do I get a GST invoice?', a: ['Yes. Add your GSTIN in billing and the invoice carries it.'] },
+  { id: 'change-plan', q: 'Can I change plans?', a: ['Upgrades take effect straight away and are prorated. A downgrade takes effect at your next renewal.'] },
+  { id: 'failed-payment', q: 'What if a payment fails?', a: ['You get 7 days of grace to update your payment method before the plan changes.'] },
+  { id: 'outlets', q: 'I have more than one outlet.', a: ['Each outlet is its own business with its own plan. Switch between them in one account.'] },
+  { id: 'cut', q: 'Do you take a cut of my sales?', a: ['No. Online payments go through your own Razorpay or Stripe account, straight to you.'] },
 ];
-
-const pricingFaq: QA[] = [
-	{
-		q: 'Why is there no price on this page?',
-		a: 'Because I would be guessing. I know the shape of it, a core that is included and modules per outlet, but I do not know the numbers. Ten shops using it daily will tell me which parts are worth paying for, and I would rather find that out before printing a price list.',
-	},
-	{
-		q: 'So what does it cost right now?',
-		a: 'Nothing, for design partners, for the entire partner period. That is the whole offer. You run your business on it and tell me the truth, I do not charge you.',
-	},
-	{
-		q: 'What happens when pricing is set?',
-		a: 'Partners keep the founding rate, and you will see the number before it ever applies to you. If it is more than the software is worth to you, export everything and go. There is no notice period.',
-	},
-	{
-		q: 'How will it compare to Petpooja or Posist?',
-		a: 'They bundle roughly ₹10,000–13,000 a year per outlet and most shops use a fraction of it. I want to start below that for a shop switching on one or two modules, and grow as you switch on more. That is the intention rather than a commitment, because I have not tested it on anyone yet.',
-	},
-	{
-		q: 'Will there be a free tier after launch?',
-		a: 'Yes. A single outlet running POS, orders and customers is intended to stay free. Not a trial that expires, and not a demo. That part I am committing to now.',
-	},
-	{
-		q: 'Is GST included in the price?',
-		a: 'It will be added at checkout and shown on the invoice, as with any Indian SaaS. Any price I publish will be exclusive of GST and will say so on the page.',
-	},
-];
+const ld = softwareApplicationLd(snap);
 ---
 
-<Layout
-	title="How pricing works"
-	description="ocopus charges for modules per outlet, with POS, orders and customers always included. Pricing is not set yet, deliberately. Design partners help set it and get the founding rate."
+<Base
+  title={`Pricing · ${BRAND.name}`}
+  description={`Free, Starter, Growth, Pro and Enterprise plans in rupees per outlet, plus GST. A Free plan${trial ? ` and a ${trial.days}-day ${planName(trial.planSlug, catalog)} trial with no card` : ''}.`}
+  og="pricing"
+  jsonLd={ld ? [ld] : []}
 >
-	<section class="wrap pb-14 pt-14 lg:pt-20">
-		<div class="max-w-[52rem]">
-			<h1 class="text-[clamp(2.25rem,5.2vw,3.75rem)]">
-				I know how you will pay. I have not worked out how much.
-			</h1>
-			<p class="measure mt-6 text-lg text-ink-soft sm:text-xl">
-				Most shops pay for a bundle and use a third of it. So ocopus is priced the other way round:
-				a core that is always included, and modules you switch on per outlet. The numbers come after
-				ten real shops have shown me which parts they actually use.
-			</p>
-			<a href={CTA.primary.href} class="btn btn-primary mt-8">{CTA.primary.label}</a>
-		</div>
-	</section>
+  <section aria-labelledby="pricing-title">
+    <div class="wrap pt-16 pb-12 md:pt-24">
+      <h1 id="pricing-title" class="h1">Pricing</h1>
+      <p class="lede mt-5 max-w-2xl">{sub}</p>
+    </div>
+    <div class="wrap pb-20">
+      <Plans snap={snap} trial={trial} mode="page" />
+    </div>
+  </section>
 
-	<!-- The shape -->
-	<section class="border-y border-rule bg-sunk">
-		<div class="wrap py-[var(--section-y)]">
-			<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">The shape of it</h2>
+  <section class="section" aria-labelledby="compare-title">
+    <div class="wrap">
+      <h2 id="compare-title" class="h2">What’s on each plan</h2>
+      <div class="relative mt-10 overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
+        <table class="compare">
+          <caption class="sr-only">Features by plan. A check means included; “Pick” means it’s one of the modules you choose on Free.</caption>
+          <thead>
+            <tr>
+              <th scope="col">Feature</th>
+              {columns.map((c) => <th scope="col">{c.name}</th>)}
+            </tr>
+          </thead>
+          {
+              groups.map((g) => (
+                <tbody>
+                  <tr class="group">
+                    <th scope="rowgroup" colspan={columns.length + 1}>{g.title}</th>
+                  </tr>
+                  {g.rows.map((r) => (
+                    <tr>
+                      <th scope="row">{r.label}</th>
+                      {columns.map((c) => {
+                        const a = availability(c.slug, r);
+                        return (
+                          <td>
+                            {a === 'included' ? (
+                              <span class="yes"><span aria-hidden="true">✓</span><span class="sr-only">Included</span></span>
+                            ) : a === 'pick' ? (
+                              <span class="yes">Pick</span>
+                            ) : (
+                              <span class="no"><span aria-hidden="true">—</span><span class="sr-only">Not included</span></span>
+                            )}
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              ))
+            }
+        </table>
+      </div>
+      <p class="muted mt-5 text-[0.9375rem]">{freePicksNote()}</p>
+    </div>
+  </section>
 
-			<div class="mt-10 grid gap-6 lg:grid-cols-[5fr_7fr] lg:gap-10">
-				<div class="docket p-6">
-					<h3 class="text-lg">Always included</h3>
-					<p class="mt-1 text-sm text-ink-soft">On every plan, at every outlet, at no extra cost.</p>
-					<ul class="mt-5 space-y-3">
-						{
-							CORE_MODULES.map((m) => (
-								<li class="flex items-baseline gap-3 border-t border-rule pt-3">
-									<span aria-hidden="true" class="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand" />
-									<span>
-										<span class="font-bold">{m.name}</span>
-										<span class="block text-sm text-ink-soft">{m.description}</span>
-									</span>
-								</li>
-							))
-						}
-					</ul>
-				</div>
+  <section class="section" aria-labelledby="pricing-faq-title">
+    <div class="wrap grid gap-10 md:grid-cols-12">
+      <h2 id="pricing-faq-title" class="h2 md:col-span-4">Pricing questions</h2>
+      <div class="md:col-span-8"><Faq items={faq} /></div>
+    </div>
+  </section>
 
-				<div class="docket p-6">
-					<h3 class="text-lg">Switched on per outlet</h3>
-					<p class="mt-1 text-sm text-ink-soft">
-						{ADDON_MODULES.length} modules. Pay for the ones that outlet uses, this season.
-					</p>
-					<ul class="mt-5 flex flex-wrap gap-2">
-						{
-							ADDON_MODULES.map((m) => (
-								<li class="border border-rule-strong px-3 py-1.5 text-sm font-semibold text-ink-soft">
-									{m.name}
-								</li>
-							))
-						}
-					</ul>
-					<hr class="tear my-5" />
-					<p class="measure-sm text-sm text-ink-soft">
-						A rooftop bar that needs tables, QR ordering and a kitchen display pays for those. The
-						takeaway counter downstairs, under the same account, does not.
-					</p>
-				</div>
-			</div>
-		</div>
-	</section>
-
-	<!-- Principles -->
-	<section class="wrap py-[var(--section-y)]">
-		<div class="max-w-[44rem]">
-			<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">Four things I will not change later</h2>
-			<p class="measure mt-5 text-lg text-ink-soft">
-				The number is undecided. These are not. They are commitments, and they are the reason the
-				number can wait.
-			</p>
-		</div>
-
-		<div class="mt-10 grid gap-x-12 md:grid-cols-2">
-			{
-				principles.map((p) => (
-					<div class="border-t border-rule-strong py-6">
-						<h3 class="text-lg">{p.title}</h3>
-						<p class="measure mt-2 text-ink-soft">{p.body}</p>
-					</div>
-				))
-			}
-		</div>
-	</section>
-
-	<!-- FAQ -->
-	<section class="border-t border-rule bg-sunk">
-		<div class="wrap py-[var(--section-y)]">
-			<div class="grid gap-10 lg:grid-cols-[4fr_8fr] lg:gap-16">
-				<h2 class="text-[clamp(1.85rem,3.6vw,2.8rem)]">Pricing questions</h2>
-				<FaqList items={pricingFaq} />
-			</div>
-
-			<div class="mt-14 flex flex-wrap items-center gap-4">
-				<a href={CTA.primary.href} class="btn btn-primary">{CTA.primary.label}</a>
-				<p class="text-sm text-ink-soft">Free for the partner period, and the founding rate after.</p>
-			</div>
-		</div>
-	</section>
-</Layout>
+  <section data-tone="dark" aria-labelledby="pricing-final">
+    <div class="wrap py-20 md:py-24">
+      <h2 id="pricing-final" class="h2">Try it on your next service.</h2>
+      <p class="muted mt-3">{trialLine(trial, catalog)}</p>
+      <div class="mt-8"><Cta placement="pricing_final" size="lg" /></div>
+    </div>
+  </section>
+  <PricingScript />
+</Base>

@@ -8,6 +8,7 @@ import {
 import type {
   PlanFeaturesDto,
   SubscriptionPlanDto,
+  SubscriptionPlansTrialDto,
 } from './dto/subscription-response.dto';
 import {
   billingConfig,
@@ -96,4 +97,20 @@ export function toPlanDto(plan: SubscriptionPlan): SubscriptionPlanDto {
     features: featuresForPlan(plan.slug),
     sortOrder: plan.sortOrder,
   };
+}
+
+/**
+ * The trial line of `GET /subscription/plans` (MKT-BE-2). There is no trial
+ * on/off env. `null` means the `BILLING_TRIAL_PLAN_SLUG` plan isn't listed
+ * (not public or not active), since a client can't render a trial of a plan
+ * it can't see. Note the grant path looks the plan up by slug alone, so a
+ * private trial plan still gives owners a trial while this says `null`;
+ * keep the trial plan public.
+ */
+export function toPlansTrialDto(
+  cfg: { trialDays: number; trialPlanSlug: string },
+  publicPlans: readonly { slug: string }[],
+): SubscriptionPlansTrialDto | null {
+  if (!publicPlans.some((p) => p.slug === cfg.trialPlanSlug)) return null;
+  return { days: cfg.trialDays, planSlug: cfg.trialPlanSlug };
 }

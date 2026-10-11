@@ -1,39 +1,50 @@
 // @ts-check
-import { defineConfig, fontProviders } from 'astro/config';
-
+import { defineConfig } from 'astro/config';
+import sitemap from '@astrojs/sitemap';
 import tailwindcss from '@tailwindcss/vite';
+import { resolveBrand } from '@ocopus/brand';
+import { fileURLToPath } from 'node:url';
+import { siteFiles } from './scripts/site-files.mjs';
 
-// https://astro.build/config
+// Build env only (never a .env file in this app): brand overrides, the API
+// origin for the build-time plans fetch, analytics. Validated again, with
+// zod, in src/lib/config.ts.
+const brand = resolveBrand(process.env);
+
 export default defineConfig({
-	// Placeholder until the domain is registered — drives canonical URLs.
-	site: 'https://ocopus.in',
-
-	vite: {
-		plugins: [tailwindcss()],
-	},
-
-	fonts: [
-		{
-			// Body + figures. A signage/newsprint grotesque whose tabular numerals
-			// survive a column, which every bill and ledger on this site depends on.
-			name: 'Archivo',
-			cssVariable: '--font-archivo',
-			provider: fontProviders.google(),
-			weights: ['400 700'],
-			styles: ['normal'],
-			subsets: ['latin'],
-			fallbacks: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'],
-		},
-		{
-			// Display. A soft geometric grotesk: rounded terminals and a generous
-			// bowl, which is what keeps large headings friendly rather than stern.
-			name: 'Manrope',
-			cssVariable: '--font-manrope',
-			provider: fontProviders.google(),
-			weights: ['600 800'],
-			styles: ['normal'],
-			subsets: ['latin'],
-			fallbacks: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'sans-serif'],
-		},
-	],
+  site: brand.siteUrl,
+  trailingSlash: 'never',
+  output: 'static',
+  build: {
+    format: 'file',
+    // Small processed scripts are inlined; their hashes go into the CSP.
+    inlineStylesheets: 'auto',
+  },
+  server: { port: 4321, host: 'localhost' },
+  devToolbar: { enabled: false },
+  prefetch: false,
+  integrations: [
+    sitemap({
+      filter: (page) => !/\/404\/?$/.test(page),
+    }),
+    siteFiles(),
+  ],
+  vite: {
+    plugins: [tailwindcss()],
+    resolve: {
+      alias: {
+        // The domain package's dist is one bundled file, so the islands would
+        // carry all of it (roles, permissions…). Its source is per-module and
+        // side-effect free, so only what a demo uses ships.
+        '@ocopus/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
+      },
+    },
+    build: {
+      // Keep the demo chunks separate and readable for the budget check.
+      assetsInlineLimit: 4096,
+      // No preload helper in the entry (~0.7 KB): the demo chunks carry no
+      // CSS (it's all in the page stylesheet), so there's nothing to preload.
+      modulePreload: false,
+    },
+  },
 });

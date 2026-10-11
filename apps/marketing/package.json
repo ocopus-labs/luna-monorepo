@@ -2,25 +2,46 @@
   "name": "marketing",
   "type": "module",
   "version": "0.0.1",
+  "private": true,
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "dev": "astro dev",
-    "build": "astro build",
-    "preview": "astro preview",
+    "dev": "astro dev --port 4321",
+    "build": "node scripts/check-guards.mjs && astro build && node scripts/check-dist.mjs",
+    "preview": "astro preview --port 4321",
     "typecheck": "astro check",
+    "lint": "node scripts/check-guards.mjs",
+    "test": "node scripts/check-guards.mjs && node scripts/check-fonts.mjs && vitest run",
+    "test:e2e": "playwright test",
+    "lhci": "lhci autorun",
+    "fonts:subset": "node scripts/subset-fonts.mjs",
+    "shots:encode": "node scripts/encode-shots.mjs",
     "astro": "astro"
   },
   "dependencies": {
+    "@astrojs/sitemap": "^3.7.4",
+    "@ocopus/brand": "workspace:*",
+    "@ocopus/client-core": "workspace:*",
+    "@ocopus/domain": "workspace:*",
     "@tailwindcss/vite": "^4.3.3",
-    "astro": "^7.3.5",
-    "tailwindcss": "^4.3.3"
+    "astro": "^7.3.8",
+    "tailwindcss": "^4.3.3",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.10",
-    "playwright": "^1.63.0",
-    "typescript": "^6.0.3"
-  },
-  "private": true
+    "@axe-core/playwright": "^4.13.0",
+    "@lhci/cli": "^0.15.1",
+    "@playwright/test": "1.63.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^24.19.1",
+    "fontkit": "^2.0.4",
+    "opentype.js": "^2.0.0",
+    "satori": "^0.47.1",
+    "sharp": "^0.35.5",
+    "subset-font": "^2.9.0",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
 }

@@ -1,0 +1,175 @@
+---
+import { PLAN_SLUG_TIERS, planSlugToTier } from '@ocopus/domain';
+import { yearlySavingMonths, type Plan } from '@ocopus/client-core';
+import { CONFIG } from '../lib/config';
+import { CTA_LABEL, ctaHref, mailto, type Placement } from '../lib/cta';
+import type { PlansSnapshot, TrialInfo } from '../lib/plans';
+import { limitLabel, planSummary, priceView } from '../lib/pricing';
+import { planName } from '../lib/trial';
+
+/**
+ * The plan columns (brief §2.3, §4.4), on /pricing and the home page. Amounts
+ * and limits come from the build's plans snapshot and are revalidated in the
+ * browser (src/scripts/pricing-live.ts). With no snapshot the columns render
+ * by the known plan slugs with no amounts, plus "Prices are temporarily
+ * unavailable" and Retry; the CTAs still work.
+ *
+ * Self-serve plans (Free → Pro) are columns; a plan with no self-serve price
+ * (`contactSales`, Enterprise) is one row under them with "Contact us". Yearly
+ * is shown by default as a per-month figure; the toggle is two radios and
+ * CSS, so it works with no JavaScript. Display only: checkout is monthly
+ * until yearly billing opens (D10), and the note under the plans says so.
+ */
+interface Props {
+  snap: PlansSnapshot;
+  trial: TrialInfo | null;
+  /** `page` revalidates on load; `band` (home) when scrolled near. */
+  mode: 'page' | 'band';
+}
+const { snap, trial, mode } = Astro.props;
+// Plan names sit under the page's h1 on /pricing, under a section h2 on home.
+const Heading = mode === 'page' ? 'h2' : 'h3';
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
+
+interface Column {
+  slug: string;
+  name: string;
+  plan: Plan | undefined;
+  sales: boolean;
+}
+const all: Column[] = catalog
+  ? catalog.plans.map((p) => ({ slug: p.slug, name: p.name, plan: p, sales: p.contactSales }))
+  : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug), plan: undefined, sales: planSlugToTier(slug) === 'ENTERPRISE' }));
+const ladder = all.filter((c) => !c.sales);
+const custom = all.filter((c) => c.sales);
+
+// "2 months free", only when every paid yearly list price saves the same whole months.
+const months = (catalog?.plans ?? [])
+  .filter((p) => !p.contactSales && p.listPriceYearly && Number(p.priceMonthly) > 0)
+  .map((p) => yearlySavingMonths(p.priceMonthly, p.listPriceYearly));
+const saving = months.length > 0 && months.every((m) => m && m === months[0]) ? months[0] : null;
+const hasYearly = months.length > 0;
+
+const paidSlug = trial?.planSlug ?? 'pro';
+const placementFor = (slug: string): Placement => (mode === 'band' ? 'price_band' : slug === 'free' ? 'pricing_free' : 'pricing_pro');
+const gst = catalog?.pricesTaxExclusive ? `+ ${catalog.gstRatePercent}% GST` : '';
+const iv = `interval-${mode}`;
+---
+
+<div data-pricing={mode} data-api={CONFIG.apiBase ?? undefined} data-state={catalog ? 'build' : 'unavailable'}>
+  <p class="sr-only" role="status" data-retry-msg></p>
+  <div class="notice mb-8" data-prices-unavailable hidden={!!catalog}>
+    <p class="font-semibold">Prices are temporarily unavailable.</p>
+    <p class="muted mt-1">You can still start the free trial; plan prices show in the app.</p>
+    <button type="button" class="btn-quiet mt-3" data-retry hidden>Retry</button>
+    <noscript><p class="mt-2"><a class="link" href="/pricing">Reload the page</a></p></noscript>
+  </div>
+
+  {
+    hasYearly && (
+      <fieldset class="interval mb-8">
+        <legend class="sr-only">Show prices</legend>
+        <label>
+          <input type="radio" name={iv} value="yearly" checked />
+          <span>Yearly{saving ? ` · ${saving} months free` : ''}</span>
+        </label>
+        <label>
+          <input type="radio" name={iv} value="monthly" />
+          <span>Monthly</span>
+        </label>
+      </fieldset>
+    )
+  }
+
+  <div class="plans" style={`--cols: ${ladder.length}`}>
+    {
+      ladder.map((c) => {
+        const y = c.plan ? priceView(c.plan, 'yearly') : undefined;
+        const m = c.plan ? priceView(c.plan, 'monthly') : undefined;
+        const paid = !!y?.perMonth;
+        return (
+          <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? '' : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
+            <Heading id={`plan-${mode}-${c.slug}`} class="h3" tabindex="-1">
+              {c.name}
+              {c.slug === paidSlug && (
+                <span class="popular">
+                  <span class="sr-only">, </span>Popular
+                </span>
+              )}
+            </Heading>
+            <p class="muted min-h-[3em] text-[0.9375rem]">{planSummary(c.slug)}</p>
+            {[
+              { key: 'yearly', v: y },
+              { key: 'monthly', v: m },
+            ].map(({ key, v }) => (
+              <div data-iv={key}>
+                <p class="plan-price">
+                  <span data-price={key}>{v ? v.amount : '—'}</span>
+                  <span class="plan-per" data-per={key} hidden={!!v && !v.perMonth}>
+                    {' '}
+                    / month
+                  </span>
+                </p>
+                <p class="muted plan-detail" data-detail={key}>
+                  {v ? v.detail : ' '}
+                </p>
+              </div>
+            ))}
+            <p class="muted plan-detail" data-gst hidden={!gst || !paid}>
+              {gst}
+            </p>
+            <dl class="plan-limits">
+              <div>
+                <dt>Orders a month</dt>
+                <dd class="tabular" data-limit="maxOrdersPerMonth">
+                  {c.plan ? limitLabel(c.plan.limits.maxOrdersPerMonth) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>Team members</dt>
+                <dd class="tabular" data-limit="maxTeamMembers">
+                  {c.plan ? limitLabel(c.plan.limits.maxTeamMembers) : '—'}
+                </dd>
+              </div>
+            </dl>
+            <div class="mt-auto">
+              <a
+                href={ctaHref(placementFor(c.slug), c.slug)}
+                class={c.slug === paidSlug ? 'cta' : 'quiet'}
+                data-cta={placementFor(c.slug)}
+                data-plan={c.slug}
+                aria-describedby={`plan-${mode}-${c.slug}`}
+              >
+                {c.slug === 'free' ? 'Start on Free' : CTA_LABEL}
+              </a>
+              {trial && trial.planSlug === c.slug && <p class="muted mt-3 text-[0.875rem]">{trial.days} days free on your first outlet · no card</p>}
+            </div>
+          </article>
+        );
+      })
+    }
+  </div>
+
+  {
+    custom.map((c) => (
+      <article class="plan-row" data-plan={c.slug} aria-labelledby={`plan-${mode}-${c.slug}`}>
+        <div>
+          <Heading id={`plan-${mode}-${c.slug}`} class="h3" tabindex="-1">
+            {c.name}
+          </Heading>
+          <p class="muted mt-1 text-[0.9375rem]">{planSummary(c.slug, true)}</p>
+        </div>
+        <p class="plan-row-price" data-price="custom">
+          Contact us
+        </p>
+        <a class="quiet" href={mailto(CONFIG.salesEmail, `${c.name} plan`)} data-mailto="sales">
+          Email us <span aria-hidden="true">→</span>
+        </a>
+      </article>
+    ))
+  }
+
+  <p class="muted mt-6 text-[0.9375rem]">
+    Prices are per outlet{gst ? `, before ${catalog?.gstRatePercent}% GST` : ''}.{hasYearly ? ' Yearly prices are shown for comparison; plans are billed monthly for now.' : ''} Cancel any time.
+  </p>
+</div>

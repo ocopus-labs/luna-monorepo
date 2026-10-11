@@ -7330,10 +7330,16 @@ export const zSubscriptionPlanDto = z.object({
     ])
 });
 
+export const zSubscriptionPlansTrialDto = z.object({
+    days: z.int().gte(1),
+    planSlug: z.string()
+});
+
 export const zSubscriptionPlansResponseDto = z.object({
     gstRatePercent: z.number(),
     plans: z.array(zSubscriptionPlanDto),
-    pricesTaxExclusive: z.boolean()
+    pricesTaxExclusive: z.boolean(),
+    trial: zSubscriptionPlansTrialDto.nullable()
 });
 
 export const zSupplierDto = z.object({

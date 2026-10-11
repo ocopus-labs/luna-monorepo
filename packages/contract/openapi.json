@@ -27385,12 +27385,41 @@
           "pricesTaxExclusive": {
             "description": "Prices exclude GST (`BILLING_PRICES_TAX_EXCLUSIVE`, default true since\nplans v2): show \"₹1,199 + 18% GST\".",
             "type": "boolean"
+          },
+          "trial": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionPlansTrialDto"
+              }
+            ],
+            "description": "The trial new owners get, or null when trials are off: the trial plan\n(`BILLING_TRIAL_PLAN_SLUG`) is not a public, active plan.",
+            "nullable": true,
+            "type": "object"
           }
         },
         "required": [
           "plans",
           "pricesTaxExclusive",
-          "gstRatePercent"
+          "gstRatePercent",
+          "trial"
+        ],
+        "type": "object"
+      },
+      "SubscriptionPlansTrialDto": {
+        "properties": {
+          "days": {
+            "description": "Trial length in whole days.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "planSlug": {
+            "description": "Slug of the plan the trial runs on; always one of `plans[].slug`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "days",
+          "planSlug"
         ],
         "type": "object"
       },

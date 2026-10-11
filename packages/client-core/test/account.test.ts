@@ -164,6 +164,20 @@ describe('plans (BIL-FR-17)', () => {
     expect(parsePlanCatalog({ plans: [] }).pricesTaxExclusive).toBe(false);
   });
 
+  it('keeps the trial line, null when missing or malformed (MKT-BE-2)', () => {
+    expect(parsePlanCatalog({ plans: [], trial: { days: 14, planSlug: 'pro' } }).trial).toEqual({
+      days: 14,
+      planSlug: 'pro',
+    });
+    expect(parsePlanCatalog({ plans: [] }).trial).toBeNull();
+    expect(parsePlanCatalog({ plans: [], trial: null }).trial).toBeNull();
+    expect(
+      parsePlanCatalog({ plans: [], trial: { days: '14', planSlug: 'pro' } }).trial,
+    ).toBeNull();
+    expect(parsePlanCatalog({ plans: [], trial: { days: 0, planSlug: 'pro' } }).trial).toBeNull();
+    expect(parsePlanCatalog({ plans: [], trial: { days: 14, planSlug: '' } }).trial).toBeNull();
+  });
+
   it('has no location limit (D6)', () => {
     expect(Object.keys(PRO.limits)).toEqual(['maxTeamMembers', 'maxOrdersPerMonth']);
   });

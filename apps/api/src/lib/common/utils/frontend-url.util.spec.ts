@@ -1,6 +1,7 @@
 import {
   frontendOrigins,
   isFrontendUrl,
+  marketingOrigins,
   primaryFrontendUrl,
 } from './frontend-url.util';
 
@@ -94,6 +95,30 @@ describe('frontend-url.util', () => {
       'not a url',
     ])('refuses %s', (url) => {
       expect(isFrontendUrl(url)).toBe(false);
+    });
+  });
+
+  describe('marketingOrigins', () => {
+    const original = process.env.MARKETING_URL;
+    afterEach(() => {
+      if (original === undefined) delete process.env.MARKETING_URL;
+      else process.env.MARKETING_URL = original;
+    });
+
+    it('is empty by default and splits a comma-separated list', () => {
+      delete process.env.MARKETING_URL;
+      expect(marketingOrigins()).toEqual([]);
+      process.env.MARKETING_URL = 'https://example.in/, ,http://localhost:4321';
+      expect(marketingOrigins()).toEqual([
+        'https://example.in',
+        'http://localhost:4321',
+      ]);
+    });
+
+    it('does not make a marketing origin a frontend URL', () => {
+      process.env.FRONTEND_URL = 'https://app.example.in';
+      process.env.MARKETING_URL = 'https://example.in';
+      expect(isFrontendUrl('https://example.in/x')).toBe(false);
     });
   });
 });

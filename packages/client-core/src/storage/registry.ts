@@ -107,6 +107,21 @@ export const STORAGE_KEYS = {
     clearOn: 'never',
     maxAgeMs: 7 * 24 * 60 * 60 * 1000,
   },
+  /**
+   * Where a sign-up came from (MKT-WEB-3): `src` (the marketing CTA
+   * placement) and `utm_source`/`utm_medium`/`utm_campaign`, allowlisted
+   * keys with short `[a-z0-9_-]` values only, so no PII. Kept through
+   * sign-up, email verification and onboarding; cleared once the first
+   * business is created. 7 days.
+   */
+  signupSource: {
+    name: 'signup-source',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+    maxAgeMs: 7 * 24 * 60 * 60 * 1000,
+  },
   /** Sign-up consent choices until the first session (AUTH-FR-09). No PII. */
   pendingSignupConsent: {
     name: 'pending-signup-consent',
@@ -346,4 +361,40 @@ export function takePlanIntent(areas: StorageAreas): string | null {
   const plan = readStored<string>(areas, STORAGE_KEYS.planIntent);
   removeStored(areas, STORAGE_KEYS.planIntent);
   return plan;
+}
+
+// ── Sign-up source (MKT-WEB-3) ──────────────────────────────────────────
+
+/** The query keys a sign-up source may carry; anything else is ignored. */
+export const SIGNUP_SOURCE_KEYS = ['src', 'utm_source', 'utm_medium', 'utm_campaign'] as const;
+export type SignupSourceKey = (typeof SIGNUP_SOURCE_KEYS)[number];
+export type SignupSource = Partial<Record<SignupSourceKey, string>>;
+
+const SIGNUP_SOURCE_VALUE = /^[a-z0-9_-]{1,64}$/;
+
+/**
+ * The allowlisted, low-cardinality attribution keys of a sign-up URL, or
+ * null when none is usable. Values are trimmed and lower-cased; one that
+ * isn't `[a-z0-9_-]{1,64}` afterwards (an email, free text) is dropped.
+ */
+export function parseSignupSource(params: URLSearchParams): SignupSource | null {
+  const out: SignupSource = {};
+  for (const key of SIGNUP_SOURCE_KEYS) {
+    const value = params.get(key)?.trim().toLowerCase();
+    if (value && SIGNUP_SOURCE_VALUE.test(value)) out[key] = value;
+  }
+  return Object.keys(out).length ? out : null;
+}
+
+/** Keep the sign-up source from `/register`'s URL; a URL without one keeps the stored one. */
+export function rememberSignupSource(areas: StorageAreas, params: URLSearchParams): void {
+  const source = parseSignupSource(params);
+  if (source) writeStored(areas, STORAGE_KEYS.signupSource, source);
+}
+
+/** Read and clear the sign-up source (used once, when the first business is created). */
+export function takeSignupSource(areas: StorageAreas): SignupSource | null {
+  const source = readStored<SignupSource>(areas, STORAGE_KEYS.signupSource);
+  removeStored(areas, STORAGE_KEYS.signupSource);
+  return source;
 }

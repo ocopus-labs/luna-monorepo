@@ -1,0 +1,23 @@
+---
+import { CTA_LABEL, ctaHref, type Placement } from '../lib/cta';
+
+interface Props {
+  placement: Placement;
+  plan?: string;
+  size?: 'md' | 'lg';
+  class?: string;
+  /** Names the CTA as the shared element for cross-page view transitions. */
+  shared?: boolean;
+}
+const { placement, plan = 'pro', size = 'md', class: cls = '', shared = false } = Astro.props;
+---
+
+<a
+  href={ctaHref(placement, plan)}
+  class:list={['cta', size === 'lg' && 'cta-lg', cls]}
+  data-cta={placement}
+  data-plan={plan}
+  style={shared ? 'view-transition-name: cta' : undefined}
+>
+  {CTA_LABEL}<svg class="cta-arrow" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M3 8h9M8.5 4l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" /></svg>
+</a>
