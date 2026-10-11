@@ -53,6 +53,7 @@
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { ordersPage } from '$lib/orders/access';
+  import { isOwner } from '$lib/tenant/shell-data';
   import OrderLines from '$lib/orders/detail/OrderLines.svelte';
   import PaymentRow from '$lib/orders/detail/PaymentRow.svelte';
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
@@ -780,6 +781,9 @@
         {client}
         onDone={refresh}
         restockOrderId={access.restock ? order?.id ?? null : null}
+        credentialsHref={isOwner(access.role)
+          ? `${o.tenant}/settings/payments/credentials`
+          : null}
       />
     {/if}
     {#if tableMoves || access.merge}

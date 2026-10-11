@@ -12,9 +12,9 @@ import {
 export class GatewayReadinessDto {
   @ApiProperty({ enum: BUSINESS_GATEWAYS })
   provider: BusinessGateway;
-  /** Where the keys come from: the business's own, the platform's (platform collect), or none. */
-  @ApiProperty({ enum: ['business', 'platform', 'none'] })
-  source: 'business' | 'platform' | 'none';
+  /** Where the keys come from: the business's own, or none (no platform fallback, BE-RZP-20). */
+  @ApiProperty({ enum: ['business', 'none'] })
+  source: 'business' | 'none';
   enabled: boolean;
   @ApiProperty({ enum: ['test', 'live'] })
   mode: 'test' | 'live';
@@ -55,8 +55,6 @@ export class PaymentsReadinessDto {
   /** The gateway online payments use, when one is ready. */
   @ApiProperty({ enum: BUSINESS_GATEWAYS, nullable: true })
   activeProvider: BusinessGateway | null;
-  /** The deployment lets businesses without keys collect on the platform account. */
-  platformCollect: boolean;
   @ApiProperty({ type: [GatewayReadinessDto] })
   gateways: GatewayReadinessDto[];
   upi: UpiReadinessDto;

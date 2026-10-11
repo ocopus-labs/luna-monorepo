@@ -97,7 +97,7 @@ function setup(
     ],
   });
   const razorpay = {
-    verifyWebhookSignature: jest.fn().mockReturnValue(true),
+    verifyLegacyPlatformWebhookSignature: jest.fn().mockReturnValue(true),
     verifyWebhookSignatureForBusiness: jest.fn().mockResolvedValue(true),
     verifyPaymentSignatureForBusiness: jest.fn().mockResolvedValue(true),
     createOrderForBusiness: jest

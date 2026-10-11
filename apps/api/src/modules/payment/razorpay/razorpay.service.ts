@@ -1,9 +1,12 @@
-import { Injectable, Logger, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import Razorpay from 'razorpay';
 import crypto from 'crypto';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
-import { GatewayCredentialsMissingException } from 'src/lib/payments';
+import {
+  GatewayCredentialsMissingException,
+  gatewayErrorStatus,
+} from 'src/lib/payments';
 
 export interface RazorpayOrderOptions {
   amount: number; // in smallest currency unit (paise for INR)
@@ -25,14 +28,39 @@ interface CachedBusinessRazorpay {
   expiresAt: number;
 }
 
+/**
+ * Refund-only access to payments taken on the platform's own Razorpay account
+ * while the old platform-key fallback existed (BE-RZP-20, D3). Off unless the
+ * deployment sets `RAZORPAY_LEGACY_PLATFORM_REFUNDS=true` and still has the
+ * `RAZORPAY_KEY_*` keys. It can only look up and create refunds, and verify
+ * the platform webhook (recorded and ACKed, never settled). It never creates
+ * an order, QR or payment, and never verifies a checkout.
+ */
+export const LEGACY_PLATFORM_REFUNDS_FLAG = 'RAZORPAY_LEGACY_PLATFORM_REFUNDS';
+
+/**
+ * Razorpay saying this account has no such payment (`400 BAD_REQUEST_ERROR
+ * "The id provided does not exist"`, or a 404). Any other 400 is a real
+ * refusal about a payment the account does have.
+ */
+function isNotOnThisAccount(error: unknown): boolean {
+  const status = gatewayErrorStatus(error);
+  if (status === 404) return true;
+  if (status !== 400) return false;
+  const description = (error as { error?: { description?: unknown } })?.error
+    ?.description;
+  return typeof description === 'string' && /does not exist/i.test(description);
+}
+
 @Injectable()
 export class RazorpayService {
   private readonly logger = new Logger(RazorpayService.name);
 
-  // Platform-level singleton (existing, for backward compat)
-  private platformInstance: Razorpay | null = null;
-  private platformKeySecret: string | null = null;
-  private platformWebhookSecret: string | null = null;
+  // Each business collects on its own Razorpay account: there is no platform
+  // fallback for customer payments (BE-RZP-20, ORD-15). `RAZORPAY_*` env keys
+  // are read only for the legacy refund path below.
+  private readonly legacyPlatform: Razorpay | null = null;
+  private readonly legacyWebhookSecret: string | null = null;
 
   // Cache of per-business Razorpay instances (keyed by businessId)
   private businessClients = new Map<string, CachedBusinessRazorpay>();
@@ -42,32 +70,38 @@ export class RazorpayService {
     private configService: ConfigService,
     private credentialsService: PaymentCredentialsService,
   ) {
+    const legacy =
+      String(
+        this.configService.get<string>(LEGACY_PLATFORM_REFUNDS_FLAG) ?? '',
+      ).toLowerCase() === 'true';
+    if (!legacy) return;
     const keyId = this.configService.get<string>('RAZORPAY_KEY_ID');
     const keySecret = this.configService.get<string>('RAZORPAY_KEY_SECRET');
-    this.platformWebhookSecret =
-      this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET') || null;
-
-    if (keyId && keySecret) {
-      this.platformInstance = new Razorpay({
-        key_id: keyId,
-        key_secret: keySecret,
-      });
-      this.platformKeySecret = keySecret;
-      this.logger.log('Razorpay initialized (platform-level)');
-    } else {
+    if (!keyId || !keySecret) {
       this.logger.warn(
-        'Razorpay platform-level credentials not configured — businesses must provide their own',
+        `${LEGACY_PLATFORM_REFUNDS_FLAG}=true but RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET are not set: legacy refunds are off`,
       );
+      return;
     }
+    this.legacyPlatform = new Razorpay({
+      key_id: keyId,
+      key_secret: keySecret,
+    });
+    this.legacyWebhookSecret =
+      this.configService.get<string>('RAZORPAY_WEBHOOK_SECRET') || null;
+    this.logger.warn(
+      'Razorpay legacy platform refunds are ON (refund-only, for payments taken on the platform account before BE-RZP-20)',
+    );
   }
 
-  get isConfigured(): boolean {
-    return !!this.platformInstance;
+  /** Is the refund-only legacy platform path enabled on this deployment? */
+  get legacyPlatformRefundsEnabled(): boolean {
+    return this.legacyPlatform !== null;
   }
 
   /**
-   * Get Razorpay client for a specific business.
-   * Uses per-business credentials first, falls back to platform env vars.
+   * Get Razorpay client for a specific business, from the business's own
+   * credentials only. A business without them gets GATEWAY_NOT_CONFIGURED.
    * Caches the client briefly to avoid re-decrypting on every call.
    */
   private async getClientForBusiness(businessId: string): Promise<{
@@ -88,7 +122,7 @@ export class RazorpayService {
       businessId,
       'razorpay',
     );
-    if (!cred || !cred.keyId || !cred.secretKey) {
+    if (!cred || cred.source !== 'business' || !cred.keyId || !cred.secretKey) {
       throw new GatewayCredentialsMissingException('razorpay');
     }
 
@@ -106,6 +140,59 @@ export class RazorpayService {
     });
 
     return { instance, keySecret: cred.secretKey, webhookSecret };
+  }
+
+  /**
+   * Run a refund call on the business's own account. Only when the legacy
+   * flag is on, and only when the business has no keys or its account says
+   * the payment doesn't exist there, retry it on the platform account. A
+   * payment id lives on exactly one account, so this can't refund twice.
+   *
+   * Errors keep their meaning for PaymentService, which decides between
+   * "refused, nothing refunded" and "outcome unknown, keep pending":
+   * - the platform doesn't know the payment either: the business's own error
+   *   wins (credentials missing stays credentials missing; a refusal stays a
+   *   refusal);
+   * - anything else from the platform (a real refusal, a 5xx, a timeout) is
+   *   the platform's own error, never masked as a definitive 400.
+   */
+  private async withLegacyRefundFallback<T>(
+    businessId: string,
+    paymentId: string,
+    call: (instance: Razorpay) => Promise<T>,
+  ): Promise<T> {
+    let instance: Razorpay | null = null;
+    let businessError: unknown;
+    try {
+      instance = (await this.getClientForBusiness(businessId)).instance;
+    } catch (error) {
+      if (
+        !this.legacyPlatform ||
+        !(error instanceof GatewayCredentialsMissingException)
+      ) {
+        throw error;
+      }
+      businessError = error;
+    }
+    if (instance) {
+      try {
+        return await call(instance);
+      } catch (error) {
+        if (!this.legacyPlatform || !isNotOnThisAccount(error)) throw error;
+        businessError = error;
+      }
+    }
+
+    let result: T;
+    try {
+      result = await call(this.legacyPlatform);
+    } catch (platformError) {
+      throw isNotOnThisAccount(platformError) ? businessError : platformError;
+    }
+    this.logger.warn(
+      `Legacy platform refund path used for business ${businessId}, payment ${paymentId}`,
+    );
+    return result;
   }
 
   /**
@@ -228,14 +315,16 @@ export class RazorpayService {
     amount?: number,
     notes?: Record<string, string>,
   ): Promise<any> {
-    const { instance } = await this.getClientForBusiness(businessId);
-
     const refundOptions: any = { notes: notes || {} };
     if (amount) {
       refundOptions.amount = Math.round(amount * 100); // paise
     }
 
-    const refund = await instance.payments.refund(paymentId, refundOptions);
+    const refund = await this.withLegacyRefundFallback(
+      businessId,
+      paymentId,
+      (instance) => instance.payments.refund(paymentId, refundOptions),
+    );
     this.logger.log(
       `Razorpay refund created for business ${businessId}: ${refund.id} for payment ${paymentId}`,
     );
@@ -253,10 +342,12 @@ export class RazorpayService {
     paymentId: string,
     refundKey: string,
   ): Promise<any | null> {
-    const { instance } = await this.getClientForBusiness(businessId);
-    const list = await instance.payments.fetchMultipleRefund(paymentId, {
-      count: 100,
-    });
+    const list = await this.withLegacyRefundFallback(
+      businessId,
+      paymentId,
+      (instance) =>
+        instance.payments.fetchMultipleRefund(paymentId, { count: 100 }),
+    );
     const items = (list?.items ?? []) as Array<{
       notes?: Record<string, unknown> | unknown[];
     }>;
@@ -323,122 +414,22 @@ export class RazorpayService {
     return this.timingSafeEqualHex(expectedSignature, signature);
   }
 
-  // ===== Platform-level methods (kept for backward compat) =====
-
   /**
-   * Create a Razorpay order (needed before accepting payment)
+   * Verify an event on the platform webhook (`/webhook/razorpay`). Only the
+   * legacy refund path has a secret for it; otherwise every event is refused.
+   * Its events are recorded and ACKed, never settled.
    */
-  async createOrder(options: RazorpayOrderOptions): Promise<any> {
-    if (!this.platformInstance)
-      throw new BadRequestException('Razorpay is not configured');
-
-    const order = await this.platformInstance.orders.create({
-      amount: Math.round(options.amount * 100), // Convert to paise
-      currency: options.currency || 'INR',
-      receipt: options.receipt,
-      notes: options.notes || {},
-    });
-
-    this.logger.log(
-      `Razorpay order created: ${order.id} for ${options.amount}`,
-    );
-    return order;
-  }
-
-  /**
-   * Verify payment signature after client-side checkout
-   */
-  verifyPaymentSignature(verification: RazorpayPaymentVerification): boolean {
-    const keySecret =
-      this.platformKeySecret ||
-      this.configService.get<string>('RAZORPAY_KEY_SECRET');
-    if (!keySecret) return false;
-
-    const body =
-      verification.razorpay_order_id + '|' + verification.razorpay_payment_id;
-    const expectedSignature = crypto
-      .createHmac('sha256', keySecret)
-      .update(body)
-      .digest('hex');
-
-    return this.timingSafeEqualHex(
-      expectedSignature,
-      verification.razorpay_signature,
-    );
-  }
-
-  /**
-   * Fetch payment details from Razorpay
-   */
-  async fetchPayment(paymentId: string): Promise<any> {
-    if (!this.platformInstance)
-      throw new BadRequestException('Razorpay is not configured');
-    return this.platformInstance.payments.fetch(paymentId);
-  }
-
-  /**
-   * Process a refund via Razorpay
-   */
-  async createRefund(
-    paymentId: string,
-    amount?: number,
-    notes?: Record<string, string>,
-  ): Promise<any> {
-    if (!this.platformInstance)
-      throw new BadRequestException('Razorpay is not configured');
-
-    const refundOptions: any = { notes: notes || {} };
-    if (amount) {
-      refundOptions.amount = Math.round(amount * 100); // paise
+  verifyLegacyPlatformWebhookSignature(
+    body: string,
+    signature: string,
+  ): boolean {
+    if (!this.legacyPlatform || !this.legacyWebhookSecret || !signature) {
+      return false;
     }
-
-    const refund = await this.platformInstance.payments.refund(
-      paymentId,
-      refundOptions,
-    );
-    this.logger.log(
-      `Razorpay refund created: ${refund.id} for payment ${paymentId}`,
-    );
-    return refund;
-  }
-
-  /**
-   * Generate UPI QR code for payment
-   */
-  async createQrCode(options: {
-    amount: number;
-    description?: string;
-    customerId?: string;
-    closeBy?: number; // Unix timestamp
-  }): Promise<any> {
-    if (!this.platformInstance)
-      throw new BadRequestException('Razorpay is not configured');
-
-    const qr = await (this.platformInstance as any).qrCode.create({
-      type: 'upi_qr',
-      name: options.description || 'Payment',
-      usage: 'single_use',
-      fixed_amount: true,
-      payment_amount: Math.round(options.amount * 100),
-      description: options.description || 'Order payment',
-      close_by: options.closeBy || Math.floor(Date.now() / 1000) + 1800, // 30 min default
-    });
-
-    this.logger.log(`Razorpay QR created: ${qr.id}`);
-    return qr;
-  }
-
-  /**
-   * Verify webhook signature
-   */
-  verifyWebhookSignature(body: string, signature: string): boolean {
-    if (!this.platformWebhookSecret) return false;
-
     const expectedSignature = crypto
-      .createHmac('sha256', this.platformWebhookSecret)
+      .createHmac('sha256', this.legacyWebhookSecret)
       .update(body)
       .digest('hex');
-
     return this.timingSafeEqualHex(expectedSignature, signature);
   }
 }

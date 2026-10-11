@@ -158,7 +158,6 @@
 
   const status = $derived.by((): { tone: BadgeTone; label: string } => {
     if (!gateway || gateway.source === 'none') return { tone: 'neutral', label: 'Not connected' };
-    if (gateway.source === 'platform') return { tone: 'info', label: 'Platform payments' };
     if (!gateway.ready) return { tone: 'warning', label: 'Needs attention' };
     if (gateway.issues.includes('test_mode')) return { tone: 'info', label: 'Test mode' };
     return { tone: 'success', label: 'Connected' };
@@ -237,14 +236,6 @@
         {/if}
         {#each issues as issue (issue)}<li>{issue}</li>{/each}
       </ul>
-    {/if}
-
-    {#if credential.source === 'platform'}
-      <ReadOnlyRow
-        label="Platform payments"
-        value="This business takes payments on the platform's {name} account."
-        hint="Add your own keys to settle into your own account."
-      />
     {/if}
 
     {#if !editable || !form.draft}
@@ -384,7 +375,7 @@
 
     {#if ws.access.credentialsVerify || (ws.access.credentialsDelete && isBusiness)}
       <div class="flex flex-wrap items-center gap-2">
-        {#if ws.access.credentialsVerify && credential.source !== 'none'}
+        {#if ws.access.credentialsVerify && isBusiness}
           <Button
             variant="outline"
             size="sm"
