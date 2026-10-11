@@ -54,6 +54,7 @@
     facets: { status: ['open', 'resolved'], field: Object.keys(DRIFT_FIELD_LABEL) },
     sortKeys: ['lastSeenAt', 'firstSeenAt', 'resolvedAt'],
     defaultSort: 'lastSeenAt',
+    defaultSortFor: (f) => (f.status === 'resolved' ? 'resolvedAt' : 'lastSeenAt'),
     dates: true,
     search: true,
   });

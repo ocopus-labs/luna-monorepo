@@ -20,6 +20,7 @@
   import SortHead from '$lib/admin/list/SortHead.svelte';
   import { listFreshness, livePoll, pageVisibility } from '$lib/admin/list/freshness.svelte';
   import { AdminList } from '$lib/admin/list/list-state.svelte';
+  import { SLUG_TOKEN } from '$lib/admin/list/list-url';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
 
@@ -40,7 +41,7 @@
     facets: {
       provider: ['dodo', 'razorpay', 'stripe'],
       status: Object.keys(WEBHOOK_STATUS),
-      eventType: null,
+      eventType: SLUG_TOKEN,
       businessId: null,
     },
     sortKeys: ['createdAt', 'processedAt', 'attempts'],

@@ -13,11 +13,16 @@
 export type SortOrder = 'asc' | 'desc';
 
 export interface ListSpec {
-  /** Facet URL keys and their allowed values (`null` = any short token). */
-  readonly facets: Readonly<Record<string, readonly string[] | null>>;
+  /**
+   * Facet URL keys and what they accept: an allowlist of values, a pattern
+   * mirroring the API DTO's `@Matches`, or `null` for an id token.
+   */
+  readonly facets: Readonly<Record<string, readonly string[] | RegExp | null>>;
   /** Server sort allowlist; the first sort a header click gives is per key. */
   readonly sortKeys: readonly string[];
   readonly defaultSort: string;
+  /** The server's default sort when it depends on a facet (resolved drift). */
+  readonly defaultSortFor?: (facets: Readonly<Record<string, string | null>>) => string;
   readonly defaultOrder?: SortOrder;
   /** The list has a `from`/`to` date range. */
   readonly dates?: boolean;
@@ -45,10 +50,23 @@ export interface ListView {
   readonly activeFilters: number;
 }
 
-const DAY = /^\d{4}-\d{2}-\d{2}$/;
-const TOKEN = /^[A-Za-z0-9_.:/-]{1,80}$/;
+const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
+/** Row ids, as the API's `ID_TOKEN`. */
+export const ID_TOKEN = /^[A-Za-z0-9_-]{1,64}$/;
+/** Event types and similar, as the API's `SLUG_TOKEN`. */
+export const SLUG_TOKEN = /^[A-Za-z0-9_.:-]{1,80}$/;
 
-export const isDayKey = (v: string | null | undefined): v is string => !!v && DAY.test(v);
+/** A real `YYYY-MM-DD` calendar day (2026-02-31 is not). */
+export function isDayKey(v: string | null | undefined): v is string {
+  const m = v ? DAY.exec(v) : null;
+  if (!m) return false;
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const probe = new Date(Date.UTC(y, mo - 1, d));
+  return probe.getUTCMonth() === mo - 1 && probe.getUTCDate() === d;
+}
+
+const accepts = (rule: readonly string[] | RegExp | null, v: string) =>
+  rule instanceof RegExp ? rule.test(v) : rule ? rule.includes(v) : ID_TOKEN.test(v);
 
 /** Read a list's state from a URL, dropping anything the server would 400. */
 export function readList(url: URL, spec: ListSpec): ListView {
@@ -58,7 +76,7 @@ export function readList(url: URL, spec: ListSpec): ListView {
   let active = 0;
   for (const [key, allowed] of Object.entries(spec.facets)) {
     const raw = get(key)?.trim() || null;
-    const ok = raw !== null && (allowed ? allowed.includes(raw) : TOKEN.test(raw));
+    const ok = raw !== null && accepts(allowed, raw);
     facets[key] = ok ? raw : null;
     if (ok) active += 1;
   }
@@ -71,7 +89,8 @@ export function readList(url: URL, spec: ListSpec): ListView {
   if (from || to) active += 1;
 
   const rawSort = get('sort');
-  const sortBy = rawSort && spec.sortKeys.includes(rawSort) ? rawSort : spec.defaultSort;
+  const defaultSort = spec.defaultSortFor?.(facets) ?? spec.defaultSort;
+  const sortBy = rawSort && spec.sortKeys.includes(rawSort) ? rawSort : defaultSort;
   const rawOrder = get('order');
   const defaultOrder = spec.defaultOrder ?? 'desc';
   const sortOrder: SortOrder = rawOrder === 'asc' || rawOrder === 'desc' ? rawOrder : defaultOrder;
@@ -84,7 +103,7 @@ export function readList(url: URL, spec: ListSpec): ListView {
     to,
     sortBy,
     sortOrder,
-    customSort: sortBy !== spec.defaultSort || sortOrder !== defaultOrder,
+    customSort: sortBy !== defaultSort || sortOrder !== defaultOrder,
     page,
     activeFilters: active,
   };
@@ -137,7 +156,8 @@ export function sortChange(
 ): Record<string, string | null> {
   const order: SortOrder =
     view.sortBy === key ? (view.sortOrder === 'asc' ? 'desc' : 'asc') : first;
-  const isDefault = key === spec.defaultSort && order === (spec.defaultOrder ?? 'desc');
+  const defaultSort = spec.defaultSortFor?.(view.facets) ?? spec.defaultSort;
+  const isDefault = key === defaultSort && order === (spec.defaultOrder ?? 'desc');
   return toUrl(
     spec,
     isDefault ? { sort: null, order: null, page: null } : { sort: key, order, page: null },

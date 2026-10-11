@@ -145,3 +145,35 @@ describe('IST date presets', () => {
     expect(presetOf('2026-09-01', '2026-09-30', now)).toBe('custom');
   });
 });
+
+describe('facet rules mirror the API DTOs', () => {
+  const spec: ListSpec = {
+    facets: { plan: /^[a-z0-9-]{1,64}$/, businessId: null, field: ['plan', 'amount'] },
+    sortKeys: ['lastSeenAt', 'resolvedAt'],
+    defaultSort: 'lastSeenAt',
+    defaultSortFor: (f) => (f.field === 'amount' ? 'resolvedAt' : 'lastSeenAt'),
+    dates: true,
+  };
+
+  it('drops values the server would 400 on', () => {
+    const v = readList(at('?plan=Pro&businessId=a.b&from=2026-02-31'), spec);
+    expect(v.facets).toEqual({ plan: null, businessId: null, field: null });
+    expect(v.from).toBeNull();
+    const ok = readList(at('?plan=pro-v2&businessId=0b5c3d1e-1111&from=2028-02-29'), spec);
+    expect(ok.facets.plan).toBe('pro-v2');
+    expect(ok.facets.businessId).toBe('0b5c3d1e-1111');
+    expect(ok.from).toBe('2028-02-29');
+  });
+
+  it('a facet-dependent default sort is not sent and shows on its column', () => {
+    const v = readList(at('?field=amount'), spec);
+    expect(v.sortBy).toBe('resolvedAt');
+    expect(v.customSort).toBe(false);
+    expect(apiParams(v)).toEqual({ field: 'amount' });
+    expect(sortChange(v, spec, 'resolvedAt', 'desc')).toEqual({
+      sort: 'resolvedAt',
+      order: 'asc',
+      page: null,
+    });
+  });
+});

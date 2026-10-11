@@ -54,7 +54,7 @@
     facets: {
       status: BUSINESS_STATUSES,
       type: Object.values(BUSINESS_TYPES),
-      plan: null,
+      plan: /^[a-z0-9-]{1,64}$/,
       billingStatus: BILLING_STATUSES,
     },
     sortKeys: ['createdAt', 'updatedAt', 'name', 'status', 'type'],
