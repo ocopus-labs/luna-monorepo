@@ -330,6 +330,8 @@ export const zAdminBusinessListDto = z.object({
 });
 
 export const zAdminPlanDto = z.object({
+    aiMessagesPerPeriod: z.number(),
+    aiTrialMessages: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -365,6 +367,8 @@ export const zAdminPlanVersionRefDto = z.object({
 });
 
 export const zAdminPlanDetailDto = z.object({
+    aiMessagesPerPeriod: z.number(),
+    aiTrialMessages: z.number(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     description: z.string().nullable(),
@@ -1053,6 +1057,7 @@ export const zBillingInvoicesResponseDto = z.object({
 });
 
 export const zBillingPlanRefDto = z.object({
+    aiMessagesPerPeriod: z.number().nullable(),
     displayName: z.string(),
     id: z.string().nullable(),
     maxOrdersPerMonth: z.number().nullable(),
@@ -2295,6 +2300,8 @@ export const zCreatePaymentCheckoutDto = z.object({
 });
 
 export const zCreatePlanDto = z.object({
+    aiMessagesPerPeriod: z.number().gte(-1).optional(),
+    aiTrialMessages: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100),
@@ -2485,11 +2492,11 @@ export const zCustomerEmailConsentDto = z.object({
 });
 
 export const zCustomerFiguresDto = z.object({
-    avgOrder: z.number(),
+    avgOrder: z.number().nullable(),
     firstVisitAt: z.string().nullable(),
     lastVisitAt: z.string().nullable(),
     orders: z.number(),
-    spendNet: z.number()
+    spendNet: z.number().nullable()
 });
 
 export const zCustomerListRowDto = z.object({
@@ -2505,7 +2512,7 @@ export const zCustomerListRowDto = z.object({
     phone: z.string().nullable(),
     phoneMasked: z.string(),
     points: z.number().nullable(),
-    spendNet: z.number(),
+    spendNet: z.number().nullable(),
     status: z.string(),
     tags: z.array(z.string()),
     tierName: z.string().nullable(),
@@ -2570,7 +2577,7 @@ export const zCustomerOrderRowDto = z.object({
     orderType: z.string(),
     paymentStatus: z.string(),
     status: z.string(),
-    total: z.number()
+    total: z.number().nullable()
 });
 
 export const zCustomerDataExportDto = z.object({
@@ -2807,12 +2814,13 @@ export const zDrawerMovementDto = z.object({
 
 export const zDrawerSessionDetailDto = z.object({
     actualAmount: z.number().nullable(),
+    blind: z.boolean(),
     closedAt: z.iso.datetime().nullable(),
     closedBy: zDrawerUserDto.nullable(),
     currency: z.string(),
     denominations: z.record(z.string(), z.number()).nullable(),
     difference: z.number().nullable(),
-    expectedAmount: z.number(),
+    expectedAmount: z.number().nullable(),
     id: z.string(),
     movements: z.array(zDrawerMovementDto),
     notes: z.string().nullable(),
@@ -2820,11 +2828,12 @@ export const zDrawerSessionDetailDto = z.object({
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto
+    totals: zDrawerTotalsDto.nullable()
 });
 
 export const zCurrentDrawerResponseDto = z.object({
     asOf: z.string(),
+    blind: z.boolean(),
     currency: z.string(),
     lastClosed: zDrawerLastCloseDto.nullable(),
     session: zDrawerSessionDetailDto.nullable(),
@@ -2833,19 +2842,20 @@ export const zCurrentDrawerResponseDto = z.object({
 
 export const zDrawerSessionDto = z.object({
     actualAmount: z.number().nullable(),
+    blind: z.boolean(),
     closedAt: z.iso.datetime().nullable(),
     closedBy: zDrawerUserDto.nullable(),
     currency: z.string(),
     denominations: z.record(z.string(), z.number()).nullable(),
     difference: z.number().nullable(),
-    expectedAmount: z.number(),
+    expectedAmount: z.number().nullable(),
     id: z.string(),
     notes: z.string().nullable(),
     openedAt: z.iso.datetime(),
     openedBy: zDrawerUserDto.nullable(),
     openingAmount: z.number(),
     status: z.enum(['open', 'closed']),
-    totals: zDrawerTotalsDto
+    totals: zDrawerTotalsDto.nullable()
 });
 
 export const zDrawerHistoryResponseDto = z.object({
@@ -3048,6 +3058,7 @@ export const zExpenseListResponseDto = z.object({
     counts: zExpenseStatusCountsDto,
     currency: z.string(),
     expenses: z.array(zExpenseRowDto),
+    scope: z.enum(['all', 'own']),
     total: z.number()
 });
 
@@ -7679,6 +7690,13 @@ export const zUpdateAddressDto = z.object({
     state: z.string().max(100).optional()
 });
 
+export const zUpdateAgentSettingsDto = z.object({
+    dailyLimitPerPerson: z.number().gte(1).nullish(),
+    disabledProviders: z.array(z.string().max(40)).max(20).optional(),
+    expectedVersion: z.number().gte(0).optional(),
+    roles: z.array(z.string()).optional()
+});
+
 export const zUpdateAnnouncementDto = z.object({
     content: z.string().max(5000).optional(),
     expiresAt: z.string().nullish(),
@@ -8163,6 +8181,8 @@ export const zUpdateOrderingSettingsDto = z.object({
 });
 
 export const zUpdatePlanDto = z.object({
+    aiMessagesPerPeriod: z.number().gte(-1).optional(),
+    aiTrialMessages: z.number().gte(-1).optional(),
     currency: z.string().optional().default('INR'),
     description: z.string().max(500).optional(),
     displayName: z.string().max(100).optional(),
@@ -9363,6 +9383,16 @@ export const zAgentControllerChatStreamPath = z.object({
     sessionId: z.string()
 });
 
+export const zAgentControllerGetSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zAgentControllerUpdateSettingsBody = zUpdateAgentSettingsDto;
+
+export const zAgentControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
 export const zAgentControllerStatusPath = z.object({
     businessId: z.string()
 });
@@ -9378,8 +9408,6 @@ export const zAgentControllerGetUsageQuery = z.object({
     to: z.string().optional(),
     scope: z.enum(['business', 'me']).optional()
 });
-
-export const zAgentControllerGetUsageResponse = z.record(z.string(), z.unknown());
 
 export const zAnalyticsControllerGetBreakdownPath = z.object({
     businessId: z.string()

@@ -25,8 +25,8 @@ export class CustomerListRowDto {
   emailConsent: string | null;
   /** Completed orders. */
   visits: number;
-  /** Spend on completed, paid orders net of refunds. */
-  spendNet: number;
+  /** Spend on completed, paid orders net of refunds. Null for STAFF (no money figures). */
+  spendNet: number | null;
   lastVisitAt: string | null;
   /** Loyalty balance; null when loyalty is off. */
   points: number | null;
@@ -101,9 +101,11 @@ export class CustomerProfileRecordDto {
 }
 
 export class CustomerFiguresDto {
-  spendNet: number;
+  /** Null for STAFF (no money figures). */
+  spendNet: number | null;
   orders: number;
-  avgOrder: number;
+  /** Null for STAFF (no money figures). */
+  avgOrder: number | null;
   lastVisitAt: string | null;
   firstVisitAt: string | null;
 }
@@ -136,7 +138,8 @@ export class CustomerOrderRowDto {
   orderType: string;
   status: string;
   paymentStatus: string;
-  total: number;
+  /** Null for STAFF (no money figures). */
+  total: number | null;
   createdAt: string;
 }
 

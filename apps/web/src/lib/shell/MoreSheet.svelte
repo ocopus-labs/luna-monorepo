@@ -23,6 +23,8 @@
     businesses: readonly BusinessSummary[] | null;
     groups: readonly ShellNavGroup[];
     activeHref: string | null;
+    /** Per item, before navigating (the assistant opens its panel). */
+    onItem?: (id: string, event: MouseEvent) => void;
   }
 
   let {
@@ -36,6 +38,7 @@
     businesses,
     groups,
     activeHref,
+    onItem,
   }: Props = $props();
 
   function interceptNav(event: MouseEvent) {
@@ -62,6 +65,6 @@
 
     <BusinessSwitcher current={business} {roleLabel} {businesses} replaceState />
 
-    <NavGroups {groups} {activeHref} label="All sections" onNavigate={interceptNav} />
+    <NavGroups {groups} {activeHref} label="All sections" onNavigate={interceptNav} {onItem} />
   </Sheet.Content>
 </Sheet.Root>

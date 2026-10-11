@@ -14,7 +14,7 @@
   } from '@ocopus/client-core';
   import { planFeatureLabel } from '@ocopus/domain';
   import { Badge, Button, Icon } from '@ocopus/ui';
-  import { METRIC_COPY, count, gstSuffix, planPrice } from './copy';
+  import { METRIC_COPY, assistantAllowanceLine, count, gstSuffix, planPrice } from './copy';
   import { planChoice, type GstFlags } from './summary';
 
   /**
@@ -56,6 +56,7 @@
       {@const action = choice.action}
       {@const exceeded = action.kind === 'current' ? [] : exceededLimits(plan, usage)}
       {@const current = choice.marked}
+      {@const assistantLine = assistantAllowanceLine(plan)}
       <li
         class="flex flex-col gap-5 rounded-xl border p-5 {current
           ? 'border-primary/50 bg-accent/40 ring-1 ring-primary/30'
@@ -107,6 +108,12 @@
               {/if}
             </li>
           {/each}
+          {#if assistantLine}
+            <li class="flex items-start gap-2 text-foreground" data-testid="plan-assistant">
+              <Icon name="assistant" size={16} class="mt-0.5 shrink-0 text-primary" />
+              {assistantLine}
+            </li>
+          {/if}
           {#each Object.entries(plan.features) as [key, value] (key)}
             {@const label = planFeatureLabel(key, value)}
             {#if label}

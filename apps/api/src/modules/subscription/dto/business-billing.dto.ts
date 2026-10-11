@@ -53,6 +53,8 @@ export class BillingPlanRefDto {
   maxTeamMembers: number | null;
   /** Bills per business-local calendar month. null = unlimited. */
   maxOrdersPerMonth: number | null;
+  /** Assistant messages per business-local month. null = unlimited, 0 = none. */
+  aiMessagesPerPeriod: number | null;
 }
 
 export class BusinessBillingStateDto {

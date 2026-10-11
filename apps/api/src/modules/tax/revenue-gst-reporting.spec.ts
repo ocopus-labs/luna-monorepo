@@ -515,7 +515,7 @@ describe('revenue (order stats, trend, customer LTV)', () => {
       },
     ]);
     const service = new CustomerService(prisma, {} as any);
-    const result = await service.findWithOrders('r-1', 'c-1');
+    const result = await service.findWithOrders('r-1', 'c-1', true);
     expect(result.orderStats.totalSpent).toBe(413);
     const sql = String(prisma.$queryRaw.mock.calls[0][0].sql);
     expect(sql).toContain('AS spend_net');

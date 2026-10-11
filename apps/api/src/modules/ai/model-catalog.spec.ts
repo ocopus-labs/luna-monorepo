@@ -133,4 +133,17 @@ describe('ModelCatalogService.syncOpenRouter', () => {
     expect(args.update).not.toHaveProperty('enabled');
     expect(args.update).not.toHaveProperty('isDefault');
   });
+
+  // BE-AI-10 / AI-11: a model OpenRouter just listed must not become the
+  // live model without an admin switching it on.
+  it('creates a newly synced model disabled', async () => {
+    respondWith({ data: [freeToolModel('new/free-model')] });
+
+    await service.syncOpenRouter();
+
+    const [args] = prisma.aiModel.upsert.mock.calls[0] as [
+      { create: Record<string, unknown> },
+    ];
+    expect(args.create).toMatchObject({ enabled: false });
+  });
 });

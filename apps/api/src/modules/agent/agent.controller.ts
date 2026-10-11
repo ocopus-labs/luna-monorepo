@@ -11,9 +11,11 @@ import {
   Param,
   Post,
   Patch,
+  Put,
   Query,
   Res,
   ServiceUnavailableException,
+  UseGuards,
   UsePipes,
   ValidationPipe,
 } from '@nestjs/common';
@@ -31,16 +33,26 @@ import {
   AGENT_MANAGE_ROLES,
   AGENT_ROLES,
   TIER_ORDER,
+  USER_ROLES,
   getFeatureBySlug,
   type FeatureTier,
 } from '@ocopus/domain';
 import { AiProviderService } from 'src/modules/ai/ai-provider.service';
+import { PROVIDERS_BY_SLUG } from 'src/modules/ai/provider-registry';
+import { FAKE_PROVIDER_SLUG } from 'src/modules/ai/testing/fake-provider';
 import { graceReadOnlyScopes } from 'src/modules/mcp/scopes';
 import { AgentConsentService } from './agent-consent.service';
 import { validateUserParts } from './agent-history';
 import { AgentChatService } from './agent-chat.service';
 import { AgentToolsService } from './agent-tools.service';
 import { AgentUsageService } from './agent-usage.service';
+import {
+  AgentAllowanceService,
+  quotaAudienceOf,
+} from './agent-allowance.service';
+import { AgentSettingsService } from './agent-settings.service';
+import { AgentRoleGuard } from './agent-role.guard';
+import { allowanceTimezone } from './allowance-period';
 import {
   AgentSessionService,
   type AgentSessionContext,
@@ -55,6 +67,7 @@ import {
   GetSessionDto,
   ListSessionsDto,
   MessageFeedbackDto,
+  UpdateAgentSettingsDto,
   UpdateSessionDto,
   UsageQueryDto,
 } from './dto';
@@ -109,6 +122,8 @@ function enabledFeaturesOf(
 // itself has dropped off the plan the guard still refuses every write, and
 // `/status` says so up front (`FEATURE_GRACE_READONLY`).
 @AllowGraceWrites()
+// BE-AI-06: the owner's per-business role switch, after the global guards.
+@UseGuards(AgentRoleGuard)
 @UsePipes(new ValidationPipe({ transform: true, whitelist: true }))
 export class AgentController {
   private readonly logger = new Logger(AgentController.name);
@@ -121,6 +136,8 @@ export class AgentController {
     private readonly feedback: AgentFeedbackService,
     private readonly providers: AiProviderService,
     private readonly consent: AgentConsentService,
+    private readonly allowance: AgentAllowanceService,
+    private readonly settings: AgentSettingsService,
   ) {}
 
   // ==================== readiness ====================
@@ -138,7 +155,7 @@ export class AgentController {
     @CurrentBusinessUser() membership: RequestBusinessUser,
   ) {
     const canManage = canManageOf(membership);
-    const usable = await this.providers.getUsableProviders();
+    const usable = await this.settings.usableProviders(businessId);
     if (!usable.length) {
       return {
         ready: false,
@@ -201,7 +218,11 @@ export class AgentController {
     }
 
     const [quota, locale, consent] = await Promise.all([
-      this.usage.summary(businessId, session.user.id),
+      this.allowance.quota(
+        businessId,
+        session.user.id,
+        quotaAudienceOf(membership.role, canManage),
+      ),
       this.sessions.businessLocale(businessId),
       this.consent.state(
         businessId,
@@ -220,7 +241,9 @@ export class AgentController {
       // outside any route that loads one, and a table of amounts formatted in
       // the wrong currency is worse than no table.
       locale,
-      ...(quota ? { quota } : {}),
+      // v1.8 (BE-AI-05): the business allowance, trimmed to the caller's role,
+      // and the caller's own daily limit when one applies.
+      quota,
       // BE-AI-04. In feature grace the tool surface keeps reads only
       // (`deriveAgentAccess`), so say so up front: the composer stays usable
       // for questions and the UI can explain that changes are paused before
@@ -247,7 +270,7 @@ export class AgentController {
     @Body() dto: AgentConsentDto,
     @Session() session: UserSession,
   ) {
-    const usable = await this.providers.getUsableProviders();
+    const usable = await this.settings.usableProviders(businessId);
     if (!usable.length) {
       throw new ServiceUnavailableException({
         code: 'NO_PROVIDER',
@@ -261,6 +284,30 @@ export class AgentController {
       { version: dto.version, providers: dto.providers },
       usable.map((p) => p.slug),
     );
+  }
+
+  private async settingsView(businessId: string) {
+    const [settings, providers, allowance, usable] = await Promise.all([
+      this.settings.get(businessId),
+      this.settings.providerChoices(businessId),
+      this.allowance.planAllowance(businessId),
+      this.settings.usableProviders(businessId),
+    ]);
+    const memberIds = await this.settings.memberIds(businessId, settings);
+    const acknowledged = await this.consent.acknowledgedCount(
+      businessId,
+      usable.map((p) => p.slug),
+      memberIds,
+    );
+    return {
+      dailyLimitPerPerson: settings.dailyLimitPerPerson,
+      roles: settings.roles,
+      disabledProviders: settings.disabledProviders,
+      version: settings.version,
+      providers,
+      allowance,
+      consent: { acknowledged, people: memberIds.length },
+    };
   }
 
   // ==================== sessions ====================
@@ -383,7 +430,84 @@ export class AgentController {
     }
 
     const { timezone } = await this.sessions.businessLocale(businessId);
-    return this.usage.range(businessId, session.user.id, dto, timezone);
+    const [report, quota] = await Promise.all([
+      // The allowance's zone (IST fallback), so the days line up with the
+      // ones the per-person limit and the reservations were charged to.
+      this.usage.range(
+        businessId,
+        session.user.id,
+        dto,
+        allowanceTimezone(timezone),
+      ),
+      this.allowance.quota(
+        businessId,
+        session.user.id,
+        quotaAudienceOf(membership.role, canManageOf(membership)),
+      ),
+    ]);
+    return { ...report, quota };
+  }
+
+  // ==================== settings (owners) ====================
+
+  /**
+   * Features › Assistant (BE-AI-06, BE-AI-10, brief §5.11): the per-person
+   * daily limit, which roles may use it, provider opt-outs, the plan's
+   * allowance and how many people have acknowledged the disclosure.
+   */
+  @Get('settings')
+  // Spelled out (= AGENT_MANAGE_ROLES): the capability generator reads the
+  // decorator statically and cannot evaluate a `readonly UserRole[]`.
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+  )
+  async getSettings(@Param('businessId') businessId: string) {
+    return this.settingsView(businessId);
+  }
+
+  @Put('settings')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+  )
+  async updateSettings(
+    @Param('businessId') businessId: string,
+    @Body() dto: UpdateAgentSettingsDto,
+    @Session() session: UserSession,
+  ) {
+    let disabledProviders = dto.disabledProviders;
+    if (disabledProviders) {
+      // A slug the registry never heard of would sit in settings meaning
+      // nothing. Validated against the registry, not the usable list: a
+      // provider the platform has switched off for now is still a real one.
+      const unknown = disabledProviders.filter((s) => !isKnownProvider(s));
+      if (unknown.length) {
+        throw new BadRequestException({
+          code: 'BAD_REQUEST',
+          message: `Unknown AI provider: ${unknown.join(', ')}.`,
+        });
+      }
+      // The form only shows the providers usable now; an opt-out from one
+      // the platform has paused is kept, so it holds when that one returns.
+      const usable = new Set(
+        (await this.providers.getUsableProviders()).map((p) => p.slug),
+      );
+      const current = await this.settings.get(businessId);
+      disabledProviders = [
+        ...new Set([
+          ...disabledProviders,
+          ...current.disabledProviders.filter((s) => !usable.has(s)),
+        ]),
+      ];
+    }
+    await this.settings.update(businessId, session.user.id, {
+      ...dto,
+      ...(disabledProviders ? { disabledProviders } : {}),
+    });
+    return this.settingsView(businessId);
   }
 
   // ==================== chat ====================
@@ -495,6 +619,11 @@ export function writesOf(
   return graceReadOnlyScopes(['loyalty'], graceExpiry, now).length
     ? 'grace_readonly'
     : 'allowed';
+}
+
+/** A provider slug the platform knows (the registry, or the dev fake). */
+export function isKnownProvider(slug: string): boolean {
+  return PROVIDERS_BY_SLUG.has(slug) || slug === FAKE_PROVIDER_SLUG;
 }
 
 /** Whether a plan tier includes the assistant (`ai-assistant` minimumTier). */

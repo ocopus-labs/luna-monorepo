@@ -98,6 +98,9 @@ Table restaurants {
   agentSessions agent_sessions [not null]
   agentUsageDaily agent_usage_daily [not null]
   agentConsents agent_consents [not null]
+  agentToolCalls agent_tool_calls [not null]
+  aiAllowancePeriods ai_allowance_periods [not null]
+  aiAllowanceLedger ai_allowance_ledger [not null]
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
   resources resources [not null]
@@ -2141,7 +2144,8 @@ Table ai_models {
   isFree Boolean [not null, default: false]
   contextWindow Int
   supportsTools Boolean [not null, default: false]
-  enabled Boolean [not null, default: true]
+  enabled Boolean [not null, default: false, note: 'New models arrive disabled (BE-AI-10, AI-11): a model a provider just
+listed is not the live model until a platform admin enables it.']
   isDefault Boolean [not null, default: false]
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
@@ -2218,8 +2222,9 @@ thread render differently from the one you just watched stream.'
 
 Table agent_tool_calls {
   id String [pk]
-  messageId String [not null]
-  sessionId String [not null]
+  messageId String [note: 'Null once the retention job purged the conversation (BE-AI-16, D11): the
+row stays as the audit record, without its payload.']
+  sessionId String
   restaurantId String [not null]
   toolCallId String [not null, note: 'The AI SDK\'s call id, unique within a session\'s run.']
   toolName String [not null]
@@ -2235,8 +2240,10 @@ mcp/destructive-tools.ts `requiresApproval`), and who answered.']
   approvedAt DateTime
   durationMs Int
   createdAt DateTime [default: `now()`, not null]
-  message agent_messages [not null]
-  session agent_sessions [not null]
+  message agent_messages
+  session agent_sessions
+  restaurant restaurants [not null, note: 'Tenant FK: the audit row lives and dies with its business, now that it
+outlives its conversation.']
 
   indexes {
     (messageId, toolCallId) [unique]
@@ -2315,6 +2322,53 @@ midnight, and the business timezone is on Restaurant.']
 (B4). Rolled up rather than aggregated on read because the quota check runs
 before every single message — scanning agent_messages for it would put a
 growing table on the hot path of every send.'
+}
+
+Table ai_allowance_periods {
+  id String [pk]
+  restaurantId String [not null]
+  periodKey String [not null, note: '`YYYY-MM` (business-local calendar month) or `trial:<subscriptionId>`.']
+  periodStart DateTime [not null]
+  periodEnd DateTime [not null]
+  planLimit Int [not null]
+  bonus Int [not null, default: 0]
+  used Int [not null, default: 0]
+  warned80At DateTime [note: 'Owner emails at 80 % and 100 %, once per period (claimed by update).']
+  warned100At DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, periodKey) [unique]
+  }
+
+  Note: 'One assistant allowance period per business (BE-AI-05, brief §7.3): the
+counter the reservation increments atomically. `planLimit` is refreshed
+from the entitled plan on every reservation (an upgrade mid-month takes
+effect at once); `bonus` is the sum of pack and comp grants in the ledger.
+`used` counts reserved user turns (released only when a turn failed before
+the first provider call). -1 `planLimit` = unlimited.'
+}
+
+Table ai_allowance_ledger {
+  id String [pk]
+  restaurantId String [not null]
+  periodKey String [not null]
+  kind String [not null, note: 'grant | consume | release']
+  source String [not null, note: 'plan | pack | comp | turn']
+  messages Int [not null, note: 'Positive for grants and consumption; a release carries the count it gives back.']
+  userId String
+  sessionId String
+  createdById String [note: 'Who granted a pack or comp (platform admin), null for the system.']
+  note String
+  createdAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  Note: 'Every change to a business\'s assistant allowance (BE-AI-05): plan grants
+(and their changes), pack and comp grants (D9: packs are not sold yet, the
+row shape is ready), consumption per user turn and its release. Append-only;
+`AiAllowancePeriod` is the running total the hot path reads.'
 }
 
 Table device_tokens {
@@ -3147,9 +3201,11 @@ Ref: agent_sessions.userId > users.id [delete: Cascade]
 
 Ref: agent_messages.sessionId > agent_sessions.id [delete: Cascade]
 
-Ref: agent_tool_calls.messageId > agent_messages.id [delete: Cascade]
+Ref: agent_tool_calls.messageId > agent_messages.id [delete: Set Null]
 
-Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Cascade]
+Ref: agent_tool_calls.sessionId > agent_sessions.id [delete: Set Null]
+
+Ref: agent_tool_calls.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: agent_feedback.messageId > agent_messages.id [delete: Cascade]
 
@@ -3162,6 +3218,10 @@ Ref: agent_consents.userId > users.id [delete: Cascade]
 Ref: agent_usage_daily.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: agent_usage_daily.userId > users.id [delete: Cascade]
+
+Ref: ai_allowance_periods.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: ai_allowance_ledger.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: device_tokens.userId > users.id [delete: Cascade]
 

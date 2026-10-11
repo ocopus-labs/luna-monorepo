@@ -145,6 +145,17 @@ Sources: [assistant](../current/pages/(protected)/[business]/[slug]/assistant/pa
 | AI-FR-40 | Permission and scope labels, and the grouping of permissions under scopes, come from the server labels endpoint (Q74; BE-new-AI-05), one source with no client copy. The create form filters permissions by the selected scopes using that mapping. Until the endpoint deploys, labels fall back to `packages/domain` (generated from `roles.constants.ts`) grouped by resource. | With BE-new-AI-05: selecting scope `read` lists only the permissions the endpoint maps to it, with server labels; a label changed on the server shows without a client release. Before it: CI diff of permission keys passes. | `SETTINGS-API-KEYS-SA-03`, GAPS-48, Q74 |
 | AI-FR-41 | Load errors show error + retry (never an empty list). | Force list 500: error state. | `SETTINGS-API-KEYS-MF-05` |
 
+### 5.8 Allowance (amendment, assistant brief §7, phase B)
+
+Replaces AI-FR-15's daily-only model. Built in phase B (BE-AI-05/06/07/10/16); contract v1.8.
+
+- **Business allowance per period**, from the plan (`aiMessagesPerPeriod`, trial `aiTrialMessages`; planning defaults Pro 1,000, Enterprise 5,000, Pro trial 150 — not final pricing, editable in the platform plan editor). The period is the business-local calendar month (IST fallback); a trial is one period.
+- **What counts (D7):** one user turn (send, regenerate, edit-and-resend) = 1 message, reserved atomically before the model runs; approval continuations are free; a stopped turn counts; a turn over 60,000 tokens ends with `TURN_TOO_LARGE` and counts once.
+- **Per-person daily limit (D8):** owner setting, default 100, blank = none; the platform env cap is a ceiling above it. **Who can use it (D2):** owners always; the owner can switch managers or staff off (`ROLE_REQUIRED`); accountants never.
+- **Meter (D6, D12):** messages, never money. Hidden under 80 %; from 80 % a warning line above the composer; at 100 % the composer is replaced by a line with the reset date. Owners see counts, managers a percentage, staff only the limit state. `QUOTA_EXCEEDED.details.scope` is `business` or `person`. Owners are emailed once at 80 % and once at 100 % per period.
+- **Providers (D19):** new models arrive disabled; owners can switch providers off per business (AI-FR-30 in scope). **Retention (D11):** deleted conversations purged after 30 days, inactive ones after 180; tool-call audit rows kept without payload. The disclosure states this (version bumped, D18).
+- **Launcher (D17):** nav, top bar and More sheet; never on POS, KDS, the hall board or public displays; no floating bubble. Narrows AI-FR-06.
+
 ## 6. Data and contracts
 
 | Flow | Endpoint (under `/api/v1/business/:businessId`) | Contract types |

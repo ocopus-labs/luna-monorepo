@@ -12,7 +12,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 659,
+  "routeCount": 661,
   "routes": [
     {
       "method": "GET",
@@ -2640,6 +2640,60 @@
     },
     {
       "method": "GET",
+      "path": "/api/v1/business/:businessId/agent/settings",
+      "routePath": "/business/:businessId/agent/settings",
+      "controller": "AgentController",
+      "handler": "getSettings",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/agent/settings",
+      "routePath": "/business/:businessId/agent/settings",
+      "controller": "AgentController",
+      "handler": "updateSettings",
+      "file": "src/modules/agent/agent.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "ai-assistant"
+      ],
+      "plan": "ai-assistant",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": true,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
       "path": "/api/v1/business/:businessId/agent/status",
       "routePath": "/business/:businessId/agent/status",
       "controller": "AgentController",
@@ -5250,8 +5304,7 @@
         "super_admin",
         "franchise_owner",
         "restaurant_owner",
-        "manager",
-        "staff"
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,
@@ -6263,7 +6316,13 @@
       "mounted": true,
       "public": false,
       "optionalAuth": false,
-      "roles": null,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
       "platformRoles": null,
       "permissions": null,
       "features": [
