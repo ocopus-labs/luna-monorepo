@@ -12,9 +12,9 @@ export interface FaqItem {
   readonly a: readonly string[];
 }
 
-export function objections(opts: { trialDays: number | null }): FaqItem[] {
+export function objections(opts: { trialDays: number | null; trialPlan?: string }): FaqItem[] {
   const trial = opts.trialDays
-    ? `Pro is free for ${opts.trialDays} days on your first outlet, with no card.`
+    ? `${opts.trialPlan ?? 'Pro'} is free for ${opts.trialDays} days on your first outlet, with no card.`
     : 'Start on the Free plan, with no card.';
   return [
     {
@@ -75,7 +75,7 @@ export function objections(opts: { trialDays: number | null }): FaqItem[] {
       q: "It'll be expensive, with hidden costs.",
       a: [
         `${trial} After that you stay on Free, with its limits shown on the pricing page, unless you choose a plan.`,
-        'Monthly billing, prices shown plus GST. Upgrade any time; a downgrade takes effect at renewal.',
+        'Prices are shown before GST and billed monthly; yearly prices are shown for comparison until yearly billing opens. Upgrade any time; a downgrade takes effect at renewal.',
       ],
     },
     {
@@ -91,7 +91,7 @@ export function objections(opts: { trialDays: number | null }): FaqItem[] {
       q: 'I have more than one outlet.',
       a: [
         'Each outlet is its own business, with its own menu, staff and plan. Switch between them in one account.',
-        'More than five outlets? Email us.',
+        'For a group or a chain, the Enterprise plan is priced with you. Email us.',
       ],
     },
   ];

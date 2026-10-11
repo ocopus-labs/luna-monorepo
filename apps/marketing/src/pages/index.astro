@@ -1,5 +1,5 @@
 ---
-import { KDS_THRESHOLDS } from '@ocopus/domain';
+import { FEATURE_REGISTRY, KDS_THRESHOLDS, TIER_LABELS } from '@ocopus/domain';
 import Base from '../layouts/Base.astro';
 import Cta from '../components/Cta.astro';
 import Faq from '../components/Faq.astro';
@@ -11,12 +11,13 @@ import { objections } from '../content/faq';
 import { BRAND, CONFIG } from '../lib/config';
 import { plansForBuild } from '../lib/plans';
 import { softwareApplicationLd } from '../lib/seo';
-import { trialLine, trialOf, trialShort } from '../lib/trial';
+import { planName, trialLine, trialOf, trialShort } from '../lib/trial';
 
 const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
 const trial = trialOf(snap, CONFIG.trialDaysFallback);
 const catalog = snap.status === 'ok' ? snap.catalog : undefined;
 const trialText = trialLine(trial, catalog);
+const kdsTier = TIER_LABELS[FEATURE_REGISTRY.find((f) => f.slug === 'kds')?.minimumTier ?? 'GROWTH'];
 
 /** Four product sections (brief §3.0): facts only from the claims allowlist. */
 const products = [
@@ -39,7 +40,7 @@ const products = [
     facts: [
       'Tickets by station, from the counter and from guests’ QR orders.',
       `A ticket turns red after ${KDS_THRESHOLDS.criticalMinutes} minutes.`,
-      'Cooks mark lines as preparing and ready, then complete the ticket. On Pro.',
+      `Cooks mark lines as preparing and ready, then complete the ticket. On ${kdsTier} and above.`,
     ],
     shot: 'kds-queue',
     alt: 'The kitchen display: order tickets in columns with their items and timers; one ticket is marked late.',
@@ -78,7 +79,7 @@ const caps = [
 ];
 
 const title = `Restaurant POS and billing software with GST · ${BRAND.name}`;
-const description = `Billing with per-item GST, UPI, a kitchen display, tables and QR ordering for restaurants, cafés, bars and food trucks in India.${trial ? ` ${trial.days} days of Pro free.` : ''}`;
+const description = `Billing with per-item GST, UPI, a kitchen display, tables and QR ordering for restaurants, cafés, bars and food trucks in India.${trial ? ` ${trial.days} days of ${planName(trial.planSlug, catalog)} free.` : ''}`;
 const ld = softwareApplicationLd(snap);
 ---
 
@@ -158,7 +159,7 @@ const ld = softwareApplicationLd(snap);
   <section id="faq" class="section reveal" aria-labelledby="faq-title">
     <div class="wrap grid gap-10 md:grid-cols-12">
       <h2 id="faq-title" class="h2 md:col-span-4">Questions owners ask first</h2>
-      <div class="md:col-span-8"><Faq items={objections({ trialDays: trial?.days ?? null })} /></div>
+      <div class="md:col-span-8"><Faq items={objections({ trialDays: trial?.days ?? null, trialPlan: trial ? planName(trial.planSlug, catalog) : undefined })} /></div>
     </div>
   </section>
 

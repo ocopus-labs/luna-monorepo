@@ -16,6 +16,8 @@ describe('claims allowlist', () => {
 
   it('claims only modules a launch business type can use', () => {
     for (const c of MODULE_CLAIMS) {
+      // A plan-only feature (full analytics) has no toggle: the tier grants it to every type.
+      if (registry.get(c.slug)?.planOnly) continue;
       const usable = LAUNCH_CONFIG.launchBusinessTypes.some((t) => {
         const cfg = getFeatureTypeConfig(t);
         return cfg.coreFeatures.includes(c.slug) || cfg.availableFeatures.includes(c.slug);

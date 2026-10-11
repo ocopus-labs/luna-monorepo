@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import { fetchPlans, parseTrial, plansForBuild } from '../src/lib/plans';
-import { availability, featureGroups, freeExtrasNote, limitLabel, priceLabel } from '../src/lib/pricing';
+import { availability, featureGroups, freePicksNote, limitLabel, priceLabel, priceView } from '../src/lib/pricing';
 import { trialLine } from '../src/lib/trial';
 
 const BODY = {
@@ -75,10 +75,28 @@ describe('trial (MKT-BE-2)', () => {
 });
 
 describe('pricing view', () => {
+  const plan = (o: Record<string, unknown>) => ({ slug: 'starter', tier: 'STARTER', priceMonthly: '299.00', currency: 'INR', contactSales: false, listPriceYearly: '2990.00', ...o }) as never;
+
   it('formats amounts with en-IN grouping and shows Free for zero', () => {
-    expect(priceLabel({ priceMonthly: '2499.00', currency: 'INR' })).toBe('₹2,499');
-    expect(priceLabel({ priceMonthly: '149999.50', currency: 'INR' })).toBe('₹1,49,999.50');
-    expect(priceLabel({ priceMonthly: '0.00', currency: 'INR' })).toBe('Free');
+    expect(priceLabel({ slug: 'pro', priceMonthly: '2499.00', currency: 'INR' })).toBe('₹2,499');
+    expect(priceLabel({ slug: 'pro', priceMonthly: '149999.50', currency: 'INR' })).toBe('₹1,49,999.50');
+    expect(priceLabel({ slug: 'free', priceMonthly: '0.00', currency: 'INR' })).toBe('Free');
+  });
+
+  it('never shows Enterprise (no self-serve price, stored as 0) as Free', () => {
+    const ent = plan({ slug: 'enterprise', tier: 'ENTERPRISE', priceMonthly: '0.00', contactSales: true, listPriceYearly: null });
+    expect(priceLabel(ent)).toBe('Contact us');
+    expect(priceView(ent, 'yearly').amount).toBe('Contact us');
+    expect(priceView(ent, 'monthly').perMonth).toBe(false);
+  });
+
+  it('shows yearly as whole rupees a month with the yearly total, monthly as the list price', () => {
+    expect(priceView(plan({}), 'yearly')).toEqual({ amount: '₹249', perMonth: true, detail: 'Billed yearly, ₹2,990 a year.' });
+    expect(priceView(plan({}), 'monthly')).toEqual({ amount: '₹299', perMonth: true, detail: 'Billed monthly.' });
+    expect(priceView(plan({ priceMonthly: '1199.00', listPriceYearly: '11990.00' }), 'yearly').amount).toBe('₹999');
+    // No yearly list price: the monthly price on both.
+    expect(priceView(plan({ listPriceYearly: null }), 'yearly').amount).toBe('₹299');
+    expect(priceView(plan({ slug: 'free', tier: 'FREE', priceMonthly: '0.00', listPriceYearly: null }), 'yearly').amount).toBe('Free');
   });
 
   it('reads limits as kinds, never sentinels', () => {
@@ -87,20 +105,36 @@ describe('pricing view', () => {
     expect(limitLabel({ kind: 'not-included' })).toBe('Not included');
   });
 
-  it('generates rows from the registry ∩ allowlist, with the tier rule', () => {
+  it('generates rows from the registry tiers ∩ allowlist', () => {
     const rows = featureGroups().flatMap((g) => g.rows);
-    const kds = rows.find((r) => r.slug === 'kds')!;
-    const pos = rows.find((r) => r.slug === 'pos')!;
-    const inventory = rows.find((r) => r.slug === 'inventory')!;
-    expect(rows.some((r) => r.slug === 'delivery' || r.slug === 'ai-assistant')).toBe(false);
-    expect(availability('free', kds)).toBe('no');
-    expect(availability('pro', kds)).toBe('included');
-    expect(availability('free', pos)).toBe('included');
-    expect(availability('free', inventory)).toBe('extra');
-    expect(availability('mystery', kds)).toBe('no'); // unknown slugs fail closed to FREE
+    const row = (slug: string) => rows.find((r) => r.slug === slug)!;
+    expect(rows.some((r) => r.slug === 'delivery' || r.slug === 'api' || r.slug === 'white-label')).toBe(false);
+    expect(availability('free', row('pos'))).toBe('included');
+    expect(availability('free', row('tables'))).toBe('included');
+    expect(availability('free', row('coupons'))).toBe('pick');
+    expect(availability('free', row('qr-ordering'))).toBe('no');
+    expect(availability('starter', row('qr-ordering'))).toBe('included');
+    expect(availability('starter', row('kds'))).toBe('no');
+    expect(availability('growth', row('kds'))).toBe('included');
+    expect(availability('growth', row('inventory'))).toBe('included');
+    expect(availability('growth', row('ai-assistant'))).toBe('no');
+    expect(availability('pro', row('ai-assistant'))).toBe('included');
+    expect(availability('pro-v3', row('campaigns'))).toBe('included');
+    expect(availability('mystery', row('kds'))).toBe('no'); // unknown slugs fail closed to FREE
   });
 
-  it('states the free extra slots from the type configs', () => {
-    expect(freeExtrasNote()).toBe('Free includes 3 extras of your choice for a restaurant or a bar (2 for a café or a food truck).');
+  it('states the Free picks from the registry', () => {
+    expect(freePicksNote()).toBe('On Free, switch on any 2 of coupons, reservations and expenses. Starter and above include all of them.');
+  });
+});
+
+describe('plan summaries (registry tiers)', () => {
+  it('names what each tier adds, and never Free/Contact for the wrong plan', async () => {
+    const { planSummary } = await import('../src/lib/pricing');
+    expect(planSummary('free')).toMatch(/^For a small counter/);
+    expect(planSummary('starter')).toBe('Adds reservations, QR table ordering, expenses, coupons and staff rotas.');
+    expect(planSummary('growth')).toBe('Adds inventory with recipes, loyalty points, full reports and the kitchen display.');
+    expect(planSummary('pro')).toBe('Adds email campaigns and the assistant.');
+    expect(planSummary('enterprise', true)).toMatch(/priced with you/);
   });
 });

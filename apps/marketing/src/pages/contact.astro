@@ -6,10 +6,11 @@ import { objections } from '../content/faq';
 import { BRAND, CONFIG } from '../lib/config';
 import { mailto } from '../lib/cta';
 import { plansForBuild } from '../lib/plans';
-import { trialOf } from '../lib/trial';
+import { planName, trialOf } from '../lib/trial';
 
 const snap = await plansForBuild({ ...CONFIG, production: import.meta.env.PROD });
 const trial = trialOf(snap, CONFIG.trialDaysFallback);
+const catalog = snap.status === 'ok' ? snap.catalog : undefined;
 const rows = [
   {
     kind: 'support',
@@ -21,7 +22,7 @@ const rows = [
   {
     kind: 'sales',
     title: 'Sales',
-    text: 'More than five outlets, or something the plans don’t cover.',
+    text: 'A group or chain on Enterprise, or something the plans don’t cover.',
     email: CONFIG.salesEmail,
     subject: `Sales: ${BRAND.name}`,
   },
@@ -52,7 +53,7 @@ const rows = [
   <section class="border-t border-rule" aria-labelledby="contact-faq">
     <div class="wrap py-16 md:py-20">
       <h2 id="contact-faq" class="h2">Questions owners ask first</h2>
-      <div class="mt-10"><Faq items={objections({ trialDays: trial?.days ?? null })} /></div>
+      <div class="mt-10"><Faq items={objections({ trialDays: trial?.days ?? null, trialPlan: trial ? planName(trial.planSlug, catalog) : undefined })} /></div>
     </div>
   </section>
 </Base>

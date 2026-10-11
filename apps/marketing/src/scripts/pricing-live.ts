@@ -1,5 +1,5 @@
 import { parsePlanCatalog, type Plan } from '@ocopus/client-core';
-import { limitLabel, priceLabel } from '../lib/price-format';
+import { limitLabel, priceView, type Interval } from '../lib/price-format';
 
 /**
  * Browser revalidation of the build's prices (marketing-brief §4.4). Fetches
@@ -41,9 +41,14 @@ function apply(root: HTMLElement, plans: readonly Plan[]): boolean {
   };
   for (const p of plans) {
     for (const card of root.querySelectorAll<HTMLElement>(`[data-plan="${CSS.escape(p.slug)}"]`)) {
-      set(card.querySelector('[data-price]'), priceLabel(p));
-      const per = card.querySelector<HTMLElement>('[data-per]');
-      if (per) per.hidden = priceLabel(p) === 'Free';
+      if (p.contactSales) continue; // "Contact us" is static copy, never a figure.
+      for (const iv of ['yearly', 'monthly'] as const satisfies readonly Interval[]) {
+        const v = priceView(p, iv);
+        set(card.querySelector(`[data-price="${iv}"]`), v.amount);
+        set(card.querySelector(`[data-detail="${iv}"]`), v.detail);
+        const per = card.querySelector<HTMLElement>(`[data-per="${iv}"]`);
+        if (per) per.hidden = !v.perMonth;
+      }
       set(card.querySelector('[data-limit="maxOrdersPerMonth"]'), limitLabel(p.limits.maxOrdersPerMonth));
       set(card.querySelector('[data-limit="maxTeamMembers"]'), limitLabel(p.limits.maxTeamMembers));
     }

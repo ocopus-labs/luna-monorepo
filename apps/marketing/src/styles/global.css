@@ -21,7 +21,7 @@
   --font-sans: 'Sans', 'Sans Fallback', ui-sans-serif, system-ui, sans-serif;
 }
 
-/* Schibsted Grotesk (OFL), subset to Latin + ₹, with a metric-matched fallback. */
+/* Inter (OFL), subset to Latin + ₹, with a metric-matched fallback. */
 @font-face {
   font-family: 'Sans';
   src: url('/fonts/sans.woff2') format('woff2');
@@ -423,6 +423,69 @@
     font-weight: 500;
     letter-spacing: 0;
     color: var(--fg-muted);
+  }
+  .plan-detail {
+    min-height: 1.5em;
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums;
+  }
+  /* Yearly is the default view; the radios swap it with CSS alone. */
+  [data-pricing]:has(input[value='yearly']:checked) [data-iv='monthly'],
+  [data-pricing]:not(:has(input[value='yearly']:checked)) [data-iv='yearly'] {
+    display: none;
+  }
+  .interval {
+    display: inline-flex;
+    gap: 0.25rem;
+    padding: 0.25rem;
+    border: 1px solid var(--rule);
+    border-radius: 9999px;
+  }
+  .interval label {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.5rem;
+    padding-inline: 1rem;
+    border-radius: 9999px;
+    font-size: 0.9375rem;
+    font-weight: 500;
+    color: var(--fg-muted);
+    cursor: pointer;
+  }
+  .interval input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    margin: 0;
+    cursor: pointer;
+  }
+  .interval label:has(input:checked) {
+    background: var(--bg-2);
+    color: var(--fg);
+    box-shadow: inset 0 0 0 1px var(--rule);
+  }
+  .interval label:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .plan-row {
+    display: grid;
+    gap: 0.75rem 2rem;
+    align-items: center;
+    padding-block: 1.75rem;
+    border-bottom: 1px solid var(--rule);
+  }
+  @media (min-width: 56rem) {
+    .plan-row {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      border-top: 1px solid var(--rule);
+    }
+  }
+  .plan-row-price {
+    font-size: 1.5rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
   }
   .plan-limits {
     margin-block: 1rem 1.5rem;

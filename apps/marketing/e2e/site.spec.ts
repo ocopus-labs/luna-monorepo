@@ -10,11 +10,28 @@ async function axe(page: Page) {
   return results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
 }
 
+// The plans v2 ladder, with a changed Pro price so the stale path runs.
+const plan = (slug: string, name: string, monthly: string, yearly: string | null, sortOrder: number, o: Record<string, unknown> = {}) => ({
+  slug,
+  displayName: name,
+  tier: slug.toUpperCase(),
+  priceMonthly: monthly,
+  priceYearly: null,
+  listPriceYearly: yearly,
+  contactSales: false,
+  currency: 'INR',
+  maxTeamMembers: null,
+  maxOrdersPerMonth: null,
+  sortOrder,
+  ...o,
+});
 const PLANS = {
   plans: [
-    { slug: 'free', displayName: 'Free', priceMonthly: '0.00', currency: 'INR', maxTeamMembers: 2, maxOrdersPerMonth: 100, sortOrder: 0 },
-    { slug: 'pro', displayName: 'Pro', priceMonthly: '2999.00', currency: 'INR', maxTeamMembers: null, maxOrdersPerMonth: null, sortOrder: 1 },
-    { slug: 'enterprise', displayName: 'Enterprise', priceMonthly: '8499.00', currency: 'INR', maxTeamMembers: null, maxOrdersPerMonth: null, sortOrder: 2 },
+    plan('free', 'Free', '0.00', null, 0, { maxTeamMembers: 2, maxOrdersPerMonth: 300 }),
+    plan('starter', 'Starter', '299.00', '2990.00', 1),
+    plan('growth', 'Growth', '699.00', '6990.00', 2),
+    plan('pro', 'Pro', '1299.00', '12990.00', 3),
+    plan('enterprise', 'Enterprise', '0.00', null, 4, { contactSales: true }),
   ],
   pricesTaxExclusive: true,
   gstRatePercent: 18,
@@ -99,7 +116,7 @@ test.describe('pricing revalidation', () => {
     await page.route('**/api/v1/subscription/plans', (route) => route.fulfill({ json: PLANS }));
     await page.goto('/pricing');
     const state = await page.locator('[data-pricing]').getAttribute('data-state');
-    await expect(page.locator('[data-plan="pro"] [data-price]')).toHaveText('₹2,999');
+    await expect(page.locator('[data-plan="pro"] [data-price="yearly"]')).toHaveText('₹1,082');
     await expect(page.locator('[data-plan="pro"] [data-limit="maxOrdersPerMonth"]')).toHaveText('Unlimited');
     if (state === 'build') await expect.poll(() => events).toContain('pricing_stale');
   });
@@ -108,7 +125,7 @@ test.describe('pricing revalidation', () => {
     await page.route('**/api/v1/subscription/plans', (route) => route.fulfill({ json: PLANS }));
     await page.goto('/');
     await page.locator('#pricing').scrollIntoViewIfNeeded();
-    await expect(page.locator('#pricing [data-plan="pro"] [data-price]')).toHaveText('₹2,999');
+    await expect(page.locator('#pricing [data-plan="pro"] [data-price="yearly"]')).toHaveText('₹1,082');
   });
 
   test('an unreachable API keeps the build state and never shows a made-up amount', async ({ page }) => {
@@ -118,9 +135,9 @@ test.describe('pricing revalidation', () => {
     if (state === 'unavailable') {
       await expect(page.getByText('Prices are temporarily unavailable.')).toBeVisible();
       await expect(page.getByRole('button', { name: 'Retry' })).toBeVisible();
-      await expect(page.locator('[data-plan="pro"] [data-price]')).toHaveText('—');
+      await expect(page.locator('[data-plan="pro"] [data-price="yearly"]')).toHaveText('—');
     } else {
-      await expect(page.locator('[data-plan="pro"] [data-price]')).not.toHaveText('—');
+      await expect(page.locator('[data-plan="pro"] [data-price="yearly"]')).not.toHaveText('—');
     }
   });
 
@@ -131,8 +148,25 @@ test.describe('pricing revalidation', () => {
     test.skip((await page.locator('[data-pricing]').getAttribute('data-state')) !== 'unavailable', 'this build has prices');
     up = true;
     await page.getByRole('button', { name: 'Retry' }).click();
-    await expect(page.locator('[data-plan="pro"] [data-price]')).toHaveText('₹2,999');
+    await expect(page.locator('[data-plan="pro"] [data-price="yearly"]')).toHaveText('₹1,082');
     await expect(page.getByText('Prices are temporarily unavailable.')).toBeHidden();
+  });
+});
+
+test.describe('plans v2 ladder', () => {
+  test('five plans: four columns, Enterprise is "Contact us", yearly by default with a monthly toggle', async ({ page }) => {
+    await page.goto('/pricing');
+    test.skip((await page.locator('[data-pricing]').getAttribute('data-state')) !== 'build', 'this build has no prices');
+    const root = page.locator('[data-pricing="page"]');
+    await expect(root.locator('.plans > .plan')).toHaveCount(4);
+    await expect(root.locator('.plan-row[data-plan="enterprise"]')).toContainText('Contact us');
+    await expect(root.locator('[data-plan="enterprise"]')).not.toContainText('Free');
+    for (const slug of ['starter', 'growth']) await expect(root.locator(`[data-plan="${slug}"] p.muted`).first()).toHaveText(/^Adds /);
+    await expect(root.locator('[data-plan="starter"] [data-price="yearly"]')).toBeVisible();
+    await expect(root.locator('[data-plan="starter"] [data-price="monthly"]')).toBeHidden();
+    await root.getByRole('radio', { name: 'Monthly' }).check();
+    await expect(root.locator('[data-plan="starter"] [data-price="monthly"]')).toBeVisible();
+    await expect(root).not.toContainText('Monthly billing');
   });
 });
 

@@ -7,7 +7,7 @@ import PricingScript from '../components/PricingScript.astro';
 import { PLAN_SLUG_TIERS } from '@ocopus/domain';
 import { BRAND, CONFIG } from '../lib/config';
 import { plansForBuild } from '../lib/plans';
-import { availability, featureGroups, freeExtrasNote } from '../lib/pricing';
+import { availability, featureGroups, freePicksNote } from '../lib/pricing';
 import { softwareApplicationLd } from '../lib/seo';
 import { planName, trialLine, trialOf } from '../lib/trial';
 
@@ -19,7 +19,7 @@ const columns = catalog
   : Object.keys(PLAN_SLUG_TIERS).map((slug) => ({ slug, name: planName(slug) }));
 const gstLine = catalog?.pricesTaxExclusive ? ` Prices exclude ${catalog.gstRatePercent}% GST.` : '';
 const groups = featureGroups();
-const sub = `Prices in rupees, per outlet, per month.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
+const sub = `Prices in rupees, per outlet.${gstLine}${trial ? ` ${planName(trial.planSlug, catalog)} is free for ${trial.days} days on your first outlet.` : ''}`;
 
 const faq = [
   {
@@ -41,7 +41,7 @@ const ld = softwareApplicationLd(snap);
 
 <Base
   title={`Pricing · ${BRAND.name}`}
-  description={`Plans in rupees per outlet per month, plus GST. A Free plan${trial ? ` and a ${trial.days}-day Pro trial with no card` : ''}.`}
+  description={`Free, Starter, Growth, Pro and Enterprise plans in rupees per outlet, plus GST. A Free plan${trial ? ` and a ${trial.days}-day ${planName(trial.planSlug, catalog)} trial with no card` : ''}.`}
   og="pricing"
   jsonLd={ld ? [ld] : []}
 >
@@ -60,7 +60,7 @@ const ld = softwareApplicationLd(snap);
       <h2 id="compare-title" class="h2">What’s on each plan</h2>
       <div class="relative mt-10 overflow-x-auto" tabindex="0" role="region" aria-labelledby="compare-title">
         <table class="compare">
-          <caption class="sr-only">Features by plan. A check means included; “Choose” means it’s one of the extras you pick on Free.</caption>
+          <caption class="sr-only">Features by plan. A check means included; “Pick” means it’s one of the modules you choose on Free.</caption>
           <thead>
             <tr>
               <th scope="col">Feature</th>
@@ -82,8 +82,8 @@ const ld = softwareApplicationLd(snap);
                           <td>
                             {a === 'included' ? (
                               <span class="yes"><span aria-hidden="true">✓</span><span class="sr-only">Included</span></span>
-                            ) : a === 'extra' ? (
-                              <span class="yes">Choose</span>
+                            ) : a === 'pick' ? (
+                              <span class="yes">Pick</span>
                             ) : (
                               <span class="no"><span aria-hidden="true">—</span><span class="sr-only">Not included</span></span>
                             )}
@@ -97,7 +97,7 @@ const ld = softwareApplicationLd(snap);
             }
         </table>
       </div>
-      <p class="muted mt-5 text-[0.9375rem]">{freeExtrasNote()}</p>
+      <p class="muted mt-5 text-[0.9375rem]">{freePicksNote()}</p>
     </div>
   </section>
 

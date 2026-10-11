@@ -51,6 +51,16 @@ export const MODULE_CLAIMS: readonly ModuleClaim[] = [
   { slug: 'scheduling', shippedIn: [`${T}/team/schedule`, `${T}/team/leave`], line: 'A weekly rota and leave requests.' },
   { slug: 'expenses', shippedIn: [`${T}/expenses`], line: 'Expenses with approvals.' },
   { slug: 'analytics', shippedIn: [`${T}/dashboard`], line: 'Today against the same day last week.' },
+  {
+    slug: 'full-analytics',
+    shippedIn: [`${T}/dashboard/analytics`, `${T}/dashboard/reports`, `${T}/exports`],
+    line: 'Trends, item and staff reports, and exports.',
+  },
+  {
+    slug: 'ai-assistant',
+    shippedIn: [`${T}/assistant`],
+    line: 'Ask about orders, menu, stock and team in plain words; it asks you before it changes anything.',
+  },
 ];
 
 export const CAPABILITY_CLAIMS: readonly CapabilityClaim[] = [
@@ -69,7 +79,6 @@ export const CAPABILITY_CLAIMS: readonly CapabilityClaim[] = [
  */
 export const DENIED_SLUGS = [
   'delivery',
-  'ai-assistant',
   'api',
   'white-label',
   'appointments',
