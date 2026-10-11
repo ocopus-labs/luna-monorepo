@@ -14,6 +14,7 @@
   import RefundDialog from '$lib/orders/detail/RefundDialog.svelte';
   import { clock, methodLabel, minus, money, paymentStatus } from './format';
   import type { FinancePage } from './access';
+  import { isOwner } from '$lib/tenant/shell-data';
 
   /**
    * One payment (finance-brief §5.1): the amount and status, label/value
@@ -226,6 +227,7 @@
           businessId={p.businessId}
           {client}
           onDone={refreshAfterRefund}
+          credentialsHref={isOwner(p.role) ? `${p.tenant}/settings/payments/credentials` : null}
         />
       {/if}
     {/if}

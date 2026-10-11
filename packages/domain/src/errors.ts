@@ -1039,7 +1039,8 @@ export const ERROR_CODES = {
   GATEWAY_NOT_CONFIGURED: {
     httpStatus: 400,
     area: 'payments',
-    description: 'The business has no usable credentials for the gateway.',
+    description:
+      "The business hasn't connected its own credentials for the gateway. There is no platform-key fallback (BE-RZP-20): hide the online method; owners connect it in Settings > Payment gateways.",
   },
 
   // ── Refunds ──────────────────────────────────────────────────────────

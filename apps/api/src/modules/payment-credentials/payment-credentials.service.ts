@@ -87,8 +87,9 @@ export class PaymentCredentialsService {
   /**
    * Get the effective credentials for a business + provider.
    * Returns decrypted credential ready for gateway initialization.
-   * Falls back to platform env vars if business has not configured.
-   * Returns null if neither source has credentials.
+   * Stripe and Razorpay come from the business's own keys only (BE-RZP-20);
+   * only Dodo (platform billing) falls back to the platform env.
+   * Returns null when there are none.
    */
   async getCredential(
     businessId: string,
@@ -146,29 +147,14 @@ export class PaymentCredentialsService {
       };
     }
 
-    // Customer-facing charges (Stripe / Razorpay) must settle into the
-    // business's own merchant account. Falling back to the platform's keys
-    // would collect tenant money on the platform account (payment
-    // aggregation) and verify tenant webhooks with the platform secret
-    // (ORD-15). Only an explicit platform-collect deployment opts back in.
-    // Dodo is platform billing and keeps the env fallback.
-    if (provider !== 'dodo' && !this.platformCollectEnabled()) {
-      return null;
-    }
-    return this.getPlatformCredential(provider);
-  }
-
-  /**
-   * `PAYMENTS_ALLOW_PLATFORM_COLLECT=true` lets businesses without their own
-   * Stripe/Razorpay keys take payments on the platform's account. Off by
-   * default; a platform-level decision, not a per-business setting.
-   */
-  private platformCollectEnabled(): boolean {
-    return (
-      String(
-        this.config.get<string>('PAYMENTS_ALLOW_PLATFORM_COLLECT') ?? '',
-      ).toLowerCase() === 'true'
-    );
+    // Customer-facing charges (Stripe / Razorpay) settle into the business's
+    // own merchant account, never the platform's: collecting a restaurant's
+    // customer money on the platform account would make us an e-commerce
+    // operator / payment aggregator (GST s.9(5), TDS 194-O; BE-RZP-20, D3),
+    // and verify tenant webhooks with the platform secret (ORD-15). There is
+    // no opt-in. Dodo is platform billing and keeps the env fallback.
+    if (provider !== 'dodo') return null;
+    return this.getDodoPlatformCredential();
   }
 
   /**
@@ -184,56 +170,19 @@ export class PaymentCredentialsService {
     return this.config.get<string>('NODE_ENV') === 'production' && !allow;
   }
 
-  /**
-   * Get platform-level credentials from env vars (backward compat).
-   */
-  private getPlatformCredential(
-    provider: PaymentProvider,
-  ): DecryptedPaymentCredential | null {
-    switch (provider) {
-      case 'stripe': {
-        const secretKey = this.config.get<string>('STRIPE_SECRET_KEY');
-        if (!secretKey) return null;
-        return {
-          provider: 'stripe',
-          enabled: true,
-          mode: secretKey.startsWith('sk_live_') ? 'live' : 'test',
-          publishableKey: this.config.get<string>('STRIPE_PUBLISHABLE_KEY'),
-          secretKey,
-          webhookSecret: this.config.get<string>('STRIPE_WEBHOOK_SECRET'),
-          source: 'platform',
-        };
-      }
-      case 'razorpay': {
-        const keyId = this.config.get<string>('RAZORPAY_KEY_ID');
-        const secretKey = this.config.get<string>('RAZORPAY_KEY_SECRET');
-        if (!keyId || !secretKey) return null;
-        return {
-          provider: 'razorpay',
-          enabled: true,
-          mode: keyId.startsWith('rzp_live_') ? 'live' : 'test',
-          keyId,
-          secretKey,
-          webhookSecret: this.config.get<string>('RAZORPAY_WEBHOOK_SECRET'),
-          source: 'platform',
-        };
-      }
-      case 'dodo': {
-        const apiKey = this.config.get<string>('DODO_API_KEY');
-        if (!apiKey) return null;
-        return {
-          provider: 'dodo',
-          enabled: true,
-          mode:
-            this.config.get<string>('DODO_TEST_MODE') === 'true'
-              ? 'test'
-              : 'live',
-          secretKey: apiKey,
-          webhookSecret: this.config.get<string>('DODO_WEBHOOK_SECRET'),
-          source: 'platform',
-        };
-      }
-    }
+  /** Dodo's platform-billing credentials from env vars. */
+  private getDodoPlatformCredential(): DecryptedPaymentCredential | null {
+    const apiKey = this.config.get<string>('DODO_API_KEY');
+    if (!apiKey) return null;
+    return {
+      provider: 'dodo',
+      enabled: true,
+      mode:
+        this.config.get<string>('DODO_TEST_MODE') === 'true' ? 'test' : 'live',
+      secretKey: apiKey,
+      webhookSecret: this.config.get<string>('DODO_WEBHOOK_SECRET'),
+      source: 'platform',
+    };
   }
 
   /**
@@ -287,22 +236,14 @@ export class PaymentCredentialsService {
       const stored = creds[provider];
 
       if (!stored || !stored.encryptedSecretKey) {
-        // Platform fallback (same rule as getCredential: Stripe and Razorpay
-        // only when platform-collect is explicitly enabled).
-        const platform = this.platformCollectEnabled()
-          ? this.getPlatformCredential(provider)
-          : null;
+        // No platform fallback (same rule as getCredential, BE-RZP-20).
         return {
           provider,
-          enabled: !!platform,
-          mode: platform?.mode || 'test',
-          publishableKey: platform?.publishableKey,
-          keyId: platform?.keyId,
-          // Never even part of the platform's own secret (BE-SET-05).
-          secretKeyLastFour: undefined,
-          hasSecretKey: !!platform?.secretKey,
-          hasWebhookSecret: !!platform?.webhookSecret,
-          source: platform ? 'platform' : 'none',
+          enabled: false,
+          mode: 'test',
+          hasSecretKey: false,
+          hasWebhookSecret: false,
+          source: 'none',
         };
       }
 
@@ -323,8 +264,8 @@ export class PaymentCredentialsService {
 
   /**
    * Can this business take online payments, and if not, why (BE-SET-03)?
-   * Built from the masked view (franchise inheritance and the platform-collect
-   * rule included), so it never touches a secret. Shared by the settings
+   * Built from the masked view (franchise inheritance included), so it never
+   * touches a secret. Shared by the settings
    * screens and the online-ordering / QR-prepayment save checks.
    */
   async getReadiness(businessId: string): Promise<PaymentsReadinessDto> {
@@ -338,7 +279,6 @@ export class PaymentCredentialsService {
     const upi = ((upiRow?.settings as Record<string, any> | null)?.upi ??
       {}) as { enabled?: boolean; vpa?: string };
     return evaluatePaymentsReadiness(masked, {
-      platformCollect: this.platformCollectEnabled(),
       upiEnabled: upi.enabled === true,
       upiVpa: typeof upi.vpa === 'string' ? upi.vpa : '',
       // Same check as DodoService.isOrderPaymentConfigured: the platform
@@ -563,7 +503,7 @@ export class PaymentCredentialsService {
         }
       }
 
-      // Mark as verified (only if it's a business credential, not platform)
+      // Mark as verified (only if it's a business credential, not Dodo's)
       if (cred.source === 'business') {
         await this.prisma.$transaction(async (tx) => {
           const settings = await readSettingsForUpdate(tx, businessId);
@@ -607,16 +547,14 @@ function gatewayIssues(c: MaskedPaymentCredential): GatewayIssue[] {
 
 /**
  * The payments-readiness evaluator (PRD 16 SET-FR-20/41, Q75). Pure, so it is
- * unit-tested on its own. A gateway is ready when it is enabled with a secret
- * key and a webhook secret, from the business's own keys or from the
- * platform (which `getMaskedCredentials` only reports when the deployment
- * allows platform collect and has the keys). Razorpay is preferred when both
- * are ready (INR launch).
+ * unit-tested on its own. A gateway is ready when the business's own keys are
+ * enabled with a secret key and a webhook secret (there is no platform
+ * fallback, BE-RZP-20). Razorpay is preferred when both are ready (INR
+ * launch).
  */
 export function evaluatePaymentsReadiness(
   masked: readonly MaskedPaymentCredential[],
   opts: {
-    platformCollect: boolean;
     upiEnabled: boolean;
     upiVpa: string;
     /** The platform order checkout (Dodo) is configured for QR customers. */
@@ -672,7 +610,6 @@ export function evaluatePaymentsReadiness(
     ready: active !== null,
     status,
     activeProvider: active ? active.provider : null,
-    platformCollect: opts.platformCollect,
     gateways,
     upi: {
       enabled: opts.upiEnabled,
@@ -690,7 +627,10 @@ export function evaluatePaymentsReadiness(
 
 /** The prefix each key must start with, by provider (SET-FR-21, BE-SET-06). */
 const KEY_PREFIXES: Partial<
-  Record<PaymentProvider, Partial<Record<keyof UpdateCredentialInput, string[]>>>
+  Record<
+    PaymentProvider,
+    Partial<Record<keyof UpdateCredentialInput, string[]>>
+  >
 > = {
   stripe: {
     publishableKey: ['pk_test_', 'pk_live_'],

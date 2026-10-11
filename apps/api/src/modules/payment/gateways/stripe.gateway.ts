@@ -1,11 +1,9 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { GatewayCredentialsMissingException } from 'src/lib/payments';
-import { ConfigService } from '@nestjs/config';
 import StripeConstructor from 'stripe';
 import type { RefundCreateParams } from 'stripe/cjs/resources/Refunds.js';
 import { PaymentCredentialsService } from 'src/modules/payment-credentials';
 import {
-  PaymentGateway,
   CreatePaymentIntentInput,
   PaymentIntentResult,
   PaymentIntentSnapshot,
@@ -19,44 +17,25 @@ interface CachedBusinessClient {
   expiresAt: number;
 }
 
+/**
+ * Stripe on the business's own account only. There is no platform fallback
+ * for customer payments (BE-RZP-20, ORD-15): `STRIPE_*` env keys are not read.
+ */
 @Injectable()
-export class StripeGateway implements PaymentGateway {
+export class StripeGateway {
   private readonly logger = new Logger(StripeGateway.name);
   readonly name = 'stripe';
-
-  // Platform-level singleton (existing, for backward compat)
-  private platformStripe: StripeConstructor.Stripe | null = null;
-  private platformWebhookSecret: string = '';
 
   // Cache of per-business Stripe instances (keyed by businessId)
   // Invalidated when credentials change (simple TTL approach)
   private businessClients = new Map<string, CachedBusinessClient>();
   private static readonly CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
-  constructor(
-    private config: ConfigService,
-    private credentialsService: PaymentCredentialsService,
-  ) {
-    // Platform-level init (optional)
-    const secretKey = this.config.get<string>('STRIPE_SECRET_KEY');
-    if (secretKey) {
-      this.platformStripe = StripeConstructor(secretKey);
-      this.platformWebhookSecret = this.config.get('STRIPE_WEBHOOK_SECRET', '');
-      this.logger.log('Stripe gateway initialized (platform-level)');
-    } else {
-      this.logger.warn(
-        'Stripe platform-level credentials not configured — businesses must provide their own',
-      );
-    }
-  }
-
-  get enabled(): boolean {
-    return this.platformStripe !== null;
-  }
+  constructor(private credentialsService: PaymentCredentialsService) {}
 
   /**
-   * Get Stripe client for a specific business.
-   * Uses per-business credentials first, falls back to platform env vars.
+   * Get Stripe client for a specific business, from its own credentials
+   * only (GATEWAY_NOT_CONFIGURED otherwise).
    * Caches the client briefly to avoid re-decrypting on every call.
    */
   private async getClientForBusiness(
@@ -68,12 +47,11 @@ export class StripeGateway implements PaymentGateway {
       return { client: cached.client, webhookSecret: cached.webhookSecret };
     }
 
-    // Fetch credentials (business-level or env fallback)
     const cred = await this.credentialsService.getCredential(
       businessId,
       'stripe',
     );
-    if (!cred || !cred.secretKey) {
+    if (!cred || cred.source !== 'business' || !cred.secretKey) {
       // A clear 400 rather than a 500: the business has no Stripe keys of its
       // own (there is no platform fallback for customer payments, ORD-15).
       throw new GatewayCredentialsMissingException('stripe');
@@ -220,62 +198,6 @@ export class StripeGateway implements PaymentGateway {
         await this.getClientForBusiness(businessId);
       if (!webhookSecret) return false;
       client.webhooks.constructEvent(payload, signature, webhookSecret);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  // ===== Platform-level methods (kept for backward compat) =====
-
-  async createPaymentIntent(
-    input: CreatePaymentIntentInput,
-  ): Promise<PaymentIntentResult> {
-    if (!this.platformStripe) throw new Error('Stripe is not configured');
-    const intent = await this.platformStripe.paymentIntents.create({
-      amount: input.amount,
-      currency: input.currency.toLowerCase(),
-      metadata: { orderId: input.orderId, ...input.metadata },
-      customer: input.customerId || undefined,
-      receipt_email: input.customerEmail || undefined,
-    });
-
-    return {
-      intentId: intent.id,
-      clientSecret: intent.client_secret ?? '',
-      status: intent.status,
-    };
-  }
-
-  async confirmPayment(intentId: string): Promise<{ status: string }> {
-    if (!this.platformStripe) throw new Error('Stripe is not configured');
-    const intent = await this.platformStripe.paymentIntents.retrieve(intentId);
-    return { status: intent.status };
-  }
-
-  async refund(input: RefundInput): Promise<RefundResult> {
-    if (!this.platformStripe) throw new Error('Stripe is not configured');
-    const refund = await this.platformStripe.refunds.create({
-      payment_intent: input.paymentIntentId,
-      amount: input.amount,
-      reason: (input.reason as RefundCreateParams.Reason) || undefined,
-    });
-
-    return {
-      refundId: refund.id,
-      status: refund.status || 'unknown',
-      amount: refund.amount,
-    };
-  }
-
-  verifyWebhookSignature(payload: string | Buffer, signature: string): boolean {
-    if (!this.platformStripe) return false;
-    try {
-      this.platformStripe.webhooks.constructEvent(
-        payload,
-        signature,
-        this.platformWebhookSecret,
-      );
       return true;
     } catch {
       return false;
