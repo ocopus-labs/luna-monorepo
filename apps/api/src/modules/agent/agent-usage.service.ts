@@ -1,10 +1,4 @@
-import {
-  BadRequestException,
-  HttpException,
-  HttpStatus,
-  Injectable,
-  Logger,
-} from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   dateOnlyKeyInTz,
@@ -12,23 +6,8 @@ import {
   startOfDayOffsetInTz,
 } from 'src/lib/common/utils/date.util';
 import type { UsageQueryDto } from './dto';
-
-/**
- * Per-operator daily message cap.
- *
- * Read from the environment rather than a plan tier because no tier currently
- * carries an assistant allowance, and inventing one here would put a number in
- * the code that billing has never agreed to. Unset means unlimited, which is
- * also what `/status` reports by omitting `quota` entirely — the UI then shows
- * no counter rather than a misleading one.
- */
-const LIMIT_ENV = 'AGENT_DAILY_MESSAGE_LIMIT';
-
-export interface AgentUsageSummary {
-  messagesUsed: number;
-  /** `null` means the cap is unlimited; the field is present, the ceiling isn't. */
-  messagesLimit: number | null;
-}
+import { allowanceTimezone } from './allowance-period';
+import type { AgentQuota } from './agent-allowance.service';
 
 export interface RecordUsageInput {
   restaurantId: string;
@@ -61,9 +40,12 @@ export interface UsageReport {
     tokens: number;
     costMinor: number;
     currency: string;
+    /** `scope=business` only: how many people used it, never who (§5). */
+    activePeople?: number;
   };
   daily: UsageDay[];
-  quota?: { messagesLimit: number | null; resetsAt: string };
+  /** The allowance, trimmed to the caller's role (contract v1.8 §2). */
+  quota?: AgentQuota;
 }
 
 @Injectable()
@@ -73,74 +55,15 @@ export class AgentUsageService {
   constructor(private readonly prisma: PrismaService) {}
 
   /**
-   * The configured ceiling, or `null` when quotas are off.
+   * Add a turn's tokens to today's row. The message itself was counted when
+   * it was reserved (`AgentAllowanceService.reserve`); an auto-title records
+   * tokens with no message (BE-AI-05).
    *
-   * Read per call rather than cached at construction so a deployment can change
-   * it without a restart, and because a malformed value must not be baked in.
+   * Never throws. This runs from the stream's end, after the response has
+   * already reached the operator, so a failure here has nowhere to surface.
    */
-  limit(): number | null {
-    const raw = process.env[LIMIT_ENV];
-    if (!raw) return null;
-    const parsed = Number.parseInt(raw, 10);
-    if (!Number.isFinite(parsed) || parsed <= 0) {
-      this.logger.warn(
-        `${LIMIT_ENV}="${raw}" is not a positive integer; treating the assistant as unlimited.`,
-      );
-      return null;
-    }
-    return parsed;
-  }
-
-  /**
-   * Today's usage for this operator, or `undefined` when quotas are off.
-   *
-   * `undefined` rather than a zero row: the contract distinguishes "quota not
-   * enforced for this business" (field absent) from "unlimited on this plan"
-   * (`messagesLimit: null`), and only the first is true here.
-   */
-  async summary(
-    restaurantId: string,
-    userId: string,
-  ): Promise<AgentUsageSummary | undefined> {
-    const limit = this.limit();
-    if (limit === null) return undefined;
-
-    const row = await this.today(restaurantId, userId);
-    return { messagesUsed: row?.messages ?? 0, messagesLimit: limit };
-  }
-
-  /**
-   * Refuse the turn when the operator has spent today's allowance.
-   *
-   * Checked before the user's message is persisted: a question that was never
-   * going to be answered should not be left sitting in the transcript looking
-   * like the assistant ignored it.
-   */
-  async assertWithinQuota(restaurantId: string, userId: string): Promise<void> {
-    const limit = this.limit();
-    if (limit === null) return;
-
-    const row = await this.today(restaurantId, userId);
-    const used = row?.messages ?? 0;
-    if (used < limit) return;
-
-    throw new HttpException(
-      {
-        code: 'QUOTA_EXCEEDED',
-        message: `You have used all ${limit} assistant messages for today. The allowance resets at midnight.`,
-      },
-      HttpStatus.TOO_MANY_REQUESTS,
-    );
-  }
-
-  /**
-   * Add one message and its tokens to today's row.
-   *
-   * Never throws. This runs from the stream's `onFinish`, after the response
-   * has already reached the operator, so a failure here has nowhere to surface
-   * — and an accounting write is not worth an unhandled rejection.
-   */
-  async record(input: RecordUsageInput): Promise<void> {
+  async recordTokens(input: RecordUsageInput): Promise<void> {
+    if (input.promptTokens <= 0 && input.completionTokens <= 0) return;
     try {
       const date = await this.businessDate(input.restaurantId);
       await this.prisma.agentUsageDaily.upsert({
@@ -155,12 +78,11 @@ export class AgentUsageService {
           restaurantId: input.restaurantId,
           userId: input.userId,
           date,
-          messages: 1,
+          messages: 0,
           promptTokens: input.promptTokens,
           completionTokens: input.completionTokens,
         },
         update: {
-          messages: { increment: 1 },
           promptTokens: { increment: input.promptTokens },
           completionTokens: { increment: input.completionTokens },
         },
@@ -168,7 +90,7 @@ export class AgentUsageService {
     } catch (err) {
       this.logger.error(
         `Failed to record agent usage for business ${input.restaurantId}: ` +
-          (err instanceof Error ? err.message : String(err)),
+          (err instanceof Error ? err.name : 'error'),
       );
     }
   }
@@ -232,6 +154,7 @@ export class AgentUsageService {
       },
       orderBy: { date: 'asc' },
       select: {
+        userId: true,
         date: true,
         messages: true,
         promptTokens: true,
@@ -245,8 +168,10 @@ export class AgentUsageService {
     // folded rather than mapped. A Map keyed on the formatted date keeps the
     // ascending order the query already established.
     const byDay = new Map<string, UsageDay>();
+    const people = new Set<string>();
     let currency: string | undefined;
     for (const row of rows) {
+      if (row.messages > 0) people.add(row.userId);
       // The stored value is UTC midnight of the business's calendar day, so
       // formatting it in UTC reads back exactly the day it was filed under.
       // Re-resolving it in the business timezone would shift it a day west.
@@ -277,35 +202,17 @@ export class AgentUsageService {
       { messages: 0, tokens: 0, costMinor: 0 },
     );
 
-    const limit = this.limit();
     return {
       scope,
       from,
       to,
-      totals: { ...totals, currency: currency ?? 'INR' },
-      daily,
-      // Always about the caller, whatever the scope: the cap is per operator,
-      // and a business-wide chart with somebody else's allowance on it would
-      // be read as the business's own.
-      ...(limit === null
-        ? {}
-        : {
-            quota: {
-              messagesLimit: limit,
-              resetsAt: startOfDayOffsetInTz(now, 1, timezone).toISOString(),
-            },
-          }),
-    };
-  }
-
-  private async today(restaurantId: string, userId: string) {
-    const date = await this.businessDate(restaurantId);
-    return this.prisma.agentUsageDaily.findUnique({
-      where: {
-        restaurantId_userId_date: { restaurantId, userId, date },
+      totals: {
+        ...totals,
+        currency: currency ?? 'INR',
+        ...(scope === 'business' ? { activePeople: people.size } : {}),
       },
-      select: { messages: true },
-    });
+      daily,
+    };
   }
 
   /**
@@ -320,7 +227,9 @@ export class AgentUsageService {
       where: { id: restaurantId },
       select: { timezone: true },
     });
-    return dateOnlyKeyInTz(new Date(), restaurant?.timezone ?? 'UTC');
+    // The allowance's zone (IST fallback), so tokens land on the same day
+    // the reservation charged.
+    return dateOnlyKeyInTz(new Date(), allowanceTimezone(restaurant?.timezone));
   }
 }
 

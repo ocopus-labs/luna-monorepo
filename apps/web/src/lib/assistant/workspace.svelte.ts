@@ -36,7 +36,9 @@ export interface AssistantWorkspace {
   refreshSessions(): Promise<void>;
 }
 
-const KEY = Symbol('assistant-workspace');
+// A string, not a Symbol: a hot-reloaded copy of this module must find the
+// workspace the shell set with the old one.
+const KEY = 'ocopus:assistant-workspace';
 
 export function setAssistantWorkspace(ws: AssistantWorkspace): void {
   setContext(KEY, ws);

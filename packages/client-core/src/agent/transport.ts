@@ -44,6 +44,8 @@ export class AgentError extends Error {
   readonly retryAfterSeconds?: number;
   /** True when the stream had started (the turn is partly saved). */
   readonly midStream: boolean;
+  /** The server's small `details` object (v1.8: `QUOTA_EXCEEDED` scope and reset). */
+  readonly details?: Record<string, unknown>;
 
   constructor(init: {
     code: string;
@@ -51,6 +53,7 @@ export class AgentError extends Error {
     message?: string;
     retryAfterSeconds?: number;
     midStream?: boolean;
+    details?: unknown;
   }) {
     super(init.message ?? init.code);
     this.name = 'AgentError';
@@ -58,6 +61,15 @@ export class AgentError extends Error {
     this.status = init.status;
     this.retryAfterSeconds = init.retryAfterSeconds;
     this.midStream = init.midStream ?? false;
+    if (init.details && typeof init.details === 'object' && !Array.isArray(init.details)) {
+      this.details = init.details as Record<string, unknown>;
+    }
+  }
+
+  /** `QUOTA_EXCEEDED.details.scope`: whose allowance ran out. */
+  get quotaScope(): 'business' | 'person' | null {
+    const scope = this.details?.scope;
+    return scope === 'business' || scope === 'person' ? scope : null;
   }
 }
 
@@ -65,13 +77,20 @@ export class AgentError extends Error {
 export function agentErrorOf(error: unknown): AgentError {
   if (error instanceof AgentError) return error;
   if (error && typeof error === 'object' && 'status' in error) {
-    const e = error as { status: number; code?: string; message?: string; retryAfterSeconds?: number };
+    const e = error as {
+      status: number;
+      code?: string;
+      message?: string;
+      retryAfterSeconds?: number;
+      details?: unknown;
+    };
     if (e.status === 0) return new AgentError({ code: 'NETWORK', status: 0, message: e.message });
     return new AgentError({
       code: e.code ?? codeForStatus(e.status),
       status: e.status,
       message: e.message,
       retryAfterSeconds: e.retryAfterSeconds,
+      details: e.details,
     });
   }
   if (error instanceof DOMException && error.name === 'AbortError') {
@@ -186,6 +205,7 @@ export async function postChat(init: ChatRequestInit): Promise<ReadableStream<UI
       status: response.status,
       message: api.message,
       retryAfterSeconds: api.retryAfterSeconds,
+      details: api.details,
     });
   }
   if (!response.body) throw new AgentError({ code: 'UNKNOWN', status: response.status });

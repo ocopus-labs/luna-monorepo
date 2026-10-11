@@ -1953,6 +1953,8 @@ export class AdminService {
           maxLocations: dto.maxLocations ?? -1,
           maxTeamMembers: dto.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth,
+          aiMessagesPerPeriod: dto.aiMessagesPerPeriod ?? 0,
+          aiTrialMessages: dto.aiTrialMessages ?? 0,
           features: dto.features ?? {},
           dodoProductId: dto.dodoProductId || null,
           isPublic: dto.isPublic ?? true,
@@ -1974,6 +1976,8 @@ export class AdminService {
           currency: created.currency,
           maxTeamMembers: created.maxTeamMembers,
           maxOrdersPerMonth: created.maxOrdersPerMonth,
+          aiMessagesPerPeriod: created.aiMessagesPerPeriod,
+          aiTrialMessages: created.aiTrialMessages,
           isPublic: created.isPublic,
         },
       });
@@ -2103,6 +2107,12 @@ export class AdminService {
           ...(dto.maxOrdersPerMonth !== undefined && {
             maxOrdersPerMonth: dto.maxOrdersPerMonth,
           }),
+          ...(dto.aiMessagesPerPeriod !== undefined && {
+            aiMessagesPerPeriod: dto.aiMessagesPerPeriod,
+          }),
+          ...(dto.aiTrialMessages !== undefined && {
+            aiTrialMessages: dto.aiTrialMessages,
+          }),
           ...(dto.features !== undefined && { features: dto.features }),
           ...(dto.dodoProductId !== undefined && {
             dodoProductId: dto.dodoProductId,
@@ -2128,6 +2138,8 @@ export class AdminService {
           dodoProductId: existing.dodoProductId ?? null,
           maxTeamMembers: existing.maxTeamMembers,
           maxOrdersPerMonth: existing.maxOrdersPerMonth,
+          aiMessagesPerPeriod: existing.aiMessagesPerPeriod,
+          aiTrialMessages: existing.aiTrialMessages,
           isPublic: existing.isPublic,
         },
         after: {
@@ -2140,6 +2152,8 @@ export class AdminService {
           dodoProductId: updated.dodoProductId ?? null,
           maxTeamMembers: updated.maxTeamMembers,
           maxOrdersPerMonth: updated.maxOrdersPerMonth,
+          aiMessagesPerPeriod: updated.aiMessagesPerPeriod,
+          aiTrialMessages: updated.aiTrialMessages,
           isPublic: updated.isPublic,
         },
       });
@@ -3658,6 +3672,8 @@ export class AdminService {
           maxLocations: current.maxLocations,
           maxTeamMembers: dto.maxTeamMembers ?? current.maxTeamMembers,
           maxOrdersPerMonth: dto.maxOrdersPerMonth ?? current.maxOrdersPerMonth,
+          aiMessagesPerPeriod: current.aiMessagesPerPeriod,
+          aiTrialMessages: current.aiTrialMessages,
           features: current.features as Prisma.InputJsonValue,
           dodoProductId: dto.dodoProductId,
           isPublic: current.isPublic,

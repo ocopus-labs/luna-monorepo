@@ -5,6 +5,7 @@
   import ToolSteps from './ToolSteps.svelte';
   import ApprovalCard from './ApprovalCard.svelte';
   import EnvelopeView from './EnvelopeView.svelte';
+  import UsageMeter from './UsageMeter.svelte';
 
   const { Story } = defineMeta({
     title: 'Assistant/Thread pieces',
@@ -152,5 +153,34 @@
         ],
       }}
     />
+  </div>
+</Story>
+
+<Story name="Usage meter">
+  <div class="flex max-w-xl flex-col gap-8">
+    <UsageMeter
+      mode="count"
+      used={412}
+      limit={1000}
+      periodLabel="1 Oct – 31 Oct"
+      resetsLabel="1 Nov"
+    />
+    <UsageMeter
+      mode="count"
+      used={850}
+      limit={1200}
+      bonus={200}
+      periodLabel="1 Oct – 31 Oct"
+      resetsLabel="1 Nov"
+    />
+    <UsageMeter
+      mode="count"
+      used={1000}
+      limit={1000}
+      periodLabel="1 Oct – 31 Oct"
+      resetsLabel="1 Nov"
+    />
+    <UsageMeter mode="percent" percent={41} resetsLabel="1 Nov" />
+    <UsageMeter mode="unlimited" used={2310} />
   </div>
 </Story>

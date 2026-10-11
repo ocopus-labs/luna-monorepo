@@ -175,9 +175,11 @@ export function composerNotice(
         line: `Too many messages at once. Try again in ${Math.max(1, ctx.retryInSeconds ?? 0)} s`,
       };
     case 'QUOTA_EXCEEDED':
+      // The composer shows the allowance block instead (allowance.ts); this
+      // is the fallback for a view without one.
       return {
-        reason: "Today's assistant allowance is used up",
-        line: "Today's assistant allowance is used up. It resets at midnight.",
+        reason: 'The assistant allowance is used up',
+        line: 'The assistant allowance is used up for now.',
       };
     case 'TURN_TOO_LARGE':
       return {

@@ -20,6 +20,8 @@ const PRO = {
   maxLocations: 5,
   maxTeamMembers: 0,
   maxOrdersPerMonth: -1,
+  aiMessagesPerPeriod: 1000,
+  aiTrialMessages: 150,
   features: { kitchenDisplay: true, analytics: 'advanced', extra: 'x' },
   isPublic: true,
   sortOrder: 1,
@@ -61,6 +63,8 @@ describe('toPlanDto', () => {
       maxLocations: 5,
       maxTeamMembers: 0,
       maxOrdersPerMonth: null,
+      // The plan cards state the assistant allowance (BE-AI-05).
+      aiMessagesPerPeriod: 1000,
       features: {
         kitchenDisplay: true,
         analytics: 'advanced',

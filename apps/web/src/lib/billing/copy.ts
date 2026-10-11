@@ -84,3 +84,16 @@ export function typeIcon(type: string): IconName {
 
 /** A billing tone as a badge tone (neutral stays neutral). */
 export const badgeTone = (tone: BillingTone): Exclude<BadgeTone, 'outline'> => tone;
+
+/**
+ * The plan card's assistant line (assistant brief §7.3, BE-AI-05): "1,000
+ * assistant messages a month", "Unlimited assistant messages", or nothing
+ * when the plan has none. Messages, never money. Reads `assistantMessages`
+ * (from `aiMessagesPerPeriod`) when the plan parser provides it.
+ */
+export function assistantAllowanceLine(plan: Plan): string | null {
+  const limit = plan.assistantMessages;
+  if (!limit || limit.kind === 'not-included') return null;
+  if (limit.kind === 'unlimited') return 'Unlimited assistant messages';
+  return `${limit.max.toLocaleString('en-IN')} assistant messages a month`;
+}

@@ -1,4 +1,9 @@
-import { chunkText, fakeTitle, planFakeTurn } from './fake-script';
+import {
+  HEAVY_STEP_TOKENS,
+  chunkText,
+  fakeTitle,
+  planFakeTurn,
+} from './fake-script';
 
 const user = (text: string) => ({
   role: 'user',
@@ -99,6 +104,23 @@ describe('fake AI script', () => {
       TOOLS,
     );
     expect((denied as { text: string }).text).toMatch(/didn't do that/);
+  });
+
+  it('"everything" keeps calling a tool with heavy usage (BE-AI-07)', () => {
+    const first = planFakeTurn([user('check everything')], TOOLS);
+    expect(first).toMatchObject({
+      kind: 'tool',
+      inputTokens: HEAVY_STEP_TOKENS,
+    });
+    // Even after tool results it does not settle: the ceiling must end it.
+    const next = planFakeTurn(
+      [
+        user('check everything'),
+        { role: 'tool', content: [{ type: 'tool-result', output: {} }] },
+      ],
+      TOOLS,
+    );
+    expect(next.kind).toBe('tool');
   });
 
   it('titles and chunks deterministically', () => {
