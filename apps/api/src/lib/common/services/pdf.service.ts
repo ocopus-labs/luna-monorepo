@@ -661,6 +661,7 @@ export class PdfService {
                       bold: true,
                       alignment: 'right',
                       width: 'auto',
+                      noWrap: true,
                       margin: [10, 0, 0, 0],
                     },
                   ],
