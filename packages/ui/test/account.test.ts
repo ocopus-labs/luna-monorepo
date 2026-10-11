@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { tick } from 'svelte';
 import { describe, expect, it, vi } from 'vitest';
 import AccountHarness from './fixtures/AccountHarness.svelte';
+import CopyButton from '../src/copy-button/CopyButton.svelte';
 import { expectAccessible } from './axe';
 
 describe('QrCode, CopyButton, Avatar', () => {
@@ -40,6 +41,17 @@ describe('QrCode, CopyButton, Avatar', () => {
     render(AccountHarness);
     await user.click(screen.getByRole('button', { name: 'Copy key for setup' }));
     expect(await screen.findByText("Couldn't copy")).toBeInTheDocument();
+  });
+
+  it('CopyButton reports a copy that landed, and only that', async () => {
+    const user = userEvent.setup();
+    const oncopy = vi.fn();
+    render(CopyButton, { props: { value: 'pos_k_x', label: 'Copy key', oncopy } });
+    vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
+    await user.click(screen.getByRole('button', { name: /Copy key/ }));
+    expect(oncopy).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: /Couldn't copy|Copy key/ }));
+    expect(oncopy).toHaveBeenCalledTimes(1);
   });
 
   it('Avatar shows the initial, and falls back to it when the photo fails', async () => {
