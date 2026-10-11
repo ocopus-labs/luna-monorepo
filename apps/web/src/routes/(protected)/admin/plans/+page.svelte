@@ -128,7 +128,7 @@
               {#if p.dodoProductId}<span class="font-mono">{p.dodoProductId}</span
                 >{:else if planSlugToTier(p.slug) === 'FREE'}—{:else if contactSales(p)}Not sold
                 online{:else}<span class="text-warning-soft-foreground"
-                  >None yet: not sold until Razorpay</span
+                  >None yet</span
                 >{/if}
             </Table.Cell>
           </Table.Row>
