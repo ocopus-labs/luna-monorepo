@@ -22,7 +22,11 @@ import type { TaxSettings, TaxRegime } from './interfaces';
 import { DEFAULT_TAX_SETTINGS } from './interfaces';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
-import { assignInvoiceNumberInTx } from './utils/invoice-number';
+import {
+  assignInvoiceNumberInTx,
+  previewInvoiceNumber,
+  type InvoiceNumberPreview,
+} from './utils/invoice-number';
 import { loadCreditNotes, type CreditNoteSummary } from './utils/credit-notes';
 import {
   buildGstReturn,
@@ -233,24 +237,19 @@ export class TaxService {
   }
 
   /**
-   * Allocate the next invoice number outside a payment (MCP
-   * `generate-invoice-number`). Same counter and formatter as the payment
-   * path (`assignInvoiceNumberInTx`), so the series stays one series.
+   * What the next invoice number would be (MCP `preview-next-invoice-number`).
+   * Read-only: it never touches the counter. Numbers are only issued by the
+   * payment that makes an order fully paid (`assignInvoiceNumberInTx`), so
+   * nothing outside a real invoice can leave a gap in the series (Rule 46).
    */
-  async generateInvoiceNumber(businessId: string): Promise<string> {
-    const taxSettings = await this.getSettings(businessId);
-
-    if (!taxSettings.enabled) {
+  async previewNextInvoiceNumber(
+    businessId: string,
+  ): Promise<InvoiceNumberPreview> {
+    const preview = await previewInvoiceNumber(this.prisma, businessId);
+    if (!preview) {
       throw new BadRequestException('Tax is not enabled for this business');
     }
-
-    const number = await this.prisma.$transaction((tx) =>
-      assignInvoiceNumberInTx(tx, businessId),
-    );
-    if (!number) {
-      throw new BadRequestException('Tax is not enabled for this business');
-    }
-    return number;
+    return preview;
   }
 
   /**

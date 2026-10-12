@@ -96,6 +96,8 @@ export class GstCreditNoteRowDto {
   orderId: string;
   /** The invoice the credit note is against. */
   invoiceNumber: string;
+  /** The credit note's own number (`INV2627/C000012`); null on older refunds. */
+  creditNoteNumber: string | null;
   /** Credit-note value, tax inclusive. */
   value: number;
   taxableValue: number;

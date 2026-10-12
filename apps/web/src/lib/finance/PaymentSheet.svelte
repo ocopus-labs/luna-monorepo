@@ -184,6 +184,13 @@
                       ? ` by ${r.actorName}`
                       : ''}{r.reason ? ` · ${r.reason}` : ''}
                   </p>
+                  {#if r.creditNoteNumber}
+                    <p class="text-[0.8125rem] text-muted-foreground">
+                      Credit note <span class="text-foreground tabular-nums"
+                        >{r.creditNoteNumber}</span
+                      >{r.invoiceNumber ? ` against invoice ${r.invoiceNumber}` : ''}
+                    </p>
+                  {/if}
                   {#if r.status === 'pending'}
                     <p class="text-[0.8125rem] text-warning-soft-foreground">
                       Don’t refund this another way. It completes or fails at the gateway.

@@ -9,7 +9,40 @@ import {
   setupCapabilities,
   suggestedGstRate,
   suggestedRegimeFor,
+  INDIA_TIME_ZONE,
+  businessTimeZoneFor,
+  isIndianBusiness,
+  isUnsetTimeZone,
 } from '../src';
+
+describe('business time zone default (FY boundary in IST)', () => {
+  it('treats empty and UTC aliases as unset', () => {
+    for (const tz of ['', '  ', null, undefined, 'UTC', 'utc', 'Etc/UTC', 'GMT']) {
+      expect(isUnsetTimeZone(tz)).toBe(true);
+    }
+    expect(isUnsetTimeZone('Asia/Kolkata')).toBe(false);
+    expect(isUnsetTimeZone('Europe/London')).toBe(false);
+  });
+
+  it('a recognised country decides; otherwise INR or GST does', () => {
+    expect(isIndianBusiness({ country: 'in' })).toBe(true);
+    expect(isIndianBusiness({ country: 'IN', currency: 'USD' })).toBe(true);
+    expect(isIndianBusiness({ country: 'us', currency: 'INR' })).toBe(false);
+    expect(isIndianBusiness({ country: '', currency: 'inr' })).toBe(true);
+    expect(isIndianBusiness({ taxRegime: 'gst_india' })).toBe(true);
+    expect(isIndianBusiness({ country: 'Narnia', currency: 'INR' })).toBe(false);
+    expect(isIndianBusiness({})).toBe(false);
+  });
+
+  it('defaults an Indian business on UTC to Asia/Kolkata and leaves others alone', () => {
+    expect(businessTimeZoneFor('UTC', { country: 'in', currency: 'INR' })).toBe(INDIA_TIME_ZONE);
+    expect(businessTimeZoneFor('', { country: 'IN' })).toBe('Asia/Kolkata');
+    expect(businessTimeZoneFor('Asia/Calcutta', { country: 'in' })).toBe('Asia/Calcutta');
+    expect(businessTimeZoneFor('UTC', { country: 'uk', currency: 'GBP' })).toBe('UTC');
+    expect(businessTimeZoneFor('America/New_York', { country: 'us' })).toBe('America/New_York');
+    expect(businessTimeZoneFor(undefined, { country: 'us' })).toBeNull();
+  });
+});
 
 describe('onboarding vocabularies (PRD 02 §6)', () => {
   it('maps countries to regimes generically (ONB-FR-21, G3)', () => {

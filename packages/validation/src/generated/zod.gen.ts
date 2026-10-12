@@ -2181,8 +2181,8 @@ export const zCreateExpenseDto = z.object({
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
-        'other',
         'upi',
+        'other',
         'card',
         'cash',
         'bank_transfer',
@@ -2999,8 +2999,8 @@ export const zExpenseRowDto = z.object({
     paidAt: z.iso.datetime().nullable(),
     paidBy: zExpensePersonDto.nullable(),
     paymentMethod: z.enum([
-        'other',
         'upi',
+        'other',
         'card',
         'cash',
         'bank_transfer',
@@ -3326,6 +3326,7 @@ export const zGstConfigDto = z.object({
 
 export const zGstCreditNoteRowDto = z.object({
     components: z.record(z.string(), z.number()),
+    creditNoteNumber: z.string().nullable(),
     invoiceNumber: z.string(),
     orderId: z.string(),
     refundDate: z.string(),
@@ -5190,9 +5191,9 @@ export const zCreatePaymentDto = z.object({
     customerInfo: zPaymentCustomerInfoDto.optional(),
     idempotencyKey: z.string(),
     method: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',
@@ -5212,9 +5213,9 @@ export const zPaymentDto = z.object({
     gatewayPaymentId: z.string().nullish(),
     id: z.string(),
     method: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',
@@ -5329,9 +5330,11 @@ export const zPaymentMethodSummaryDto = z.object({
 export const zPaymentRefundRowDto = z.object({
     amount: z.number(),
     createdAt: z.iso.datetime(),
+    creditNoteNumber: z.string().nullable(),
     failureReason: z.string().nullable(),
     gateway: z.string().nullable(),
     id: z.string(),
+    invoiceNumber: z.string().nullable(),
     method: z.string(),
     paymentId: z.string(),
     reason: z.string(),
@@ -6129,9 +6132,9 @@ export const zProcessRefundDto = z.object({
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/),
     reason: z.string().max(500).optional(),
     refundMethod: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',
@@ -6950,9 +6953,9 @@ export const zSplitPaymentItemDto = z.object({
     amount: z.number().gte(0.01).lte(999999.99),
     cashReceived: z.number().gte(0).lte(999999.99).optional(),
     method: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',
@@ -8119,8 +8122,8 @@ export const zUpdateExpenseDto = z.object({
     isRecurring: z.boolean().optional(),
     notes: z.string().max(500).optional(),
     paymentMethod: z.enum([
-        'other',
         'upi',
+        'other',
         'card',
         'cash',
         'bank_transfer',
@@ -12544,9 +12547,9 @@ export const zPaymentControllerGetPaymentsPath = z.object({
 
 export const zPaymentControllerGetPaymentsQuery = z.object({
     method: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',
@@ -12584,9 +12587,9 @@ export const zPaymentControllerExportPaymentsPath = z.object({
 
 export const zPaymentControllerExportPaymentsQuery = z.object({
     method: z.enum([
+        'upi',
         'other',
         'razorpay',
-        'upi',
         'card',
         'stripe',
         'wallet',

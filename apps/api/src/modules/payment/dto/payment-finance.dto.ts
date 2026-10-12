@@ -271,6 +271,13 @@ export class PaymentRefundRowDto {
   refundedByName: string | null;
   refundedAt: Date;
   createdAt: Date;
+  /**
+   * GST credit-note number (`INV2627/C000012`); null when the order had no
+   * tax invoice, the refund reversed nothing on it, or it is not completed.
+   */
+  creditNoteNumber: string | null;
+  /** The tax invoice the credit note is against; null without a credit note. */
+  invoiceNumber: string | null;
 }
 
 export class PaymentRefundListResponseDto {

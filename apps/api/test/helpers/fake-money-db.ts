@@ -137,6 +137,8 @@ export interface FakeMoneyDb {
   gatewayAttempts: Row[];
   /** BE-ORD-11 daily number counters. */
   dayCounters: Row[];
+  /** GST note counters (credit notes), per business, FY and kind. */
+  noteCounters: Row[];
   /**
    * Register a one-shot hook fired when a lock on `table` is requested. It
    * models a concurrent transaction that commits before we get the lock, so
@@ -201,6 +203,7 @@ export function createFakeMoneyDb(seed: {
     invoiceCounters: [],
     tables: seed.tables ?? [],
     dayCounters: [],
+    noteCounters: [],
     gatewayAttempts: (seed.gatewayAttempts ?? []).map((a) => ({
       state: 'armed',
       armedAt: null,
@@ -252,6 +255,7 @@ export function createFakeMoneyDb(seed: {
     'tables',
     'gatewayAttempts',
     'dayCounters',
+    'noteCounters',
   ] as const;
   const liveTables = () =>
     Object.fromEntries(TXN_TABLES.map((t) => [t, db[t]])) as Record<
@@ -288,7 +292,28 @@ export function createFakeMoneyDb(seed: {
       }
       return Promise.resolve(0);
     },
-    $queryRawUnsafe: (sql: string, id: string, restaurantId: string) => {
+    $queryRawUnsafe: (
+      sql: string,
+      id: string,
+      restaurantId: string,
+      ...more: string[]
+    ) => {
+      // GST credit/debit-note counter (INSERT … ON CONFLICT … RETURNING).
+      if (sql.includes('"gst_note_counters"')) {
+        const [rid, financialYear, kind] = [id, restaurantId, more[0]];
+        let row = db.noteCounters.find(
+          (c) =>
+            c.restaurantId === rid &&
+            c.financialYear === financialYear &&
+            c.kind === kind,
+        );
+        if (row) row.lastNumber += 1;
+        else {
+          row = { restaurantId: rid, financialYear, kind, lastNumber: 1 };
+          db.noteCounters.push(row);
+        }
+        return Promise.resolve([{ last_number: row.lastNumber }]);
+      }
       // BE-ORD-11: the daily order number counter (INSERT … ON CONFLICT).
       if (sql.includes('"order_day_counters"')) {
         const [rid, day] = [id, restaurantId];
@@ -513,6 +538,19 @@ export function createFakeMoneyDb(seed: {
         ) {
           throw new Prisma.PrismaClientKnownRequestError(
             'Unique constraint failed on (restaurant_id, client_key)',
+            { code: 'P2002', clientVersion: 'fake' },
+          );
+        }
+        if (
+          row.creditNoteNumber &&
+          db.refunds.some(
+            (r) =>
+              r.restaurantId === row.restaurantId &&
+              r.creditNoteNumber === row.creditNoteNumber,
+          )
+        ) {
+          throw new Prisma.PrismaClientKnownRequestError(
+            'Unique constraint failed on (restaurant_id, credit_note_number)',
             { code: 'P2002', clientVersion: 'fake' },
           );
         }

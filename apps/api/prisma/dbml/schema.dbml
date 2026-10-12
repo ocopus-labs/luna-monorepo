@@ -71,6 +71,7 @@ Table restaurants {
   loyaltyReferrals loyalty_referrals [not null]
   loyaltyPromotions loyalty_promotions [not null]
   invoiceCounters invoice_counters [not null]
+  gstNoteCounters gst_note_counters [not null]
   orderDayCounters order_day_counters [not null]
   cashDrawerSessions cash_drawer_sessions [not null]
   kitchenStations kitchen_stations [not null]
@@ -1049,12 +1050,20 @@ fingerprints the request so a reused key with another body is refused.']
   clientKeyHash String
   restock Json [note: 'Stock to return with this refund (BE-INV-19): `[{orderLineId, qty}]`,
 posted as `return_restock` when the refund completes.']
+  creditNoteNumber String [note: 'GST credit note (CGST Rule 53 / Section 34): issued from the business\'s
+credit-note series (`INV2627/C000012`) in the transaction that completes
+the refund, when the order has a tax invoice number and the refund has a
+credit-note value. Null otherwise (no invoice, pure surplus refund, or a
+row completed before this column). Immutable once set.']
+  creditNoteFinancialYear String [note: 'FY label of `creditNoteNumber` (`2026-27`), from the refund date in the
+business time zone.']
   payment payments [not null]
   restaurant restaurants [not null]
 
   indexes {
     (restaurantId, idempotencyKey) [unique]
     (restaurantId, clientKey) [unique]
+    (restaurantId, creditNoteNumber) [unique]
   }
 }
 
@@ -1653,6 +1662,25 @@ Table invoice_counters {
   indexes {
     (restaurantId, financialYear) [unique]
   }
+}
+
+Table gst_note_counters {
+  restaurantId String [not null]
+  financialYear String [not null]
+  kind String [not null]
+  lastNumber Int [not null, default: 0]
+  updatedAt DateTime [default: `now()`, not null]
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, financialYear, kind) [pk]
+  }
+
+  Note: 'The last GST note number used per business, financial year and note kind
+(`credit_note`, later `debit_note`). Bumped with an atomic upsert-increment
+inside the transaction that issues the note, so numbers are consecutive
+and gap-free (a rolled-back refund rolls the counter back too). Separate
+from `invoice_counters`: notes are their own series (CGST Rule 53).'
 }
 
 Table order_day_counters {
@@ -3251,6 +3279,8 @@ Ref: two_factor.userId > users.id [delete: Cascade]
 Ref: account.userId > users.id [delete: Cascade]
 
 Ref: invoice_counters.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: gst_note_counters.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: order_day_counters.restaurantId > restaurants.id [delete: Cascade]
 

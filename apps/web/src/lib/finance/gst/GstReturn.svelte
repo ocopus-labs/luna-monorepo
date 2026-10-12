@@ -308,6 +308,7 @@
           <thead>
             <tr class="border-b text-[0.75rem] text-muted-foreground">
               <th scope="col" class={th}>Date</th>
+              <th scope="col" class="{th} text-left!">Credit note</th>
               <th scope="col" class="{th} text-left!">Against invoice</th>
               <th scope="col" class={th}>Value</th>
               <th scope="col" class={th}>Taxable value</th>
@@ -320,6 +321,7 @@
                 <th scope="row" class="{td} font-normal text-foreground"
                   >{shortDate(n.refundDate)}</th
                 >
+                <td class="{td} text-left! text-foreground">{n.creditNoteNumber ?? '—'}</td>
                 <td class="{td} text-left! text-foreground">{n.invoiceNumber}</td>
                 <td class={td}>{neg(n.value)}</td>
                 <td class={td}>{neg(n.taxableValue)}</td>
@@ -333,8 +335,12 @@
         {#each noteRows as n (n.refundId)}
           <li class="flex items-baseline justify-between gap-4 py-3">
             <span class="flex min-w-0 flex-col">
-              <span class="truncate text-foreground tabular-nums">{n.invoiceNumber}</span>
-              <span class="text-xs text-muted-foreground">Refunded {shortDate(n.refundDate)}</span>
+              <span class="truncate text-foreground tabular-nums"
+                >{n.creditNoteNumber ?? '—'}</span
+              >
+              <span class="text-xs text-muted-foreground"
+                >Against {n.invoiceNumber} · refunded {shortDate(n.refundDate)}</span
+              >
             </span>
             <span class="flex shrink-0 flex-col items-end tabular-nums">
               <span class="font-medium text-foreground">{neg(n.value)}</span>
@@ -374,6 +380,11 @@
         <li>
           Refunds are credit notes dated by when the money went back, so a September sale refunded
           in October reduces October.
+        </li>
+        <li>
+          Each refund against a tax invoice gets its own credit-note number from a separate series
+          (ending /C000001, /C000002…), in the financial year of the refund date. Refunds recorded
+          before numbering started show a dash.
         </li>
         <li>
           Tax is on the value after discount, with the service charge included. Each item is taxed

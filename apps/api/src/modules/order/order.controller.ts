@@ -353,6 +353,7 @@ export class OrderController {
     const headers = [
       'Document',
       'Invoice no',
+      'Credit note no',
       'Date',
       'Time',
       'Order no',
@@ -372,6 +373,7 @@ export class OrderController {
     const csvRows = rows.map((r) => [
       r.document,
       r.invoiceNumber ?? '',
+      r.creditNoteNumber ?? '',
       formatDateOnlyInTz(r.at, timeZone),
       formatTimeInTz(r.at, timeZone),
       r.orderNumber,

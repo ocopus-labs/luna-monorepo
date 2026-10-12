@@ -289,6 +289,31 @@ describe('BusinessService — create persists onboarding settings', () => {
     });
   });
 
+  it('an Indian business sent the UTC default is stored on Asia/Kolkata (FY at midnight IST)', async () => {
+    await service.create(
+      {
+        ...BASE_DTO,
+        settings: { ...BASE_DTO.settings, timezone: 'UTC' },
+      } as never,
+      'user-1',
+    );
+    const data = restaurantCreate.mock.calls[0][0].data;
+    expect(data.timezone).toBe('Asia/Kolkata');
+    expect(data.settings.timezone).toBe('Asia/Kolkata');
+  });
+
+  it('another country keeps the zone it sent, UTC included', async () => {
+    await service.create(
+      {
+        ...BASE_DTO,
+        address: { ...BASE_DTO.address, country: 'uk' },
+        settings: { ...BASE_DTO.settings, timezone: 'UTC', currency: 'GBP' },
+      } as never,
+      'user-1',
+    );
+    expect(restaurantCreate.mock.calls[0][0].data.timezone).toBe('UTC');
+  });
+
   it('omits the optional keys entirely when not supplied', async () => {
     await service.create(BASE_DTO as never, 'user-1');
 
@@ -326,8 +351,12 @@ describe('BusinessService — create persists onboarding settings', () => {
 
 describe('BusinessService.create: no location limit, first plan row (D6, §3.5)', () => {
   it('creates a further business and opens its plan row inside the transaction', async () => {
-    const startBusinessPlan = jest.fn().mockResolvedValue({ kind: 'free', reason: 'trial_used' });
-    const restaurantCreate = jest.fn().mockResolvedValue({ id: 'b-2', name: 'Second', type: 'restaurant' });
+    const startBusinessPlan = jest
+      .fn()
+      .mockResolvedValue({ kind: 'free', reason: 'trial_used' });
+    const restaurantCreate = jest
+      .fn()
+      .mockResolvedValue({ id: 'b-2', name: 'Second', type: 'restaurant' });
     const tx = {
       restaurant: { create: restaurantCreate },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
@@ -355,8 +384,13 @@ describe('BusinessService.create: no location limit, first plan row (D6, §3.5)'
       } as never,
       'user-1',
     );
-    expect(startBusinessPlan).toHaveBeenCalledWith(tx, { restaurantId: 'b-2', ownerId: 'user-1' });
-    expect(tx.auditLog.create.mock.calls[0][0].data.details).toMatchObject({ plan: 'free' });
+    expect(startBusinessPlan).toHaveBeenCalledWith(tx, {
+      restaurantId: 'b-2',
+      ownerId: 'user-1',
+    });
+    expect(tx.auditLog.create.mock.calls[0][0].data.details).toMatchObject({
+      plan: 'free',
+    });
   });
 });
 
@@ -551,7 +585,13 @@ describe('BusinessService — business-context cache invalidation', () => {
             source: 'dodo',
             dodoSubscriptionId: 'sub_1',
             cancelAtPeriodEnd: false,
-            plan: { id: 'p-ent', slug: 'enterprise', displayName: 'Enterprise', maxTeamMembers: -1, maxOrdersPerMonth: -1 },
+            plan: {
+              id: 'p-ent',
+              slug: 'enterprise',
+              displayName: 'Enterprise',
+              maxTeamMembers: -1,
+              maxOrdersPerMonth: -1,
+            },
             pendingPlan: null,
           },
         ]),

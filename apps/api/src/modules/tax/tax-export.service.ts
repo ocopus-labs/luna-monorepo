@@ -388,9 +388,10 @@ export class TaxExportService {
       lines.push('Credit Notes (refunds)');
       lines.push(
         [
-          'Refund ID',
-          'Refund Date',
+          'Credit Note Number',
+          'Credit Note Date',
           'Original Invoice',
+          'Refund ID',
           'Credit Note Value',
           'Taxable Value',
           'Tax',
@@ -400,9 +401,10 @@ export class TaxExportService {
       for (const n of report.creditNotes.notes) {
         lines.push(
           [
-            e(n.refundId),
+            e(n.creditNoteNumber),
             n.refundDate,
             e(n.invoiceNumber),
+            e(n.refundId),
             n.value,
             n.taxableValue,
             n.totalTax,

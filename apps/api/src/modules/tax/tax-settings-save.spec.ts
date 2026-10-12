@@ -202,14 +202,14 @@ describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
   });
 });
 
-describe('TaxService.generateInvoiceNumber (MCP)', () => {
-  it('uses the shared counter and formatter, inside one transaction', async () => {
-    const tx = {
+describe('TaxService.previewNextInvoiceNumber (MCP)', () => {
+  function previewMocks(lastNumber: number | null, enabled = true) {
+    const prisma = {
       restaurant: {
         findUnique: jest.fn().mockResolvedValue({
           settings: {
             tax: {
-              enabled: true,
+              enabled,
               invoicePrefix: 'LONGPREFIX',
               financialYearStart: 4,
             },
@@ -218,22 +218,41 @@ describe('TaxService.generateInvoiceNumber (MCP)', () => {
         }),
       },
       invoiceCounter: {
-        upsert: jest.fn().mockResolvedValue({ lastNumber: 7 }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue(lastNumber === null ? null : { lastNumber }),
+        upsert: jest.fn(),
+        update: jest.fn(),
       },
+      $transaction: jest.fn(),
     };
-    const prisma = {
-      restaurant: {
-        findUnique: jest.fn().mockResolvedValue({
-          settings: { tax: { enabled: true } },
-        }),
-      },
-      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
-    };
-    const service = new TaxService(prisma as any);
-    const n = await service.generateInvoiceNumber('r-1');
-    expect(n).toMatch(/^[A-Za-z0-9/-]{1,16}$/);
-    expect(n).toMatch(/^LONG\d{4}\/000007$/);
-    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+    return { prisma, service: new TaxService(prisma as any) };
+  }
+
+  it('shows the next number from the shared formatter and moves nothing', async () => {
+    const { prisma, service } = previewMocks(7);
+    const p = await service.previewNextInvoiceNumber('r-1');
+    expect(p.preview).toBe(true);
+    expect(p.issuedThisYear).toBe(7);
+    expect(p.nextInvoiceNumber).toMatch(/^LONG\d{4}\/000008$/);
+    expect(prisma.invoiceCounter.upsert).not.toHaveBeenCalled();
+    expect(prisma.invoiceCounter.update).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('asking twice gives the same number (nothing was reserved)', async () => {
+    const { service } = previewMocks(null);
+    const a = await service.previewNextInvoiceNumber('r-1');
+    const b = await service.previewNextInvoiceNumber('r-1');
+    expect(a.nextInvoiceNumber).toBe(b.nextInvoiceNumber);
+    expect(a.issuedThisYear).toBe(0);
+  });
+
+  it('refuses when tax is off', async () => {
+    const { service } = previewMocks(3, false);
+    await expect(service.previewNextInvoiceNumber('r-1')).rejects.toThrow(
+      'Tax is not enabled',
+    );
   });
 });
 

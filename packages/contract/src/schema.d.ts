@@ -11930,7 +11930,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -12205,7 +12205,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -13112,7 +13112,7 @@ export interface components {
             paidAt: string | null;
             paidBy: components["schemas"]["ExpensePersonDto"] | null;
             /** @enum {string} */
-            paymentMethod: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
             /**
              * @description Who has to decide on a pending expense (D8): `owner` for a manager's,
              *     `manager_or_owner` for a staff member's. Null unless pending.
@@ -13383,6 +13383,8 @@ export interface components {
             components: {
                 [key: string]: number;
             };
+            /** @description The credit note's own number (`INV2627/C000012`); null on older refunds. */
+            creditNoteNumber: string | null;
             /** @description The invoice the credit note is against. */
             invoiceNumber: string;
             orderId: string;
@@ -15353,7 +15355,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -15438,9 +15440,16 @@ export interface components {
             amount: number;
             /** Format: date-time */
             createdAt: string;
+            /**
+             * @description GST credit-note number (`INV2627/C000012`); null when the order had no
+             *     tax invoice, the refund reversed nothing on it, or it is not completed.
+             */
+            creditNoteNumber: string | null;
             failureReason: string | null;
             gateway: string | null;
             id: string;
+            /** @description The tax invoice the credit note is against; null without a credit note. */
+            invoiceNumber: string | null;
             method: string;
             paymentId: string;
             reason: string;
@@ -15700,7 +15709,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -16918,7 +16927,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -17923,7 +17932,7 @@ export interface components {
             isRecurring?: boolean;
             notes?: string;
             /** @enum {string} */
-            paymentMethod?: "other" | "upi" | "card" | "cash" | "bank_transfer" | "cheque";
+            paymentMethod?: "upi" | "other" | "card" | "cash" | "bank_transfer" | "cheque";
             receiptNumber?: string;
             /**
              * Format: uri
@@ -29101,7 +29110,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -29162,7 +29171,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "other" | "razorpay" | "upi" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;

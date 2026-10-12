@@ -54,6 +54,8 @@ export interface RefundEntry {
   overpaymentAmount?: number;
   /** Part of this refund that is a credit note against the invoice (GST). */
   creditNoteAmount?: number;
+  /** Its GST credit-note number (`INV2627/C000012`), when one was issued. */
+  creditNoteNumber?: string;
 }
 
 export interface Receipt {
