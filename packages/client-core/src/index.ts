@@ -189,3 +189,4 @@ export * from './loyalty/api';
 export * from './coupons/api';
 export * from './campaigns/api';
 export * from './agent';
+export * from './service-requests/api';

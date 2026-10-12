@@ -99,6 +99,23 @@ describe('tables primitives', () => {
     expect(onday).toHaveBeenCalledWith('2026-10-07');
   });
 
+  it('TableTile: a guest call is read with the name and drawn as a badge', () => {
+    const { container } = render(TablesHarness);
+    expect(
+      screen.getByRole('button', { name: /T7, Occupied, Water, waiting 40 seconds,/ }),
+    ).toBeInTheDocument();
+    const badge = container.querySelector('button [data-call-badge]')!;
+    expect(badge).toHaveTextContent('0:40');
+    expect(badge).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  it('FloorCanvas: a call draws a decorative badge on the table', () => {
+    const { container } = render(TablesHarness);
+    const badge = container.querySelector('[data-call-badge]:not(button *)')!;
+    expect(badge).toHaveTextContent('2:10');
+    expect(badge).toHaveAttribute('aria-hidden', 'true');
+  });
+
   it('TableTile: a booked tile says so in words', () => {
     render(TablesHarness);
     expect(screen.getByRole('button', { name: /T6, Booked,/ })).toBeInTheDocument();

@@ -44,6 +44,13 @@ export const ICON_REGISTRY = {
   eye: 'eye',
   'eye-off': 'eye-closed',
   bell: 'bell',
+  // Call staff from the table QR (restroiq-gaps-brief §2).
+  'call-staff': 'bell-ring',
+  'call-waiter': 'user-hand-up',
+  'call-bill': 'bill-list',
+  'call-water': 'waterdrop',
+  'on-my-way': 'walking',
+  'bell-off': 'bell-off',
   copy: 'copy',
   download: 'download-minimalistic',
   refresh: 'refresh',

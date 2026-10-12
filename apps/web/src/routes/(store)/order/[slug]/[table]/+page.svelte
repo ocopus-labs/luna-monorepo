@@ -1,9 +1,16 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
   import { goto } from '$app/navigation';
+  import CallStaffButton from '$lib/store/CallStaffButton.svelte';
+  import CallStrip from '$lib/store/CallStrip.svelte';
+  import { GuestCallsState } from '$lib/store/guest-calls.svelte';
   import { Alert, Button } from '@ocopus/ui';
   import StoreMenuView from '$lib/store/StoreMenuView.svelte';
   import StoreFooter from '$lib/store/StoreFooter.svelte';
   import { tableStore } from '$lib/store/context.svelte';
+  import type { PageData } from './$types';
+
+  let { data }: { data: PageData } = $props();
 
   /**
    * The QR table menu (PRD 06 §5.8, U01): the table is known from the code,
@@ -44,6 +51,21 @@
           : null,
   );
 
+  // Call staff (restroiq-gaps-brief §2.5): server-read, re-read here if the
+  // server couldn't, then polled while a call is live.
+  // svelte-ignore state_referenced_locally
+  const calls = new GuestCallsState(
+    slug,
+    { table, t: tableToken },
+    data.calls ?? null,
+  );
+  onMount(() => {
+    if (!calls.data) void calls.refresh();
+  });
+  $effect(() => {
+    if (calls.live.length > 0) return calls.watch();
+  });
+
   const checkoutHref = $derived(
     `/order/${encodeURIComponent(slug)}/${encodeURIComponent(table)}/checkout${tableToken ? `?t=${encodeURIComponent(tableToken)}` : ''}`,
   );
@@ -61,6 +83,12 @@
   checkoutDisabled={!!blocked}
   onCheckout={() => goto(checkoutHref)}
 >
+  {#snippet headerActions()}
+    <CallStaffButton {calls} where={`Table ${table}`} />
+  {/snippet}
+  {#snippet top()}
+    <CallStrip {calls} />
+  {/snippet}
   {#snippet notice()}
     {#snippet retry()}
       <Button variant="outline" size="sm" onclick={recheck} loading={checking}>

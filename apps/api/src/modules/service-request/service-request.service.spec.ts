@@ -248,6 +248,7 @@ describe('guest create', () => {
       tableLabel: 'T4',
       type: 'waiter',
       status: 'open',
+      ackById: null,
       ackByName: null,
       createdAt: expect.any(String),
       acknowledgedAt: null,

@@ -1,5 +1,7 @@
 <script lang="ts">
   import type { HTMLButtonAttributes } from 'svelte/elements';
+  import Icon from '../icons/Icon.svelte';
+  import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
 
   /**
@@ -29,6 +31,13 @@
     fits?: boolean;
     /** Allow picking an unavailable tile ("Show all tables"). */
     selectable?: boolean;
+    /**
+     * A guest call from the table QR: a badge in the top row with the type
+     * icon and the wait ("1:20"), in place of the seated time. `late` (past
+     * 2 min) is the warning tone; `taken` (someone is on the way) is quiet.
+     * `label` is read out with the name ("Bring the bill, waiting 1 minute").
+     */
+    call?: { icon: IconName; text: string; label: string; tone: 'open' | 'late' | 'taken' } | null;
   }
 
   let {
@@ -42,6 +51,7 @@
     turn = null,
     fits = false,
     selectable = false,
+    call = null,
     class: className,
     ...rest
   }: Props = $props();
@@ -79,10 +89,26 @@
   <span class="flex w-full min-w-0 items-baseline justify-between gap-2">
     <!-- One sr-only run so the name reads "T1, Free, …": a hidden span beside visible text gets a space before its comma. -->
     <span class="truncate text-[1.0625rem] leading-6 font-semibold text-foreground"
-      ><span aria-hidden="true">{name}</span><span class="sr-only">{name}, {statusText},</span
+      ><span aria-hidden="true">{name}</span><span class="sr-only"
+        >{name}, {statusText},{call ? ` ${call.label},` : ''}</span
       ></span
     >
-    {#if status === 'occupied' && elapsed && turn != null}
+    {#if call}
+      <span
+        aria-hidden="true"
+        data-call-badge
+        class={cn(
+          'inline-flex h-6 shrink-0 items-center gap-1 rounded-full pr-2 pl-1.5 text-[0.75rem] leading-none font-semibold tabular-nums',
+          call.tone === 'late'
+            ? 'bg-warning text-warning-foreground'
+            : call.tone === 'taken'
+              ? 'bg-background text-muted-foreground ring-1 ring-border'
+              : 'bg-foreground text-background',
+        )}
+      >
+        <Icon name={call.icon} size={16} />{call.text}
+      </span>
+    {:else if status === 'occupied' && elapsed && turn != null}
       <span
         class={cn(
           'shrink-0 text-[0.8125rem] leading-[1.125rem] tabular-nums',

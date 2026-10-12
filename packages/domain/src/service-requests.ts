@@ -69,6 +69,8 @@ export interface ServiceRequestSocketPayload {
   tableLabel: string;
   type: ServiceRequestType;
   status: ServiceRequestStatus;
+  /** The staff member who tapped On my way (a user id, never a guest's). */
+  ackById: string | null;
   ackByName: string | null;
   createdAt: string;
   acknowledgedAt: string | null;

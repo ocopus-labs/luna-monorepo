@@ -77,6 +77,7 @@
     waitlistQuery,
   } from '$lib/tables/workspace';
   import { compactMinutes } from '$lib/tables/format';
+  import { serviceCalls, tableCallBadge } from '$lib/service-calls/state.svelte';
 
   /**
    * The floor (tables-brief §4; PRD 05 TBL-FR-04..18, -41..45). A plan of the
@@ -451,7 +452,7 @@
           : (null as never),
       ),
   );
-  const planTables = $derived(
+  const basePlan = $derived(
     inSection.map((x) => {
       const base = floorTable(x, now.current, t.timezone, t.currency);
       return {
@@ -459,6 +460,23 @@
         fits: seating ? fitsFor(x) : undefined,
         dimmed: !seating && highlight !== null && base.tone !== highlight,
       };
+    }),
+  );
+  // Guest calls (restroiq-gaps-brief §2, S2): a badge with a live timer on
+  // the tables that called, ticking every second apart from the plan.
+  const callClock = useNow(1000);
+  const callBadges = $derived(
+    new Map(
+      [...new Set(serviceCalls.calls.map((c) => c.tableId))].map((id) => [
+        id,
+        tableCallBadge(serviceCalls.forTable(id), callClock.current, serviceCalls.skewMs),
+      ]),
+    ),
+  );
+  const planTables = $derived(
+    basePlan.map((b) => {
+      const call = callBadges.get(b.id);
+      return call ? { ...b, call, description: `${b.description}, ${call.label}` } : b;
     }),
   );
   const planMode = $derived(seating ? ('seat' as const) : ('view' as const));
@@ -932,6 +950,7 @@
                       warn={f.over}
                       note={x.status === 'available' && f.next ? `Booked ${f.next.time}` : null}
                       selected={selectedId === x.id}
+                      call={callBadges.get(x.id) ?? null}
                       onclick={() => select(selectedId === x.id ? null : x.id)}
                     />
                   {/each}

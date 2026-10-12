@@ -576,6 +576,7 @@ export class ServiceRequestService {
           tableLabel: v.tableLabel,
           type: v.type,
           status: v.status,
+          ackById: v.ackById,
           ackByName: v.ackByName,
           createdAt: v.createdAt,
           acknowledgedAt: v.acknowledgedAt,
