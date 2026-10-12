@@ -16,6 +16,7 @@ export type SettingsSectionId =
   | 'payments'
   | 'tax'
   | 'online-ordering'
+  | 'online-apps'
   | 'kitchen-stations'
   | 'order-board'
   | 'loyalty'
@@ -151,6 +152,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/online-ordering',
         icon: 'takeaway',
         description: 'Your takeaway storefront',
+      },
+      {
+        id: 'online-apps',
+        label: 'Online apps',
+        path: '/online-apps',
+        icon: 'smartphone',
+        description: 'Swiggy and Zomato orders on the till',
       },
       {
         id: 'kitchen-stations',

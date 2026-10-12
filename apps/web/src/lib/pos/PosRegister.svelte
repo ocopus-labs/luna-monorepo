@@ -27,6 +27,8 @@
     fetchPosMenu,
     fetchPosOrder,
     fetchPosTables,
+    fetchOnlineApps,
+    settingsKeys,
     flagLine,
     flagLinesFromMessage,
     invalidateCatalog,
@@ -104,6 +106,7 @@
   import ModifierPanel from './ModifierPanel.svelte';
   import { money, type QuoteView } from './money';
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
+  import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { printElement } from './print';
   import { shortName, type TicketPromotions } from './promotions';
@@ -221,6 +224,26 @@
     register.customer?.id === register.cart.customerId
       ? register.customer
       : (customerQuery.data ?? null),
+  );
+
+  // ── Online apps (Swiggy, Zomato; AG-05) ───────────────────────────────
+  let appOpen = $state(false);
+  const onlineAppsQuery = createQuery(() => ({
+    queryKey: settingsKeys.onlineApps(businessId),
+    queryFn: () => fetchOnlineApps(client, businessId),
+    enabled: access.sell,
+    staleTime: 60_000,
+  }));
+  const appChannels = $derived(
+    onlineAppsQuery.data
+      ? onlineAppsQuery.data.channels.filter((c) => c.enabled).map((c) => c.channel)
+      : null,
+  );
+  /** "Online app" is offered while loading, when an app is on, or to a manager who can turn one on. */
+  const offerApps = $derived(
+    access.sell &&
+      ((appChannels === null ? !onlineAppsQuery.isError : appChannels.length > 0) ||
+        (onlineAppsQuery.data?.canEdit ?? false)),
   );
 
   const menu = $derived(menuQuery.data ?? null);
@@ -346,8 +369,12 @@
   }));
   const current = $derived(!!sendable && !('blocked' in sendable) && settledKey === sendable.hash);
   let lastPricing = $state.raw<NonNullable<typeof quoteQuery.data>['pricing'] | null>(null);
+  let lastTaxNote = $state<string | null>(null);
   $effect(() => {
-    if (quoteQuery.data) lastPricing = quoteQuery.data.pricing;
+    if (quoteQuery.data) {
+      lastPricing = quoteQuery.data.pricing;
+      lastTaxNote = quoteQuery.data.taxNote;
+    }
   });
   const quoteError = $derived(current && quoteQuery.isError ? quoteQuery.error : null);
   const quoteCode = $derived(quoteError instanceof ApiError ? (quoteError.code ?? null) : null);
@@ -372,9 +399,17 @@
       return { status: 'error', message, code: quoteCode, retryAfter: null };
     }
     if (current && quoteQuery.isSuccess && !quoteQuery.isFetching) {
-      return { status: 'ready', pricing: quoteQuery.data.pricing };
+      return {
+        status: 'ready',
+        pricing: quoteQuery.data.pricing,
+        taxNote: quoteQuery.data.taxNote,
+      };
     }
-    return { status: 'updating', previous: lastPricing };
+    return {
+      status: 'updating',
+      previous: lastPricing,
+      taxNote: register.cart.app ? lastTaxNote : null,
+    };
   });
   const serverLines = $derived(
     quote.status === 'ready' && quoteQuery.data ? quoteQuery.data.lines : null,
@@ -755,7 +790,10 @@
     const order = await create(() => void charge());
     if (!order) return;
     if (seatedId) seatedHere = { ...seatedHere, [seatedId]: order };
-    if (mode === 'takeaway' && printKotOnCreate) void kitchenTicket(order.id, true, order);
+    // An app order always goes to the kitchen: the rider is on the way.
+    if (mode === 'takeaway' && (printKotOnCreate || order.channel)) {
+      void kitchenTicket(order.id, true, order);
+    }
     sheetOpen = false;
     if (order.balanceDueMinor <= 0n) {
       paying = order;
@@ -1378,6 +1416,7 @@
       {notice}
       onDone={() => (sheetOpen = false)}
       onOrderType={(t) => register.setOrderType(t)}
+      onOnlineApp={offerApps ? () => (appOpen = true) : null}
       onTable={() => openPanel('tables')}
       onCustomer={() => (customerOpen = true)}
       onSelect={(id) => register.select(id)}
@@ -1880,6 +1919,16 @@
   onApply={(d) => register.setDiscount(d)}
   onOpenChange={(o) => (discountOpen = o)}
 />
+<OnlineAppDialog
+  open={appOpen}
+  channels={appChannels}
+  loadFailed={onlineAppsQuery.isError}
+  current={register.cart.app ?? null}
+  settingsHref={onlineAppsQuery.data?.canEdit ? `${page.tenant}/settings/online-apps` : null}
+  onApply={(app) => register.setApp(app)}
+  onOpenChange={(o) => (appOpen = o)}
+/>
+
 {#if access.coupons}
   <CouponSheet
     open={couponOpen}

@@ -47,6 +47,11 @@
     late?: string | null;
     priority?: 'urgent' | 'high' | null;
     source?: string | null;
+    /**
+     * A chart token index (1–8) for `source`: drawn as a dot and a neutral
+     * chip instead of the info badge (an app order: "Swiggy #4521").
+     */
+    sourceTone?: number | null;
     placedAt?: string | null;
     items: readonly TicketItem[];
     size?: TicketSize;
@@ -79,6 +84,7 @@
     late = null,
     priority = null,
     source = null,
+    sourceTone = null,
     placedAt = null,
     items,
     size = 'm',
@@ -126,6 +132,16 @@
     }[size],
   );
 
+  const DOT: Record<number, string> = {
+    1: 'bg-chart-1',
+    2: 'bg-chart-2',
+    3: 'bg-chart-3',
+    4: 'bg-chart-4',
+    5: 'bg-chart-5',
+    6: 'bg-chart-6',
+    7: 'bg-chart-7',
+    8: 'bg-chart-8',
+  };
   const EDGE: Record<number, string> = {
     1: 'before:bg-chart-1',
     2: 'before:bg-chart-2',
@@ -200,7 +216,14 @@
     </div>
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
       <span class={cn('min-w-0 truncate font-medium', T.place)}>{place}</span>
-      {#if source}
+      {#if source && sourceTone && DOT[sourceTone]}
+        <span
+          class="inline-flex h-6 min-w-0 items-center gap-1.5 rounded-full border border-border bg-background px-2 text-xs font-semibold text-foreground"
+          data-ticket-source-tone={sourceTone}
+          ><span aria-hidden="true" class={cn('size-2 shrink-0 rounded-full', DOT[sourceTone])}
+          ></span><span class="truncate">{source}</span></span
+        >
+      {:else if source}
         <span
           class="inline-flex h-6 items-center rounded-md bg-info-soft px-1.5 text-xs font-semibold text-info-soft-foreground"
           >{source}</span

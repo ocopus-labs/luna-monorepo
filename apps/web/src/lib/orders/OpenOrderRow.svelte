@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppOrderChip from './AppOrderChip.svelte';
   import type { OrderView, PolicyClient } from '@ocopus/client-core';
   import { Badge } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
@@ -40,6 +41,12 @@
     >
     <span class="truncate text-sm text-muted-foreground">{placeLabel(order)}</span>
     {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+    {#if order.channel}<AppOrderChip
+        channel={order.channel}
+        externalOrderId={order.externalOrderId}
+        size="sm"
+        class="self-center"
+      />{/if}
   </a>
   <AgeText from={order.createdAt} target={order.targetAt} {now} class="justify-self-end" />
   <span class="min-w-0 truncate text-[0.8125rem] text-muted-foreground">{itemsSummary(order)}</span>

@@ -90,6 +90,48 @@
   {/snippet}
 </Story>
 
+<Story name="App order (Swiggy)">
+  {#snippet template()}
+    <div class="dark grid grid-cols-3 gap-3 bg-background p-4">
+      <KitchenTicket
+        number="6E93"
+        place="Takeaway"
+        elapsed="4:12"
+        ageText="4 min"
+        band="normal"
+        placedAt="12:41"
+        {items}
+      >
+        {#snippet footer()}<Button block size="touch">Start all</Button>{/snippet}
+      </KitchenTicket>
+      <KitchenTicket
+        number="C2D4"
+        place="T4 · Dine-in"
+        elapsed="12:41"
+        ageText="12 min"
+        band="warning"
+        source="Swiggy #4521"
+        sourceTone={2}
+        {items}
+      >
+        {#snippet meta()}Waiting on Bar (2 items){/snippet}
+      </KitchenTicket>
+      <KitchenTicket
+        number="A1B0"
+        place="T2 · Dine-in"
+        elapsed="18:05"
+        ageText="18 min"
+        band="critical"
+        late="late by 4 min"
+        priority="urgent"
+        items={items.slice(1, 3)}
+      >
+        {#snippet footer()}<Button block size="touch" variant="outline">Complete</Button>{/snippet}
+      </KitchenTicket>
+    </div>
+  {/snippet}
+</Story>
+
 <Story name="View only, large text">
   {#snippet template()}
     <div class="w-88 p-4">

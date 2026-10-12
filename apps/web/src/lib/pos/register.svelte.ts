@@ -148,6 +148,16 @@ export class Register {
     this.#commit(setContext(this.cart, { orderType }));
   }
 
+  /**
+   * AG-05: ring this up as an order Swiggy/Zomato already took (or `null` to
+   * make it a till order again). Clears the table, customer, coupon and
+   * points, which an app order never carries.
+   */
+  setApp(app: PosCart['app']) {
+    if (this.cart.appendTo) return;
+    this.#commit(setContext(this.cart, { app: app ?? null }));
+  }
+
   setTable(tableId: string | null) {
     if (this.cart.appendTo) return;
     this.#commit(

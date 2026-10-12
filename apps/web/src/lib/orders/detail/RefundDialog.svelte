@@ -107,7 +107,12 @@
     payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null,
   );
   const gatewayName = $derived(gateway === 'stripe' ? 'Stripe' : 'Razorpay');
-  const methodOptions = $derived<TenderOption[]>([
+  /** AG-05: money paid to Swiggy/Zomato goes back through the app, never the drawer. */
+  const toApp = $derived(payment.method === 'aggregator');
+  const methodOptions = $derived<TenderOption[]>(
+    toApp
+      ? [{ value: 'aggregator', label: 'Back to the app', icon: 'refund' as const }]
+      : [
     ...(gateway
       ? [
           {
@@ -121,7 +126,8 @@
     { value: 'upi', label: 'UPI', icon: 'qr' },
     { value: 'card', label: 'Card', icon: 'card' },
     { value: 'other', label: 'Other', icon: 'more' },
-  ]);
+        ],
+  );
 
   let step = $state<'form' | 'confirm' | 'checking'>('form');
   let amountText = $state('');
@@ -165,7 +171,7 @@
         ? suggestedMinor
         : remainingMinor;
     amountText = fromMinorUnits(start, currency);
-    method = gateway ? 'original' : 'cash';
+    method = toApp ? 'aggregator' : gateway ? 'original' : 'cash';
     reason = '';
     step = 'form';
     failure = null;
@@ -176,7 +182,9 @@
   });
 
   const methodName = $derived(
-    method === 'original'
+    method === 'aggregator'
+      ? 'back to the app'
+      : method === 'original'
       ? `back to the customer's ${gateway === 'stripe' ? 'card' : 'account'}`
       : method === 'other'
         ? 'another way'
@@ -185,7 +193,9 @@
           : `by ${tenderLabel(method)}`,
   );
   const nextStep = $derived(
-    method === 'original'
+    method === 'aggregator'
+      ? 'The app refunds its customer and pays you less in its next payout. No cash leaves the drawer.'
+      : method === 'original'
       ? 'It goes back through the gateway. The customer usually sees it in 5–7 working days.'
       : method === 'cash'
         ? `Hand ${money(amountMinor, currency)} in cash to the customer.`

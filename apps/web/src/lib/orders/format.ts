@@ -6,6 +6,8 @@ import {
   type OrderView,
 } from '@ocopus/client-core';
 import {
+  AGGREGATOR_CHANNEL_INFO,
+  aggregatorOrderLabel,
   ITEM_STATUS_META,
   ORDER_PAYMENT_STATUS_META,
   ORDER_SOURCE_LABELS,
@@ -41,11 +43,24 @@ export function riskFlagLabels(o: Pick<OrderView, 'riskFlags'>): string[] {
   return o.riskFlags.flatMap((f) => (RISK_FLAG_LABELS[f] ? [RISK_FLAG_LABELS[f]] : []));
 }
 
-/** "QR" / "Online" for customer orders; null for the POS. */
+/**
+ * "QR" / "Online" for customer orders; null for the POS. An app order has its
+ * own chip (`AppOrderChip`, "Swiggy #4521") instead, so it is null here too.
+ */
 export function sourceLabel(o: Pick<OrderView, 'orderSource'>): string | null {
-  return o.orderSource && o.orderSource !== 'pos'
+  return o.orderSource && o.orderSource !== 'pos' && o.orderSource !== 'aggregator'
     ? (ORDER_SOURCE_LABELS[o.orderSource] ?? null)
     : null;
+}
+
+/** AG-05: "Swiggy #4521" for an app order; null otherwise. */
+export function appOrderLabel(o: Pick<OrderView, 'channel' | 'externalOrderId'>): string | null {
+  return o.channel ? aggregatorOrderLabel(o.channel, o.externalOrderId) : null;
+}
+
+/** The app's chart accent as a 1–8 index (the KDS ticket chip); null otherwise. */
+export function appSourceTone(o: Pick<OrderView, 'channel'>): number | null {
+  return o.channel ? Number(AGGREGATOR_CHANNEL_INFO[o.channel].accent.slice(6)) : null;
 }
 
 export const orderStatus = (s: string) => ({

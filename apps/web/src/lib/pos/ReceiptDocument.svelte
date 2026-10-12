@@ -21,7 +21,10 @@
   }: { receipt: PosReceipt; timezone: string; ref?: HTMLElement | null } = $props();
 
   const m = (minor: bigint) => money(minor, receipt.currency);
-  const method = (code: string) => TENDER_LABELS[code as keyof typeof TENDER_LABELS] ?? code;
+  const method = (code: string) =>
+    code === 'aggregator'
+      ? 'Paid to the app'
+      : (TENDER_LABELS[code as keyof typeof TENDER_LABELS] ?? code);
   const payments = $derived(
     receipt.payments.filter((p) => p.status === 'completed' || p.status === 'partially_refunded'),
   );
@@ -53,6 +56,7 @@
     <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">
       Order {callNumber(receipt)}
     </p>
+    {#if receipt.appOrder}<p class="text-sm font-semibold text-foreground">{receipt.appOrder}</p>{/if}
     <p class="text-xs text-muted-foreground">
       {receipt.invoiceNumber ? `Invoice ${receipt.invoiceNumber} · ` : ''}{receipt.orderNumber} ·
       {ORDER_TYPE_LABELS[receipt.orderType as keyof typeof ORDER_TYPE_LABELS] ??
@@ -112,6 +116,10 @@
         <dd class="tabular-nums">{m(t.amountMinor)}</dd>
       </div>
     {/each}
+    {#if receipt.taxNote}
+      <!-- AG-03, s.9(5): placeholder wording, CA to confirm. -->
+      <p class="text-xs text-muted-foreground" data-receipt-tax-note>{receipt.taxNote}</p>
+    {/if}
     <div class="mt-1 flex justify-between border-t border-dashed pt-2 text-base font-bold">
       <dt>Total</dt>
       <dd class="tabular-nums" data-receipt-total>{m(receipt.totalMinor)}</dd>

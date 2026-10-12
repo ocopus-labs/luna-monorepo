@@ -73,6 +73,8 @@
     ageText,
     elapsedClock,
     placeLabel,
+    appOrderLabel,
+    appSourceTone,
     shortNumber,
     sourceLabel,
     timeLabel,
@@ -805,7 +807,8 @@
                   band={ageBand(elapsed)}
                   late={late ? `late by ${late} min` : null}
                   priority={o.priority === 'urgent' || o.priority === 'high' ? o.priority : null}
-                  source={sourceLabel(o)}
+                  source={appOrderLabel(o) ?? sourceLabel(o)}
+                  sourceTone={appSourceTone(o)}
                   placedAt={timeLabel(o.createdAt, timezone)}
                   items={block}
                   {size}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppOrderChip from './AppOrderChip.svelte';
   import {
     dateKey,
     exportOrders,
@@ -320,6 +321,11 @@
   <span class="flex items-center gap-2">
     <span class="font-semibold tracking-tight tabular-nums">{shortNumber(r)}</span>
     {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+    {#if r.channel}<AppOrderChip
+        channel={r.channel}
+        externalOrderId={r.externalOrderId}
+        size="sm"
+      />{/if}
     <span class="text-[0.8125rem] text-muted-foreground lg:hidden">{placeLabel(r)}</span>
   </span>
 {/snippet}
