@@ -26,6 +26,7 @@ jest.mock('src/lib/common', () => ({
 import { BadRequestException, Logger } from '@nestjs/common';
 import { PaymentService } from './payment.service';
 import { assignInvoiceNumberInTx } from 'src/modules/tax/utils/invoice-number';
+import { settleGatewayPayment } from 'src/lib/payments/gateway-settlement.util';
 import {
   createFakeMoneyDb,
   type FakeMoneyDb,
@@ -268,11 +269,9 @@ describe('refunds of an app order go back to the app', () => {
   });
 });
 
-describe('invoice numbers: a 9(5) order never takes one', () => {
-  it('settling an ecom_9_5 order leaves its invoice number empty and the series untouched', async () => {
-    // Defensive: app orders are paid at creation, but if one ever became
-    // payable the restaurant's series must still skip it.
-    const { db, service, generateInvoiceNumberInTx } = setup({
+describe('an app order can never reopen for till money (review B1)', () => {
+  it('a reopened app order (pending) still takes no cash, and the drawer is untouched', async () => {
+    const { db, service, drawer } = setup({
       orders: [
         appOrder({
           paymentStatus: 'pending',
@@ -283,18 +282,118 @@ describe('invoice numbers: a 9(5) order never takes one', () => {
       ],
       payments: [],
     });
-    await service.createPayment('r-1', 'staff-1', {
-      orderId: 'o-app',
-      amount: 600,
-      method: 'upi',
-      idempotencyKey: 'k-upi-app',
-    } as never);
-    expect(db.orders[0]).toMatchObject({ paymentStatus: 'paid' });
-    expect(db.orders[0].invoiceNumber ?? null).toBeNull();
-    expect(generateInvoiceNumberInTx).not.toHaveBeenCalled();
+    const err = await service
+      .createPayment('r-1', 'staff-1', {
+        orderId: 'o-app',
+        amount: 600,
+        method: 'cash',
+        cashReceived: 600,
+        idempotencyKey: 'k-cash-reopen',
+      } as never)
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(db.payments).toHaveLength(0);
+    expect(drawer.recordTransaction).not.toHaveBeenCalled();
   });
 
-  it('a regular order settled the same way does take the next number', async () => {
+  it('nor a split', async () => {
+    const { db, service } = setup({
+      orders: [appOrder({ paymentStatus: 'pending', status: 'active', balanceDue: 600 })],
+      payments: [],
+    });
+    const err = await service
+      .createSplitPayment('r-1', 'staff-1', {
+        orderId: 'o-app',
+        idempotencyKey: 'k-split-reopen',
+        payments: [
+          { amount: 300, method: 'cash', cashReceived: 300 },
+          { amount: 300, method: 'upi' },
+        ],
+      } as never)
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(db.payments).toHaveLength(0);
+  });
+
+  it('a refunded payment to the app can\'t be deleted (that would reopen the order)', async () => {
+    const { db, service } = setup({
+      payments: [{ ...appPayment(), status: 'refunded' }],
+    });
+    const err = await service.softDelete('r-1', 'p-app', 'mgr-1').catch((e: unknown) => e);
+    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(db.payments[0].deletedAt ?? null).toBeNull();
+    expect(db.orders[0]).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+  });
+});
+
+describe('invoice numbers: a 9(5) order never takes one', () => {
+  it('a gateway capture that settles an ecom_9_5 order assigns no number', async () => {
+    const db = createFakeMoneyDb({
+      orders: [
+        appOrder({
+          paymentStatus: 'pending',
+          status: 'active',
+          balanceDue: 600,
+          invoicedAt: null,
+          auditTrail: [],
+        }),
+      ],
+    });
+    const assign = jest.fn().mockResolvedValue('INV/2026-27/0099');
+    const outcome = await settleGatewayPayment(db.client as never, {
+      restaurantId: 'r-1',
+      orderId: 'o-app',
+      idempotencyKey: 'rzp-app-1',
+      gateway: 'razorpay',
+      amount: 600,
+      currency: 'INR',
+      method: 'upi',
+      settledVia: 'webhook',
+      performedBy: 'razorpay',
+      paymentNumber: 'PAY-RZP-1',
+      assignInvoiceNumber: assign,
+    });
+    expect(outcome).toMatchObject({ kind: 'applied', invoiceNumber: null });
+    expect(assign).not.toHaveBeenCalled();
+    expect(db.orders[0].invoiceNumber ?? null).toBeNull();
+  });
+
+  it('the same capture on a regular order does take the next number', async () => {
+    const db = createFakeMoneyDb({
+      orders: [
+        appOrder({
+          id: 'o-1',
+          orderSource: 'pos',
+          channel: null,
+          externalOrderId: null,
+          taxRegime: 'regular',
+          paymentStatus: 'pending',
+          status: 'active',
+          balanceDue: 600,
+          invoicedAt: null,
+          auditTrail: [],
+        }),
+      ],
+    });
+    const assign = jest.fn().mockResolvedValue('INV/2026-27/0099');
+    await settleGatewayPayment(db.client as never, {
+      restaurantId: 'r-1',
+      orderId: 'o-1',
+      idempotencyKey: 'rzp-pos-1',
+      gateway: 'razorpay',
+      amount: 600,
+      currency: 'INR',
+      method: 'upi',
+      settledVia: 'webhook',
+      performedBy: 'razorpay',
+      paymentNumber: 'PAY-RZP-2',
+      assignInvoiceNumber: assign,
+    });
+    expect(assign).toHaveBeenCalledTimes(1);
+    expect(db.orders[0].invoiceNumber).toBe('INV/2026-27/0099');
+  });
+
+  it('a regular order settled at the till takes the next number', async () => {
     const { db, service, generateInvoiceNumberInTx } = setup({
       orders: [
         appOrder({

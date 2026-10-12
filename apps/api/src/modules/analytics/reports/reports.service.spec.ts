@@ -209,7 +209,8 @@ describe('reports hub roles (D9)', () => {
     const r = await reports.getReport(R, october, USER_ROLES.MANAGER, NOW);
     expect(r.view).toBe('full');
     expect(r.daily).toHaveLength(31);
-    expect(r.payments?.methods).toHaveLength(8);
+    // Every ORDER_PAYMENT_METHODS bucket, including AG-02 `aggregator`.
+    expect(r.payments?.methods).toHaveLength(9);
     expect(r.payments?.methods.at(-1)?.key).toBe('other');
     expect(r.items?.map((i) => i.name)).toEqual(['Dosa', 'Thali', 'Lassi']);
     expect(r.sources).toEqual([

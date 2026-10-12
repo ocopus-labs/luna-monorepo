@@ -221,7 +221,14 @@ export async function settleGatewayPayment(
 
       let invoiceNumber: string | null = null;
       const becamePaid = paymentStatus === 'paid' && applied > 0;
-      if (becamePaid && !fresh.invoiceNumber && params.assignInvoiceNumber) {
+      // AG-02: a 9(5) app order is invoiced by the operator, never from the
+      // restaurant's tax-invoice series.
+      if (
+        becamePaid &&
+        !fresh.invoiceNumber &&
+        fresh.taxRegime !== 'ecom_9_5' &&
+        params.assignInvoiceNumber
+      ) {
         invoiceNumber = await params.assignInvoiceNumber(tx, restaurantId);
       }
 

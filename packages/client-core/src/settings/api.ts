@@ -61,6 +61,9 @@ export type CredentialPatch = Schema<'UpdateCredentialDto'>;
 export type StationInput = Schema<'CreateStationDto'>;
 export type StationPatch = Schema<'UpdateStationDto'>;
 export type ApiKeyInput = Schema<'CreateApiKeyDto'>;
+export type OnlineAppsPatch = Schema<'UpdateAggregatorSettingsDto'>;
+/** Settings › Online apps (AG-05): the server's view, used as is. */
+export type OnlineAppsSettings = Schema<'AggregatorSettingsResponseDto'>;
 
 /** The query keys of the settings area (`biz:<id>:settings-…`). */
 export const settingsKeys = {
@@ -71,6 +74,7 @@ export const settingsKeys = {
   qrOrdering: (businessId: string) => ['biz', businessId, 'settings-qr-ordering'] as const,
   onlineStore: (businessId: string) => ['biz', businessId, 'settings-online-store'] as const,
   loyalty: (businessId: string) => ['biz', businessId, 'settings-loyalty'] as const,
+  onlineApps: (businessId: string) => ['biz', businessId, 'settings-online-apps'] as const,
   credentials: (businessId: string) => ['biz', businessId, 'settings-credentials'] as const,
   readiness: (businessId: string) => ['biz', businessId, 'payments-readiness'] as const,
   features: (businessId: string) => ['biz', businessId, 'settings-features'] as const,
@@ -161,6 +165,35 @@ export async function saveTaxSettingsView(
         body: patch,
       }),
     ),
+  );
+}
+
+// ── Online apps (Swiggy, Zomato; AG-05) ─────────────────────────────────
+
+/**
+ * Which delivery apps the till offers, each operator's GSTIN (GSTR-1 Table
+ * 14(b)) and a commission % for estimates. Every member reads it (the POS
+ * "Online app" sheet); MANAGER and above save it.
+ */
+export async function fetchOnlineApps(
+  client: PolicyClient,
+  businessId: string,
+): Promise<OnlineAppsSettings> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/settings/aggregators', biz(businessId)),
+  );
+}
+
+export async function saveOnlineApps(
+  client: PolicyClient,
+  businessId: string,
+  patch: OnlineAppsPatch,
+): Promise<OnlineAppsSettings> {
+  return unwrap(
+    client.api.PUT('/api/v1/business/{businessId}/settings/aggregators', {
+      ...biz(businessId),
+      body: patch,
+    }),
   );
 }
 

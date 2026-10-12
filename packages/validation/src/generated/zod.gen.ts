@@ -3918,14 +3918,14 @@ export const zKotPayloadDto = z.object({
         'other',
         'swiggy',
         'zomato'
-    ]),
+    ]).optional(),
     createdAt: z.iso.datetime(),
     dailyNumber: z.number().nullish(),
-    externalOrderId: z.string().nullable(),
+    externalOrderId: z.string().nullish(),
     isReprint: z.boolean(),
     items: z.array(zKotItemDto),
     orderNumber: z.string(),
-    orderSource: z.string(),
+    orderSource: z.string().optional(),
     orderType: z.string(),
     printedAt: z.string(),
     reprintedAt: z.string().optional(),
@@ -4879,11 +4879,11 @@ export const zOrderReceiptOrderDto = z.object({
         'other',
         'swiggy',
         'zomato'
-    ]),
+    ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     dailyNumber: z.number().nullable(),
-    externalOrderId: z.string().nullable(),
+    externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullable(),
     orderNumber: z.string(),
@@ -4892,7 +4892,7 @@ export const zOrderReceiptOrderDto = z.object({
     staffName: z.string().nullable(),
     status: z.string(),
     tableNumber: z.string().nullable(),
-    taxRegime: z.enum(['regular', 'ecom_9_5'])
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zOrderReceiptPaymentDto = z.object({
@@ -4925,7 +4925,7 @@ export const zOrderReceiptPricingDto = z.object({
     subtotal: z.number(),
     taxAmount: z.number(),
     taxLines: z.array(zOrderReceiptTaxLineDto),
-    taxNote: z.string().nullable(),
+    taxNote: z.string().nullish(),
     total: z.number()
 });
 
@@ -5167,8 +5167,8 @@ export const zOrderQuoteResponseDto = z.object({
     lines: z.array(zOrderQuoteLineDto),
     loyalty: zOrderQuoteLoyaltyDto.optional(),
     pricing: zOrderPricingDto,
-    taxNote: z.string().nullable(),
-    taxRegime: z.enum(['regular', 'ecom_9_5'])
+    taxNote: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zOrderingSettingsViewDto = z.object({

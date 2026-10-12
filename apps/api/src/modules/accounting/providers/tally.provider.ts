@@ -44,9 +44,12 @@ export class TallyProvider implements AccountingProvider {
       lines.push(
         `            <NARRATION>Payment for order ${this.escapeXml(payment.orderNumber)} via ${this.escapeXml(payment.method)}</NARRATION>`,
       );
-      // Debit: Cash/Bank
+      // Debit: Cash/Bank. AG-02: money paid to Swiggy/Zomato is owed by the
+      // app until its payout, so it goes to a receivable ledger, not Cash.
       lines.push('            <ALLLEDGERENTRIES.LIST>');
-      lines.push('              <LEDGERNAME>Cash</LEDGERNAME>');
+      lines.push(
+        `              <LEDGERNAME>${payment.method === 'aggregator' ? 'Online Apps Receivable' : 'Cash'}</LEDGERNAME>`,
+      );
       lines.push('              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>');
       lines.push(
         `              <AMOUNT>-${payment.amount.toFixed(2)}</AMOUNT>`,

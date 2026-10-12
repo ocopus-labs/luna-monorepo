@@ -31,6 +31,11 @@ export interface InvoicePdfData {
   currency?: string;
   /** Optional brand context (logo + accent). Falls back to platform defaults. */
   brand?: BrandContext;
+  /**
+   * AG-03: an app order under s.9(5): titled a bill, not an invoice (the
+   * operator issues the tax invoice), with this line under the totals.
+   */
+  taxNote?: string;
 }
 
 /**
@@ -445,9 +450,9 @@ export class PdfService {
         ...this.headerBand({
           brand,
           accent,
-          rightTitle: 'INVOICE',
+          rightTitle: data.taxNote ? 'BILL' : 'INVOICE',
           rightMeta: [
-            ['Invoice no.', data.invoiceNumber],
+            [data.taxNote ? 'Bill no.' : 'Invoice no.', data.invoiceNumber],
             [
               'Date',
               data.date.toLocaleDateString('en-IN', {
@@ -485,6 +490,16 @@ export class PdfService {
             { width: 240, ...totalsTable },
           ],
         },
+        ...(data.taxNote
+          ? [
+              {
+                text: data.taxNote,
+                style: 'muted',
+                alignment: 'right',
+                margin: [0, 12, 0, 0],
+              },
+            ]
+          : []),
         {
           text: 'Thank you for your business.',
           style: 'muted',

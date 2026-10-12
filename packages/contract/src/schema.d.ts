@@ -14120,18 +14120,18 @@ export interface components {
         };
         KotPayloadDto: {
             /** @enum {string|null} */
-            channel: "other" | "swiggy" | "zomato" | null;
+            channel?: "other" | "swiggy" | "zomato" | null;
             /** Format: date-time */
             createdAt: string;
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber?: number | null;
-            externalOrderId: string | null;
+            externalOrderId?: string | null;
             isReprint: boolean;
             /** @description The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
             items: components["schemas"]["KotItemDto"][];
             orderNumber: string;
             /** @description AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
-            orderSource: string;
+            orderSource?: string;
             orderType: string;
             printedAt: string;
             /** @description Set on a reprint. */
@@ -15248,13 +15248,13 @@ export interface components {
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
             /** @description AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
-            taxNote: string | null;
+            taxNote?: string | null;
             /**
              * @description AG-02: the server's tax treatment for this cart. `ecom_9_5` (an app
              *     order): no GST is charged; show `taxNote` in place of the GST lines.
              * @enum {string}
              */
-            taxRegime: "regular" | "ecom_9_5";
+            taxRegime?: "regular" | "ecom_9_5";
         };
         OrderReceiptBusinessDto: {
             address?: string;
@@ -15296,13 +15296,13 @@ export interface components {
              * @description AG-03: the app and its order id, for the bill header; null on other orders.
              * @enum {string|null}
              */
-            channel: "other" | "swiggy" | "zomato" | null;
+            channel?: "other" | "swiggy" | "zomato" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber: number | null;
-            externalOrderId: string | null;
+            externalOrderId?: string | null;
             id: string;
             /**
              * @description Null on an app order under s.9(5): the operator issues the tax invoice,
@@ -15316,7 +15316,7 @@ export interface components {
             status: string;
             tableNumber: string | null;
             /** @enum {string} */
-            taxRegime: "regular" | "ecom_9_5";
+            taxRegime?: "regular" | "ecom_9_5";
         };
         OrderReceiptPaymentDto: {
             amount: number;
@@ -15352,7 +15352,7 @@ export interface components {
              *     by Swiggy (e-commerce operator) under section 9(5)". Null otherwise.
              *     Wording is a placeholder for the CA to confirm.
              */
-            taxNote: string | null;
+            taxNote?: string | null;
             total: number;
         };
         OrderReceiptResponseDto: {

@@ -86,7 +86,7 @@ const PROFIT_ROLES: readonly string[] = [
   USER_ROLES.MANAGER,
 ];
 
-/** The 8 payment-method buckets of the payments summary, in display order. */
+/** The payment-method buckets of the payments summary, in display order. */
 export const METHOD_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['cash', 'Cash'],
   ['upi', 'UPI'],
@@ -95,6 +95,8 @@ export const METHOD_LABELS: ReadonlyArray<readonly [string, string]> = [
   ['wallet', 'Wallet'],
   ['razorpay', 'Razorpay'],
   ['stripe', 'Stripe'],
+  // AG-02: Swiggy/Zomato orders, settled by the app's payout.
+  ['aggregator', 'Paid to app'],
   ['other', 'Other'],
 ];
 

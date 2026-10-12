@@ -16728,9 +16728,6 @@
         "required": [
           "orderNumber",
           "orderType",
-          "orderSource",
-          "channel",
-          "externalOrderId",
           "items",
           "createdAt",
           "printedAt",
@@ -20441,9 +20438,7 @@
         "required": [
           "pricing",
           "currency",
-          "lines",
-          "taxRegime",
-          "taxNote"
+          "lines"
         ],
         "type": "object"
       },
@@ -20660,10 +20655,7 @@
           "tableNumber",
           "staffName",
           "currency",
-          "createdAt",
-          "channel",
-          "externalOrderId",
-          "taxRegime"
+          "createdAt"
         ],
         "type": "object"
       },
@@ -20774,7 +20766,6 @@
           "deliveryFee",
           "taxAmount",
           "taxLines",
-          "taxNote",
           "total"
         ],
         "type": "object"

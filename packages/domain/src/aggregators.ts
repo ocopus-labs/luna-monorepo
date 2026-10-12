@@ -35,13 +35,13 @@ export interface AggregatorChannelInfo {
    * The categorical chart accent (`chart-1..8`) for chips. Names only, never
    * the platforms' brand colours or logos (D-AG-7, trademark).
    */
-  readonly accent: 'chart-1' | 'chart-2' | 'chart-3' | 'chart-4' | 'chart-5';
+  readonly accent: 'chart-2' | 'chart-3' | 'chart-6';
 }
 
 export const AGGREGATOR_CHANNEL_INFO: Readonly<Record<AggregatorChannel, AggregatorChannelInfo>> = {
-  swiggy: { label: 'Swiggy', operatorPaysGst: true, accent: 'chart-4' },
-  zomato: { label: 'Zomato', operatorPaysGst: true, accent: 'chart-5' },
-  other: { label: 'Other app', operatorPaysGst: true, accent: 'chart-2' },
+  swiggy: { label: 'Swiggy', operatorPaysGst: true, accent: 'chart-2' },
+  zomato: { label: 'Zomato', operatorPaysGst: true, accent: 'chart-6' },
+  other: { label: 'Other app', operatorPaysGst: true, accent: 'chart-3' },
 };
 
 export function aggregatorChannelLabel(channel: string | null | undefined): string {

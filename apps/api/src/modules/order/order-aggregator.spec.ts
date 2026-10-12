@@ -226,6 +226,43 @@ describe('app order: tax is decided by the server (s.9(5))', () => {
   });
 });
 
+describe('app order: what the quote shows is what is paid to the app', () => {
+  it('the quote total equals the created aggregator payment', async () => {
+    const { service, store } = setup();
+    const quote = await service.quoteOrder('r-1', {
+      orderType: 'delivery',
+      orderSource: 'aggregator',
+      channel: 'swiggy',
+      items: lines,
+    } as never);
+    await create(service, appCart());
+    const payment = store.sideEffects.find((e) => e.table === 'payment');
+    expect(payment?.data.amount).toBe(quote.pricing.total);
+  });
+
+  it('a manual discount (a restaurant-funded app offer) is allowed and still carries no GST', async () => {
+    // Decision (review S2): the app's bill can show an offer the restaurant
+    // funds; the cashier matches it with a discount. It is priced and capped
+    // by the server like any till discount, and the app is paid the rest.
+    const { service, store } = setup();
+    const { order } = await service.createOrder(
+      'r-1',
+      'u-1',
+      'Manager',
+      appCart({ discount: { type: 'percentage', value: 10 } }),
+      { actorRole: 'manager' },
+    );
+    expect(order.pricing).toMatchObject({
+      subtotal: 600,
+      discountAmount: 60,
+      taxAmount: 0,
+      total: 540,
+    });
+    const payment = store.sideEffects.find((e) => e.table === 'payment');
+    expect(payment?.data).toMatchObject({ method: 'aggregator', amount: 540 });
+  });
+});
+
 describe('app order: paid to the app inside the create transaction', () => {
   it('writes one completed `aggregator` payment for the whole total, and the order is settled', async () => {
     const { service, store } = setup();

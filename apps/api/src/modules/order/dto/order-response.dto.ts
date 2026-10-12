@@ -126,9 +126,9 @@ export class OrderQuoteResponseDto {
    * AG-02: the server's tax treatment for this cart. `ecom_9_5` (an app
    * order): no GST is charged; show `taxNote` in place of the GST lines.
    */
-  taxRegime: OrderTaxRegime;
+  taxRegime?: OrderTaxRegime;
   /** AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
-  taxNote: string | null;
+  taxNote?: string | null;
 }
 
 export class OrderDto {
@@ -351,9 +351,9 @@ export class KotPayloadDto {
   staffName?: string | null;
   orderType: string;
   /** AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
-  orderSource: string;
-  channel: AggregatorChannel | null;
-  externalOrderId: string | null;
+  orderSource?: string;
+  channel?: AggregatorChannel | null;
+  externalOrderId?: string | null;
   /** The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
   items: KotItemDto[];
   createdAt: Date;
@@ -395,9 +395,9 @@ export class OrderReceiptOrderDto {
   currency: string;
   createdAt: Date;
   /** AG-03: the app and its order id, for the bill header; null on other orders. */
-  channel: AggregatorChannel | null;
-  externalOrderId: string | null;
-  taxRegime: OrderTaxRegime;
+  channel?: AggregatorChannel | null;
+  externalOrderId?: string | null;
+  taxRegime?: OrderTaxRegime;
 }
 
 export class OrderReceiptLineDto {
@@ -444,7 +444,7 @@ export class OrderReceiptPricingDto {
    * by Swiggy (e-commerce operator) under section 9(5)". Null otherwise.
    * Wording is a placeholder for the CA to confirm.
    */
-  taxNote: string | null;
+  taxNote?: string | null;
   total: number;
 }
 

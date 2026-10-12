@@ -719,7 +719,8 @@ describe('breakdowns', () => {
     const b = await trends.computeBreakdown(R, { ...OCT, by: 'method' }, NOW);
     expect(payments.getPaymentSummary).toHaveBeenCalledWith(R, OCT);
     expect(b.metric).toBe('money_taken');
-    expect(b.rows).toHaveLength(8);
+    // Every ORDER_PAYMENT_METHODS bucket, including AG-02 `aggregator`.
+    expect(b.rows).toHaveLength(9);
     expect(b.rows[0]).toMatchObject({
       key: 'upi',
       value: 800,

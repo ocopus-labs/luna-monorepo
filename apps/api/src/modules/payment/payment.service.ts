@@ -640,9 +640,23 @@ export class PaymentService {
    * Used both as a fast pre-check and, authoritatively, under the row lock.
    */
   private static assertPayable(
-    order: { paymentStatus: string; status: string; balanceDue: unknown },
+    order: {
+      paymentStatus: string;
+      status: string;
+      balanceDue: unknown;
+      orderSource?: string | null;
+    },
     amount: number,
   ): number {
+    // AG-02: an app order is paid to the app in its own create; even if it
+    // reopens (a refunded app payment deleted), no till money goes on it.
+    if (order.orderSource === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          "App orders are paid to the app when they're placed. Nothing else is taken on them.",
+      });
+    }
     if (SETTLED_ORDER_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException('Order is already fully paid');
     }
@@ -2869,6 +2883,14 @@ export class PaymentService {
       throw new BadRequestException(
         'Cannot delete a pending payment. Cancel it first.',
       );
+    }
+    // AG-02: the payment to the app is the record of a 9(5) supply; it stays
+    // (refunded or not) so the order can never reopen for till money.
+    if (payment.method === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message: 'A payment to the app stays on the books. Refund it back to the app instead.',
+      });
     }
     if (
       (SETTLED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)

@@ -3712,6 +3712,9 @@ export class OrderService {
               )?.settings,
             ).taxRate,
             menu.items,
+            existingPricing.taxContext.orderTaxRegime === 'ecom_9_5'
+              ? 'ecom_9_5'
+              : 'regular',
           );
           for (const item of newItems) {
             const info =
@@ -4129,6 +4132,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5349,7 +5353,9 @@ export class OrderService {
         const hasMoney = payments.some((p) =>
           (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
         );
-        if (hasMoney || locked.invoiceNumber) {
+        // AG-02: a 9(5) app order is a supply reported in Table 14(b) even
+        // without a tax invoice of ours: it stays in the records too.
+        if (hasMoney || locked.invoiceNumber || locked.taxRegime === 'ecom_9_5') {
           throw new BadRequestException({
             code: 'ORDER_HAS_PAYMENTS',
             message:

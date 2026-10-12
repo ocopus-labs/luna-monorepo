@@ -99,9 +99,12 @@ export function invoiceWindowSql(
 }
 
 /**
- * Credit notes of a window, exactly `loadCreditNotes()`: COMPLETED refunds
- * refunded in `[start, end)` against an invoiced order of the same tenant
- * (the refund, its payment and its order all carry the restaurant). Needs
+ * Credit notes of a window, as `loadCreditNotes()` reads them for sales:
+ * COMPLETED refunds refunded in `[start, end)` against an invoiced order of
+ * the same tenant (the refund, its payment and its order all carry the
+ * restaurant). AG-04: this includes refunds of 9(5) app orders, which are
+ * sales refunds; the GST return alone moves them out of its credit notes and
+ * nets them in Table 14(b) (`loadCreditNotes` with its default regime). Needs
  * `refunds rf JOIN payments p ON p.id = rf.payment_id JOIN orders o ON o.id = p.order_id`.
  */
 export function creditNoteWindowSql(
