@@ -7138,6 +7138,37 @@
         },
         "type": "object"
       },
+      "CancelServiceRequestDto": {
+        "properties": {
+          "t": {
+            "description": "The QR URL's `t` (the table's QR token).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "table": {
+            "description": "The QR URL's table segment.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "trackingToken": {
+            "description": "A table-QR order's tracking token, instead of `table` + `t`.",
+            "maxLength": 128,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "CancelServiceRequestResponseDto": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/GuestServiceRequestDto"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      },
       "CatalogCategory": {
         "properties": {
           "createdAt": {
@@ -10558,6 +10589,58 @@
         "required": [
           "name",
           "rules"
+        ],
+        "type": "object"
+      },
+      "CreateServiceRequestDto": {
+        "properties": {
+          "t": {
+            "description": "The QR URL's `t` (the table's QR token).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "table": {
+            "description": "The QR URL's table segment.",
+            "maxLength": 20,
+            "type": "string"
+          },
+          "tablePin": {
+            "description": "The table session PIN, only when the business asks for one (BE-OO-26)\nand this device hasn't entered it yet.",
+            "pattern": "^\\d{4}$",
+            "type": "string"
+          },
+          "trackingToken": {
+            "description": "A table-QR order's tracking token, instead of `table` + `t`.",
+            "maxLength": 128,
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "waiter",
+              "bill",
+              "water"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type"
+        ],
+        "type": "object"
+      },
+      "CreateServiceRequestResponseDto": {
+        "properties": {
+          "deduplicated": {
+            "description": "The same call was already live; nothing new was created.",
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/GuestServiceRequestDto"
+          }
+        },
+        "required": [
+          "request",
+          "deduplicated"
         ],
         "type": "object"
       },
@@ -14680,6 +14763,116 @@
         ],
         "type": "object"
       },
+      "GuestBillDto": {
+        "properties": {
+          "balanceDue": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "trackingToken": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "balanceDue",
+          "currency",
+          "trackingToken"
+        ],
+        "type": "object"
+      },
+      "GuestServiceRequestDto": {
+        "properties": {
+          "acknowledgedAt": {
+            "description": "ISO time someone tapped \"On my way\", else null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "ISO time.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mine": {
+            "description": "This device made the call (only it may cancel).",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "waiter",
+              "bill",
+              "water"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "id",
+          "createdAt",
+          "acknowledgedAt",
+          "mine"
+        ],
+        "type": "object"
+      },
+      "GuestServiceRequestsResponseDto": {
+        "properties": {
+          "bill": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GuestBillDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "enabled": {
+            "description": "The business takes calls from this table QR.",
+            "type": "boolean"
+          },
+          "muted": {
+            "description": "A manager muted calls from this table for now.",
+            "type": "boolean"
+          },
+          "pollMs": {
+            "description": "Poll this often (ms) while a call is open.",
+            "type": "number"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/GuestServiceRequestDto"
+            },
+            "type": "array"
+          },
+          "serverTime": {
+            "description": "ISO time on the server, for the strip's timer.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requests",
+          "bill",
+          "enabled",
+          "muted",
+          "serverTime",
+          "pollMs"
+        ],
+        "type": "object"
+      },
       "HeatCellDto": {
         "properties": {
           "hour": {
@@ -18638,6 +18831,31 @@
         ],
         "type": "object"
       },
+      "MuteTableCallsDto": {
+        "properties": {
+          "minutes": {
+            "minimum": 5,
+            "type": "number"
+          }
+        },
+        "type": "object"
+      },
+      "MutedTableDto": {
+        "properties": {
+          "tableId": {
+            "type": "string"
+          },
+          "until": {
+            "description": "ISO time the mute ends.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "tableId",
+          "until"
+        ],
+        "type": "object"
+      },
       "NoRecipeSaleDto": {
         "properties": {
           "menuItemId": {
@@ -20483,6 +20701,10 @@
           "selfOrderEnabled": {
             "type": "boolean"
           },
+          "serviceRequestsEnabled": {
+            "description": "Guests can call staff from the table QR (default true).",
+            "type": "boolean"
+          },
           "version": {
             "description": "Save version of this section (BE-SET-02). Send it back as\n`expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.",
             "type": "number"
@@ -20492,6 +20714,7 @@
           "selfOrderEnabled",
           "qrRequireSeated",
           "qrTablePin",
+          "serviceRequestsEnabled",
           "version"
         ],
         "type": "object"
@@ -26063,6 +26286,22 @@
         ],
         "type": "object"
       },
+      "ServiceRequestSpamResponseDto": {
+        "properties": {
+          "blocked": {
+            "description": "The device was blocked from QR ordering and calls for 30 days.",
+            "type": "boolean"
+          },
+          "request": {
+            "$ref": "#/components/schemas/StaffServiceRequestDto"
+          }
+        },
+        "required": [
+          "request",
+          "blocked"
+        ],
+        "type": "object"
+      },
       "SetEnabledDto": {
         "properties": {
           "enabled": {
@@ -26422,6 +26661,101 @@
           "grossSales",
           "netSales",
           "averageBill"
+        ],
+        "type": "object"
+      },
+      "StaffServiceRequestDto": {
+        "properties": {
+          "ackById": {
+            "nullable": true,
+            "type": "string"
+          },
+          "ackByName": {
+            "nullable": true,
+            "type": "string"
+          },
+          "acknowledgedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "open",
+              "acknowledged",
+              "resolved",
+              "cancelled",
+              "expired"
+            ],
+            "type": "string"
+          },
+          "tableId": {
+            "type": "string"
+          },
+          "tableLabel": {
+            "description": "\"T4\", or the table's display name.",
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "waiter",
+              "bill",
+              "water"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "status",
+          "id",
+          "tableId",
+          "tableLabel",
+          "ackById",
+          "ackByName",
+          "createdAt",
+          "acknowledgedAt"
+        ],
+        "type": "object"
+      },
+      "StaffServiceRequestResponseDto": {
+        "properties": {
+          "request": {
+            "$ref": "#/components/schemas/StaffServiceRequestDto"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      },
+      "StaffServiceRequestsResponseDto": {
+        "properties": {
+          "mutedTables": {
+            "items": {
+              "$ref": "#/components/schemas/MutedTableDto"
+            },
+            "type": "array"
+          },
+          "requests": {
+            "items": {
+              "$ref": "#/components/schemas/StaffServiceRequestDto"
+            },
+            "type": "array"
+          },
+          "serverTime": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requests",
+          "mutedTables",
+          "serverTime"
         ],
         "type": "object"
       },
@@ -27710,6 +28044,23 @@
             "type": "array"
           }
         },
+        "type": "object"
+      },
+      "TableCallsMuteResponseDto": {
+        "properties": {
+          "callsMutedUntil": {
+            "description": "ISO time the mute ends; null when calls are on.",
+            "nullable": true,
+            "type": "string"
+          },
+          "tableId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "callsMutedUntil",
+          "tableId"
+        ],
         "type": "object"
       },
       "TableDimensionsDto": {
@@ -30778,6 +31129,10 @@
             "type": "boolean"
           },
           "selfOrderEnabled": {
+            "type": "boolean"
+          },
+          "serviceRequestsEnabled": {
+            "description": "Guests can call staff from the table QR (restroiq-gaps-brief §2). Default true.",
             "type": "boolean"
           }
         },
@@ -53760,6 +54115,164 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/service-requests": {
+      "get": {
+        "operationId": "ServiceRequestController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Comma-separated statuses; default `open,acknowledged`.",
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "maxLength": 80,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffServiceRequestsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Live calls (`?status=open,acknowledged` by default) and muted tables.",
+        "tags": [
+          "ServiceRequest"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/service-requests/{requestId}/acknowledge": {
+      "post": {
+        "operationId": "ServiceRequestController_acknowledge",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffServiceRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"On my way\". 409 `SERVICE_REQUEST_ALREADY_TAKEN` (with `ackByName`) when\nsomeone else was first; 409 `SERVICE_REQUEST_CLOSED` once cancelled or\nexpired.",
+        "tags": [
+          "ServiceRequest"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/service-requests/{requestId}/resolve": {
+      "post": {
+        "operationId": "ServiceRequestController_resolve",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StaffServiceRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"Done\". Idempotent on a resolved call.",
+        "tags": [
+          "ServiceRequest"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/service-requests/{requestId}/spam": {
+      "post": {
+        "operationId": "ServiceRequestController_spam",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceRequestSpamResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"Mark as prank\": resolves it and blocks the device for 30 days.",
+        "tags": [
+          "ServiceRequest"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/settings": {
       "patch": {
         "operationId": "BusinessController_updateSettings",
@@ -54473,6 +54986,91 @@
         },
         "tags": [
           "Table"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/tables/{tableId}/calls/mute": {
+      "delete": {
+        "operationId": "ServiceRequestController_unmute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tableId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableCallsMuteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "ServiceRequest"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceRequestController_mute",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "tableId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MuteTableCallsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TableCallsMuteResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Mute calls from a table (`{minutes}`, 30 by default); clears its live calls.",
+        "tags": [
+          "ServiceRequest"
         ]
       }
     },
@@ -57857,6 +58455,155 @@
         "summary": "Price a QR cart exactly as place will (BE-02). Writes nothing.",
         "tags": [
           "CustomerOrder"
+        ]
+      }
+    },
+    "/api/v1/public/order/{slug}/service-requests": {
+      "get": {
+        "operationId": "ServiceRequestPublicController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "The QR URL's table segment.",
+            "in": "query",
+            "name": "table",
+            "required": false,
+            "schema": {
+              "maxLength": 20,
+              "type": "string"
+            }
+          },
+          {
+            "description": "The QR URL's `t` (the table's QR token).",
+            "in": "query",
+            "name": "t",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          },
+          {
+            "description": "A table-QR order's tracking token, instead of `table` + `t`.",
+            "in": "query",
+            "name": "trackingToken",
+            "required": false,
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuestServiceRequestsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The table's live calls (type, status, age; no staff names, no other\ntables), and the guest's bill when a bill call is live. `enabled: false`\nwhen the business doesn't take calls. Polled every 5 s while one is open;\nguests at one table share the restaurant's address, hence the roomy limit.",
+        "tags": [
+          "ServiceRequestPublic"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceRequestPublicController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateServiceRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreateServiceRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Call a waiter, the bill or water. A live call of the same type at the\ntable is returned as is (`deduplicated: true`). Refusals: 403\n`TABLE_QR_INVALID` / `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` /\n`SERVICE_REQUESTS_OFF` / `TABLE_CALLS_MUTED` / `TABLE_NOT_SEATED`, 400\n`TABLE_PIN_REQUIRED` / `TABLE_PIN_INVALID`, 429\n`SERVICE_REQUEST_COOLDOWN` (with `retryAfter`) / `SERVICE_REQUEST_LIMIT`.",
+        "tags": [
+          "ServiceRequestPublic"
+        ]
+      }
+    },
+    "/api/v1/public/order/{slug}/service-requests/{requestId}/cancel": {
+      "post": {
+        "operationId": "ServiceRequestPublicController_cancel",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "slug",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelServiceRequestDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CancelServiceRequestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Cancel this device's own call. Someone else's call is a 404.",
+        "tags": [
+          "ServiceRequestPublic"
         ]
       }
     },

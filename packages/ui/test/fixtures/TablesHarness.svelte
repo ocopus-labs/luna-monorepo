@@ -25,7 +25,7 @@
   const base = { rotation: 0, width: 90, height: 90 };
   const tables: CanvasTable[] = [
     { ...base, id: 't1', label: 'T1', description: 'T1, free, 4 seats', shape: 'square', capacity: 4, x: 200, y: 200, tone: 'free', lines: ['Free'], fits: true },
-    { ...base, id: 't2', label: 'T2', description: 'T2, seated 42 minutes, ₹540 running', shape: 'round', capacity: 4, x: 500, y: 200, tone: 'seated', lines: ['42 m', '₹540'], turn: 0.5 },
+    { ...base, id: 't2', label: 'T2', description: 'T2, seated 42 minutes, ₹540 running', shape: 'round', capacity: 4, x: 500, y: 200, tone: 'seated', lines: ['42 m', '₹540'], turn: 0.5, call: { icon: 'call-bill', text: '2:10', tone: 'late' } },
     { ...base, id: 't3', label: 'T3', description: 'T3, booked 19:30', shape: 'rectangle', capacity: 6, x: 800, y: 200, width: 190, height: 75, tone: 'booked', lines: ['19:30'] },
     { ...base, id: 't4', label: 'T4', description: 'T4, out of service', shape: 'square', capacity: 2, x: 200, y: 500, width: 70, height: 70, tone: 'out', lines: ['Out'] },
   ];
@@ -67,3 +67,10 @@
 <DateStepper value="2026-10-08" today="2026-10-07" format={(k) => `Day ${k}`} onchange={onday} />
 
 <TableTile name="T6" status="reserved" detail="19:30 · Priya · 4" note="Booked" />
+<TableTile
+  name="T7"
+  status="occupied"
+  detail="₹820.00"
+  elapsed="35 min"
+  call={{ icon: 'call-water', text: '0:40', label: 'Water, waiting 40 seconds', tone: 'open' }}
+/>

@@ -1,5 +1,6 @@
 <script lang="ts" module>
   import type { TableSeatLayout } from '@ocopus/domain';
+  import type { IconName } from '../icons/registry';
 
   /** free · seated · booked · paying (bill due) · attention (overdue / late) · out. */
   export type CanvasTone = 'free' | 'seated' | 'booked' | 'paying' | 'attention' | 'out';
@@ -29,12 +30,24 @@
     readonly over?: boolean;
     readonly fits?: boolean;
     readonly dimmed?: boolean;
+    /**
+     * A guest call from the table QR: a badge at the table's top-right with
+     * the type icon and the wait ("1:20"). `late` (past 2 min) is the warning
+     * tone, `taken` (someone is on the way) is quiet. Put the call in the
+     * table's `description` too: the badge is decorative.
+     */
+    readonly call?: CanvasCall | null;
+  }
+
+  export interface CanvasCall {
+    readonly icon: IconName;
+    readonly text: string;
+    readonly tone: 'open' | 'late' | 'taken';
   }
 </script>
 
 <script lang="ts">
   import { CHAIR, chairPositions } from '@ocopus/domain';
-  import type { IconName } from '../icons/registry';
   import { cn } from '../utils';
   import SvgGlyph from './SvgGlyph.svelte';
 
@@ -132,6 +145,24 @@
     out: 'forbidden',
   };
   const chipW = $derived(info ? Math.max(30, info.length * 7.2 + 14) : 0);
+
+  // The call badge sits on the top-right of the table's rotated bounds.
+  const callW = $derived(t.call ? 30 + t.call.text.length * 7 : 0);
+  const bounds = $derived.by(() => {
+    const r = (t.rotation * Math.PI) / 180;
+    const c = Math.abs(Math.cos(r));
+    const s = Math.abs(Math.sin(r));
+    return {
+      hw: (t.width / 2) * c + (t.height / 2) * s,
+      hh: (t.width / 2) * s + (t.height / 2) * c,
+    };
+  });
+  const callFill = { open: 'fill-foreground', late: 'fill-warning', taken: 'fill-card' } as const;
+  const callInk = {
+    open: 'fill-background text-background',
+    late: 'fill-warning-foreground text-warning-foreground',
+    taken: 'fill-muted-foreground text-muted-foreground',
+  } as const;
 </script>
 
 <g
@@ -298,5 +329,39 @@
         >
       {/if}
     </g>
+    {#if t.call && !neutral}
+      <g
+        transform="translate({bounds.hw - fs(callW) / 2 + fs(6)} {-bounds.hh - fs(4)})"
+        aria-hidden="true"
+        data-call-badge
+      >
+        <rect
+          x={-fs(callW) / 2}
+          y={-fs(11)}
+          width={fs(callW)}
+          height={fs(22)}
+          rx={fs(11)}
+          class={cn(callFill[t.call.tone], t.call.tone === 'taken' && 'stroke-border')}
+          stroke-width="1.5"
+          vector-effect="non-scaling-stroke"
+        />
+        <SvgGlyph
+          name={t.call.icon}
+          x={-fs(callW) / 2 + fs(6)}
+          y={-fs(7)}
+          size={fs(14)}
+          class={callInk[t.call.tone]}
+        />
+        <text
+          x={-fs(callW) / 2 + fs(24)}
+          y={fs(4.5)}
+          font-size={fs(11.5)}
+          font-weight="700"
+          text-anchor="start"
+          style="font-variant-numeric: tabular-nums"
+          class={callInk[t.call.tone]}>{t.call.text}</text
+        >
+      </g>
+    {/if}
   {/if}
 </g>

@@ -1,4 +1,4 @@
-import { fetchTableInfo, fetchTableMenu } from '@ocopus/client-core';
+import { fetchGuestCalls, fetchTableInfo, fetchTableMenu } from '@ocopus/client-core';
 import {
   adoptPalette,
   classifyStoreError,
@@ -14,24 +14,34 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async (event) => {
   const client = serverStoreClient(event);
+  // Per-device content (this phone's calls and its bill): never shared caches.
+  event.setHeaders({ 'cache-control': 'private, no-store' });
   const tableToken = event.url.searchParams.get('t');
   try {
-    const [info, menu] = await Promise.all([
+    const [info, menu, calls] = await Promise.all([
       fetchTableInfo(client, event.params.slug, {
         tableNumber: event.params.table,
         ...(tableToken && { token: tableToken }),
       }),
       fetchTableMenu(client, event.params.slug),
+      // Call staff (restroiq-gaps-brief §2): whether the business takes calls
+      // here and what this table already asked for. Optional for the page:
+      // null means "ask again in the browser", never "no calls".
+      fetchGuestCalls(client, event.params.slug, {
+        table: event.params.table,
+        t: tableToken,
+      }).catch(() => null),
     ]);
     return {
       state: 'ok' as const,
       info,
       menu,
+      calls,
       tableToken,
       palette: adoptPalette(event.locals, info.business.palette),
     };
   } catch (err) {
     redirectOnMaintenance(err, event);
-    return { state: classifyStoreError(err), info: null, menu: null, tableToken };
+    return { state: classifyStoreError(err), info: null, menu: null, calls: null, tableToken };
   }
 };

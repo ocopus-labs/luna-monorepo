@@ -6903,6 +6903,78 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/service-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Live calls (`?status=open,acknowledged` by default) and muted tables. */
+        get: operations["ServiceRequestController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/service-requests/{requestId}/acknowledge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "On my way". 409 `SERVICE_REQUEST_ALREADY_TAKEN` (with `ackByName`) when
+         *     someone else was first; 409 `SERVICE_REQUEST_CLOSED` once cancelled or
+         *     expired.
+         */
+        post: operations["ServiceRequestController_acknowledge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/service-requests/{requestId}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Done". Idempotent on a resolved call. */
+        post: operations["ServiceRequestController_resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/service-requests/{requestId}/spam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Mark as prank": resolves it and blocks the device for 30 days. */
+        post: operations["ServiceRequestController_spam"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/settings": {
         parameters: {
             query?: never;
@@ -7140,6 +7212,23 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["TableController_updateStatus"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/tables/{tableId}/calls/mute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mute calls from a table (`{minutes}`, 30 by default); clears its live calls. */
+        post: operations["ServiceRequestController_mute"];
+        delete: operations["ServiceRequestController_unmute"];
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/business/{businessId}/tax/einvoice/eway-bill/{orderId}": {
@@ -8691,6 +8780,53 @@ export interface paths {
         put?: never;
         /** Price a QR cart exactly as place will (BE-02). Writes nothing. */
         post: operations["CustomerOrderController_quoteCustomerOrder"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/{slug}/service-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The table's live calls (type, status, age; no staff names, no other
+         *     tables), and the guest's bill when a bill call is live. `enabled: false`
+         *     when the business doesn't take calls. Polled every 5 s while one is open;
+         *     guests at one table share the restaurant's address, hence the roomy limit.
+         */
+        get: operations["ServiceRequestPublicController_list"];
+        put?: never;
+        /**
+         * Call a waiter, the bill or water. A live call of the same type at the
+         *     table is returned as is (`deduplicated: true`). Refusals: 403
+         *     `TABLE_QR_INVALID` / `QR_ORDERING_BLOCKED`, 409 `TABLE_QR_PAUSED` /
+         *     `SERVICE_REQUESTS_OFF` / `TABLE_CALLS_MUTED` / `TABLE_NOT_SEATED`, 400
+         *     `TABLE_PIN_REQUIRED` / `TABLE_PIN_INVALID`, 429
+         *     `SERVICE_REQUEST_COOLDOWN` (with `retryAfter`) / `SERVICE_REQUEST_LIMIT`.
+         */
+        post: operations["ServiceRequestPublicController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/order/{slug}/service-requests/{requestId}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Cancel this device's own call. Someone else's call is a 404. */
+        post: operations["ServiceRequestPublicController_cancel"];
         delete?: never;
         options?: never;
         head?: never;
@@ -11299,6 +11435,17 @@ export interface components {
         CancelReservationDto: {
             reason?: string;
         };
+        CancelServiceRequestDto: {
+            /** @description The QR URL's `t` (the table's QR token). */
+            t?: string;
+            /** @description The QR URL's table segment. */
+            table?: string;
+            /** @description A table-QR order's tracking token, instead of `table` + `t`. */
+            trackingToken?: string;
+        };
+        CancelServiceRequestResponseDto: {
+            request: components["schemas"]["GuestServiceRequestDto"];
+        };
         CatalogCategory: {
             createdAt: string;
             description?: string;
@@ -12360,6 +12507,26 @@ export interface components {
             autoRefresh?: boolean;
             name: string;
             rules: components["schemas"]["SegmentRulesDto"];
+        };
+        CreateServiceRequestDto: {
+            /** @description The QR URL's `t` (the table's QR token). */
+            t?: string;
+            /** @description The QR URL's table segment. */
+            table?: string;
+            /**
+             * @description The table session PIN, only when the business asks for one (BE-OO-26)
+             *     and this device hasn't entered it yet.
+             */
+            tablePin?: string;
+            /** @description A table-QR order's tracking token, instead of `table` + `t`. */
+            trackingToken?: string;
+            /** @enum {string} */
+            type: "waiter" | "bill" | "water";
+        };
+        CreateServiceRequestResponseDto: {
+            /** @description The same call was already live; nothing new was created. */
+            deduplicated: boolean;
+            request: components["schemas"]["GuestServiceRequestDto"];
         };
         CreateSessionDto: {
             /** @description Omit to let the server auto-title from the first exchange. */
@@ -13510,6 +13677,36 @@ export interface components {
             taxableValue: number;
             totalTax: number;
         };
+        GuestBillDto: {
+            balanceDue: number;
+            currency: string;
+            trackingToken: string;
+        };
+        GuestServiceRequestDto: {
+            /** @description ISO time someone tapped "On my way", else null. */
+            acknowledgedAt: string | null;
+            /** @description ISO time. */
+            createdAt: string;
+            id: string;
+            /** @description This device made the call (only it may cancel). */
+            mine: boolean;
+            /** @enum {string} */
+            status: "open" | "acknowledged" | "resolved" | "cancelled" | "expired";
+            /** @enum {string} */
+            type: "waiter" | "bill" | "water";
+        };
+        GuestServiceRequestsResponseDto: {
+            bill: components["schemas"]["GuestBillDto"] | null;
+            /** @description The business takes calls from this table QR. */
+            enabled: boolean;
+            /** @description A manager muted calls from this table for now. */
+            muted: boolean;
+            /** @description Poll this often (ms) while a call is open. */
+            pollMs: number;
+            requests: components["schemas"]["GuestServiceRequestDto"][];
+            /** @description ISO time on the server, for the strip's timer. */
+            serverTime: string;
+        };
         HeatCellDto: {
             /** @description 0–23 on the business clock. */
             hour: number;
@@ -14637,6 +14834,14 @@ export interface components {
             /** @description Plan moves between one owner's businesses (signed; normally 0). */
             transfersPaise: number;
         };
+        MuteTableCallsDto: {
+            minutes?: number;
+        };
+        MutedTableDto: {
+            tableId: string;
+            /** @description ISO time the mute ends. */
+            until: string;
+        };
         NoRecipeSaleDto: {
             menuItemId: string | null;
             name: string;
@@ -15214,6 +15419,8 @@ export interface components {
             qrRequireSeated: boolean;
             qrTablePin: boolean;
             selfOrderEnabled: boolean;
+            /** @description Guests can call staff from the table QR (default true). */
+            serviceRequestsEnabled: boolean;
             /**
              * @description Save version of this section (BE-SET-02). Send it back as
              *     `expectedVersion`; a stale one is 409 SETTINGS_CONFLICT.
@@ -16863,6 +17070,11 @@ export interface components {
             /** @description An email address (`email`) or a phone number with country code (`whatsapp`). */
             recipient: string;
         };
+        ServiceRequestSpamResponseDto: {
+            /** @description The device was blocked from QR ordering and calls for 30 days. */
+            blocked: boolean;
+            request: components["schemas"]["StaffServiceRequestDto"];
+        };
         SetEnabledDto: {
             enabled: boolean;
         };
@@ -16965,6 +17177,28 @@ export interface components {
             netSales: number;
             /** @description Null: orders taken without a staff member ("No staff"). */
             staffId: string | null;
+        };
+        StaffServiceRequestDto: {
+            ackById: string | null;
+            ackByName: string | null;
+            acknowledgedAt: string | null;
+            createdAt: string;
+            id: string;
+            /** @enum {string} */
+            status: "open" | "acknowledged" | "resolved" | "cancelled" | "expired";
+            tableId: string;
+            /** @description "T4", or the table's display name. */
+            tableLabel: string;
+            /** @enum {string} */
+            type: "waiter" | "bill" | "water";
+        };
+        StaffServiceRequestResponseDto: {
+            request: components["schemas"]["StaffServiceRequestDto"];
+        };
+        StaffServiceRequestsResponseDto: {
+            mutedTables: components["schemas"]["MutedTableDto"][];
+            requests: components["schemas"]["StaffServiceRequestDto"][];
+            serverTime: string;
         };
         StartImpersonationDto: {
             /** @description 5 to 60 minutes; default 30. */
@@ -17345,6 +17579,11 @@ export interface components {
              *     business outside the franchise can never be reached.
              */
             locationIds?: string[];
+        };
+        TableCallsMuteResponseDto: {
+            /** @description ISO time the mute ends; null when calls are on. */
+            callsMutedUntil: string | null;
+            tableId: string;
         };
         TableDimensionsDto: {
             height: number;
@@ -18257,6 +18496,8 @@ export interface components {
             /** @description BE-OO-26: QR place needs the table session PIN. Default false. */
             qrTablePin?: boolean;
             selfOrderEnabled?: boolean;
+            /** @description Guests can call staff from the table QR (restroiq-gaps-brief §2). Default true. */
+            serviceRequestsEnabled?: boolean;
         };
         UpdatePlanDto: {
             /**
@@ -30738,6 +30979,96 @@ export interface operations {
             };
         };
     };
+    ServiceRequestController_list: {
+        parameters: {
+            query?: {
+                /** @description Comma-separated statuses; default `open,acknowledged`. */
+                status?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffServiceRequestsResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestController_acknowledge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffServiceRequestResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestController_resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StaffServiceRequestResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestController_spam: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ServiceRequestSpamResponseDto"];
+                };
+            };
+        };
+    };
     BusinessController_updateSettings: {
         parameters: {
             query?: never;
@@ -31181,6 +31512,54 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ServiceRequestController_mute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MuteTableCallsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableCallsMuteResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestController_unmute: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                tableId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TableCallsMuteResponseDto"];
+                };
             };
         };
     };
@@ -33457,6 +33836,85 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    ServiceRequestPublicController_list: {
+        parameters: {
+            query?: {
+                /** @description The QR URL's table segment. */
+                table?: string;
+                /** @description The QR URL's `t` (the table's QR token). */
+                t?: string;
+                /** @description A table-QR order's tracking token, instead of `table` + `t`. */
+                trackingToken?: string;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuestServiceRequestsResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestPublicController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateServiceRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CreateServiceRequestResponseDto"];
+                };
+            };
+        };
+    };
+    ServiceRequestPublicController_cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+                requestId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CancelServiceRequestDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CancelServiceRequestResponseDto"];
+                };
             };
         };
     };

@@ -13,7 +13,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 669,
+  "routeCount": 678,
   "routes": [
     {
       "method": "GET",
@@ -13138,6 +13138,121 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/service-requests",
+      "routePath": "/business/:businessId/service-requests",
+      "controller": "ServiceRequestController",
+      "handler": "list",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/service-requests/:requestId/acknowledge",
+      "routePath": "/business/:businessId/service-requests/:requestId/acknowledge",
+      "controller": "ServiceRequestController",
+      "handler": "acknowledge",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/service-requests/:requestId/resolve",
+      "routePath": "/business/:businessId/service-requests/:requestId/resolve",
+      "controller": "ServiceRequestController",
+      "handler": "resolve",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "staff"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/service-requests/:requestId/spam",
+      "routePath": "/business/:businessId/service-requests/:requestId/spam",
+      "controller": "ServiceRequestController",
+      "handler": "spam",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "PATCH",
       "path": "/api/v1/business/:businessId/settings",
       "routePath": "/business/:businessId/settings",
@@ -13579,6 +13694,62 @@
         "tables"
       ],
       "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/tables/:tableId/calls/mute",
+      "routePath": "/business/:businessId/tables/:tableId/calls/mute",
+      "controller": "ServiceRequestController",
+      "handler": "unmute",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/tables/:tableId/calls/mute",
+      "routePath": "/business/:businessId/tables/:tableId/calls/mute",
+      "controller": "ServiceRequestController",
+      "handler": "mute",
+      "file": "src/modules/service-request/service-request.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "qr-ordering"
+      ],
+      "plan": "qr-ordering",
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -16365,6 +16536,96 @@
         "medium": {
           "ttl": 60000,
           "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/order/:slug/service-requests",
+      "routePath": "/public/order/:slug/service-requests",
+      "controller": "ServiceRequestPublicController",
+      "handler": "list",
+      "file": "src/modules/service-request/service-request-public.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 10
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 240
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/order/:slug/service-requests",
+      "routePath": "/public/order/:slug/service-requests",
+      "controller": "ServiceRequestPublicController",
+      "handler": "create",
+      "file": "src/modules/service-request/service-request-public.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 10
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/order/:slug/service-requests/:requestId/cancel",
+      "routePath": "/public/order/:slug/service-requests/:requestId/cancel",
+      "controller": "ServiceRequestPublicController",
+      "handler": "cancel",
+      "file": "src/modules/service-request/service-request-public.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "short": {
+          "ttl": 2000,
+          "limit": 3
+        },
+        "medium": {
+          "ttl": 60000,
+          "limit": 20
         }
       },
       "skipThrottle": false,

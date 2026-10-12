@@ -2,6 +2,7 @@
   import { disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
+  import ServiceCallAlerts from '$lib/service-calls/ServiceCallAlerts.svelte';
   import AssistantRoot from '$lib/assistant/AssistantRoot.svelte';
   import { assistantPanel } from '$lib/assistant/panel.svelte';
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
@@ -35,6 +36,15 @@
         businessId={data.context.business.id}
         timezone={data.context.business.timezone}
         tenant={tenantBase(data.context.business.type, data.context.business.slug)}
+      />
+    {/key}
+  {/if}
+  {#if data.serviceCalls}
+    {#key data.context.business.id}
+      <ServiceCallAlerts
+        businessId={data.context.business.id}
+        userId={data.user.id}
+        access={data.serviceCalls}
       />
     {/key}
   {/if}

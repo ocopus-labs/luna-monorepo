@@ -9,7 +9,14 @@
  */
 
 export type AlertSound =
-  'newOrder' | 'urgentOrder' | 'itemCancelled' | 'allReady' | 'approval' | 'hallReady' | 'tick';
+  | 'newOrder'
+  | 'urgentOrder'
+  | 'itemCancelled'
+  | 'allReady'
+  | 'approval'
+  | 'hallReady'
+  | 'serviceCall'
+  | 'tick';
 export type SoundState = 'unsupported' | 'blocked' | 'ready';
 
 interface Note {
@@ -53,6 +60,12 @@ export const SOUND_PATTERNS: Readonly<Record<AlertSound, readonly Note[]>> = {
   hallReady: [
     { f: 587, at: 0, len: 180 },
     { f: 784, at: 200, len: 260 },
+  ],
+  // A guest called from the table (restroiq-gaps-brief §2, D-WC-4): a
+  // quick high double ping, short and unlike the approval bell.
+  serviceCall: [
+    { f: 1046, at: 0, len: 110, bell: true },
+    { f: 1046, at: 160, len: 160, bell: true },
   ],
   tick: [{ f: 1200, at: 0, len: 40 }],
 };

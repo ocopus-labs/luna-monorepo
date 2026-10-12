@@ -13,6 +13,7 @@ import { serverApi } from '$lib/server/api';
 import { buildShellNav } from '$lib/nav/tenant-nav';
 import { ordersAccess } from '$lib/server/orders-access';
 import { clockAccess } from '$lib/server/team-access';
+import { serviceCallsAccess } from '$lib/server/service-calls-access';
 import { canonicalTenantUrl } from '$lib/tenant/paths';
 import { isOwner, planBanner, roleLabel } from '$lib/tenant/shell-data';
 import { assistantAccess } from '$lib/server/assistant-access';
@@ -80,6 +81,8 @@ export const load: LayoutServerLoad = async (event) => {
     planBanner: planBanner(context),
     // Managers hear about QR / online orders anywhere in the app (ORD-FR-49).
     approvalAlerts: ordersAccess(context).approve,
+    // Guest calls from the table QR (restroiq-gaps-brief §2): STAFF+, not ACCOUNTANT.
+    serviceCalls: serviceCallsAccess(context),
     // The shell's time clock (team-brief §6.1): any member, `team` on.
     clock: clockAccess(context),
     // The docked panel and its launcher (assistant brief §5.6): from the

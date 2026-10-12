@@ -933,6 +933,31 @@ days). `valueHash` is an HMAC (`qrAbuseHash`), never the device id or the
 phone number.'
 }
 
+Table service_requests {
+  id String [pk]
+  restaurantId String [not null]
+  tableId String [not null]
+  type String [not null, note: '`waiter` | `bill` | `water` (`SERVICE_REQUEST_TYPES` in @ocopus/domain).']
+  status String [not null, default: 'open', note: '`open` | `acknowledged` | `resolved` | `cancelled` | `expired`.']
+  source String [not null, default: 'qr']
+  deviceHash String [note: 'HMAC of the QR device id (`qrAbuseHash`), never the raw id.']
+  sessionId String [note: '`Table.currentSession.startedAt` when the table was seated, for per-visit stats.']
+  acknowledgedAt DateTime
+  acknowledgedById String
+  resolvedAt DateTime
+  resolvedById String
+  closedAt DateTime [note: 'When it stopped being live (resolved, cancelled or expired): the cooldown clock.']
+  createdAt DateTime [default: `now()`, not null]
+
+  Note: 'A guest\'s call from the table QR (restroiq-gaps-brief §2): a waiter, the
+bill or water. `open → acknowledged → resolved`; `cancelled` by the guest;
+`expired` after 15 min with nobody acknowledging (a missed call). One live
+(open/acknowledged) request per type per table: a partial unique index in
+the migration, which Prisma can\'t model. The foreign keys to `restaurants`
+and `tables` are SQL-only too (no relation fields, so the shared models
+stay untouched; listed in schema-drift-allowlist.sql).'
+}
+
 Table pending_gateway_attempts {
   id String [pk]
   restaurantId String [not null]
@@ -1088,6 +1113,8 @@ default from `defaultSeatLayout` in `@ocopus/domain`.']
   currentSession Json
   qrPausedAt DateTime [note: 'BE-OO-29: QR ordering paused on this table (three spam rejects in an
 hour) until staff resume it (`POST …/tables/:id/qr/resume`).']
+  callsMutedUntil DateTime [note: 'Call staff (restroiq-gaps-brief §2): a manager muted guest calls from
+this table until then (`POST …/tables/:id/calls/mute`).']
   settings Json [not null]
   maintenanceLog Json[] [not null]
   createdAt DateTime [default: `now()`, not null]
