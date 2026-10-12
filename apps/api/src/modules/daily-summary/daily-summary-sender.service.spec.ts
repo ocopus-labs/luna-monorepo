@@ -406,7 +406,18 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
         })),
       ),
     );
-    data.figures.mockResolvedValue({ ...figures, closedDay: true });
+    data.figures.mockResolvedValue({
+      ...figures,
+      closedDay: true,
+      sales: {
+        netSales: 0,
+        bills: 0,
+        refunds: 0,
+        averageBill: null,
+        otherCurrencyRows: 0,
+      },
+      orders: { placed: 0, cancelled: 0 },
+    });
     await service.enqueueBusiness(business, '2026-10-11', now);
     expect(
       prisma.dailySummaryDelivery.createMany.mock.calls[0][0].data[0],

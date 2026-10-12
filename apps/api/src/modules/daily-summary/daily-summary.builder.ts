@@ -15,7 +15,8 @@ import { cleanTemplateParam } from 'src/lib/whatsapp/whatsapp-provider';
  * is only formatted here.
  *
  * Rules (§1.6):
- * - a **closed** weekday (opening hours say so) sends nothing: `null`;
+ * - a **closed** weekday (opening hours say so) with no sales sends
+ *   nothing: `null` (a business that opened anyway gets its summary);
  * - a **quiet** day (no bills, no orders, no refunds) sends "No sales
  *   recorded" with the other lines "—";
  * - the comparison is the same weekday last week, hidden when that day had
@@ -192,8 +193,8 @@ const weekdayOf = (day: string) =>
   });
 
 function comparison(f: DailySummaryFigures): string {
-  if (!f.lastWeek || (f.lastWeek.bills === 0 && f.lastWeek.netSales === 0))
-    return '';
+  // No bills that day (a refund-only day included): no comparison.
+  if (!f.lastWeek || f.lastWeek.bills === 0) return '';
   const prev = new Prisma.Decimal(f.lastWeek.netSales);
   if (prev.isZero()) return '';
   const pct = new Prisma.Decimal(f.sales.netSales)
@@ -290,7 +291,6 @@ export function buildDailySummary(
   f: DailySummaryFigures,
   dashboardPath: string,
 ): DailySummaryMessage | null {
-  if (f.closedDay) return null;
   const dayLabel = summaryDayLabel(f.day);
   const on = new Set(f.sections);
   const quiet =
@@ -298,7 +298,10 @@ export function buildDailySummary(
     f.sales.refunds === 0 &&
     f.sales.netSales === 0 &&
     f.orders.placed === 0 &&
-    f.orders.cancelled === 0;
+    f.orders.cancelled === 0 &&
+    f.sales.otherCurrencyRows === 0;
+  // A closed weekday sends nothing, unless the business opened after all.
+  if (f.closedDay && quiet) return null;
 
   const values: Record<DailySummaryLineKey, string | null> = {
     sales: null,

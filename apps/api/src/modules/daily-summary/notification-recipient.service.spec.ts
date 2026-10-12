@@ -188,6 +188,13 @@ describe('NotificationRecipientService.create', () => {
     });
   });
 
+  it("won't let an admin override a member's email Stop", async () => {
+    const { service } = setup({ existing: { id: 'x', status: 'stopped' } });
+    await expect(
+      service.create('biz-1', { userId: 'user-1', channel: 'email' }, owner),
+    ).rejects.toMatchObject({ response: { code: 'RECIPIENT_STOPPED' } });
+  });
+
   it('refuses a number already on the list', async () => {
     const { service } = setup({ existing: { id: 'x', status: 'active' } });
     await expect(

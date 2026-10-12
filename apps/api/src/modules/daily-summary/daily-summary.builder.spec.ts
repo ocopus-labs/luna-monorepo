@@ -228,8 +228,41 @@ describe('DailySummaryBuilder (restroiq-gaps-brief §1.6, WA-05)', () => {
     expect(m.subject).toBe('Apla Adda · Sat 10 Oct: no sales recorded');
   });
 
-  it('a day the opening hours mark closed sends nothing', () => {
-    expect(build(figures({ closedDay: true }))).toBeNull();
+  const quietDay = {
+    sales: {
+      netSales: 0,
+      bills: 0,
+      refunds: 0,
+      averageBill: null,
+      otherCurrencyRows: 0,
+    },
+    orders: { placed: 0, cancelled: 0 },
+  };
+
+  it('a quiet day the opening hours mark closed sends nothing', () => {
+    expect(build(figures({ ...quietDay, closedDay: true }))).toBeNull();
+  });
+
+  it('a closed weekday the business opened anyway still sends its summary', () => {
+    const m = build(figures({ closedDay: true }));
+    expect(m?.kind).toBe('summary');
+    expect(m?.params[2]).toContain('₹48,250');
+  });
+
+  it('hides the comparison when last week only had refunds', () => {
+    const m = build(figures({ lastWeek: { netSales: -200, bills: 0 } }));
+    expect(m?.params[2]).toBe('₹48,250');
+  });
+
+  it('a day with sales only in another currency is not quiet and points to the app', () => {
+    const m = build(
+      figures({
+        ...quietDay,
+        sales: { ...quietDay.sales, otherCurrencyRows: 3 },
+      }),
+    );
+    expect(m?.kind).toBe('summary');
+    expect(m?.params[2]).toContain('+ other currencies in the app');
   });
 
   it('a refund-only day is not quiet: net sales can be negative', () => {

@@ -88,9 +88,11 @@ export function readWhatsappConfig(
   const canSend = !!e.WHATSAPP_PHONE_NUMBER_ID && !!e.WHATSAPP_ACCESS_TOKEN;
   let provider: WhatsappConfig['provider'] =
     e.WHATSAPP_PROVIDER ?? (canSend ? 'meta' : 'off');
-  if (provider === 'fake' && production) {
+  // The fake logs codes and figures: development and test only.
+  const devOrTest = e.NODE_ENV === 'development' || e.NODE_ENV === 'test';
+  if (provider === 'fake' && (production || !devOrTest)) {
     problems.push(
-      'WHATSAPP_PROVIDER=fake is refused in production; WhatsApp is off',
+      'WHATSAPP_PROVIDER=fake is only for development and test; WhatsApp is off',
     );
     provider = 'off';
   }

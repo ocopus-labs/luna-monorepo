@@ -46,9 +46,10 @@ describe('readWhatsappConfig (all optional; absent = off)', () => {
       readWhatsappConfig({ WHATSAPP_PROVIDER: 'fake', NODE_ENV: 'production' })
         .provider,
     ).toBe('off');
-    expect(readWhatsappConfig({ WHATSAPP_PROVIDER: 'fake' }).provider).toBe(
-      'fake',
-    );
+    expect(
+      readWhatsappConfig({ WHATSAPP_PROVIDER: 'fake', NODE_ENV: 'test' })
+        .provider,
+    ).toBe('fake');
   });
 
   it('ignores a malformed value without echoing it', () => {

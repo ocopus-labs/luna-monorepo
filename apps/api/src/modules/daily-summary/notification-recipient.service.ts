@@ -67,9 +67,15 @@ type RecipientRow = Prisma.NotificationRecipientGetPayload<{
 function codeHash(recipientId: string, code: string): string {
   const value = `recipient-code:${recipientId}:${code}`;
   const key = process.env.BLIND_INDEX_KEY;
-  return key && key.length >= 32
-    ? createHmac('sha256', key).update(value).digest('hex')
-    : createHash('sha256').update(value).digest('hex');
+  if (key && key.length >= 32) {
+    return createHmac('sha256', key).update(value).digest('hex');
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error(
+      'BLIND_INDEX_KEY is not configured; refusing to hash codes',
+    );
+  }
+  return createHash('sha256').update(value).digest('hex');
 }
 
 function sameHash(a: string, b: string): boolean {
@@ -241,6 +247,21 @@ export class NotificationRecipientService {
             message: whatsapp
               ? 'That number already gets the daily summary for this business.'
               : 'That member already gets the daily summary by email.',
+          });
+        }
+        // Only the member can turn their own stopped email back on: an
+        // admin can't override their Stop (a WhatsApp number needs a new
+        // code, which its holder has to read out).
+        if (
+          existing &&
+          existing.status === 'stopped' &&
+          !whatsapp &&
+          dto.userId !== actor.userId
+        ) {
+          throw new ConflictException({
+            code: 'RECIPIENT_STOPPED',
+            message:
+              'They stopped the summary by email. Only they can turn it back on, by adding themselves.',
           });
         }
         const [used, pending] = await Promise.all([
@@ -689,7 +710,9 @@ export class NotificationRecipientService {
   ): Promise<Map<string, string>> {
     const ids = [
       ...new Set(
-        rows.filter((r) => r.createdById !== r.userId).map((r) => r.createdById),
+        rows
+          .filter((r) => r.createdById !== r.userId)
+          .map((r) => r.createdById),
       ),
     ];
     if (ids.length === 0) return new Map();

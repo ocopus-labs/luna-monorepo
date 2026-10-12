@@ -306,10 +306,12 @@ export class DailySummarySenderService {
           };
     }
     const r = d.recipient;
-    if (r.status !== 'active') return this.skip(d.restaurantId, d.id, 'stopped');
+    if (r.status !== 'active')
+      return this.skip(d.restaurantId, d.id, 'stopped');
     // The hard rule: money figures only to MANAGER+ / ACCOUNTANT, checked now.
     const role = await this.roleOf(r.restaurantId, r.userId);
-    if (!canReceiveDailySummary(role)) return this.skip(d.restaurantId, d.id, 'role');
+    if (!canReceiveDailySummary(role))
+      return this.skip(d.restaurantId, d.id, 'role');
 
     let fallback: string | null = null;
     if (r.channel === 'whatsapp') {

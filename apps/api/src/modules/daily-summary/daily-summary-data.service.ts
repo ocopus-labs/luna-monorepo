@@ -217,7 +217,7 @@ export class DailySummaryDataService {
         otherCurrencyRows: sales.excluded.count,
       },
       lastWeek:
-        lastWeek.bills > 0 || lastWeek.netSales !== 0
+        lastWeek.bills > 0
           ? { netSales: lastWeek.netSales, bills: lastWeek.bills }
           : null,
       orders: { placed: counts.orders, cancelled: counts.cancelled },
@@ -242,35 +242,36 @@ export class DailySummaryDataService {
     b: SummaryBusiness,
     window: { start: Date; end: Date },
   ): Promise<DailySummaryFigures['cash']> {
-    const [any, closed] = await Promise.all([
+    const where = {
+      restaurantId: b.id,
+      status: 'closed',
+      closedAt: { gte: window.start, lt: window.end },
+    };
+    const [any, totals, last] = await Promise.all([
       this.prisma.cashDrawerSession.findFirst({
         where: { restaurantId: b.id },
         select: { id: true },
       }),
-      this.prisma.cashDrawerSession.findMany({
-        where: {
-          restaurantId: b.id,
-          status: 'closed',
-          closedAt: { gte: window.start, lt: window.end },
-        },
-        select: {
-          difference: true,
-          closedAt: true,
-          closedBy: { select: { name: true } },
-        },
-        orderBy: { closedAt: 'asc' },
-        take: 50,
+      // Every drawer closed that day, summed in the database (no cap).
+      this.prisma.cashDrawerSession.aggregate({
+        where,
+        _count: { _all: true },
+        _sum: { difference: true },
+      }),
+      this.prisma.cashDrawerSession.findFirst({
+        where,
+        select: { closedAt: true, closedBy: { select: { name: true } } },
+        orderBy: { closedAt: 'desc' },
       }),
     ]);
     if (!any) return null;
-    const difference = closed
-      .reduce((s, c) => s.plus(c.difference ?? 0), new Prisma.Decimal(0))
-      .toDecimalPlaces(2)
-      .toNumber();
-    const one = closed.length === 1 ? closed[0] : null;
+    const count = totals._count._all;
+    const one = count === 1 ? last : null;
     return {
-      closedSessions: closed.length,
-      difference,
+      closedSessions: count,
+      difference: new Prisma.Decimal(totals._sum.difference ?? 0)
+        .toDecimalPlaces(2)
+        .toNumber(),
       closedBy: one?.closedBy?.name ?? null,
       closedAt: one?.closedAt ? clockLabel(one.closedAt, b.timeZone) : null,
     };

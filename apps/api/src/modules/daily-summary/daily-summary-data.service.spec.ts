@@ -59,14 +59,20 @@ function setup() {
       }),
     },
     cashDrawerSession: {
-      findFirst: jest.fn().mockResolvedValue({ id: 's-1' }),
-      findMany: jest.fn().mockResolvedValue([
-        {
-          difference: new Prisma.Decimal('-120.50'),
-          closedAt: new Date('2026-10-11T18:12:00Z'),
-          closedBy: { name: 'Ravi Kumar' },
-        },
-      ]),
+      aggregate: jest.fn().mockResolvedValue({
+        _count: { _all: 1 },
+        _sum: { difference: new Prisma.Decimal('-120.50') },
+      }),
+      findFirst: jest.fn((args: any) =>
+        Promise.resolve(
+          args.select?.closedBy
+            ? {
+                closedAt: new Date('2026-10-11T18:12:00Z'),
+                closedBy: { name: 'Ravi Kumar' },
+              }
+            : { id: 's-1' },
+        ),
+      ),
     },
     inventoryItem: {
       fields: { parBase: 'par_base' },

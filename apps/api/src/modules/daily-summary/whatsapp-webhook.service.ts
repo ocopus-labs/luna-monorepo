@@ -3,6 +3,7 @@ import { isWhatsappStopKeyword } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import {
   WhatsappProvider,
+  normalizeWhatsappNumber,
   notificationAddressHash,
   type MetaWebhookEvent,
 } from 'src/lib/whatsapp';
@@ -92,7 +93,10 @@ export class WhatsappWebhookService {
         type: 'message.inbound',
         stored: {
           messageId: e.messageId,
-          senderHash: notificationAddressHash('whatsapp', e.from),
+          senderHash: notificationAddressHash(
+            'whatsapp',
+            normalizeWhatsappNumber(e.from) ?? e.from,
+          ),
           stop: isWhatsappStopKeyword(e.text),
         },
       };
@@ -186,7 +190,12 @@ export class WhatsappWebhookService {
 
   /** STOP: every recipient with this number, in every business. */
   private async stopNumber(e164: string): Promise<void> {
-    const hash = notificationAddressHash('whatsapp', e164);
+    // Hash what the recipient row was hashed from (E.164 via libphonenumber):
+    // a wa_id isn't always the E.164 form (Mexico, some Brazil numbers).
+    const hash = notificationAddressHash(
+      'whatsapp',
+      normalizeWhatsappNumber(e164) ?? e164,
+    );
     const recipients = await this.prisma.notificationRecipient.findMany({
       where: {
         addressHash: hash,
