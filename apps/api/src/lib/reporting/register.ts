@@ -31,6 +31,8 @@ import {
 export interface SalesRegisterRow {
   document: 'Invoice' | 'Credit note';
   invoiceNumber: string | null;
+  /** A credit note's own number (`INV2627/C000012`); null on invoices and older refunds. */
+  creditNoteNumber: string | null;
   at: Date;
   orderNumber: string;
   source: string;
@@ -53,7 +55,8 @@ function registerSql(
 ): Prisma.Sql {
   return Prisma.sql`
     SELECT * FROM (
-      SELECT 'Invoice' AS document, o.invoice_number, ${INVOICE_TIME_SQL} AS at,
+      SELECT 'Invoice' AS document, o.invoice_number,
+             NULL::text AS credit_note_number, ${INVOICE_TIME_SQL} AS at,
              o.order_number, COALESCE(o.order_source, 'pos') AS source,
              o.order_type, o.status,
              ${ORDER_TOTAL_SQL}::text AS gross,
@@ -66,7 +69,8 @@ function registerSql(
       FROM orders o
       WHERE ${invoiceWindowSql(restaurantId, w)}
       UNION ALL
-      SELECT 'Credit note', o.invoice_number, rf.refunded_at,
+      SELECT 'Credit note', o.invoice_number, rf.credit_note_number,
+             rf.refunded_at,
              o.order_number, COALESCE(o.order_source, 'pos'),
              o.order_type, o.status,
              NULL, NULL, NULL,
@@ -139,6 +143,7 @@ export async function salesRegister(
     Array<{
       document: 'Invoice' | 'Credit note';
       invoice_number: string | null;
+      credit_note_number: string | null;
       at: Date;
       order_number: string;
       source: string;
@@ -157,6 +162,7 @@ export async function salesRegister(
   return rows.map((r) => ({
     document: r.document,
     invoiceNumber: r.invoice_number,
+    creditNoteNumber: r.credit_note_number ?? null,
     at: r.at instanceof Date ? r.at : new Date(r.at),
     orderNumber: r.order_number,
     source: r.source,

@@ -234,16 +234,19 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
     );
   }
 
-  if (ctx.canDestruct() && ctx.hasPermission('billing:create_invoice')) {
+  // Was `generate-invoice-number`, which reserved a number without issuing a
+  // document and so left gaps in the Rule 46 series. Invoice numbers are now
+  // only issued by the payment that settles an order; this tool only reads.
+  if (ctx.hasPermission('billing:create_invoice')) {
     server.tool(
-      'generate-invoice-number',
-      'DESTRUCTIVE: Allocate the next invoice number from the financial-year sequence. This irreversibly consumes a sequence number — the counter advances whether or not you end up using the number, leaving a permanent gap in the invoice series that tax auditors will flag. Only call when actually issuing an invoice.',
+      'preview-next-invoice-number',
+      'PREVIEW ONLY: show what the next tax invoice number would be in the current financial year (business time zone). Reserves and issues nothing; the counter does not move. Invoice numbers are assigned automatically when an order is fully paid, so the real number can differ if another order is paid first.',
       {},
       async () => {
-        const result = await ctx.taxService.generateInvoiceNumber(
+        const result = await ctx.taxService.previewNextInvoiceNumber(
           ctx.businessId,
         );
-        await ctx.audit('tax.invoice_number.generate', 'tax', result);
+        await ctx.audit('tax.invoice_number.preview', 'tax', null);
         return {
           content: [{ type: 'text', text: JSON.stringify(result, null, 2) }],
         };

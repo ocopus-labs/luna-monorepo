@@ -70,6 +70,70 @@ export function formatInvoiceNumber(
   }).number;
 }
 
+export interface InvoiceNumberPreview {
+  /** Always true: nothing was reserved, and the number may differ when issued. */
+  preview: true;
+  nextInvoiceNumber: string;
+  financialYear: string;
+  /** Invoices already issued this FY (the counter's current value). */
+  issuedThisYear: number;
+}
+
+/**
+ * What the next invoice number would be right now, without touching the
+ * counter (read-only: no upsert, no lock). Another payment can take that
+ * number first, so it is a preview, not a reservation. Null when tax is off.
+ */
+export async function previewInvoiceNumber(
+  client: {
+    restaurant: Pick<Prisma.TransactionClient['restaurant'], 'findUnique'>;
+    invoiceCounter: Pick<
+      Prisma.TransactionClient['invoiceCounter'],
+      'findUnique'
+    >;
+  },
+  businessId: string,
+  now = new Date(),
+): Promise<InvoiceNumberPreview | null> {
+  const restaurant = await client.restaurant.findUnique({
+    where: { id: businessId },
+    select: { settings: true, timezone: true },
+  });
+  if (!restaurant) return null;
+  const settings = restaurant.settings as Record<string, unknown> | null;
+  const taxSettings: TaxSettings = {
+    ...DEFAULT_TAX_SETTINGS,
+    ...(settings?.tax as Partial<TaxSettings>),
+  };
+  if (!taxSettings.enabled) return null;
+  const fy = financialYearFor(
+    taxSettings.financialYearStart,
+    now,
+    restaurant.timezone ?? undefined,
+  );
+  const counter = await client.invoiceCounter.findUnique({
+    where: {
+      restaurantId_financialYear: {
+        restaurantId: businessId,
+        financialYear: fy,
+      },
+    },
+    select: { lastNumber: true },
+  });
+  const issued = counter?.lastNumber ?? 0;
+  return {
+    preview: true,
+    nextInvoiceNumber: formatInvoiceNumber(
+      taxSettings.invoicePrefix || DEFAULT_INVOICE_PREFIX,
+      fy,
+      issued + 1,
+      taxSettings.financialYearStart,
+    ),
+    financialYear: fy,
+    issuedThisYear: issued,
+  };
+}
+
 /**
  * Increment the business's invoice counter with `tx` and return the number,
  * or null when tax/invoicing is not enabled. Commits or rolls back with the

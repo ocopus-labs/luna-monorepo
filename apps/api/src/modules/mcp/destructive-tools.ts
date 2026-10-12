@@ -200,7 +200,8 @@ export const SAFE_MUTATION_ALLOWLIST: ReadonlySet<string> = new Set([
   'generate-table-qr',
   'generate-all-table-qrs',
   'generate-payment-qr',
-  'generate-invoice-number',
+  // (`generate-invoice-number` was here; it burnt invoice numbers and is now
+  // the read-only `preview-next-invoice-number`.)
   'generate-loyalty-referral-code',
 ]);
 

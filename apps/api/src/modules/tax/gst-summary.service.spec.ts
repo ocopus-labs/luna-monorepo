@@ -364,7 +364,10 @@ describe('tax export (BE-FIN-21/-30/-31)', () => {
     expect(filename).toBe('tax-return-2026-10-01-to-2026-10-31.csv');
     expect(csv).toContain('Total Taxable Value,1980');
     expect(csv).toContain('Credit Notes (refunds)');
-    expect(csv).toContain('rf-1,2026-10-05,INV/2026-27/sept,519.75,495,24.75');
+    // No credit-note number on a refund recorded before numbering existed.
+    expect(csv).toContain(
+      '\n,2026-10-05,INV/2026-27/sept,rf-1,519.75,495,24.75',
+    );
     expect(csv).toContain('Net Tax Liability,74.25,payable');
     expect(csv).toContain('9963,Thali,4,1980,5,49.5,49.5,0,99');
   });

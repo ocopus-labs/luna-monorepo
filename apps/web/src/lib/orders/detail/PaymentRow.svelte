@@ -130,7 +130,9 @@
             )}
             · {timeLabel(r.at, timezone)}{r.actorName ? ` · ${r.actorName}` : ''}{r.reason
               ? ` · ${r.reason}`
-              : ''}
+              : ''}{#if r.creditNoteNumber}
+              · Credit note <span class="text-foreground tabular-nums">{r.creditNoteNumber}</span
+              >{/if}
             <span
               class={cn(
                 'ml-1 font-medium',

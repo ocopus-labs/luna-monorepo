@@ -573,6 +573,9 @@ describe('GST summary and export (invoices + credit notes)', () => {
 
   it('export (CSV) includes the credit-note rows and the net liability', async () => {
     const { orders, payments, refunds } = dataset();
+    // B's refund was issued a credit-note number; C's predates numbering.
+    const rfB = refunds.find((r) => r.id === 'rf-b')!;
+    rfB.creditNoteNumber = 'INV2627/C000001';
     const prisma = makePrisma(orders, payments, refunds);
     const tax = new TaxService(prisma as never);
     const exporter = new TaxExportService(prisma as never, tax);
@@ -588,7 +591,16 @@ describe('GST summary and export (invoices + credit notes)', () => {
     expect(data.creditNotes).toMatchObject({ count: 2, totalTax: 27 });
     expect(data.netTaxLiability).toBe(data.totalTaxCollected - 27);
     expect(csv).toContain('Credit Notes (refunds)');
-    expect(csv).toContain('rf-b,2026-10-05,INV/b,59,50,9');
+    // Credit note number, its date, the original invoice it is against.
+    expect(csv).toContain(
+      'Credit Note Number,Credit Note Date,Original Invoice,Refund ID',
+    );
+    expect(csv).toContain('INV2627/C000001,2026-10-05,INV/b,rf-b,59,50,9');
+    expect(csv).toContain('\n,2026-10-05,INV/c,rf-c,118,100,18');
+    expect(data.creditNotes.notes[0]).toMatchObject({
+      creditNoteNumber: 'INV2627/C000001',
+      invoiceNumber: 'INV/b',
+    });
     expect(csv).toContain(`Net Tax Liability,${data.netTaxLiability}`);
   });
 });

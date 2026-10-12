@@ -52,6 +52,7 @@ import {
 import {
   BUSINESS_SETTINGS_FIELD_SECTIONS,
   INDIAN_PINCODE_PATTERN,
+  businessTimeZoneFor,
   resolveBusinessPalette,
   type BusinessSettingsField,
   type SettingsSection,
@@ -126,6 +127,15 @@ export class BusinessService {
       logoUrl = uploadResult.url;
     }
 
+    // FY boundaries and invoice numbers are read in this zone: an Indian
+    // business sent the UTC default would start its financial year at 05:30
+    // IST, so it gets Asia/Kolkata. Other countries keep what they sent.
+    const timezone =
+      businessTimeZoneFor(dto.settings.timezone, {
+        country: dto.address.country,
+        currency: dto.settings.currency,
+      }) ?? dto.settings.timezone;
+
     const business = await this.prisma.$transaction(async (tx) => {
       const defaultFeatures = getDefaultFeatures(dto.type || 'restaurant');
       const biz = await tx.restaurant.create({
@@ -162,7 +172,7 @@ export class BusinessService {
             subType: dto.subType || null,
           },
           settings: {
-            timezone: dto.settings.timezone,
+            timezone,
             currency: dto.settings.currency,
             taxRate: dto.settings.taxRate || '0',
             // The DTO accepts these; before this they passed validation and were
@@ -184,7 +194,7 @@ export class BusinessService {
           // The blob above stays for backward compat -- the columns are the
           // source of truth. Keep the two in sync on every write path.
           currency: dto.settings.currency,
-          timezone: dto.settings.timezone,
+          timezone,
           status: 'active',
           // Atomic franchise link -- see the note on this method.
           ...(franchiseContext

@@ -258,7 +258,8 @@ describe('uniqueness within a financial year across the switch', () => {
       }
     }
     for (const n of notes) expect(invoices.has(n)).toBe(false);
-  });
+    // ~840k numbers: past vitest's 5 s default on a loaded machine.
+  }, 30_000);
 
   it('compact numbers from different FYs never collide (the FY is a fixed 4 digits)', () => {
     const a = new Set<string>();

@@ -121,7 +121,7 @@ beforeAll(async () => {
       pricing jsonb NOT NULL, items jsonb NOT NULL DEFAULT '[]');
     CREATE TABLE payments (id text PRIMARY KEY, restaurant_id text NOT NULL, order_id text NOT NULL, deleted_at timestamp(3));
     CREATE TABLE refunds (id text PRIMARY KEY, restaurant_id text NOT NULL, payment_id text NOT NULL,
-      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL);
+      status text NOT NULL, amount numeric(10,2) NOT NULL, credit_note_amount numeric(10,2), refunded_at timestamp(3) NOT NULL, credit_note_number text);
     CREATE TABLE menu_items (id text PRIMARY KEY, restaurant_id text NOT NULL, categories jsonb NOT NULL,
       updated_at timestamp(3) NOT NULL DEFAULT now());
   `);
@@ -167,7 +167,7 @@ beforeAll(async () => {
     line('Tea', 99),
   ]);
   await db.query(
-    `INSERT INTO refunds VALUES ('rf-a', $1, 'pay-a', 'completed', 210, NULL, $2)`,
+    `INSERT INTO refunds VALUES ('rf-a', $1, 'pay-a', 'completed', 210, NULL, $2, 'INV2627/C000001')`,
     [R, ist('2026-10-12 10:00')],
   );
 }, 60_000);
@@ -297,6 +297,12 @@ describe('sales register (orders/export, BE-ANA-16)', () => {
       ['Invoice', 'ORD-b'],
     ]);
     expect(await salesRegisterCount(prisma, R, oct())).toBe(3);
+    // Invoices carry no credit-note number.
+    expect(
+      rows
+        .filter((r) => r.document === 'Invoice')
+        .map((r) => r.creditNoteNumber),
+    ).toEqual([null, null]);
   });
 
   it('Σ Net equals net sales; a credit note is negative with its pro-rata tax', async () => {
@@ -305,6 +311,7 @@ describe('sales register (orders/export, BE-ANA-16)', () => {
     expect(net).toBe(1312.5);
     const cn = rows.find((r) => r.document === 'Credit note');
     expect(cn).toMatchObject({
+      creditNoteNumber: 'INV2627/C000001',
       gross: null,
       refunded: 210,
       net: -210,
