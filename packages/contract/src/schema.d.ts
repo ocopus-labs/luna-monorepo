@@ -9511,6 +9511,8 @@ export interface components {
             featureGraceExpiresAt: string | null;
             id: string;
             liveSubscriptionId: string | null;
+            /** @description Cloudinary URL of the business logo, or null. */
+            logo: string | null;
             name: string;
             owner: components["schemas"]["AdminPersonRefDto"] | null;
             recentOrders: components["schemas"]["AdminRecentOrderDto"][];
@@ -9605,6 +9607,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            /** @description Cloudinary URL of the business logo, or null. */
+            logo: string | null;
             name: string;
             owner: components["schemas"]["AdminPersonRefDto"] | null;
             slug: string;
@@ -9741,6 +9745,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            /** @description Cloudinary URL of the business logo, or null. */
+            logo: string | null;
             name: string;
             slug: string;
             status: string;
@@ -9891,6 +9897,8 @@ export interface components {
             /** Format: date-time */
             createdAt: string;
             id: string;
+            /** @description Cloudinary URL of the business logo, or null. */
+            logo: string | null;
             name: string;
             status: string;
             type: string;
@@ -10750,6 +10758,8 @@ export interface components {
             count: number | null;
             /** @description Source, staff, method. */
             grossSales: number | null;
+            /** @description Items: the item's current menu photo, or null. Absent on other rows. */
+            image?: string | null;
             /** @description Stable id: menu item, category, source, staff member or method. */
             key: string;
             label: string;
@@ -13635,6 +13645,8 @@ export interface components {
             totalSeats: number;
         };
         HomeTopItemDto: {
+            /** @description The item's current menu photo, or null. */
+            image: string | null;
             key: string;
             name: string;
             quantity: number;
@@ -13834,6 +13846,8 @@ export interface components {
             type: string;
         };
         InvitationBusinessDto: {
+            /** @description Cloudinary URL of the business logo, or null. */
+            logo: string | null;
             name: string;
             type: string;
         };
@@ -15043,6 +15057,8 @@ export interface components {
         OrderReceiptBusinessDto: {
             address?: string;
             gstin?: string;
+            /** @description Cloudinary URL of the business logo, when it has one. */
+            logo?: string;
             name: string;
             phone?: string;
         };
@@ -15299,6 +15315,8 @@ export interface components {
             value: number;
         };
         OverviewItemDto: {
+            /** @description The item's current menu photo, or null. */
+            image: string | null;
             key: string;
             name: string;
             quantity: number;
@@ -16277,6 +16295,8 @@ export interface components {
         };
         ReportItemRowDto: {
             categoryId: string | null;
+            /** @description The item's current menu photo, or null. */
+            image: string | null;
             key: string;
             name: string;
             quantity: number;

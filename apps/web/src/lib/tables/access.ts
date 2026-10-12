@@ -42,6 +42,8 @@ export interface TablesAccess {
 export interface TablesPage {
   readonly businessId: string;
   readonly businessName: string;
+  /** The business logo (Cloudinary URL), or null. */
+  readonly businessLogo?: string | null;
   readonly slug: string;
   /** `/{type}/{slug}` */
   readonly tenant: string;
@@ -60,6 +62,7 @@ export function tablesPage(data: {
   return {
     businessId: b.id,
     businessName: b.name,
+    businessLogo: b.logo ?? null,
     slug: b.slug,
     tenant: tenantBase(b.type, b.slug),
     currency: b.currency,

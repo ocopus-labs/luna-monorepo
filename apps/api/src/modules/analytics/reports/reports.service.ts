@@ -159,6 +159,7 @@ export class ReportsService {
         ? itemTotals.items.map((i) => ({
             key: i.key,
             name: i.name,
+            image: i.image,
             categoryId: i.categoryId,
             quantity: i.quantity,
             value: i.value,

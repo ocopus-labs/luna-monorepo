@@ -30,6 +30,7 @@
   import { classifyWrite } from '../errors';
   import { itemStatus } from '../format';
   import ReadyToServeMark from '../ReadyToServeMark.svelte';
+  import ItemThumb from '$lib/catalog/ItemThumb.svelte';
 
   /**
    * The order's lines with their kitchen state (orders-kds-brief §8.1; R04;
@@ -50,9 +51,23 @@
     /** Paid order and the caller is STAFF: edits need a manager (ORD-FR-39). */
     lockedForStaff: boolean;
     onChanged: () => void;
+    /** Menu item id → its current photo, from the cached menu (decoration only). */
+    images?: ReadonlyMap<string, string | null>;
   }
-  let { order, businessId, client, canItemStatus, canEdit, lockedForStaff, onChanged }: Props =
-    $props();
+  let {
+    order,
+    businessId,
+    client,
+    canItemStatus,
+    canEdit,
+    lockedForStaff,
+    onChanged,
+    images = new Map(),
+  }: Props = $props();
+
+  const imageOf = (line: OrderLine) => (line.menuItemId ? (images.get(line.menuItemId) ?? null) : null);
+  // Thumbnails only when the menu has a photo for at least one line.
+  const withImages = $derived(order.lines.some((l) => imageOf(l)));
 
   let selected = $state<string | null>(null);
   const busy = new SvelteSet<string>();
@@ -133,6 +148,13 @@
           disabled={cancelled}
           onclick={() => (selected = isSel ? null : line.id)}
         >
+          {#if withImages}
+            <ItemThumb
+              name={line.name}
+              src={imageOf(line)}
+              class={cancelled ? 'opacity-50 grayscale' : ''}
+            />
+          {/if}
           <span
             class="w-6 shrink-0 text-[0.9375rem] font-semibold tabular-nums {cancelled
               ? 'text-muted-foreground'

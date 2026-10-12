@@ -263,6 +263,7 @@ export const zAdminOwnedBusinessDto = z.object({
     billing: zAdminBillingSummaryDto,
     createdAt: z.iso.datetime(),
     id: z.string(),
+    logo: z.string().nullable(),
     name: z.string(),
     slug: z.string(),
     status: z.string(),
@@ -316,6 +317,7 @@ export const zAdminBusinessRowDto = z.object({
     billing: zAdminBillingSummaryDto,
     createdAt: z.iso.datetime(),
     id: z.string(),
+    logo: z.string().nullable(),
     name: z.string(),
     owner: zAdminPersonRefDto.nullable(),
     slug: z.string(),
@@ -458,6 +460,7 @@ export const zAdminPlatformInvoiceListDto = z.object({
 export const zAdminRecentBusinessDto = z.object({
     createdAt: z.iso.datetime(),
     id: z.string(),
+    logo: z.string().nullable(),
     name: z.string(),
     status: z.string(),
     type: z.string()
@@ -523,6 +526,7 @@ export const zAdminBusinessDetailDto = z.object({
     featureGraceExpiresAt: z.iso.datetime().nullable(),
     id: z.string(),
     liveSubscriptionId: z.string().nullable(),
+    logo: z.string().nullable(),
     name: z.string(),
     owner: zAdminPersonRefDto.nullable(),
     recentOrders: z.array(zAdminRecentOrderDto),
@@ -1182,6 +1186,7 @@ export const zBreakdownRowDto = z.object({
     averageBill: z.number().nullable(),
     count: z.number().nullable(),
     grossSales: z.number().nullable(),
+    image: z.string().nullish(),
     key: z.string(),
     label: z.string(),
     quantity: z.number().nullable(),
@@ -3554,6 +3559,7 @@ export const zHomeLiveDto = z.object({
 });
 
 export const zHomeTopItemDto = z.object({
+    image: z.string().nullable(),
     key: z.string(),
     name: z.string(),
     quantity: z.number()
@@ -3754,6 +3760,7 @@ export const zInvitationAcceptedBusinessDto = z.object({
 });
 
 export const zInvitationBusinessDto = z.object({
+    logo: z.string().nullable(),
     name: z.string(),
     type: z.string()
 });
@@ -4738,6 +4745,7 @@ export const zOrderQuoteLoyaltyDto = z.object({
 export const zOrderReceiptBusinessDto = z.object({
     address: z.string().optional(),
     gstin: z.string().optional(),
+    logo: z.string().optional(),
     name: z.string(),
     phone: z.string().optional()
 });
@@ -5105,6 +5113,7 @@ export const zOverviewHourDto = z.object({
 });
 
 export const zOverviewItemDto = z.object({
+    image: z.string().nullable(),
     key: z.string(),
     name: z.string(),
     quantity: z.number(),
@@ -6248,6 +6257,7 @@ export const zReportFilterDto = z.object({
 
 export const zReportItemRowDto = z.object({
     categoryId: z.string().nullable(),
+    image: z.string().nullable(),
     key: z.string(),
     name: z.string(),
     quantity: z.number(),

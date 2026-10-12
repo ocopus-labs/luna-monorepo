@@ -19,6 +19,8 @@
     setOrderStatus,
     toPresentedError,
     voidPayment,
+    fetchPosMenu,
+    posKeys,
     type Approval,
     type CartDiscount,
     type ManualTender,
@@ -117,6 +119,17 @@
     queryFn: () => fetchOrder(client, o.businessId, orderId),
     refetchInterval: poll,
   }));
+  // The menu's photos for the lines: shared with the till's cache, and
+  // decoration only, so a failure just leaves the lines without them.
+  const menuQ = createQuery(() => ({
+    queryKey: posKeys.menu(o.businessId),
+    queryFn: () => fetchPosMenu(client, o.businessId, o.currency),
+    staleTime: 5 * 60_000,
+    retry: false,
+  }));
+  const lineImages = $derived(
+    new Map((menuQ.data?.items ?? []).map((i) => [i.id, i.image ?? null] as const)),
+  );
   const paymentsQ = createQuery(() => ({
     queryKey: ordersKeys.payments(o.businessId, orderId),
     queryFn: () => fetchOrderPayments(client, o.businessId, orderId, o.currency),
@@ -528,6 +541,7 @@
           </div>
           <OrderLines
             {order}
+            images={lineImages}
             businessId={o.businessId}
             {client}
             canItemStatus={access.itemStatus}

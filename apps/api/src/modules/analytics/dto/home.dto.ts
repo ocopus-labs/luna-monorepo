@@ -134,6 +134,8 @@ export class HomeTradingHoursDto {
 export class HomeTopItemDto {
   key: string;
   name: string;
+  /** The item's current menu photo, or null. */
+  image: string | null;
   quantity: number;
 }
 
@@ -301,6 +303,8 @@ export class OverviewHourDto {
 export class OverviewItemDto {
   key: string;
   name: string;
+  /** The item's current menu photo, or null. */
+  image: string | null;
   quantity: number;
   /** Before order discounts and refunds, excl. tax. */
   value: number;

@@ -34,6 +34,15 @@
   aria-label="Receipt"
 >
   <header class="flex flex-col items-center gap-0.5 text-center">
+    {#if receipt.business.logo}
+      <!-- Grayscale: most receipt printers are thermal, one ink. -->
+      <img
+        src={receipt.business.logo}
+        alt=""
+        class="mb-1.5 size-14 rounded-lg object-cover grayscale"
+        onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
+      />
+    {/if}
     <p class="text-base font-semibold text-foreground">{receipt.business.name}</p>
     {#if receipt.business.address}<p class="text-xs text-muted-foreground">
         {receipt.business.address}

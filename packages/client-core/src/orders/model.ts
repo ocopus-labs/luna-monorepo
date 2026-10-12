@@ -19,6 +19,8 @@ export interface OrderLine {
   readonly notes: string | null;
   readonly totalMinor: bigint;
   readonly unitMinor: bigint;
+  /** The menu item the line was sold as (null for an open item). */
+  readonly menuItemId: string | null;
   readonly categoryId: string | null;
   readonly cancellationReason: string | null;
   /**
@@ -108,6 +110,7 @@ function parseLine(li: unknown, index: number, currency: string): OrderLine | nu
     notes: sn(m.specialInstructions) ?? sn(li.notes) ?? sn(li.specialInstructions),
     totalMinor,
     unitMinor: minorFromApi(li.unitPrice ?? li.basePrice, currency),
+    menuItemId: sn(li.menuItemId),
     categoryId: sn(li.categoryId),
     cancellationReason: sn(li.cancellationReason),
     readyToServe: li.readyToServe === true,

@@ -54,6 +54,8 @@ export interface PosAccess {
 export interface PosPage {
   readonly businessId: string;
   readonly businessName: string;
+  /** The business logo (Cloudinary URL), or null. */
+  readonly businessLogo?: string | null;
   readonly businessType: string;
   readonly userId: string;
   readonly staffName: string;
@@ -75,6 +77,7 @@ export function posPage(data: {
   return {
     businessId: b.id,
     businessName: b.name,
+    businessLogo: b.logo ?? null,
     businessType: b.type,
     userId: data.user.id,
     staffName: data.user.name,

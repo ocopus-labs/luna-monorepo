@@ -143,6 +143,35 @@
   {/snippet}
 </Story>
 
+<Story name="BarList with photos">
+  {#snippet template()}
+    <div class="max-w-2xl">
+      <BarList
+        label="Top items"
+        total={42}
+        items={[
+          {
+            id: 'dosa',
+            label: 'Masala dosa',
+            value: 24,
+            display: '24 sold',
+            tone: 1,
+            image: 'https://images.unsplash.com/photo-1668236543090-82eba5ee5976?w=96',
+          },
+          {
+            id: 'lassi',
+            label: 'Mango lassi',
+            value: 18,
+            display: '18 sold',
+            tone: 1,
+            image: null,
+          },
+        ]}
+      />
+    </div>
+  {/snippet}
+</Story>
+
 <Story name="BarList">
   {#snippet template()}
     <div class="max-w-2xl">

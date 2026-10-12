@@ -12,6 +12,7 @@
   import { invalidate } from '$app/navigation';
   import { publicEnv } from '$lib/env';
   import PageHeader from '$lib/account/PageHeader.svelte';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
 
@@ -44,6 +45,7 @@
       type: b.type,
       status: b.status,
       palette: b.palette ?? DEFAULT_BUSINESS_PALETTE,
+      logo: b.logo ?? null,
       setup: incomplete.find((i) => i.id === b.id) ?? null,
     }));
     const extra = incomplete
@@ -55,6 +57,7 @@
         type: i.type,
         status: 'active',
         palette: DEFAULT_BUSINESS_PALETTE,
+        logo: null as string | null,
         setup: i,
       }));
     return [...extra, ...listed].sort((a, b) => Number(!!b.setup) - Number(!!a.setup));
@@ -78,13 +81,9 @@
 
 <svelte:head><title>Businesses · {appName}</title></svelte:head>
 
-<!-- The monogram wears the business's own palette, as a small swatch. -->
-{#snippet monogram(name: string, palette: string)}
-  <span
-    data-palette={palette}
-    class="flex size-9 shrink-0 items-center justify-center rounded-lg bg-accent-panel text-sm font-semibold text-accent-panel-foreground"
-    aria-hidden="true">{name.charAt(0).toUpperCase()}</span
-  >
+<!-- The business's logo, or its initial wearing its palette as a small swatch. -->
+{#snippet monogram(name: string, palette: string, logo: string | null)}
+  <BusinessMark {name} {logo} {palette} size="lg" />
 {/snippet}
 
 <div class="flex flex-col gap-8">
@@ -170,7 +169,7 @@
                 class="grid items-center gap-x-6 gap-y-3 py-4 sm:grid-cols-[minmax(0,1fr)_17rem_auto]"
               >
                 <div class="flex min-w-0 items-center gap-4">
-                  {@render monogram(row.name, row.palette)}
+                  {@render monogram(row.name, row.palette, row.logo)}
                   <div class="min-w-0">
                     <p class="truncate text-sm font-medium text-foreground">{row.name}</p>
                     <p class="truncate text-sm text-muted-foreground">
@@ -220,7 +219,7 @@
                 href="{tenantBase(row.type, row.slug)}/dashboard"
                 class="-mx-3 flex min-h-16 items-center gap-4 rounded-lg px-3 py-3 transition-colors duration-150 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
               >
-                {@render monogram(row.name, row.palette)}
+                {@render monogram(row.name, row.palette, row.logo)}
                 <span class="min-w-0 flex-1">
                   <span class="block truncate text-sm font-medium text-foreground">{row.name}</span>
                   <span class="block truncate text-sm text-muted-foreground"
