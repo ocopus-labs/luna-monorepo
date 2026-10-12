@@ -292,9 +292,13 @@ export class PaymentService {
   private async assignInvoiceNumber(
     tx: Prisma.TransactionClient,
     businessId: string,
-    order: { invoiceNumber?: string | null },
+    order: { invoiceNumber?: string | null; taxRegime?: string | null },
   ): Promise<string | undefined> {
     if (order.invoiceNumber) return undefined;
+    // AG-02: an app order under s.9(5) is invoiced to the customer by the
+    // operator, not by the restaurant: it never takes a number from the
+    // business's tax-invoice series (and so never gets a credit note).
+    if (order.taxRegime === 'ecom_9_5') return undefined;
     if (typeof this.taxService?.generateInvoiceNumberInTx !== 'function') {
       return undefined;
     }
@@ -595,10 +599,38 @@ export class PaymentService {
    * own record could disagree.
    */
   private static assertManualMethod(method: string): void {
+    // AG-02: "Paid to the app" is written by the app order's own create
+    // transaction, for its whole total, and nowhere else.
+    if (method === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          'Payments to Swiggy or Zomato are recorded when the app order is placed. Choose how this customer paid instead.',
+      });
+    }
     if (method === 'razorpay' || method === 'stripe') {
       throw new BadRequestException({
         code: 'GATEWAY_METHOD_NOT_MANUAL',
         message: `${method === 'razorpay' ? 'Razorpay' : 'Stripe'} payments are recorded automatically when the gateway confirms them. Take the payment through the ${method === 'razorpay' ? 'Razorpay' : 'Stripe'} option instead of recording it manually.`,
+      });
+    }
+  }
+
+  /**
+   * AG-02: money paid to the app goes back through the app (the app refunds
+   * its customer and pays the restaurant less), so a refund of an
+   * `aggregator` payment is method `aggregator`, never cash out of the
+   * drawer, a card or a gateway; and only such a payment can be refunded
+   * that way.
+   */
+  static assertRefundMethod(paymentMethod: string, refundMethod: string): void {
+    if ((paymentMethod === 'aggregator') !== (refundMethod === 'aggregator')) {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          paymentMethod === 'aggregator'
+            ? 'This order was paid to the app. Refund it back to the app.'
+            : 'Only an app order is refunded back to the app.',
       });
     }
   }
@@ -1179,12 +1211,14 @@ export class PaymentService {
       where: { id: paymentId, restaurantId: businessId, deletedAt: null },
       select: {
         orderId: true,
+        method: true,
         gateway: true,
         gatewayType: true,
         gatewayPaymentId: true,
       },
     });
     if (!target) throw new NotFoundException('Payment not found');
+    PaymentService.assertRefundMethod(target.method, dto.refundMethod);
 
     // Idempotent retry (BE-ORD-06): a request whose key already recorded a
     // refund gets that refund back, never a second one.

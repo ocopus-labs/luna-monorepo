@@ -185,7 +185,8 @@ describe('getPaymentSummary — cash basis (BE-FIN-10, D2)', () => {
       totalPayments: 1,
       pendingAmount: 600,
     });
-    expect(Object.keys(summary.byMethod)).toHaveLength(8);
+    // Every ORDER_PAYMENT_METHODS row, including AG-02 `aggregator`.
+    expect(Object.keys(summary.byMethod)).toHaveLength(9);
   });
 
   it('counts only payments in the business currency (no INR + USD sums)', async () => {

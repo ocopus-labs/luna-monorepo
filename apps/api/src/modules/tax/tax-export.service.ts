@@ -93,6 +93,8 @@ export interface GstReport extends TaxReportSummary {
     totalTax: number;
   };
   hsnSummary: GstReturn['hsnSummary'];
+  /** AG-04: GSTR-1 Table 14(b) (app orders, tax paid by the operator). */
+  table14b: GstReturn['ecoSupplies'];
 }
 
 export interface VatReport extends TaxReportSummary {
@@ -296,6 +298,7 @@ export class TaxExportService {
         totalTax: small.totalTax,
       },
       hsnSummary: ret.hsnSummary,
+      table14b: ret.ecoSupplies,
     };
   }
 
@@ -491,6 +494,29 @@ export class TaxExportService {
         ].join(','),
       );
       lines.push('');
+
+      if (gst.table14b.rows.length > 0) {
+        // AG-04, CA to confirm: s.9(5) supplies, value only (no tax columns).
+        lines.push(
+          'Table 14(b) - Supplies through e-commerce operators liable to pay tax u/s 9(5)',
+        );
+        lines.push(
+          'Operator,Operator GSTIN,Orders,Value of Supplies,Returns,Net Value',
+        );
+        for (const r of gst.table14b.rows) {
+          lines.push(
+            [
+              e(r.operator),
+              e(r.operatorGstin ?? 'GSTIN missing (Settings > Online apps)'),
+              r.orderCount,
+              r.supplyValue,
+              r.returnsValue,
+              r.netValue,
+            ].join(','),
+          );
+        }
+        lines.push('');
+      }
 
       if (gst.hsnSummary.length > 0) {
         lines.push('HSN Summary');

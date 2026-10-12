@@ -25,6 +25,8 @@ export interface ReceiptData {
   receiptNumber: string;
   /** BE-ORD-11 daily call number (printed as "Order: 27"). */
   callNumber?: number;
+  /** AG-03: "SWIGGY #4521" for an app order, under the bill number. */
+  appOrder?: string;
   tableName?: string;
   captainName?: string;
   guestCount?: number;
@@ -36,6 +38,8 @@ export interface ReceiptData {
   }>;
   subtotal: number;
   taxBreakdown?: Array<{ name: string; amount: number }>;
+  /** AG-03: the s.9(5) line printed in place of GST on an app order. */
+  taxNote?: string;
   discount?: { label: string; amount: number };
   total: number;
   paymentMethod: string;
@@ -127,6 +131,7 @@ export class PrintService {
 
     // BE-ORD-11: the number the counter calls out.
     if (data.callNumber) result = result.line(`Order: ${data.callNumber}`);
+    if (data.appOrder) result = result.bold(true).line(data.appOrder).bold(false);
     if (data.tableName) result = result.line(`Table: ${data.tableName}`);
     if (data.captainName) result = result.line(`Captain: ${data.captainName}`);
     if (data.guestCount) result = result.line(`Guests: ${data.guestCount}`);
@@ -165,6 +170,7 @@ export class PrintService {
         result = result.line(pad(tax.name, tax.amount.toFixed(2)));
       }
     }
+    if (data.taxNote) result = result.line(data.taxNote);
 
     if (data.discount) {
       result = result.line(

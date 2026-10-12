@@ -21,6 +21,11 @@ import {
 import { Transform, Type } from 'class-transformer';
 import type { OrderType, OrderPriority } from '../interfaces';
 import {
+  AGGREGATOR_CHANNELS,
+  EXTERNAL_ORDER_ID_MAX_LENGTH,
+  STAFF_ORDER_SOURCES,
+  type AggregatorChannel,
+  type StaffOrderSource,
   ORDER_DISCOUNT_TYPES,
   ORDER_PAYMENT_STATUSES,
   ORDER_STATUSES,
@@ -260,6 +265,21 @@ export class QuoteOrderDto {
   @MaxLength(40)
   @Matches(/^[A-Za-z0-9_-]+$/)
   couponCode?: string;
+
+  /**
+   * AG-02: `aggregator` for an order a delivery app (Swiggy, Zomato) took,
+   * keyed in at the till; absent or `pos` for a till order. The server
+   * derives the tax treatment from it (section 9(5): no GST charged by the
+   * restaurant), never from anything else in the body.
+   */
+  @IsOptional()
+  @IsIn(STAFF_ORDER_SOURCES)
+  orderSource?: StaffOrderSource;
+
+  /** AG-02: the app, required with `orderSource: 'aggregator'`. */
+  @IsOptional()
+  @IsIn(AGGREGATOR_CHANNELS)
+  channel?: AggregatorChannel;
 }
 
 export class CreateOrderDto {
@@ -379,6 +399,31 @@ export class CreateOrderDto {
   @MaxLength(40)
   @Matches(/^[A-Za-z0-9_-]+$/)
   couponCode?: string;
+
+  /**
+   * AG-02: `aggregator` for an order a delivery app (Swiggy, Zomato) took,
+   * keyed in at the till; absent or `pos` for a till order. The server
+   * derives the tax treatment from it (section 9(5): no GST charged by the
+   * restaurant), never from anything else in the body.
+   */
+  @IsOptional()
+  @IsIn(STAFF_ORDER_SOURCES)
+  orderSource?: StaffOrderSource;
+
+  /** AG-02: the app, required with `orderSource: 'aggregator'`. */
+  @IsOptional()
+  @IsIn(AGGREGATOR_CHANNELS)
+  channel?: AggregatorChannel;
+
+  /**
+   * AG-02: the app's own order id ("#4521" is stored as `4521`), required
+   * with `orderSource: 'aggregator'`. Unique per business and channel: a
+   * second order with it is a 409 `AGGREGATOR_ORDER_DUPLICATE`.
+   */
+  @IsOptional()
+  @IsString()
+  @MaxLength(EXTERNAL_ORDER_ID_MAX_LENGTH + 8)
+  externalOrderId?: string;
 }
 
 export class UpdateOrderItemsDto {

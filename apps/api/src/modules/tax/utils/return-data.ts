@@ -91,6 +91,8 @@ export async function loadReturnInvoices(
       items: true,
       status: true,
       paymentStatus: true,
+      taxRegime: true,
+      channel: true,
     },
   });
   assertWithinExportLimit(orders.length);
@@ -105,6 +107,8 @@ export async function loadReturnInvoices(
     items: o.items,
     status: o.status,
     paymentStatus: o.paymentStatus,
+    taxRegime: o.taxRegime,
+    channel: o.channel,
   }));
 }
 

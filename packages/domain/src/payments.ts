@@ -17,6 +17,10 @@ export const ORDER_PAYMENT_METHODS = [
   'razorpay',
   'stripe',
   'other',
+  // Paid to the delivery app (Swiggy, Zomato): a receivable settled by the
+  // app's payout, never cash. Written only by the order create of an
+  // `aggregator` order; staff can't record it, and it never reaches a drawer.
+  'aggregator',
 ] as const;
 export type OrderPaymentMethod = (typeof ORDER_PAYMENT_METHODS)[number];
 

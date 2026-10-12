@@ -38,6 +38,8 @@ export const SETTINGS_SECTIONS = [
   'display',
   /** `settings.assistant` (`PUT …/agent/settings`, owners). */
   'assistant',
+  /** `settings.aggregators`: Swiggy/Zomato channels, operator GSTIN, commission (`PUT …/settings/aggregators`). */
+  'aggregators',
 ] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 

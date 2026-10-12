@@ -1,4 +1,7 @@
-import { GST_B2CL_INVOICE_THRESHOLD } from '@ocopus/domain';
+import {
+  GST_B2CL_INVOICE_THRESHOLD,
+  aggregatorChannelLabel,
+} from '@ocopus/domain';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
 import {
   ZERO,
@@ -29,6 +32,13 @@ import { netTaxLiabilityLabel, type CreditNoteSummary } from './credit-notes';
  *    invoice above the B2CL threshold; the rest B2C small.
  *  - Credit notes are completed refunds dated by when they were refunded
  *    (`credit-notes.ts`); net = invoices − credit notes, never clamped.
+ *  - AG-04: app (Swiggy/Zomato) orders under s.9(5) (`taxRegime ecom_9_5`)
+ *    are not the restaurant's taxable invoices: the operator pays their GST.
+ *    They stay out of every bucket above (invoices, B2B/B2C, rate slabs,
+ *    HSN, net liability) and are reported in GSTR-1 Table 14(b), one row
+ *    per operator GSTIN, at their value net of refunds in the period.
+ *    **CA to confirm** (D-AG-4): the value reported and the treatment of
+ *    refunds (14A amendments are not produced).
  *
  * Every sum is a `Decimal`; figures leave as numbers rounded to 2 dp.
  */
@@ -79,6 +89,35 @@ export interface GstB2cLargeInvoice extends GstFigures {
   invoiceValue: number;
 }
 
+/**
+ * GSTR-1 Table 14(b): supplies through an e-commerce operator that pays the
+ * tax under s.9(5), per operator GSTIN (AG-04). No tax columns: the
+ * restaurant charged none.
+ */
+export interface GstEcoSupplyRow {
+  channel: string;
+  /** "Swiggy", "Zomato", "Other app". */
+  operator: string;
+  /** From Settings › Online apps; null until it is filled in. */
+  operatorGstin: string | null;
+  /** App orders supplied in the period. */
+  orderCount: number;
+  /** Their value (after discount; no GST, no service charge). */
+  supplyValue: number;
+  /** Refunds of app orders in the period, at the same value basis. */
+  returnsValue: number;
+  /** `supplyValue − returnsValue`: what Table 14(b) reports. */
+  netValue: number;
+}
+
+export interface GstEcoSupplies {
+  rows: GstEcoSupplyRow[];
+  orderCount: number;
+  netValue: number;
+  /** Some row has no operator GSTIN: Table 14(b) can't be filed as is. */
+  missingOperatorGstin: boolean;
+}
+
 export interface GstReturn {
   /** Invoices (settled orders) in the period. */
   invoices: GstSupplyBucket;
@@ -94,6 +133,8 @@ export interface GstReturn {
   b2bInvoices: GstB2bInvoice[];
   b2cLargeInvoices: GstB2cLargeInvoice[];
   creditNotes: CreditNoteSummary;
+  /** AG-04: GSTR-1 Table 14(b) (app orders, tax paid by the operator). */
+  ecoSupplies: GstEcoSupplies;
   /** Invoices − credit notes. */
   net: GstFigures;
   /** Tax on invoices − tax on credit notes (may be negative). */
@@ -110,6 +151,10 @@ export interface InvoiceForReturn {
   pricing: unknown;
   /** Order lines, for HSN quantities (`id` matches the breakdown `itemId`). */
   items: unknown;
+  /** AG-04: `ecom_9_5` = an app order whose GST the operator pays. */
+  taxRegime?: string | null;
+  /** AG-04: the app of an app order. */
+  channel?: string | null;
 }
 
 export interface BuyerForReturn {
@@ -127,6 +172,10 @@ export interface GstReturnInput {
   placeOfSupply: string;
   /** Inter-state B2C invoices above this are B2C large. */
   b2clThreshold?: number;
+  /** AG-04: refunds of 9(5) app orders in the period (kept out of `creditNotes`). */
+  ecoCreditNotes?: CreditNoteSummary;
+  /** AG-04: each channel's operator GSTIN (Settings › Online apps). */
+  operatorGstins?: ReadonlyMap<string, string | null>;
 }
 
 class Acc {
@@ -215,9 +264,30 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
   >();
   const b2bInvoices: GstB2bInvoice[] = [];
   const b2cLargeInvoices: GstB2cLargeInvoice[] = [];
+  const eco = new Map<
+    string,
+    { count: number; supply: Dec; returns: Dec }
+  >();
+  const ecoRow = (channel: string) => {
+    const row = eco.get(channel) ?? {
+      count: 0,
+      supply: ZERO(),
+      returns: ZERO(),
+    };
+    eco.set(channel, row);
+    return row;
+  };
 
   for (const inv of input.invoices) {
     const p = pricingOf(inv.pricing);
+    // AG-04: an app order under s.9(5) is the operator's taxable supply,
+    // not one of the restaurant's invoices: Table 14(b) only.
+    if (inv.taxRegime === 'ecom_9_5') {
+      const row = ecoRow(inv.channel || 'other');
+      row.count += 1;
+      row.supply = row.supply.plus(orderTaxableValue(p));
+      continue;
+    }
     const taxable = orderTaxableValue(p);
     const tax = orderTax(p);
     const value = dec(p.total);
@@ -305,6 +375,30 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
     }
   }
 
+  for (const note of input.ecoCreditNotes?.notes ?? []) {
+    const row = ecoRow(note.channel || 'other');
+    row.returns = row.returns.plus(dec(note.taxableValue));
+  }
+  const ecoRows: GstEcoSupplyRow[] = [...eco.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([channel, r]) => ({
+      channel,
+      operator: aggregatorChannelLabel(channel),
+      operatorGstin: input.operatorGstins?.get(channel) ?? null,
+      orderCount: r.count,
+      supplyValue: money(r.supply),
+      returnsValue: money(r.returns),
+      netValue: money(r.supply.minus(r.returns)),
+    }));
+  const ecoSupplies: GstEcoSupplies = {
+    rows: ecoRows,
+    orderCount: ecoRows.reduce((n, r) => n + r.orderCount, 0),
+    netValue: money(
+      ecoRows.reduce((s, r) => s.plus(dec(r.netValue)), ZERO()),
+    ),
+    missingOperatorGstin: ecoRows.some((r) => !r.operatorGstin),
+  };
+
   const cn = input.creditNotes;
   const cnComponents = cn.componentTotals ?? {};
   const cnSplit = (name: string) => dec(cnComponents[name]);
@@ -349,6 +443,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
     b2bInvoices,
     b2cLargeInvoices,
     creditNotes: cn,
+    ecoSupplies,
     net,
     netTaxLiability: net.totalTax,
     netTaxLiabilityLabel: netTaxLiabilityLabel(net.totalTax),

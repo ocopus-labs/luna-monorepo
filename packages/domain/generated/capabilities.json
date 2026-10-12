@@ -13,7 +13,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 669,
+  "routeCount": 672,
   "routes": [
     {
       "method": "GET",
@@ -2886,6 +2886,35 @@
         "full-analytics"
       ],
       "plan": "full-analytics",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/analytics/channels",
+      "routePath": "/business/:businessId/analytics/channels",
+      "controller": "AnalyticsController",
+      "handler": "getChannels",
+      "file": "src/modules/analytics/analytics.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager",
+        "accountant"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "analytics"
+      ],
+      "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
@@ -13152,6 +13181,53 @@
         "franchise_owner",
         "manager",
         "super_admin"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/settings/aggregators",
+      "routePath": "/business/:businessId/settings/aggregators",
+      "controller": "AggregatorSettingsController",
+      "handler": "get",
+      "file": "src/modules/aggregator/aggregator.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/settings/aggregators",
+      "routePath": "/business/:businessId/settings/aggregators",
+      "controller": "AggregatorSettingsController",
+      "handler": "update",
+      "file": "src/modules/aggregator/aggregator.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
       ],
       "platformRoles": null,
       "permissions": null,

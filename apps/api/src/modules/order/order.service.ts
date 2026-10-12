@@ -1,13 +1,27 @@
 // Imported from its file, not the barrel: specs stub 'src/lib/common'.
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
+  generatePaymentNumber,
+  generateReceiptNumber,
+} from 'src/lib/common/utils/number-generator.util';
+import {
+  aggregatorDuplicate,
+  assertAppOrderEditable,
+  resolveAggregatorOrder,
+  validateAggregatorRequest,
+  type AggregatorOrder,
+} from './order-aggregator';
+import {
   businessFinanceContext,
   parseFinanceRange,
   type FinanceRange,
 } from 'src/lib/common/utils/finance-range.util';
 import {
   FINANCE_EXPORT_MAX_ROWS,
+  aggregatorOrderLabel,
   canAddItems,
+  section95ShortLine,
+  type OrderTaxRegime,
   deriveOrderStatus as deriveStatusFromLines,
   isKitchenLine,
   resolveReadyToServe,
@@ -748,6 +762,8 @@ export class OrderService {
       taxCode?: string;
       customTaxRate?: number;
     }>,
+    /** AG-02: the order's server-derived treatment; `ecom_9_5` = no output GST. */
+    orderTaxRegime: OrderTaxRegime = 'regular',
   ): Promise<{
     context: TaxContext;
     rateFor: (menuItemId: string) => { taxRate: number; taxCode?: string };
@@ -793,6 +809,11 @@ export class OrderService {
     } catch (err) {
       this.logger.warn(`Tax calculation skipped: ${err}`);
     }
+    // s.9(5): the operator pays the GST, whatever the business's own regime
+    // or flat rate is; every line is rated 0 and every re-price keeps it.
+    if (orderTaxRegime === 'ecom_9_5') {
+      context = { ...context, orderTaxRegime: 'ecom_9_5' };
+    }
     return {
       context,
       rateFor: (menuItemId: string) =>
@@ -814,6 +835,17 @@ export class OrderService {
     serviceChargeRate?: number;
   } {
     return businessPricingSettings(settings);
+  }
+
+  /**
+   * AG-02: an app order takes no service charge (the app sold it, not the
+   * floor) and no flat tax; its tax is decided by the 9(5) context.
+   */
+  private static appOrderRates(
+    rates: { taxRate: number; serviceChargeRate?: number },
+    app: AggregatorOrder | null,
+  ): { taxRate: number; serviceChargeRate?: number } {
+    return app ? { taxRate: 0 } : rates;
   }
 
   /**
@@ -1125,6 +1157,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -1220,6 +1253,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         OrderService.assertPromotionsEditable(
           existing,
           dto.expectedUpdatedAt,
@@ -1349,6 +1383,8 @@ export class OrderService {
     pricing: OrderPricing;
     currency: string;
     lines: QuoteLine[];
+    taxRegime: OrderTaxRegime;
+    taxNote: string | null;
     deliveryZone?: {
       zoneId: string;
       zoneName: string;
@@ -1365,12 +1401,21 @@ export class OrderService {
       where: { id: businessId },
       select: { currency: true, settings: true },
     });
-    const rates = OrderService.pricingSettings(outlet?.settings);
+    // AG-02: an app order prices with no output GST (s.9(5)), no service
+    // charge and no zone delivery fee (the app delivers).
+    const app = resolveAggregatorOrder(dto, outlet?.settings, {
+      forQuote: true,
+    });
+    const rates = OrderService.appOrderRates(
+      OrderService.pricingSettings(outlet?.settings),
+      app,
+    );
     const tax = await this.resolveTax(
       businessId,
       dto.customerId,
       rates.taxRate,
       menu.items,
+      app?.taxRegime,
     );
 
     const lines = priced.map((line, i) => {
@@ -1412,7 +1457,7 @@ export class OrderService {
     }
 
     const delivery =
-      dto.orderType === 'delivery'
+      dto.orderType === 'delivery' && !app
         ? await this.deliveryChargeFor(
             businessId,
             dto.deliveryLocation,
@@ -1460,6 +1505,9 @@ export class OrderService {
       pricing,
       currency: outlet?.currency ?? 'INR',
       lines: quoteLines,
+      taxRegime: app?.taxRegime ?? 'regular',
+      taxNote:
+        app?.taxRegime === 'ecom_9_5' ? section95ShortLine(app.channel) : null,
       ...(loyalty && { loyalty }),
       ...(delivery && {
         deliveryZone: delivery.zoneId
@@ -1515,6 +1563,10 @@ export class OrderService {
         };
       }
     }
+
+    // AG-02: an app order's own rules first (no table, customer, coupon or
+    // points; a channel and app id), before any id in the body is read.
+    validateAggregatorRequest(dto);
 
     // Price every line from the menu (prices, names, options, combos,
     // modifier-group rules); nothing priced comes from the request.
@@ -1596,7 +1648,27 @@ export class OrderService {
     // `tables` feature off, a stray tableId is stored on the order but no
     // table is seated (same gate as the table routes).
     const seatTable = (outlet?.enabledFeatures ?? []).includes('tables');
-    const rates = OrderService.pricingSettings(outlet?.settings);
+    // AG-02: an app (Swiggy/Zomato) order: the channel must be on, the app
+    // id is one order per business and channel, and the tax treatment is
+    // derived here (s.9(5): no output GST), never taken from the body.
+    const app = resolveAggregatorOrder(dto, outlet?.settings);
+    if (app?.externalOrderId) {
+      const existing = await this.prisma.order.findFirst({
+        where: {
+          restaurantId: businessId,
+          channel: app.channel,
+          externalOrderId: app.externalOrderId,
+        },
+        select: { id: true, orderNumber: true },
+      });
+      if (existing) {
+        throw aggregatorDuplicate(app.channel, app.externalOrderId, existing);
+      }
+    }
+    const rates = OrderService.appOrderRates(
+      OrderService.pricingSettings(outlet?.settings),
+      app,
+    );
 
     // Each line keeps its own tax rate / code, so later re-prices rebuild
     // the per-line breakdown (and the CGST/SGST/IGST split).
@@ -1605,6 +1677,7 @@ export class OrderService {
       dto.customerId,
       rates.taxRate,
       menuForCategories.items,
+      app?.taxRegime,
     );
     for (const item of orderItems) {
       const info = tax.rateFor(item.menuItemId);
@@ -1633,9 +1706,10 @@ export class OrderService {
       }
     }
 
-    // Delivery orders: the zone fee for the pin, server-side (BE-24).
+    // Delivery orders: the zone fee for the pin, server-side (BE-24). The
+    // app delivers its own orders: no zone fee, no dispatch row.
     const delivery =
-      dto.orderType === 'delivery'
+      dto.orderType === 'delivery' && !app
         ? await this.deliveryChargeFor(
             businessId,
             dto.deliveryLocation,
@@ -1720,6 +1794,12 @@ export class OrderService {
           orderType: dto.orderType,
           itemCount: orderItems.length,
           ...(approval && { discountApprovedBy: approval.approverUserId }),
+          ...(app && {
+            orderSource: app.orderSource,
+            channel: app.channel,
+            externalOrderId: app.externalOrderId,
+            taxRegime: app.taxRegime,
+          }),
         },
       },
     ];
@@ -1799,6 +1879,7 @@ export class OrderService {
           redemption: { points: redemption.points, discountedSubtotal },
         }),
         ...(approval && { managerApprovalToken: dto.managerApprovalToken }),
+        ...(app && { app }),
         ...(delivery?.zoneId && {
           deliveryZone: {
             zoneId: delivery.zoneId,
@@ -1821,6 +1902,21 @@ export class OrderService {
             order: replay,
             idempotentReplay: true,
           };
+        }
+      }
+      // Two tills keyed in the same app order at once: the unique index
+      // (business, channel, app id) let one through; this is the other.
+      if (app?.externalOrderId && isUniqueViolation(error)) {
+        const winner = await this.prisma.order.findFirst({
+          where: {
+            restaurantId: businessId,
+            channel: app.channel,
+            externalOrderId: app.externalOrderId,
+          },
+          select: { id: true, orderNumber: true },
+        });
+        if (winner) {
+          throw aggregatorDuplicate(app.channel, app.externalOrderId, winner);
         }
       }
       throw error;
@@ -1933,6 +2029,8 @@ export class OrderService {
     seatTable?: boolean;
     /** `ready` when every line is ready to serve; else `active`. */
     initialStatus?: 'active' | 'ready';
+    /** AG-02: an app order, paid to the app in this transaction. */
+    app?: AggregatorOrder;
   }) {
     const {
       businessId,
@@ -1978,15 +2076,24 @@ export class OrderService {
           // keeps. Only a service-to-service caller sets these.
           ...(options?.orderSource && { orderSource: options.orderSource }),
           ...(options?.orderChannel && { orderChannel: options.orderChannel }),
+          // AG-02: an app order. Paid to the app as it is placed, so it is
+          // settled (and its supply dated, D10) now; it never gets a tax
+          // invoice number (the operator invoices the customer under 9(5)).
+          ...(p.app && {
+            orderSource: p.app.orderSource,
+            channel: p.app.channel,
+            externalOrderId: p.app.externalOrderId,
+            taxRegime: p.app.taxRegime,
+          }),
           customerInfo: (dto.customerInfo || {}) as object,
           items: orderItems as unknown as object[],
           pricing: pricing as unknown as object,
           discountsApplied: discountsApplied as unknown as object[],
           // A zero-total order (100% discount) has nothing to collect.
-          paymentStatus: pricing.total > 0 ? 'pending' : 'paid',
+          paymentStatus: pricing.total > 0 && !p.app ? 'pending' : 'paid',
           // D10: a zero-total order is settled, so invoiced, as it is placed.
-          ...(pricing.total > 0 ? {} : { invoicedAt: new Date() }),
-          balanceDue: pricing.total,
+          ...(pricing.total > 0 && !p.app ? {} : { invoicedAt: new Date() }),
+          balanceDue: p.app ? 0 : pricing.total,
           status: p.initialStatus ?? 'active',
           priority: dto.priority || 'normal',
           estimatedCompletionTime,
@@ -1997,6 +2104,20 @@ export class OrderService {
           table: true,
         },
       });
+      // AG-02: "Paid to Swiggy". The app collected from its customer and
+      // settles with the restaurant in its payout, so this is a receivable,
+      // never cash: no drawer entry, and staff can't record this method.
+      if (p.app && pricing.total > 0) {
+        await OrderService.recordAppPaymentTx(tx, {
+          businessId,
+          order: created,
+          app: p.app,
+          amount: pricing.total,
+          pricing,
+          staffId,
+        });
+      }
+
       // The rollup (BE-ANA-10): a new order moves its day's count, and a
       // zero-total one is invoiced as it is placed. Savepointed: never blocks.
       await markOrderSalesDays(tx, businessId, [created.id]);
@@ -2100,7 +2221,8 @@ export class OrderService {
 
       // A delivery order gets its one delivery row now, in this transaction
       // (BE-DLV-01, BE-14): pending, with the customer and the fee charged.
-      if (dto.orderType === 'delivery') {
+      // An app order is delivered by the app's rider: never on our board.
+      if (dto.orderType === 'delivery' && !p.app) {
         await createPendingDelivery(tx, {
           restaurantId: businessId,
           orderId: created.id,
@@ -2127,6 +2249,12 @@ export class OrderService {
             orderType: dto.orderType,
             itemCount: orderItems.length,
             total: pricing.total,
+            ...(p.app && {
+              orderSource: p.app.orderSource,
+              channel: p.app.channel,
+              externalOrderId: p.app.externalOrderId,
+              taxRegime: p.app.taxRegime,
+            }),
           } as object,
           ipAddress: context?.ipAddress,
           userAgent: context?.userAgent,
@@ -2212,6 +2340,57 @@ export class OrderService {
       await consumeOrderQuota(tx, businessId);
 
       return created;
+    });
+  }
+
+  /**
+   * AG-02: the payment row of an app order, in its create transaction: the
+   * whole total, method `aggregator`, completed. A rolled-back order leaves
+   * no payment behind, and the payment can't exist without its order. No
+   * drawer entry (it is not cash), no invoice number (s.9(5)), and the
+   * idempotency key is the order's, so the row can only ever be written once.
+   */
+  static async recordAppPaymentTx(
+    tx: Prisma.TransactionClient,
+    p: {
+      businessId: string;
+      order: { id: string; orderNumber: string; currency: string };
+      app: AggregatorOrder;
+      amount: number;
+      pricing: OrderPricing;
+      staffId: string | null;
+    },
+  ) {
+    const now = new Date();
+    return tx.payment.create({
+      data: {
+        paymentNumber: generatePaymentNumber(),
+        restaurantId: p.businessId,
+        orderId: p.order.id,
+        orderNumber: p.order.orderNumber,
+        currency: p.order.currency,
+        amount: p.amount,
+        method: 'aggregator',
+        status: 'completed',
+        customerInfo: {},
+        taxDetails: {
+          subtotal: p.pricing.subtotal,
+          taxRate: 0,
+          taxAmount: 0,
+          total: p.pricing.total,
+          taxRegime: p.app.taxRegime,
+        },
+        idempotencyKey: `aggregator:${p.order.id}`,
+        processedBy: p.staffId,
+        processedAt: now,
+        receipt: {
+          receiptNumber: generateReceiptNumber(),
+          generatedAt: now.toISOString(),
+          paymentMethod: 'aggregator',
+          amountPaid: p.amount,
+          transactionReference: `${p.app.channel}:${p.app.externalOrderId}`,
+        },
+      },
     });
   }
 
@@ -3481,6 +3660,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         // Open while `active`, and on an order the kitchen has nothing on
         // (only ready-to-serve lines: the water went first, food follows).
         if (
@@ -3637,6 +3817,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -4074,7 +4255,10 @@ export class OrderService {
         // Nothing left: a zero bill (no flat service charge on an empty order).
         const pricing =
           activeItems.length === 0
-            ? priceOrder({ lines: [], tax: { mode: 'flat' } })
+            ? priceOrder({
+                lines: [],
+                tax: existingPricing.taxContext ?? { mode: 'flat' },
+              })
             : this.repriceFrom(existingPricing, activeItems);
 
         auditTrail.push({
@@ -4236,6 +4420,7 @@ export class OrderService {
     if (order.status === 'completed' || order.status === 'cancelled') {
       throw new BadRequestException(`Cannot transfer a ${order.status} order`);
     }
+    assertAppOrderEditable(order);
 
     if (!order.tableId) {
       throw new BadRequestException('Order is not assigned to a table');
@@ -4340,6 +4525,7 @@ export class OrderService {
       if (!sourceOrder) throw new NotFoundException('Source order not found');
 
       for (const o of [targetOrder, sourceOrder]) {
+        assertAppOrderEditable(o);
         if (['completed', 'cancelled', 'pending_approval'].includes(o.status)) {
           throw new BadRequestException(
             `Order ${o.orderNumber} is ${o.status} and cannot be merged`,
@@ -4556,6 +4742,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, sourceOrder) => {
+        assertAppOrderEditable(sourceOrder);
         const modifiableStatuses = ['active', 'preparing', 'ready'];
         if (!modifiableStatuses.includes(sourceOrder.status)) {
           throw new BadRequestException(
@@ -4766,6 +4953,7 @@ export class OrderService {
       businessId,
       orderId,
       async (tx, existing) => {
+        assertAppOrderEditable(existing);
         if (existing.status !== 'active') {
           throw new BadRequestException('Cannot modify a non-active order');
         }
@@ -5272,6 +5460,10 @@ export class OrderService {
         ...(tableQrPin && { tableQrPin }),
         staffName: order.staffName,
         orderType: order.orderType,
+        // AG-03: "SWIGGY #4521" on the ticket header (null on other orders).
+        orderSource: order.orderSource,
+        channel: order.channel ?? null,
+        externalOrderId: order.externalOrderId ?? null,
         // Kitchen lines only: ready-to-serve lines are handed over at the
         // till and never reach the kitchen, on the first print or a reprint.
         items: (order.items as unknown as OrderItem[]).filter(isKitchenLine),
@@ -5618,6 +5810,13 @@ export class OrderService {
       gstin: businessInfo?.gstin || businessInfo?.taxId,
       receiptNumber: order.invoiceNumber || order.orderNumber,
       callNumber: order.dailyNumber ?? undefined,
+      ...(summary.order.channel && {
+        appOrder: aggregatorOrderLabel(
+          summary.order.channel,
+          summary.order.externalOrderId,
+        ).toUpperCase(),
+      }),
+      ...(summary.pricing.taxNote && { taxNote: summary.pricing.taxNote }),
       tableName: order.tableNumber || order.table?.displayName,
       captainName: order.staffName || order.staff?.name,
       items: items

@@ -73,6 +73,7 @@ import { ResourceModule } from './modules/resource';
 import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
+import { AggregatorModule } from './modules/aggregator';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
@@ -171,6 +172,7 @@ import { MediaModule } from './modules/media';
     DeliveryModule,
     WaitlistModule,
     PurchaseOrderModule,
+    AggregatorModule,
     AccountingModule,
     PaymentCredentialsModule,
     CustomerAuthModule,

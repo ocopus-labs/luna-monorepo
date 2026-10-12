@@ -11,6 +11,7 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import {
+  aggregatorSettingsOf,
   INVOICE_PREFIX_MAX_LENGTH,
   INVOICE_PREFIX_PATTERN,
   isValidInvoicePrefix,
@@ -35,6 +36,7 @@ import {
   buildGstReturn,
   type GstFigures,
   type GstHsnRow,
+  type GstEcoSupplies,
   type GstRateSlab,
   type GstReturn,
 } from './utils/gst-return';
@@ -80,6 +82,8 @@ export interface GstSummary {
   supplies: GstReturn['supplies'];
   /** Completed refunds in the period, reported as credit notes. */
   creditNotes: CreditNoteSummary;
+  /** AG-04: GSTR-1 Table 14(b), app orders whose GST the operator pays. */
+  ecoSupplies: GstEcoSupplies;
   /** Invoices minus credit notes. */
   net: GstFigures;
   /** Tax on invoices minus tax on credit notes (may be negative). */
@@ -337,6 +341,7 @@ export class TaxService {
       hsnSummary: ret.hsnSummary,
       supplies: ret.supplies,
       creditNotes: ret.creditNotes,
+      ecoSupplies: ret.ecoSupplies,
       net: ret.net,
       netTaxLiability: ret.netTaxLiability,
       netTaxLiabilityLabel: ret.netTaxLiabilityLabel,
@@ -367,15 +372,35 @@ export class TaxService {
       businessId,
       invoices.map((o) => o.customerId),
     );
-    const creditNotes = await loadCreditNotes(this.prisma, businessId, {
+    const window = {
       start: range.start,
       end: range.end,
       timeZone: range.timeZone,
       currency,
-    });
+    };
+    const [creditNotes, ecoCreditNotes, business] = await Promise.all([
+      loadCreditNotes(this.prisma, businessId, window),
+      loadCreditNotes(this.prisma, businessId, {
+        ...window,
+        taxRegime: 'ecom_9_5',
+      }),
+      this.prisma.restaurant.findUnique({
+        where: { id: businessId },
+        select: { settings: true },
+      }),
+    ]);
+    // Table 14(b) is reported per operator GSTIN (Settings › Online apps).
+    const operatorGstins = new Map(
+      aggregatorSettingsOf(business?.settings).channels.map((c) => [
+        c.channel as string,
+        c.operatorGstin,
+      ]),
+    );
     return buildGstReturn({
       invoices,
       creditNotes,
+      ecoCreditNotes,
+      operatorGstins,
       buyers,
       timeZone: range.timeZone,
       placeOfSupply:

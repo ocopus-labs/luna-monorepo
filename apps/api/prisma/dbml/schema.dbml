@@ -890,6 +890,13 @@ placement, also kept in `customerInfo.trackingToken` for older readers).
 Globally unique: the public track routes have no business context, so
 they look the order up by this column alone. Null on staff orders and on
 orders split off another (the token stays with the order it was issued to).']
+  channel String [note: 'AG-02: the delivery app of an `aggregator` order (`AGGREGATOR_CHANNELS`:
+swiggy | zomato | other); null on every other order. Not `orderChannel`,
+the older free-text analytics label.']
+  externalOrderId String [note: 'AG-02: the app\'s own order id, normalised (`normalizeExternalOrderId`).
+Unique per business and channel, so one app order is keyed in once.']
+  taxRegime String [not null, default: 'regular', note: 'AG-02: `ORDER_TAX_REGIMES`, set by the server only. `ecom_9_5`: the
+operator pays the GST (s.9(5)); no output GST, GSTR-1 Table 14(b).']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   customer customers
@@ -908,6 +915,7 @@ orders split off another (the token stays with the order it was issued to).']
     (restaurantId, idempotencyKey) [unique]
     (restaurantId, invoiceNumber) [unique]
     (restaurantId, businessDay, dailyNumber) [unique]
+    (restaurantId, channel, externalOrderId) [unique]
   }
 }
 
