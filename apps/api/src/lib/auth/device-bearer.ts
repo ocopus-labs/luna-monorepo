@@ -89,7 +89,7 @@ export const deviceBearer = (lookup: DeviceSessionLookup): BetterAuthPlugin =>
           matcher(context) {
             return Boolean(
               context.request?.headers.get('authorization') ||
-                context.headers?.get('authorization'),
+              context.headers?.get('authorization'),
             );
           },
           handler: createAuthMiddleware(async (c) => {
@@ -128,8 +128,7 @@ export const deviceBearer = (lookup: DeviceSessionLookup): BetterAuthPlugin =>
               }
             }
             const created = ctx.context.newSession?.session as
-              | { deviceId?: string | null }
-              | undefined;
+              { deviceId?: string | null } | undefined;
             if (created?.deviceId) {
               ctx.setHeader(DEVICE_ID_RESPONSE_HEADER, created.deviceId);
             }
@@ -154,7 +153,9 @@ export function trustedOriginsFor(
 }
 
 /** Refuse a sign-in on a device (Better Auth turns it into a 403 body). */
-function refuseSignIn(code: 'DEVICE_SIGN_IN_FORBIDDEN' | 'DEVICE_LIMIT_REACHED') {
+function refuseSignIn(
+  code: 'DEVICE_SIGN_IN_FORBIDDEN' | 'DEVICE_LIMIT_REACHED',
+) {
   return code === 'DEVICE_LIMIT_REACHED'
     ? new APIError('FORBIDDEN', {
         code: 'DEVICE_LIMIT_REACHED',
@@ -168,7 +169,12 @@ function refuseSignIn(code: 'DEVICE_SIGN_IN_FORBIDDEN' | 'DEVICE_LIMIT_REACHED')
 
 type BindPrisma = Pick<
   PrismaClient,
-  'device' | 'user' | 'businessUser' | 'restaurant' | 'franchise' | 'franchiseUser'
+  | 'device'
+  | 'user'
+  | 'businessUser'
+  | 'restaurant'
+  | 'franchise'
+  | 'franchiseUser'
 >;
 
 export interface NewSession {
@@ -202,11 +208,19 @@ export function createDeviceSessionBinder(prisma: BindPrisma) {
     if (deviceId) {
       const device = await prisma.device.findUnique({
         where: { id: deviceId },
-        select: { id: true, kind: true, restaurantId: true, userId: true, revokedAt: true },
+        select: {
+          id: true,
+          kind: true,
+          restaurantId: true,
+          userId: true,
+          revokedAt: true,
+        },
       });
-      if (!device || device.revokedAt) throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
+      if (!device || device.revokedAt)
+        throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
       if (device.kind === 'personal') {
-        if (device.userId !== session.userId) throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
+        if (device.userId !== session.userId)
+          throw refuseSignIn('DEVICE_SIGN_IN_FORBIDDEN');
       } else {
         const membership = device.restaurantId
           ? await resolveBusinessMembership(
@@ -234,7 +248,10 @@ export function createDeviceSessionBinder(prisma: BindPrisma) {
     if (existing) {
       await prisma.device.update({
         where: { id: existing.id },
-        data: { lastSeenAt: now, ...(e.appVersion ? { appVersion: e.appVersion } : {}) },
+        data: {
+          lastSeenAt: now,
+          ...(e.appVersion ? { appVersion: e.appVersion } : {}),
+        },
       });
       return { data: { ...session, deviceId: existing.id } };
     }

@@ -253,7 +253,14 @@ export async function verifyDeviceSignatureInput(
     const key = parseDevicePublicKey(algorithm, input.key.slice(sep + 1));
     if (!key || !isDeviceKeyAlgorithm(algorithm)) return INVALID;
     if (!isDevicePlatform(input.platform)) return INVALID;
-    if (!verifyDeviceSignature(key, algorithm, payload(DEVICE_ENROLL_ID), signature)) {
+    if (
+      !verifyDeviceSignature(
+        key,
+        algorithm,
+        payload(DEVICE_ENROLL_ID),
+        signature,
+      )
+    ) {
       return INVALID;
     }
     return {
@@ -273,11 +280,22 @@ export async function verifyDeviceSignatureInput(
   if (!device || !isDeviceKeyAlgorithm(device.keyAlgorithm)) return INVALID;
   const key = parseDevicePublicKey(device.keyAlgorithm, device.publicKey);
   if (!key) return INVALID;
-  if (!verifyDeviceSignature(key, device.keyAlgorithm, payload(device.id), signature)) {
+  if (
+    !verifyDeviceSignature(
+      key,
+      device.keyAlgorithm,
+      payload(device.id),
+      signature,
+    )
+  ) {
     return INVALID;
   }
   if (device.revokedAt) {
-    return { ok: false, code: 'DEVICE_REVOKED', wipe: !!device.wipeRequestedAt };
+    return {
+      ok: false,
+      code: 'DEVICE_REVOKED',
+      wipe: !!device.wipeRequestedAt,
+    };
   }
   return {
     ok: true,
@@ -376,7 +394,10 @@ export function requestDevice(req: unknown): RequestDevice | null {
   return (req as { ocopusDevice?: RequestDevice } | null)?.ocopusDevice ?? null;
 }
 
-function refuse(res: Response, result: Exclude<DeviceVerification, { ok: true }>) {
+function refuse(
+  res: Response,
+  result: Exclude<DeviceVerification, { ok: true }>,
+) {
   const revoked = result.code === 'DEVICE_REVOKED';
   res.status(401).json({
     statusCode: 401,

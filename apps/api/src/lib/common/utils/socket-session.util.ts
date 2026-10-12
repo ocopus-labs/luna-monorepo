@@ -114,7 +114,11 @@ export async function resolveSocketUser(
   state?: { deviceState?: SocketDeviceState },
 ): Promise<SocketUser | null> {
   try {
-    if (deviceAuth && typeof deviceAuth.token === 'string' && deviceAuth.token) {
+    if (
+      deviceAuth &&
+      typeof deviceAuth.token === 'string' &&
+      deviceAuth.token
+    ) {
       const device = await verifySocketDevice(deviceAuth);
       if (!device) return null;
       const user = await lookupSession(

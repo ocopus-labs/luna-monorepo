@@ -1,0 +1,97 @@
+<script lang="ts">
+  import { toPresentedError, updateDevice, type DeviceRow } from '@ocopus/client-core';
+  import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain';
+  import { Alert, Button, Dialog, Field, Input, RadioGroup } from '@ocopus/ui';
+  import type { SettingsWorkspace } from '$lib/settings/context.svelte';
+  import { MODE_OPTIONS } from './present';
+
+  /**
+   * Rename a device, or change what it opens as (TAURI-03). The device picks
+   * the new mode up on its next heartbeat; nobody is signed out.
+   */
+  interface Props {
+    target: DeviceRow | null;
+    ws: SettingsWorkspace;
+    onSaved: (device: DeviceRow) => void;
+  }
+
+  let { target = $bindable(null), ws, onSaved }: Props = $props();
+
+  let name = $state('');
+  let mode = $state<DeviceMode>('counter');
+  let busy = $state(false);
+  let error = $state<string | null>(null);
+
+  $effect.pre(() => {
+    if (target) {
+      name = target.name;
+      mode = (target.mode ?? 'counter') as DeviceMode;
+      error = null;
+    }
+  });
+
+  const trimmed = $derived(name.trim());
+  const nameError = $derived(
+    trimmed.length === 0
+      ? 'Give it a name.'
+      : trimmed.length > DEVICE_LIMITS.nameMaxLength
+        ? `Keep it under ${DEVICE_LIMITS.nameMaxLength} characters.`
+        : '',
+  );
+  const changed = $derived(!!target && (trimmed !== target.name || mode !== target.mode));
+
+  async function save() {
+    if (!target || nameError || !changed) return;
+    busy = true;
+    error = null;
+    try {
+      const saved = await updateDevice(ws.client, ws.businessId, target.id, {
+        ...(trimmed !== target.name ? { name: trimmed } : {}),
+        ...(mode !== target.mode ? { mode } : {}),
+      });
+      target = null;
+      onSaved(saved);
+    } catch (e) {
+      error = toPresentedError(e).message;
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<Dialog.Root bind:open={() => !!target, (next) => !next && (target = null)}>
+  <Dialog.Content class="max-w-lg">
+    <Dialog.Header>
+      <Dialog.Title>Edit device</Dialog.Title>
+      <Dialog.Description>The device switches over the next time it checks in.</Dialog.Description>
+    </Dialog.Header>
+    <form
+      class="flex flex-col gap-5"
+      novalidate
+      onsubmit={(e) => {
+        e.preventDefault();
+        void save();
+      }}
+    >
+      <Field.Root invalid={!!nameError}>
+        <Field.Label>Name</Field.Label>
+        <Input bind:value={name} maxlength={DEVICE_LIMITS.nameMaxLength} autocomplete="off" />
+        <Field.Error message={nameError} />
+      </Field.Root>
+      <Field.Root>
+        <Field.Label>What it’s for</Field.Label>
+        <RadioGroup
+          options={MODE_OPTIONS}
+          value={mode}
+          onValueChange={(v) => (mode = v as DeviceMode)}
+          name="edit-device-mode"
+        />
+      </Field.Root>
+      {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+      <Dialog.Footer>
+        <Button variant="outline" onclick={() => (target = null)} disabled={busy}>Cancel</Button>
+        <Button type="submit" loading={busy} disabled={!!nameError || !changed}>Save</Button>
+      </Dialog.Footer>
+    </form>
+  </Dialog.Content>
+</Dialog.Root>

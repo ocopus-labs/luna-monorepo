@@ -75,7 +75,8 @@ const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
 const PAIRING_INVALID = () =>
   new BadRequestException({
     code: 'PAIRING_CODE_INVALID',
-    message: 'That code is wrong, expired or already used. Ask a manager for a new one.',
+    message:
+      'That code is wrong, expired or already used. Ask a manager for a new one.',
   });
 
 const DEVICE_NOT_FOUND = () =>
@@ -184,7 +185,11 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
               action: 'device.pairing_code_created',
               resource: 'device',
               resourceId: null,
-              details: { pairingCodeId: created.id, mode: dto.mode, name: dto.name ?? null },
+              details: {
+                pairingCodeId: created.id,
+                mode: dto.mode,
+                name: dto.name ?? null,
+              },
               ipAddress: ctx.ipAddress ?? undefined,
               userAgent: ctx.userAgent ?? undefined,
             },
@@ -225,7 +230,11 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     }
     return {
       id: row.id,
-      status: row.usedAt ? 'used' : row.expiresAt <= new Date() ? 'expired' : 'pending',
+      status: row.usedAt
+        ? 'used'
+        : row.expiresAt <= new Date()
+          ? 'expired'
+          : 'pending',
       expiresAt: row.expiresAt.toISOString(),
       device,
     };
@@ -256,19 +265,28 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       !verifyDeviceSignature(
         key,
         dto.keyAlgorithm,
-        devicePairingPayload({ code, timestamp: dto.timestamp, publicKey: dto.publicKey }),
+        devicePairingPayload({
+          code,
+          timestamp: dto.timestamp,
+          publicKey: dto.publicKey,
+        }),
         dto.signature,
       )
     ) {
       throw new UnauthorizedException({
         code: 'DEVICE_SIGNATURE_INVALID',
-        message: 'The device signature does not match. Check the device clock and try again.',
+        message:
+          'The device signature does not match. Check the device clock and try again.',
       });
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
       const consumed = await tx.devicePairingCode.updateMany({
-        where: { codeHash: hashPairingCode(code), usedAt: null, expiresAt: { gt: now } },
+        where: {
+          codeHash: hashPairingCode(code),
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
         data: { usedAt: now },
       });
       if (consumed.count !== 1) throw PAIRING_INVALID();
@@ -281,7 +299,8 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         select: { id: true, name: true, slug: true, type: true, status: true },
       });
       // A suspended or deleted business can't take new devices; same answer.
-      if (!business || isBusinessBlocked(business.status)) throw PAIRING_INVALID();
+      if (!business || isBusinessBlocked(business.status))
+        throw PAIRING_INVALID();
       await this.assertBelowCap(tx, business.id);
 
       const device = await tx.device.create({
@@ -338,8 +357,13 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
 
   // ── Business management (MANAGER+) ─────────────────────────────────────
 
-  async list(businessId: string, now: Date = new Date()): Promise<DeviceListResponseDto> {
-    const since = new Date(now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS);
+  async list(
+    businessId: string,
+    now: Date = new Date(),
+  ): Promise<DeviceListResponseDto> {
+    const since = new Date(
+      now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
+    );
     const rows = await this.prisma.device.findMany({
       where: {
         restaurantId: businessId,
@@ -377,15 +401,21 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         });
       }
       const data: Prisma.DeviceUpdateInput = {};
-      if (dto.name !== undefined && dto.name !== before.name) data.name = dto.name;
-      if (dto.mode !== undefined && dto.mode !== before.mode) data.mode = dto.mode;
+      if (dto.name !== undefined && dto.name !== before.name)
+        data.name = dto.name;
+      if (dto.mode !== undefined && dto.mode !== before.mode)
+        data.mode = dto.mode;
       if (Object.keys(data).length === 0) return before;
-      const updated = await tx.device.update({ where: { id: before.id }, data });
+      const updated = await tx.device.update({
+        where: { id: before.id },
+        data,
+      });
       await tx.auditLog.create({
         data: {
           restaurantId: businessId,
           userId,
-          action: data.name !== undefined ? 'device.renamed' : 'device.mode_changed',
+          action:
+            data.name !== undefined ? 'device.renamed' : 'device.mode_changed',
           resource: 'device',
           resourceId: before.id,
           details: {
@@ -421,27 +451,34 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
       });
       if (!before) throw DEVICE_NOT_FOUND();
-      return this.revokeRow(tx, before, userId, wipe, now, async (sessionsEnded) => {
-        await tx.auditLog.create({
-          data: {
-            restaurantId: businessId,
-            userId,
-            action: 'device.revoked',
-            resource: 'device',
-            resourceId: before.id,
-            details: {
-              name: before.name,
-              mode: before.mode,
-              platform: before.platform,
-              wipe,
-              sessionsEnded,
-              alreadyRevoked: !!before.revokedAt,
+      return this.revokeRow(
+        tx,
+        before,
+        userId,
+        wipe,
+        now,
+        async (sessionsEnded) => {
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId,
+              userId,
+              action: 'device.revoked',
+              resource: 'device',
+              resourceId: before.id,
+              details: {
+                name: before.name,
+                mode: before.mode,
+                platform: before.platform,
+                wipe,
+                sessionsEnded,
+                alreadyRevoked: !!before.revokedAt,
+              },
+              ipAddress: ctx.ipAddress ?? undefined,
+              userAgent: ctx.userAgent ?? undefined,
             },
-            ipAddress: ctx.ipAddress ?? undefined,
-            userAgent: ctx.userAgent ?? undefined,
-          },
-        });
-      });
+          });
+        },
+      );
     });
     this.dropSockets(device.id, businessId);
     const [out] = await this.present([device]);
@@ -466,8 +503,11 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
       Object.keys(data).length > 0
         ? await tx.device.update({ where: { id: before.id }, data })
         : before;
-    const ended = await tx.session.deleteMany({ where: { deviceId: before.id } });
-    if (Object.keys(data).length > 0 || ended.count > 0) await audit(ended.count);
+    const ended = await tx.session.deleteMany({
+      where: { deviceId: before.id },
+    });
+    if (Object.keys(data).length > 0 || ended.count > 0)
+      await audit(ended.count);
     return device;
   }
 
@@ -507,8 +547,13 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
 
   // ── Personal devices (their owner) ─────────────────────────────────────
 
-  async listPersonal(userId: string, now: Date = new Date()): Promise<PersonalDeviceListResponseDto> {
-    const since = new Date(now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS);
+  async listPersonal(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<PersonalDeviceListResponseDto> {
+    const since = new Date(
+      now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
+    );
     const rows = await this.prisma.device.findMany({
       where: {
         userId,
@@ -534,17 +579,24 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
         where: { id: deviceId, userId, kind: 'personal' },
       });
       if (!before) throw DEVICE_NOT_FOUND();
-      return this.revokeRow(tx, before, userId, false, now, async (sessionsEnded) => {
-        await writePlatformAudit(tx, {
-          actorUserId: userId,
-          action: 'device.revoked',
-          targetType: 'device',
-          targetId: before.id,
-          after: { platform: before.platform, sessionsEnded },
-          ip: ctx.ipAddress ?? null,
-          userAgent: ctx.userAgent ?? null,
-        });
-      });
+      return this.revokeRow(
+        tx,
+        before,
+        userId,
+        false,
+        now,
+        async (sessionsEnded) => {
+          await writePlatformAudit(tx, {
+            actorUserId: userId,
+            action: 'device.revoked',
+            targetType: 'device',
+            targetId: before.id,
+            after: { platform: before.platform, sessionsEnded },
+            ip: ctx.ipAddress ?? null,
+            userAgent: ctx.userAgent ?? null,
+          });
+        },
+      );
     });
     this.dropSockets(device.id, null);
     const [out] = await this.present([device]);
@@ -569,7 +621,10 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
   }
 
   /** Rows → DTOs, with who paired/revoked them and who is signed in. */
-  private async present(rows: Device[], now: Date = new Date()): Promise<DeviceDto[]> {
+  private async present(
+    rows: Device[],
+    now: Date = new Date(),
+  ): Promise<DeviceDto[]> {
     if (rows.length === 0) return [];
     const ids = rows.map((r) => r.id);
     // Sessions are found through devices already scoped to the tenant.

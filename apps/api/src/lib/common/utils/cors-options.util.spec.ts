@@ -34,7 +34,10 @@ describe('native app origins', () => {
     const signed = corsOptionsFor({
       method: 'GET',
       originalUrl: '/api/v1/business/b/devices',
-      headers: { origin: 'https://tauri.localhost', 'x-ocopus-device-sig': 's' },
+      headers: {
+        origin: 'https://tauri.localhost',
+        'x-ocopus-device-sig': 's',
+      },
     });
     expect(signed).toMatchObject({
       origin: 'https://tauri.localhost',

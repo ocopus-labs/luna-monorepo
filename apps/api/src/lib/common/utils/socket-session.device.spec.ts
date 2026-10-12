@@ -24,7 +24,9 @@ function device() {
     userId: null,
     kind: 'shared',
     mode: 'kitchen',
-    publicKey: publicKey.export({ type: 'spki', format: 'der' }).toString('base64'),
+    publicKey: publicKey
+      .export({ type: 'spki', format: 'der' })
+      .toString('base64'),
     keyAlgorithm: 'ed25519',
     revokedAt: null,
     wipeRequestedAt: null,
@@ -35,7 +37,13 @@ function device() {
     timestamp: String(ts),
     signature: sign(
       null,
-      Buffer.from(deviceSigningPayload({ deviceId: DEVICE, timestamp: ts, ...DEVICE_SOCKET_SIGNING })),
+      Buffer.from(
+        deviceSigningPayload({
+          deviceId: DEVICE,
+          timestamp: ts,
+          ...DEVICE_SOCKET_SIGNING,
+        }),
+      ),
       privateKey,
     ).toString('base64url'),
   });
@@ -46,10 +54,14 @@ function device() {
 function api() {
   return {
     getSession: jest.fn(async ({ headers }: { headers: Headers }) => {
-      if (headers.get('authorization') === 'Bearer tok.sig' && readVerifiedDevice(headers) === DEVICE) {
+      if (
+        headers.get('authorization') === 'Bearer tok.sig' &&
+        readVerifiedDevice(headers) === DEVICE
+      ) {
         return { user: { id: 'u1' }, session: { id: 's1' } };
       }
-      if (headers.get('cookie') === 'session=web') return { user: { id: 'web-user' }, session: { id: 's2' } };
+      if (headers.get('cookie') === 'session=web')
+        return { user: { id: 'web-user' }, session: { id: 's2' } };
       return null;
     }),
   };
@@ -63,7 +75,11 @@ describe('socket auth for native apps', () => {
     setSocketDeviceResolver({ findDevice: async () => rec });
     const client = { data: {}, handshake: { headers: {}, auth: auth() } };
     expect(await getSocketUser(client, api())).toEqual({ id: 'u1' });
-    expect(socketDevice(client)).toMatchObject({ id: DEVICE, restaurantId: 'biz-1', kind: 'shared' });
+    expect(socketDevice(client)).toMatchObject({
+      id: DEVICE,
+      restaurantId: 'biz-1',
+      kind: 'shared',
+    });
   });
 
   it('is anonymous with a bad signature, a stale one or no registry', async () => {
@@ -71,27 +87,42 @@ describe('socket auth for native apps', () => {
     const a = api();
     expect(await resolveSocketUser(a, {}, auth())).toBeNull(); // no resolver wired: fail closed
     setSocketDeviceResolver({ findDevice: async () => rec });
-    expect(await resolveSocketUser(a, {}, { ...auth(), signature: 'AAAA' })).toBeNull();
-    expect(await resolveSocketUser(a, {}, auth(Date.now() - 60 * 60_000))).toBeNull();
+    expect(
+      await resolveSocketUser(a, {}, { ...auth(), signature: 'AAAA' }),
+    ).toBeNull();
+    expect(
+      await resolveSocketUser(a, {}, auth(Date.now() - 60 * 60_000)),
+    ).toBeNull();
     expect(a.getSession).not.toHaveBeenCalled();
   });
 
   it('never falls back to cookies when a token is presented', async () => {
     const { rec, auth } = device();
     setSocketDeviceResolver({ findDevice: async () => rec });
-    expect(await resolveSocketUser(api(), { cookie: 'session=web' }, { ...auth(), signature: 'AAAA' })).toBeNull();
+    expect(
+      await resolveSocketUser(
+        api(),
+        { cookie: 'session=web' },
+        { ...auth(), signature: 'AAAA' },
+      ),
+    ).toBeNull();
   });
 
   it('ignores a forged internal stamp on a browser handshake', async () => {
     const a = api();
-    const headers = { authorization: 'Bearer tok.sig', [DEVICE_VERIFIED_HEADER]: deviceVerifiedStamp(DEVICE) };
+    const headers = {
+      authorization: 'Bearer tok.sig',
+      [DEVICE_VERIFIED_HEADER]: deviceVerifiedStamp(DEVICE),
+    };
     expect(await resolveSocketUser(a, headers)).toBeNull();
     const seen = a.getSession.mock.calls[0][0].headers as Headers;
     expect(seen.get(DEVICE_VERIFIED_HEADER)).toBeNull();
   });
 
   it('keeps browser cookie sockets working', async () => {
-    expect(await resolveSocketUser(api(), { cookie: 'session=web' })).toEqual({ id: 'web-user' });
+    expect(await resolveSocketUser(api(), { cookie: 'session=web' })).toEqual({
+      id: 'web-user',
+    });
   });
 
   it('re-checks the device on every privileged message: revoked → anonymous', async () => {
