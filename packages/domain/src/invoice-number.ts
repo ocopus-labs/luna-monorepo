@@ -32,12 +32,16 @@
 /** Rule 46(b): at most 16 characters. */
 export const INVOICE_NUMBER_MAX_LENGTH = 16;
 
-/** Rule 46(b): letters, digits, `-` and `/`, 1–16 characters. */
-export const INVOICE_NUMBER_PATTERN = /^[A-Za-z0-9/-]{1,16}$/;
+/**
+ * Rule 46(b): letters, digits, `-` and `/`, 1–16 characters. Also starts with
+ * a letter or 1–9, as the e-invoice schema (`DocDtls.No`) requires, so a
+ * number we issue can always be reported to the IRP unchanged.
+ */
+export const INVOICE_NUMBER_PATTERN = /^[A-Za-z1-9][A-Za-z0-9/-]{0,15}$/;
 
-/** A new invoice prefix: 1–4 letters or digits (no separators). */
+/** A new invoice prefix: 1–4 letters or digits, not starting with 0. */
 export const INVOICE_PREFIX_MAX_LENGTH = 4;
-export const INVOICE_PREFIX_PATTERN = /^[A-Za-z0-9]{1,4}$/;
+export const INVOICE_PREFIX_PATTERN = /^[A-Za-z1-9][A-Za-z0-9]{0,3}$/;
 
 /** Used when a business has no usable prefix. */
 export const DEFAULT_INVOICE_PREFIX = 'INV';
@@ -77,13 +81,14 @@ export function isCompliantInvoiceNumber(value: string): boolean {
 /**
  * The prefix the compact shape prints for a stored prefix. A valid one is used
  * as is. An older, longer one (up to 20 characters, possibly with `/`, `-` or
- * anything else) keeps its letters and digits, in order, and the first 4 of
- * them are used: `INV-KOL` → `INVK`, `RESTO/2026` → `REST`. Nothing usable →
+ * anything else) keeps its letters and digits, in order, drops leading
+ * zeros, and the first 4 are used: `INV-KOL` → `INVK`, `RESTO/2026` →
+ * `REST`, `0INV` → `INV`. Nothing usable →
  * `INV`. The stored setting is never rewritten; Settings › Tax shows the
  * derived prefix and asks the owner to choose one of up to 4 characters.
  */
 export function compactInvoicePrefix(stored: string | null | undefined): string {
-  const cleaned = (stored ?? '').replace(/[^A-Za-z0-9]/g, '');
+  const cleaned = (stored ?? '').replace(/[^A-Za-z0-9]/g, '').replace(/^0+/, '');
   return cleaned.slice(0, INVOICE_PREFIX_MAX_LENGTH) || DEFAULT_INVOICE_PREFIX;
 }
 

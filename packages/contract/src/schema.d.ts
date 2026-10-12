@@ -18448,7 +18448,8 @@ export interface components {
             financialYearStart?: number;
             gstConfig?: components["schemas"]["GstConfigDto"];
             /**
-             * @description 1–4 letters or digits, so every invoice number fits CGST Rule 46(b)'s 16
+             * @description 1–4 letters or digits, not starting with 0 (the e-invoice schema refuses
+             *     a leading 0), so every invoice number fits CGST Rule 46(b)'s 16
              *     characters (`INV2627/000123`). Omit it to keep the stored prefix (an
              *     older, longer one stays as it is; numbers derive a compliant prefix).
              */

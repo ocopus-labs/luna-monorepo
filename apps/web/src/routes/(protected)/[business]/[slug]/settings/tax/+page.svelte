@@ -134,7 +134,7 @@
         if (d.legalName.length > 255) e.legalName = 'Keep it to 255 characters.';
         if (!d.regionCode) e.regionCode = 'Choose the state you are registered in.';
         if (prefixChanged(d) && !isValidInvoicePrefix(d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX))
-          e.invoicePrefix = `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers, with no spaces or symbols.`;
+          e.invoicePrefix = `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers, with no spaces or symbols, not starting with 0.`;
         return e;
       },
       save: async (d) => {
@@ -254,9 +254,13 @@
       : null,
   );
   const example = $derived(preview?.thisYear ?? '');
-  /** The stored prefix can't be used as is and the owner hasn't replaced it yet. */
-  const legacyPrefix = $derived(
-    !!gstForm.draft && !prefixChanged(gstForm.draft) && !isValidInvoicePrefix(storedPrefix),
+  /** The stored prefix can't be used as is (until a new one is saved). */
+  const legacyPrefix = $derived(!!gstForm.draft && !isValidInvoicePrefix(storedPrefix));
+  /** How the stored prefix prints, for the warning (independent of the draft). */
+  const storedPreview = $derived(
+    gstForm.draft && legacyPrefix
+      ? invoiceNumberPreview(storedPrefix, Number(gstForm.draft.financialYearStart), ws.timezone)
+      : null,
   );
   const interState = $derived(
     !!gstForm.draft &&
@@ -407,13 +411,21 @@
           </Field.Root>
         </div>
 
-        {#if legacyPrefix && preview}
-          <Alert tone="warning" title="Choose a shorter invoice prefix" role="status">
-            GST invoice numbers can be at most {INVOICE_NUMBER_MAX_LENGTH} characters, so your prefix
-            <span class="font-mono">{storedPrefix}</span> is shortened to
-            <span class="font-mono">{preview.derivedPrefix}</span> on new invoices, for example
-            <span class="font-mono">{preview.thisYear}</span>. Invoices already issued keep their numbers.
-            Enter a prefix of up to {INVOICE_PREFIX_MAX_LENGTH} letters or numbers to use your own.
+        {#if storedPreview}
+          <Alert tone="warning" title="Choose a new invoice prefix" role="status">
+            GST invoice numbers can be at most {INVOICE_NUMBER_MAX_LENGTH} characters.
+            {#if storedPreview.format === 'compact'}
+              New invoices use <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
+              <span class="font-mono">{storedPrefix}</span>, for example
+              <span class="font-mono">{storedPreview.thisYear}</span>.
+            {:else}
+              From {storedPreview.nextFinancialYear}, new invoices will use
+              <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
+              <span class="font-mono">{storedPrefix}</span>, for example
+              <span class="font-mono">{storedPreview.nextYear}</span>.
+            {/if}
+            Invoices you've already issued keep their numbers. Enter up to {INVOICE_PREFIX_MAX_LENGTH} letters or
+            numbers below to choose your own.
           </Alert>
         {/if}
 
@@ -421,17 +433,16 @@
           <Field.Label>Invoice prefix</Field.Label>
           <Input
             bind:value={d.invoicePrefix}
-            maxlength={legacyPrefix ? undefined : INVOICE_PREFIX_MAX_LENGTH}
+            maxlength={legacyPrefix && !prefixChanged(d) ? undefined : INVOICE_PREFIX_MAX_LENGTH}
             autocapitalize="characters"
             spellcheck={false}
             class="max-w-40 font-mono"
           />
           <Field.Description>
-            Up to {INVOICE_PREFIX_MAX_LENGTH} letters or numbers, so each invoice number stays within GST's
-            {INVOICE_NUMBER_MAX_LENGTH}-character limit. Numbers this financial year look like
-            <span class="font-mono text-foreground">{example}</span>{#if preview?.nextYear}. From
-              {preview.nextFinancialYear} they use the shorter
-              <span class="font-mono text-foreground">{preview.nextYear}</span>{/if}.
+            Up to {INVOICE_PREFIX_MAX_LENGTH} letters or numbers. GST limits invoice numbers to
+            {INVOICE_NUMBER_MAX_LENGTH} characters. This financial year they look like
+            <span class="font-mono text-foreground">{example}</span>{#if preview?.nextYear}; from
+              {preview.nextFinancialYear}, like <span class="font-mono text-foreground">{preview.nextYear}</span>{/if}.
           </Field.Description>
           <Field.Error message={ge.invoicePrefix} />
         </Field.Root>

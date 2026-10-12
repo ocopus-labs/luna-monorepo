@@ -92,7 +92,8 @@ export class UpdateTaxSettingsDto {
   defaultTaxRate?: number;
 
   /**
-   * 1–4 letters or digits, so every invoice number fits CGST Rule 46(b)'s 16
+   * 1–4 letters or digits, not starting with 0 (the e-invoice schema refuses
+   * a leading 0), so every invoice number fits CGST Rule 46(b)'s 16
    * characters (`INV2627/000123`). Omit it to keep the stored prefix (an
    * older, longer one stays as it is; numbers derive a compliant prefix).
    */
@@ -102,8 +103,9 @@ export class UpdateTaxSettingsDto {
   @IsOptional()
   @IsString()
   @MaxLength(4)
-  @Matches(/^[A-Za-z0-9]{1,4}$/, {
-    message: 'invoicePrefix must be 1 to 4 letters or numbers',
+  @Matches(/^[A-Za-z1-9][A-Za-z0-9]{0,3}$/, {
+    message:
+      'invoicePrefix must be 1 to 4 letters or numbers, not starting with 0',
   })
   invoicePrefix?: string;
 

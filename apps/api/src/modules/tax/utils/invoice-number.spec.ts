@@ -133,9 +133,9 @@ describe('UpdateTaxSettingsDto.invoicePrefix', () => {
   });
 
   it('agrees with the shared rule for every short candidate', async () => {
-    const next = (i: number) => 'Ab9-/ é'[i % 7];
+    const next = (i: number) => 'Ab90-/ é'[i % 8];
     for (let len = 0; len <= 6; len++) {
-      for (let k = 0; k < 7; k++) {
+      for (let k = 0; k < 8; k++) {
         const value = Array.from({ length: len }, (_, i) => next(i + k)).join(
           '',
         );
@@ -146,7 +146,15 @@ describe('UpdateTaxSettingsDto.invoicePrefix', () => {
   });
 
   it('refuses anything that could push a number past 16 characters', async () => {
-    for (const bad of ['', 'INVOI', 'IN-V', 'IN/V', 'IN V', 'A'.repeat(20)]) {
+    for (const bad of [
+      '',
+      'INVOI',
+      'IN-V',
+      'IN/V',
+      'IN V',
+      '0INV',
+      'A'.repeat(20),
+    ]) {
       expect((await errorsFor(bad)).length).toBeGreaterThan(0);
     }
   });

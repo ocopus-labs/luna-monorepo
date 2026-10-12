@@ -1026,7 +1026,7 @@ export const ERROR_CODES = {
     httpStatus: 400,
     area: 'business',
     description:
-      'A new `invoicePrefix` must be 1–4 letters or digits, so every invoice number fits the 16-character GST limit (CGST Rule 46(b)). `details` = {maxLength, pattern}.',
+      'A new `invoicePrefix` must be 1–4 letters or digits, not starting with 0, so every invoice number fits the 16-character GST limit (CGST Rule 46(b)). `details` = {maxLength, pattern}.',
   },
   ONLINE_ORDERING_INVALID: {
     httpStatus: 400,

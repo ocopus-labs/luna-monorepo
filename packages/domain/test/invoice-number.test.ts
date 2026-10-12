@@ -16,6 +16,8 @@ import {
 
 /** Rule 46(b), restated independently of the module under test. */
 const RULE_46 = /^[A-Za-z0-9/-]{1,16}$/;
+/** The e-invoice `DocDtls.No` first character: a letter or 1–9. */
+const IRP_FIRST = /^[A-Za-z1-9]/;
 
 /** Small seeded PRNG (mulberry32) so the generated cases are reproducible. */
 function rng(seed: number): () => number {
@@ -85,8 +87,8 @@ describe('financial year (business time zone)', () => {
 
 describe('prefix', () => {
   it('a new prefix is 1–4 letters or digits', () => {
-    for (const ok of ['A', 'INV', 'inv1', 'AB12', '2026']) expect(isValidInvoicePrefix(ok)).toBe(true);
-    for (const bad of ['', 'INVOI', 'IN-V', 'IN/V', 'IN V', 'INVÉ'])
+    for (const ok of ['A', 'INV', 'inv1', 'AB12', '2026', 'A0']) expect(isValidInvoicePrefix(ok)).toBe(true);
+    for (const bad of ['', 'INVOI', 'IN-V', 'IN/V', 'IN V', 'INVÉ', '0INV', '0'])
       expect(isValidInvoicePrefix(bad)).toBe(false);
   });
 
@@ -96,6 +98,8 @@ describe('prefix', () => {
     expect(compactInvoicePrefix('RESTO/2026')).toBe('REST');
     expect(compactInvoicePrefix('a b')).toBe('ab');
     expect(compactInvoicePrefix('--//')).toBe('INV');
+    expect(compactInvoicePrefix('0-INV')).toBe('INV');
+    expect(compactInvoicePrefix('000')).toBe('INV');
     expect(compactInvoicePrefix('')).toBe('INV');
     expect(compactInvoicePrefix(null)).toBe('INV');
     expect(invoicePrefixNeedsChange('INV-KOL')).toBe(true);
@@ -113,6 +117,8 @@ describe('compact format', () => {
     // 7-digit headroom while it still fits 16.
     expect(compactInvoiceNumber('ABCD', '2027-28', 9999999)).toBe('ABCD2728/9999999');
     expect(() => compactInvoiceNumber('ABCD', '2027-28', 10000000)).toThrow(RangeError);
+    expect(compactInvoiceNumber('ABC', '2027-28', 1000000, 'credit_note')).toBe('ABC2728/C1000000');
+    expect(() => compactInvoiceNumber('ABCD', '2027-28', 1000000, 'credit_note')).toThrow(RangeError);
   });
 
   it('rejects a non-positive or fractional sequence', () => {
@@ -144,7 +150,7 @@ describe('every prefix ≤ 20 characters and sequence ≤ 999 999 gives a Rule 4
               sequence,
               series: s,
             });
-            if (!RULE_46.test(number)) throw new Error(`${JSON.stringify(prefix)} ${fy} ${sequence} → ${number}`);
+            if (!RULE_46.test(number) || !IRP_FIRST.test(number)) throw new Error(`${JSON.stringify(prefix)} ${fy} ${sequence} → ${number}`);
             if (!isCompliantInvoiceNumber(number)) throw new Error(number);
             checked++;
           }
@@ -170,6 +176,11 @@ describe('transition rule', () => {
     expect(at('RESTO-KOL', 1)).toEqual({ number: 'REST2627/000001', format: 'compact' });
     // A prefix outside the charset switches too.
     expect(at('IN V', 1)).toEqual({ number: 'INV2627/000001', format: 'compact' });
+    // So does one the e-invoice schema would refuse (leading 0 or separator).
+    expect(at('0A', 1)).toEqual({ number: 'A2627/000001', format: 'compact' });
+    expect(at('/A', 1)).toEqual({ number: 'A2627/000001', format: 'compact' });
+    // A short prefix with a separator still fits the old shape this year.
+    expect(at('R-1', 1)).toEqual({ number: 'R-1/2026-27/0001', format: 'legacy' });
   });
 
   it('from FY 2027-28 every number is compact', () => {

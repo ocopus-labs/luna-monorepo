@@ -167,6 +167,7 @@ describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
     const { service, tx } = makeMocks();
     for (const invoicePrefix of [
       'INVOICE',
+      '0INV',
       'IN-V',
       'IN/V',
       '',

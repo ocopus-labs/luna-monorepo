@@ -129,7 +129,7 @@ export class TaxService {
       if (!isValidInvoicePrefix(prefix)) {
         throw new BadRequestException({
           code: 'INVOICE_PREFIX_INVALID',
-          message: `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers for the invoice prefix, so invoice numbers stay within 16 characters.`,
+          message: `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers for the invoice prefix, not starting with 0, so invoice numbers stay within 16 characters.`,
           details: {
             maxLength: INVOICE_PREFIX_MAX_LENGTH,
             pattern: INVOICE_PREFIX_PATTERN.source,
