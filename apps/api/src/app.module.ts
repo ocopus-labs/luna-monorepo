@@ -75,6 +75,7 @@ import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
 import { AggregatorModule } from './modules/aggregator';
+import { DailySummaryModule } from './modules/daily-summary';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
@@ -114,9 +115,14 @@ import { MediaModule } from './modules/media';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const redisUrl = config.get<string>('REDIS_URL');
+        // BULLMQ_PREFIX (optional, default BullMQ's `bull`): lets a second
+        // local API share one Redis without its workers taking the first
+        // one's jobs (agents' test APIs on pos_test).
+        const prefix = config.get<string>('BULLMQ_PREFIX')?.trim() || undefined;
         if (redisUrl) {
           const url = new URL(redisUrl);
           return {
+            ...(prefix && { prefix }),
             connection: {
               host: url.hostname,
               port: parseInt(url.port || '6379'),
@@ -124,7 +130,10 @@ import { MediaModule } from './modules/media';
             },
           };
         }
-        return { connection: { host: 'localhost', port: 6379 } };
+        return {
+          ...(prefix && { prefix }),
+          connection: { host: 'localhost', port: 6379 },
+        };
       },
     }),
     ScheduleModule.forRoot(),
@@ -175,6 +184,7 @@ import { MediaModule } from './modules/media';
     WaitlistModule,
     PurchaseOrderModule,
     AggregatorModule,
+    DailySummaryModule,
     AccountingModule,
     PaymentCredentialsModule,
     CustomerAuthModule,

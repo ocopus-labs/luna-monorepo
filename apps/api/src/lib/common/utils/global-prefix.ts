@@ -27,6 +27,8 @@ export const GLOBAL_PREFIX_OPTIONS = {
     // Platform billing on Razorpay (BE-RZP-08). Not under webhook/razorpay:
     // that one's :businessId route would swallow it.
     'webhook/rzp-billing',
+    // Meta WhatsApp Cloud API: delivery statuses and STOP (WA-04).
+    'webhook/whatsapp',
     'health',
     'health/{*path}',
     'api/auth/{*path}',

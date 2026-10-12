@@ -21,10 +21,6 @@ export class NotificationConfigService {
     return !!(this.twilioAccountSid && this.twilioAuthToken);
   }
 
-  get twilioWhatsappNumber(): string {
-    return this.configService.get('TWILIO_WHATSAPP_NUMBER', '');
-  }
-
   get firebaseProjectId(): string {
     return this.configService.get('FIREBASE_PROJECT_ID', '');
   }

@@ -61,3 +61,9 @@ export {
   type BillingNoticeData,
   type BillingNoticeAction,
 } from './billing-notice.template';
+
+// The owner's daily summary (WA-06)
+export {
+  dailySummaryEmailTemplate,
+  type DailySummaryEmailData,
+} from './daily-summary.template';

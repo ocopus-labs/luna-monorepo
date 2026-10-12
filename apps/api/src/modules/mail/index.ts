@@ -7,3 +7,4 @@ export type {
   SendEmailResponse,
 } from './interfaces/mail.interface';
 export { mailConfig } from './config/mail.config';
+export type { DailySummaryEmailData } from './templates/daily-summary.template';

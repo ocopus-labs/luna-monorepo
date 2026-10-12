@@ -125,6 +125,8 @@ model Restaurant {
   appointments          Appointment[]
   staffCommissions      StaffCommission[]
   resources             Resource[]
+  summaryRecipients     NotificationRecipient[]
+  summaryDeliveries     DailySummaryDelivery[]
 
   @@index([ownerId])
   @@index([slug])
@@ -182,6 +184,7 @@ model User {
   agentFeedback          AgentFeedback[]
   agentUsageDaily        AgentUsageDaily[]
   agentConsents          AgentConsent[]
+  summaryRecipients      NotificationRecipient[] @relation("NotificationRecipientUser")
 
   @@index([email])
   @@index([createdAt(sort: Desc), id(sort: Desc)])
@@ -3344,6 +3347,88 @@ model NotificationLog {
   @@index([recipientId])
   @@index([createdAt(sort: Desc)])
   @@map("notification_logs")
+}
+
+/// A recipient of the owner's daily summary (restroiq-gaps-brief §1.7,
+/// WA-03): a member of the business, on WhatsApp or email. The address is
+/// staff/owner contact data (our own users, not the `Customer` domain) and is
+/// still encrypted at rest (`encryptField`); `address_hash` is a keyed HMAC of
+/// the normalised address for STOP lookups and dedupe, never a plain hash.
+/// The member's role is re-checked every time a summary is sent.
+model NotificationRecipient {
+  id                  String    @id @default(uuid())
+  restaurantId        String    @map("restaurant_id")
+  /// The member it belongs to; their role is checked at send time.
+  userId              String    @map("user_id")
+  /// whatsapp | email
+  channel             String
+  /// E.164 or email, `encryptField`.
+  addressEnc          String    @map("address_enc")
+  /// HMAC-SHA256 of the normalised address (`notificationAddressHash`).
+  addressHash         String    @map("address_hash")
+  /// The last four digits (WhatsApp) for the masked list; '' for email.
+  addressLast4        String    @default("") @map("address_last4")
+  /// pending | active | stopped
+  status              String    @default("pending")
+  verifiedAt          DateTime? @map("verified_at")
+  optInAt             DateTime? @map("opt_in_at")
+  noticeVersion       String?   @map("notice_version")
+  stoppedAt           DateTime? @map("stopped_at")
+  /// stop_keyword (WhatsApp STOP) | account (Account › Notifications)
+  stoppedVia          String?   @map("stopped_via")
+  /// SHA-256 of the pending 6-digit code (with the recipient id); null once verified.
+  codeHash            String?   @map("code_hash")
+  codeExpiresAt       DateTime? @map("code_expires_at")
+  codeAttempts        Int       @default(0) @map("code_attempts")
+  /// Codes sent in the hour starting `codeWindowStartedAt` (3 an hour).
+  codeSends           Int       @default(0) @map("code_sends")
+  codeWindowStartedAt DateTime? @map("code_window_started_at")
+  createdById         String    @map("created_by_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant             @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  user       User                   @relation("NotificationRecipientUser", fields: [userId], references: [id], onDelete: Cascade)
+  deliveries DailySummaryDelivery[]
+
+  @@unique([restaurantId, channel, addressHash])
+  @@index([addressHash])
+  @@index([restaurantId, status])
+  @@index([userId])
+  @@map("notification_recipients")
+}
+
+/// One daily summary per recipient per business day (WA-03/06): the
+/// idempotency key and the delivery status. `kind = test` rows are the
+/// "Send me a test" sends (3 a day), keyed apart so they never take the
+/// scheduled slot.
+model DailySummaryDelivery {
+  id                String    @id @default(uuid())
+  restaurantId      String    @map("restaurant_id")
+  recipientId       String    @map("recipient_id")
+  businessDay       DateTime  @map("business_day") @db.Date
+  /// scheduled | test
+  kind              String    @default("scheduled")
+  /// `ds:<recipientId>:<YYYY-MM-DD>` (scheduled) or `test:<recipientId>:<uuid>`.
+  dedupeKey         String    @unique @map("dedupe_key")
+  /// whatsapp | email: how it actually went (a WhatsApp failure falls back to email).
+  channel           String
+  /// queued | sent | delivered | read | failed | skipped
+  status            String    @default("queued")
+  providerMessageId String?   @map("provider_message_id")
+  /// A skip reason (`DAILY_SUMMARY_SKIP_REASONS`) or a provider error category.
+  error             String?
+  sentAt            DateTime? @map("sent_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  restaurant Restaurant            @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+  recipient  NotificationRecipient @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+
+  @@index([recipientId, businessDay])
+  @@index([restaurantId, businessDay])
+  @@index([providerMessageId])
+  @@map("daily_summary_deliveries")
 }
 
 model ReceiptDelivery {

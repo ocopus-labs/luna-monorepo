@@ -250,6 +250,24 @@ async function bootstrap() {
     },
   );
 
+  // Meta WhatsApp webhook (WA-04): the raw body for X-Hub-Signature-256,
+  // 1 MB cap, any content type (a wrong one still fails the signature).
+  app.use(
+    '/webhook/whatsapp',
+    bodyParser.raw({ type: '*/*', limit: '1mb' }),
+    (
+      req: { body?: unknown; rawBody?: string },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8');
+        req.body = {};
+      }
+      next();
+    },
+  );
+
   // Apply JSON body parser for MCP endpoint
   app.use('/api/mcp', bodyParser.json());
 

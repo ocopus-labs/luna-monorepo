@@ -1,0 +1,270 @@
+import { Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import {
+  dailySummarySettingsOf,
+  featureGranted,
+  type DailySummarySection,
+  type FeatureTier,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { PaymentService } from 'src/modules/payment/payment.service';
+import {
+  isValidTimeZone,
+  formatDateOnlyInTz,
+} from 'src/lib/common/utils/date.util';
+import { parseFinanceRange } from 'src/lib/common/utils/finance-range.util';
+import {
+  itemSales,
+  orderCounts,
+  rollupPlan,
+  rolledSalesBySource,
+  rolledSalesFigures,
+} from 'src/lib/reporting';
+import { resolveEntitlement } from 'src/lib/billing';
+import type { DailySummaryFigures } from './daily-summary.builder';
+
+/** `2026-10-11` shifted by whole days (calendar arithmetic, no zone). */
+export const shiftDay = (key: string, days: number) =>
+  new Date(Date.parse(`${key}T00:00:00Z`) + days * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+
+const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+
+/**
+ * True only when opening hours are configured and say this weekday is
+ * closed (§1.6). Unconfigured hours never mean closed.
+ */
+export function isClosedWeekday(settings: unknown, day: string): boolean {
+  const hours = (settings as { businessHours?: unknown } | null)?.businessHours;
+  if (!hours || typeof hours !== 'object') return false;
+  const name = DAY_NAMES[new Date(`${day}T00:00:00Z`).getUTCDay()];
+  const entry = Object.entries(hours as Record<string, unknown>).find(
+    ([k]) => k.toLowerCase() === name.toLowerCase(),
+  )?.[1] as { isClosed?: unknown } | undefined;
+  return !!entry && entry.isClosed === true;
+}
+
+/** `11:42 pm` on the business clock. */
+function clockLabel(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-IN', {
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+    timeZone,
+  })
+    .format(instant)
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+export interface SummaryBusiness {
+  id: string;
+  name: string;
+  slug: string;
+  type: string;
+  timeZone: string;
+  currency: string;
+  settings: unknown;
+  enabledFeatures: string[];
+  tier: FeatureTier;
+}
+
+/**
+ * Loads one business day's figures for the builder (WA-05) from the same
+ * reporting library Analytics › Sales reads (R5): net sales from the rollup
+ * (closed, computed days) or live, per source for the app line, the same
+ * weekday last week, M10/M11 order counts, item quantities, the payments
+ * summary and drawers closed that day, plus stock that is low now. Every
+ * query is scoped to the one business; money is in its currency only.
+ */
+@Injectable()
+export class DailySummaryDataService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payments: PaymentService,
+  ) {}
+
+  async business(restaurantId: string, now = new Date()): Promise<SummaryBusiness | null> {
+    const row = await this.prisma.restaurant.findUnique({
+      where: { id: restaurantId },
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        type: true,
+        timezone: true,
+        currency: true,
+        settings: true,
+        enabledFeatures: true,
+      },
+    });
+    if (!row) return null;
+    const entitlement = await resolveEntitlement(this.prisma, restaurantId, now);
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.slug,
+      type: row.type,
+      timeZone: isValidTimeZone(row.timezone) ? row.timezone : 'UTC',
+      currency: row.currency,
+      settings: row.settings,
+      enabledFeatures: row.enabledFeatures ?? [],
+      tier: entitlement.tier,
+    };
+  }
+
+  /** Yesterday on the business clock. */
+  static yesterday(timeZone: string, now = new Date()): string {
+    return shiftDay(formatDateOnlyInTz(now, timeZone), -1);
+  }
+
+  /** The rollup holds this closed day (computed after it closed, no pending event). */
+  async isDayRolledUp(b: SummaryBusiness, day: string, now = new Date()): Promise<boolean> {
+    const plan = await rollupPlan(this.prisma, {
+      restaurantId: b.id,
+      timeZone: b.timeZone,
+      from: day,
+      to: day,
+      today: formatDateOnlyInTz(now, b.timeZone),
+    });
+    return plan.live.length === 0 && plan.rolled.includes(day);
+  }
+
+  async figures(
+    b: SummaryBusiness,
+    day: string,
+    sections: readonly DailySummarySection[] = dailySummarySettingsOf(b.settings).sections,
+    now = new Date(),
+  ): Promise<DailySummaryFigures> {
+    const today = formatDateOnlyInTz(now, b.timeZone);
+    const lastWeekDay = shiftDay(day, -7);
+    const window = parseFinanceRange(day, day, b.timeZone);
+    const range = (d: string) => ({
+      restaurantId: b.id,
+      timeZone: b.timeZone,
+      currency: b.currency,
+      from: d,
+      to: d,
+      today,
+    });
+    const inventoryAvailable =
+      b.enabledFeatures.includes('inventory') &&
+      featureGranted(b.tier, 'inventory', b.enabledFeatures);
+
+    const [sales, bySource, lastWeek, counts, items, paymentSummary, cash, lowStock] =
+      await Promise.all([
+        rolledSalesFigures(this.prisma, range(day)),
+        rolledSalesBySource(this.prisma, range(day)),
+        rolledSalesFigures(this.prisma, range(lastWeekDay)),
+        orderCounts(this.prisma, b.id, window),
+        itemSales(this.prisma, {
+          restaurantId: b.id,
+          currency: b.currency,
+          window,
+          limit: 3,
+          orderBy: 'quantity',
+        }),
+        this.payments.getPaymentSummary(b.id, { from: day, to: day }),
+        this.cash(b, window),
+        inventoryAvailable ? this.lowStock(b.id) : Promise.resolve({ names: [], total: 0 }),
+      ]);
+    const apps = bySource.get('aggregator');
+
+    return {
+      businessName: b.name,
+      day,
+      currency: b.currency,
+      sections,
+      closedDay: isClosedWeekday(b.settings, day),
+      inventoryAvailable,
+      sales: {
+        netSales: sales.netSales,
+        bills: sales.bills,
+        refunds: sales.refunds,
+        averageBill: sales.averageBill,
+        otherCurrencyRows: sales.excluded.count,
+      },
+      lastWeek:
+        lastWeek.bills > 0 || lastWeek.netSales !== 0
+          ? { netSales: lastWeek.netSales, bills: lastWeek.bills }
+          : null,
+      orders: { placed: counts.orders, cancelled: counts.cancelled },
+      apps: { netSales: apps?.netSales ?? 0, bills: apps?.bills ?? 0 },
+      topItems: items.items.map((i) => ({ name: i.name, quantity: i.quantity })),
+      payments: Object.entries(paymentSummary.summary.byMethod).map(([method, v]) => ({
+        method,
+        net: v.net,
+      })),
+      cash,
+      lowStock,
+    };
+  }
+
+  /** Drawers closed in the window; null when the business never had one. */
+  private async cash(
+    b: SummaryBusiness,
+    window: { start: Date; end: Date },
+  ): Promise<DailySummaryFigures['cash']> {
+    const [any, closed] = await Promise.all([
+      this.prisma.cashDrawerSession.findFirst({
+        where: { restaurantId: b.id },
+        select: { id: true },
+      }),
+      this.prisma.cashDrawerSession.findMany({
+        where: {
+          restaurantId: b.id,
+          status: 'closed',
+          closedAt: { gte: window.start, lt: window.end },
+        },
+        select: {
+          difference: true,
+          closedAt: true,
+          closedBy: { select: { name: true } },
+        },
+        orderBy: { closedAt: 'asc' },
+        take: 50,
+      }),
+    ]);
+    if (!any) return null;
+    const difference = closed
+      .reduce((s, c) => s.plus(c.difference ?? 0), new Prisma.Decimal(0))
+      .toDecimalPlaces(2)
+      .toNumber();
+    const one = closed.length === 1 ? closed[0] : null;
+    return {
+      closedSessions: closed.length,
+      difference,
+      closedBy: one?.closedBy?.name ?? null,
+      closedAt: one?.closedAt ? clockLabel(one.closedAt, b.timeZone) : null,
+    };
+  }
+
+  /** Tracked, active inventory at or below par now; out of stock first. */
+  private async lowStock(restaurantId: string): Promise<{ names: string[]; total: number }> {
+    const where: Prisma.InventoryItemWhereInput = {
+      restaurantId,
+      isActive: true,
+      trackStock: true,
+      stockBase: { lte: this.prisma.inventoryItem.fields.parBase },
+    };
+    const [rows, total] = await Promise.all([
+      this.prisma.inventoryItem.findMany({
+        where,
+        select: { name: true },
+        orderBy: [{ stockBase: 'asc' }, { name: 'asc' }],
+        take: 2,
+      }),
+      this.prisma.inventoryItem.count({ where }),
+    ]);
+    return { names: rows.map((r) => r.name), total };
+  }
+}
