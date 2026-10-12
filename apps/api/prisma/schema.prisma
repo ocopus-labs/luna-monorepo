@@ -1146,6 +1146,40 @@ model QrBlock {
   @@map("qr_blocks")
 }
 
+/// A guest's call from the table QR (restroiq-gaps-brief §2): a waiter, the
+/// bill or water. `open → acknowledged → resolved`; `cancelled` by the guest;
+/// `expired` after 15 min with nobody acknowledging (a missed call). One live
+/// (open/acknowledged) request per type per table: a partial unique index in
+/// the migration, which Prisma can't model. The foreign keys to `restaurants`
+/// and `tables` are SQL-only too (no relation fields, so the shared models
+/// stay untouched; listed in schema-drift-allowlist.sql).
+model ServiceRequest {
+  id               String    @id @default(uuid())
+  restaurantId     String    @map("restaurant_id")
+  tableId          String    @map("table_id")
+  /// `waiter` | `bill` | `water` (`SERVICE_REQUEST_TYPES` in @ocopus/domain).
+  type             String
+  /// `open` | `acknowledged` | `resolved` | `cancelled` | `expired`.
+  status           String    @default("open")
+  source           String    @default("qr")
+  /// HMAC of the QR device id (`qrAbuseHash`), never the raw id.
+  deviceHash       String?   @map("device_hash")
+  /// `Table.currentSession.startedAt` when the table was seated, for per-visit stats.
+  sessionId        String?   @map("session_id")
+  acknowledgedAt   DateTime? @map("acknowledged_at")
+  acknowledgedById String?   @map("acknowledged_by_id")
+  resolvedAt       DateTime? @map("resolved_at")
+  resolvedById     String?   @map("resolved_by_id")
+  /// When it stopped being live (resolved, cancelled or expired): the cooldown clock.
+  closedAt         DateTime? @map("closed_at")
+  createdAt        DateTime  @default(now()) @map("created_at")
+
+  @@index([restaurantId, status, createdAt(sort: Desc)])
+  @@index([restaurantId, tableId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@map("service_requests")
+}
+
 /// BE-POS-06 (Q43): the gateway charge a POS device started on an order, kept
 /// on the server so every device sees the "don't charge again" guard. One row
 /// per order. Written `created` when our server makes the Stripe intent or
@@ -1349,6 +1383,9 @@ model Table {
   /// BE-OO-29: QR ordering paused on this table (three spam rejects in an
   /// hour) until staff resume it (`POST …/tables/:id/qr/resume`).
   qrPausedAt      DateTime?       @map("qr_paused_at")
+  /// Call staff (restroiq-gaps-brief §2): a manager muted guest calls from
+  /// this table until then (`POST …/tables/:id/calls/mute`).
+  callsMutedUntil DateTime?       @map("calls_muted_until")
   settings        Json
   maintenanceLog  Json[]          @default([]) @map("maintenance_log")
   createdAt       DateTime        @default(now()) @map("created_at")

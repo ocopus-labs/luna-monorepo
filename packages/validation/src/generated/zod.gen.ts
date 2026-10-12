@@ -1592,6 +1592,12 @@ export const zCancelReservationDto = z.object({
     reason: z.string().optional()
 });
 
+export const zCancelServiceRequestDto = z.object({
+    t: z.string().max(64).optional(),
+    table: z.string().max(20).optional(),
+    trackingToken: z.string().max(128).optional()
+});
+
 export const zCatalogCategory = z.object({
     createdAt: z.string(),
     description: z.string().optional(),
@@ -2374,6 +2380,18 @@ export const zCreateResourceDto = z.object({
         'chair',
         'room'
     ]).optional()
+});
+
+export const zCreateServiceRequestDto = z.object({
+    t: z.string().max(64).optional(),
+    table: z.string().max(20).optional(),
+    tablePin: z.string().regex(/^\d{4}$/).optional(),
+    trackingToken: z.string().max(128).optional(),
+    type: z.enum([
+        'waiter',
+        'bill',
+        'water'
+    ])
 });
 
 export const zCreateSessionDto = z.object({
@@ -3435,6 +3453,49 @@ export const zGstSummaryResponseDto = z.object({
     summary: zGstSummaryDto
 });
 
+export const zGuestBillDto = z.object({
+    balanceDue: z.number(),
+    currency: z.string(),
+    trackingToken: z.string()
+});
+
+export const zGuestServiceRequestDto = z.object({
+    acknowledgedAt: z.string().nullable(),
+    createdAt: z.string(),
+    id: z.string(),
+    mine: z.boolean(),
+    status: z.enum([
+        'open',
+        'acknowledged',
+        'resolved',
+        'cancelled',
+        'expired'
+    ]),
+    type: z.enum([
+        'waiter',
+        'bill',
+        'water'
+    ])
+});
+
+export const zCancelServiceRequestResponseDto = z.object({
+    request: zGuestServiceRequestDto
+});
+
+export const zCreateServiceRequestResponseDto = z.object({
+    deduplicated: z.boolean(),
+    request: zGuestServiceRequestDto
+});
+
+export const zGuestServiceRequestsResponseDto = z.object({
+    bill: zGuestBillDto.nullable(),
+    enabled: z.boolean(),
+    muted: z.boolean(),
+    pollMs: z.number(),
+    requests: z.array(zGuestServiceRequestDto),
+    serverTime: z.string()
+});
+
 export const zHeatCellDto = z.object({
     hour: z.number(),
     orders: z.number(),
@@ -4451,6 +4512,15 @@ export const zMetricsMrrDto = z.object({
     to: z.string()
 });
 
+export const zMuteTableCallsDto = z.object({
+    minutes: z.number().gte(5).optional()
+});
+
+export const zMutedTableDto = z.object({
+    tableId: z.string(),
+    until: z.string()
+});
+
 export const zNoRecipeSaleDto = z.object({
     menuItemId: z.string().nullable(),
     name: z.string(),
@@ -5044,6 +5114,7 @@ export const zOrderingSettingsViewDto = z.object({
     qrRequireSeated: z.boolean(),
     qrTablePin: z.boolean(),
     selfOrderEnabled: z.boolean(),
+    serviceRequestsEnabled: z.boolean(),
     version: z.number()
 });
 
@@ -7017,6 +7088,43 @@ export const zStaffSalesResponseDto = z.object({
     staff: z.array(zStaffSalesRowDto)
 });
 
+export const zStaffServiceRequestDto = z.object({
+    ackById: z.string().nullable(),
+    ackByName: z.string().nullable(),
+    acknowledgedAt: z.string().nullable(),
+    createdAt: z.string(),
+    id: z.string(),
+    status: z.enum([
+        'open',
+        'acknowledged',
+        'resolved',
+        'cancelled',
+        'expired'
+    ]),
+    tableId: z.string(),
+    tableLabel: z.string(),
+    type: z.enum([
+        'waiter',
+        'bill',
+        'water'
+    ])
+});
+
+export const zServiceRequestSpamResponseDto = z.object({
+    blocked: z.boolean(),
+    request: zStaffServiceRequestDto
+});
+
+export const zStaffServiceRequestResponseDto = z.object({
+    request: zStaffServiceRequestDto
+});
+
+export const zStaffServiceRequestsResponseDto = z.object({
+    mutedTables: z.array(zMutedTableDto),
+    requests: z.array(zStaffServiceRequestDto),
+    serverTime: z.string()
+});
+
 export const zStartImpersonationDto = z.object({
     durationMinutes: z.number().gte(5).lte(60).optional(),
     mode: z.enum(['read', 'write']).optional(),
@@ -7407,6 +7515,11 @@ export const zSwapFeaturesDto = z.object({
 
 export const zSyncMenuDto = z.object({
     locationIds: z.array(z.uuid()).optional()
+});
+
+export const zTableCallsMuteResponseDto = z.object({
+    callsMutedUntil: z.string().nullable(),
+    tableId: z.string()
 });
 
 export const zTableDimensionsDto = z.object({
@@ -8424,7 +8537,8 @@ export const zUpdateOrderingSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
     qrRequireSeated: z.boolean().optional(),
     qrTablePin: z.boolean().optional(),
-    selfOrderEnabled: z.boolean().optional()
+    selfOrderEnabled: z.boolean().optional(),
+    serviceRequestsEnabled: z.boolean().optional()
 });
 
 export const zUpdatePlanDto = z.object({
@@ -13122,6 +13236,37 @@ export const zSearchControllerSearchQuery = z.object({
     limit: z.number()
 });
 
+export const zServiceRequestControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zServiceRequestControllerListQuery = z.object({
+    status: z.string().max(80).optional()
+});
+
+export const zServiceRequestControllerListResponse = zStaffServiceRequestsResponseDto;
+
+export const zServiceRequestControllerAcknowledgePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zServiceRequestControllerAcknowledgeResponse = zStaffServiceRequestResponseDto;
+
+export const zServiceRequestControllerResolvePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zServiceRequestControllerResolveResponse = zStaffServiceRequestResponseDto;
+
+export const zServiceRequestControllerSpamPath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zServiceRequestControllerSpamResponse = zServiceRequestSpamResponseDto;
+
 export const zBusinessControllerUpdateSettingsBody = zUpdateBusinessSettingsDto;
 
 export const zBusinessControllerUpdateSettingsPath = z.object({
@@ -13251,6 +13396,22 @@ export const zTableControllerUpdateStatusPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zServiceRequestControllerUnmutePath = z.object({
+    businessId: z.string(),
+    tableId: z.string()
+});
+
+export const zServiceRequestControllerUnmuteResponse = zTableCallsMuteResponseDto;
+
+export const zServiceRequestControllerMuteBody = zMuteTableCallsDto;
+
+export const zServiceRequestControllerMutePath = z.object({
+    businessId: z.string(),
+    tableId: z.string()
+});
+
+export const zServiceRequestControllerMuteResponse = zTableCallsMuteResponseDto;
 
 export const zEinvoiceControllerGenerateEwayBillPath = z.object({
     businessId: z.string(),
@@ -13864,6 +14025,35 @@ export const zCustomerOrderControllerQuoteCustomerOrderBody = zCustomerQuoteDto;
 export const zCustomerOrderControllerQuoteCustomerOrderPath = z.object({
     slug: z.string()
 });
+
+export const zServiceRequestPublicControllerListPath = z.object({
+    slug: z.string()
+});
+
+export const zServiceRequestPublicControllerListQuery = z.object({
+    table: z.string().max(20).optional(),
+    t: z.string().max(64).optional(),
+    trackingToken: z.string().max(128).optional()
+});
+
+export const zServiceRequestPublicControllerListResponse = zGuestServiceRequestsResponseDto;
+
+export const zServiceRequestPublicControllerCreateBody = zCreateServiceRequestDto;
+
+export const zServiceRequestPublicControllerCreatePath = z.object({
+    slug: z.string()
+});
+
+export const zServiceRequestPublicControllerCreateResponse = zCreateServiceRequestResponseDto;
+
+export const zServiceRequestPublicControllerCancelBody = zCancelServiceRequestDto;
+
+export const zServiceRequestPublicControllerCancelPath = z.object({
+    slug: z.string(),
+    requestId: z.string()
+});
+
+export const zServiceRequestPublicControllerCancelResponse = zCancelServiceRequestResponseDto;
 
 export const zUnsubscribeControllerViewPath = z.object({
     token: z.string()
