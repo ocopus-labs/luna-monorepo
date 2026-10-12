@@ -205,7 +205,7 @@
   const hidden = new SvelteMap<string, Set<string>>();
   const cards = $derived.by(() => {
     const groups: ServiceCall[][] = [];
-    if (serviceCalls.listOpen) return groups;
+    if (serviceCalls.listOpen || serviceCalls.inlineSurface) return groups;
     for (const c of serviceCalls.calls) {
       if (c.status !== 'open') continue;
       if (c.tableId === serviceCalls.focusTableId) continue;
@@ -232,7 +232,7 @@
     aria-label="Table calls"
     class={cn(
       'pointer-events-none fixed inset-x-3 top-[calc(0.75rem+env(safe-area-inset-top))] z-60 flex flex-col gap-2',
-      'md:inset-x-auto md:top-4 md:right-4 md:w-[23rem]',
+      'md:inset-x-auto md:top-auto md:right-4 md:bottom-4 md:w-[23rem] md:flex-col-reverse',
     )}
   >
     <ol aria-live="polite" class="flex flex-col gap-2">

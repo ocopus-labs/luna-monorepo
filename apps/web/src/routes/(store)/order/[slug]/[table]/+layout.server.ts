@@ -14,6 +14,8 @@ import type { LayoutServerLoad } from './$types';
  */
 export const load: LayoutServerLoad = async (event) => {
   const client = serverStoreClient(event);
+  // Per-device content (this phone's calls and its bill): never shared caches.
+  event.setHeaders({ 'cache-control': 'private, no-store' });
   const tableToken = event.url.searchParams.get('t');
   try {
     const [info, menu, calls] = await Promise.all([

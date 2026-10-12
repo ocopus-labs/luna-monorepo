@@ -18,6 +18,12 @@
   const desk = useMedia('(min-width: 1024px) and (pointer: fine)');
   let open = $state(false);
   $effect(() => {
+    serviceCalls.inlineSurface = true;
+    return () => {
+      serviceCalls.inlineSurface = false;
+    };
+  });
+  $effect(() => {
     serviceCalls.listOpen = open;
     return () => {
       serviceCalls.listOpen = false;
@@ -79,6 +85,7 @@
           </Sheet.Description>
         </div>
         <IconButton
+          size="touch"
           label={approvals.muted ? 'Turn call sounds on' : 'Mute call sounds on this device'}
           icon={approvals.muted ? 'sound-off' : 'sound-on'}
           aria-pressed={approvals.muted}

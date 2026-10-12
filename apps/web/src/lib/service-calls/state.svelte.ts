@@ -36,6 +36,8 @@ class ServiceCallState {
    * table's panel): the floating cards step aside for them.
    */
   listOpen = $state(false);
+  /** The till is on screen with its own calls bell: no floating cards there. */
+  inlineSurface = $state(false);
   focusTableId = $state<string | null>(null);
 
   acknowledge: (ids: string[]) => Promise<void> = async () => {};
