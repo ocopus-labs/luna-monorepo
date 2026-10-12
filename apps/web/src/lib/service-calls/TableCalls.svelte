@@ -27,6 +27,13 @@
     return until && Date.parse(until) > now ? until : null;
   });
   const busy = $derived(serviceCalls.busy === `table:${tableId}`);
+  // This table's calls are on screen here: its floating card steps aside.
+  $effect(() => {
+    serviceCalls.focusTableId = tableId;
+    return () => {
+      if (serviceCalls.focusTableId === tableId) serviceCalls.focusTableId = null;
+    };
+  });
 </script>
 
 {#if serviceCalls.enabled && (calls.length > 0 || mutedUntil)}

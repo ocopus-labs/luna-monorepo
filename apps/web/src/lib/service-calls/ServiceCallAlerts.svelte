@@ -25,6 +25,7 @@
   import { SvelteMap } from 'svelte/reactivity';
   import { browser } from '$app/environment';
   import { useAlertSounds } from '$lib/kds/surface.svelte';
+  import { useMedia } from '$lib/tables/media.svelte';
   import { publicEnv } from '$lib/env';
   import { approvals } from '$lib/orders/approvals.svelte';
   import { browserStaffClient } from '$lib/session/staff';
@@ -204,8 +205,10 @@
   const hidden = new SvelteMap<string, Set<string>>();
   const cards = $derived.by(() => {
     const groups: ServiceCall[][] = [];
+    if (serviceCalls.listOpen) return groups;
     for (const c of serviceCalls.calls) {
       if (c.status !== 'open') continue;
+      if (c.tableId === serviceCalls.focusTableId) continue;
       if (hidden.get(c.tableId)?.has(c.id)) continue;
       const group = groups.find((g) => g[0]!.tableId === c.tableId);
       if (group) group.push(c);
@@ -213,7 +216,9 @@
     }
     return groups;
   });
-  const shown = $derived(cards.slice(0, 3));
+  // Phones get one card (the longest wait) so the page stays usable.
+  const narrow = useMedia('(max-width: 767px)');
+  const shown = $derived(cards.slice(0, narrow.matches ? 1 : 3));
   const more = $derived(cards.length - shown.length);
 
   function hide(group: ServiceCall[]) {

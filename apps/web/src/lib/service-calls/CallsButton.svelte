@@ -17,6 +17,12 @@
   const now = useNow(1000);
   const desk = useMedia('(min-width: 1024px) and (pointer: fine)');
   let open = $state(false);
+  $effect(() => {
+    serviceCalls.listOpen = open;
+    return () => {
+      serviceCalls.listOpen = false;
+    };
+  });
   const count = $derived(serviceCalls.openCount);
   const calls = $derived(serviceCalls.calls);
   const storage = browserStorage();

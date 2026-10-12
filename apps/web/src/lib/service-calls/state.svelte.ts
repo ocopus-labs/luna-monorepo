@@ -31,6 +31,12 @@ class ServiceCallState {
   skewMs = $state(0);
   /** The call (or `table:<id>`) an action is running on. */
   busy = $state<string | null>(null);
+  /**
+   * Where calls are already on screen as a list (the till's calls sheet, a
+   * table's panel): the floating cards step aside for them.
+   */
+  listOpen = $state(false);
+  focusTableId = $state<string | null>(null);
 
   acknowledge: (ids: string[]) => Promise<void> = async () => {};
   resolve: (ids: string[]) => Promise<void> = async () => {};

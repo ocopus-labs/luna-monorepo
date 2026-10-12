@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useNow } from '@ocopus/client-core/svelte';
-  import { SERVICE_REQUEST_COPY } from '@ocopus/domain';
-  import { Button, Icon, cn } from '@ocopus/ui';
+  import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain';
+  import { Button, Icon, cn, type IconName } from '@ocopus/ui';
   import type { GuestCallsState } from './guest-calls.svelte';
   import { money } from './customer.svelte';
 
@@ -24,6 +24,11 @@
     const s = Math.max(0, Math.floor((now.current - calls.skewMs - Date.parse(createdAt)) / 1000));
     return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   };
+  const ICONS: Record<ServiceRequestType, IconName> = {
+    waiter: 'call-waiter',
+    bill: 'call-bill',
+    water: 'call-water',
+  };
   const bill = $derived(calls.data?.bill ?? null);
   const hasBillCall = $derived(calls.live.some((r) => r.type === 'bill'));
 </script>
@@ -44,7 +49,7 @@
             )}
             aria-hidden="true"
           >
-            <Icon name={taken ? 'on-my-way' : 'call-staff'} size={20} />
+            <Icon name={taken ? 'on-my-way' : ICONS[r.type]} size={20} />
           </span>
           <p class="min-w-0 flex-1 text-[0.9375rem] leading-5">
             {#if taken}
