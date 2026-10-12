@@ -237,6 +237,19 @@ describe('business context (§3)', () => {
     ).toBe('FREE');
   });
 
+  it('FY start: the stored month, else April in India and January elsewhere', () => {
+    const fy = (b: Record<string, unknown>) =>
+      parseBusinessContext({ ...raw, business: { ...business, ...b } } as typeof raw).business.fyStartMonth;
+    // INR, nothing stored → April (the API numbers invoices `2026-27`).
+    expect(fy({})).toBe(4);
+    expect(fy({ currency: 'USD', address: { country: 'in' } })).toBe(4);
+    expect(fy({ currency: 'GBP', address: { country: 'uk' } })).toBe(1);
+    expect(fy({ currency: 'USD', address: {} })).toBe(1);
+    // A stored month wins, January included.
+    expect(fy({ settings: { palette: 'graphite', tax: { financialYearStart: 1 } } })).toBe(1);
+    expect(fy({ currency: 'GBP', address: { country: 'uk' }, settings: { palette: 'graphite', tax: { financialYearStart: 4 } } })).toBe(4);
+  });
+
   it('drops deleted businesses from the switcher list and keeps the role', () => {
     expect(
       parseBusinessList({

@@ -141,6 +141,36 @@ export function businessTimeZoneFor(
   return v || null;
 }
 
+// ── Financial year ──────────────────────────────────────────────────────
+
+/** India's financial year runs April to March (Income-tax Act s.3, GST). */
+export const INDIA_FINANCIAL_YEAR_START = 4;
+
+/** Everywhere else, unless the owner picks a month: the calendar year. */
+export const DEFAULT_FINANCIAL_YEAR_START = 1;
+
+/** Whether `value` is a stored FY start month (an integer 1–12). */
+export function isFinancialYearStartMonth(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 12;
+}
+
+/**
+ * The FY start month a business gets when it hasn't stored one: April for a
+ * clearly Indian business (same signals as the time zone), January otherwise.
+ */
+export function defaultFinancialYearStart(signals: BusinessLocaleSignals): number {
+  return isIndianBusiness(signals) ? INDIA_FINANCIAL_YEAR_START : DEFAULT_FINANCIAL_YEAR_START;
+}
+
+/**
+ * The FY start month to number invoices with: the stored
+ * `settings.tax.financialYearStart` when it is a month (an explicit choice,
+ * January included, always wins), else `defaultFinancialYearStart`.
+ */
+export function financialYearStartFor(stored: unknown, signals: BusinessLocaleSignals): number {
+  return isFinancialYearStartMonth(stored) ? stored : defaultFinancialYearStart(signals);
+}
+
 // ── Indian states and union territories (GST place of supply) ────────────
 
 export interface IndianState {

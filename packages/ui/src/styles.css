@@ -99,6 +99,13 @@
   --scan-ink: oklch(0.18 0.004 160);
   --scan-paper: oklch(1 0 0);
 
+  /*
+   * The scrim behind modal surfaces (dialog, drawer, sheet, confirm): a
+   * near-black wash that DIMS the page in both themes. Not `foreground/40`,
+   * which is light in dark mode and brightened the page. Not palette-tinted.
+   */
+  --scrim: oklch(0.15 0.005 160 / 0.45);
+
   /* Colour-blind-safe categorical order (Okabe–Ito inspired), tuned for both themes. */
   --chart-1: oklch(0.48 0.09 182);
   --chart-2: oklch(0.68 0.15 60);
@@ -155,6 +162,9 @@
   --info-foreground: oklch(0.18 0.03 252);
   --info-soft: oklch(0.29 0.05 255);
   --info-soft-foreground: oklch(0.86 0.06 252);
+
+  /* Darker and denser: the page is already dark, so it needs more to recede. */
+  --scrim: oklch(0.05 0.004 160 / 0.6);
 
   --chart-1: oklch(0.74 0.1 182);
   --chart-2: oklch(0.78 0.14 65);
@@ -448,6 +458,7 @@
 @theme inline {
   --color-scan-ink: var(--scan-ink);
   --color-scan-paper: var(--scan-paper);
+  --color-scrim: var(--scrim);
   --color-canvas: var(--canvas);
   --color-accent-panel: var(--accent-panel);
   --color-accent-panel-foreground: var(--accent-panel-foreground);

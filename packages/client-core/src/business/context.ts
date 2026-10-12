@@ -4,6 +4,7 @@ import {
   FEATURE_REGISTRY,
   FEATURE_TIERS,
   featureGranted,
+  financialYearStartFor,
   planSlugToTier,
   resolveBusinessPalette,
   type BusinessPalette,
@@ -55,7 +56,8 @@ export interface BusinessView extends BusinessSummary {
   readonly gst: boolean;
   /**
    * Month (1–12) the business's financial year starts in, from tax settings;
-   * January when unset, as the API numbers invoices.
+   * when unset, the API's default: April for a clearly Indian business
+   * (`@ocopus/domain` `financialYearStartFor`), January elsewhere.
    */
   readonly fyStartMonth: number;
 }
@@ -101,9 +103,13 @@ function isGstBusiness(settings: { tax?: { enabled?: boolean; regime?: string } 
   return settings?.tax?.enabled === true && settings.tax.regime === 'gst_india';
 }
 
-function fyStartOf(settings: { tax?: { financialYearStart?: number } } | undefined): number {
-  const m = Number(settings?.tax?.financialYearStart);
-  return Number.isInteger(m) && m >= 1 && m <= 12 ? m : 1;
+function fyStartOf(b: BusinessDto | BusinessListItemDto): number {
+  const country = (b.address as { country?: unknown } | undefined)?.country;
+  return financialYearStartFor(b.settings?.tax?.financialYearStart, {
+    country: typeof country === 'string' ? country : null,
+    currency: b.currency,
+    taxRegime: b.settings?.tax?.regime ?? null,
+  });
 }
 
 function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
@@ -120,7 +126,7 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
     enabledFeatures: b.enabledFeatures,
     featureGraceExpiresAt: b.featureGraceExpiresAt ?? null,
     gst: isGstBusiness(b.settings),
-    fyStartMonth: fyStartOf(b.settings),
+    fyStartMonth: fyStartOf(b),
     palette: resolveBusinessPalette(b.settings?.palette),
   };
 }

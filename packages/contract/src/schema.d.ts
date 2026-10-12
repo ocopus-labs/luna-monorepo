@@ -17425,7 +17425,10 @@ export interface components {
         TaxSettingsViewDto: {
             defaultTaxRate: number;
             enabled: boolean;
-            /** @description Month the financial year starts (1–12). */
+            /**
+             * @description Month the financial year starts (1–12). When the business never chose
+             *     one: April (4) for an Indian business, January (1) elsewhere.
+             */
             financialYearStart: number;
             gstConfig?: components["schemas"]["GstConfigDto"];
             invoicePrefix: string;
@@ -18474,6 +18477,10 @@ export interface components {
              *     SETTINGS_CONFLICT. Omit to save unconditionally.
              */
             expectedVersion?: number;
+            /**
+             * @description Month (1–12) the financial year starts in. Never chosen: April (4) for an
+             *     Indian business, January (1) elsewhere.
+             */
             financialYearStart?: number;
             gstConfig?: components["schemas"]["GstConfigDto"];
             /**

@@ -18,7 +18,10 @@ export class TaxSettingsViewDto {
   regionName: string;
   defaultTaxRate: number;
   invoicePrefix: string;
-  /** Month the financial year starts (1–12). */
+  /**
+   * Month the financial year starts (1–12). When the business never chose
+   * one: April (4) for an Indian business, January (1) elsewhere.
+   */
   financialYearStart: number;
   gstConfig?: GstConfigDto;
   vatConfig?: VatConfigDto;

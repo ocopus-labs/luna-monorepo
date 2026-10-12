@@ -9,6 +9,7 @@ import {
   ONLINE_PAYMENT_METHODS,
   PAYMENTS_READINESS_STATUSES,
   SETTINGS_SECTIONS,
+  financialYearStartFor,
   resolveDisplaySettings,
   type DisplaySettings,
   type BusinessGateway,
@@ -161,7 +162,9 @@ export function parseTaxSettingsView(raw: unknown): TaxSettingsView {
     regionName: str(s.regionName),
     defaultTaxRate: num(s.defaultTaxRate),
     invoicePrefix: str(s.invoicePrefix, 'INV'),
-    financialYearStart: num(s.financialYearStart, 4) || 4,
+    // The API always sends the resolved month; without one, the same rule
+    // with the signal this body carries (GST → April).
+    financialYearStart: financialYearStartFor(s.financialYearStart, { taxRegime: str(s.regime) }),
     gstConfig: {
       compositionScheme: bool(gst.compositionScheme),
       placeOfSupply: str(gst.placeOfSupply),

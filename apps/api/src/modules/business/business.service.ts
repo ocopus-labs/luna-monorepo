@@ -53,6 +53,8 @@ import {
   BUSINESS_SETTINGS_FIELD_SECTIONS,
   INDIAN_PINCODE_PATTERN,
   businessTimeZoneFor,
+  DEFAULT_FINANCIAL_YEAR_START,
+  defaultFinancialYearStart,
   resolveBusinessPalette,
   type BusinessSettingsField,
   type SettingsSection,
@@ -135,6 +137,14 @@ export class BusinessService {
         country: dto.address.country,
         currency: dto.settings.currency,
       }) ?? dto.settings.timezone;
+    // Invoices and credit notes number per financial year. In India that is
+    // April to March, so an Indian business starts on April; stored here so
+    // the series doesn't move if the address changes later. Everyone else
+    // keeps today's default (the calendar year, not stored).
+    const fyStart = defaultFinancialYearStart({
+      country: dto.address.country,
+      currency: dto.settings.currency,
+    });
 
     const business = await this.prisma.$transaction(async (tx) => {
       const defaultFeatures = getDefaultFeatures(dto.type || 'restaurant');
@@ -175,6 +185,9 @@ export class BusinessService {
             timezone,
             currency: dto.settings.currency,
             taxRate: dto.settings.taxRate || '0',
+            ...(fyStart !== DEFAULT_FINANCIAL_YEAR_START
+              ? { tax: { financialYearStart: fyStart } }
+              : {}),
             // The DTO accepts these; before this they passed validation and were
             // then dropped here, so onboarding collected hours/payment methods
             // that never reached the row.

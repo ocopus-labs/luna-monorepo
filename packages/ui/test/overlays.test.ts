@@ -1,5 +1,7 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import OverlayHarness from './fixtures/OverlayHarness.svelte';
 import DrawerHarness from './fixtures/DrawerHarness.svelte';
@@ -114,6 +116,52 @@ describe('Sheet', () => {
     await expectAccessible();
     await user.click(screen.getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('Modal scrim (dims the page in light and dark)', () => {
+  /** The full-screen layer Bits UI renders behind a modal surface. */
+  const scrims = () =>
+    Array.from(document.querySelectorAll<HTMLElement>('.fixed.inset-0.z-50')).filter(
+      (el) => !el.matches('[role="dialog"], [role="alertdialog"]'),
+    );
+
+  async function expectScrim(open: () => Promise<void>) {
+    await open();
+    await waitFor(() => expect(scrims().length).toBeGreaterThan(0));
+    for (const el of scrims()) {
+      expect(el).toHaveClass('bg-scrim');
+      // `foreground/40` is near-white in dark mode: it lightened the page.
+      expect(el.className).not.toMatch(/bg-foreground\//);
+    }
+  }
+
+  it.each([
+    ['Dialog', () => render(OverlayHarness), 'Open dialog'],
+    ['Sheet', () => render(OverlayHarness), 'Open sheet'],
+    ['ConfirmDialog', () => render(DrawerHarness), 'Delete table'],
+  ] as const)('%s uses the scrim token', async (_name, mount, trigger) => {
+    const user = userEvent.setup();
+    mount();
+    await expectScrim(() => user.click(screen.getByRole('button', { name: trigger })));
+  });
+
+  it('the token is near-black and translucent in both themes', () => {
+    const css = readFileSync(resolve(__dirname, '../src/styles.css'), 'utf8');
+    const block = (selector: string) => {
+      const start = css.indexOf(`\n${selector} {`);
+      expect(start).toBeGreaterThanOrEqual(0);
+      return css.slice(start, css.indexOf('\n}', start));
+    };
+    for (const selector of [':root', '.dark']) {
+      const m = /--scrim:\s*oklch\(([\d.]+) [\d.]+ [\d.]+ \/ ([\d.]+)\);/.exec(block(selector));
+      expect(m, `${selector} defines --scrim`).not.toBeNull();
+      const [lightness, alpha] = [Number(m![1]), Number(m![2])];
+      expect(lightness).toBeLessThanOrEqual(0.2);
+      expect(alpha).toBeGreaterThanOrEqual(0.4);
+      expect(alpha).toBeLessThanOrEqual(0.6);
+    }
+    expect(css).toContain('--color-scrim: var(--scrim);');
   });
 });
 

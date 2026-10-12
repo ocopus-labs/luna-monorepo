@@ -1,4 +1,5 @@
 import {
+  DEFAULT_FINANCIAL_YEAR_START,
   DEFAULT_INVOICE_PREFIX,
   GATEWAY_KEY_PREFIXES,
   LAUNCH_CONFIG,
@@ -117,7 +118,7 @@ export function invoiceNumberPreview(
   timeZone: string,
   now: Date = new Date(),
 ): InvoiceNumberPreview {
-  const start = Math.min(12, Math.max(1, Math.round(fyStartMonth || 1)));
+  const start = Math.min(12, Math.max(1, Math.round(fyStartMonth || DEFAULT_FINANCIAL_YEAR_START)));
   const value = prefix || DEFAULT_INVOICE_PREFIX;
   const financialYear = financialYearAt(start, now, timeZone);
   const current = invoiceNumberFor({

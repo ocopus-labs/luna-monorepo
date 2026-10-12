@@ -6,7 +6,7 @@ import {
   type GstDocumentSeries,
 } from '@ocopus/domain';
 import type { TaxSettings } from '../interfaces';
-import { DEFAULT_TAX_SETTINGS } from '../interfaces';
+import { resolveTaxSettings, TAX_SETTINGS_ROW_SELECT } from './tax-settings';
 import {
   formatDateOnlyInTz,
   isValidTimeZone,
@@ -97,14 +97,10 @@ export async function previewInvoiceNumber(
 ): Promise<InvoiceNumberPreview | null> {
   const restaurant = await client.restaurant.findUnique({
     where: { id: businessId },
-    select: { settings: true, timezone: true },
+    select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });
   if (!restaurant) return null;
-  const settings = restaurant.settings as Record<string, unknown> | null;
-  const taxSettings: TaxSettings = {
-    ...DEFAULT_TAX_SETTINGS,
-    ...(settings?.tax as Partial<TaxSettings>),
-  };
+  const taxSettings: TaxSettings = resolveTaxSettings(restaurant);
   if (!taxSettings.enabled) return null;
   const fy = financialYearFor(
     taxSettings.financialYearStart,
@@ -147,14 +143,10 @@ export async function assignInvoiceNumberInTx(
 ): Promise<string | null> {
   const restaurant = await tx.restaurant.findUnique({
     where: { id: businessId },
-    select: { settings: true, timezone: true },
+    select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });
   if (!restaurant) return null;
-  const settings = restaurant.settings as Record<string, unknown> | null;
-  const taxSettings: TaxSettings = {
-    ...DEFAULT_TAX_SETTINGS,
-    ...(settings?.tax as Partial<TaxSettings>),
-  };
+  const taxSettings: TaxSettings = resolveTaxSettings(restaurant);
   if (!taxSettings.enabled) return null;
 
   const fy = financialYearFor(

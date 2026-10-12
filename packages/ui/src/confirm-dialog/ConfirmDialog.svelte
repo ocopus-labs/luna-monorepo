@@ -59,7 +59,7 @@
 >
   <AlertDialogPrimitive.Portal>
     <AlertDialogPrimitive.Overlay
-      class="fixed inset-0 z-50 bg-foreground/40 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
+      class="fixed inset-0 z-50 bg-scrim data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
     />
     <!-- The same surface as Dialog: a bottom drawer on phones and tablets, centred on
          desktop. No grab handle: an alert dialog is answered, not swiped away. -->
