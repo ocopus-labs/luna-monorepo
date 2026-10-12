@@ -1,4 +1,82 @@
-import { corsOptionsDelegate, corsOptionsFor } from './cors-options.util';
+import {
+  corsOptionsDelegate,
+  corsOptionsFor,
+  socketCorsOptionsFor,
+} from './cors-options.util';
+import { nativeAppOrigins } from './frontend-url.util';
+
+/** TAURI-03: native app shells get uncredentialed CORS, device-signed only. */
+describe('native app origins', () => {
+  const env = {
+    FRONTEND_URL: process.env.FRONTEND_URL,
+    NATIVE_APP_ORIGINS: process.env.NATIVE_APP_ORIGINS,
+  };
+  beforeEach(() => {
+    process.env.FRONTEND_URL = 'http://localhost:5173';
+    process.env.NATIVE_APP_ORIGINS =
+      'https://tauri.localhost, capacitor://localhost, *, http://localhost:5173';
+  });
+  afterEach(() => {
+    for (const [k, v] of Object.entries(env)) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+
+  it('drops wildcards and web origins from the native list', () => {
+    expect(nativeAppOrigins()).toEqual([
+      'https://tauri.localhost',
+      'capacitor://localhost',
+    ]);
+  });
+
+  it('allows a device-signed request and its preflight, without credentials', () => {
+    const signed = corsOptionsFor({
+      method: 'GET',
+      originalUrl: '/api/v1/business/b/devices',
+      headers: { origin: 'https://tauri.localhost', 'x-ocopus-device-sig': 's' },
+    });
+    expect(signed).toMatchObject({
+      origin: 'https://tauri.localhost',
+      credentials: false,
+      exposedHeaders: expect.arrayContaining(['set-auth-token']),
+    });
+    const preflight = corsOptionsFor({
+      method: 'OPTIONS',
+      originalUrl: '/api/auth/sign-in/email',
+      headers: {
+        origin: 'capacitor://localhost',
+        'access-control-request-headers': 'content-type, X-Ocopus-Device-Sig',
+      },
+    });
+    expect(preflight).toMatchObject({
+      origin: 'capacitor://localhost',
+      credentials: false,
+    });
+  });
+
+  it('refuses a native origin without device headers (never cookie-trusted)', () => {
+    expect(
+      corsOptionsFor({
+        method: 'GET',
+        originalUrl: '/api/v1/account/dashboard',
+        headers: { origin: 'https://tauri.localhost' },
+      }),
+    ).toEqual({ origin: false });
+  });
+
+  it('socket CORS: web credentialed, native uncredentialed, others none', () => {
+    expect(
+      socketCorsOptionsFor({ headers: { origin: 'http://localhost:5173' } }),
+    ).toEqual({ origin: 'http://localhost:5173', credentials: true });
+    expect(
+      socketCorsOptionsFor({ headers: { origin: 'capacitor://localhost' } }),
+    ).toEqual({ origin: 'capacitor://localhost', credentials: false });
+    expect(
+      socketCorsOptionsFor({ headers: { origin: 'https://evil.test' } }),
+    ).toEqual({ origin: false });
+  });
+});
 
 /**
  * MKT-OPS-1: the marketing site may read the public plan list cross-origin

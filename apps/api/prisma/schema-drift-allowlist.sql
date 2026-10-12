@@ -24,3 +24,14 @@ DROP TABLE "_inventory_backfill_report";
 ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_restaurant_id_fkey";
 
 ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_table_id_fkey";
+
+-- Device registry (devices, TAURI-03): tenant, owner and session FKs with no
+-- Prisma relation fields, so Restaurant, User and Session carry no
+-- back-relations.
+ALTER TABLE "device_pairing_codes" DROP CONSTRAINT "device_pairing_codes_restaurant_id_fkey";
+
+ALTER TABLE "devices" DROP CONSTRAINT "devices_restaurant_id_fkey";
+
+ALTER TABLE "devices" DROP CONSTRAINT "devices_user_id_fkey";
+
+ALTER TABLE "session" DROP CONSTRAINT "session_deviceId_fkey";

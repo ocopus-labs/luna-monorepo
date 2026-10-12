@@ -56,6 +56,7 @@ import { QrModule } from './modules/qr';
 import { OnboardingModule } from './modules/onboarding';
 import { CustomerOrderModule } from './modules/customer-order';
 import { ServiceRequestModule } from './modules/service-request';
+import { DeviceModule } from './modules/device';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
@@ -156,6 +157,7 @@ import { MediaModule } from './modules/media';
     OnboardingModule,
     CustomerOrderModule,
     ServiceRequestModule,
+    DeviceModule,
     FranchiseModule,
     ReservationModule,
     QueuesModule,

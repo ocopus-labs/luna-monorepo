@@ -26,7 +26,9 @@ export interface PlatformAuditEntry {
     | 'announcement'
     | 'ai_provider'
     | 'ai_model'
-    | 'platform_invoice';
+    | 'platform_invoice'
+    // A personal device (TAURI-03): it belongs to a user, not a business.
+    | 'device';
   targetId?: string | null;
   restaurantId?: string | null;
   reason?: string | null;

@@ -9780,8 +9780,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -10417,6 +10417,28 @@
         "required": [
           "message",
           "order"
+        ],
+        "type": "object"
+      },
+      "CreatePairingCodeDto": {
+        "properties": {
+          "mode": {
+            "description": "What the device opens as.",
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Optional name (\"Counter 2\"); otherwise the device names itself.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -12516,6 +12538,230 @@
         ],
         "type": "object"
       },
+      "DeviceDto": {
+        "properties": {
+          "activeSessions": {
+            "description": "Live sessions on it.",
+            "type": "number"
+          },
+          "appVersion": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "ISO time it was paired.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "shared",
+              "personal"
+            ],
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "ISO time of the last heartbeat or sign-in; null if never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "description": "What it opens as; null for a personal device.",
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "android",
+              "ios"
+            ],
+            "type": "string"
+          },
+          "registeredBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DevicePersonDto"
+              }
+            ],
+            "description": "Who made the pairing code; null when that user is gone.",
+            "nullable": true,
+            "type": "object"
+          },
+          "revokedAt": {
+            "description": "ISO time it was revoked; null while active.",
+            "nullable": true,
+            "type": "string"
+          },
+          "revokedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DevicePersonDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "signedIn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceSignedInDto"
+              }
+            ],
+            "description": "The most recently active person signed in on it, if any.",
+            "nullable": true,
+            "type": "object"
+          },
+          "wipeRequested": {
+            "description": "A revoke that also asked it to wipe its local data.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "platform",
+          "id",
+          "name",
+          "appVersion",
+          "lastSeenAt",
+          "createdAt",
+          "registeredBy",
+          "revokedAt",
+          "revokedBy",
+          "wipeRequested",
+          "activeSessions",
+          "signedIn"
+        ],
+        "type": "object"
+      },
+      "DeviceHeartbeatDto": {
+        "properties": {
+          "appVersion": {
+            "pattern": "^[0-9A-Za-z.+-]{1,32}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeviceHeartbeatResponseDto": {
+        "properties": {
+          "businessId": {
+            "description": "The paired business (shared devices); null for personal.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "shared",
+              "personal"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "serverTime": {
+            "description": "Server time (ISO) so the app can track its clock skew.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "id",
+          "name",
+          "businessId",
+          "serverTime"
+        ],
+        "type": "object"
+      },
+      "DeviceListResponseDto": {
+        "properties": {
+          "activeCount": {
+            "description": "Active devices / the cap (50).",
+            "type": "number"
+          },
+          "devices": {
+            "description": "Active first (newest first), then revoked in the last 30 days.",
+            "items": {
+              "$ref": "#/components/schemas/DeviceDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "devices",
+          "activeCount",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "DevicePersonDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name; null for a user without one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DeviceSignedInDto": {
+        "properties": {
+          "lastActiveAt": {
+            "description": "ISO time the session was last refreshed.",
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "lastActiveAt"
+        ],
+        "type": "object"
+      },
       "DiscountDto": {
         "properties": {
           "code": {
@@ -14129,8 +14375,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -14225,8 +14471,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -21672,6 +21918,81 @@
         ],
         "type": "object"
       },
+      "PairingCodeResponseDto": {
+        "properties": {
+          "code": {
+            "description": "`ABCD-EFGH`. Shown once; only its hash is stored.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "ISO time it stops working (10 minutes).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "qrValue": {
+            "description": "What the QR encodes (the code itself; the app's scanner reads it).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "id",
+          "code",
+          "qrValue",
+          "name",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "PairingCodeStatusResponseDto": {
+        "properties": {
+          "device": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceDto"
+              }
+            ],
+            "description": "The device that used it, once used.",
+            "nullable": true,
+            "type": "object"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "used",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "expiresAt",
+          "device"
+        ],
+        "type": "object"
+      },
       "PaymentActorDto": {
         "properties": {
           "id": {
@@ -22361,6 +22682,24 @@
         "required": [
           "hour",
           "orders"
+        ],
+        "type": "object"
+      },
+      "PersonalDeviceListResponseDto": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "devices",
+          "limit"
         ],
         "type": "object"
       },
@@ -24319,6 +24658,79 @@
         ],
         "type": "object"
       },
+      "RegisterDeviceDto": {
+        "properties": {
+          "appVersion": {
+            "pattern": "^[0-9A-Za-z.+-]{1,32}$",
+            "type": "string"
+          },
+          "code": {
+            "description": "`ABCD-EFGH` or `ABCDEFGH`, any case.",
+            "maxLength": 16,
+            "type": "string"
+          },
+          "keyAlgorithm": {
+            "enum": [
+              "ed25519",
+              "p256"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The device's own name, used when the manager gave none.",
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "android",
+              "ios"
+            ],
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "base64 SPKI DER.",
+            "maxLength": 400,
+            "type": "string"
+          },
+          "signature": {
+            "description": "base64url signature of `devicePairingPayload({code, timestamp, publicKey})`.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Unix ms the signature was made at (±5 minutes).",
+            "maxLength": 16,
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyAlgorithm",
+          "platform",
+          "code",
+          "publicKey",
+          "timestamp",
+          "signature"
+        ],
+        "type": "object"
+      },
+      "RegisterDeviceResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/RegisteredBusinessDto"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceDto"
+          }
+        },
+        "required": [
+          "device",
+          "business"
+        ],
+        "type": "object"
+      },
       "RegisterDeviceTokenDto": {
         "properties": {
           "platform": {
@@ -24331,6 +24743,29 @@
         "required": [
           "token",
           "platform"
+        ],
+        "type": "object"
+      },
+      "RegisteredBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type"
         ],
         "type": "object"
       },
@@ -30646,6 +31081,23 @@
         ],
         "type": "object"
       },
+      "UpdateDeviceDto": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "UpdateDriverDto": {
         "properties": {
           "isActive": {
@@ -30883,8 +31335,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -33365,6 +33817,58 @@
         ]
       }
     },
+    "/api/v1/account/devices": {
+      "get": {
+        "operationId": "AccountDeviceController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDeviceListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDevice"
+        ]
+      }
+    },
+    "/api/v1/account/devices/{deviceId}": {
+      "delete": {
+        "operationId": "AccountDeviceController_revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Remove one: signs it out everywhere and drops its live connection.",
+        "tags": [
+          "AccountDevice"
+        ]
+      }
+    },
     "/api/v1/account/impersonation": {
       "get": {
         "operationId": "AccountController_getImpersonation",
@@ -34359,8 +34863,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "firstSeenAt",
                 "lastSeenAt",
+                "firstSeenAt",
                 "resolvedAt"
               ],
               "type": "string"
@@ -43415,6 +43919,211 @@
         },
         "tags": [
           "Delivery"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices": {
+      "get": {
+        "operationId": "DeviceController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Paired devices: active first, then revoked in the last 30 days.",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/pair": {
+      "post": {
+        "operationId": "DeviceController_createPairingCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePairingCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCodeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A pairing code (10 minutes, single use; 429 `PAIRING_CODE_LIMIT` with 5\nwaiting). The code is in this response only.",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/pair/{codeId}": {
+      "get": {
+        "operationId": "DeviceController_pairingStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "codeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCodeStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether the code was used yet (the pair dialog polls it).",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/{deviceId}": {
+      "delete": {
+        "operationId": "DeviceController_revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wipe",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Revoke: everyone on it is signed out and its live connection drops at\nonce; `?wipe=true` also asks it to delete its local data (after syncing).",
+        "tags": [
+          "Device"
+        ]
+      },
+      "patch": {
+        "operationId": "DeviceController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeviceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Rename, or change what it opens as.",
+        "tags": [
+          "Device"
         ]
       }
     },
@@ -57628,6 +58337,79 @@
         },
         "tags": [
           "DeliveryTracking"
+        ]
+      }
+    },
+    "/api/v1/devices/register": {
+      "post": {
+        "operationId": "DevicePublicController_register",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDeviceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Pair this device with a code from Settings › Devices. 400\n`PAIRING_CODE_INVALID` for a wrong, expired or used code (one answer).\nTight per-address limit: the code space is 31^8, codes live 10 minutes.",
+        "tags": [
+          "DevicePublic"
+        ]
+      }
+    },
+    "/api/v1/devices/{deviceId}/heartbeat": {
+      "post": {
+        "operationId": "DevicePublicController_heartbeat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceHeartbeatDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceHeartbeatResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"I'm alive\": last seen and app version. A removed device gets 401\n`DEVICE_REVOKED` (with `details.wipe`) from the middleware instead.",
+        "tags": [
+          "DevicePublic"
         ]
       }
     },

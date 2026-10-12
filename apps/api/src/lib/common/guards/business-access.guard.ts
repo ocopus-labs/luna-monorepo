@@ -15,6 +15,7 @@ import { BUSINESS_ROLES_KEY } from '../decorators/business-roles.decorator';
 import { PERMISSION_KEY } from '../decorators/require-permission.decorator';
 import { ALLOW_INACTIVE_BUSINESS_KEY } from '../decorators/allow-inactive-business.decorator';
 import { getEffectivePermissions } from 'src/lib/auth/roles.constants';
+import { requestDevice } from 'src/lib/auth/device-auth';
 import type { RequestBusinessUser } from '../types/business-user.type';
 import {
   isBusinessBlocked,
@@ -102,6 +103,17 @@ export class BusinessAccessGuard implements CanActivate {
       throw new UnauthorizedException({
         code: 'UNAUTHENTICATED',
         message: 'This endpoint requires a signed-in user.',
+      });
+    }
+
+    // A shared (paired) device reaches only the business it was paired to,
+    // whoever is signed in on it (TAURI-03). Personal devices and browsers
+    // carry no device, so nothing changes for them.
+    const device = requestDevice(request);
+    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+      throw new ForbiddenException({
+        code: 'DEVICE_BUSINESS_MISMATCH',
+        message: 'This device only reaches the business it was paired to.',
       });
     }
 

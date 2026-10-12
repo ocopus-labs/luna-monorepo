@@ -68,6 +68,39 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AccountDeviceController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove one: signs it out everywhere and drops its live connection. */
+        delete: operations["AccountDeviceController_revoke"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/impersonation": {
         parameters: {
             query?: never;
@@ -3479,6 +3512,81 @@ export interface paths {
         options?: never;
         head?: never;
         patch: operations["DeliveryController_updateDeliveryStatus"];
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/devices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Paired devices: active first, then revoked in the last 30 days. */
+        get: operations["DeviceController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/devices/pair": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * A pairing code (10 minutes, single use; 429 `PAIRING_CODE_LIMIT` with 5
+         *     waiting). The code is in this response only.
+         */
+        post: operations["DeviceController_createPairingCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/devices/pair/{codeId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether the code was used yet (the pair dialog polls it). */
+        get: operations["DeviceController_pairingStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/devices/{deviceId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke: everyone on it is signed out and its live connection drops at
+         *     once; `?wipe=true` also asks it to delete its local data (after syncing).
+         */
+        delete: operations["DeviceController_revoke"];
+        options?: never;
+        head?: never;
+        /** Rename, or change what it opens as. */
+        patch: operations["DeviceController_update"];
         trace?: never;
     };
     "/api/v1/business/{businessId}/expenses": {
@@ -8087,6 +8195,47 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pair this device with a code from Settings › Devices. 400
+         *     `PAIRING_CODE_INVALID` for a wrong, expired or used code (one answer).
+         *     Tight per-address limit: the code space is 31^8, codes live 10 minutes.
+         */
+        post: operations["DevicePublicController_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/devices/{deviceId}/heartbeat": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "I'm alive": last seen and app version. A removed device gets 401
+         *     `DEVICE_REVOKED` (with `details.wipe`) from the middleware instead.
+         */
+        post: operations["DevicePublicController_heartbeat"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/display/{slug}/queue": {
         parameters: {
             query?: never;
@@ -12263,7 +12412,7 @@ export interface components {
             color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -12490,6 +12639,15 @@ export interface components {
             idempotentReplay?: boolean;
             message: string;
             order: components["schemas"]["OrderDto"];
+        };
+        CreatePairingCodeDto: {
+            /**
+             * @description What the device opens as.
+             * @enum {string}
+             */
+            mode: "counter" | "captain" | "kitchen";
+            /** @description Optional name ("Counter 2"); otherwise the device names itself. */
+            name?: string;
         };
         CreatePaymentCheckoutDto: {
             returnUrl: string;
@@ -13109,6 +13267,68 @@ export interface components {
             lat: number;
             lng: number;
         };
+        DeviceDto: {
+            /** @description Live sessions on it. */
+            activeSessions: number;
+            appVersion: string | null;
+            /** @description ISO time it was paired. */
+            createdAt: string;
+            id: string;
+            /** @enum {string} */
+            kind: "shared" | "personal";
+            /** @description ISO time of the last heartbeat or sign-in; null if never. */
+            lastSeenAt: string | null;
+            /**
+             * @description What it opens as; null for a personal device.
+             * @enum {string|null}
+             */
+            mode: "counter" | "captain" | "kitchen" | null;
+            name: string;
+            /** @enum {string} */
+            platform: "windows" | "macos" | "linux" | "android" | "ios";
+            /** @description Who made the pairing code; null when that user is gone. */
+            registeredBy: components["schemas"]["DevicePersonDto"] | null;
+            /** @description ISO time it was revoked; null while active. */
+            revokedAt: string | null;
+            revokedBy: components["schemas"]["DevicePersonDto"] | null;
+            /** @description The most recently active person signed in on it, if any. */
+            signedIn: components["schemas"]["DeviceSignedInDto"] | null;
+            /** @description A revoke that also asked it to wipe its local data. */
+            wipeRequested: boolean;
+        };
+        DeviceHeartbeatDto: {
+            appVersion?: string;
+        };
+        DeviceHeartbeatResponseDto: {
+            /** @description The paired business (shared devices); null for personal. */
+            businessId: string | null;
+            id: string;
+            /** @enum {string} */
+            kind: "shared" | "personal";
+            /** @enum {string|null} */
+            mode: "counter" | "captain" | "kitchen" | null;
+            name: string;
+            /** @description Server time (ISO) so the app can track its clock skew. */
+            serverTime: string;
+        };
+        DeviceListResponseDto: {
+            /** @description Active devices / the cap (50). */
+            activeCount: number;
+            /** @description Active first (newest first), then revoked in the last 30 days. */
+            devices: components["schemas"]["DeviceDto"][];
+            limit: number;
+        };
+        DevicePersonDto: {
+            id: string;
+            /** @description Display name; null for a user without one. */
+            name: string | null;
+        };
+        DeviceSignedInDto: {
+            /** @description ISO time the session was last refreshed. */
+            lastActiveAt: string;
+            name: string | null;
+            userId: string;
+        };
         DiscountDto: {
             code?: string;
             reason?: string;
@@ -13558,7 +13778,7 @@ export interface components {
             height: number;
             id: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label: string | null;
             restaurantId: string;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -13577,7 +13797,7 @@ export interface components {
             height: number;
             id?: string;
             /** @enum {string} */
-            kind: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             label?: string | null;
             rotation: number;
             width: number;
@@ -15781,6 +16001,26 @@ export interface components {
             date: string;
             netSales: number;
         };
+        PairingCodeResponseDto: {
+            /** @description `ABCD-EFGH`. Shown once; only its hash is stored. */
+            code: string;
+            /** @description ISO time it stops working (10 minutes). */
+            expiresAt: string;
+            id: string;
+            /** @enum {string} */
+            mode: "counter" | "captain" | "kitchen";
+            name: string | null;
+            /** @description What the QR encodes (the code itself; the app's scanner reads it). */
+            qrValue: string;
+        };
+        PairingCodeStatusResponseDto: {
+            /** @description The device that used it, once used. */
+            device: components["schemas"]["DeviceDto"] | null;
+            expiresAt: string;
+            id: string;
+            /** @enum {string} */
+            status: "pending" | "used" | "expired";
+        };
         PaymentActorDto: {
             id: string;
             name: string | null;
@@ -15983,6 +16223,10 @@ export interface components {
         PeakHourPointDto: {
             hour: string;
             orders: number;
+        };
+        PersonalDeviceListResponseDto: {
+            devices: components["schemas"]["DeviceDto"][];
+            limit: number;
         };
         PhoneLookupDto: {
             phone: string;
@@ -16600,9 +16844,36 @@ export interface components {
             /** @description Units of the line to return, at most what is left to return. */
             qty: number;
         };
+        RegisterDeviceDto: {
+            appVersion?: string;
+            /** @description `ABCD-EFGH` or `ABCDEFGH`, any case. */
+            code: string;
+            /** @enum {string} */
+            keyAlgorithm: "ed25519" | "p256";
+            /** @description The device's own name, used when the manager gave none. */
+            name?: string;
+            /** @enum {string} */
+            platform: "windows" | "macos" | "linux" | "android" | "ios";
+            /** @description base64 SPKI DER. */
+            publicKey: string;
+            /** @description base64url signature of `devicePairingPayload({code, timestamp, publicKey})`. */
+            signature: string;
+            /** @description Unix ms the signature was made at (±5 minutes). */
+            timestamp: string;
+        };
+        RegisterDeviceResponseDto: {
+            business: components["schemas"]["RegisteredBusinessDto"];
+            device: components["schemas"]["DeviceDto"];
+        };
         RegisterDeviceTokenDto: {
             platform: string;
             token: string;
+        };
+        RegisteredBusinessDto: {
+            id: string;
+            name: string;
+            slug: string;
+            type: string;
         };
         RejectExpenseDto: {
             /**
@@ -18404,6 +18675,11 @@ export interface components {
         UpdateDeliveryStatusDto: {
             status: string;
         };
+        UpdateDeviceDto: {
+            /** @enum {string} */
+            mode?: "counter" | "captain" | "kitchen";
+            name?: string;
+        };
         UpdateDriverDto: {
             isActive?: boolean;
             name?: string;
@@ -18489,7 +18765,7 @@ export interface components {
             color?: "info" | "success" | "warning" | "muted" | "border" | "foreground" | "primary" | "destructive" | "chart-1" | "chart-2" | "chart-3" | "chart-4" | "chart-5" | "chart-6" | "chart-7" | "chart-8" | null;
             height?: number;
             /** @enum {string} */
-            kind?: "label" | "zone" | "window" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
+            kind?: "label" | "window" | "zone" | "wall" | "door" | "bar_counter" | "service_counter" | "kitchen_pass" | "cashier" | "pillar" | "plant" | "stairs" | "restroom" | "entrance";
             /** @description Text drawn on it ("Bar", "Kitchen", "Exit"). */
             label?: string | null;
             /** @description Degrees clockwise about the centre, 0–359. */
@@ -19370,6 +19646,46 @@ export interface operations {
             };
         };
     };
+    AccountDeviceController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PersonalDeviceListResponseDto"];
+                };
+            };
+        };
+    };
+    AccountDeviceController_revoke: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+        };
+    };
     AccountController_getImpersonation: {
         parameters: {
             query?: never;
@@ -19848,7 +20164,7 @@ export interface operations {
                 status?: "open" | "resolved";
                 field?: "status" | "amount" | "plan" | "period_end" | "cancel_at_period_end" | "scheduled_change" | "ledger_mrr" | "missing_at_dodo";
                 /** @description Default `lastSeenAt` (open) or `resolvedAt` (resolved). */
-                sortBy?: "firstSeenAt" | "lastSeenAt" | "resolvedAt";
+                sortBy?: "lastSeenAt" | "firstSeenAt" | "resolvedAt";
                 page?: number;
                 /**
                  * @description Snapshot from the first page's response. Rows created after it are left
@@ -24931,6 +25247,124 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DeviceController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceListResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceController_createPairingCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreatePairingCodeDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingCodeResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceController_pairingStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                codeId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PairingCodeStatusResponseDto"];
+                };
+            };
+        };
+    };
+    DeviceController_revoke: {
+        parameters: {
+            query?: {
+                wipe?: boolean;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
+            };
+        };
+    };
+    DeviceController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDeviceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceDto"];
+                };
             };
         };
     };
@@ -33075,6 +33509,54 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DevicePublicController_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterDeviceDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegisterDeviceResponseDto"];
+                };
+            };
+        };
+    };
+    DevicePublicController_heartbeat: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeviceHeartbeatDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceHeartbeatResponseDto"];
+                };
             };
         };
     };
