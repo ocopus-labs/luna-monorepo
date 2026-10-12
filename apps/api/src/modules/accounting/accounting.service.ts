@@ -418,6 +418,7 @@ export class AccountingService {
         amount: true,
         reason: true,
         method: true,
+        creditNoteNumber: true,
         payment: { select: { paymentNumber: true } },
       },
       orderBy: { refundedAt: 'asc' },
@@ -505,6 +506,7 @@ export class AccountingService {
       amount: money(D(r.amount)),
       reason: r.reason ?? '',
       method: r.method,
+      creditNoteNumber: r.creditNoteNumber ?? null,
     }));
 
     return {

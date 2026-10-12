@@ -69,6 +69,8 @@ export interface AccountingRefund {
   amount: number;
   reason: string;
   method: string;
+  /** GST credit-note number, when the refund was issued one. */
+  creditNoteNumber?: string | null;
 }
 
 export interface AccountingProvider {

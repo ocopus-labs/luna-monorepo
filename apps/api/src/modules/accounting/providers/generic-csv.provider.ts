@@ -125,7 +125,14 @@ export class GenericCsvProvider implements AccountingProvider {
     // Refunds section
     lines.push('## REFUNDS');
     lines.push(
-      this.csvRow(['Date', 'Payment Number', 'Amount', 'Method', 'Reason']),
+      this.csvRow([
+        'Date',
+        'Payment Number',
+        'Amount',
+        'Method',
+        'Reason',
+        'Credit Note Number',
+      ]),
     );
     for (const refund of data.refunds) {
       lines.push(
@@ -135,6 +142,7 @@ export class GenericCsvProvider implements AccountingProvider {
           refund.amount.toFixed(2),
           refund.method,
           refund.reason,
+          refund.creditNoteNumber ?? '',
         ]),
       );
     }

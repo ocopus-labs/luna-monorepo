@@ -20,7 +20,14 @@ export interface CreditNoteRow {
   /** `YYYY-MM-DD` in the business timezone: the credit note's date. */
   refundDate: string;
   orderId: string;
+  /** The original invoice the note is against. */
   invoiceNumber: string;
+  /**
+   * The note's own number from the credit-note series (`INV2627/C000012`).
+   * Null for refunds completed before numbering existed (or with no invoice
+   * number on the order); those were never renumbered.
+   */
+  creditNoteNumber: string | null;
   /** Credit-note value (tax inclusive). */
   value: number;
   taxableValue: number;
@@ -41,6 +48,7 @@ interface RefundWithOrder {
   id: string;
   amount: unknown;
   creditNoteAmount?: unknown;
+  creditNoteNumber?: string | null;
   refundedAt: Date;
   payment: {
     order: {
@@ -92,6 +100,7 @@ export function creditNoteFor(
     refundDate: formatDateOnlyInTz(refundedAt, timeZone),
     orderId: order.id,
     invoiceNumber: order.invoiceNumber || order.orderNumber,
+    creditNoteNumber: refund.creditNoteNumber ?? null,
     value: money(value),
     taxableValue: money(orderTaxableValue(order.pricing).times(ratio)),
     totalTax,
@@ -164,6 +173,7 @@ export async function loadCreditNotes(
       id: true,
       amount: true,
       creditNoteAmount: true,
+      creditNoteNumber: true,
       refundedAt: true,
       payment: {
         select: {

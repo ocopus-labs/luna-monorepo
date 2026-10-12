@@ -81,6 +81,66 @@ export function suggestedRegimeFor(
   return findCountry(country)?.suggestedRegime ?? 'custom';
 }
 
+// ── Business time zone (FY boundaries, invoice numbering) ────────────────
+
+export const INDIA_TIME_ZONE = 'Asia/Kolkata';
+
+/**
+ * Zones that mean "never chosen": the column default (`UTC`) and its aliases.
+ * A business on one of these gets its financial year boundary at 05:30 IST.
+ */
+const UNSET_TIME_ZONES: ReadonlySet<string> = new Set([
+  'utc',
+  'etc/utc',
+  'gmt',
+  'etc/gmt',
+  'etc/universal',
+  'universal',
+  'zulu',
+  'etc/zulu',
+]);
+
+/** Whether `tz` is empty or the UTC default (not a zone anyone picked for a shop). */
+export function isUnsetTimeZone(tz: string | null | undefined): boolean {
+  const v = (tz ?? '').trim().toLowerCase();
+  return v === '' || UNSET_TIME_ZONES.has(v);
+}
+
+export interface BusinessLocaleSignals {
+  /** `address.country`: a stored id (`in`) or ISO code (`IN`). */
+  readonly country?: string | null;
+  /** ISO 4217 (`INR`). */
+  readonly currency?: string | null;
+  /** `settings.tax.regime`. */
+  readonly taxRegime?: string | null;
+}
+
+/**
+ * Whether a business is clearly in India. A recognised country decides on its
+ * own (India yes, anywhere else no, whatever the currency). Without one, INR
+ * or the GST regime does. Conflicting or missing signals → not Indian.
+ */
+export function isIndianBusiness(s: BusinessLocaleSignals): boolean {
+  const country = findCountry(s.country);
+  if (country) return country.iso === 'IN';
+  if ((s.country ?? '').trim()) return false; // an unknown country: don't guess
+  return (s.currency ?? '').trim().toUpperCase() === 'INR' || s.taxRegime === 'gst_india';
+}
+
+/**
+ * The zone to store for a business: the one given, unless it is unset (empty
+ * or UTC) and the business is in India, which gets `Asia/Kolkata`. Other
+ * countries keep what they sent.
+ */
+export function businessTimeZoneFor(
+  timeZone: string | null | undefined,
+  signals: BusinessLocaleSignals,
+): string | null {
+  if (isUnsetTimeZone(timeZone) && isIndianBusiness(signals)) return INDIA_TIME_ZONE;
+  const v = (timeZone ?? '').trim();
+  return v || null;
+}
+
 // ── Indian states and union territories (GST place of supply) ────────────
 
 export interface IndianState {

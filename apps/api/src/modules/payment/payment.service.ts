@@ -29,6 +29,9 @@ import type {
   PaymentSummary,
 } from './interfaces';
 import { TaxService } from 'src/modules/tax';
+// The util, not the barrel: a pure function over the caller's transaction
+// (like the invoice allocator), and the barrel is stubbed in many specs.
+import { assignCreditNoteNumberInTx } from 'src/modules/tax/utils/credit-note-number';
 import { CashDrawerService, type DrawerWarning } from 'src/modules/cash-drawer';
 import {
   assertSameRequest,
@@ -1032,7 +1035,12 @@ export class PaymentService {
     tx: Prisma.TransactionClient,
     businessId: string,
     payment: Payment & {
-      order: { id: string; restaurantId: string; pricing: unknown };
+      order: {
+        id: string;
+        restaurantId: string;
+        pricing: unknown;
+        invoiceNumber?: string | null;
+      };
     },
     entry: RefundEntry,
     staffId: string,
@@ -1069,10 +1077,21 @@ export class PaymentService {
     const creditNoteAmount = roundMoney(
       Math.max(0, entry.amount - surplusPortion - overpaymentAmount),
     );
+    // CGST Rule 53: the credit note's own number, from the note series of the
+    // FY the refund falls in, issued here so it commits (or rolls back) with
+    // the refund. Only for an invoiced order and a refund with a credit-note
+    // value; this runs once per refund (local create, or the gateway row's
+    // single pending → completed flip), so a replay never issues another.
+    const creditNote = await assignCreditNoteNumberInTx(tx, businessId, {
+      invoiceNumber: order.invoiceNumber,
+      creditNoteAmount,
+      at: new Date(entry.refundedAt),
+    });
     const refundEntry: RefundEntry = {
       ...entry,
       ...(overpaymentAmount > 0 && { overpaymentAmount }),
       creditNoteAmount,
+      ...(creditNote && { creditNoteNumber: creditNote.number }),
     };
 
     const existingRefunds = (payment.refunds as unknown as RefundEntry[]) || [];
@@ -1112,6 +1131,10 @@ export class PaymentService {
           refundMethod: entry.method,
           orderPaymentStatus: state.paymentStatus,
           ...(overpaymentAmount > 0 && { overpaymentAmount }),
+          ...(creditNote && {
+            creditNoteNumber: creditNote.number,
+            invoiceNumber: order.invoiceNumber,
+          }),
           ...auditDetails,
         },
         ipAddress: context?.ipAddress,
@@ -1119,7 +1142,7 @@ export class PaymentService {
       },
     });
 
-    return { updated, state, creditNoteAmount };
+    return { updated, state, creditNoteAmount, creditNote };
   }
 
   /**
@@ -1249,7 +1272,13 @@ export class PaymentService {
             method: dto.refundMethod,
             refundedBy: staffId,
             status: 'completed',
+            // The credit note's date: the same instant its FY was read from.
+            refundedAt: new Date(entry.refundedAt),
             creditNoteAmount: applied.creditNoteAmount,
+            ...(applied.creditNote && {
+              creditNoteNumber: applied.creditNote.number,
+              creditNoteFinancialYear: applied.creditNote.financialYear,
+            }),
             clientKey: clientKey.key,
             clientKeyHash: clientKey.hash,
             ...(dto.restock?.length && {
@@ -1814,6 +1843,8 @@ export class PaymentService {
         refund.paymentId,
         payment.orderId,
       );
+      // One instant for the row, the payment's entry and the credit note's FY.
+      const completedAt = new Date();
       const flipped = await tx.refund.updateMany({
         where: { id: refund.id, restaurantId: businessId, status: 'pending' },
         data: {
@@ -1821,7 +1852,7 @@ export class PaymentService {
           gatewayRefundId: gatewayRefund.id,
           failureReason: null,
           resumeLeaseUntil: null,
-          refundedAt: new Date(),
+          refundedAt: completedAt,
         },
       });
       if (flipped.count !== 1) {
@@ -1834,7 +1865,7 @@ export class PaymentService {
         amount: Number(refund.amount),
         reason: refund.reason || undefined,
         refundedBy: refund.refundedBy,
-        refundedAt: new Date().toISOString(),
+        refundedAt: completedAt.toISOString(),
         method: refund.method as RefundEntry['method'],
         gateway,
         gatewayRefundId: gatewayRefund.id,
@@ -1854,7 +1885,13 @@ export class PaymentService {
       );
       await tx.refund.updateMany({
         where: { id: refund.id, restaurantId: businessId },
-        data: { creditNoteAmount: applied.creditNoteAmount },
+        data: {
+          creditNoteAmount: applied.creditNoteAmount,
+          ...(applied.creditNote && {
+            creditNoteNumber: applied.creditNote.number,
+            creditNoteFinancialYear: applied.creditNote.financialYear,
+          }),
+        },
       });
       // The stock this refund returns, now that the money has gone back.
       const stockStates = await this.postRestock(tx, businessId, {
@@ -2859,7 +2896,11 @@ export class PaymentService {
   ): Promise<PaymentRefundListResponseDto> {
     const payment = await this.prisma.payment.findFirst({
       where: { id: paymentId, restaurantId: businessId, deletedAt: null },
-      select: { id: true, currency: true },
+      select: {
+        id: true,
+        currency: true,
+        order: { select: { invoiceNumber: true } },
+      },
     });
 
     if (!payment) {
@@ -2884,6 +2925,7 @@ export class PaymentService {
           refundedBy: true,
           refundedAt: true,
           createdAt: true,
+          creditNoteNumber: true,
         },
       }),
       this.prisma.refund.count({
@@ -2908,6 +2950,10 @@ export class PaymentService {
         status: r.status as RefundStatus,
         amount: toMinorUnits(r.amount) / 100,
         refundedByName: names.get(r.refundedBy) ?? null,
+        creditNoteNumber: r.creditNoteNumber ?? null,
+        invoiceNumber: r.creditNoteNumber
+          ? (payment.order?.invoiceNumber ?? null)
+          : null,
       })),
       total,
       currency: payment.currency,

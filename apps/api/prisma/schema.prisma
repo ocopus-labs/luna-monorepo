@@ -90,6 +90,7 @@ model Restaurant {
   loyaltyReferrals      LoyaltyReferral[]
   loyaltyPromotions     LoyaltyPromotion[]
   invoiceCounters       InvoiceCounter[]
+  gstNoteCounters       GstNoteCounter[]
   orderDayCounters      OrderDayCounter[]
   cashDrawerSessions    CashDrawerSession[]
   kitchenStations       KitchenStation[]
@@ -1296,11 +1297,21 @@ model Refund {
   /// Stock to return with this refund (BE-INV-19): `[{orderLineId, qty}]`,
   /// posted as `return_restock` when the refund completes.
   restock          Json?
+  /// GST credit note (CGST Rule 53 / Section 34): issued from the business's
+  /// credit-note series (`INV2627/C000012`) in the transaction that completes
+  /// the refund, when the order has a tax invoice number and the refund has a
+  /// credit-note value. Null otherwise (no invoice, pure surplus refund, or a
+  /// row completed before this column). Immutable once set.
+  creditNoteNumber String?    @map("credit_note_number")
+  /// FY label of `creditNoteNumber` (`2026-27`), from the refund date in the
+  /// business time zone.
+  creditNoteFinancialYear String? @map("credit_note_financial_year")
   payment          Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
   restaurant       Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
 
   @@unique([restaurantId, idempotencyKey])
   @@unique([restaurantId, clientKey])
+  @@unique([restaurantId, creditNoteNumber])
   @@index([paymentId, status])
   @@index([status, updatedAt])
   @@index([paymentId, refundedAt(sort: Desc)])
@@ -2044,6 +2055,23 @@ model InvoiceCounter {
   @@unique([restaurantId, financialYear])
   @@index([restaurantId])
   @@map("invoice_counters")
+}
+
+/// The last GST note number used per business, financial year and note kind
+/// (`credit_note`, later `debit_note`). Bumped with an atomic upsert-increment
+/// inside the transaction that issues the note, so numbers are consecutive
+/// and gap-free (a rolled-back refund rolls the counter back too). Separate
+/// from `invoice_counters`: notes are their own series (CGST Rule 53).
+model GstNoteCounter {
+  restaurantId  String     @map("restaurant_id")
+  financialYear String     @map("financial_year")
+  kind          String
+  lastNumber    Int        @default(0) @map("last_number")
+  updatedAt     DateTime   @default(now()) @updatedAt @map("updated_at")
+  restaurant    Restaurant @relation(fields: [restaurantId], references: [id], onDelete: Cascade)
+
+  @@id([restaurantId, financialYear, kind])
+  @@map("gst_note_counters")
 }
 
 /// BE-ORD-11: the last daily order number used per business and business day.

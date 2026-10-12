@@ -28,13 +28,11 @@ function setup(role: string) {
   const accountingService = {
     getExports: jest.fn().mockResolvedValue({ exports: [], total: 0 }),
     createExport: jest.fn().mockResolvedValue({ id: 'x-1' }),
-    downloadExport: jest
-      .fn()
-      .mockResolvedValue({
-        filename: 'f',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(''),
-      }),
+    downloadExport: jest.fn().mockResolvedValue({
+      filename: 'f',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(''),
+    }),
   };
   const taxService = {
     getGstSummary: jest.fn().mockResolvedValue({}),
@@ -69,6 +67,7 @@ const SETTINGS = [
   'get-tax-regime-config',
   'get-tax-settings',
   'list-tax-regimes',
+  'preview-next-invoice-number',
   'update-tax-settings',
   'validate-tax-registration',
 ];
@@ -103,13 +102,11 @@ describe('MCP tax and accounting tools', () => {
         endDate: '2026-10-05',
       }),
     ).toThrow();
-    const args = z
-      .object(tool.schema)
-      .parse({
-        provider: 'tally',
-        startDate: '2026-10-05',
-        endDate: '2026-10-05',
-      });
+    const args = z.object(tool.schema).parse({
+      provider: 'tally',
+      startDate: '2026-10-05',
+      endDate: '2026-10-05',
+    });
     await tool.handler(args);
     expect(accountingService.createExport).toHaveBeenCalledWith(
       'biz-a',
@@ -118,5 +115,25 @@ describe('MCP tax and accounting tools', () => {
       '2026-10-05',
       { userId: 'user-1' },
     );
+  });
+
+  it('no tool allocates an invoice number: only the read-only preview exists', async () => {
+    const { tools, taxService } = setup(USER_ROLES.MANAGER);
+    expect(tools.has('generate-invoice-number')).toBe(false);
+    (taxService as Record<string, jest.Mock>).previewNextInvoiceNumber = jest
+      .fn()
+      .mockResolvedValue({
+        preview: true,
+        nextInvoiceNumber: 'INV/2026-27/0008',
+        financialYear: '2026-27',
+        issuedThisYear: 7,
+      });
+    const out = (await tools
+      .get('preview-next-invoice-number')!
+      .handler({})) as { content: Array<{ text: string }> };
+    expect(JSON.parse(out.content[0].text)).toMatchObject({ preview: true });
+    expect(
+      (taxService as Record<string, jest.Mock>).previewNextInvoiceNumber,
+    ).toHaveBeenCalledWith('biz-a');
   });
 });

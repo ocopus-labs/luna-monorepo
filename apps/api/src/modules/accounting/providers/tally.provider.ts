@@ -109,6 +109,11 @@ export class TallyProvider implements AccountingProvider {
       lines.push('        <TALLYMESSAGE xmlns:UDF="TallyUDF">');
       lines.push('          <VOUCHER VCHTYPE="Credit Note" ACTION="Create">');
       lines.push(`            <DATE>${date}</DATE>`);
+      if (refund.creditNoteNumber) {
+        lines.push(
+          `            <VOUCHERNUMBER>${this.escapeXml(refund.creditNoteNumber)}</VOUCHERNUMBER>`,
+        );
+      }
       lines.push(
         `            <NARRATION>Refund for ${this.escapeXml(refund.paymentNumber)} - ${this.escapeXml(refund.reason)}</NARRATION>`,
       );

@@ -9269,8 +9269,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "other",
               "upi",
+              "other",
               "card",
               "cash",
               "bank_transfer",
@@ -10105,9 +10105,9 @@
           },
           "method": {
             "enum": [
+              "upi",
               "other",
               "razorpay",
-              "upi",
               "card",
               "stripe",
               "wallet",
@@ -13228,8 +13228,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "other",
               "upi",
+              "other",
               "card",
               "cash",
               "bank_transfer",
@@ -14229,6 +14229,11 @@
             },
             "type": "object"
           },
+          "creditNoteNumber": {
+            "description": "The credit note's own number (`INV2627/C000012`); null on older refunds.",
+            "nullable": true,
+            "type": "string"
+          },
           "invoiceNumber": {
             "description": "The invoice the credit note is against.",
             "type": "string"
@@ -14264,6 +14269,7 @@
           "refundDate",
           "orderId",
           "invoiceNumber",
+          "creditNoteNumber",
           "value",
           "taxableValue",
           "totalTax"
@@ -20978,9 +20984,9 @@
           },
           "method": {
             "enum": [
+              "upi",
               "other",
               "razorpay",
-              "upi",
               "card",
               "stripe",
               "wallet",
@@ -21291,6 +21297,11 @@
             "format": "date-time",
             "type": "string"
           },
+          "creditNoteNumber": {
+            "description": "GST credit-note number (`INV2627/C000012`); null when the order had no\ntax invoice, the refund reversed nothing on it, or it is not completed.",
+            "nullable": true,
+            "type": "string"
+          },
           "failureReason": {
             "nullable": true,
             "type": "string"
@@ -21300,6 +21311,11 @@
             "type": "string"
           },
           "id": {
+            "type": "string"
+          },
+          "invoiceNumber": {
+            "description": "The tax invoice the credit note is against; null without a credit note.",
+            "nullable": true,
             "type": "string"
           },
           "method": {
@@ -21344,7 +21360,9 @@
           "refundedBy",
           "refundedByName",
           "refundedAt",
-          "createdAt"
+          "createdAt",
+          "creditNoteNumber",
+          "invoiceNumber"
         ],
         "type": "object"
       },
@@ -22161,9 +22179,9 @@
           },
           "refundMethod": {
             "enum": [
+              "upi",
               "other",
               "razorpay",
-              "upi",
               "card",
               "stripe",
               "wallet",
@@ -26267,9 +26285,9 @@
           },
           "method": {
             "enum": [
+              "upi",
               "other",
               "razorpay",
-              "upi",
               "card",
               "stripe",
               "wallet",
@@ -29779,8 +29797,8 @@
           },
           "paymentMethod": {
             "enum": [
-              "other",
               "upi",
+              "other",
               "card",
               "cash",
               "bank_transfer",
@@ -50811,9 +50829,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "upi",
                 "other",
                 "razorpay",
-                "upi",
                 "card",
                 "stripe",
                 "wallet",
@@ -50962,9 +50980,9 @@
             "required": false,
             "schema": {
               "enum": [
+                "upi",
                 "other",
                 "razorpay",
-                "upi",
                 "card",
                 "stripe",
                 "wallet",

@@ -281,6 +281,10 @@ export interface RefundView {
   readonly failureReason: string | null;
   readonly at: string;
   readonly actorName: string | null;
+  /** GST credit-note number (`INV2627/C000012`); null when none was issued. */
+  readonly creditNoteNumber: string | null;
+  /** The tax invoice that credit note is against. */
+  readonly invoiceNumber: string | null;
 }
 
 export interface PaymentView {
@@ -366,6 +370,8 @@ export function parseRefunds(raw: unknown, currency: string): RefundView[] {
         failureReason: sn(x.failureReason),
         at: s(x.refundedAt ?? x.createdAt),
         actorName: sn(x.refundedByName) ?? sn(by.name),
+        creditNoteNumber: sn(x.creditNoteNumber),
+        invoiceNumber: sn(x.invoiceNumber),
       },
     ];
   });
