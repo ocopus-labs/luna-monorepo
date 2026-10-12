@@ -200,6 +200,8 @@ export interface QrOrderingSettings {
   readonly qrRequireSeated: boolean;
   /** BE-OO-26, default off. */
   readonly qrTablePin: boolean;
+  /** Guests can call staff from the table QR (restroiq-gaps-brief §2), default on. */
+  readonly serviceRequestsEnabled: boolean;
   readonly version: number;
 }
 
@@ -214,6 +216,7 @@ export function parseQrOrderingSettings(raw: unknown): QrOrderingSettings {
     selfOrderEnabled: bool(s.selfOrderEnabled, true),
     qrRequireSeated: bool(s.qrRequireSeated),
     qrTablePin: bool(s.qrTablePin),
+    serviceRequestsEnabled: bool(s.serviceRequestsEnabled, true),
     version: version(s.version),
   };
 }

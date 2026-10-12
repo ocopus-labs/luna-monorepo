@@ -65,6 +65,12 @@ export interface OrderingSettings {
    * device per session. Staff read it from the table drawer or the KOT.
    */
   qrTablePin: boolean;
+  /**
+   * Call staff (restroiq-gaps-brief §2, D-WC-1): guests can call a waiter,
+   * ask for the bill or water from the table QR. Default on; it only works
+   * where table QR ordering is (the `qr-ordering` feature).
+   */
+  serviceRequestsEnabled: boolean;
   onlineOrdering: OnlineOrderingConfig;
 }
 
@@ -83,5 +89,6 @@ export const DEFAULT_ORDERING_SETTINGS: OrderingSettings = {
   selfOrderEnabled: false,
   qrRequireSeated: false,
   qrTablePin: false,
+  serviceRequestsEnabled: true,
   onlineOrdering: DEFAULT_ONLINE_ORDERING_CONFIG,
 };

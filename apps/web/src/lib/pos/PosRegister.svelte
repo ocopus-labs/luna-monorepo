@@ -123,6 +123,7 @@
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
+  import CallsButton from '$lib/service-calls/CallsButton.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
 
   /**
@@ -1635,6 +1636,7 @@
         </span>
       {/if}
       <div class="ml-auto flex shrink-0 items-center gap-3">
+        <CallsButton />
         {#if clock?.enabled}
           <ClockControl
             businessId={page.businessId}

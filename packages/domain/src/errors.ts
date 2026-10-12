@@ -988,6 +988,48 @@ export const ERROR_CODES = {
     description:
       'QR ordering is paused for this table (three spam rejects within an hour, BE-OO-29) until staff resume it. Generic message; ask staff.',
   },
+  // Call staff from the table QR (restroiq-gaps-brief §2, WC-01/02).
+  SERVICE_REQUESTS_OFF: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'The business has turned off "Guests can call staff from the table QR", or table QR ordering is off. The guest page hides the call button.',
+  },
+  TABLE_CALLS_MUTED: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'A manager muted calls from this table for a while (30 min by default). Generic message; show "Please ask a staff member".',
+  },
+  SERVICE_REQUEST_COOLDOWN: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'The same request was answered (or expired) at this table under a minute ago. `retryAfter` (seconds) is in the body.',
+  },
+  SERVICE_REQUEST_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description:
+      'Too many calls from this device (10 an hour) or this table (20 an hour). Ask a staff member.',
+  },
+  SERVICE_REQUEST_ALREADY_TAKEN: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'Someone else tapped "On my way" first. `details.ackByName` says who; the list refreshes.',
+  },
+  SERVICE_REQUEST_CLOSED: {
+    httpStatus: 409,
+    area: 'tables',
+    description:
+      'The call was already cancelled by the guest or expired; there is nothing to acknowledge or resolve.',
+  },
+  SERVICE_REQUEST_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'tables',
+    description: 'No such call at this business (or, on the guest route, at this table from this device).',
+  },
   // `PREPAYMENT_PENDING` is retired with BE-OO-30 (qr-ordering-simple-brief
   // BE-QR-01): a table-QR order is paid at the end, and payment never gates
   // an accept.

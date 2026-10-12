@@ -36,6 +36,8 @@ export class OrderingSettingsViewDto {
   selfOrderEnabled: boolean;
   qrRequireSeated: boolean;
   qrTablePin: boolean;
+  /** Guests can call staff from the table QR (default true). */
+  serviceRequestsEnabled: boolean;
   onlineOrdering?: OnlineOrderingConfigDto;
   /**
    * Save version of this section (BE-SET-02). Send it back as

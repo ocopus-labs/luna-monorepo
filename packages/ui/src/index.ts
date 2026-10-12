@@ -145,6 +145,7 @@ export {
 } from './floor-canvas/FloorCanvas.svelte';
 export {
   default as TableShape,
+  type CanvasCall,
   type CanvasTable,
   type CanvasTone,
 } from './floor-canvas/TableShape.svelte';

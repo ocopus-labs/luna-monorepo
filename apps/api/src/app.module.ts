@@ -55,6 +55,7 @@ import { TaxModule } from './modules/tax';
 import { QrModule } from './modules/qr';
 import { OnboardingModule } from './modules/onboarding';
 import { CustomerOrderModule } from './modules/customer-order';
+import { ServiceRequestModule } from './modules/service-request';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
@@ -154,6 +155,7 @@ import { MediaModule } from './modules/media';
     QrModule,
     OnboardingModule,
     CustomerOrderModule,
+    ServiceRequestModule,
     FranchiseModule,
     ReservationModule,
     QueuesModule,

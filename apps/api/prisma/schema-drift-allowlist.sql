@@ -18,3 +18,9 @@ DROP INDEX "recipes_owner_key";
 
 -- Lines the inventory_core backfill could not convert, kept for operators.
 DROP TABLE "_inventory_backfill_report";
+
+-- Call staff (service_requests): tenant and table FKs with no Prisma relation
+-- fields, so the shared Restaurant and Table models carry no back-relations.
+ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_restaurant_id_fkey";
+
+ALTER TABLE "service_requests" DROP CONSTRAINT "service_requests_table_id_fkey";

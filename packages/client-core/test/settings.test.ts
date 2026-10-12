@@ -236,13 +236,18 @@ describe('settings parsers', () => {
     expect(on.versions.display).toBe(2);
   });
 
-  it('QR ordering defaults: seated gate off, PIN off; no prepay keys (BE-QR-02)', () => {
+  it('QR ordering defaults: seated gate off, PIN off, calls on; no prepay keys (BE-QR-02)', () => {
     expect(parseQrOrderingSettings({ settings: {} })).toEqual({
       selfOrderEnabled: true,
       qrRequireSeated: false,
       qrTablePin: false,
+      serviceRequestsEnabled: true,
       version: 0,
     });
+    expect(
+      parseQrOrderingSettings({ settings: { serviceRequestsEnabled: false } })
+        .serviceRequestsEnabled,
+    ).toBe(false);
     // A stale server that still sends the removed keys: they're dropped.
     const legacy = parseQrOrderingSettings({
       settings: { qrPrepayAbove: 0, requirePrepayment: true, qrTablePin: true, version: 4 },

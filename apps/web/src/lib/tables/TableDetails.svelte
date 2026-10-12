@@ -31,6 +31,7 @@
   import { money } from '$lib/pos/money';
   import type { TablesWorkspace } from './workspace';
   import { nowTime, tileFacts } from './format';
+  import TableCalls from '$lib/service-calls/TableCalls.svelte';
 
   /**
    * The table details panel (TBL-FR-44, -07, -08, -45; brief §4.3; R04):
@@ -179,6 +180,7 @@
   </header>
 
   <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <TableCalls tableId={table.id} tableName={table.name} timezone={w.page.timezone} />
     {#if orderId}
       <section class="flex flex-col gap-3 border-b px-5 py-4" aria-label="Open order">
         {#if order.isPending}

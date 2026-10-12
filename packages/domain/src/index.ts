@@ -32,3 +32,4 @@ export * from './assistant';
 export * from './api-keys';
 export * from './invoice-number';
 export * from './aggregators';
+export * from './service-requests';

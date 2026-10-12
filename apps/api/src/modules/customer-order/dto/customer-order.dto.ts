@@ -207,6 +207,11 @@ export class UpdateOrderingSettingsDto {
   @IsBoolean()
   qrTablePin?: boolean;
 
+  /** Guests can call staff from the table QR (restroiq-gaps-brief §2). Default true. */
+  @IsOptional()
+  @IsBoolean()
+  serviceRequestsEnabled?: boolean;
+
   /**
    * The section version the form loaded (BE-SET-02); a stale one is 409
    * SETTINGS_CONFLICT. Omit to save unconditionally.

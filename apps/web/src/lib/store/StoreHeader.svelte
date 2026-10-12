@@ -23,6 +23,8 @@
     back?: { href: string; label: string };
     /** Under the status line (e.g. "Your account"). */
     subtitle?: string;
+    /** Beside the cart pill (the table page's "Call staff"). */
+    actions?: Snippet;
     children?: Snippet;
     class?: string;
   }
@@ -38,6 +40,7 @@
     query = $bindable(''),
     back,
     subtitle,
+    actions,
     children,
     class: className,
   }: Props = $props();
@@ -77,6 +80,7 @@
           {name}
         </svelte:element>
       </div>
+      {@render actions?.()}
       {#if onCart}
         <IconButton
           label={cartCount > 0

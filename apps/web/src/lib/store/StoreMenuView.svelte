@@ -52,6 +52,8 @@
     notice?: Snippet;
     showDelivery?: boolean;
     footer?: Snippet;
+    /** In the header beside the cart (the table page's "Call staff"). */
+    headerActions?: Snippet;
   }
 
   let {
@@ -70,6 +72,7 @@
     notice,
     showDelivery = false,
     footer,
+    headerActions,
   }: Props = $props();
 
   let query = $state('');
@@ -185,6 +188,7 @@
     bind:query
     cartCount={cart.count}
     onCart={() => (cartOpen = true)}
+    actions={headerActions}
     class="lg:[&_[aria-label^='Cart']]:hidden"
   />
 

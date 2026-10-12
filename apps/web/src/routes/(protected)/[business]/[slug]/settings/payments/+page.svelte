@@ -92,6 +92,7 @@
     selfOrderEnabled: boolean;
     qrRequireSeated: boolean;
     qrTablePin: boolean;
+    serviceRequestsEnabled: boolean;
   }
   // Table QR is paid at the end (qr-ordering-simple-brief): the two prepay
   // controls and their payment-path check are gone (WEB-QR-05).
@@ -104,6 +105,7 @@
               selfOrderEnabled: qrQuery.data.selfOrderEnabled,
               qrRequireSeated: qrQuery.data.qrRequireSeated,
               qrTablePin: qrQuery.data.qrTablePin,
+              serviceRequestsEnabled: qrQuery.data.serviceRequestsEnabled,
             }
           : null,
       editable: () => access.qrOrdering.write,
@@ -113,6 +115,7 @@
           selfOrderEnabled: d.selfOrderEnabled,
           qrRequireSeated: d.qrRequireSeated,
           qrTablePin: d.qrTablePin,
+          serviceRequestsEnabled: d.serviceRequestsEnabled,
           expectedVersion: qrQuery.data?.version ?? 0,
         });
         ws.queryClient.setQueryData(settingsKeys.qrOrdering(ws.businessId), saved);
@@ -120,6 +123,7 @@
           selfOrderEnabled: saved.selfOrderEnabled,
           qrRequireSeated: saved.qrRequireSeated,
           qrTablePin: saved.qrTablePin,
+          serviceRequestsEnabled: saved.serviceRequestsEnabled,
         };
       },
       refetch: () => qrQuery.refetch(),
@@ -276,6 +280,13 @@
         'A 4-digit PIN per table session, given by staff, once per phone.',
         qr.draft.qrTablePin,
         (v) => (qr.draft!.qrTablePin = v),
+        !qr.editable,
+      )}
+      {@render toggle(
+        'Guests can call staff from the table QR',
+        'A Call staff button on the table page: Call waiter, Bring the bill, Water. Staff see it on the floor, the till and as an alert.',
+        qr.draft.serviceRequestsEnabled,
+        (v) => (qr.draft!.serviceRequestsEnabled = v),
         !qr.editable,
       )}
     </ul>

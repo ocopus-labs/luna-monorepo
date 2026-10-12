@@ -24,39 +24,10 @@ import {
 import { BusinessRoles } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { CustomerOrderService } from './customer-order.service';
-import {
-  QR_DEVICE_COOKIE,
-  QR_DEVICE_COOKIE_MAX_AGE_MS,
-  QR_DEVICE_HEADER,
-  resolveQrDevice,
-  type QrDevice,
-} from 'src/lib/qr-abuse';
-import { useSecureCookies } from 'src/lib/common/utils/cookie-security.util';
+import { qrDeviceFromRequest } from 'src/lib/qr-abuse';
 
-/**
- * The QR device (BE-OO-27): the first-party `qr_did` cookie, else the web
- * app's `x-device-id` header (its localStorage uuid), else a new id. The
- * cookie is (re)set whenever the request didn't bring it, so the device keeps
- * one id across reloads. Only an HMAC of it is ever stored.
- */
-function qrDevice(req: Request, res: Response): QrDevice {
-  const cookie = (req.cookies as Record<string, unknown> | undefined)?.[
-    QR_DEVICE_COOKIE
-  ];
-  const device = resolveQrDevice(cookie, req.headers[QR_DEVICE_HEADER]);
-  if (cookie !== device.id) {
-    res.cookie(QR_DEVICE_COOKIE, device.id, {
-      httpOnly: true,
-      sameSite: 'lax',
-      secure: useSecureCookies(
-        process.env.AUTH_BASE_URL || 'http://localhost:3000',
-      ),
-      maxAge: QR_DEVICE_COOKIE_MAX_AGE_MS,
-      path: '/',
-    });
-  }
-  return device;
-}
+/** The QR device (BE-OO-27); see `qrDeviceFromRequest`. */
+const qrDevice = qrDeviceFromRequest;
 import {
   CustomerPlaceOrderDto,
   CustomerPaymentDto,

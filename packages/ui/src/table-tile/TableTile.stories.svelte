@@ -16,3 +16,28 @@
     </div>
   {/snippet}
 </Story>
+
+<Story name="Guest calls">
+  {#snippet template()}
+    <div class="grid max-w-xl grid-cols-3 gap-3">
+      <TableTile
+        name="T4"
+        status="occupied"
+        detail="₹1,240.00"
+        call={{ icon: 'call-bill', text: '0:42', label: 'Bring the bill, waiting 42 seconds', tone: 'open' }}
+      />
+      <TableTile
+        name="T5"
+        status="occupied"
+        detail="₹640.00"
+        call={{ icon: 'call-waiter', text: '2:31', label: 'Call waiter, waiting 2 minutes', tone: 'late' }}
+      />
+      <TableTile
+        name="T6"
+        status="occupied"
+        detail="No order yet"
+        call={{ icon: 'on-my-way', text: 'Asha', label: 'Water, Asha is on the way', tone: 'taken' }}
+      />
+    </div>
+  {/snippet}
+</Story>

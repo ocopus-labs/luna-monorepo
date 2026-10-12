@@ -49,6 +49,9 @@
   } from '@ocopus/client-core';
   import { selfReportSchema } from '@ocopus/validation';
   import LocationPicker from '$lib/store/LocationPicker.svelte';
+  import CallStaffButton from '$lib/store/CallStaffButton.svelte';
+  import CallStrip from '$lib/store/CallStrip.svelte';
+  import { GuestCallsState } from '$lib/store/guest-calls.svelte';
   import { money, storeClient } from '$lib/store/customer.svelte';
   import type { PageData } from './$types';
 
@@ -107,6 +110,20 @@
   const hasMap = $derived(order?.orderType === 'delivery' && !!order.deliveryArea);
   /** A table-QR order: paid at the end, its own steps and pay section. */
   const tableQr = $derived(!!order && isTableQrOrder(order));
+  // Call staff from a table-QR order's tracker (restroiq-gaps-brief §2.5):
+  // the tracking token says which table. Built once the order is known.
+  let calls = $state<GuestCallsState | null>(null);
+  $effect(() => {
+    const o = order;
+    if (calls || !o || !isTableQrOrder(o) || o.isTerminal || !o.business?.slug) return;
+    const next = new GuestCallsState(o.business.slug, { trackingToken: token }, null);
+    calls = next;
+    void next.refresh();
+  });
+  $effect(() => {
+    if (calls && calls.live.length > 0) return calls.watch();
+  });
+
   /** The menu this QR order came from (set by checkout), for "Order more". */
   let menuHref = $state<string | null>(null);
 
@@ -480,9 +497,14 @@
           <p class="text-sm text-background/70 dark:text-muted-foreground">
             {order.business?.name ?? 'Your order'}{order.tableNumber ? ` · Table ${order.tableNumber}` : ''}
           </p>
-          {#if order.business?.logo}
-            <img src={order.business.logo} alt="" class="size-9 rounded-xl object-cover" />
-          {/if}
+          <span class="flex shrink-0 items-center gap-2">
+            {#if calls && tableQr && !order.isTerminal}
+              <CallStaffButton {calls} where={order.tableNumber ? `Table ${order.tableNumber}` : 'Your table'} />
+            {/if}
+            {#if order.business?.logo}
+              <img src={order.business.logo} alt="" class="size-9 rounded-xl object-cover" />
+            {/if}
+          </span>
         </div>
 
         {#if collect && !confirming}
@@ -564,6 +586,11 @@
       </section>
 
       <div class="flex flex-1 flex-col divide-y divide-border px-6 pb-16">
+        {#if calls && tableQr && !order.isTerminal && calls.live.length > 0}
+          <div class="py-5">
+            <CallStrip {calls} payHref={() => '#pay'} class="mb-0" />
+          </div>
+        {/if}
         {#if !online}
           <div class="py-5">
             <Alert tone="warning" title="You’re offline">This page will update when you’re back.</Alert>
@@ -612,7 +639,7 @@
         {/if}
 
         {#if pay && tableQr}
-          <section class="flex flex-col gap-4 py-5" aria-labelledby="pay-title" data-qr-pay>
+          <section id="pay" class="flex scroll-mt-4 flex-col gap-4 py-5" aria-labelledby="pay-title" data-qr-pay>
             <div class="flex items-center justify-between gap-3">
               <h2 id="pay-title" class="text-base font-semibold">
                 Bill <span class="tabular-nums">{fmt(order.pricing.total)}</span>
