@@ -10,7 +10,12 @@ import {
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
-import { settingsVersionOf } from '@ocopus/domain';
+import {
+  INVOICE_PREFIX_MAX_LENGTH,
+  INVOICE_PREFIX_PATTERN,
+  isValidInvoicePrefix,
+  settingsVersionOf,
+} from '@ocopus/domain';
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { TaxSettings, TaxRegime } from './interfaces';
@@ -114,6 +119,25 @@ export class TaxService {
         .trim()
         .toUpperCase();
     }
+    // OFF-00: a new prefix must keep every invoice number within 16
+    // characters (CGST Rule 46(b)). A stored longer prefix is left alone;
+    // the formatter derives a compliant one from it until the owner picks a
+    // new one (Settings › Tax says so). The DTO checks the same for HTTP;
+    // this covers every other caller (MCP).
+    if (updates.invoicePrefix !== undefined) {
+      const prefix = String(updates.invoicePrefix).trim();
+      if (!isValidInvoicePrefix(prefix)) {
+        throw new BadRequestException({
+          code: 'INVOICE_PREFIX_INVALID',
+          message: `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers for the invoice prefix, not starting with 0, so invoice numbers stay within 16 characters.`,
+          details: {
+            maxLength: INVOICE_PREFIX_MAX_LENGTH,
+            pattern: INVOICE_PREFIX_PATTERN.source,
+          },
+        });
+      }
+      updates.invoicePrefix = prefix;
+    }
     // Read-modify-write under the business row lock (business-settings.util).
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
@@ -208,6 +232,11 @@ export class TaxService {
     return config;
   }
 
+  /**
+   * Allocate the next invoice number outside a payment (MCP
+   * `generate-invoice-number`). Same counter and formatter as the payment
+   * path (`assignInvoiceNumberInTx`), so the series stays one series.
+   */
   async generateInvoiceNumber(businessId: string): Promise<string> {
     const taxSettings = await this.getSettings(businessId);
 
@@ -215,36 +244,13 @@ export class TaxService {
       throw new BadRequestException('Tax is not enabled for this business');
     }
 
-    const { timeZone } = await businessFinanceContext(this.prisma, businessId);
-    const fy = this.getCurrentFinancialYear(
-      taxSettings.financialYearStart,
-      timeZone,
+    const number = await this.prisma.$transaction((tx) =>
+      assignInvoiceNumberInTx(tx, businessId),
     );
-    const prefix = taxSettings.invoicePrefix || 'INV';
-
-    const result = await this.prisma.$transaction(async (tx) => {
-      // Upsert the counter — create if not exists, increment if exists
-      const counter = await tx.invoiceCounter.upsert({
-        where: {
-          restaurantId_financialYear: {
-            restaurantId: businessId,
-            financialYear: fy,
-          },
-        },
-        update: {
-          lastNumber: { increment: 1 },
-        },
-        create: {
-          restaurantId: businessId,
-          financialYear: fy,
-          lastNumber: 1,
-        },
-      });
-
-      return this.formatInvoiceNumber(prefix, fy, counter.lastNumber);
-    });
-
-    return result;
+    if (!number) {
+      throw new BadRequestException('Tax is not enabled for this business');
+    }
+    return number;
   }
 
   /**
@@ -263,11 +269,6 @@ export class TaxService {
   /** The current financial year, in the business timezone when given (D10). */
   getCurrentFinancialYear(startMonth: number, timeZone?: string): string {
     return financialYearFor(startMonth, new Date(), timeZone);
-  }
-
-  private formatInvoiceNumber(prefix: string, fy: string, seq: number): string {
-    const paddedSeq = String(seq).padStart(4, '0');
-    return `${prefix}/${fy}/${paddedSeq}`;
   }
 
   async getGstSummary(

@@ -1022,6 +1022,12 @@ export const ERROR_CODES = {
     description:
       'The tax registration number (GSTIN for `gst_india`) does not pass the regime check on save. `details.error` is the validator message.',
   },
+  INVOICE_PREFIX_INVALID: {
+    httpStatus: 400,
+    area: 'business',
+    description:
+      'A new `invoicePrefix` must be 1–4 letters or digits, not starting with 0, so every invoice number fits the 16-character GST limit (CGST Rule 46(b)). `details` = {maxLength, pattern}.',
+  },
   ONLINE_ORDERING_INVALID: {
     httpStatus: 400,
     area: 'business',

@@ -30,3 +30,4 @@ export * from './billing';
 export * from './display';
 export * from './assistant';
 export * from './api-keys';
+export * from './invoice-number';

@@ -8,6 +8,7 @@ import {
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { TaxService } from '../tax.service';
 import { generateIrn } from './irn-generator';
+import { financialYearFor } from '../utils/invoice-number';
 import type { TaxSettings } from '../interfaces';
 
 /** Threshold in INR above which an e-way bill is required for delivery orders. */
@@ -65,9 +66,11 @@ export class EinvoiceService {
       select: {
         id: true,
         invoiceNumber: true,
+        invoicedAt: true,
         irn: true,
         einvoiceStatus: true,
         paymentStatus: true,
+        restaurant: { select: { timezone: true } },
       },
     });
 
@@ -87,8 +90,12 @@ export class EinvoiceService {
       );
     }
 
-    const financialYear = this.taxService.getCurrentFinancialYear(
+    // The invoice's own FY, read in the business time zone: an invoice from
+    // 31 March signed on 2 April still belongs to the year it was issued in.
+    const financialYear = financialYearFor(
       taxSettings.financialYearStart,
+      order.invoicedAt ?? new Date(),
+      order.restaurant?.timezone ?? undefined,
     );
 
     const irn = generateIrn(

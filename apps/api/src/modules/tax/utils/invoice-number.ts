@@ -1,4 +1,10 @@
 import type { Prisma } from '@prisma/client';
+import {
+  DEFAULT_INVOICE_PREFIX,
+  financialYearLabel,
+  invoiceNumberFor,
+  type GstDocumentSeries,
+} from '@ocopus/domain';
 import type { TaxSettings } from '../interfaces';
 import { DEFAULT_TAX_SETTINGS } from '../interfaces';
 import {
@@ -11,6 +17,11 @@ import {
  * every "order became fully paid" path (staff payment, split, self-report
  * confirm, Razorpay, Stripe, Dodo) can assign the number inside its own
  * transaction without depending on TaxService (ORD-24).
+ *
+ * The number's shape comes from `@ocopus/domain` `invoiceNumberFor` (OFF-00,
+ * CGST Rule 46(b): ≤ 16 characters, letters, digits, `-`, `/`): the legacy
+ * `INV/2026-27/0001` while FY 2026-27 numbers still fit, the compact
+ * `INV2627/000123` otherwise and for every FY from 1 April 2027.
  */
 
 /**
@@ -24,36 +35,47 @@ export function financialYearFor(
   now = new Date(),
   timeZone?: string,
 ): string {
-  let currentYear: number;
-  let currentMonth: number; // 1-based
+  let year: number;
+  let month: number; // 1-based
   if (timeZone && isValidTimeZone(timeZone)) {
     const key = formatDateOnlyInTz(now, timeZone);
-    currentYear = Number(key.slice(0, 4));
-    currentMonth = Number(key.slice(5, 7));
+    year = Number(key.slice(0, 4));
+    month = Number(key.slice(5, 7));
   } else {
-    currentYear = now.getFullYear();
-    currentMonth = now.getMonth() + 1;
+    year = now.getFullYear();
+    month = now.getMonth() + 1;
   }
-  if (startMonth === 1) return String(currentYear);
-  // For non-January starts (e.g., April for India)
-  if (currentMonth >= startMonth) {
-    return `${currentYear}-${String(currentYear + 1).slice(2)}`;
-  }
-  return `${currentYear - 1}-${String(currentYear).slice(2)}`;
+  return financialYearLabel(startMonth, year, month);
 }
 
+/**
+ * The Rule 46 number for `seq` in financial year `fy` (see `invoiceNumberFor`
+ * for the transition rule). `financialYearStart` decides when the compact
+ * shape becomes mandatory; it defaults to the label's own shape (`2026-27` →
+ * April, `2026` → January).
+ */
 export function formatInvoiceNumber(
   prefix: string,
   fy: string,
   seq: number,
+  financialYearStart = /^\d{4}$/.test(fy) ? 1 : 4,
+  series: GstDocumentSeries = 'invoice',
 ): string {
-  return `${prefix}/${fy}/${String(seq).padStart(4, '0')}`;
+  return invoiceNumberFor({
+    prefix,
+    financialYear: fy,
+    financialYearStart,
+    sequence: seq,
+    series,
+  }).number;
 }
 
 /**
  * Increment the business's invoice counter with `tx` and return the number,
  * or null when tax/invoicing is not enabled. Commits or rolls back with the
- * caller's transaction, so a failed payment never burns a number.
+ * caller's transaction, so a failed payment never burns a number. One counter
+ * per (business, FY) feeds both number shapes, so a sequence value is never
+ * reused within a year, including across the switch to the compact shape.
  */
 export async function assignInvoiceNumberInTx(
   tx: Pick<Prisma.TransactionClient, 'invoiceCounter' | 'restaurant'>,
@@ -76,7 +98,7 @@ export async function assignInvoiceNumberInTx(
     new Date(),
     restaurant.timezone ?? undefined,
   );
-  const prefix = taxSettings.invoicePrefix || 'INV';
+  const prefix = taxSettings.invoicePrefix || DEFAULT_INVOICE_PREFIX;
   const counter = await tx.invoiceCounter.upsert({
     where: {
       restaurantId_financialYear: {
@@ -87,5 +109,10 @@ export async function assignInvoiceNumberInTx(
     update: { lastNumber: { increment: 1 } },
     create: { restaurantId: businessId, financialYear: fy, lastNumber: 1 },
   });
-  return formatInvoiceNumber(prefix, fy, counter.lastNumber);
+  return formatInvoiceNumber(
+    prefix,
+    fy,
+    counter.lastNumber,
+    taxSettings.financialYearStart,
+  );
 }

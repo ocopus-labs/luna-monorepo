@@ -8859,7 +8859,7 @@ export const zUpdateTaxSettingsDto = z.object({
     expectedVersion: z.number().gte(0).optional(),
     financialYearStart: z.number().gte(1).lte(12).optional(),
     gstConfig: zGstConfigDto.optional(),
-    invoicePrefix: z.string().max(20).optional(),
+    invoicePrefix: z.string().max(4).regex(/^[A-Za-z1-9][A-Za-z0-9]{0,3}$/).optional(),
     legalName: z.string().max(255).optional(),
     regime: z.enum([
         'gst_india',

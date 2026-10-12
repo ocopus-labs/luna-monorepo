@@ -1,9 +1,15 @@
 import {
+  DEFAULT_INVOICE_PREFIX,
   GATEWAY_KEY_PREFIXES,
   LAUNCH_CONFIG,
   WALL_CLOCK_TIME_PATTERN,
   WEEKDAYS,
+  compactInvoicePrefix,
+  financialYearAt,
+  invoiceNumberFor,
+  invoicePrefixNeedsChange,
   type BusinessGateway,
+  type InvoiceNumberFormat,
 } from '@ocopus/domain';
 import type { PaymentsReadinessView, TaxSettingsView } from './model';
 
@@ -74,7 +80,9 @@ export function unknownRegime(tax: Pick<TaxSettingsView, 'enabled' | 'regime'>):
 
 /**
  * The first invoice number of the current financial year, in the business
- * time zone (SET-FR-26): `INV/2026-27/0001` when the year starts in April.
+ * time zone (SET-FR-26), shaped by the same rule the API allocates with
+ * (`@ocopus/domain` `invoiceNumberFor`, OFF-00): `INV/2026-27/0001` while FY
+ * 2026-27 numbers fit 16 characters, `INV2728/000001` from FY 2027-28.
  */
 export function invoiceExample(
   prefix: string,
@@ -82,22 +90,63 @@ export function invoiceExample(
   timeZone: string,
   now: Date = new Date(),
 ): string {
-  const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone,
-    year: 'numeric',
-    month: 'numeric',
-  }).formatToParts(now);
-  const year = Number(parts.find((p) => p.type === 'year')?.value ?? now.getFullYear());
-  const month = Number(parts.find((p) => p.type === 'month')?.value ?? now.getMonth() + 1);
+  return invoiceNumberPreview(prefix, fyStartMonth, timeZone, now).thisYear;
+}
+
+export interface InvoiceNumberPreview {
+  /** The FY label in the business zone, e.g. `2026-27`. */
+  readonly financialYear: string;
+  /** Number 1 of this FY. */
+  readonly thisYear: string;
+  readonly format: InvoiceNumberFormat;
+  /** Number 1 of next FY when the shape changes then (legacy → compact). */
+  readonly nextYear: string | null;
+  /** The FY label `nextYear` belongs to. */
+  readonly nextFinancialYear: string;
+  /**
+   * The 4-character prefix numbers use when the entered one can't be used
+   * as is (longer than 4, or not only letters and digits); else null.
+   */
+  readonly derivedPrefix: string | null;
+}
+
+/** What Settings › Tax shows about invoice numbering (OFF-00). */
+export function invoiceNumberPreview(
+  prefix: string,
+  fyStartMonth: number,
+  timeZone: string,
+  now: Date = new Date(),
+): InvoiceNumberPreview {
   const start = Math.min(12, Math.max(1, Math.round(fyStartMonth || 1)));
-  let label: string;
-  if (start === 1) {
-    label = String(year);
-  } else {
-    const fy = month >= start ? year : year - 1;
-    label = `${fy}-${String((fy + 1) % 100).padStart(2, '0')}`;
-  }
-  return `${prefix || 'INV'}/${label}/0001`;
+  const value = prefix || DEFAULT_INVOICE_PREFIX;
+  const financialYear = financialYearAt(start, now, timeZone);
+  const current = invoiceNumberFor({
+    prefix: value,
+    financialYear,
+    financialYearStart: start,
+    sequence: 1,
+  });
+  const nextFinancialYear = followingFinancialYear(financialYear);
+  const next = invoiceNumberFor({
+    prefix: value,
+    financialYear: nextFinancialYear,
+    financialYearStart: start,
+    sequence: 1,
+  });
+  return {
+    financialYear,
+    thisYear: current.number,
+    format: current.format,
+    nextYear: next.format !== current.format ? next.number : null,
+    nextFinancialYear,
+    derivedPrefix: invoicePrefixNeedsChange(value) ? compactInvoicePrefix(value) : null,
+  };
+}
+
+/** `2026-27` → `2027-28`, `2026` → `2027`. */
+function followingFinancialYear(label: string): string {
+  const first = Number(label.slice(0, 4)) + 1;
+  return label.length === 4 ? String(first) : `${first}-${String(first + 1).slice(-2)}`;
 }
 
 // ── Launch essentials ───────────────────────────────────────────────────

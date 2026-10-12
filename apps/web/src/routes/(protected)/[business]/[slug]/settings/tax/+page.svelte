@@ -1,7 +1,7 @@
 <script lang="ts">
   import {
     fetchTaxRegimes,
-    invoiceExample,
+    invoiceNumberPreview,
     offeredRegimes,
     saveBusinessSettings,
     saveTaxSettingsView,
@@ -12,7 +12,14 @@
     type TaxSettingsView,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain';
+  import {
+    DEFAULT_INVOICE_PREFIX,
+    GSTIN_PATTERN,
+    INDIAN_STATES,
+    INVOICE_NUMBER_MAX_LENGTH,
+    INVOICE_PREFIX_MAX_LENGTH,
+    isValidInvoicePrefix,
+  } from '@ocopus/domain';
   import { Alert, Badge, Button, Field, Icon, Input, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
@@ -102,6 +109,14 @@
     autoGenerateEinvoice: t.gstConfig.autoGenerateEinvoice,
   });
 
+  /**
+   * The prefix as stored. One saved before OFF-00 may be longer than 4
+   * characters; it stays as it is (the server derives a compliant prefix
+   * from it) and is only sent back when the owner changes it.
+   */
+  const storedPrefix = $derived(tax.data?.invoicePrefix || DEFAULT_INVOICE_PREFIX);
+  const prefixChanged = (d: Gst) => (d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX) !== storedPrefix;
+
   const forms = new PageForms();
   const gstForm = forms.add(
     new SectionForm<Gst>({
@@ -118,9 +133,8 @@
           e.registrationNumber = 'Enter the 15-character GSTIN, for example 29ABCDE1234F1Z5.';
         if (d.legalName.length > 255) e.legalName = 'Keep it to 255 characters.';
         if (!d.regionCode) e.regionCode = 'Choose the state you are registered in.';
-        if (d.invoicePrefix.length > 20) e.invoicePrefix = 'Keep it to 20 characters.';
-        if (!/^[A-Za-z0-9/-]*$/.test(d.invoicePrefix))
-          e.invoicePrefix = 'Use letters, numbers, / and - only.';
+        if (prefixChanged(d) && !isValidInvoicePrefix(d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX))
+          e.invoicePrefix = `Use 1 to ${INVOICE_PREFIX_MAX_LENGTH} letters or numbers, with no spaces or symbols, not starting with 0.`;
         return e;
       },
       save: async (d) => {
@@ -137,7 +151,9 @@
                 regionCode: d.regionCode,
                 regionName: stateName(d.regionCode),
                 defaultTaxRate: Number(d.defaultTaxRate),
-                invoicePrefix: d.invoicePrefix.trim() || 'INV',
+                ...(prefixChanged(d) && {
+                  invoicePrefix: d.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX,
+                }),
                 financialYearStart: Number(d.financialYearStart),
                 gstConfig: {
                   placeOfSupply: d.placeOfSupply || d.regionCode,
@@ -153,7 +169,12 @@
         return toGst(saved);
       },
       refetch: () => tax.refetch(),
-      fieldFor: (e) => (e.code === 'TAX_REGISTRATION_INVALID' ? 'registrationNumber' : null),
+      fieldFor: (e) =>
+        e.code === 'TAX_REGISTRATION_INVALID'
+          ? 'registrationNumber'
+          : e.code === 'INVOICE_PREFIX_INVALID'
+            ? 'invoicePrefix'
+            : null,
     }),
   );
 
@@ -223,14 +244,23 @@
   const ge = $derived(gstForm.visibleErrors);
   const ce = $derived(chargeForm.visibleErrors);
   const stored = $derived(tax.data ? unknownRegime(tax.data) : null);
-  const example = $derived(
+  const preview = $derived(
     gstForm.draft
-      ? invoiceExample(
-          gstForm.draft.invoicePrefix.trim() || 'INV',
+      ? invoiceNumberPreview(
+          gstForm.draft.invoicePrefix.trim() || DEFAULT_INVOICE_PREFIX,
           Number(gstForm.draft.financialYearStart),
           ws.timezone,
         )
-      : '',
+      : null,
+  );
+  const example = $derived(preview?.thisYear ?? '');
+  /** The stored prefix can't be used as is (until a new one is saved). */
+  const legacyPrefix = $derived(!!gstForm.draft && !isValidInvoicePrefix(storedPrefix));
+  /** How the stored prefix prints, for the warning (independent of the draft). */
+  const storedPreview = $derived(
+    gstForm.draft && legacyPrefix
+      ? invoiceNumberPreview(storedPrefix, Number(gstForm.draft.financialYearStart), ws.timezone)
+      : null,
   );
   const interState = $derived(
     !!gstForm.draft &&
@@ -381,11 +411,38 @@
           </Field.Root>
         </div>
 
+        {#if storedPreview}
+          <Alert tone="warning" title="Choose a new invoice prefix" role="status">
+            GST invoice numbers can be at most {INVOICE_NUMBER_MAX_LENGTH} characters.
+            {#if storedPreview.format === 'compact'}
+              New invoices use <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
+              <span class="font-mono">{storedPrefix}</span>, for example
+              <span class="font-mono">{storedPreview.thisYear}</span>.
+            {:else}
+              From {storedPreview.nextFinancialYear}, new invoices will use
+              <span class="font-mono">{storedPreview.derivedPrefix}</span> instead of
+              <span class="font-mono">{storedPrefix}</span>, for example
+              <span class="font-mono">{storedPreview.nextYear}</span>.
+            {/if}
+            Invoices you've already issued keep their numbers. Enter up to {INVOICE_PREFIX_MAX_LENGTH} letters or
+            numbers below to choose your own.
+          </Alert>
+        {/if}
+
         <Field.Root invalid={!!ge.invoicePrefix}>
           <Field.Label>Invoice prefix</Field.Label>
-          <Input bind:value={d.invoicePrefix} maxlength={20} class="max-w-40 font-mono" />
+          <Input
+            bind:value={d.invoicePrefix}
+            maxlength={legacyPrefix && !prefixChanged(d) ? undefined : INVOICE_PREFIX_MAX_LENGTH}
+            autocapitalize="characters"
+            spellcheck={false}
+            class="max-w-40 font-mono"
+          />
           <Field.Description>
-            The first invoice this year will be <span class="font-mono text-foreground">{example}</span>.
+            Up to {INVOICE_PREFIX_MAX_LENGTH} letters or numbers. GST limits invoice numbers to
+            {INVOICE_NUMBER_MAX_LENGTH} characters. This financial year they look like
+            <span class="font-mono text-foreground">{example}</span>{#if preview?.nextYear}; from
+              {preview.nextFinancialYear}, like <span class="font-mono text-foreground">{preview.nextYear}</span>{/if}.
           </Field.Description>
           <Field.Error message={ge.invoicePrefix} />
         </Field.Root>

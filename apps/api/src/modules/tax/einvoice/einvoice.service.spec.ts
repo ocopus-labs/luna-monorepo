@@ -4,6 +4,7 @@ import { EinvoiceService } from './einvoice.service';
 import { TaxService } from '../tax.service';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { TaxSettings } from '../interfaces';
+import { generateIrn as generateIrnHash } from './irn-generator';
 
 /**
  * These tests pin the fail-closed gate on simulated e-invoicing.
@@ -138,6 +139,34 @@ describe('EinvoiceService — simulation gate', () => {
       const { data } = prisma.order.update.mock.calls[0][0];
       expect(data.einvoiceStatus).toBe('simulated');
       expect(data.irn).toEqual(expect.any(String));
+    });
+
+    it("hashes the invoice's own FY, read in the business time zone", async () => {
+      // 31 Mar 2027 19:00 UTC is 1 Apr 00:30 IST: FY 2027-28 for an IST shop.
+      prisma.order.findFirst.mockResolvedValue({
+        id: 'order-1',
+        invoiceNumber: 'INV2728/000001',
+        invoicedAt: new Date('2027-03-31T19:00:00Z'),
+        irn: null,
+        einvoiceStatus: null,
+        paymentStatus: 'paid',
+        restaurant: { timezone: 'Asia/Kolkata' },
+      });
+      prisma.order.update.mockImplementation(({ data }: any) =>
+        Promise.resolve({ id: 'order-1', ...data }),
+      );
+
+      await service.generateIrn('biz-1', 'order-1');
+
+      const { data } = prisma.order.update.mock.calls[0][0];
+      expect(data.irn).toBe(
+        generateIrnHash(
+          GST_SETTINGS.registrationNumber,
+          '2027-28',
+          'INV',
+          'INV2728/000001',
+        ),
+      );
     });
 
     it('prefixes the e-way bill number so it cannot read as a genuine NIC number', async () => {
