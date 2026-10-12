@@ -119,9 +119,10 @@ export class NotificationRecipientService {
       restaurantId,
       rows.map((r) => r.userId),
     );
+    const adders = await this.adderNames(rows);
     return {
       recipients: rows.map((r) =>
-        this.view(r, roles.get(r.userId) ?? null, actor.userId),
+        this.view(r, roles.get(r.userId) ?? null, actor.userId, adders),
       ),
       used: rows.filter((r) => r.status === 'active' || r.status === 'pending')
         .length,
@@ -674,13 +675,38 @@ export class NotificationRecipientService {
     });
     if (!row) throw this.notFound();
     const roles = await this.memberRoles(restaurantId, [row.userId]);
-    return this.view(row, roles.get(row.userId) ?? null, callerId);
+    const adders = await this.adderNames([row]);
+    return this.view(row, roles.get(row.userId) ?? null, callerId, adders);
+  }
+
+  /**
+   * Who added each recipient filed under someone else. A number is proven by
+   * its code, not tied to the member, so the list says who added it (the
+   * owner sees every recipient, R4).
+   */
+  private async adderNames(
+    rows: { userId: string; createdById: string }[],
+  ): Promise<Map<string, string>> {
+    const ids = [
+      ...new Set(
+        rows.filter((r) => r.createdById !== r.userId).map((r) => r.createdById),
+      ),
+    ];
+    if (ids.length === 0) return new Map();
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: ids } },
+      select: { id: true, name: true, email: true },
+    });
+    return new Map(
+      users.map((u) => [u.id, u.name?.trim() || maskEmail(u.email)]),
+    );
   }
 
   private view(
     r: RecipientRow,
     role: string | null,
     callerId: string,
+    adders: Map<string, string> = new Map(),
   ): NotificationRecipientViewDto {
     const channel = r.channel as NotificationChannel;
     const last = r.deliveries[0];
@@ -709,6 +735,12 @@ export class NotificationRecipientService {
           }
         : null,
       isSelf: r.userId === callerId,
+      addedBy:
+        r.createdById !== r.userId
+          ? r.createdById === callerId
+            ? 'you'
+            : (adders.get(r.createdById) ?? null)
+          : null,
     };
   }
 

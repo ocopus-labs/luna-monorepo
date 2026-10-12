@@ -181,7 +181,7 @@
 </script>
 
 <Dialog.Root bind:open>
-  <Dialog.Content class="max-w-[32rem]" data-testid="add-recipient">
+  <Dialog.Content class="max-w-lg" data-testid="add-recipient">
     {#if step === 'details'}
       <Dialog.Header>
         <Dialog.Title>Add recipient</Dialog.Title>

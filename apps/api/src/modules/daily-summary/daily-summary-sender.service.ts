@@ -284,7 +284,12 @@ export class DailySummarySenderService {
     attempt: { made: number; max: number } = { made: 0, max: 1 },
   ): Promise<DeliveryOutcome> {
     const d = await this.prisma.dailySummaryDelivery.findFirst({
-      where: { id: job.deliveryId, restaurantId: job.restaurantId },
+      // The recipient must be this business's too: the figures are its.
+      where: {
+        id: job.deliveryId,
+        restaurantId: job.restaurantId,
+        recipient: { restaurantId: job.restaurantId },
+      },
       include: { recipient: true },
     });
     if (!d) return { status: 'failed', reason: 'missing' };
@@ -301,10 +306,10 @@ export class DailySummarySenderService {
           };
     }
     const r = d.recipient;
-    if (r.status !== 'active') return this.skip(d.id, 'stopped');
+    if (r.status !== 'active') return this.skip(d.restaurantId, d.id, 'stopped');
     // The hard rule: money figures only to MANAGER+ / ACCOUNTANT, checked now.
     const role = await this.roleOf(r.restaurantId, r.userId);
-    if (!canReceiveDailySummary(role)) return this.skip(d.id, 'role');
+    if (!canReceiveDailySummary(role)) return this.skip(d.restaurantId, d.id, 'role');
 
     let fallback: string | null = null;
     if (r.channel === 'whatsapp') {
@@ -324,7 +329,7 @@ export class DailySummarySenderService {
         });
         if (sent.ok) {
           await this.prisma.dailySummaryDelivery.updateMany({
-            where: { id: d.id, status: 'queued' },
+            where: { id: d.id, restaurantId: d.restaurantId, status: 'queued' },
             data: {
               status: 'sent',
               channel: 'whatsapp',
@@ -356,6 +361,7 @@ export class DailySummarySenderService {
     });
     if (!user?.email) {
       await this.mark(
+        job.restaurantId,
         deliveryId,
         'failed',
         'email',
@@ -380,6 +386,7 @@ export class DailySummarySenderService {
         `Daily summary email failed for delivery ${deliveryId}: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`,
       );
       await this.mark(
+        job.restaurantId,
         deliveryId,
         'failed',
         'email',
@@ -388,6 +395,7 @@ export class DailySummarySenderService {
       return { status: 'failed', reason: 'email' };
     }
     await this.mark(
+      job.restaurantId,
       deliveryId,
       'sent',
       'email',
@@ -397,13 +405,14 @@ export class DailySummarySenderService {
   }
 
   private async mark(
+    restaurantId: string,
     id: string,
     status: 'sent' | 'failed',
     channel: NotificationChannel,
     error: string | null,
   ) {
     await this.prisma.dailySummaryDelivery.updateMany({
-      where: { id, status: 'queued' },
+      where: { id, restaurantId, status: 'queued' },
       data: {
         status,
         channel,
@@ -414,11 +423,12 @@ export class DailySummarySenderService {
   }
 
   private async skip(
+    restaurantId: string,
     id: string,
     reason: DailySummarySkipReason,
   ): Promise<DeliveryOutcome> {
     await this.prisma.dailySummaryDelivery.updateMany({
-      where: { id, status: 'queued' },
+      where: { id, restaurantId, status: 'queued' },
       data: { status: 'skipped', error: reason },
     });
     return { status: 'skipped', reason };

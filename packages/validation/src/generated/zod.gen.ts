@@ -7714,6 +7714,7 @@ export const zSummaryDeliveryViewDto = z.object({
 });
 
 export const zNotificationRecipientViewDto = z.object({
+    addedBy: z.string().nullable(),
     channel: z.enum(['whatsapp', 'email']),
     codeExpiresAt: z.string().nullable(),
     id: z.string(),

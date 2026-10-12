@@ -131,7 +131,7 @@
     />
   {:else}
     <!-- WhatsApp receipts are back with the bill_v1 template (WA-09/10). -->
-    <div class="grid grid-cols-2 gap-2">
+    <div class={canSend ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
       <Button variant="outline" size="touch" onclick={print}><Icon name="printer" />Print</Button>
       {#if canSend}
         <Button

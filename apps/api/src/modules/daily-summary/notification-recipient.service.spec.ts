@@ -56,6 +56,9 @@ function setup(
       findUnique: jest
         .fn()
         .mockResolvedValue({ email: 'Ravi@Example.com', name: 'Ravi' }),
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ id: 'owner-1', name: 'Asha', email: 'a@x.in' }]),
     },
     businessUser: {
       findMany: jest
@@ -211,6 +214,8 @@ describe('NotificationRecipientService.create', () => {
     expect(JSON.stringify(row)).not.toContain(`"${sent[0].bodyParams[0]}"`);
     expect(view.maskedAddress).toBe('+91 98•••• 3210');
     expect(view.status).toBe('pending');
+    // Filed under Ravi by the owner: the list says who added the number.
+    expect(view.addedBy).toBe('you');
   });
 
   it('undoes the add when WhatsApp refuses the code', async () => {

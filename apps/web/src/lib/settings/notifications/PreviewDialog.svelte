@@ -7,10 +7,10 @@
   import { createQuery } from '@ocopus/client-core/svelte';
   import { untrack } from 'svelte';
   import {
+    Alert,
     Button,
     Dialog,
     ErrorState,
-    Icon,
     IconButton,
     SegmentedControl,
     Skeleton,
@@ -128,12 +128,9 @@
         {#each [0, 1, 2, 3, 4, 5, 6] as i (i)}<Skeleton class="h-4 w-full max-w-80" />{/each}
       </div>
     {:else if preview.data.kind === 'closed'}
-      <div class="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm" data-preview-closed>
-        <Icon name="time" size={20} class="mt-0.5 shrink-0 text-muted-foreground" />
-        <p>
-          Nothing is sent for {preview.data.dayLabel}: your opening hours mark that day as closed.
-        </p>
-      </div>
+      <Alert tone="info">
+        Nothing is sent for {preview.data.dayLabel}: your opening hours mark that day as closed.
+      </Alert>
     {:else if tab === 'whatsapp'}
       <MessageBubble
         text={preview.data.whatsappText}

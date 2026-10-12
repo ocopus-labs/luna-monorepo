@@ -48,7 +48,7 @@
       {#if parts.footer}
         <p class="mt-2 text-xs text-muted-foreground">{parts.footer}</p>
       {/if}
-      <p class="mt-1 text-right text-[11px] text-muted-foreground tabular-nums">{time}</p>
+      <p class="mt-1 text-right text-xs text-muted-foreground tabular-nums">{time}</p>
     </div>
     <div
       class="flex items-center justify-center gap-1.5 border-t px-3 py-2.5 text-sm font-medium text-primary"

@@ -143,6 +143,11 @@ export class NotificationRecipientViewDto {
   lastDelivery: SummaryDeliveryViewDto | null;
   /** It's the caller's own. */
   isSelf: boolean;
+  /**
+   * Who added it when that wasn't the member themselves (`you` for the
+   * caller), else null. Shown so a number filed under someone is visible.
+   */
+  addedBy: string | null;
 }
 
 export class NotificationRecipientsResponseDto {

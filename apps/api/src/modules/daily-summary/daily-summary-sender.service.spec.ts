@@ -165,7 +165,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 'del-1', status: 'queued' },
+        where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
         data: expect.objectContaining({
           status: 'sent',
           providerMessageId: 'wamid.1',
@@ -185,7 +185,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith({
-      where: { id: 'del-1', status: 'queued' },
+      where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
       data: { status: 'skipped', error: 'role' },
     });
   });
@@ -256,7 +256,7 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
       'del-1',
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenLastCalledWith({
-      where: { id: 'del-1', status: 'queued' },
+      where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
       data: expect.objectContaining({
         status: 'sent',
         channel: 'email',

@@ -277,7 +277,7 @@
                 >WhatsApp summaries are on Starter and up. You get this summary by email.</span
               >
               {#if ws.access.isOwner && ws.access.sections.billing.read}
-                <Button variant="link" size="sm" href="{ws.base}/billing" class="h-auto px-0">See plans</Button>
+                <Button variant="link" size="sm" href="{ws.base}/billing" class="px-1">See plans</Button>
               {/if}
             </p>
           {:else if !whatsappAvailable}
@@ -322,9 +322,9 @@
                     <Field.Label class="text-sm font-normal text-foreground">
                       {DAILY_SUMMARY_SECTION_INFO[section].label}
                     </Field.Label>
-                    <span class="text-xs text-muted-foreground">
+                    <Field.Description class="text-xs">
                       {locked ? 'Needs Inventory (Growth)' : DAILY_SUMMARY_SECTION_INFO[section].description}
-                    </span>
+                    </Field.Description>
                   </div>
                 </Field.Root>
               {/each}
@@ -419,6 +419,9 @@
                 {r.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · {r.maskedAddress}
               </p>
               {#if note}<p class="mt-1 text-xs text-muted-foreground">{note}</p>{/if}
+              {#if r.addedBy && r.status !== 'stopped'}
+                <p class="text-xs text-muted-foreground">Added by {r.addedBy}</p>
+              {/if}
               <StatusBadge tone={status.tone} label={status.label} class="mt-1.5 self-start sm:hidden" />
             </div>
             <div class="flex shrink-0 items-center gap-1">

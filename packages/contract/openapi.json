@@ -19602,6 +19602,11 @@
       },
       "NotificationRecipientViewDto": {
         "properties": {
+          "addedBy": {
+            "description": "Who added it when that wasn't the member themselves (`you` for the\ncaller), else null. Shown so a number filed under someone is visible.",
+            "nullable": true,
+            "type": "string"
+          },
           "channel": {
             "enum": [
               "whatsapp",
@@ -19680,7 +19685,8 @@
           "verifiedAt",
           "stoppedAt",
           "lastDelivery",
-          "isSelf"
+          "isSelf",
+          "addedBy"
         ],
         "type": "object"
       },

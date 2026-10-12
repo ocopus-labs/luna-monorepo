@@ -150,7 +150,7 @@
       {/if}
 
       <div class="flex flex-col gap-3">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div class="grid grid-cols-2 gap-2 sm:auto-cols-fr sm:grid-flow-col">
           <Button
             variant="secondary"
             class="h-14 rounded-2xl"

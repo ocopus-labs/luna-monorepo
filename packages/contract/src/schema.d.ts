@@ -15299,6 +15299,11 @@ export interface components {
             recipient: components["schemas"]["NotificationRecipientViewDto"];
         };
         NotificationRecipientViewDto: {
+            /**
+             * @description Who added it when that wasn't the member themselves (`you` for the
+             *     caller), else null. Shown so a number filed under someone is visible.
+             */
+            addedBy: string | null;
             /** @enum {string} */
             channel: "whatsapp" | "email";
             /** @description When the current code expires (pending only). */
