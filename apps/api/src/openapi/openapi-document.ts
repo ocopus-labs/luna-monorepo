@@ -94,7 +94,7 @@ export function buildOpenApiDocument(
   version: string,
 ): OpenAPIObject {
   const config = new DocumentBuilder()
-    .setTitle('ocopus API')
+    .setTitle('Luna API')
     .setDescription(
       'Generated from the NestJS controllers and DTOs (apps/api). Do not edit: run `pnpm turbo run contract:generate`.',
     )

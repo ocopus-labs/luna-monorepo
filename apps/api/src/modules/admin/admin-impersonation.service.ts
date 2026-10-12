@@ -263,7 +263,7 @@ export class AdminImpersonationService {
     };
   }
 
-  /** "Ocopus support viewed your account" (§9), once per session. */
+  /** "Luna support viewed your account" (§9), once per session. */
   async notifyTarget(
     impersonationId: string,
     target: { id: string; email: string; name: string | null },

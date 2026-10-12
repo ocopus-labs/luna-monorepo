@@ -1,5 +1,7 @@
 # RestaurantPro — Pre-Seed Pitch Deck (Outline)
 
+> **Naming note (2026-10-13):** historical draft. The product is now **Luna**, made by **Ocopus Labs**.
+
 *India-first, global-ready · Pre-launch · Draft 2026-07-13*
 
 This is the slide-by-slide content behind `RestaurantPro-PitchDeck.pptx`. Paste it

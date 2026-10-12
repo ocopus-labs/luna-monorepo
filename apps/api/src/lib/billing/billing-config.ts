@@ -5,7 +5,7 @@
  * | Env | Default | Meaning |
  * |---|---|---|
  * | `BILLING_GATEWAY` | `razorpay` | Gateway for **new** checkouts: `razorpay`, `dodo`, or `fake` (e2e; a network-free Razorpay stand-in, refused in production). Existing rows always use their own gateway (`row.source`). |
- * | `RZP_BILLING_KEY_ID` / `RZP_BILLING_KEY_SECRET` | none | ocopus's own Razorpay account for platform billing. Never the tenants' `RAZORPAY_*`. Without them (and no explicit `BILLING_GATEWAY=razorpay`) nothing is on sale: plans say "Upgrades open soon". |
+ * | `RZP_BILLING_KEY_ID` / `RZP_BILLING_KEY_SECRET` | none | Ocopus Labs' own Razorpay account for platform billing. Never the tenants' `RAZORPAY_*`. Without them (and no explicit `BILLING_GATEWAY=razorpay`) nothing is on sale: plans say "Upgrades open soon". |
  * | `RZP_BILLING_WEBHOOK_SECRET` (+ `_PREVIOUS`) | none | HMAC secret(s) for `POST /webhook/rzp-billing`; the previous one is accepted during a rotation. |
  * | `RZP_BILLING_ALLOW_TEST_KEYS` | `false` | `rzp_test_` keys are used only with this set. `rzp_live_` keys are refused unless `NODE_ENV=production`. |
  * | `RZP_TOTAL_COUNT_MONTHLY` / `_YEARLY` | `120` / `10` | Subscription length in cycles (D21). |

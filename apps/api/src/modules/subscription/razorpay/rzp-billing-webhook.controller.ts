@@ -25,7 +25,7 @@ const EVENT_ID = /^[A-Za-z0-9_:-]{4,128}$/;
 
 /**
  * `POST /webhook/rzp-billing` (billing-razorpay brief §6.1–6.2, BE-RZP-08):
- * platform billing on ocopus's own Razorpay account. Not the tenants'
+ * platform billing on Ocopus Labs' own Razorpay account. Not the tenants'
  * `/webhook/razorpay` (whose `:businessId` route would swallow a sibling
  * path), and outside the `api/v1` prefix.
  *

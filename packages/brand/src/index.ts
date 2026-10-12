@@ -1,17 +1,26 @@
 /**
  * The brand, as one swappable token (marketing-brief §4.3, D3).
  *
- * The product name isn't chosen yet. Everything user-facing that names the
- * product, links to it or gives a contact address reads `BRAND` (or
- * `resolveBrand()` for build-time env overrides). Changing the brand is the
- * one-line `BRAND = BRANDS.<key>` switch below plus a re-shoot of the app
- * screenshots. `brand-guard` fails a build that hardcodes a brand name
- * outside this package.
+ * The product is **Luna**, made by **Ocopus Labs**. Everything user-facing
+ * that names the product or the company, links to it or gives a contact
+ * address reads `BRAND` (or `resolveBrand()` for build-time env overrides).
+ * Changing the brand is the one-line `BRAND = BRANDS.<key>` switch below plus
+ * a re-shoot of the app screenshots. `brand-guard` fails a build that
+ * hardcodes a brand name outside this package.
+ *
+ * The domain is not chosen yet: the `luna` preset keeps the placeholder
+ * `example.in` origins and emails (overridable per deploy with
+ * PUBLIC_SITE_URL / PUBLIC_APP_URL / PUBLIC_SUPPORT_EMAIL / PUBLIC_SALES_EMAIL).
  */
 
 export interface Brand {
-  /** The product name as it appears in copy ("Product name" until chosen). */
+  /** The product name as it appears in copy ("Luna"). */
   readonly name: string;
+  /**
+   * The company that makes the product, for © lines, legal and footer copy,
+   * "by …" credits, email footers and the seller-of-record display.
+   */
+  readonly company: string;
   /**
    * An SVG wordmark in `packages/brand/assets`, or `null` to generate one from
    * the marketing display face at build (so a name change needs no designer).
@@ -36,11 +45,12 @@ export interface Brand {
 
 const TAGLINE = 'Billing, kitchen tickets and tables for restaurants in India.';
 
-/** Every preset. Only `placeholder` is live until a name is chosen. */
+/** Every preset. `luna` is live; `placeholder` stays for tests and previews. */
 export const BRANDS = {
   /** Visibly neutral, so nobody mistakes it for a decision. */
   placeholder: {
     name: 'Product name',
+    company: 'Company name',
     wordmark: null,
     mark: 'mark.svg',
     domain: 'example.in',
@@ -49,36 +59,27 @@ export const BRANDS = {
     tagline: TAGLINE,
     supportEmail: 'support@example.in',
   },
-  /** Shortlist candidate (trademark and domain check pending). */
-  orvia: {
-    name: 'Orvia',
+  /** The product. */
+  luna: {
+    name: 'Luna',
+    company: 'Ocopus Labs',
     wordmark: null,
     mark: 'mark.svg',
-    domain: 'orvia.in',
-    siteUrl: 'https://orvia.in',
-    appUrl: 'https://app.orvia.in',
+    // TODO(domain): the domain isn't chosen yet. These stay on the placeholder
+    // until it is; deploys override them with PUBLIC_SITE_URL / PUBLIC_APP_URL /
+    // PUBLIC_SUPPORT_EMAIL / PUBLIC_SALES_EMAIL.
+    domain: 'example.in',
+    siteUrl: 'https://example.in',
+    appUrl: 'https://app.example.in',
     tagline: TAGLINE,
-    supportEmail: 'support@orvia.in',
-    salesEmail: 'sales@orvia.in',
-  },
-  /** Shortlist candidate (trademark and domain check pending). */
-  menova: {
-    name: 'Menova',
-    wordmark: null,
-    mark: 'mark.svg',
-    domain: 'menova.in',
-    siteUrl: 'https://menova.in',
-    appUrl: 'https://app.menova.in',
-    tagline: TAGLINE,
-    supportEmail: 'support@menova.in',
-    salesEmail: 'sales@menova.in',
+    supportEmail: 'support@example.in',
   },
 } as const satisfies Record<string, Brand>;
 
 export type BrandKey = keyof typeof BRANDS;
 
 /** ← The one-line brand switch. */
-export const BRAND: Brand = BRANDS.placeholder;
+export const BRAND: Brand = BRANDS.luna;
 
 /** Build env that may override a brand's URLs and emails (staging, previews). */
 export interface BrandEnv {
@@ -152,12 +153,26 @@ export const salesEmailOf = (brand: Brand): string => brand.salesEmail ?? brand.
 
 /**
  * Names the guard refuses outside this package (case-insensitive): the old
- * working names and every preset that isn't the placeholder.
+ * working names, the shortlist candidates that weren't picked, and every
+ * preset name that isn't the placeholder (so "Luna" too: copy reads
+ * `BRAND.name`). Bare "ocopus" was the working product name; the guard still
+ * lets the company name ("Ocopus Labs") and the `@ocopus/` package scope
+ * through (see `scripts/brand-guard.mjs`).
  */
 export const GUARDED_BRAND_NAMES: readonly string[] = [
   'ocopus',
   'RestaurantPro',
+  'Orvia',
+  'Menova',
   ...Object.entries(BRANDS)
     .filter(([key]) => key !== 'placeholder')
     .map(([, b]) => b.name),
+];
+
+/**
+ * Phrases that start with a guarded name but are allowed: the company names
+ * ("Ocopus Labs"). The guard skips a guarded name when one of these follows.
+ */
+export const GUARD_ALLOWED_PHRASES: readonly string[] = [
+  ...new Set(Object.values(BRANDS).map((b) => b.company)),
 ];

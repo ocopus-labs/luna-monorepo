@@ -41,6 +41,7 @@ import {
   sortOrderBy,
 } from 'src/lib/admin-list';
 import { isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   EINVOICE_PROVIDER,
@@ -237,7 +238,7 @@ export function documentFilename(number: string): string {
 }
 
 /**
- * ocopus's own GST invoices and credit notes (Razorpay brief §8, BE-INV-05..09).
+ * Ocopus Labs' own GST invoices and credit notes (Razorpay brief §8, BE-INV-05..09).
  *
  * - Issued inside the caller's transaction (the one recording the payment or
  *   refund), so a rollback never uses a number and never leaves a payment
@@ -401,7 +402,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     const supplyFrom = hint.supplyFrom ?? row?.currentPeriodStart ?? null;
     const supplyTo = hint.supplyTo ?? row?.currentPeriodEnd ?? null;
     const description = [
-      `${cfg.seller.tradeName} ${plan?.displayName ?? 'subscription'} plan`,
+      `${PRODUCT_NAME} ${plan?.displayName ?? 'subscription'} plan`,
       interval === 'year' ? 'yearly' : 'monthly',
       supplyFrom && supplyTo ? supplyPeriodLabel(supplyFrom, supplyTo) : null,
     ]

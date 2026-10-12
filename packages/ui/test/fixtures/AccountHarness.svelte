@@ -8,7 +8,7 @@
 
 <main>
   <QrCode
-    value="otpauth://totp/Ocopus:a%40b.in?secret=JBSWY3DPEHPK3PXP"
+    value="otpauth://totp/Luna:a%40b.in?secret=JBSWY3DPEHPK3PXP"
     label="Authenticator QR code"
   />
   <p>JBSW Y3DP EHPK 3PXP</p>

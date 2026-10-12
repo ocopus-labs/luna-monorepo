@@ -23,7 +23,7 @@ import {
 } from './dto/platform-invoice.dto';
 
 /**
- * Every ocopus-issued invoice and credit note, across businesses (BE-INV-09).
+ * Every Ocopus Labs-issued invoice and credit note, across businesses (BE-INV-09).
  * SUPER_ADMIN with two-step verification, like the rest of the console. The
  * list carries no buyer name or GSTIN; the PDF does, and opening it writes a
  * platform audit row.

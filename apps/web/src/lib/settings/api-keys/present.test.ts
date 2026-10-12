@@ -203,7 +203,7 @@ describe('mcpSnippet', () => {
 
   it('server names are tidy', () => {
     expect(mcpServerName('Masala Junction!')).toBe('masala-junction');
-    expect(mcpServerName('---')).toBe('ocopus');
+    expect(mcpServerName('---')).toBe('luna');
   });
 });
 

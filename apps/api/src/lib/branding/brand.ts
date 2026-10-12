@@ -12,6 +12,22 @@
 
 import { primaryFrontendUrl } from '../common/utils';
 
+/**
+ * The product and the company that makes it. Mirrors `BRAND.name` and
+ * `BRAND.company` in `packages/brand` (the API is CommonJS and doesn't import
+ * that source-only ESM package): change both together.
+ */
+export const PRODUCT_NAME = 'Luna';
+export const COMPANY_NAME = 'Ocopus Labs';
+
+/**
+ * Fallbacks for when SUPPORT_EMAIL / FRONTEND_URL are unset.
+ * TODO(domain): the domain isn't chosen yet, so these are the same
+ * placeholders `packages/brand` uses. Set the env vars in every deploy.
+ */
+export const PLACEHOLDER_SUPPORT_EMAIL = 'support@example.in';
+export const PLACEHOLDER_APP_URL = 'https://app.example.in';
+
 export const tokens = {
   ink: {
     900: '#0B0B0F',
@@ -42,8 +58,10 @@ export const tokens = {
 } as const;
 
 export interface BrandContext {
-  /** Display name shown in headers/footers. Defaults to platform name. */
+  /** Display name shown in headers/footers. Defaults to the product name. */
   appName: string;
+  /** The company behind the product, for © lines. */
+  companyName: string;
   /** Optional logo URL (Cloudinary). When set, replaces wordmark. */
   logoUrl?: string;
   /** Accent color used for buttons, totals rule, badges. */
@@ -59,14 +77,15 @@ export interface BrandContext {
 }
 
 const PLATFORM_DEFAULTS: BrandContext = {
-  appName: 'RestaurantPro',
+  appName: PRODUCT_NAME,
+  companyName: COMPANY_NAME,
   accent: tokens.accent.default,
-  supportEmail: process.env.SUPPORT_EMAIL || 'support@restaurantpro.app',
+  supportEmail: process.env.SUPPORT_EMAIL || PLACEHOLDER_SUPPORT_EMAIL,
   // Keeps this file's own production fallback rather than the localhost one
   // primaryFrontendUrl() applies when FRONTEND_URL is unset.
   appUrl: process.env.FRONTEND_URL
     ? primaryFrontendUrl()
-    : 'https://app.restaurantpro.io',
+    : PLACEHOLDER_APP_URL,
 };
 
 export function platformBrand(): BrandContext {

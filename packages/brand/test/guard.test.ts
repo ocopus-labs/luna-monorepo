@@ -40,6 +40,22 @@ describe('brand-guard', () => {
     expect(r.out).toMatch(/b\.svelte:1: "Orvia"/);
   });
 
+  it('lets the company name through but not the bare old product name', () => {
+    expect(run({ 'f.astro': '<p>© 2026 Ocopus Labs</p>\n<p>Made by ocopus labs.</p>' }).code).toBe(0);
+    const r = run({ 'f.astro': '<p>Ocopus Labs</p>\n<p>Try Ocopus, by Ocopus Labs</p>\n<p>Ocopus is down</p>' });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/f\.astro:2: "Ocopus"/);
+    expect(r.out).toMatch(/f\.astro:3: "Ocopus"/);
+    expect(r.out).not.toMatch(/f\.astro:1:/);
+  });
+
+  it('guards a hardcoded Luna like any other preset name', () => {
+    const r = run({ 'page.astro': '<title>Luna</title>' });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/page\.astro:1: "Luna"/);
+    expect(run({ 'index.html': '<title>Luna, by Ocopus Labs</title>' }, ['--allow', 'Luna']).code).toBe(0);
+  });
+
   it('checks _redirects and _headers too', () => {
     expect(run({ _redirects: '/a https://ocopus.in 301' }).code).toBe(1);
   });

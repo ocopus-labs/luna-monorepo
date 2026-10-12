@@ -4,7 +4,7 @@ lastUpdated: 2026-10-11
 status: draft
 ---
 
-These terms cover the use of {name} by restaurants, cafés, bars and food trucks in India.
+These terms cover the use of {name} by restaurants, cafés, bars and food trucks in India. {name} is made by {company}.
 
 ## The service
 

@@ -514,7 +514,7 @@ export class RzpBillingWebhookService {
         // We never PATCH a subscription: someone changed it in the
         // dashboard. Reconcile (phase D) owns the drift.
         this.logger.error(
-          `BILLING_NEEDS_ATTENTION provider=razorpay type=${type} sub=${snapshot?.sub.id ?? '-'} reason="subscription changed outside ocopus"`,
+          `BILLING_NEEDS_ATTENTION provider=razorpay type=${type} sub=${snapshot?.sub.id ?? '-'} reason="subscription changed outside Luna"`,
         );
       }
       return this.applySubscription(tx, payload, snapshot, eventAt, now);

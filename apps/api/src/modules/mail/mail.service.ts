@@ -73,9 +73,9 @@ export class MailService implements OnModuleInit {
 
   constructor(private mailConfigService: MailConfigService) {
     this.templateConfig = {
-      appName: 'POS Platform',
+      appName: this.mailConfigService.appName,
       appUrl: this.mailConfigService.appUrl || 'http://localhost:5173',
-      supportEmail: this.mailConfigService.from,
+      supportEmail: this.mailConfigService.supportEmail,
     };
   }
 

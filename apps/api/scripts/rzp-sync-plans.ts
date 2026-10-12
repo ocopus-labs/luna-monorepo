@@ -1,7 +1,7 @@
 /**
  * Razorpay plan ids for our plan rows (billing-razorpay brief BE-RZP-04).
  * The same step as `POST /api/v1/admin/billing/razorpay/plans/sync`, for an
- * operator shell. Uses ocopus's own billing account (`RZP_BILLING_KEY_ID` /
+ * operator shell. Uses Ocopus Labs' own billing account (`RZP_BILLING_KEY_ID` /
  * `_SECRET`), never the tenants' `RAZORPAY_*`; the key/mode guard applies
  * (live keys refused outside production, test keys need
  * `RZP_BILLING_ALLOW_TEST_KEYS=true`).

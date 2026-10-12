@@ -1,3 +1,4 @@
+import { BRAND } from '@ocopus/brand';
 import { z } from 'zod';
 
 /**
@@ -18,7 +19,8 @@ const optionalUrl = z
 export const publicEnvSchema = z.object({
   /** API origin for browser calls. Empty = same origin (the Vite dev proxy, or a reverse proxy). */
   PUBLIC_API_BASE: optionalUrl.default(''),
-  PUBLIC_APP_NAME: z.string().trim().min(1).default('Ocopus'),
+  /** Product name in titles, the wordmark and the PWA manifest. Default: `BRAND.name` (Luna). */
+  PUBLIC_APP_NAME: z.string().trim().min(1).default(BRAND.name),
   PUBLIC_SUPPORT_EMAIL: z.union([z.literal(''), z.email()]).default(''),
   /**
    * The API's public origin, for the payment webhook URLs shown in Settings ›
@@ -92,11 +94,11 @@ export function resolveServerApiOrigin(
 }
 
 /**
- * Used when PUBLIC_MARKETING_URL is empty outside dev: the placeholder
- * brand's site, `BRANDS.placeholder.siteUrl` in `packages/brand`. Hardcoded
- * until that package is on dev; import it from there then.
+ * Used when PUBLIC_MARKETING_URL is empty outside dev: the brand's site,
+ * `BRAND.siteUrl` in `packages/brand` (still the placeholder origin until the
+ * domain is chosen, TODO(domain)).
  */
-export const DEFAULT_MARKETING_URL = 'https://example.in';
+export const DEFAULT_MARKETING_URL = BRAND.siteUrl;
 export const DEV_MARKETING_URL = 'http://localhost:4321';
 
 /** The marketing origin the legal pages redirect to (MKT-WEB-1). */

@@ -1,5 +1,7 @@
 # Marketing site rebuild: design and build brief
 
+> **Naming note (2026-10-13):** the product is now **Luna** by **Ocopus Labs** (`BRAND = BRANDS.luna` in `packages/brand`); the domain is still open. The brief below predates that.
+
 - **Status:** Phase A built on feat/marketing-rebuild. The visual direction was changed on 2026-10-11 to "Product-led, calm" (§3.0). Every other §9 decision is still a default awaiting confirmation.
 - **Scope:** the marketing part of [PRD 19](../prd/19-public-site-tracking.md): landing, pricing, legal, contact, about, integrations and feature pages. The display board, trackers and maintenance page are out of scope; they live in `apps/web`.
 - **Builds on:** [00-foundations.md](../prd/00-foundations.md) §12 (formatting) and §13 (tokens and accessibility); [theme-options.md](theme-options.md) (Ledger palette); `packages/domain` (`feature-registry.ts`, `launch-config.ts`); `D:\ocopus\APP-FEATURES.md` (feature inventory, 2026-10-10).

@@ -1,6 +1,6 @@
-# RestaurantPro — Backend
+# Luna — API
 
-REST API server for the multi-tenant POS & billing platform. Built with NestJS 11, Prisma, PostgreSQL, BullMQ, and encrypted per-business credentials.
+REST API server for Luna, the multi-tenant POS & billing platform made by Ocopus Labs. Built with NestJS 11, Prisma, PostgreSQL, BullMQ, and encrypted per-business credentials.
 
 ## Tech Stack
 

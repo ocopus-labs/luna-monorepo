@@ -429,10 +429,10 @@ describe('sessions (AUTH-FR-21)', () => {
 describe('two-step verification (AUTH-FR-17, -19)', () => {
   it('reads the secret from the otpauth URI', () => {
     expect(
-      parseTotpUri('otpauth://totp/Ocopus:asha%40example.in?secret=jbswy3dpehpk3pxp&issuer=Ocopus'),
+      parseTotpUri('otpauth://totp/Luna:asha%40example.in?secret=jbswy3dpehpk3pxp&issuer=Luna'),
     ).toEqual({
       secret: 'JBSWY3DPEHPK3PXP',
-      issuer: 'Ocopus',
+      issuer: 'Luna',
       account: 'asha@example.in',
     });
     expect(parseTotpUri('https://example.com')).toBeNull();
@@ -441,7 +441,7 @@ describe('two-step verification (AUTH-FR-17, -19)', () => {
 
   it('writes a backup-code file with every code', () => {
     const file = backupCodesFile({
-      appName: 'Ocopus',
+      appName: 'Luna',
       email: 'a@b.c',
       codes: ['AAAAA-BBBBB', 'CCCCC-DDDDD'],
       generatedOn: '6 Oct 2026',
