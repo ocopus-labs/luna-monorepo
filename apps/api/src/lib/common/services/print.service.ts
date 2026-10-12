@@ -131,7 +131,8 @@ export class PrintService {
 
     // BE-ORD-11: the number the counter calls out.
     if (data.callNumber) result = result.line(`Order: ${data.callNumber}`);
-    if (data.appOrder) result = result.bold(true).line(data.appOrder).bold(false);
+    if (data.appOrder)
+      result = result.bold(true).line(data.appOrder).bold(false);
     if (data.tableName) result = result.line(`Table: ${data.tableName}`);
     if (data.captainName) result = result.line(`Captain: ${data.captainName}`);
     if (data.guestCount) result = result.line(`Guests: ${data.guestCount}`);

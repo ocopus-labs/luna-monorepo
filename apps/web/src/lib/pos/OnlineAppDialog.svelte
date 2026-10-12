@@ -2,6 +2,7 @@
   import {
     AGGREGATOR_CHANNEL_INFO,
     EXTERNAL_ORDER_ID_MAX_LENGTH,
+    aggregatorPayee,
     normalizeExternalOrderId,
     type AggregatorChannel,
   } from '@ocopus/domain';
@@ -19,6 +20,7 @@
     /** Apps switched on in Settings › Online apps, in order. Null while loading. */
     channels: readonly AggregatorChannel[] | null;
     loadFailed: boolean;
+    onRetry: () => void;
     current: { channel: AggregatorChannel; externalOrderId: string } | null;
     /** Settings › Online apps, for a manager when no app is on. */
     settingsHref: string | null;
@@ -26,8 +28,19 @@
     onOpenChange: (open: boolean) => void;
   }
 
-  let { open, channels, loadFailed, current, settingsHref, onApply, onOpenChange }: Props =
-    $props();
+  let {
+    open,
+    channels,
+    loadFailed,
+    onRetry,
+    current,
+    settingsHref,
+    onApply,
+    onOpenChange,
+  }: Props = $props();
+
+  const uid = $props.id();
+  let idInput = $state<HTMLInputElement | null>(null);
 
   let channel = $state<string>('');
   let orderId = $state('');
@@ -53,7 +66,7 @@
       ? (channel as AggregatorChannel)
       : null,
   );
-  const who = $derived(chosen && chosen !== 'other' ? AGGREGATOR_CHANNEL_INFO[chosen].label : 'the app');
+  const who = $derived(aggregatorPayee(chosen));
   const idError = $derived.by(() => {
     if (!tried) return null;
     if (!orderId.trim()) return `Enter the order id ${who} shows.`;
@@ -73,7 +86,17 @@
 </script>
 
 <Dialog.Root {open} {onOpenChange}>
-  <Dialog.Content class="max-w-md" data-online-app-dialog>
+  <Dialog.Content
+    class="max-w-md"
+    data-online-app-dialog
+    onOpenAutoFocus={(e: Event) => {
+      // The app is usually right already; the id is what gets typed.
+      if (idInput) {
+        e.preventDefault();
+        idInput.focus();
+      }
+    }}
+  >
     <Dialog.Header>
       <Dialog.Title>Online app order</Dialog.Title>
       <Dialog.Description>
@@ -89,9 +112,10 @@
         <Skeleton class="h-12 rounded-lg" />
       </div>
     {:else if loadFailed && channels === null}
-      <p class="border-y py-3 text-sm text-muted-foreground" role="alert">
-        Couldn't load the apps. Close this and try again.
-      </p>
+      <div class="flex flex-col gap-3 border-y py-4" role="alert">
+        <p class="text-sm text-foreground">Couldn't load the apps.</p>
+        <Button variant="outline" size="touch" class="self-start" onclick={onRetry}>Try again</Button>
+      </div>
     {:else if (channels ?? []).length === 0}
       <div class="flex flex-col gap-3 border-y py-4" role="status">
         <p class="text-sm text-foreground">No delivery apps are switched on for this business.</p>
@@ -106,20 +130,21 @@
     {:else}
       <form class="flex flex-col gap-5" onsubmit={apply} novalidate>
         <div class="flex flex-col gap-2">
-          <p id="online-app-channel" class="text-sm font-medium text-foreground">App</p>
+          <p id="{uid}-app" class="text-sm font-medium text-foreground">App</p>
           <OptionGroup
             mode="single"
             layout="grid"
             {options}
             value={channel}
             onChange={(v) => (channel = v)}
-            aria-labelledby="online-app-channel"
+            aria-labelledby="{uid}-app"
             class={options.length === 3 ? 'grid-cols-3' : undefined}
           />
         </div>
         <Field.Root invalid={!!idError} required>
           <Field.Label>App order ID</Field.Label>
           <Input
+            bind:ref={idInput}
             bind:value={orderId}
             autocomplete="off"
             autocapitalize="characters"
@@ -127,7 +152,6 @@
             maxlength={EXTERNAL_ORDER_ID_MAX_LENGTH + 8}
             placeholder="4521"
             class="h-12 font-mono text-base"
-            data-autofocus
           />
           {#if idError}
             <Field.Error message={idError} />

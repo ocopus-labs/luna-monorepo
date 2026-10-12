@@ -82,7 +82,10 @@ export class AnalyticsChannelsService {
     ]);
 
     const settings = aggregatorSettingsOf(business?.settings);
-    const figures = new Map<string, { orders: number; gross: number; refunds: number }>();
+    const figures = new Map<
+      string,
+      { orders: number; gross: number; refunds: number }
+    >();
     const at = (key: string) => {
       const f = figures.get(key) ?? { orders: 0, gross: 0, refunds: 0 };
       figures.set(key, f);
@@ -115,7 +118,10 @@ export class AnalyticsChannelsService {
         if (key.startsWith('app:')) {
           const raw = key.slice(4);
           const channel = isAggregatorChannel(raw) ? raw : 'other';
-          const pct = aggregatorChannelSettings(settings, channel).commissionPct;
+          const pct = aggregatorChannelSettings(
+            settings,
+            channel,
+          ).commissionPct;
           const commission = pct == null ? null : roundMoney((net * pct) / 100);
           return {
             key: channel,
@@ -124,7 +130,8 @@ export class AnalyticsChannelsService {
             ...base,
             commissionPct: pct,
             estimatedCommission: commission,
-            estimatedPayout: commission == null ? null : roundMoney(net - commission),
+            estimatedPayout:
+              commission == null ? null : roundMoney(net - commission),
           };
         }
         return {

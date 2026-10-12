@@ -2889,7 +2889,8 @@ export class PaymentService {
     if (payment.method === 'aggregator') {
       throw new BadRequestException({
         code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
-        message: 'A payment to the app stays on the books. Refund it back to the app instead.',
+        message:
+          'A payment to the app stays on the books. Refund it back to the app instead.',
       });
     }
     if (

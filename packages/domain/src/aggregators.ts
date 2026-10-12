@@ -35,17 +35,28 @@ export interface AggregatorChannelInfo {
    * The categorical chart accent (`chart-1..8`) for chips. Names only, never
    * the platforms' brand colours or logos (D-AG-7, trademark).
    */
-  readonly accent: 'chart-2' | 'chart-3' | 'chart-6';
+  readonly accent: 'chart-1' | 'chart-3' | 'chart-4';
 }
 
+/**
+ * Accents are picked away from the platforms' own orange and red, so a chip
+ * never reads as their brand (D-AG-7).
+ */
 export const AGGREGATOR_CHANNEL_INFO: Readonly<Record<AggregatorChannel, AggregatorChannelInfo>> = {
-  swiggy: { label: 'Swiggy', operatorPaysGst: true, accent: 'chart-2' },
-  zomato: { label: 'Zomato', operatorPaysGst: true, accent: 'chart-6' },
+  swiggy: { label: 'Swiggy', operatorPaysGst: true, accent: 'chart-1' },
+  zomato: { label: 'Zomato', operatorPaysGst: true, accent: 'chart-4' },
   other: { label: 'Other app', operatorPaysGst: true, accent: 'chart-3' },
 };
 
 export function aggregatorChannelLabel(channel: string | null | undefined): string {
   return isAggregatorChannel(channel) ? AGGREGATOR_CHANNEL_INFO[channel].label : 'Online app';
+}
+
+/** Who the money and the GST go to, in a sentence: "Swiggy", or "the app" for Other. */
+export function aggregatorPayee(channel: string | null | undefined): string {
+  return isAggregatorChannel(channel) && channel !== 'other'
+    ? AGGREGATOR_CHANNEL_INFO[channel].label
+    : 'the app';
 }
 
 /**
@@ -78,18 +89,12 @@ export function orderTaxRegimeFor(
  * the brief; **CA to confirm** (D-AG-4).
  */
 export function section95BillLine(channel: string | null | undefined): string {
-  const who = isAggregatorChannel(channel) && channel !== 'other'
-    ? AGGREGATOR_CHANNEL_INFO[channel].label
-    : 'the app';
-  return `GST payable by ${who} (e-commerce operator) under section 9(5)`;
+  return `GST payable by ${aggregatorPayee(channel)} (e-commerce operator) under section 9(5)`;
 }
 
 /** The short form for the POS bill panel: "Tax paid by Swiggy (9(5))". */
 export function section95ShortLine(channel: string | null | undefined): string {
-  const who = isAggregatorChannel(channel) && channel !== 'other'
-    ? AGGREGATOR_CHANNEL_INFO[channel].label
-    : 'the app';
-  return `Tax paid by ${who} (9(5))`;
+  return `Tax paid by ${aggregatorPayee(channel)} (9(5))`;
 }
 
 // ── The app's order id ─────────────────────────────────────────────────

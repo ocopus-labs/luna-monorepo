@@ -126,9 +126,12 @@ export class TallyProvider implements AccountingProvider {
       lines.push('              <ISDEEMEDPOSITIVE>Yes</ISDEEMEDPOSITIVE>');
       lines.push(`              <AMOUNT>-${refund.amount.toFixed(2)}</AMOUNT>`);
       lines.push('            </ALLLEDGERENTRIES.LIST>');
-      // Credit: Cash
+      // Credit: Cash. AG-02: a refund back to Swiggy/Zomato reduces what the
+      // app owes (the receivable the payment debited), not the cash.
       lines.push('            <ALLLEDGERENTRIES.LIST>');
-      lines.push('              <LEDGERNAME>Cash</LEDGERNAME>');
+      lines.push(
+        `              <LEDGERNAME>${refund.method === 'aggregator' ? 'Online Apps Receivable' : 'Cash'}</LEDGERNAME>`,
+      );
       lines.push('              <ISDEEMEDPOSITIVE>No</ISDEEMEDPOSITIVE>');
       lines.push(`              <AMOUNT>${refund.amount.toFixed(2)}</AMOUNT>`);
       lines.push('            </ALLLEDGERENTRIES.LIST>');

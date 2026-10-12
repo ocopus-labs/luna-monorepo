@@ -42,15 +42,23 @@ describe('pricing an app order (s.9(5))', () => {
       discount: { type: 'fixed', value: 40 },
       tax: ECOM,
     });
-    expect(priced).toMatchObject({ discountAmount: 40, taxAmount: 0, total: 360 });
+    expect(priced).toMatchObject({
+      discountAmount: 40,
+      taxAmount: 0,
+      total: 360,
+    });
   });
 
   it('new lines on the 9(5) context are rated 0, their HSN/SAC kept', () => {
     expect(
-      lineTaxInfo(ECOM, { taxCode: '996331', customTaxRate: 5 }, {
-        regimeDefaultRate: 5,
-        flatRate: 5,
-      }),
+      lineTaxInfo(
+        ECOM,
+        { taxCode: '996331', customTaxRate: 5 },
+        {
+          regimeDefaultRate: 5,
+          flatRate: 5,
+        },
+      ),
     ).toEqual({ taxRate: 0, taxCode: '996331' });
     expect(
       lineTaxInfo({ mode: 'flat', orderTaxRegime: 'ecom_9_5' }, undefined, {
@@ -91,7 +99,15 @@ function invoice(
 describe('the GST return with app orders (GSTR-1 Table 14(b))', () => {
   const regular = invoice(
     priceOrder({
-      lines: [{ id: 'l1', name: 'Thali', amount: 1000, taxRate: 5, taxCode: '996331' }],
+      lines: [
+        {
+          id: 'l1',
+          name: 'Thali',
+          amount: 1000,
+          taxRate: 5,
+          taxCode: '996331',
+        },
+      ],
       tax: GST,
     }),
   );
@@ -141,19 +157,25 @@ describe('the GST return with app orders (GSTR-1 Table 14(b))', () => {
     placeOfSupply: '29',
   });
 
-  it('keeps app orders out of the restaurant\'s invoices, B2C, rate slabs and HSN', () => {
+  it("keeps app orders out of the restaurant's invoices, B2C, rate slabs and HSN", () => {
     expect(ret.invoices).toMatchObject({
       invoiceCount: 1,
       taxableValue: 1000,
       totalTax: 50,
       invoiceValue: 1050,
     });
-    expect(ret.supplies.b2cSmall).toMatchObject({ invoiceCount: 1, taxableValue: 1000 });
+    expect(ret.supplies.b2cSmall).toMatchObject({
+      invoiceCount: 1,
+      taxableValue: 1000,
+    });
     expect(ret.rateSummary).toEqual([
       expect.objectContaining({ rate: 5, invoiceCount: 1, taxableValue: 1000 }),
     ]);
     expect(ret.hsnSummary).toHaveLength(1);
-    expect(ret.hsnSummary[0]).toMatchObject({ taxableValue: 1000, quantity: 1 });
+    expect(ret.hsnSummary[0]).toMatchObject({
+      taxableValue: 1000,
+      quantity: 1,
+    });
     expect(ret.netTaxLiability).toBe(50);
     // An app refund is not a GST credit note.
     expect(ret.creditNotes.count).toBe(0);
@@ -185,6 +207,51 @@ describe('the GST return with app orders (GSTR-1 Table 14(b))', () => {
       netValue: 1350,
       missingOperatorGstin: true,
     });
+  });
+
+  it('a cancelled line refunded to the app is not subtracted twice', () => {
+    // ₹500 app order, a ₹200 line cancelled: the order re-prices to ₹300 and
+    // the ₹200 goes back to the app as an overpayment (creditNoteAmount 0).
+    const after = invoice(
+      priceOrder({
+        lines: [{ id: 'l1', name: 'Biryani', amount: 300, taxRate: 0 }],
+        tax: ECOM,
+      }),
+      { invoiceNumber: null, taxRegime: 'ecom_9_5', channel: 'swiggy' },
+    );
+    const overpayment = summariseCreditNotes([
+      {
+        id: 'rf-over',
+        amount: 200,
+        creditNoteAmount: 0,
+        refundedAt: new Date('2026-10-11T06:00:00Z'),
+        payment: {
+          order: {
+            id: after.id,
+            orderNumber: after.orderNumber,
+            invoiceNumber: null,
+            pricing: after.pricing,
+            channel: 'swiggy',
+          },
+        },
+      },
+    ]);
+    const r = buildGstReturn({
+      invoices: [after],
+      creditNotes: summariseCreditNotes([]),
+      ecoCreditNotes: overpayment,
+      buyers: new Map(),
+      timeZone: 'Asia/Kolkata',
+      placeOfSupply: '29',
+    });
+    expect(r.ecoSupplies.rows).toEqual([
+      expect.objectContaining({
+        channel: 'swiggy',
+        supplyValue: 300,
+        returnsValue: 0,
+        netValue: 300,
+      }),
+    ]);
   });
 
   it('a period with no app orders has an empty Table 14(b)', () => {

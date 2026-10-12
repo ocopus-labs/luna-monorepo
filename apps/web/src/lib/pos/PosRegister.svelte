@@ -1923,6 +1923,7 @@
   open={appOpen}
   channels={appChannels}
   loadFailed={onlineAppsQuery.isError}
+  onRetry={() => void onlineAppsQuery.refetch()}
   current={register.cart.app ?? null}
   settingsHref={onlineAppsQuery.data?.canEdit ? `${page.tenant}/settings/online-apps` : null}
   onApply={(app) => register.setApp(app)}

@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import {
   AGGREGATOR_CHANNEL_INFO,
   aggregatorSettingsOf,
+  canSeeRevenue,
   getRoleRank,
   settingsVersionOf,
   USER_ROLES,
@@ -21,8 +22,9 @@ import type {
 
 const isManager = (role: string | null | undefined) =>
   getRoleRank(role ?? '') >= getRoleRank(USER_ROLES.MANAGER);
+/** The one revenue rule (`canSeeRevenue`): MANAGER and above, and ACCOUNTANT. */
 const readsRevenue = (role: string | null | undefined) =>
-  isManager(role) || role === USER_ROLES.ACCOUNTANT;
+  canSeeRevenue(role ?? '');
 
 /**
  * Settings › Online apps (`Restaurant.settings.aggregators`, AG-04): per
@@ -88,8 +90,12 @@ export class AggregatorSettingsService {
       const next = aggregatorSettingsOf({ aggregators: { channels } });
       const changes: Record<string, { from: unknown; to: unknown }> = {};
       next.channels.forEach((c, i) => {
-        const before = current.channels[i]!;
-        for (const k of ['enabled', 'operatorGstin', 'commissionPct'] as const) {
+        const before = current.channels[i];
+        for (const k of [
+          'enabled',
+          'operatorGstin',
+          'commissionPct',
+        ] as const) {
           if (before[k] !== c[k]) {
             changes[`${c.channel}.${k}`] = { from: before[k], to: c[k] };
           }
@@ -101,6 +107,7 @@ export class AggregatorSettingsService {
       );
       await tx.restaurant.update({
         where: { id: restaurantId },
+        // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input (CLAUDE.md: never strip these)
         data: { settings: saved as object },
       });
       await tx.auditLog.create({
@@ -109,6 +116,7 @@ export class AggregatorSettingsService {
           userId: actor.userId,
           action: 'aggregators.settings_updated',
           resource: 'aggregator_settings',
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input
           details: { changes } as object,
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,

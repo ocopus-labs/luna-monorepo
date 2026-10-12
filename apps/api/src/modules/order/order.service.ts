@@ -5355,7 +5355,11 @@ export class OrderService {
         );
         // AG-02: a 9(5) app order is a supply reported in Table 14(b) even
         // without a tax invoice of ours: it stays in the records too.
-        if (hasMoney || locked.invoiceNumber || locked.taxRegime === 'ecom_9_5') {
+        if (
+          hasMoney ||
+          locked.invoiceNumber ||
+          locked.taxRegime === 'ecom_9_5'
+        ) {
           throw new BadRequestException({
             code: 'ORDER_HAS_PAYMENTS',
             message:

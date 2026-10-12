@@ -118,7 +118,10 @@
     {/each}
     {#if receipt.taxNote}
       <!-- AG-03, s.9(5): placeholder wording, CA to confirm. -->
-      <p class="text-xs text-muted-foreground" data-receipt-tax-note>{receipt.taxNote}</p>
+      <div class="flex justify-between gap-3 text-xs text-muted-foreground" data-receipt-tax-note>
+        <dt>{receipt.taxNote}</dt>
+        <dd class="shrink-0">No GST</dd>
+      </div>
     {/if}
     <div class="mt-1 flex justify-between border-t border-dashed pt-2 text-base font-bold">
       <dt>Total</dt>

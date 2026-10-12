@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- jest mocks and fake-db rows are untyped */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -62,7 +63,15 @@ function setup() {
     row('pos', {
       invoiceNumber: 'INV/2026-27/0001',
       pricing: priceOrder({
-        lines: [{ id: 'l', name: 'Thali', amount: 1000, taxRate: 5, taxCode: '996331' }],
+        lines: [
+          {
+            id: 'l',
+            name: 'Thali',
+            amount: 1000,
+            taxRate: 5,
+            taxCode: '996331',
+          },
+        ],
         tax: GST,
       }),
     }),
@@ -100,7 +109,13 @@ function setup() {
             regionCode: '29',
           },
           aggregators: {
-            channels: [{ channel: 'swiggy', enabled: true, operatorGstin: '29AABCB1234C1Z5' }],
+            channels: [
+              {
+                channel: 'swiggy',
+                enabled: true,
+                operatorGstin: '29AABCB1234C1Z5',
+              },
+            ],
           },
         },
       }),
@@ -139,14 +154,26 @@ describe('GSTR-1 Table 14(b) in the GST summary and export', () => {
 
   it('the CSV has the Table 14(b) section, and says which GSTIN is missing', async () => {
     const { exporter } = setup();
-    const { csv, data } = await exporter.exportTaxReport('r-1', '2026-10-01', '2026-10-31', 'csv');
+    const { csv, data } = await exporter.exportTaxReport(
+      'r-1',
+      '2026-10-01',
+      '2026-10-31',
+      'csv',
+    );
     expect(csv).toContain(
       'Table 14(b) - Supplies through e-commerce operators liable to pay tax u/s 9(5)',
     );
     expect(csv).toContain('Swiggy,29AABCB1234C1Z5,1,600,0,600');
-    expect(csv).toContain('Zomato,GSTIN missing (Settings > Online apps),1,400,0,400');
-    expect(data).toMatchObject({ totalInvoices: 1, table14b: { orderCount: 2 } });
+    expect(csv).toContain(
+      'Zomato,GSTIN missing (Settings > Online apps),1,400,0,400',
+    );
+    expect(data).toMatchObject({
+      totalInvoices: 1,
+      table14b: { orderCount: 2 },
+    });
     // Not in the B2C or HSN totals.
-    expect(csv).toMatch(/B2C Small \(aggregate\)\nInvoices,Taxable Value,CGST,SGST,IGST,Total Tax\n1,1000,/);
+    expect(csv).toMatch(
+      /B2C Small \(aggregate\)\nInvoices,Taxable Value,CGST,SGST,IGST,Total Tax\n1,1000,/,
+    );
   });
 });

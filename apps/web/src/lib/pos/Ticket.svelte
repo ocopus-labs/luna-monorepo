@@ -36,7 +36,7 @@
   } from '@ocopus/ui';
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import type { Snippet } from 'svelte';
-  import { AGGREGATOR_CHANNEL_INFO } from '@ocopus/domain';
+  import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import { money, type QuoteView } from './money';
@@ -422,7 +422,7 @@
             </DropdownMenu.Trigger>
             <DropdownMenu.Content align="start" class="min-w-52">
               {#each orderTypes as t (t)}
-                <DropdownMenu.Item onSelect={() => onOrderType(t)}>
+                <DropdownMenu.Item class="min-h-12" onSelect={() => onOrderType(t)}>
                   <Icon
                     name="check"
                     class={!app && cart.orderType === t ? 'opacity-100' : 'opacity-0'}
@@ -432,11 +432,15 @@
               {/each}
               {#if onOnlineApp}
                 <DropdownMenu.Separator />
-                <DropdownMenu.Item onSelect={onOnlineApp} data-online-app-item>
+                <DropdownMenu.Item
+                  class="min-h-12 py-1.5"
+                  onSelect={onOnlineApp}
+                  data-online-app-item
+                >
                   <Icon name="check" class={app ? 'opacity-100' : 'opacity-0'} />
                   <span class="flex flex-col">
                     <span>Online app</span>
-                    <span class="text-xs text-muted-foreground">Swiggy, Zomato</span>
+                    <span class="text-xs text-muted-foreground">An order a delivery app took</span>
                   </span>
                 </DropdownMenu.Item>
               {/if}
@@ -452,14 +456,14 @@
           <Button
             variant="outline"
             class="h-12 min-w-0 flex-1 justify-start gap-2 rounded-xl px-2.5 text-sm shadow-none"
-            disabled={readOnly}
+            disabled={readOnly || !onOnlineApp}
             aria-label="App order: {appLabel} #{app.externalOrderId}. Change"
             onclick={() => onOnlineApp?.()}
             data-app-chip
           >
             <AppOrderChip
               channel={app.channel}
-              externalOrderId={app.externalOrderId.replace(/^#+/, '')}
+              externalOrderId={app.externalOrderId}
               class="border-0 bg-transparent px-0"
             />
             <Icon name="edit" size={16} class="ml-auto shrink-0 text-muted-foreground" />
@@ -1006,7 +1010,7 @@
                   : locked
                     ? 'Retry order'
                     : app
-                      ? `Mark paid to ${app.channel === 'other' ? 'the app' : appLabel}`
+                      ? `Mark paid to ${aggregatorPayee(app.channel)}`
                       : 'Charge'}</span
               >
               {#if showKeys && !busy}<Kbd

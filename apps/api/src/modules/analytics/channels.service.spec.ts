@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks and fake-db rows are untyped */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -20,7 +21,9 @@ function setup(opts: {
 }) {
   const queryRaw = jest.fn((q: Prisma.Sql) =>
     Promise.resolve(
-      sqlText(q).includes('FROM refunds rf') ? (opts.refunds ?? []) : opts.invoices,
+      sqlText(q).includes('FROM refunds rf')
+        ? (opts.refunds ?? [])
+        : opts.invoices,
     ),
   );
   const prisma = {
@@ -33,7 +36,11 @@ function setup(opts: {
     },
     $queryRaw: queryRaw,
   };
-  return { service: new AnalyticsChannelsService(prisma as never), prisma, queryRaw };
+  return {
+    service: new AnalyticsChannelsService(prisma as never),
+    prisma,
+    queryRaw,
+  };
 }
 
 describe('GET …/analytics/channels', () => {
@@ -55,7 +62,10 @@ describe('GET …/analytics/channels', () => {
         },
       },
     });
-    const res = await service.getChannels('r-1', { from: '2026-10-01', to: '2026-10-12' });
+    const res = await service.getChannels('r-1', {
+      from: '2026-10-01',
+      to: '2026-10-12',
+    });
 
     // Both reads are tenant- and currency-scoped and key app orders by channel.
     for (const [q] of queryRaw.mock.calls) {
@@ -103,13 +113,19 @@ describe('GET …/analytics/channels', () => {
       refunds: 200,
       netSales: 8900,
     });
-    expect(res.apps).toEqual({ orders: 6, netSales: 2700, estimatedCommission: 450 });
+    expect(res.apps).toEqual({
+      orders: 6,
+      netSales: 2700,
+      estimatedCommission: 450,
+    });
     expect(res.commissionIsEstimate).toBe(true);
     expect(res.period).toMatchObject({ from: '2026-10-01', to: '2026-10-12' });
   });
 
   it('every enabled app shows, at zero, on a day without app orders', async () => {
-    const { service } = setup({ invoices: [{ key: 'pos', orders: 1, gross: 100 }] });
+    const { service } = setup({
+      invoices: [{ key: 'pos', orders: 1, gross: 100 }],
+    });
     const res = await service.getChannels('r-1', {});
     expect(res.rows.map((r) => [r.key, r.orders])).toEqual([
       ['pos', 1],

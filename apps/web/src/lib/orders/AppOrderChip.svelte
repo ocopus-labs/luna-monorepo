@@ -7,9 +7,9 @@
    * full so Tailwind sees the classes; the tokens carry their own dark value.
    */
   const DOT: Record<(typeof AGGREGATOR_CHANNEL_INFO)[AggregatorChannel]['accent'], string> = {
-    'chart-2': 'bg-chart-2',
+    'chart-1': 'bg-chart-1',
     'chart-3': 'bg-chart-3',
-    'chart-6': 'bg-chart-6',
+    'chart-4': 'bg-chart-4',
   };
 
   export function appDotClass(channel: AggregatorChannel): string {
@@ -29,8 +29,7 @@
   interface Props {
     channel: AggregatorChannel;
     externalOrderId?: string | null;
-    /** `lg` for the KDS ticket header. */
-    size?: 'sm' | 'md' | 'lg';
+    size?: 'sm' | 'md';
     class?: string;
   }
 
@@ -43,7 +42,6 @@
     'inline-flex max-w-full min-w-0 shrink-0 items-center gap-1.5 rounded-full border border-border bg-background font-medium text-foreground',
     size === 'sm' && 'h-6 px-2 text-xs',
     size === 'md' && 'h-7 px-2.5 text-sm',
-    size === 'lg' && 'h-8 px-3 text-sm font-semibold',
     className,
   )}
   data-app-order={channel}

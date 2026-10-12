@@ -11,6 +11,7 @@
     AGGREGATOR_CHANNEL_INFO,
     AGGREGATOR_COMMISSION_MAX,
     GSTIN_PATTERN,
+    aggregatorPayee,
     type AggregatorChannel,
   } from '@ocopus/domain';
   import { Field, Icon, Input, Switch } from '@ocopus/ui';
@@ -97,7 +98,7 @@
   );
   const errors = $derived(form.visibleErrors);
   const appName = (c: AggregatorChannel) => AGGREGATOR_CHANNEL_INFO[c].label;
-  const operator = (c: AggregatorChannel) => (c === 'other' ? 'the app' : appName(c));
+  const operator = (c: AggregatorChannel) => aggregatorPayee(c);
 </script>
 
 <svelte:head><title>Online apps · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
@@ -152,11 +153,10 @@
                 bind:checked={d.channels[i]!.enabled}
                 disabled={ro}
                 class="mt-0.5"
-                aria-label="Offer {appName(row.channel)} on the till"
               />
             </Field.Root>
             {#if row.enabled}
-              <div class="grid gap-4 pl-[1.125rem] sm:grid-cols-[minmax(0,1fr)_11rem]">
+              <div class="grid gap-4 pl-4.5 sm:grid-cols-[minmax(0,1fr)_11rem]">
                 <Field.Root invalid={!!errors[`${row.channel}.gstin`]} disabled={ro}>
                   <Field.Label>Operator GSTIN</Field.Label>
                   <Input

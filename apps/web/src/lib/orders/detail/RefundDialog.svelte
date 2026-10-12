@@ -21,6 +21,7 @@
     Checkbox,
     Dialog,
     Field,
+    Icon,
     MoneyInput,
     QuantityStepper,
     Skeleton,
@@ -378,15 +379,22 @@
           </div>
           {#if amountError && amountText !== ''}<Field.Error>{amountError}</Field.Error>{/if}
         </Field.Root>
-        <div class="flex flex-col gap-2">
-          <p class="text-sm font-medium text-foreground" aria-hidden="true">Refund to</p>
-          <TenderTiles
-            aria-label="Refund to"
-            options={methodOptions}
-            value={method}
-            onValueChange={(v) => (method = v as RefundMethod)}
-          />
-        </div>
+        {#if toApp}
+          <p class="flex items-center gap-2 border-y py-3 text-sm text-foreground" data-refund-to-app>
+            <Icon name="refund" size={20} class="text-muted-foreground" />Back to the app. Nothing
+            leaves the cash drawer.
+          </p>
+        {:else}
+          <div class="flex flex-col gap-2">
+            <p class="text-sm font-medium text-foreground" aria-hidden="true">Refund to</p>
+            <TenderTiles
+              aria-label="Refund to"
+              options={methodOptions}
+              value={method}
+              onValueChange={(v) => (method = v as RefundMethod)}
+            />
+          </div>
+        {/if}
         {#if restockOrderId && restockable.isPending}
           <div class="flex flex-col gap-2 border-t pt-4" aria-busy="true">
             <span class="sr-only">Loading what can go back to stock…</span>

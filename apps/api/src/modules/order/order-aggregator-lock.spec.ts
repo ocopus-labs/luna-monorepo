@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks and fake-db rows are untyped */
 // AG-02: an app (Swiggy/Zomato) order is paid to the app as it is placed, at
 // what the app sold. Every route that would change its lines, discount,
 // promotions or table refuses it with 409 AGGREGATOR_ORDER_LOCKED and writes
@@ -144,7 +145,13 @@ function setup(order = appOrder(), other?: Record<string, unknown>) {
   const menu = {
     getMenu: jest.fn().mockResolvedValue({
       items: [
-        { id: 'm-1', name: 'Biryani', price: 300, isAvailable: true, categoryId: 'c' },
+        {
+          id: 'm-1',
+          name: 'Biryani',
+          price: 300,
+          isAvailable: true,
+          categoryId: 'c',
+        },
       ],
       categories: [{ id: 'c', requiresKitchen: true }],
       modifierGroups: [],
@@ -172,9 +179,12 @@ function setup(order = appOrder(), other?: Record<string, unknown>) {
 
 const manager = { role: 'manager', userId: 'u-1' };
 
-async function lockedCode(run: () => Promise<unknown>): Promise<string | undefined> {
+async function lockedCode(
+  run: () => Promise<unknown>,
+): Promise<string | undefined> {
   const err = await run().catch((e: unknown) => e);
-  return (err as { getResponse?: () => { code?: string } })?.getResponse?.()?.code;
+  return (err as { getResponse?: () => { code?: string } })?.getResponse?.()
+    ?.code;
 }
 
 describe('app orders are locked against edits (wired, not just the helper)', () => {
@@ -187,7 +197,14 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
           'o-app',
           'u-1',
           {
-            items: [{ menuItemId: 'm-1', name: 'Biryani', quantity: 1, basePrice: 300 }],
+            items: [
+              {
+                menuItemId: 'm-1',
+                name: 'Biryani',
+                quantity: 1,
+                basePrice: 300,
+              },
+            ],
           } as never,
           manager,
         ),
@@ -195,9 +212,18 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
     [
       'updateItemQuantity',
       (s) =>
-        s.updateItemQuantity('r-1', 'o-app', 'u-1', { itemId: 'l1', quantity: 3 } as never, manager),
+        s.updateItemQuantity(
+          'r-1',
+          'o-app',
+          'u-1',
+          { itemId: 'l1', quantity: 3 } as never,
+          manager,
+        ),
     ],
-    ['removeItemFromOrder', (s) => s.removeItemFromOrder('r-1', 'o-app', 'u-1', 'l1', manager)],
+    [
+      'removeItemFromOrder',
+      (s) => s.removeItemFromOrder('r-1', 'o-app', 'u-1', 'l1', manager),
+    ],
     [
       'applyDiscount',
       (s) =>
@@ -209,10 +235,14 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
           manager,
         ),
     ],
-    ['setOrderCoupon', (s) => s.setOrderCoupon('r-1', 'o-app', 'u-1', { code: 'SAVE' } as never)],
+    [
+      'setOrderCoupon',
+      (s) => s.setOrderCoupon('r-1', 'o-app', 'u-1', { code: 'SAVE' } as never),
+    ],
     [
       'setLoyaltyRedemption',
-      (s) => s.setLoyaltyRedemption('r-1', 'o-app', 'u-1', { points: 10 } as never),
+      (s) =>
+        s.setLoyaltyRedemption('r-1', 'o-app', 'u-1', { points: 10 } as never),
     ],
     [
       'splitOrder',
@@ -224,18 +254,32 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
     ],
     [
       'transferOrder',
-      (s) => s.transferOrder('r-1', 'o-app', 'u-1', { targetTableId: 't-2' } as never),
+      (s) =>
+        s.transferOrder('r-1', 'o-app', 'u-1', {
+          targetTableId: 't-2',
+        } as never),
     ],
   ];
 
-  it.each(cases)('%s → 409 AGGREGATOR_ORDER_LOCKED, nothing written', async (_name, run) => {
-    const { service, writes } = setup();
-    expect(await lockedCode(() => run(service))).toBe('AGGREGATOR_ORDER_LOCKED');
-    expect(writes).toEqual([]);
-  });
+  it.each(cases)(
+    '%s → 409 AGGREGATOR_ORDER_LOCKED, nothing written',
+    async (_name, run) => {
+      const { service, writes } = setup();
+      expect(await lockedCode(() => run(service))).toBe(
+        'AGGREGATOR_ORDER_LOCKED',
+      );
+      expect(writes).toEqual([]);
+    },
+  );
 
   it('mergeOrders refuses an app order on either side', async () => {
-    const dineIn = { ...appOrder(), id: 'o-dine', orderSource: 'pos', channel: null, taxRegime: 'regular' };
+    const dineIn = {
+      ...appOrder(),
+      id: 'o-dine',
+      orderSource: 'pos',
+      channel: null,
+      taxRegime: 'regular',
+    };
     for (const [target, source] of [
       ['o-app', 'o-dine'],
       ['o-dine', 'o-app'],
@@ -243,7 +287,9 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
       const { service, writes } = setup(appOrder(), dineIn);
       expect(
         await lockedCode(() =>
-          service.mergeOrders('r-1', target, 'u-1', { sourceOrderId: source } as never),
+          service.mergeOrders('r-1', target, 'u-1', {
+            sourceOrderId: source,
+          } as never),
         ),
       ).toBe('AGGREGATOR_ORDER_LOCKED');
       expect(writes).toEqual([]);
@@ -252,11 +298,19 @@ describe('app orders are locked against edits (wired, not just the helper)', () 
 
   it('a till order is not refused by the lock', async () => {
     const { service } = setup(
-      appOrder({ orderSource: 'pos', channel: null, taxRegime: 'regular', paymentStatus: 'pending' }),
+      appOrder({
+        orderSource: 'pos',
+        channel: null,
+        taxRegime: 'regular',
+        paymentStatus: 'pending',
+      }),
     );
     expect(
       await lockedCode(() =>
-        service.updateItemQuantity('r-1', 'o-app', 'u-1', { itemId: 'l1', quantity: 2 } as never),
+        service.updateItemQuantity('r-1', 'o-app', 'u-1', {
+          itemId: 'l1',
+          quantity: 2,
+        } as never),
       ),
     ).not.toBe('AGGREGATOR_ORDER_LOCKED');
   });
@@ -272,7 +326,12 @@ describe('cancelling lines on an app order', () => {
       }
     ).repriceFrom.bind(service);
     const after = reprice(order.pricing as OrderPricing, [items[0]]);
-    expect(after).toMatchObject({ subtotal: 300, taxAmount: 0, serviceCharge: 0, total: 300 });
+    expect(after).toMatchObject({
+      subtotal: 300,
+      taxAmount: 0,
+      serviceCharge: 0,
+      total: 300,
+    });
     expect(after.taxContext).toMatchObject({ orderTaxRegime: 'ecom_9_5' });
   });
 
@@ -303,11 +362,13 @@ describe('cancelling lines on an app order', () => {
 
 describe('an app order stays in the records', () => {
   it('deleting it is refused, even with no payment on it', async () => {
-    const { service, prisma, writes } = setup(appOrder({ status: 'cancelled' }));
-    prisma.payment.findMany.mockResolvedValue([]);
-    expect(await lockedCode(() => service.softDelete('r-1', 'o-app', 'u-1'))).toBe(
-      'ORDER_HAS_PAYMENTS',
+    const { service, prisma, writes } = setup(
+      appOrder({ status: 'cancelled' }),
     );
+    prisma.payment.findMany.mockResolvedValue([]);
+    expect(
+      await lockedCode(() => service.softDelete('r-1', 'o-app', 'u-1')),
+    ).toBe('ORDER_HAS_PAYMENTS');
     expect(writes).toEqual([]);
   });
 });

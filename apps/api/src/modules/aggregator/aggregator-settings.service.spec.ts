@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks and fake-db rows are untyped */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -13,10 +14,12 @@ function setup(settings: Record<string, unknown> = {}) {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
     restaurant: {
       findUnique: jest.fn(() => Promise.resolve({ settings: state.settings })),
-      update: jest.fn(({ data }: { data: { settings: Record<string, unknown> } }) => {
-        state.settings = data.settings;
-        return Promise.resolve({});
-      }),
+      update: jest.fn(
+        ({ data }: { data: { settings: Record<string, unknown> } }) => {
+          state.settings = data.settings;
+          return Promise.resolve({});
+        },
+      ),
     },
     auditLog: { create: jest.fn().mockResolvedValue({}) },
   };
@@ -105,10 +108,18 @@ describe('AggregatorSettingsService', () => {
 
   it('roles that do not read revenue never see the commission %', async () => {
     const { service } = setup({
-      aggregators: { channels: [{ channel: 'swiggy', enabled: true, commissionPct: 25 }] },
+      aggregators: {
+        channels: [{ channel: 'swiggy', enabled: true, commissionPct: 25 }],
+      },
     });
-    expect((await service.get('r-1', 'staff')).channels[0].commissionPct).toBeNull();
-    expect((await service.get('r-1', 'accountant')).channels[0].commissionPct).toBe(25);
-    expect((await service.get('r-1', 'manager')).channels[0].commissionPct).toBe(25);
+    expect(
+      (await service.get('r-1', 'staff')).channels[0].commissionPct,
+    ).toBeNull();
+    expect(
+      (await service.get('r-1', 'accountant')).channels[0].commissionPct,
+    ).toBe(25);
+    expect(
+      (await service.get('r-1', 'manager')).channels[0].commissionPct,
+    ).toBe(25);
   });
 });

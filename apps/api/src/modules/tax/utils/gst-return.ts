@@ -264,10 +264,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
   >();
   const b2bInvoices: GstB2bInvoice[] = [];
   const b2cLargeInvoices: GstB2cLargeInvoice[] = [];
-  const eco = new Map<
-    string,
-    { count: number; supply: Dec; returns: Dec }
-  >();
+  const eco = new Map<string, { count: number; supply: Dec; returns: Dec }>();
   const ecoRow = (channel: string) => {
     const row = eco.get(channel) ?? {
       count: 0,
@@ -393,9 +390,7 @@ export function buildGstReturn(input: GstReturnInput): GstReturn {
   const ecoSupplies: GstEcoSupplies = {
     rows: ecoRows,
     orderCount: ecoRows.reduce((n, r) => n + r.orderCount, 0),
-    netValue: money(
-      ecoRows.reduce((s, r) => s.plus(dec(r.netValue)), ZERO()),
-    ),
+    netValue: money(ecoRows.reduce((s, r) => s.plus(dec(r.netValue)), ZERO())),
     missingOperatorGstin: ecoRows.some((r) => !r.operatorGstin),
   };
 

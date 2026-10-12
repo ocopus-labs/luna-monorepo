@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unnecessary-type-assertion -- jest mocks and fake-db rows are untyped */
 // AG-02: Swiggy & Zomato orders keyed in at the till. OrderService.createOrder
 // and quoteOrder run for real on the in-memory orders table (the same
 // harness as order-idempotency.spec.ts), so the tax treatment, the payment
@@ -122,7 +123,9 @@ function setup(settings: Record<string, unknown> = {}) {
   const service = new OrderService(
     store.client,
     {} as never,
-    { checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }) } as never,
+    {
+      checkOrderLimit: jest.fn().mockResolvedValue({ allowed: true }),
+    } as never,
     {} as never,
     {} as never,
     taxService as never,
@@ -197,7 +200,11 @@ describe('app order: tax is decided by the server (s.9(5))', () => {
     } as never);
     const pricing = order.pricing as Record<string, any>;
     // 600 + 10% service charge = 660 taxable, 5% GST = 33.
-    expect(pricing).toMatchObject({ serviceCharge: 60, taxAmount: 33, total: 693 });
+    expect(pricing).toMatchObject({
+      serviceCharge: 60,
+      taxAmount: 33,
+      total: 693,
+    });
     expect(order).not.toHaveProperty('taxRegime', 'ecom_9_5');
   });
 
@@ -209,7 +216,11 @@ describe('app order: tax is decided by the server (s.9(5))', () => {
       channel: 'zomato',
       items: lines,
     } as never);
-    expect(quote.pricing).toMatchObject({ taxAmount: 0, serviceCharge: 0, total: 600 });
+    expect(quote.pricing).toMatchObject({
+      taxAmount: 0,
+      serviceCharge: 0,
+      total: 600,
+    });
     expect(quote.taxRegime).toBe('ecom_9_5');
     expect(quote.taxNote).toBe('Tax paid by Zomato (9(5))');
   });
@@ -332,9 +343,10 @@ describe('app order id: one order per business and app', () => {
     const first = await create(service, appCart());
     const effects = store.sideEffects.length;
 
-    const err = await create(service, appCart({ externalOrderId: ' 4521 ' })).catch(
-      (e: unknown) => e,
-    );
+    const err = await create(
+      service,
+      appCart({ externalOrderId: ' 4521 ' }),
+    ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(ConflictException);
     expect((err as ConflictException).getResponse()).toMatchObject({
       code: 'AGGREGATOR_ORDER_DUPLICATE',
@@ -379,7 +391,11 @@ describe('app order id: one order per business and app', () => {
 describe('app order: what the body may not ask for', () => {
   it.each([
     ['no app id', { externalOrderId: undefined }, 'external_order_id_invalid'],
-    ['a junk app id', { externalOrderId: '12;DROP' }, 'external_order_id_invalid'],
+    [
+      'a junk app id',
+      { externalOrderId: '12;DROP' },
+      'external_order_id_invalid',
+    ],
     ['no channel', { channel: undefined }, 'channel_required'],
     ['a table', { tableId: 't-1' }, 'table'],
     ['dine-in', { orderType: 'dine_in' }, 'order_type'],
@@ -495,6 +511,9 @@ describe('the bill of an app order (AG-03)', () => {
       { name: 'Spice Route' },
     );
     expect(receipt.pricing.taxNote).toBeNull();
-    expect(receipt.order).toMatchObject({ channel: null, taxRegime: 'regular' });
+    expect(receipt.order).toMatchObject({
+      channel: null,
+      taxRegime: 'regular',
+    });
   });
 });

@@ -52,7 +52,9 @@ export interface TaxContext {
 }
 
 /** Whether the order's GST is paid by the e-commerce operator (s.9(5)). */
-export function operatorPaysTax(context: TaxContext | undefined | null): boolean {
+export function operatorPaysTax(
+  context: TaxContext | undefined | null,
+): boolean {
   return context?.orderTaxRegime === 'ecom_9_5';
 }
 

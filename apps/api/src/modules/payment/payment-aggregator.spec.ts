@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- fake-db rows and jest mock args are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-argument -- fake-db rows and jest mock args are untyped */
 // AG-02: money paid to Swiggy/Zomato is a receivable settled by the app's
 // payout. On the in-memory money db (real transactions, row locks, keys):
 // staff can never record it, it never touches a cash drawer, an app order
@@ -75,16 +75,12 @@ const appPayment = () => ({
   refunds: [],
 });
 
-function setup(
-  seed: { orders?: any[]; payments?: any[] } = {},
-) {
+function setup(seed: { orders?: any[]; payments?: any[] } = {}) {
   const db: FakeMoneyDb = createFakeMoneyDb({
     orders: seed.orders ?? [appOrder()],
     payments: seed.payments ?? [appPayment()],
     restaurants: [RESTAURANT],
-    cashDrawerSessions: [
-      { id: 'd-open', restaurantId: 'r-1', status: 'open' },
-    ],
+    cashDrawerSessions: [{ id: 'd-open', restaurantId: 'r-1', status: 'open' }],
   });
   const drawer = {
     recordTransaction: jest.fn().mockResolvedValue(true),
@@ -137,7 +133,9 @@ describe('"Paid to the app" is never recorded by staff', () => {
       } as never)
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(BadRequestException);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.payments).toHaveLength(0);
     expect(drawer.recordTransaction).not.toHaveBeenCalled();
   });
@@ -168,7 +166,9 @@ describe('"Paid to the app" is never recorded by staff', () => {
         ],
       } as never)
       .catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.payments).toHaveLength(0);
   });
 
@@ -199,7 +199,9 @@ describe('refunds of an app order go back to the app', () => {
         idempotencyKey: 'rf-cash-app',
       } as never)
       .catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.refunds).toHaveLength(0);
     expect(drawer.recordTransaction).not.toHaveBeenCalled();
   });
@@ -238,7 +240,9 @@ describe('refunds of an app order go back to the app', () => {
           }),
         },
       ],
-      payments: [{ ...appPayment(), id: 'p-1', orderId: 'o-1', method: 'cash' }],
+      payments: [
+        { ...appPayment(), id: 'p-1', orderId: 'o-1', method: 'cash' },
+      ],
     });
     const err = await service
       .processRefund('r-1', 'p-1', 'mgr-1', {
@@ -248,14 +252,22 @@ describe('refunds of an app order go back to the app', () => {
         idempotencyKey: 'rf-agg-on-cash',
       } as never)
       .catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.refunds).toHaveLength(0);
   });
 
   it('assertRefundMethod: the payment and the refund method must agree', () => {
-    expect(() => PaymentService.assertRefundMethod('aggregator', 'aggregator')).not.toThrow();
-    expect(() => PaymentService.assertRefundMethod('cash', 'cash')).not.toThrow();
-    expect(() => PaymentService.assertRefundMethod('upi', 'other')).not.toThrow();
+    expect(() =>
+      PaymentService.assertRefundMethod('aggregator', 'aggregator'),
+    ).not.toThrow();
+    expect(() =>
+      PaymentService.assertRefundMethod('cash', 'cash'),
+    ).not.toThrow();
+    expect(() =>
+      PaymentService.assertRefundMethod('upi', 'other'),
+    ).not.toThrow();
     for (const [paid, refund] of [
       ['aggregator', 'cash'],
       ['aggregator', 'card'],
@@ -291,14 +303,22 @@ describe('an app order can never reopen for till money (review B1)', () => {
         idempotencyKey: 'k-cash-reopen',
       } as never)
       .catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.payments).toHaveLength(0);
     expect(drawer.recordTransaction).not.toHaveBeenCalled();
   });
 
   it('nor a split', async () => {
     const { db, service } = setup({
-      orders: [appOrder({ paymentStatus: 'pending', status: 'active', balanceDue: 600 })],
+      orders: [
+        appOrder({
+          paymentStatus: 'pending',
+          status: 'active',
+          balanceDue: 600,
+        }),
+      ],
       payments: [],
     });
     const err = await service
@@ -311,18 +331,27 @@ describe('an app order can never reopen for till money (review B1)', () => {
         ],
       } as never)
       .catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.payments).toHaveLength(0);
   });
 
-  it('a refunded payment to the app can\'t be deleted (that would reopen the order)', async () => {
+  it("a refunded payment to the app can't be deleted (that would reopen the order)", async () => {
     const { db, service } = setup({
       payments: [{ ...appPayment(), status: 'refunded' }],
     });
-    const err = await service.softDelete('r-1', 'p-app', 'mgr-1').catch((e: unknown) => e);
-    expect(codeOf(err)).toMatchObject({ code: 'AGGREGATOR_PAYMENT_NOT_MANUAL' });
+    const err = await service
+      .softDelete('r-1', 'p-app', 'mgr-1')
+      .catch((e: unknown) => e);
+    expect(codeOf(err)).toMatchObject({
+      code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+    });
     expect(db.payments[0].deletedAt ?? null).toBeNull();
-    expect(db.orders[0]).toMatchObject({ paymentStatus: 'paid', balanceDue: 0 });
+    expect(db.orders[0]).toMatchObject({
+      paymentStatus: 'paid',
+      balanceDue: 0,
+    });
   });
 });
 

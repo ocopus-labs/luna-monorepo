@@ -15,7 +15,7 @@
   import { money } from './money';
   import { printElement } from './print';
   import ReceiptDocument from './ReceiptDocument.svelte';
-  import { aggregatorChannelLabel } from '@ocopus/domain';
+  import { aggregatorPayee } from '@ocopus/domain';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
 
   /**
@@ -60,9 +60,7 @@
   const number = $derived(order.orderNumber);
   const short = $derived(callNumber(order));
   /** AG-05: "Paid to Swiggy" for an app order (the app collected the money). */
-  const appName = $derived(
-    order.channel ? (order.channel === 'other' ? 'the app' : aggregatorChannelLabel(order.channel)) : null,
-  );
+  const appName = $derived(order.channel ? aggregatorPayee(order.channel) : null);
 
   let receipt = $state.raw<PosReceipt | null>(null);
   let receiptError = $state<string | null>(null);
