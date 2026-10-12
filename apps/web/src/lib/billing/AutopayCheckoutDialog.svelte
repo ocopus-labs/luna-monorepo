@@ -51,6 +51,13 @@
   let step = $state<Step>('review');
   let failure = $state<string | null>(null);
   let fallbackUrl = $state<string | null>(null);
+  /**
+   * True while Checkout.js is showing. A modal dialog sets
+   * `pointer-events: none` on <body>, and Razorpay mounts its window inside
+   * <body>, so the window can't be clicked while ours is open. Hide ours
+   * for that time (the parent's `open` stays true, so nothing resets).
+   */
+  let handedOff = $state(false);
 
   $effect(() => {
     if (open) {
@@ -92,7 +99,10 @@
       return;
     }
     step = 'waiting';
-    const outcome = await approveAutopay({ session, businessName, appName });
+    handedOff = true;
+    const outcome = await approveAutopay({ session, businessName, appName }).finally(() => {
+      handedOff = false;
+    });
     if (outcome.kind === 'approved') return confirm(outcome.response);
     if (outcome.kind === 'dismissed') {
       step = 'review';
@@ -119,7 +129,12 @@
   }
 </script>
 
-<Dialog.Root bind:open>
+<Dialog.Root
+  open={open && !handedOff}
+  onOpenChange={(next) => {
+    if (!next && !handedOff) open = false;
+  }}
+>
   <!-- While Razorpay's window is open its iframe needs the focus. -->
   <Dialog.Content
     trapFocus={step !== 'waiting'}
@@ -220,6 +235,11 @@
           {/if}
           <Button onclick={begin}><Icon name="refresh" size={16} /> Try again</Button>
         {:else}
+          {#if step === 'review' && gateway !== 'fake' && session.shortUrl}
+            <Button variant="ghost" href={session.shortUrl}>
+              Use Razorpay’s page <Icon name="arrow-up-right" size={16} />
+            </Button>
+          {/if}
           <Button variant="outline" disabled={busy} onclick={() => (open = false)}>Not now</Button>
           <Button loading={busy} onclick={begin}>
             {step === 'confirming'
