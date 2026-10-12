@@ -151,7 +151,7 @@ Every row marked **default — confirm** is repeated in §11.
 
 | # | Decision | Default |
 |---|---|---|
-| D-B1 | Provider | **Standard Web Push with VAPID** via the `web-push` npm library. **Retire `FirebasePushProvider`**, the `firebase-admin` dependency, `FIREBASE_*` env, `DeviceToken` and the device-token endpoints. They have no callers that work, and there is no native app. **default — confirm** |
+| D-B1 | Provider | **Standard Web Push with VAPID** via the `web-push` npm library. **Retire `FirebasePushProvider`**, the `firebase-admin` dependency, `FIREBASE_*` env, `DeviceToken` and the device-token endpoints. They have no callers that work, and there is no native app. **default — confirm** **Amended (native brief §6.2, D-N5):** one `push` module with three channels, `webpush \| fcm \| apns`. Firebase and `DeviceToken` are still retired; FCM comes back later only as the `fcm` channel of `push_subscriptions` (FCM HTTP v1). PUSH-01 below already has the channel columns. |
 | D-B2 | Who can subscribe | Business roles STAFF and up, including ACCOUNTANT for money-free events. Super admin and platform roles get no business events. Customers never. |
 | D-B3 | Granularity | A **device** subscription, with **per-business** preferences on that device: enabled, per-event toggles and quiet hours. One device can serve several businesses. |
 | D-B4 | Events at launch | E1 New QR order waiting; E2 Order waiting for a manager; E3 Order ready (to its waiter); E4 Stock count variance (port of the existing listener); E5 Low stock (off by default). **Cash drawer: not at launch.** **default — confirm** |
@@ -162,7 +162,7 @@ Every row marked **default — confirm** is repeated in §11.
 | D-B9 | Lock-screen actions | **No "Accept" action button** on the notification at launch. A tap opens the app on the order. **default — confirm** |
 | D-B10 | Bursts | E1 uses one notification per business (`tag`) whose body carries the live waiting count. E3 uses one per order. Push `Topic` replaces undelivered messages. |
 | D-B11 | Escalation | If a QR order is still waiting after **3 min**, MANAGER and up get one E2 "still waiting" push. **default — confirm** |
-| D-B12 | Endpoint and keys at rest | `endpoint` and `auth` are encrypted with `encryptField` (`src/lib/crypto/field-encryption.ts`). Lookup is by `endpoint_hash` (SHA-256). `p256dh` is a public key and stays plain. **default — confirm** |
+| D-B12 | Endpoint and keys at rest | `endpoint` and `auth` are encrypted with `encryptField` (`src/lib/crypto/field-encryption.ts`). Lookup is by `address_hash` (SHA-256; named `endpoint_hash` before the channel amendment, §6.4). FCM/APNs tokens are encrypted the same way, in `token_ciphertext`. `p256dh` is a public key and stays plain. **default — confirm** |
 | D-B13 | Logging | One `notification_logs` row per **event fan-out** (`type: push`, `channel: webpush`, `recipient: "<n> devices"`, metadata counts). It is never per device and never holds the endpoint. |
 
 ---
@@ -563,28 +563,42 @@ For each `(event, businessId, order?)`:
 ```sql
 BEGIN;
 
--- One row per browser push subscription (a device + browser profile).
+-- One row per push subscription: a browser profile (webpush) or a native app install (fcm / apns).
+-- Channels per the native apps brief §6.2 (D-N5), so native push needs no second migration.
 CREATE TABLE "push_subscriptions" (
   "id"               TEXT PRIMARY KEY,
   "user_id"          TEXT NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
-  "endpoint_hash"    TEXT NOT NULL,             -- sha256(endpoint), hex; lookup + uniqueness
-  "endpoint"         TEXT NOT NULL,             -- encryptField(endpoint)  (D-B12)
-  "p256dh"           TEXT NOT NULL,             -- public key, base64url
-  "auth"             TEXT NOT NULL,             -- encryptField(auth secret)
+  "channel"          TEXT NOT NULL DEFAULT 'webpush', -- webpush | fcm | apns
+  "address_hash"     TEXT NOT NULL,             -- sha256(endpoint) for webpush, sha256(token) for fcm/apns, hex; lookup + uniqueness
+  "endpoint"         TEXT,                      -- webpush only: encryptField(endpoint)  (D-B12)
+  "p256dh"           TEXT,                      -- webpush only: public key, base64url
+  "auth"             TEXT,                      -- webpush only: encryptField(auth secret)
+  "token_ciphertext" TEXT,                      -- fcm/apns only: encryptField(FCM registration token or APNs device token)
+  "app_version"      TEXT,                      -- native only: "1.4.0 (142)"; null for browsers
+  "device_id"        TEXT,                      -- native only: the paired device (TAURI-03 `devices`); null for browsers. FK added by the TAURI-03 migration, which creates `devices`
   "expiration_time"  TIMESTAMP(3),
   "device_label"     TEXT NOT NULL,             -- "Pixel 8 · Chrome", user-editable, ≤ 60 chars
   "platform"         TEXT NOT NULL,             -- android | ios | ipados | macos | windows | linux | chromeos | other
-  "browser"          TEXT NOT NULL,             -- chrome | edge | firefox | safari | samsung | other
+  "browser"          TEXT,                      -- webpush only: chrome | edge | firefox | safari | samsung | other; null for native
   "standalone"       BOOLEAN NOT NULL DEFAULT false,
   "last_success_at"  TIMESTAMP(3),
   "last_failure_at"  TIMESTAMP(3),
   "failure_count"    INTEGER NOT NULL DEFAULT 0,
   "disabled_at"      TIMESTAMP(3),              -- set after 5 consecutive non-410 failures
   "created_at"       TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  "updated_at"       TIMESTAMP(3) NOT NULL
+  "updated_at"       TIMESTAMP(3) NOT NULL,
+  CONSTRAINT "ps_channel" CHECK ("channel" IN ('webpush', 'fcm', 'apns')),
+  CONSTRAINT "ps_channel_shape" CHECK (
+    ("channel" = 'webpush' AND "endpoint" IS NOT NULL AND "p256dh" IS NOT NULL AND "auth" IS NOT NULL
+                           AND "browser" IS NOT NULL AND "token_ciphertext" IS NULL)
+    OR
+    ("channel" IN ('fcm', 'apns') AND "token_ciphertext" IS NOT NULL
+                           AND "endpoint" IS NULL AND "p256dh" IS NULL AND "auth" IS NULL)
+  )
 );
-CREATE UNIQUE INDEX "push_subscriptions_endpoint_hash_key" ON "push_subscriptions"("endpoint_hash");
+CREATE UNIQUE INDEX "push_subscriptions_address_hash_key" ON "push_subscriptions"("address_hash");
 CREATE INDEX "push_subscriptions_user_id_idx" ON "push_subscriptions"("user_id");
+CREATE INDEX "push_subscriptions_device_id_idx" ON "push_subscriptions"("device_id");
 
 -- Per-business preferences for one device. Tenant-scoped by restaurant_id.
 CREATE TABLE "push_subscription_businesses" (
@@ -608,10 +622,11 @@ ALTER TABLE "orders" ADD COLUMN "accepted_by_id" TEXT REFERENCES "users"("id") O
 COMMIT;
 ```
 
+- **Channels (native brief §6.2).** Phase B only writes `channel = 'webpush'`. The `fcm` and `apns` columns stay empty until the native apps ship (NAT-02); they exist now so that work needs no migration of this table. `address_hash` replaces the old `endpoint_hash` name: the same SHA-256 lookup, over the endpoint for web push and over the token for FCM/APNs. PUSH-02 accepts a body discriminated by `channel`, and the SSRF allow-list applies to `webpush` only (FCM/APNs tokens are opaque and are sent to fixed Google/Apple hosts). PUSH-04's sender is one interface with one implementation per channel.
 - The `events` JSON keys are validated against a server-side `PUSH_EVENTS` constant. A missing key means the event's default.
 - **Multi-business users:** one subscription, many rows. Rows are created **only** for businesses the user opts in to on that device.
 - **Membership removal:** when a `BusinessUser` is removed or suspended, delete that user's rows for that business (team service hook). Membership is also re-checked at send time (§6.3 step 1), so a missed hook can't leak.
-- **Same browser, new user:** `PUT /push/subscriptions` with an `endpoint_hash` owned by another user **transfers** the row: `user_id` is replaced and all business rows are deleted. The browser endpoint belongs to whoever is signed in and asking. Sign-out unsubscribes anyway (§6.9).
+- **Same browser, new user:** `PUT /push/subscriptions` with an `address_hash` owned by another user **transfers** the row: `user_id` is replaced and all business rows are deleted. The browser endpoint belongs to whoever is signed in and asking. Sign-out unsubscribes anyway (§6.9).
 - **Later migration (PUSH-10):** drop `device_tokens`. That happens after the Firebase code is removed, as a separate migration.
 
 ### 6.5 API (PUSH-02, PUSH-03)
@@ -623,7 +638,7 @@ All endpoints sit under the global prefix `api/v1`, behind the standard guard st
 | Method | Path | Body / query | Returns | Notes |
 |---|---|---|---|---|
 | `GET` | `/push/config` | — | `{ enabled: boolean, vapidPublicKey: string \| null }` | `enabled = false` when VAPID env is missing. The UI then hides push (GAPS-40: never a fake toggle). |
-| `PUT` | `/push/subscriptions` | `UpsertPushSubscriptionDto` | `PushDeviceDto` | Upsert by `endpoint_hash`; transfer rule §6.4. `@Throttle` 10/min per user. Max **10 subscriptions per user**; the oldest by `last_success_at` is evicted. |
+| `PUT` | `/push/subscriptions` | `UpsertPushSubscriptionDto` | `PushDeviceDto` | Upsert by `address_hash`; transfer rule §6.4. `@Throttle` 10/min per user. Max **10 subscriptions per user**; the oldest by `last_success_at` is evicted. |
 | `GET` | `/push/subscriptions` | — | `PushDeviceDto[]` | The caller's devices. **Never returns the endpoint or keys.** |
 | `PATCH` | `/push/subscriptions/:id` | `{ deviceLabel }` | `PushDeviceDto` | The owner only |
 | `DELETE` | `/push/subscriptions/:id` | — | `204` | The owner only. Used for "Remove device" and sign-out. |
@@ -901,7 +916,7 @@ There is no cold offline boot. This brief adds a precached shell, which makes a 
 - `push.controller.spec` / `push-business.controller.spec`:
   - ownership checks (another user's id → 404)
   - endpoint allow-list
-  - transfer on an existing `endpoint_hash`
+  - transfer on an existing `address_hash`
   - `PUSH_EVENT_NOT_ALLOWED` for a STAFF asking for E4
   - tenant scoping (business B prefs not readable via business A route)
 - An E2E smoke (`test:e2e` backend): create a QR order → a fan-out job is queued with the expected recipients (with `web-push` mocked).
@@ -943,7 +958,7 @@ Each phase is sized for one agent, with one PR into `dev`. Phase A must ship bef
 
 | ID | Item | Done when |
 |---|---|---|
-| PUSH-01 | Migration `…_web_push` (§6.4) via `prisma-migration-author` protocol; Prisma models `PushSubscription`, `PushSubscriptionBusiness`, `Order.acceptedById` | `prisma generate` and `tsc` clean; the PR notes it is not applied to staging or prod |
+| PUSH-01 | Migration `…_web_push` (§6.4, with the `channel`/token columns from the native brief §6.2) via `prisma-migration-author` protocol; Prisma models `PushSubscription`, `PushSubscriptionBusiness`, `Order.acceptedById` | `prisma generate` and `tsc` clean; the PR notes it is not applied to staging or prod |
 | PUSH-02 | `modules/push`: config (zod VAPID env, allow-list), `push.controller` (user-scoped) and `push-business.controller` (business-scoped) per §6.5; DTOs; encryption of endpoint and auth; transfer rule; 10-device cap; `/test` | Controller specs (§9) green; `tenant-isolation-auditor` clean |
 | PUSH-03 | Contract types in `packages/contract` and client-core endpoint functions (`fetchPushConfig`, `upsertPushSubscription`, …) | `typecheck` across workspace |
 | PUSH-04 | Queues `webpush-fanout` and `webpush-send`; `SendProcessor` with status handling (§6.1); `web-push` dependency; Redis per-user and per-business caps | `send.processor.spec` green |
