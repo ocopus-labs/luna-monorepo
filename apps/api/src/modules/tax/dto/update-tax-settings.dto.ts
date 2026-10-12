@@ -10,6 +10,7 @@ import {
   Max,
   IsArray,
   IsIn,
+  Matches,
   ValidateNested,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -90,9 +91,20 @@ export class UpdateTaxSettingsDto {
   @Max(100)
   defaultTaxRate?: number;
 
+  /**
+   * 1–4 letters or digits, so every invoice number fits CGST Rule 46(b)'s 16
+   * characters (`INV2627/000123`). Omit it to keep the stored prefix (an
+   * older, longer one stays as it is; numbers derive a compliant prefix).
+   */
+  // Literals, not the `@ocopus/domain` constants, so the swagger plugin puts
+  // them in the OpenAPI (and the generated zod); `invoice-number.spec.ts`
+  // pins them to `INVOICE_PREFIX_PATTERN`.
   @IsOptional()
   @IsString()
-  @MaxLength(20)
+  @MaxLength(4)
+  @Matches(/^[A-Za-z0-9]{1,4}$/, {
+    message: 'invoicePrefix must be 1 to 4 letters or numbers',
+  })
   invoicePrefix?: string;
 
   @IsOptional()

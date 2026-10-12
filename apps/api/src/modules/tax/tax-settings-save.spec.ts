@@ -162,6 +162,80 @@ describe('TaxService.updateSettings', () => {
   });
 });
 
+describe('TaxService.updateSettings invoicePrefix (OFF-00)', () => {
+  it('refuses a prefix that could break the 16-character limit with INVOICE_PREFIX_INVALID', async () => {
+    const { service, tx } = makeMocks();
+    for (const invoicePrefix of [
+      'INVOICE',
+      'IN-V',
+      'IN/V',
+      '',
+      'A'.repeat(20),
+    ]) {
+      const err = await service
+        .updateSettings('r-1', { invoicePrefix }, 'u-1')
+        .catch((e) => e);
+      expect(err).toBeInstanceOf(BadRequestException);
+      expect(err.getResponse()).toMatchObject({
+        code: 'INVOICE_PREFIX_INVALID',
+        details: { maxLength: 4 },
+      });
+    }
+    expect(tx.restaurant.update).not.toHaveBeenCalled();
+  });
+
+  it('saves a valid prefix, trimmed', async () => {
+    const { service, tx } = makeMocks();
+    await service.updateSettings('r-1', { invoicePrefix: ' AB12 ' }, 'u-1');
+    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    expect(written.tax.invoicePrefix).toBe('AB12');
+  });
+
+  it('leaves a stored longer prefix alone when the save omits it', async () => {
+    const { service, tx } = makeMocks({
+      tax: { invoicePrefix: 'RESTO-KOLKATA', regime: 'custom' },
+    });
+    await service.updateSettings('r-1', { defaultTaxRate: 5 }, 'u-1');
+    const written = tx.restaurant.update.mock.calls[0][0].data.settings;
+    expect(written.tax.invoicePrefix).toBe('RESTO-KOLKATA');
+  });
+});
+
+describe('TaxService.generateInvoiceNumber (MCP)', () => {
+  it('uses the shared counter and formatter, inside one transaction', async () => {
+    const tx = {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({
+          settings: {
+            tax: {
+              enabled: true,
+              invoicePrefix: 'LONGPREFIX',
+              financialYearStart: 4,
+            },
+          },
+          timezone: 'Asia/Kolkata',
+        }),
+      },
+      invoiceCounter: {
+        upsert: jest.fn().mockResolvedValue({ lastNumber: 7 }),
+      },
+    };
+    const prisma = {
+      restaurant: {
+        findUnique: jest.fn().mockResolvedValue({
+          settings: { tax: { enabled: true } },
+        }),
+      },
+      $transaction: jest.fn((cb: (t: typeof tx) => unknown) => cb(tx)),
+    };
+    const service = new TaxService(prisma as any);
+    const n = await service.generateInvoiceNumber('r-1');
+    expect(n).toMatch(/^[A-Za-z0-9/-]{1,16}$/);
+    expect(n).toMatch(/^LONG\d{4}\/000007$/);
+    expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe('TaxService.getSettings', () => {
   it('returns the version from settings.versions.tax', async () => {
     const { service } = makeMocks({

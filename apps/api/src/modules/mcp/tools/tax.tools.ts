@@ -2,6 +2,7 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
 import { TaxRegime, TaxSettings } from 'src/modules/tax';
+import { INVOICE_PREFIX_PATTERN } from '@ocopus/domain';
 
 const REGIMES = [
   'gst_india',
@@ -191,8 +192,11 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
           .describe('Default tax rate percentage'),
         invoicePrefix: z
           .string()
+          .regex(INVOICE_PREFIX_PATTERN)
           .optional()
-          .describe('Prefix used when generating invoice numbers'),
+          .describe(
+            'Prefix used when generating invoice numbers: 1-4 letters or digits (GST invoice numbers are limited to 16 characters)',
+          ),
         financialYearStart: z
           .number()
           .int()

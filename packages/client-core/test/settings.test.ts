@@ -3,6 +3,7 @@ import {
   checkGatewayKey,
   countOpenDays,
   invoiceExample,
+  invoiceNumberPreview,
   launchEssentials,
   offeredRegimes,
   parseFeaturesView,
@@ -80,7 +81,10 @@ describe('invoiceExample (SET-FR-26)', () => {
   it('the business zone decides the date, not the browser', () => {
     // 31 Mar 20:00 UTC is already 1 Apr in India.
     expect(invoiceExample('A', 4, 'Asia/Kolkata', new Date('2027-03-31T20:00:00Z'))).toBe(
-      'A/2027-28/0001',
+      'A2728/000001',
+    );
+    expect(invoiceExample('A', 4, 'Asia/Kolkata', new Date('2027-03-31T18:00:00Z'))).toBe(
+      'A/2026-27/0001',
     );
   });
 
@@ -88,6 +92,36 @@ describe('invoiceExample (SET-FR-26)', () => {
     expect(invoiceExample('INV', 1, 'Asia/Kolkata', new Date('2026-10-06T10:00:00Z'))).toBe(
       'INV/2026/0001',
     );
+  });
+});
+
+describe('invoiceNumberPreview (OFF-00)', () => {
+  const oct = new Date('2026-10-06T10:00:00Z');
+
+  it('a short prefix keeps the current shape this year and says when it changes', () => {
+    expect(invoiceNumberPreview('INV', 4, 'Asia/Kolkata', oct)).toEqual({
+      financialYear: '2026-27',
+      thisYear: 'INV/2026-27/0001',
+      format: 'legacy',
+      nextYear: 'INV2728/000001',
+      nextFinancialYear: '2027-28',
+      derivedPrefix: null,
+    });
+  });
+
+  it('a stored long prefix is compact now, with the derived prefix shown', () => {
+    expect(invoiceNumberPreview('RESTO-KOL', 4, 'Asia/Kolkata', oct)).toMatchObject({
+      thisYear: 'REST2627/000001',
+      format: 'compact',
+      nextYear: null,
+      derivedPrefix: 'REST',
+    });
+  });
+
+  it('from FY 2027-28 there is no further change', () => {
+    expect(
+      invoiceNumberPreview('INV', 4, 'Asia/Kolkata', new Date('2027-06-01T10:00:00Z')),
+    ).toMatchObject({ thisYear: 'INV2728/000001', format: 'compact', nextYear: null });
   });
 });
 

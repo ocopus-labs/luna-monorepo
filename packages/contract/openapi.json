@@ -31310,7 +31310,9 @@
             "$ref": "#/components/schemas/GstConfigDto"
           },
           "invoicePrefix": {
-            "maxLength": 20,
+            "description": "1–4 letters or digits, so every invoice number fits CGST Rule 46(b)'s 16\ncharacters (`INV2627/000123`). Omit it to keep the stored prefix (an\nolder, longer one stays as it is; numbers derive a compliant prefix).",
+            "maxLength": 4,
+            "pattern": "^[A-Za-z0-9]{1,4}$",
             "type": "string"
           },
           "legalName": {
