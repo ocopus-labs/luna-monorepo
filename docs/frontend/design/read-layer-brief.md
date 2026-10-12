@@ -33,7 +33,7 @@ Sources are listed in §17 and cited inline as `[n]`.
 - **One read cache with three tiers, all disposable.** The server stays the single source of truth. Losing the cache only means downloading again.
   1. **Memory:** TanStack Query, as today.
   2. **Persisted data:** an opt-in, per-query persister. It sits on one `StorageAdapter` interface in `client-core`: IndexedDB on the web/PWA, SQLite through typed commands in Tauri and Capacitor.
-  3. **Images:** the HTTP cache. On the web there is also a bounded service-worker image cache; on native, a disk LRU.
+  3. **Images:** the HTTP cache. On the web there is also a separate service-worker image cache; on native, a disk image cache. **No app-imposed size or count caps** (user decision 2026-10-12): the browser/OS quota is the only ceiling, and pruning is by reference, not by size (§4.9).
 - **Only a small, named set of queries persists (class A):**
   - the POS menu, favorites and tender settings;
   - kitchen stations;
@@ -53,7 +53,7 @@ Sources are listed in §17 and cited inline as `[n]`.
   - Today every thumbnail downloads the stored original: up to 1600 px for catalog photos and 500 px for logos (PR #158 uses full `secure_url`s).
   - A Cloudinary URL builder in `client-core` adds per-use presets with `f_auto,q_auto`, at 1x/2x only.
   - On a sample image that is roughly **15–25× fewer bytes per tile** (§7.7).
-  - The SW gets a separate bounded image cache: LRU ~300 images / ~30 MB, stale-while-revalidate, only our cloud's folders. It requires **CORS image requests**, because opaque responses each count ~7 MB against quota.
+  - The SW gets a separate image cache, stale-while-revalidate, only our cloud's folders, with no size cap: images no longer referenced by the current menu, logos or floor plans are pruned instead. It requires **CORS image requests**, because opaque responses each count ~7 MB against quota.
   - Menu tile prefetch runs on unmetered connections only.
 
 **Findings worth knowing (corrections to assumptions).**
@@ -147,7 +147,7 @@ Sources are listed in §17 and cited inline as `[n]`.
 | A5 | Key by user + business, and wipe on sign-out and on business switch. |
 | A6 | A build-version buster (interpreted in §4.2 as the build's *data* version; D-R4). |
 | A7 | Refresh via socket events and `versions.*`; BroadcastChannel across tabs. |
-| A8 | Images are not stored in IndexedDB. They use the HTTP cache, Cloudinary versioned URLs, right-sized transforms and a separate bounded SW image cache (LRU ~300 images / ~30 MB, stale-while-revalidate, only our Cloudinary account), plus a menu thumbnail prefetch. On native: a disk image cache with LRU. When an image is missing: a placeholder with the item's initial. |
+| A8 | Images are not stored in IndexedDB. They use the HTTP cache, Cloudinary versioned URLs, right-sized transforms and a separate SW image cache (stale-while-revalidate, only our Cloudinary account), plus a menu thumbnail prefetch. On native: a disk image cache. **Amended 2026-10-12 by the user:** no app-imposed caps on any cache (the ~300 images / ~30 MB LRU and the native limits are dropped); the browser/OS quota is the only ceiling, with reference-based pruning and a "Clear saved data" action (§4.9). When an image is missing: a placeholder with the item's initial. |
 
 ---
 
@@ -206,7 +206,7 @@ Sources are listed in §17 and cited inline as `[n]`.
    │
  client-core/query      class registry (A/B/C)  ·  persistentQuery() helper  ·  event map
    │                      │
-   │                    client-core/read/       ReadCache: codec, maxAge, buster, LRU, BroadcastChannel
+   │                    client-core/read/       ReadCache: codec, maxAge, buster, pruning, BroadcastChannel
    │                      │
    │                    client-core/local/      StorageAdapter (shared with OFF-01)
    │                      ├─ adapters/idb.ts            web / PWA (idb, AES-GCM values)
@@ -314,7 +314,7 @@ export interface Namespace {
   readonly scope: Scope;
   readonly userId?: string;        // required for user/business
   readonly businessId?: string;    // required for business
-  readonly area: 'rc' | 'meta' | 'img-index' | (string & {}); // read cache, metadata, image LRU index; OFF-01 adds more
+  readonly area: 'rc' | 'meta' | 'img-index' | (string & {}); // read cache, metadata, image reference index; OFF-01 adds more
 }
 
 export interface StoredEntry {
@@ -365,7 +365,7 @@ export type NamespaceSelector =
 - **Codec:** `JSON.stringify` → UTF-8 → optionally `Cipher.encrypt(bytes, aad = ns + key + buster)`.
 - **Validation:** `expiresAt` and `buster` are checked on read. A mismatch is deleted and returns `undefined`.
 - **Size accounting:** a per-namespace `meta` record holds `{bytes, entries, lastUsedAt}`, updated in the same `setMany`.
-- **LRU:** when a business namespace passes its budget (5 MB) or the device data total passes 25 MB, the least recently used entries go first. The current screen's families are never evicted mid-session.
+- **No size caps.** There is no per-business or per-device budget. Entries leave only by `maxAge`, buster/schema change, wipe triggers (§9.2), reference-based pruning (§4.9) or the quota-pressure path below. Per-namespace `{bytes, entries, lastUsedAt}` is kept only to show storage use on Settings › This device and to order quota-pressure eviction.
 - **The TanStack facade:** an `AsyncStorage`-shaped object (`getItem`, `setItem`, `removeItem`, `entries`) bound to one namespace, which is what `experimental_createQueryPersister` expects [1].
 - **Encryption hook:**
 
@@ -399,7 +399,7 @@ export type NamespaceSelector =
   - Chromium allows up to 60% of the disk per origin [7]. Eviction is all-or-nothing per origin and LRU across best-effort origins [7].
   - Safari may evict script-written storage of origins without interaction for a while. Home Screen apps are a factor in granting `persist()` [8]; the 7-day rule is documented by MDN [7].
   - Handling:
-    - `QuotaExceededError` on a write → evict this user's other business namespaces, then the LRU half of the current one, and retry once. Then give up silently: the cache is a cache.
+    - `QuotaExceededError` on a write → run the §4.9 pressure path: evict least-recently-used **unreferenced** entries first (other businesses' namespaces not open in any tab, stale schema/buster leftovers, unreferenced images), retry, repeat until the write fits or nothing unreferenced is left. If it still doesn't fit, skip persisting that entry (it stays in memory) and count `rc_quota_skip`. **Never fail the UI**: the cache is a cache.
     - **Eviction detection:** a `meta` sentinel written at first boot. If it is missing on a later boot while the device-scoped localStorage `last-user` says this user was here, count `rc_evicted` (§10.3).
 - **Transactions are short and per call.** Reads never block on writes from another tab, and IndexedDB serialises writers per store.
 - **Private mode or blocked storage:** `open()` fails → fall back to `memory` and mark `ReadCache.degraded`, with no UI noise.
@@ -440,6 +440,33 @@ The `kv` table is the read cache. OFF-01 adds its own tables (outbox, orders_loc
 | No PII or money on disk | Projections in `@ocopus/domain`; RG4 storage-scan E2E (phone/email/GSTIN regexes over all stores, extending FND-FR-79's test) |
 | No direct IndexedDB use | The FND-FR-75 lint rule extended to `indexedDB`/`caches` |
 | STAFF cache = what STAFF were sent | The cache stores only responses to this user's own requests. Nothing is fetched "for later" with another role's view. Role is part of the namespace `meta`, and a mismatch wipes it (§9.2). |
+
+### 4.9 Space: no caps, reference-based pruning (user decision 2026-10-12)
+
+The app sets **no size or count limit** on any cache: data, SW images, native data or images, or prefetch. Limits would make large menus and multi-outlet owners lose photos or offline data silently, so the only ceiling is the browser or OS quota.
+
+1. **The quota is the ceiling.**
+   - Web: request `navigator.storage.persist()` (§4.6), so a persistent origin isn't evicted under ordinary pressure [7][30].
+   - On `QuotaExceededError` (data or images), the **pressure path** runs:
+     1. evict least-recently-used **unreferenced** entries first: other businesses or users not open in any tab, stale schema/buster leftovers, and images no current data references;
+     2. retry the write;
+     3. if it still doesn't fit, don't persist that entry (memory keeps it), count `rc_quota_skip` and move on.
+   - **Never fail the UI**, and never evict anything the current screen or the current business references.
+2. **Pruning by reference, not by size.**
+   - **Images:** each namespace reports the image URLs its current class-A data references (menu items, logos, floor-plan backgrounds) after every refresh (`IMAGE_REFS`). A cached image or variant that no namespace references any more (an old photo, a removed item, an old preset string) is deleted.
+   - **Data:** entries from an older schema or buster are deleted at boot (`persisterGc`), as are entries past `maxAge`.
+   - **Unopened namespaces:** a business or user namespace not opened on this device for **30 days** (proposed N; D-R14) is deleted, together with images only it referenced.
+   - **Never evicted:** anything referenced by a namespace opened within N days, and anything on screen.
+3. **Settings › This device.**
+   - Storage used per business (data + images, from the `meta` usage records and the image index), plus the total from `navigator.storage.estimate()`.
+   - Whether storage is persistent ("This browser may clear saved data" when `persist()` was refused).
+   - The "Save menu photos for offline use" toggle (§7.4).
+   - **"Clear saved data"**, per business or for everything except device settings. It wipes that business's namespaces and the images only it referenced; the next open downloads them again (A1).
+   - Native shows the same screen, fed by the adapters' `usage()`.
+4. **Safari/iOS and native.**
+   - When tracking prevention is on, Safari may delete script-written storage of a site with no user interaction in 7 days of browser use [7].
+   - That applies to **non-installed sites**. An installed Home Screen web app and our native apps (Tauri, Capacitor) are not subject to that rule, and WebKit treats Home Screen install as a factor when granting `persist()` [8].
+   - Native apps have **no app cap**. Their data lives in the app's own SQLCipher database. The OS may still clear the app's *cache* directory under disk pressure (where the image cache lives), which only means re-downloading images.
 
 ---
 
@@ -546,7 +573,7 @@ Rules:
   - it is experimental and breaks in patch releases;
   - it broadcasts full data, which is large and duplicates the store;
   - it can't clone our parsed views (`bigint`, `Map`).
-- **GC and LRU eviction run under a Web Lock** (`ocopus-rc-gc`) [19], so two tabs don't evict concurrently. Reads and writes need no lock (IndexedDB serialises them).
+- **GC, pruning and quota-pressure eviction run under a Web Lock** (`ocopus-rc-gc`) [19], so two tabs don't evict concurrently. Reads and writes need no lock (IndexedDB serialises them).
 - One socket per tab stays as today. Sharing one socket through a leader tab would save per-IP socket budget but adds failure modes. Revisit only if multi-tab tills hit `RATE_LIMITED` (D-R17).
 
 ### 5.7 Background refresh cadence
@@ -667,9 +694,9 @@ export function imageRef(src: string | null, preset: ImagePreset, opts?: { dpr?:
 | Name | `ocopus-img-v1`. Not per deploy: images survive deploys. `cachesToDelete` keeps deleting only `OLD_FOREIGN_CACHES` and old `ocopus-shell-*`, so it never touches this one (add a unit test). `-v1` only changes if the entry format changes. |
 | Matched requests | New `fetchDecision` branch **before** the cross-origin `pass`: `method GET` ∧ `destination === 'image'` ∧ `url.origin === 'https://res.cloudinary.com'` ∧ path starts with `/<our cloud>/image/upload/` ∧ contains a preset string from the table ∧ contains `/v\d+/` ∧ folder ∈ {`catalog-images`, `business-logos`, `floor-plans`}. **Avatars are excluded**: staff faces are personal data, and they are tiny and HTTP-cached anyway. Everything else is `pass`, as today. |
 | Strategy | **Stale-while-revalidate** (A8). Serve the cached entry at once. Revalidate in the background **only when the entry is older than its `max-age`** (Cloudinary sends `immutable, max-age=2592000` for versioned URLs; observed 2026-10-12), so in practice it is cache-first for versioned URLs and spends no bandwidth on revalidating immutable bytes. A miss goes to the network, then stores. |
-| What may be stored | `status === 200` ∧ `response.type === 'cors'` ∧ `content-type` starts `image/` ∧ `content-length` ≤ 1 MB ∧ not redirected. **Opaque responses are never stored**: Chromium counts each as ~7 MB of quota [9], so 300 thumbnails would "use" ~2 GB. That's why every `<img>` must be CORS (`crossorigin="anonymous"`; Cloudinary answers `Access-Control-Allow-Origin: *`). |
+| What may be stored | `status === 200` ∧ `response.type === 'cors'` ∧ `content-type` starts `image/` ∧ `content-length` ≤ 1 MB ∧ not redirected. **Opaque responses are never stored**: Chromium counts each as ~7 MB of quota [9], so a 300-photo menu would "use" ~2 GB of quota. That's why every `<img>` must be CORS (`crossorigin="anonymous"`; Cloudinary answers `Access-Control-Allow-Origin: *`). |
 | Lookup | `cache.match(request, { ignoreVary: true, ignoreSearch: false })` [22]. Cloudinary sends `Vary: Accept,User-Agent,Save-Data`, and a prefetch issued with a different `Accept` would otherwise never match. Safe because the device and its `Accept` are the same. |
-| Limits and LRU | ≤ 300 entries and ≤ 30 MB (A8). The SW keeps an index in IndexedDB (`ocopus-local` / `img-index`: `{url, bytes, lastUsedAt}`, device scope). Each hit updates `lastUsedAt` (batched, at most 1 write per URL per minute). Each put evicts LRU entries until both limits hold. A `QuotaExceededError` evicts 25% and retries once. |
+| Limits and pruning | **No entry or byte cap** (user decision 2026-10-12). The SW keeps an index in IndexedDB (`ocopus-local` / `img-index`: `{url, bytes, lastUsedAt, refs}`, device scope), where `refs` lists the namespaces whose current data references the URL. Each hit updates `lastUsedAt` (batched, at most 1 write per URL per minute). After every menu, logo or floor-plan refresh the page posts `IMAGE_REFS {ns, urls}`. URLs no longer referenced by any namespace (an old photo, an old preset string, a deleted item) are deleted. A `QuotaExceededError` runs the §4.9 pressure path (LRU among unreferenced images first) and retries. If the image still doesn't fit it simply isn't stored (it was already displayed from the network). |
 | Wipes | `CLEAR_RUNTIME` (sign-out, FND-FR-76 step 6) deletes `ocopus-img-v1` and the index. The page **awaits** the SW's ack on a `MessageChannel`, with a 1 s timeout, before `location.assign` (finding 7). Business switch: no wipe needed, because the photos are business-public (the storefront shows the same ones) and only render when the current business's data references them (D-R7). |
 | Kiosk/KDS | The KDS shows no photos; nothing changes there. |
 
@@ -678,14 +705,14 @@ The pwa-brief's rule "no image under `/media` or uploads" (§4.4, `cache-policy.
 ### 7.4 Prefetch rules
 
 - **Trigger:** a `posKeys.menu` fetch succeeds with a new `revision` on a device that has the SW (the staff PWA). The page posts `PREFETCH_IMAGES {urls}` to the SW.
-- **What:** the `tile` (or `thumb`, per the device's density setting) URLs at the device's DPR. Visible category first, then the others. At most 200 per run, skipping URLs already cached. No `hero` and no `floor` (the floor plan loads when opened).
+- **What:** the **whole current menu**: the `tile` (or `thumb`, per the device's density setting) URLs at the device's DPR for every item, plus logos. Visible category first, then the others. There is no per-run count cap; URLs already cached are skipped. No `hero` and no `floor` (the floor plan loads when opened).
 - **When:**
   - not if `navigator.connection.saveData === true` [20];
   - not if `effectiveType` is `slow-2g`/`2g`/`3g`;
   - not if `type === 'cellular'` where exposed;
   - only while `document.visibilityState === 'visible'` or the SW is otherwise idle;
   - concurrency 2;
-  - stop on the first `QuotaExceededError` or after 25 MB this run;
+  - on a `QuotaExceededError`, run the §4.9 pressure path once; if the image still doesn't fit, stop this run (no UI error);
   - Safari and Firefox don't expose `connection`, so they prefetch only after the first manual view of the menu (the visible category).
 - **How:** the SW `fetch(url, { mode: 'cors', credentials: 'omit', headers: { Accept: IMAGE_ACCEPT } })`, where `IMAGE_ACCEPT` is copied from the first real image request it intercepted (falling back to `image/avif,image/webp,image/apng,image/*,*/*;q=0.8`). `Accept` is CORS-safelisted, so there's no preflight [21].
 - **Setting:** Settings › This device › "Save menu photos for offline use", on by default. A device-scoped key with the "on this device" label (FND-FR-78).
@@ -702,9 +729,9 @@ The pwa-brief's rule "no image under `/media` or uploads" (§4.4, `cache-policy.
 
 | Shell | Mechanism | Limits |
 |---|---|---|
-| Tauri | A Rust custom URI scheme `ocopus-img://<sha256(url)>` registered with `register_asynchronous_uri_scheme_protocol` [23]. The JS builder maps our Cloudinary URLs to it when `isTauri`. The handler serves from `<app_cache_dir>/img/` or fetches the allow-listed Cloudinary URL with `reqwest`, stores it, and serves it. The LRU index is in the same `ocopus-store` (`kv` area `img-index`). | 1 000 images / 150 MB on desktop (disk is cheap; D-R14) |
-| Capacitor | Android: `WebViewClient.shouldInterceptRequest` for our cloud's URLs. iOS: a `WKURLSchemeHandler` for `ocopus-img:`. The bundled iOS app has **no service worker** (`capacitor://localhost` can't register one [17]), so a native cache is required there. A `prefetch(urls)` plugin method does the same as §7.4. | 300 images / 50 MB on phones and tablets |
-| Both | Same allow-list (cloud, folders, presets), same prefetch rules (`saveData`, unmetered from the native connectivity API), wiped on sign-out with the rest of the user's data | — |
+| Tauri | A Rust custom URI scheme `ocopus-img://<sha256(url)>` registered with `register_asynchronous_uri_scheme_protocol` [23]. The JS builder maps our Cloudinary URLs to it when `isTauri`. The handler serves from `<app_cache_dir>/img/` or fetches the allow-listed Cloudinary URL with `reqwest`, stores it, and serves it. The reference index is in the same `ocopus-store` (`kv` area `img-index`). | **No app cap.** Reference-based pruning (§4.9); OS disk pressure is the only ceiling |
+| Capacitor | Android: `WebViewClient.shouldInterceptRequest` for our cloud's URLs. iOS: a `WKURLSchemeHandler` for `ocopus-img:`. The bundled iOS app has **no service worker** (`capacitor://localhost` can't register one [17]), so a native cache is required there. A `prefetch(urls)` plugin method does the same as §7.4. | **No app cap.** Same pruning. Android/iOS may purge the app's *cache* directory under disk pressure; images are then re-downloaded (disposable, A1) |
+| Both | Same allow-list (cloud, folders, presets), same prefetch rules (`saveData`, unmetered from the native connectivity API), wiped on sign-out with the rest of the user's data | Storage used shown on Settings › This device |
 
 ### 7.7 Cost and bandwidth impact (Cloudinary)
 
@@ -777,7 +804,7 @@ Watch items:
 
 | Scope | Namespace | Holds |
 |---|---|---|
-| device | `rc:v<n>:device:` | skew estimate, image LRU index, eviction sentinel, `last-user` (localStorage, already registered) |
+| device | `rc:v<n>:device:` | skew estimate, image reference index, eviction sentinel, `last-user` (localStorage, already registered) |
 | user | `rc:v<n>:u:<userId>:` | favorites (per business key), session projection (READ-08), cipher key (`device-keys`) |
 | business | `rc:v<n>:u:<userId>:b:<businessId>:` | class-A families for that user in that business. **The cache is per user even for business data**, so STAFF A and MANAGER B on one till never share an entry: each holds exactly what the server returned to them (A4). |
 
@@ -838,16 +865,18 @@ Under the DPDP Act 2023 and the DPDP Rules 2025 [25]:
 
 ## 10. Budgets and measurement
 
-### 10.1 Storage budget per device
+### 10.1 Storage on the device (no app caps)
 
-| What | Budget | Enforcement |
+**User decision (2026-10-12): no app-imposed size or count limits.** Caps cause UX problems: a large menu or a multi-outlet owner silently loses photos or offline data. They also hit large businesses hardest. So:
+
+| What | Ceiling | Kept small by |
 |---|---|---|
-| Class-A data per user+business | ≤ 5 MB (expected ≈ 1 MB) | `ReadCache` LRU per namespace |
-| Class-A data per device, all users | ≤ 25 MB | Global LRU, oldest user/business first |
-| SW image cache | ≤ 300 entries, ≤ 30 MB | §7.3 |
-| SW shell | precache + N-1, ≤ 2 × 8 MB | PWA-11 |
-| **Total web** | **≲ 70 MB** | `navigator.storage.estimate()` logged |
-| Tauri / Capacitor | data ≤ 50 MB, images 150 MB (desktop) / 50 MB (mobile) | native LRU |
+| Class-A data | the browser/OS quota only (Chromium allows up to ~60% of disk per origin [7]); expected ≈ 1 MB per user+business | `maxAge`, buster/schema drops, wipe triggers (§9.2), pruning of namespaces unopened for 30 days (§4.9) |
+| SW image cache | the browser quota only; expected ≈ 3–6 MB for a 150-item menu at 1x/2x tiles | reference-based pruning: only images referenced by the current menu, logos and floor plans stay (§4.9) |
+| SW shell | precache + N-1 | PWA-11 (warn 4 MB, fail 8 MB): a build budget, not a device cache cap |
+| Tauri / Capacitor data and images | **no app cap**; OS disk only | the same pruning rules |
+
+Expected total on a web device: tens of MB. It is measured and shown per business on Settings › This device (§4.9), and `navigator.storage.estimate()` is logged (§10.3).
 
 ### 10.2 Boot-time targets (reference device: a ₹10k Android tablet, e.g. 4 GB RAM, Helio G-class, Chrome stable)
 
@@ -875,7 +904,7 @@ Client marks via `performance.mark` are always on. Shipping them to a server nee
 
 | Layer | What | How |
 |---|---|---|
-| Unit (`client-core`) | Class registry deny-by-default; projections strip every PII field; codec round trip; AAD binding; buster/maxAge/skew math (negative ages, 1970 clocks); LRU under budget; namespace wipes; event map → keys; reconcile plan from a `sync-state` diff; URL builder canonical strings (snapshot), foreign URLs untouched, DPR cap | Vitest with the `memory` adapter + `fake-indexeddb` |
+| Unit (`client-core`) | Class registry deny-by-default; projections strip every PII field; codec round trip; AAD binding; buster/maxAge/skew math (negative ages, 1970 clocks); reference-based pruning (never evicts a referenced entry); quota-pressure path (unreferenced LRU first, then skip, UI unaffected); 30-day unopened pruning; namespace wipes; event map → keys; reconcile plan from a `sync-state` diff; URL builder canonical strings (snapshot), foreign URLs untouched, DPR cap | Vitest with the `memory` adapter + `fake-indexeddb` |
 | Unit (web) | `cache-policy.ts` new `image` decision (our cloud only, presets only, folders only, avatars excluded, opaque never stored, `ignoreVary`); `cachesToDelete` never deletes `ocopus-img-v1` | Vitest, as today's `cache-policy.test.ts` |
 | Unit (API) | `sync-state` tenant scoping and role guard; `catalog:changed` emitted once per committed write (after commit, coalesced); `settings:changed` carries the versions; menu read strips cost fields for STAFF | Jest |
 | E2E warm boot | POS loads → reload → tiles render from the cache before `GET /menu` resolves (route the request with a 2 s delay) | Playwright `page.route` |
@@ -885,7 +914,7 @@ Client marks via `performance.mark` are always on. Shipping them to a server nee
 | Multi-tab | Two tabs: tab A refetches the menu → tab B updates without a network call; sign-out in A → B lands on `/login`; GC lock contention | Playwright, two pages in one context |
 | Privacy scan (RG4) | After STAFF and MANAGER sessions with QR orders containing a phone and address: scan IndexedDB, Cache Storage, localStorage, sessionStorage for phone/email/GSTIN/pincode-with-address regexes and for report keys | Playwright, extending FND-FR-79's test |
 | Sign-out | A works, signs out → B signs in → no A namespace, no image cache, no A data in the UI | Extends FND-FR-76's E2E |
-| Images | Strict mode: a non-allowed variant 404s and the fallback shows the original; prefetch skipped with `saveData` (stubbed `navigator.connection`); 300/30 MB LRU | Playwright + a script against a test cloud |
+| Images | Strict mode: a non-allowed variant 404s and the fallback shows the original; prefetch skipped with `saveData` (stubbed `navigator.connection`); prefetch covers the whole menu; a removed photo's cached image is pruned after the next menu refresh; a simulated `QuotaExceededError` never breaks image display | Playwright + a script against a test cloud |
 | Device lab | Reference tablet + one low-end phone: the §10.2 numbers | Manual, per phase exit |
 
 ---
@@ -939,15 +968,15 @@ Effort: **S** ≈ 1–2 agent-days, **M** ≈ 3–5, **L** ≈ 6–10 (same scal
 | **READ-00** | Audit and measure: real payload sizes for the menu, floor, open orders and KDS on staging (read-only through the API; never the DB); BE-READ-00 cost strip; confirm CORS and cache headers for **our** cloud; publish the class table (§3) as `client-core/src/query/classes.ts` with B as the default and the deny-list test | S | — | Sizes recorded in this brief; STAFF menu has no cost keys; the class test passes on today's keys | **Pre** |
 | **READ-01** | Cloudinary URL builder + preset table in `@ocopus/domain`; `PUBLIC_CLOUDINARY_CLOUD_NAME`; adopt in `ItemThumb`, `ItemTile`, `BusinessMark`, `Avatar`, store and receipt components (`crossorigin`, `srcset`, `width`/`height`, priority hints); fallback to the original on error; strict-transformations allow-list script and a runbook; optional eager derivatives on upload | M | READ-00 (cloud name) | Bytes per POS cold fill and per guest session ≥ 10× lower (§7.7); a non-listed variant 404s; no visual regression in Storybook/axe | **Pre** (cost and speed for every user, including guests) |
 | **READ-01b** | Missing listeners + BE-READ-02 (`menu.revision`, `catalog:changed`) + BE-READ-03 (`settings:changed`); wire `menu:published`, `catalog:changed` and `subscription:plan_changed` (FND-FR-63) | S | — | Editing a price on one device updates a second till within 1 s; a plan change unlocks nav without a reload | **Pre** (a correctness gap today) |
-| **READ-02** | `client-core/local`: `StorageAdapter` interface, `idb` adapter, `memory` adapter, namespacing, `meta` accounting, LRU, `persist()` request, quota handling, eviction sentinel, AES-GCM `Cipher` with a per-user key; registry entries; lint extended to `indexedDB`/`caches` | M | — | Unit suite (§10.4) green; `fake-indexeddb` eviction and quota tests; no direct `indexedDB` use outside the adapter | Post (or pre if a slot is idle) |
-| **READ-03** | Query persistence: `persistentQuery()` wrapper over `experimental_createQueryPersister` (pinned); raw-DTO + `select` refactor for the class-A families; projections (`menuForRole`, `orderNoPii`) in `@ocopus/domain`, with `toSocketOrder` importing the same list; buster from `contract:generate`; POS/KDS restore gate (150 ms cap); impersonation/admin disable; wipe triggers (§9.2) in `signOutEverywhere`, `adoptUser`, business switch, role change, 403/401 | M | READ-02 | Warm POS boot < 1 s on the reference tablet; privacy scan (RG4) green; sign-out E2E green | Post |
+| **READ-02** | `client-core/local`: `StorageAdapter` interface, `idb` adapter, `memory` adapter, namespacing, `meta` usage accounting, reference-based and 30-day pruning, quota-pressure path (§4.9), `persist()` request, eviction sentinel, AES-GCM `Cipher` with a per-user key; registry entries; lint extended to `indexedDB`/`caches` | M | — | Unit suite (§10.4) green; `fake-indexeddb` eviction, pruning and quota tests (a referenced entry is never evicted); no direct `indexedDB` use outside the adapter | Post (or pre if a slot is idle) |
+| **READ-03** | Query persistence: `persistentQuery()` wrapper over `experimental_createQueryPersister` (pinned); raw-DTO + `select` refactor for the class-A families; projections (`menuForRole`, `orderNoPii`) in `@ocopus/domain`, with `toSocketOrder` importing the same list; buster from `contract:generate`; POS/KDS restore gate (150 ms cap); impersonation/admin disable; wipe triggers (§9.2) in `signOutEverywhere`, `adoptUser`, business switch, role change, 403/401; Settings › This device (storage used per business, "Clear saved data", persistence state, the photo-prefetch toggle) | M | READ-02 | Warm POS boot < 1 s on the reference tablet; privacy scan (RG4) green; sign-out E2E green | Post |
 | **READ-04** | Freshness: event map module (§5.1), BE-READ-01 `sync-state` + reconcile with jitter and priorities, skew estimate, the "saved 10:42" indicator states (§5.5) in the connection indicator (a `packages/ui` primitive with story and axe test), BroadcastChannel protocol + GC Web Lock | M | READ-03, READ-01b | Two-tab and reconnect E2E green; 2 h-offline reconcile within 5 s and ≤ 1 + N requests; no `RATE_LIMITED` with 10 simulated tills behind one IP | Post |
-| **READ-05** | SW image cache `ocopus-img-v1`: `fetchDecision` image branch, SWR-by-max-age, CORS-only storage, `ignoreVary`, IndexedDB LRU index, `CLEAR_RUNTIME` with ack; prefetch planner + `PREFETCH_IMAGES`; device setting | M | READ-01, READ-02 | Image E2E (§10.4) green; 300/30 MB enforced; prefetch skipped on save-data; hit rate ≥ 90% on the second boot | Post |
+| **READ-05** | SW image cache `ocopus-img-v1`: `fetchDecision` image branch, SWR-by-max-age, CORS-only storage, `ignoreVary`, IndexedDB reference index + `IMAGE_REFS` pruning, quota-pressure path, `CLEAR_RUNTIME` with ack; whole-menu prefetch planner + `PREFETCH_IMAGES`; device setting | M | READ-01, READ-02 | Image E2E (§10.4) green; no cap, unreferenced images pruned, quota pressure never breaks display; prefetch skipped on save-data; hit rate ≥ 90% on the second boot | Post |
 | **READ-06** | Measurement: performance marks, a perf runner with the 4G profile and the reference device numbers, optional BE-READ-04 telemetry endpoint and a dashboard query | S (M with BE-READ-04) | READ-03 | §10.2 table filled in with measured numbers; budgets enforced in CI as warnings | Post |
 | **READ-07** | Hardening pass: storage-scan E2E across all roles, eviction chaos, Safari/iOS PWA run (persist, eviction), docs (PRD 00 amendments §16) | S | READ-03..05 | All §10.4 rows green on Chrome, Safari iOS PWA and Firefox | Post |
 | **READ-08** | PWA cold-boot read: the SW serves the data-free SPA shell for staff navigations on a network error; universal loads resolve class-A data `offlineFirst`; session projection + `offlineReadUntil` gate (§6.3); context and capability projections persisted; `offline.html` kept for routes without offline support | M | **TAURI-02**, TAURI-01, READ-03/04 | Reload offline → POS (read only) and KDS render saved data < 2.5 s; an expired gate shows the offline page; a different user sees nothing | Post (with Tauri phase 2) |
 | **READ-09** | Native KV adapters: the `kv` table + named statements in `ocopus-store` (Tauri) and `@ocopus/capacitor-store`; `tauri-sqlite.ts`, `capacitor-sqlite.ts`; read cache running on both | M | OFF-01 (Rust store), NAT-12 (Capacitor store) | The same unit suite passes against both adapters (contract tests); RG4 scan of the SQLCipher DB | With OFF-01 / NAT-12 |
-| **READ-10** | Native image disk cache: Tauri `ocopus-img://` protocol, Capacitor interceptors and iOS scheme handler, prefetch, LRU, wipe | M | READ-01, TAURI-04 / NAT-03 | Images offline after the first view on both shells; limits enforced; wiped on sign-out | With TAURI-04 / NAT-03 |
+| **READ-10** | Native image disk cache: Tauri `ocopus-img://` protocol, Capacitor interceptors and iOS scheme handler, whole-menu prefetch, reference-based pruning (no app cap), storage use reported to Settings › This device, wipe | M | READ-01, TAURI-04 / NAT-03 | Images offline after the first view on both shells; unreferenced images pruned; wiped on sign-out | With TAURI-04 / NAT-03 |
 | (OFF-02) | Snapshot + changes + "POS/KDS read from the local store" (D3) | L | READ-03/04/09 | Tauri brief | Tauri phase 2 |
 
 **How this maps to the Tauri and native items.**
@@ -976,7 +1005,8 @@ Effort: **S** ≈ 1–2 agent-days, **M** ≈ 3–5, **L** ≈ 6–10 (same scal
 | RR1 | A mis-classified query persists PII or money | Medium | High | Deny-by-default registry, projections in `domain`, RG4 storage scan in CI, review checklist entry |
 | RR2 | `experimental_createQueryPersister` changes in a patch release | Medium | Low | Pinned version; our wrapper; own minimal persister as the fallback (§4.2) |
 | RR3 | A stale menu misleads a cashier | Medium | Medium | Server re-prices and the quote is live (FND-FR-47/48); BE-READ-02 events; age labels; 72 h ceiling |
-| RR4 | Safari/iOS evicts the PWA's storage | Medium | Low | The cache is disposable (A1); `persist()` on install; eviction metric; native shells for kiosks |
+| RR4 | Safari/iOS evicts the PWA's storage | Medium | Low | The cache is disposable (A1); `persist()` on install; installed Home Screen PWAs and native apps aren't subject to the 7-day rule (§4.9); eviction metric; native shells for kiosks |
+| RR4b | Disk use grows on low-storage tablets (16–32 GB, often near full), since there are no app caps | Medium | Medium | Reference-based pruning keeps only what current data references; namespaces unopened for 30 days are pruned; the quota-pressure path never breaks the UI; Settings › This device shows usage per business with "Clear saved data"; `estimate()` usage is tracked in metrics, so a real problem shows up |
 | RR5 | Opaque image responses blow the quota | Medium if missed | Medium | CORS-only storage rule + `crossorigin` on every `<img>` + unit test |
 | RR6 | Strict transformations misconfigured → broken photos | Low | Medium | Allow-list script with a 404 self-test; fallback to the original; `img_error` alerting |
 | RR7 | Cloudinary credits overrun as guests grow | Medium | Medium | Delivery transforms (10× cut), strict mode, 70% alert, Plus plan at ~30 businesses on Free |
@@ -1003,7 +1033,7 @@ Effort: **S** ≈ 1–2 agent-days, **M** ≈ 3–5, **L** ≈ 6–10 (same scal
 11. **D-R11:** Presets per §7.2 with `f_auto,q_auto` and DPR 1x/2x only (no `dpr_auto`/`w_auto`). **D-R11b:** eager-generate tile and thumb derivatives at upload.
 12. **D-R12:** No separate offline POS route on the SSR web; the web cold boot waits for TAURI-02 (READ-08).
 13. **D-R13:** The PWA's offline read window equals the Tauri offline window (72 h default), bounded by the session expiry.
-14. **D-R14:** Native image cache limits: 1 000 / 150 MB on desktop, 300 / 50 MB on mobile.
+14. **D-R14 (decided by the user 2026-10-12):** **No app-imposed cache limits anywhere** (data, SW images, native images, prefetch). The browser/OS quota is the only ceiling. Pruning is reference-based. Quota pressure evicts unreferenced LRU entries first and never fails the UI. Settings › This device shows usage per business with "Clear saved data". **Confirm:** unopened namespaces are pruned after **N = 30 days**.
 15. **D-R15:** A Cloudinary usage alert at 70% of monthly credits; plan the move to Plus at ≈ 25 active businesses (≈ 30 fit on Free with transforms).
 16. **D-R16:** Build the small client-telemetry endpoint (BE-READ-04) in READ-06, or keep metrics lab-only for now.
 17. **D-R17:** Keep one socket per tab (no leader-tab socket sharing) until multi-tab tills hit `RATE_LIMITED`.
