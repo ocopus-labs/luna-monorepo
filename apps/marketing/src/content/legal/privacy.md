@@ -4,7 +4,7 @@ lastUpdated: 2026-10-11
 status: draft
 ---
 
-This page explains what data {name}, made by {company}, keeps, why, and the rights you and your customers have over it. It is written for India, under the Digital Personal Data Protection Act, 2023 (the DPDP Act), because that is where the service runs.
+This page explains what data {endorsed} keeps, why, and the rights you and your customers have over it. It is written for India, under the Digital Personal Data Protection Act, 2023 (the DPDP Act), because that is where the service runs.
 
 ## Who this covers
 

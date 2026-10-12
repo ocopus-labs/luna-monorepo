@@ -1,14 +1,16 @@
 ---
 import { BRAND } from '../lib/config';
-import { wordmark } from '../lib/wordmark';
+import { brandWordmark } from '../lib/wordmark';
 
 interface Props {
   class?: string;
   /** Rendered height in px. */
   height?: number;
+  /** Carries the `wordmark` view-transition name (one per page: the header's). */
+  transition?: boolean;
 }
-const { class: cls = '', height = 26 } = Astro.props;
-const w = wordmark(BRAND.name);
+const { class: cls = '', height = 26, transition = true } = Astro.props;
+const w = brandWordmark(BRAND);
 ---
 
 <svg
@@ -18,7 +20,6 @@ const w = wordmark(BRAND.name);
   width={Math.round((w.width / w.height) * height)}
   role="img"
   aria-label={BRAND.name}
-  style="view-transition-name: wordmark"
->
-  <path d={w.d} fill="currentColor" />
-</svg>
+  style={transition ? 'view-transition-name: wordmark' : undefined}
+  set:html={w.svg}
+/>

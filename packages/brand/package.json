@@ -20,11 +20,14 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "guard": "node scripts/brand-guard.mjs"
+    "guard": "node scripts/brand-guard.mjs",
+    "assets": "node scripts/build-assets.mjs"
   },
   "devDependencies": {
     "@ocopus/config": "workspace:*",
     "@types/node": "^24.19.1",
+    "opentype.js": "^2.0.0",
+    "sharp": "^0.35.5",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3"
   }

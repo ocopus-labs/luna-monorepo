@@ -4,11 +4,11 @@ lastUpdated: 2026-10-11
 status: draft
 ---
 
-These terms cover the use of {name} by restaurants, cafés, bars and food trucks in India. {name} is made by {company}.
+These terms cover the use of {name} by restaurants, cafés, bars and food trucks in India.
 
 ## The service
 
-{name} is software for running a food business: billing, the kitchen display, tables, QR table ordering, menu, stock, customers, team and reports. It runs in a web browser and needs an internet connection.
+{endorsed} is software for running a food business: billing, the kitchen display, tables, QR table ordering, menu, stock, customers, team and reports. It runs in a web browser and needs an internet connection.
 
 ## Your account
 

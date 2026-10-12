@@ -9,6 +9,19 @@ describe('brand token', () => {
     expect(BRAND).toBe(BRANDS.luna);
     expect(BRAND.name).toBe('Luna');
     expect(BRAND.company).toBe('Ocopus Labs');
+    expect(BRAND.endorsed).toBe('Luna by Ocopus Labs');
+    expect(resolveBrand({ PUBLIC_SITE_URL: 'https://x.in' }).endorsed).toBe('Luna by Ocopus Labs');
+  });
+
+  it('ships the logo files and the palette', () => {
+    expect(BRAND.wordmark).toBe('wordmark.svg');
+    for (const f of [BRAND.mark, BRAND.wordmark!, 'favicon.svg', 'app-icon.svg', 'app-icon-maskable.svg']) {
+      const svg = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../assets', f), 'utf8');
+      expect(svg, f).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 [\d.]+ [\d.]+"/);
+      // Mark and word only: no tagline, no live text.
+      expect(svg, f).not.toMatch(/<text|BILLING/i);
+    }
+    expect(BRAND.colors?.lime.hex).toBe('#C9F36A');
   });
 
   it('keeps the placeholder domain until one is chosen', () => {
@@ -68,5 +81,10 @@ describe('API mirror', () => {
     const src = readFileSync(file, 'utf8');
     expect(src).toContain(`export const PRODUCT_NAME = '${BRAND.name}';`);
     expect(src).toContain(`export const COMPANY_NAME = '${BRAND.company}';`);
+  });
+
+  it('the web app stylesheet carries the same brand colours', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../apps/web/src/app.css'), 'utf8');
+    for (const [k, c] of Object.entries(BRAND.colors!)) expect(css).toContain(`--brand-${k}: ${c.oklch};`);
   });
 });

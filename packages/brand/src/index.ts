@@ -22,6 +22,12 @@ export interface Brand {
    */
   readonly company: string;
   /**
+   * The endorsed name, `"<name> by <company>"` ("Luna by Ocopus Labs"), for
+   * an endorsement: footers, the © area, about screens, email footers,
+   * author/publisher metadata. Headings and titles use plain `name`.
+   */
+  readonly endorsed: string;
+  /**
    * An SVG wordmark in `packages/brand/assets`, or `null` to generate one from
    * the marketing display face at build (so a name change needs no designer).
    */
@@ -39,16 +45,55 @@ export interface Brand {
   readonly supportEmail: string;
   /** Falls back to `supportEmail` when unset (brief Q13). */
   readonly salesEmail?: string;
-  /** Optional OKLCH accent override for when the final brand has its own colour. */
+  /**
+   * Optional OKLCH accent override for when the brand has its own colour:
+   * links, focus and accent text, so `light` must read on a white page
+   * (≥ 4.5:1) and `dark` on an ink one.
+   */
   readonly accent?: { readonly light: string; readonly dark: string };
+  /** The brand's own palette, for its logo, icons and chrome (not a business's palette). */
+  readonly colors?: BrandColors;
 }
 
+/** Hex from the logo sheet; `oklch` is the same colour for the CSS tokens. */
+export interface BrandColor {
+  readonly hex: string;
+  readonly oklch: string;
+}
+
+export interface BrandColors {
+  /** Near-black: text, the app-icon tile. */
+  readonly ink: BrandColor;
+  /**
+   * The signature accent. A fill only: behind Ink text or on Ink grounds
+   * (14.1:1). Never text or a thin line on white or Chalk (1.3:1).
+   */
+  readonly lime: BrandColor;
+  /** Warm off-white: light grounds, text on Ink. */
+  readonly chalk: BrandColor;
+  /** Mid grey: secondary marks. 4.3:1 on Ink, 4.2:1 on white: large text only. */
+  readonly slate: BrandColor;
+}
+
+/** Luna's palette (logo sheet, 2026-10-13). */
+export const LUNA_COLORS: BrandColors = {
+  ink: { hex: '#151719', oklch: 'oklch(0.203 0.005 248.1)' },
+  lime: { hex: '#C9F36A', oklch: 'oklch(0.907 0.17 124)' },
+  chalk: { hex: '#F5F5F0', oklch: 'oklch(0.969 0.007 106.5)' },
+  slate: { hex: '#777D83', oklch: 'oklch(0.587 0.012 248)' },
+};
+
 const TAGLINE = 'Billing, kitchen tickets and tables for restaurants in India.';
+
+/** A preset with its endorsed name derived, so no copy spells it out. */
+function preset<const T extends Omit<Brand, 'endorsed'>>(b: T): T & { readonly endorsed: string } {
+  return { ...b, endorsed: `${b.name} by ${b.company}` };
+}
 
 /** Every preset. `luna` is live; `placeholder` stays for tests and previews. */
 export const BRANDS = {
   /** Visibly neutral, so nobody mistakes it for a decision. */
-  placeholder: {
+  placeholder: preset({
     name: 'Product name',
     company: 'Company name',
     wordmark: null,
@@ -58,12 +103,12 @@ export const BRANDS = {
     appUrl: 'https://app.example.in',
     tagline: TAGLINE,
     supportEmail: 'support@example.in',
-  },
-  /** The product. */
-  luna: {
+  }),
+  /** The product. Logo files: `assets/` (scripts/build-assets.mjs). */
+  luna: preset({
     name: 'Luna',
     company: 'Ocopus Labs',
-    wordmark: null,
+    wordmark: 'wordmark.svg',
     mark: 'mark.svg',
     // TODO(domain): the domain isn't chosen yet. These stay on the placeholder
     // until it is; deploys override them with PUBLIC_SITE_URL / PUBLIC_APP_URL /
@@ -73,8 +118,13 @@ export const BRANDS = {
     appUrl: 'https://app.example.in',
     tagline: TAGLINE,
     supportEmail: 'support@example.in',
-  },
-} as const satisfies Record<string, Brand>;
+    // From Lime. Lime itself fails as text on white (1.3:1), so the light
+    // accent is Lime's hue darkened (#546f00, 5.8:1 on white); on dark grounds
+    // Lime itself is the accent (≥ 13:1 on the marketing ink band).
+    accent: { light: 'oklch(0.5 0.13 124)', dark: LUNA_COLORS.lime.oklch },
+    colors: LUNA_COLORS,
+  }),
+} satisfies Record<string, Brand>;
 
 export type BrandKey = keyof typeof BRANDS;
 

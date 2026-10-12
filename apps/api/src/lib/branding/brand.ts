@@ -83,9 +83,7 @@ const PLATFORM_DEFAULTS: BrandContext = {
   supportEmail: process.env.SUPPORT_EMAIL || PLACEHOLDER_SUPPORT_EMAIL,
   // Keeps this file's own production fallback rather than the localhost one
   // primaryFrontendUrl() applies when FRONTEND_URL is unset.
-  appUrl: process.env.FRONTEND_URL
-    ? primaryFrontendUrl()
-    : PLACEHOLDER_APP_URL,
+  appUrl: process.env.FRONTEND_URL ? primaryFrontendUrl() : PLACEHOLDER_APP_URL,
 };
 
 export function platformBrand(): BrandContext {

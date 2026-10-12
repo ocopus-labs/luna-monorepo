@@ -76,6 +76,7 @@ export class MailService implements OnModuleInit {
       appName: this.mailConfigService.appName,
       appUrl: this.mailConfigService.appUrl || 'http://localhost:5173',
       supportEmail: this.mailConfigService.supportEmail,
+      markUrl: this.mailConfigService.markUrl,
     };
   }
 

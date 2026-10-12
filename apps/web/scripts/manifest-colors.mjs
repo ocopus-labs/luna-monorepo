@@ -8,7 +8,7 @@
  *
  *   pnpm --filter web exec node scripts/manifest-colors.mjs
  *
- * Run it after changing a palette. `icons.mjs` imports `readPalettes()`.
+ * Run it after changing a palette.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

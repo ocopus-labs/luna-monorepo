@@ -4,12 +4,14 @@ import type { APIRoute, GetStaticPaths } from 'astro';
 import { getCollection } from 'astro:content';
 import { brand } from '../../lib/content';
 import { BRAND } from '../../lib/config';
-import { MEDIUM_TTF, REGULAR_TTF, readFont, wordmark } from '../../lib/wordmark';
+import { MEDIUM_TTF, REGULAR_TTF, brandAsset, readFont, wordmark } from '../../lib/wordmark';
 
 /**
  * OG images, 1200 × 630, generated at build with Satori + resvg from one
- * template (brief §5, D13): the wordmark, an eyebrow and the page's line in
- * Inter, on the site's white canvas. They follow a brand change on the next
+ * template (brief §5, D13): the logo, an eyebrow and the page's line in
+ * Inter. With a brand palette (`BRAND.colors`) the card is the brand's: Ink
+ * ground, Chalk text, the Lime mark and a Lime eyebrow (14:1 on Ink);
+ * otherwise the site's white canvas and the generated wordmark. They follow a brand change on the next
  * build. If Satori or resvg fail (or `OG_STATIC=1`), the committed
  * brand-neutral PNG in src/assets/og/fallback.png ships instead.
  */
@@ -41,9 +43,11 @@ export const getStaticPaths: GetStaticPaths = async () => {
 };
 
 const PAPER = '#ffffff';
-const INK = '#181716';
-const MUTED = '#6e6d6c';
-const ACCENT = '#1f5b40';
+const C = BRAND.colors;
+const GROUND = C ? C.ink.hex : PAPER;
+const INK = C ? C.chalk.hex : '#181716';
+const MUTED = C ? '#a7acb1' : '#6e6d6c'; // 8.4:1 on Ink
+const ACCENT = C ? C.lime.hex : '#1f5b40';
 
 type Node = { type: string; props: Record<string, unknown> & { children?: unknown } };
 const h = (type: string, style: Record<string, unknown>, children?: unknown, extra: Record<string, unknown> = {}): Node => ({
@@ -51,26 +55,44 @@ const h = (type: string, style: Record<string, unknown>, children?: unknown, ext
   props: { style, children, ...extra },
 });
 
-async function render(card: Card): Promise<Uint8Array> {
-  const [{ default: satori }, { Resvg }] = await Promise.all([import('satori'), import('@resvg/resvg-js')]);
-  const { kicker, line } = card;
-  const size = line.length > 64 ? 52 : line.length > 44 ? 60 : 68;
+/** The name set in the site face (brands without logo files). */
+function textMark(): Node {
   const w = wordmark(BRAND.name, 64);
-  const mark = h(
+  return h(
     'svg',
     { width: Math.round((w.width / w.height) * 44), height: 44 },
     h('path', {}, undefined, { d: w.d, fill: INK }),
     { viewBox: `0 0 ${w.width} ${w.height}` },
   );
+}
+
+/** The brand's dark lockup (`logo-horizontal-dark.svg`), as an image. */
+function lockup(): Node {
+  const a = brandAsset('logo-horizontal-dark.svg');
+  const height = 56;
+  const width = Math.round((a.width / a.height) * height);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${a.width} ${a.height}" width="${width}" height="${height}">${a.svg}</svg>`;
+  return h('img', { width, height }, undefined, {
+    src: `data:image/svg+xml;base64,${Buffer.from(svg).toString('base64')}`,
+    width,
+    height,
+  });
+}
+
+async function render(card: Card): Promise<Uint8Array> {
+  const [{ default: satori }, { Resvg }] = await Promise.all([import('satori'), import('@resvg/resvg-js')]);
+  const { kicker, line } = card;
+  const size = line.length > 64 ? 52 : line.length > 44 ? 60 : 68;
+  const mark = C ? lockup() : textMark();
   const tree = h(
     'div',
-    { width: 1200, height: 630, display: 'flex', background: PAPER, padding: 72, fontFamily: 'Text', color: INK },
+    { width: 1200, height: 630, display: 'flex', background: GROUND, padding: 72, fontFamily: 'Text', color: INK },
     [
-      h('div', { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', flex: 1 }, [
+      h('div', { display: 'flex', flexDirection: 'column', justifyContent: 'space-between', width: 1056, height: 486 }, [
         mark,
         h('div', { display: 'flex', flexDirection: 'column', gap: 20 }, [
           h('span', { fontSize: 26, color: ACCENT }, kicker),
-          h('span', { fontFamily: 'Display', fontSize: size, lineHeight: 1.08, letterSpacing: -2 }, line),
+          h('span', { fontFamily: 'Display', fontSize: size, lineHeight: 1.08, letterSpacing: -2, maxWidth: 1056 }, line),
         ]),
         h('span', { fontSize: 22, color: MUTED }, 'For restaurants, cafés, bars and food trucks in India'),
       ]),

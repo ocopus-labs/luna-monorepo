@@ -33248,8 +33248,10 @@
     }
   },
   "info": {
-    "contact": {},
-    "description": "Generated from the NestJS controllers and DTOs (apps/api). Do not edit: run `pnpm turbo run contract:generate`.",
+    "contact": {
+      "name": "Ocopus Labs"
+    },
+    "description": "Luna by Ocopus Labs. Generated from the NestJS controllers and DTOs (apps/api). Do not edit: run `pnpm turbo run contract:generate`.",
     "title": "Luna API",
     "version": "0.0.1"
   },
