@@ -1,4 +1,8 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { AGGREGATOR_CHANNELS, ORDER_TAX_REGIMES } from '@ocopus/domain';
 import type {
+  AggregatorChannel,
+  OrderTaxRegime,
   OrderDiscountType,
   OrderPaymentStatus,
   OrderPriority,
@@ -120,6 +124,14 @@ export class OrderQuoteResponseDto {
   deliveryZone?: OrderQuoteDeliveryZoneDto | null;
   /** Points on offer for `customerId` (loyalty feature on). */
   loyalty?: OrderQuoteLoyaltyDto;
+  /**
+   * AG-02: the server's tax treatment for this cart. `ecom_9_5` (an app
+   * order): no GST is charged; show `taxNote` in place of the GST lines.
+   */
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
+  taxRegime?: OrderTaxRegime;
+  /** AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
+  taxNote?: string | null;
 }
 
 export class OrderDto {
@@ -137,6 +149,17 @@ export class OrderDto {
   staffId?: string | null;
   staffName?: string | null;
   orderSource: OrderSource;
+  /** AG-02: the delivery app of an `aggregator` order; null otherwise. */
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
+  channel?: AggregatorChannel | null;
+  /** AG-02: the app's own order id (normalised, no `#`); null otherwise. */
+  externalOrderId?: string | null;
+  /**
+   * AG-02: `ecom_9_5` when the e-commerce operator pays the GST (s.9(5)):
+   * the order has no output GST and no tax invoice number.
+   */
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
+  taxRegime?: OrderTaxRegime;
   orderType: OrderType;
   status: OrderStatus;
   priority: OrderPriority;
@@ -332,6 +355,11 @@ export class KotPayloadDto {
   tableQrPin?: string;
   staffName?: string | null;
   orderType: string;
+  /** AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
+  orderSource?: string;
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
+  channel?: AggregatorChannel | null;
+  externalOrderId?: string | null;
   /** The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
   items: KotItemDto[];
   createdAt: Date;
@@ -360,6 +388,10 @@ export class OrderReceiptOrderDto {
   orderNumber: string;
   /** BE-ORD-11 call number; null on older orders. */
   dailyNumber: number | null;
+  /**
+   * Null on an app order under s.9(5): the operator issues the tax invoice,
+   * so the restaurant's series never numbers it.
+   */
   invoiceNumber: string | null;
   orderType: string;
   status: string;
@@ -368,6 +400,12 @@ export class OrderReceiptOrderDto {
   staffName: string | null;
   currency: string;
   createdAt: Date;
+  /** AG-03: the app and its order id, for the bill header; null on other orders. */
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
+  channel?: AggregatorChannel | null;
+  externalOrderId?: string | null;
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
+  taxRegime?: OrderTaxRegime;
 }
 
 export class OrderReceiptLineDto {
@@ -409,6 +447,12 @@ export class OrderReceiptPricingDto {
   taxAmount: number;
   /** The server's GST lines; empty when tax is a flat rate. */
   taxLines: OrderReceiptTaxLineDto[];
+  /**
+   * AG-03: printed in place of the GST lines on an app order: "GST payable
+   * by Swiggy (e-commerce operator) under section 9(5)". Null otherwise.
+   * Wording is a placeholder for the CA to confirm.
+   */
+  taxNote?: string | null;
   total: number;
 }
 

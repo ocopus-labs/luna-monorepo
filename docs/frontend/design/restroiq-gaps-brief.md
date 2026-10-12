@@ -809,6 +809,18 @@ New `ERROR_CODES`: `AGGREGATOR_ORDER_DUPLICATE`, `AGGREGATOR_CHANNEL_DISABLED`, 
 | D-AG-9 | Start the UrbanPiper partner conversation now | **Yes**, in parallel with launch; Zomato/Swiggy after 200 paid restaurants. **confirm (business)** |
 | D-AG-10 | TDS 194-O and the commission's GST as entries in our books (expense + ITC) | Report-only in B2 (no auto journal); the CA books it. **CA** |
 
+### 3.10 Phase A as built (AG-01..AG-05)
+
+Built with every §3.9 default. The decisions the build had to make:
+
+- **Order tax regime.** `ORDER_TAX_REGIMES = ['regular', 'ecom_9_5']` in `@ocopus/domain` (named apart from `TAX_REGIMES`, which are the country regimes). The server stamps `orders.tax_regime` from `orderTaxRegimeFor(orderSource, channel)`; all three channels (Swiggy, Zomato, Other app) are treated as operators liable under s.9(5). A 9(5) order has no output GST on any price or re-price, no service charge and no zone delivery fee, and never gets a dispatch row.
+- **Paid to the app.** The `aggregator` payment is written inside the order-create transaction for the full total. Staff can never record that method, and no other tender (cash, split, Razorpay, Stripe) is taken on an app order, even if it reopens. The payment can't be deleted, and it is refunded only back to the app (method `aggregator`). It never reaches a cash drawer. Tally posts it to an "Online Apps Receivable" ledger.
+- **Tax invoice numbers and credit notes.** Under s.9(5) the operator is the deemed supplier and issues the tax invoice to the customer. So an app order **does not take a number from the restaurant's tax-invoice series** (`packages/domain/src/invoice-number.ts`, FY from settings). This holds on every path: till, gateway settlement and Dodo. Its `invoicedAt` is still stamped as the supply date. Because it has no invoice number, a refund of it **gets no GST credit-note number**. The GST return keeps such refunds out of its credit notes and nets them in Table 14(b) instead. A refund caused by a cancelled line (an overpayment, `creditNoteAmount` 0) is not subtracted twice. **CA to confirm.**
+- **Locked after placing.** Add items, quantity, remove item, discount, coupon, points, merge, split and transfer refuse an app order (409 `AGGREGATOR_ORDER_LOCKED`). Cancelling a line or the order goes through the refund path. A manual discount *at create* is allowed, for restaurant-funded app offers. It lowers the Table 14(b) value. **CA to see.**
+- **GST export.** Table 14(b) has one row per channel, against the operator GSTIN from Settings › Online apps, with supply value, returns in the period and net value. There are no tax columns, and the row flags "GSTIN missing". App orders are left out of the invoices, B2B/B2C, rate slabs, HSN and net liability. 14A amendments are not produced.
+- **Analytics.** `GET …/analytics/channels` gives each app its own row beside the in-house sources, with commission and payout as an estimate from the owner's %. Sales figures (rollup, register) still count app orders and their refunds as sales.
+- **Accents.** App chips use `chart-1` (Swiggy), `chart-4` (Zomato) and `chart-3` (Other), chosen away from the platforms' orange and red. Operator GSTINs are not prefilled: we could not verify the per-state GSTINs, so the owner or CA fills them in.
+
 ---
 
 ## 4. Recommended order, and pre- vs post-launch

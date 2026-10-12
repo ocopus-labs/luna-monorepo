@@ -834,6 +834,36 @@ export const zAgentConsentDto = z.object({
     version: z.string().max(100)
 });
 
+export const zAggregatorChannelSettingDto = z.object({
+    channel: z.enum([
+        'other',
+        'swiggy',
+        'zomato'
+    ]),
+    commissionPct: z.number().gte(0).nullish(),
+    enabled: z.boolean(),
+    operatorGstin: z.string().regex(/^[0-9]{2}[A-Za-z]{5}[0-9]{4}[A-Za-z][1-9A-Za-z][Zz][0-9A-Za-z]$/).nullish()
+});
+
+export const zAggregatorChannelSettingsViewDto = z.object({
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]),
+    commissionPct: z.number().nullable(),
+    enabled: z.boolean(),
+    label: z.string(),
+    operatorGstin: z.string().nullable(),
+    operatorPaysGst: z.boolean()
+});
+
+export const zAggregatorSettingsResponseDto = z.object({
+    canEdit: z.boolean(),
+    channels: z.array(zAggregatorChannelSettingsViewDto),
+    version: z.number()
+});
+
 export const zAiGatewayStatusDto = z.object({
     accountEnv: z.string(),
     authenticated: z.boolean(),
@@ -915,6 +945,49 @@ export const zAnalyticsChangeDto = z.object({
 export const zAnalyticsAverageFigureDto = z.object({
     compare: zAnalyticsChangeDto.nullable(),
     value: z.number().nullable()
+});
+
+export const zAnalyticsChannelRowDto = z.object({
+    averageOrderValue: z.number(),
+    commissionPct: z.number().nullable(),
+    estimatedCommission: z.number().nullable(),
+    estimatedPayout: z.number().nullable(),
+    grossSales: z.number(),
+    key: z.string(),
+    kind: z.enum(['app', 'in_house']),
+    label: z.string(),
+    netSales: z.number(),
+    orders: z.number(),
+    refunds: z.number()
+});
+
+export const zAnalyticsChannelsAppsDto = z.object({
+    estimatedCommission: z.number(),
+    netSales: z.number(),
+    orders: z.number()
+});
+
+export const zAnalyticsChannelsPeriodDto = z.object({
+    from: z.string(),
+    timeZone: z.string(),
+    to: z.string()
+});
+
+export const zAnalyticsChannelsTotalsDto = z.object({
+    grossSales: z.number(),
+    netSales: z.number(),
+    orders: z.number(),
+    refunds: z.number()
+});
+
+export const zAnalyticsChannelsResponseDto = z.object({
+    apps: zAnalyticsChannelsAppsDto,
+    asOf: z.string(),
+    commissionIsEstimate: z.boolean(),
+    currency: z.string(),
+    period: zAnalyticsChannelsPeriodDto,
+    rows: z.array(zAnalyticsChannelRowDto),
+    totals: zAnalyticsChannelsTotalsDto
 });
 
 export const zAnalyticsComparisonDto = z.object({
@@ -3348,6 +3421,7 @@ export const zGstConfigDto = z.object({
 });
 
 export const zGstCreditNoteRowDto = z.object({
+    channel: z.string().optional(),
     components: z.record(z.string(), z.number()),
     creditNoteNumber: z.string().nullable(),
     invoiceNumber: z.string(),
@@ -3367,6 +3441,23 @@ export const zGstCreditNotesDto = z.object({
     taxableValue: z.number(),
     totalTax: z.number(),
     value: z.number()
+});
+
+export const zGstEcoSupplyRowDto = z.object({
+    channel: z.string(),
+    netValue: z.number(),
+    operator: z.string(),
+    operatorGstin: z.string().nullable(),
+    orderCount: z.number(),
+    returnsValue: z.number(),
+    supplyValue: z.number()
+});
+
+export const zGstEcoSuppliesDto = z.object({
+    missingOperatorGstin: z.boolean(),
+    netValue: z.number(),
+    orderCount: z.number(),
+    rows: z.array(zGstEcoSupplyRowDto)
 });
 
 export const zGstFiguresDto = z.object({
@@ -3433,6 +3524,7 @@ export const zGstSummaryDto = z.object({
     cgstCollected: z.number(),
     creditNotes: zGstCreditNotesDto,
     currency: z.string(),
+    ecoSupplies: zGstEcoSuppliesDto,
     hsnSummary: z.array(zGstHsnRowDto),
     igstCollected: z.number(),
     invoiceValue: z.number(),
@@ -3883,11 +3975,18 @@ export const zKotItemDto = z.object({
 });
 
 export const zKotPayloadDto = z.object({
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
     createdAt: z.iso.datetime(),
     dailyNumber: z.number().nullish(),
+    externalOrderId: z.string().nullish(),
     isReprint: z.boolean(),
     items: z.array(zKotItemDto),
     orderNumber: z.string(),
+    orderSource: z.string().optional(),
     orderType: z.string(),
     printedAt: z.string(),
     reprintedAt: z.string().optional(),
@@ -4745,16 +4844,23 @@ export const zAddItemsToOrderDto = z.object({
 });
 
 export const zCreateOrderDto = z.object({
+    channel: z.enum([
+        'other',
+        'swiggy',
+        'zomato'
+    ]).optional(),
     couponCode: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     customerId: z.string().optional(),
     customerInfo: zOrderCustomerInfoDto.optional(),
     deliveryLocation: zDeliveryLocationDto.optional(),
     discount: zDiscountDto.optional(),
     estimatedMinutes: z.number().gte(0).lte(1440).optional(),
+    externalOrderId: z.string().optional(),
     idempotencyKey: z.string().min(8).max(100).regex(/^[A-Za-z0-9_.:-]+$/).optional(),
     items: z.array(zOrderItemDto).min(1).max(200),
     loyaltyRedemption: zLoyaltyRedemptionInputDto.optional(),
     managerApprovalToken: z.string().max(200).optional(),
+    orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -4839,9 +4945,15 @@ export const zOrderReceiptLineDto = z.object({
 });
 
 export const zOrderReceiptOrderDto = z.object({
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     dailyNumber: z.number().nullable(),
+    externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullable(),
     orderNumber: z.string(),
@@ -4849,7 +4961,8 @@ export const zOrderReceiptOrderDto = z.object({
     paymentStatus: z.string(),
     staffName: z.string().nullable(),
     status: z.string(),
-    tableNumber: z.string().nullable()
+    tableNumber: z.string().nullable(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zOrderReceiptPaymentDto = z.object({
@@ -4882,6 +4995,7 @@ export const zOrderReceiptPricingDto = z.object({
     subtotal: z.number(),
     taxAmount: z.number(),
     taxLines: z.array(zOrderReceiptTaxLineDto),
+    taxNote: z.string().nullish(),
     total: z.number()
 });
 
@@ -4960,12 +5074,18 @@ export const zOrderDetailDto = z.object({
     auditTrail: z.array(zOrderAuditEntryDto),
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerId: z.string().nullish(),
     customerInfo: z.record(z.string(), z.unknown()),
     dailyNumber: z.number().nullish(),
     estimatedCompletionTime: z.iso.datetime().nullish(),
+    externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
     items: z.array(z.record(z.string(), z.unknown())),
@@ -4974,7 +5094,8 @@ export const zOrderDetailDto = z.object({
         'pos',
         'appointment',
         'online',
-        'customer_qr'
+        'customer_qr',
+        'aggregator'
     ]),
     orderType: z.enum([
         'delivery',
@@ -5019,6 +5140,7 @@ export const zOrderDetailDto = z.object({
     table: z.record(z.string(), z.unknown()).nullish(),
     tableId: z.string().nullish(),
     tableNumber: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
     timestamps: z.record(z.string(), z.unknown()),
     updatedAt: z.iso.datetime()
 });
@@ -5031,12 +5153,18 @@ export const zOrderDto = z.object({
     actualCompletionTime: z.iso.datetime().nullish(),
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
+    channel: z.enum([
+        'swiggy',
+        'zomato',
+        'other'
+    ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
     customerId: z.string().nullish(),
     customerInfo: z.record(z.string(), z.unknown()),
     dailyNumber: z.number().nullish(),
     estimatedCompletionTime: z.iso.datetime().nullish(),
+    externalOrderId: z.string().nullish(),
     id: z.string(),
     invoiceNumber: z.string().nullish(),
     items: z.array(z.record(z.string(), z.unknown())),
@@ -5045,7 +5173,8 @@ export const zOrderDto = z.object({
         'pos',
         'appointment',
         'online',
-        'customer_qr'
+        'customer_qr',
+        'aggregator'
     ]),
     orderType: z.enum([
         'delivery',
@@ -5083,6 +5212,7 @@ export const zOrderDto = z.object({
     ]),
     tableId: z.string().nullish(),
     tableNumber: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
     updatedAt: z.iso.datetime()
 });
 
@@ -5106,7 +5236,9 @@ export const zOrderQuoteResponseDto = z.object({
     deliveryZone: zOrderQuoteDeliveryZoneDto.nullish(),
     lines: z.array(zOrderQuoteLineDto),
     loyalty: zOrderQuoteLoyaltyDto.optional(),
-    pricing: zOrderPricingDto
+    pricing: zOrderPricingDto,
+    taxNote: z.string().nullish(),
+    taxRegime: z.enum(['regular', 'ecom_9_5']).optional()
 });
 
 export const zOrderingSettingsViewDto = z.object({
@@ -5278,6 +5410,7 @@ export const zCreatePaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -5300,6 +5433,7 @@ export const zPaymentDto = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]),
     orderId: z.string(),
@@ -5906,6 +6040,11 @@ export const zQuickGroupMutationResponseDto = z.object({
 });
 
 export const zQuoteOrderDto = z.object({
+    channel: z.enum([
+        'other',
+        'swiggy',
+        'zomato'
+    ]).optional(),
     couponCode: z.string().max(40).regex(/^[A-Za-z0-9_-]+$/).optional(),
     customerId: z.string().optional(),
     deliveryLocation: zDeliveryLocationDto.optional(),
@@ -5913,6 +6052,7 @@ export const zQuoteOrderDto = z.object({
     items: z.array(zOrderItemDto).min(1).max(200),
     loyaltyRedemption: zLoyaltyRedemptionInputDto.optional(),
     managerApprovalToken: z.string().max(200).optional(),
+    orderSource: z.enum(['pos', 'aggregator']).optional(),
     orderType: z.enum([
         'delivery',
         'online',
@@ -6219,6 +6359,7 @@ export const zProcessRefundDto = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]),
     restock: z.array(zRefundRestockLineDto).max(200).optional()
@@ -7041,6 +7182,7 @@ export const zSplitPaymentItemDto = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]),
     transactionReference: z.string().max(255).optional()
@@ -7634,6 +7776,7 @@ export const zTaxReportDto = z.object({
     regime: z.string(),
     regimeName: z.string(),
     supplies: zGstSuppliesDto.optional(),
+    table14b: zGstEcoSuppliesDto.optional(),
     totalGrossValue: z.number(),
     totalInvoices: z.number(),
     totalTaxCollected: z.number(),
@@ -8055,6 +8198,11 @@ export const zUpdateAgentSettingsDto = z.object({
     disabledProviders: z.array(z.string().max(40)).max(20).optional(),
     expectedVersion: z.number().gte(0).optional(),
     roles: z.array(z.string()).optional()
+});
+
+export const zUpdateAggregatorSettingsDto = z.object({
+    channels: z.array(zAggregatorChannelSettingDto),
+    expectedVersion: z.number().gte(0).optional()
 });
 
 export const zUpdateAnnouncementDto = z.object({
@@ -10067,6 +10215,20 @@ export const zAnalyticsControllerGetBreakdownQuery = z.object({
 });
 
 export const zAnalyticsControllerGetBreakdownResponse = zAnalyticsBreakdownResponseDto;
+
+export const zAnalyticsControllerGetChannelsPath = z.object({
+    businessId: z.string()
+});
+
+export const zAnalyticsControllerGetChannelsQuery = z.object({
+    from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    startDate: z.string().optional(),
+    endDate: z.string().optional(),
+    period: z.string().optional()
+});
+
+export const zAnalyticsControllerGetChannelsResponse = zAnalyticsChannelsResponseDto;
 
 export const zAnalyticsControllerGetHeatmapPath = z.object({
     businessId: z.string()
@@ -12678,6 +12840,7 @@ export const zPaymentControllerGetPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -12718,6 +12881,7 @@ export const zPaymentControllerExportPaymentsQuery = z.object({
         'stripe',
         'wallet',
         'cash',
+        'aggregator',
         'net_banking'
     ]).optional(),
     status: z.enum([
@@ -13272,6 +13436,20 @@ export const zBusinessControllerUpdateSettingsBody = zUpdateBusinessSettingsDto;
 export const zBusinessControllerUpdateSettingsPath = z.object({
     businessId: z.string()
 });
+
+export const zAggregatorSettingsControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zAggregatorSettingsControllerGetResponse = zAggregatorSettingsResponseDto;
+
+export const zAggregatorSettingsControllerUpdateBody = zUpdateAggregatorSettingsDto;
+
+export const zAggregatorSettingsControllerUpdatePath = z.object({
+    businessId: z.string()
+});
+
+export const zAggregatorSettingsControllerUpdateResponse = zAggregatorSettingsResponseDto;
 
 export const zSupplierControllerListPath = z.object({
     businessId: z.string()

@@ -11,9 +11,21 @@ import { USER_ROLES, getRoleRank } from './roles';
 export const ORDER_TYPES = ['dine_in', 'takeaway', 'delivery', 'online'] as const;
 export type OrderType = (typeof ORDER_TYPES)[number];
 
-/** `Order.orderSource`: who created the order. */
-export const ORDER_SOURCES = ['pos', 'customer_qr', 'online', 'appointment'] as const;
+/**
+ * `Order.orderSource`: who created the order. `aggregator` is an order a
+ * delivery app (Swiggy, Zomato) took, keyed in at the till with the app's
+ * order id (`aggregators.ts`).
+ */
+export const ORDER_SOURCES = ['pos', 'customer_qr', 'online', 'appointment', 'aggregator'] as const;
 export type OrderSource = (typeof ORDER_SOURCES)[number];
+
+/**
+ * The sources a staff request may name on `POST …/orders` (and the quote):
+ * a till order, or an app order keyed in at the till. QR, online and
+ * appointment orders are stamped by their own services, never by a body.
+ */
+export const STAFF_ORDER_SOURCES = ['pos', 'aggregator'] as const satisfies readonly OrderSource[];
+export type StaffOrderSource = (typeof STAFF_ORDER_SOURCES)[number];
 
 /**
  * `Order.status`. `pending_approval` is written only by the customer QR and

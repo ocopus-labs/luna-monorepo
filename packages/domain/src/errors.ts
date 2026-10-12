@@ -758,6 +758,36 @@ export const ERROR_CODES = {
     area: 'orders',
     description: 'The order has payments; refund or void them first.',
   },
+  AGGREGATOR_ORDER_DUPLICATE: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'An order with this app and app order id is already on the books (unique per business and channel). `details` = {channel, externalOrderId, orderId, orderNumber}; open that order instead of keying it in again.',
+  },
+  AGGREGATOR_CHANNEL_DISABLED: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'That delivery app is switched off in Settings › Online apps. `details.channel`.',
+  },
+  AGGREGATOR_ORDER_INVALID: {
+    httpStatus: 400,
+    area: 'orders',
+    description:
+      'An app (Swiggy/Zomato) order is missing its channel or app order id, or asks for something app orders never take: a table, a coupon, loyalty points, or a customer. `details.reason`.',
+  },
+  AGGREGATOR_ORDER_LOCKED: {
+    httpStatus: 409,
+    area: 'orders',
+    description:
+      'App orders are paid to the app when they are placed, so their lines, discount and table cannot be changed afterwards (add items, quantity, discount, coupon, points, merge, split, transfer). Cancel a line or the order instead.',
+  },
+  AGGREGATOR_PAYMENT_NOT_MANUAL: {
+    httpStatus: 400,
+    area: 'payments',
+    description:
+      '"Paid to the app" is recorded only by the order create of an app order, and an app order is refunded only back to the app (never cash, card or a gateway).',
+  },
   REFUND_REQUIRED: {
     httpStatus: 400,
     area: 'orders',

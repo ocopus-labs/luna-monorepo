@@ -67,6 +67,8 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     loyalty: section(b('loyalty/settings'), b('loyalty/settings', 'PUT')),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
     inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
+    // AG-05: Swiggy/Zomato. Every member reads it (the POS sheet); MANAGER+ edits.
+    'online-apps': section(b('settings/aggregators', 'PUT'), b('settings/aggregators', 'PUT')),
     features: section(b('features'), b('features/enable', 'POST')),
     'api-keys': apiKeys,
     // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);

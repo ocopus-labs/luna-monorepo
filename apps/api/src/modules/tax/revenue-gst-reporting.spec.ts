@@ -649,6 +649,8 @@ describe('credit notes only for invoiced orders (round 2, item 1)', () => {
               restaurantId: 'r-1',
               deletedAt: null,
               currency: 'INR',
+              // AG-04: refunds of 9(5) app orders are Table 14(b), not credit notes.
+              taxRegime: { not: 'ecom_9_5' },
               OR: [
                 { invoiceNumber: { not: null } },
                 {

@@ -28,6 +28,8 @@ import { ReportsService } from './reports/reports.service';
 import { ReportHubResponseDto } from './dto/reports.dto';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { AnalyticsService } from './analytics.service';
+import { AnalyticsChannelsService } from './channels.service';
+import { AnalyticsChannelsResponseDto } from './dto/channels.dto';
 import { HomeService } from './home.service';
 import { AnalyticsTrendsService } from './trends.service';
 import {
@@ -111,6 +113,7 @@ export class AnalyticsController {
     private readonly trends: AnalyticsTrendsService,
     private readonly reports: ReportsService,
     private readonly prisma: PrismaService,
+    private readonly channels: AnalyticsChannelsService,
   ) {}
 
   /** The home's money (an01). Uncached: a refund shows on the next read. */
@@ -123,6 +126,22 @@ export class AnalyticsController {
     @Req() req: AnalyticsRequest,
   ): Promise<AnalyticsOverviewResponseDto> {
     return this.analyticsService.getOverview(businessId, query, roleOf(req));
+  }
+
+  /**
+   * AG-04: sales by channel, each delivery app (Swiggy, Zomato, Other) on its
+   * own row beside the restaurant's own sources, with the commission and
+   * payout as an ESTIMATE from Settings › Online apps. Revenue roles only.
+   * Uncached: an app refund shows on the next read.
+   */
+  @Get('channels')
+  @BusinessRoles(...REVENUE_ROLES)
+  @ApiOkResponse({ type: AnalyticsChannelsResponseDto })
+  getChannels(
+    @Param('businessId') businessId: string,
+    @Query() query: AnalyticsRangeQueryDto,
+  ): Promise<AnalyticsChannelsResponseDto> {
+    return this.channels.getChannels(businessId, query);
   }
 
   // ── The analytics page (an09–an12). Cached 60 s behind the business's

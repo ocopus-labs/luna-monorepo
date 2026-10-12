@@ -137,6 +137,17 @@
     >
       {#snippet footer()}<span>Start all</span>{/snippet}
     </KitchenTicket>
+    <KitchenTicket
+      number="6E93"
+      place="Delivery"
+      elapsed="2:10"
+      ageText="2 min"
+      band="normal"
+      source="Swiggy #4521"
+      sourceTone={2}
+      items={[]}
+      viewOnly
+    />
   </div>
   <NumberBoard
     preparing={[{ id: '1', label: 'C2D4' }]}

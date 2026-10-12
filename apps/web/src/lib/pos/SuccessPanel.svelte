@@ -15,6 +15,8 @@
   import { money } from './money';
   import { printElement } from './print';
   import ReceiptDocument from './ReceiptDocument.svelte';
+  import { aggregatorPayee } from '@ocopus/domain';
+  import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
 
   /**
    * Paid, in the same place the payment was taken (pos-redesign-brief §9).
@@ -57,6 +59,8 @@
   const m = (minor: bigint) => money(minor, order.currency);
   const number = $derived(order.orderNumber);
   const short = $derived(callNumber(order));
+  /** AG-05: "Paid to Swiggy" for an app order (the app collected the money). */
+  const appName = $derived(order.channel ? aggregatorPayee(order.channel) : null);
 
   let receipt = $state.raw<PosReceipt | null>(null);
   let receiptError = $state<string | null>(null);
@@ -120,12 +124,16 @@
           </svg>
         </span>
         <p class="mt-2 text-base font-medium text-success">
-          Paid <span class="tabular-nums">{m(order.pricing.totalMinor)}</span>
+          {appName ? `Paid to ${appName}` : 'Paid'}
+          <span class="tabular-nums">{m(order.pricing.totalMinor)}</span>
         </p>
         <h2 class="text-[2rem] leading-10 font-bold tracking-tight text-foreground">
           Order {short}
         </h2>
         <p class="text-sm text-muted-foreground">Order number {number}</p>
+        {#if order.channel}
+          <AppOrderChip channel={order.channel} externalOrderId={order.externalOrderId} />
+        {/if}
       </div>
 
       {#if changeMinor !== null}

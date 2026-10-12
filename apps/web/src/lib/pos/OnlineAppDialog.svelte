@@ -1,0 +1,181 @@
+<script lang="ts">
+  import {
+    AGGREGATOR_CHANNEL_INFO,
+    EXTERNAL_ORDER_ID_MAX_LENGTH,
+    aggregatorPayee,
+    normalizeExternalOrderId,
+    type AggregatorChannel,
+  } from '@ocopus/domain';
+  import { Button, Dialog, Field, Input, OptionGroup, Skeleton } from '@ocopus/ui';
+
+  /**
+   * "Online app" on the till (restroiq-gaps-brief §3.6, AG-05): an order
+   * Swiggy or Zomato already took, keyed in so the kitchen gets a KOT and the
+   * books get it right. Pick the app, type its order id; the server prices it
+   * from the menu with no GST (the app pays it under section 9(5)) and records
+   * it paid to the app. A drawer on phones and tablets, a dialog on desktop.
+   */
+  interface Props {
+    open: boolean;
+    /** Apps switched on in Settings › Online apps, in order. Null while loading. */
+    channels: readonly AggregatorChannel[] | null;
+    loadFailed: boolean;
+    onRetry: () => void;
+    current: { channel: AggregatorChannel; externalOrderId: string } | null;
+    /** Settings › Online apps, for a manager when no app is on. */
+    settingsHref: string | null;
+    onApply: (app: { channel: AggregatorChannel; externalOrderId: string } | null) => void;
+    onOpenChange: (open: boolean) => void;
+  }
+
+  let {
+    open,
+    channels,
+    loadFailed,
+    onRetry,
+    current,
+    settingsHref,
+    onApply,
+    onOpenChange,
+  }: Props = $props();
+
+  const uid = $props.id();
+  let idInput = $state<HTMLInputElement | null>(null);
+
+  let channel = $state<string>('');
+  let orderId = $state('');
+  let tried = $state(false);
+
+  $effect.pre(() => {
+    if (open) {
+      channel = current?.channel ?? channels?.[0] ?? '';
+      orderId = current?.externalOrderId ?? '';
+      tried = false;
+    }
+  });
+  // The list can arrive after the dialog opened.
+  $effect.pre(() => {
+    if (open && !channel && channels?.length) channel = channels[0]!;
+  });
+
+  const options = $derived(
+    (channels ?? []).map((c) => ({ value: c, label: AGGREGATOR_CHANNEL_INFO[c].label })),
+  );
+  const chosen = $derived(
+    (channels ?? []).includes(channel as AggregatorChannel)
+      ? (channel as AggregatorChannel)
+      : null,
+  );
+  const who = $derived(aggregatorPayee(chosen));
+  const idError = $derived.by(() => {
+    if (!tried) return null;
+    if (!orderId.trim()) return `Enter the order id ${who} shows.`;
+    if (!normalizeExternalOrderId(orderId)) {
+      return `Letters, digits, - _ and / only, up to ${EXTERNAL_ORDER_ID_MAX_LENGTH}.`;
+    }
+    return null;
+  });
+
+  function apply(event: SubmitEvent) {
+    event.preventDefault();
+    tried = true;
+    if (!chosen || !normalizeExternalOrderId(orderId)) return;
+    onApply({ channel: chosen, externalOrderId: orderId.trim() });
+    onOpenChange(false);
+  }
+</script>
+
+<Dialog.Root {open} {onOpenChange}>
+  <Dialog.Content
+    class="max-w-md"
+    data-online-app-dialog
+    onOpenAutoFocus={(e: Event) => {
+      // The app is usually right already; the id is what gets typed.
+      if (idInput) {
+        e.preventDefault();
+        idInput.focus();
+      }
+    }}
+  >
+    <Dialog.Header>
+      <Dialog.Title>Online app order</Dialog.Title>
+      <Dialog.Description>
+        An order the app already took. No GST is added: {who} pays it under section 9(5).
+      </Dialog.Description>
+    </Dialog.Header>
+
+    {#if channels === null && !loadFailed}
+      <div class="flex flex-col gap-4" aria-busy="true">
+        <div class="grid grid-cols-3 gap-2">
+          {#each [0, 1, 2] as i (i)}<Skeleton class="h-14 rounded-xl" />{/each}
+        </div>
+        <Skeleton class="h-12 rounded-lg" />
+      </div>
+    {:else if loadFailed && channels === null}
+      <div class="flex flex-col gap-3 border-y py-4" role="alert">
+        <p class="text-sm text-foreground">Couldn't load the apps.</p>
+        <Button variant="outline" size="touch" class="self-start" onclick={onRetry}>Try again</Button>
+      </div>
+    {:else if (channels ?? []).length === 0}
+      <div class="flex flex-col gap-3 border-y py-4" role="status">
+        <p class="text-sm text-foreground">No delivery apps are switched on for this business.</p>
+        {#if settingsHref}
+          <Button variant="outline" size="touch" href={settingsHref} class="self-start"
+            >Set up online apps</Button
+          >
+        {:else}
+          <p class="text-sm text-muted-foreground">Ask a manager to turn them on in Settings.</p>
+        {/if}
+      </div>
+    {:else}
+      <form class="flex flex-col gap-5" onsubmit={apply} novalidate>
+        <div class="flex flex-col gap-2">
+          <p id="{uid}-app" class="text-sm font-medium text-foreground">App</p>
+          <OptionGroup
+            mode="single"
+            layout="grid"
+            {options}
+            value={channel}
+            onChange={(v) => (channel = v)}
+            aria-labelledby="{uid}-app"
+            class={options.length === 3 ? 'grid-cols-3' : undefined}
+          />
+        </div>
+        <Field.Root invalid={!!idError} required>
+          <Field.Label>App order ID</Field.Label>
+          <Input
+            bind:ref={idInput}
+            bind:value={orderId}
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck={false}
+            maxlength={EXTERNAL_ORDER_ID_MAX_LENGTH + 8}
+            placeholder="4521"
+            class="h-12 font-mono text-base"
+          />
+          {#if idError}
+            <Field.Error message={idError} />
+          {:else}
+            <Field.Description>As printed on the app's order. One app order goes in once.</Field.Description>
+          {/if}
+        </Field.Root>
+        <Dialog.Footer>
+          {#if current}
+            <Button
+              variant="ghost"
+              size="touch"
+              class="sm:mr-auto"
+              onclick={() => {
+                onApply(null);
+                onOpenChange(false);
+              }}>Not an app order</Button
+            >
+          {/if}
+          <Button type="submit" size="touch" disabled={!chosen}>
+            {current ? 'Update' : 'Ring it up'}
+          </Button>
+        </Dialog.Footer>
+      </form>
+    {/if}
+  </Dialog.Content>
+</Dialog.Root>

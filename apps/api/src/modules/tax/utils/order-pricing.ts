@@ -42,6 +42,20 @@ export interface TaxContext {
   regionCode?: string;
   /** Customer / supply region, for the intra- vs inter-state split. */
   placeOfSupply?: string;
+  /**
+   * AG-02: `ecom_9_5` on an app (Swiggy/Zomato) order, set by the server from
+   * `orderTaxRegimeFor`: the e-commerce operator pays the GST under s.9(5),
+   * so no line carries output tax (rate 0, HSN/SAC kept) and the order has
+   * no tax at all, on every re-price. Absent = regular. **CA to confirm.**
+   */
+  orderTaxRegime?: 'ecom_9_5';
+}
+
+/** Whether the order's GST is paid by the e-commerce operator (s.9(5)). */
+export function operatorPaysTax(
+  context: TaxContext | undefined | null,
+): boolean {
+  return context?.orderTaxRegime === 'ecom_9_5';
 }
 
 export interface PricingDiscount {
@@ -139,7 +153,11 @@ export function priceOrder(input: PricingInput): PricedOrder {
 
   let taxAmount: number;
   let taxBreakdown: TaxBreakdown | undefined;
-  if (input.tax.mode === 'regime' && input.tax.regime) {
+  if (operatorPaysTax(input.tax)) {
+    // s.9(5): the operator pays the GST on this supply; the restaurant
+    // charges none, so there is no breakdown and nothing to split.
+    taxAmount = 0;
+  } else if (input.tax.mode === 'regime' && input.tax.regime) {
     const settings: TaxSettings = {
       ...DEFAULT_TAX_SETTINGS,
       enabled: true,
@@ -199,6 +217,12 @@ export function lineTaxInfo(
   menuItem: { taxCode?: string; customTaxRate?: number } | undefined,
   defaults: { regimeDefaultRate: number; flatRate: number },
 ): { taxRate: number; taxCode?: string } {
+  if (operatorPaysTax(context)) {
+    return {
+      taxRate: 0,
+      ...(menuItem?.taxCode && { taxCode: menuItem.taxCode }),
+    };
+  }
   if (context.mode === 'regime') {
     return {
       taxRate: menuItem?.customTaxRate ?? defaults.regimeDefaultRate,

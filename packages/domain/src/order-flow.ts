@@ -387,6 +387,7 @@ export const ORDER_SOURCE_LABELS: Readonly<Record<string, string>> = {
   customer_qr: 'QR',
   online: 'Online',
   appointment: 'Appointment',
+  aggregator: 'Online app',
 };
 
 export const ORDER_ITEM_CANCEL_REASON_LABELS: Readonly<Record<string, string>> = {

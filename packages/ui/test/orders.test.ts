@@ -66,6 +66,13 @@ describe('orders and kitchen primitives', () => {
     expect(within(ticket).getByText('urgent')).toBeInTheDocument();
   });
 
+  it('KitchenTicket: an app order shows its app and id as a toned chip (AG-05)', () => {
+    render(OrdersHarness);
+    const ticket = screen.getByRole('article', { name: /^Order 6E93/ });
+    const chip = within(ticket).getByText('Swiggy #4521').closest('[data-ticket-source-tone]');
+    expect(chip).toHaveAttribute('data-ticket-source-tone', '2');
+  });
+
   it('KitchenTicket: view-only has nothing to press', () => {
     render(OrdersHarness, { props: { viewOnly: true } });
     const ticket = screen.getByRole('article', { name: /^Order C2D4/ });

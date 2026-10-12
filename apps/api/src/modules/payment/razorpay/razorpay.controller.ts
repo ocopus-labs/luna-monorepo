@@ -82,6 +82,14 @@ export class RazorpayController {
     if (order.paymentStatus === 'paid') {
       throw new BadRequestException('Order is already fully paid');
     }
+    // AG-02: an app order is paid to the app; no gateway charge on it.
+    if (order.orderSource === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          "App orders are paid to the app when they're placed. Nothing else is taken on them.",
+      });
+    }
 
     const balanceDue = roundMoney(Number(order.balanceDue));
     const amount = roundMoney(body.amount ?? balanceDue);

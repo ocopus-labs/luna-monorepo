@@ -5,6 +5,12 @@ import {
   roundMoney,
   type PaymentLike,
 } from 'src/lib/payments';
+import {
+  isAggregatorChannel,
+  section95BillLine,
+  type AggregatorChannel,
+  type OrderTaxRegime,
+} from '@ocopus/domain';
 import type { OrderDiscount, OrderItem, OrderPricing } from './interfaces';
 
 /**
@@ -70,6 +76,10 @@ export interface OrderReceipt {
     staffName: string | null;
     currency: string;
     createdAt: Date | string;
+    /** AG-03: the app and its order id (bill header); null on other orders. */
+    channel: AggregatorChannel | null;
+    externalOrderId: string | null;
+    taxRegime: OrderTaxRegime;
   };
   lines: OrderReceiptLine[];
   discounts: {
@@ -93,6 +103,11 @@ export interface OrderReceipt {
     taxAmount: number;
     /** The server's GST lines (CGST + SGST, or IGST); empty for flat tax. */
     taxLines: OrderReceiptTaxLine[];
+    /**
+     * AG-03: on a 9(5) app order, printed instead of GST lines ("GST payable
+     * by Swiggy (e-commerce operator) under section 9(5)"); null otherwise.
+     */
+    taxNote: string | null;
     total: number;
   };
   payments: OrderReceiptPayment[];
@@ -119,6 +134,9 @@ interface ReceiptOrderRow {
   staffName: string | null;
   currency: string;
   createdAt: Date | string;
+  channel?: string | null;
+  externalOrderId?: string | null;
+  taxRegime?: string | null;
   items: unknown;
   pricing: unknown;
   discountsApplied?: unknown;
@@ -178,6 +196,9 @@ export function buildOrderReceipt(
       (RECEIVED_PAYMENT_STATUSES as readonly string[]).includes(p.status),
   );
   const state = deriveOrderPaymentState(Number(pricing.total) || 0, [...live]);
+  const channel = isAggregatorChannel(order.channel) ? order.channel : null;
+  const taxRegime: OrderTaxRegime =
+    order.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular';
 
   const receiptPayments: OrderReceiptPayment[] = live.map((p) => {
     const r = (p.receipt ?? {}) as Record<string, unknown>;
@@ -238,6 +259,9 @@ export function buildOrderReceipt(
       staffName: order.staffName ?? order.staff?.name ?? null,
       currency: order.currency,
       createdAt: order.createdAt,
+      channel,
+      externalOrderId: channel ? (order.externalOrderId ?? null) : null,
+      taxRegime,
     },
     lines: items.map((i) => {
       const m = i.modifiers;
@@ -281,6 +305,7 @@ export function buildOrderReceipt(
           amount: roundMoney(Number(amount) || 0),
         }),
       ),
+      taxNote: taxRegime === 'ecom_9_5' ? section95BillLine(channel) : null,
       total: roundMoney(Number(pricing.total) || 0),
     },
     payments: receiptPayments,

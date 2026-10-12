@@ -1,12 +1,21 @@
 import { describe, expect, it } from 'vitest';
 import {
+  AGGREGATOR_CHANNELS,
+  AGGREGATOR_CHANNEL_INFO,
   ASSIGNABLE_ROLES,
+  DEFAULT_AGGREGATOR_SETTINGS,
   BUSINESS_TYPES,
   BUSINESS_TYPE_CONFIG,
   BUSINESS_TYPE_CONFIGS,
   FEATURE_REGISTRY,
   LAUNCH_CONFIG,
+  ORDER_PAYMENT_METHODS,
+  ORDER_SOURCES,
+  ORDER_SOURCE_LABELS,
+  ORDER_TAX_REGIMES,
   OWNER_ROLES,
+  SELF_REPORT_PAYMENT_METHODS,
+  SETTINGS_SECTIONS,
   PERMISSIONS,
   RESOURCE_LABELS,
   ROLE_PERMISSIONS,
@@ -17,6 +26,7 @@ import {
   VALID_PERMISSIONS,
   VALID_SCOPES,
   isValidBusinessType,
+  orderTaxRegimeFor,
 } from '../src';
 
 /**
@@ -173,5 +183,36 @@ describe('capability manifest', () => {
       'getActiveOrders',
     );
     expect(findRouteCapability('GET', '/health/ready')?.public).toBe(true);
+  });
+});
+
+describe('aggregator orders (AG-01)', () => {
+  it('aggregator is an order source, with a label', () => {
+    expect(ORDER_SOURCES).toContain('aggregator');
+    for (const s of ORDER_SOURCES) expect(ORDER_SOURCE_LABELS[s]).toBeTruthy();
+  });
+
+  it('"paid to the app" is an order payment method customers can never self-report', () => {
+    expect(ORDER_PAYMENT_METHODS).toContain('aggregator');
+    expect(SELF_REPORT_PAYMENT_METHODS as readonly string[]).not.toContain('aggregator');
+  });
+
+  it('every channel has its display info and one default settings row', () => {
+    expect(new Set(AGGREGATOR_CHANNELS).size).toBe(AGGREGATOR_CHANNELS.length);
+    for (const c of AGGREGATOR_CHANNELS) expect(AGGREGATOR_CHANNEL_INFO[c].label).toBeTruthy();
+    expect(DEFAULT_AGGREGATOR_SETTINGS.channels.map((c) => c.channel)).toEqual([
+      ...AGGREGATOR_CHANNELS,
+    ]);
+    expect(SETTINGS_SECTIONS).toContain('aggregators');
+  });
+
+  it('the order tax regimes cover what orderTaxRegimeFor returns, apart from the country regimes', () => {
+    expect(ORDER_TAX_REGIMES).toEqual(['regular', 'ecom_9_5']);
+    for (const source of ORDER_SOURCES) {
+      for (const channel of [...AGGREGATOR_CHANNELS, null]) {
+        expect(ORDER_TAX_REGIMES).toContain(orderTaxRegimeFor(source, channel));
+      }
+    }
+    expect(TAX_REGIMES as readonly string[]).not.toContain('ecom_9_5');
   });
 });

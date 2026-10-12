@@ -98,6 +98,8 @@ export class GstCreditNoteRowDto {
   invoiceNumber: string;
   /** The credit note's own number (`INV2627/C000012`); null on older refunds. */
   creditNoteNumber: string | null;
+  /** AG-04: set on a refund of an app order. */
+  channel?: string;
   /** Credit-note value, tax inclusive. */
   value: number;
   taxableValue: number;
@@ -122,6 +124,26 @@ export class GstCreditNotesDto {
   notes: GstCreditNoteRowDto[];
 }
 
+/** One GSTR-1 Table 14(b) row: an operator liable under s.9(5) (AG-04). */
+export class GstEcoSupplyRowDto {
+  channel: string;
+  operator: string;
+  /** Settings › Online apps; null until filled in. */
+  operatorGstin: string | null;
+  orderCount: number;
+  supplyValue: number;
+  returnsValue: number;
+  /** What Table 14(b) reports. */
+  netValue: number;
+}
+
+export class GstEcoSuppliesDto {
+  rows: GstEcoSupplyRowDto[];
+  orderCount: number;
+  netValue: number;
+  missingOperatorGstin: boolean;
+}
+
 export class GstSummaryDto {
   period: GstPeriodDto;
   currency: string;
@@ -140,6 +162,11 @@ export class GstSummaryDto {
   hsnSummary: GstHsnRowDto[];
   supplies: GstSuppliesDto;
   creditNotes: GstCreditNotesDto;
+  /**
+   * AG-04: GSTR-1 Table 14(b), app orders whose GST the operator pays
+   * (s.9(5)); not in any bucket above. CA to confirm.
+   */
+  ecoSupplies: GstEcoSuppliesDto;
   /** Invoices minus credit notes. */
   net: GstFiguresDto;
   /** Tax on invoices minus tax on credit notes; negative is carried forward. */
@@ -204,6 +231,8 @@ export class TaxReportDto {
   supplies?: GstSuppliesDto;
   /** GST only. */
   hsnSummary?: GstHsnRowDto[];
+  /** GST only, AG-04: GSTR-1 Table 14(b). */
+  table14b?: GstEcoSuppliesDto;
 }
 
 export class TaxReportResponseDto {

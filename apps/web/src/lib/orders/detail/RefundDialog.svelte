@@ -21,6 +21,7 @@
     Checkbox,
     Dialog,
     Field,
+    Icon,
     MoneyInput,
     QuantityStepper,
     Skeleton,
@@ -107,7 +108,12 @@
     payment.gateway === 'razorpay' || payment.gateway === 'stripe' ? payment.gateway : null,
   );
   const gatewayName = $derived(gateway === 'stripe' ? 'Stripe' : 'Razorpay');
-  const methodOptions = $derived<TenderOption[]>([
+  /** AG-05: money paid to Swiggy/Zomato goes back through the app, never the drawer. */
+  const toApp = $derived(payment.method === 'aggregator');
+  const methodOptions = $derived<TenderOption[]>(
+    toApp
+      ? [{ value: 'aggregator', label: 'Back to the app', icon: 'refund' as const }]
+      : [
     ...(gateway
       ? [
           {
@@ -121,7 +127,8 @@
     { value: 'upi', label: 'UPI', icon: 'qr' },
     { value: 'card', label: 'Card', icon: 'card' },
     { value: 'other', label: 'Other', icon: 'more' },
-  ]);
+        ],
+  );
 
   let step = $state<'form' | 'confirm' | 'checking'>('form');
   let amountText = $state('');
@@ -165,7 +172,7 @@
         ? suggestedMinor
         : remainingMinor;
     amountText = fromMinorUnits(start, currency);
-    method = gateway ? 'original' : 'cash';
+    method = toApp ? 'aggregator' : gateway ? 'original' : 'cash';
     reason = '';
     step = 'form';
     failure = null;
@@ -176,7 +183,9 @@
   });
 
   const methodName = $derived(
-    method === 'original'
+    method === 'aggregator'
+      ? 'back to the app'
+      : method === 'original'
       ? `back to the customer's ${gateway === 'stripe' ? 'card' : 'account'}`
       : method === 'other'
         ? 'another way'
@@ -185,7 +194,9 @@
           : `by ${tenderLabel(method)}`,
   );
   const nextStep = $derived(
-    method === 'original'
+    method === 'aggregator'
+      ? 'The app refunds its customer and pays you less in its next payout. No cash leaves the drawer.'
+      : method === 'original'
       ? 'It goes back through the gateway. The customer usually sees it in 5–7 working days.'
       : method === 'cash'
         ? `Hand ${money(amountMinor, currency)} in cash to the customer.`
@@ -368,15 +379,22 @@
           </div>
           {#if amountError && amountText !== ''}<Field.Error>{amountError}</Field.Error>{/if}
         </Field.Root>
-        <div class="flex flex-col gap-2">
-          <p class="text-sm font-medium text-foreground" aria-hidden="true">Refund to</p>
-          <TenderTiles
-            aria-label="Refund to"
-            options={methodOptions}
-            value={method}
-            onValueChange={(v) => (method = v as RefundMethod)}
-          />
-        </div>
+        {#if toApp}
+          <p class="flex items-center gap-2 border-y py-3 text-sm text-foreground" data-refund-to-app>
+            <Icon name="refund" size={20} class="text-muted-foreground" />Back to the app. Nothing
+            leaves the cash drawer.
+          </p>
+        {:else}
+          <div class="flex flex-col gap-2">
+            <p class="text-sm font-medium text-foreground" aria-hidden="true">Refund to</p>
+            <TenderTiles
+              aria-label="Refund to"
+              options={methodOptions}
+              value={method}
+              onValueChange={(v) => (method = v as RefundMethod)}
+            />
+          </div>
+        {/if}
         {#if restockOrderId && restockable.isPending}
           <div class="flex flex-col gap-2 border-t pt-4" aria-busy="true">
             <span class="sr-only">Loading what can go back to stock…</span>

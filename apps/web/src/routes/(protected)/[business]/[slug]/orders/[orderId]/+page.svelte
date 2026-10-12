@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import {
     ApiError,
     ORDERS_API,
@@ -443,6 +444,11 @@
         <p class="flex flex-wrap items-center gap-x-2 text-[0.8125rem] text-muted-foreground">
           <span>{placeLabel(order)}</span>
           {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+          {#if order.channel}<AppOrderChip
+              channel={order.channel}
+              externalOrderId={order.externalOrderId}
+              size="sm"
+            />{/if}
           <span aria-hidden="true">·</span><span>Placed {dateTimeLabel(order.createdAt, o.timezone)}</span>
           {#if order.staffName}<span aria-hidden="true">·</span><span>by {order.staffName}</span>{/if}
           {#if name}<span aria-hidden="true">·</span><span>{name}</span>{/if}

@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AnalyticsController, HomeController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
+import { AnalyticsChannelsService } from './channels.service';
 import { HomeService } from './home.service';
 import { AnalyticsTrendsService } from './trends.service';
 import { AnalyticsCacheService } from './analytics-cache.service';
@@ -38,6 +39,7 @@ import { TeamModule } from '../team/team.module';
   ],
   providers: [
     AnalyticsService,
+    AnalyticsChannelsService,
     AnalyticsTrendsService,
     AnalyticsCacheService,
     HomeService,

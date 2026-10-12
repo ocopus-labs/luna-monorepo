@@ -1771,6 +1771,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/analytics/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * AG-04: sales by channel, each delivery app (Swiggy, Zomato, Other) on its
+         *     own row beside the restaurant's own sources, with the commission and
+         *     payout as an ESTIMATE from Settings › Online apps. Revenue roles only.
+         *     Uncached: an app refund shows on the next read.
+         */
+        get: operations["AnalyticsController_getChannels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/analytics/daily/generate": {
         parameters: {
             query?: never;
@@ -6997,6 +7019,22 @@ export interface paths {
         patch: operations["BusinessController_updateSettings"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/settings/aggregators": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AggregatorSettingsController_get"];
+        put: operations["AggregatorSettingsController_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/suppliers": {
         parameters: {
             query?: never;
@@ -10430,6 +10468,38 @@ export interface components {
             providers: string[];
             version: string;
         };
+        AggregatorChannelSettingDto: {
+            /** @enum {string} */
+            channel: "other" | "swiggy" | "zomato";
+            /** @description For estimated commission in reports only (0–60). Null clears it. */
+            commissionPct?: number | null;
+            /** @description Offered on the POS "Online app" sheet. */
+            enabled: boolean;
+            /**
+             * @description The operator's GSTIN for this state (15 characters, upper case), as on
+             *     its invoices to you. GSTR-1 Table 14(b) is reported against it. Null or
+             *     empty clears it.
+             */
+            operatorGstin?: string | null;
+        };
+        AggregatorChannelSettingsViewDto: {
+            /** @enum {string} */
+            channel: "swiggy" | "zomato" | "other";
+            /** @description Null for roles that don't read revenue figures, and when not set. */
+            commissionPct: number | null;
+            enabled: boolean;
+            label: string;
+            operatorGstin: string | null;
+            /** @description The operator pays GST on these orders under s.9(5) (CA to confirm). */
+            operatorPaysGst: boolean;
+        };
+        AggregatorSettingsResponseDto: {
+            /** @description The caller may change these settings (MANAGER and above). */
+            canEdit: boolean;
+            channels: components["schemas"]["AggregatorChannelSettingsViewDto"][];
+            /** @description `settings.versions.aggregators`. */
+            version: number;
+        };
         AiGatewayStatusDto: {
             accountEnv: string;
             authenticated: boolean;
@@ -10521,6 +10591,56 @@ export interface components {
             /** @description One decimal; null when the base is 0 ("new"). */
             changePct: number | null;
             previous: number;
+        };
+        AnalyticsChannelRowDto: {
+            /** @description `grossSales ÷ orders`; 0 with no orders. */
+            averageOrderValue: number;
+            /** @description Settings › Online apps; null on in-house rows and when not set. */
+            commissionPct: number | null;
+            /** @description ESTIMATE: `netSales × commissionPct`, until a settlement is uploaded. */
+            estimatedCommission: number | null;
+            /** @description ESTIMATE: `netSales − estimatedCommission`. */
+            estimatedPayout: number | null;
+            /** @description Invoice value. */
+            grossSales: number;
+            key: string;
+            /** @enum {string} */
+            kind: "app" | "in_house";
+            label: string;
+            /** @description `grossSales − refunds`. */
+            netSales: number;
+            /** @description Invoices (settled orders) in the period. */
+            orders: number;
+            /** @description Credit-note value of refunds made in the period. */
+            refunds: number;
+        };
+        AnalyticsChannelsAppsDto: {
+            /** @description ESTIMATE (see `commissionIsEstimate`). */
+            estimatedCommission: number;
+            netSales: number;
+            orders: number;
+        };
+        AnalyticsChannelsPeriodDto: {
+            from: string;
+            timeZone: string;
+            to: string;
+        };
+        AnalyticsChannelsResponseDto: {
+            /** @description The app rows summed. */
+            apps: components["schemas"]["AnalyticsChannelsAppsDto"];
+            asOf: string;
+            /** @description Always true in phase A: commission is the owner's %, not a settlement. */
+            commissionIsEstimate: boolean;
+            currency: string;
+            period: components["schemas"]["AnalyticsChannelsPeriodDto"];
+            rows: components["schemas"]["AnalyticsChannelRowDto"][];
+            totals: components["schemas"]["AnalyticsChannelsTotalsDto"];
+        };
+        AnalyticsChannelsTotalsDto: {
+            grossSales: number;
+            netSales: number;
+            orders: number;
+            refunds: number;
         };
         AnalyticsComparisonDto: {
             /** @description `HH:mm` the comparison stops at, business clock; null for ranges. */
@@ -12292,6 +12412,11 @@ export interface components {
         };
         CreateOrderDto: {
             /**
+             * @description AG-02: the app, required with `orderSource: 'aggregator'`.
+             * @enum {string}
+             */
+            channel?: "other" | "swiggy" | "zomato";
+            /**
              * @description A coupon code (BE-CUS-27), validated and priced by the server and
              *     redeemed inside the order transaction. Can't be combined with
              *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
@@ -12311,6 +12436,12 @@ export interface components {
              *     (the longest), else 15 minutes (BE-DR-05).
              */
             estimatedMinutes?: number;
+            /**
+             * @description AG-02: the app's own order id ("#4521" is stored as `4521`), required
+             *     with `orderSource: 'aggregator'`. Unique per business and channel: a
+             *     second order with it is a 409 `AGGREGATOR_ORDER_DUPLICATE`.
+             */
+            externalOrderId?: string;
             /**
              * @description Client-minted key (a UUID) for this one order, resent unchanged on every
              *     retry, including from the offline queue. A retry returns the order the
@@ -12332,6 +12463,14 @@ export interface components {
              *     valid for this exact discount and this cashier (BE-POS-03).
              */
             managerApprovalToken?: string;
+            /**
+             * @description AG-02: `aggregator` for an order a delivery app (Swiggy, Zomato) took,
+             *     keyed in at the till; absent or `pos` for a till order. The server
+             *     derives the tax treatment from it (section 9(5): no GST charged by the
+             *     restaurant), never from anything else in the body.
+             * @enum {string}
+             */
+            orderSource?: "pos" | "aggregator";
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -12362,7 +12501,7 @@ export interface components {
             customerInfo?: components["schemas"]["PaymentCustomerInfoDto"];
             idempotencyKey: string;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             tipAmount?: number;
             transactionReference?: string;
@@ -13557,6 +13696,8 @@ export interface components {
             placeOfSupply?: string;
         };
         GstCreditNoteRowDto: {
+            /** @description AG-04: set on a refund of an app order. */
+            channel?: string;
             components: {
                 [key: string]: number;
             };
@@ -13583,6 +13724,23 @@ export interface components {
             taxableValue: number;
             totalTax: number;
             value: number;
+        };
+        GstEcoSuppliesDto: {
+            missingOperatorGstin: boolean;
+            netValue: number;
+            orderCount: number;
+            rows: components["schemas"]["GstEcoSupplyRowDto"][];
+        };
+        GstEcoSupplyRowDto: {
+            channel: string;
+            /** @description What Table 14(b) reports. */
+            netValue: number;
+            operator: string;
+            /** @description Settings › Online apps; null until filled in. */
+            operatorGstin: string | null;
+            orderCount: number;
+            returnsValue: number;
+            supplyValue: number;
         };
         GstFiguresDto: {
             cgst: number;
@@ -13635,6 +13793,11 @@ export interface components {
             cgstCollected: number;
             creditNotes: components["schemas"]["GstCreditNotesDto"];
             currency: string;
+            /**
+             * @description AG-04: GSTR-1 Table 14(b), app orders whose GST the operator pays
+             *     (s.9(5)); not in any bucket above. CA to confirm.
+             */
+            ecoSupplies: components["schemas"]["GstEcoSuppliesDto"];
             hsnSummary: components["schemas"]["GstHsnRowDto"][];
             igstCollected: number;
             invoiceValue: number;
@@ -14153,14 +14316,19 @@ export interface components {
             status: string;
         };
         KotPayloadDto: {
+            /** @enum {string|null} */
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber?: number | null;
+            externalOrderId?: string | null;
             isReprint: boolean;
             /** @description The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
             items: components["schemas"]["KotItemDto"][];
             orderNumber: string;
+            /** @description AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
+            orderSource?: string;
             orderType: string;
             printedAt: string;
             /** @description Set on a reprint. */
@@ -15029,6 +15197,11 @@ export interface components {
             balanceDue: string;
             /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
             businessDay?: string | null;
+            /**
+             * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
+             * @enum {string|null}
+             */
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -15045,13 +15218,15 @@ export interface components {
              *     orders created before the default existed and on QR/online orders.
              */
             estimatedCompletionTime?: string | null;
+            /** @description AG-02: the app's own order id (normalised, no `#`); null otherwise. */
+            externalOrderId?: string | null;
             id: string;
             invoiceNumber?: string | null;
             /** @description Line items as stored on the order (JSON). */
             items: Record<string, never>[];
             orderNumber: string;
             /** @enum {string} */
-            orderSource: "pos" | "appointment" | "online" | "customer_qr";
+            orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -15082,6 +15257,12 @@ export interface components {
             } | null;
             tableId?: string | null;
             tableNumber?: string | null;
+            /**
+             * @description AG-02: `ecom_9_5` when the e-commerce operator pays the GST (s.9(5)):
+             *     the order has no output GST and no tax invoice number.
+             * @enum {string}
+             */
+            taxRegime?: "regular" | "ecom_9_5";
             timestamps: {
                 [key: string]: unknown;
             };
@@ -15101,6 +15282,11 @@ export interface components {
             balanceDue: string;
             /** @description Business-timezone date (YYYY-MM-DD) of the daily number. */
             businessDay?: string | null;
+            /**
+             * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
+             * @enum {string|null}
+             */
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -15117,13 +15303,15 @@ export interface components {
              *     orders created before the default existed and on QR/online orders.
              */
             estimatedCompletionTime?: string | null;
+            /** @description AG-02: the app's own order id (normalised, no `#`); null otherwise. */
+            externalOrderId?: string | null;
             id: string;
             invoiceNumber?: string | null;
             /** @description Line items as stored on the order (JSON). */
             items: Record<string, never>[];
             orderNumber: string;
             /** @enum {string} */
-            orderSource: "pos" | "appointment" | "online" | "customer_qr";
+            orderSource: "pos" | "appointment" | "online" | "customer_qr" | "aggregator";
             /** @enum {string} */
             orderType: "delivery" | "online" | "dine_in" | "takeaway";
             /** @enum {string} */
@@ -15144,6 +15332,12 @@ export interface components {
             status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
             tableId?: string | null;
             tableNumber?: string | null;
+            /**
+             * @description AG-02: `ecom_9_5` when the e-commerce operator pays the GST (s.9(5)):
+             *     the order has no output GST and no tax invoice number.
+             * @enum {string}
+             */
+            taxRegime?: "regular" | "ecom_9_5";
             /** Format: date-time */
             updatedAt: string;
         };
@@ -15258,6 +15452,14 @@ export interface components {
             loyalty?: components["schemas"]["OrderQuoteLoyaltyDto"];
             /** @description Server-side price of the cart; the client never supplies amounts. */
             pricing: components["schemas"]["OrderPricingDto"];
+            /** @description AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
+            taxNote?: string | null;
+            /**
+             * @description AG-02: the server's tax treatment for this cart. `ecom_9_5` (an app
+             *     order): no GST is charged; show `taxNote` in place of the GST lines.
+             * @enum {string}
+             */
+            taxRegime?: "regular" | "ecom_9_5";
         };
         OrderReceiptBusinessDto: {
             address?: string;
@@ -15295,12 +15497,22 @@ export interface components {
             unitPrice: number;
         };
         OrderReceiptOrderDto: {
+            /**
+             * @description AG-03: the app and its order id, for the bill header; null on other orders.
+             * @enum {string|null}
+             */
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
             /** @description BE-ORD-11 call number; null on older orders. */
             dailyNumber: number | null;
+            externalOrderId?: string | null;
             id: string;
+            /**
+             * @description Null on an app order under s.9(5): the operator issues the tax invoice,
+             *     so the restaurant's series never numbers it.
+             */
             invoiceNumber: string | null;
             orderNumber: string;
             orderType: string;
@@ -15308,6 +15520,8 @@ export interface components {
             staffName: string | null;
             status: string;
             tableNumber: string | null;
+            /** @enum {string} */
+            taxRegime?: "regular" | "ecom_9_5";
         };
         OrderReceiptPaymentDto: {
             amount: number;
@@ -15338,6 +15552,12 @@ export interface components {
             taxAmount: number;
             /** @description The server's GST lines; empty when tax is a flat rate. */
             taxLines: components["schemas"]["OrderReceiptTaxLineDto"][];
+            /**
+             * @description AG-03: printed in place of the GST lines on an app order: "GST payable
+             *     by Swiggy (e-commerce operator) under section 9(5)". Null otherwise.
+             *     Wording is a placeholder for the CA to confirm.
+             */
+            taxNote?: string | null;
             total: number;
         };
         OrderReceiptResponseDto: {
@@ -15580,7 +15800,7 @@ export interface components {
             gatewayPaymentId?: string | null;
             id: string;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             orderId: string;
             orderNumber: string;
             paymentNumber: string;
@@ -15934,7 +16154,7 @@ export interface components {
             /** @description Optional, at most 500 characters (BE-FIN-34). */
             reason?: string;
             /** @enum {string} */
-            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            refundMethod: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             /**
              * @description "Return to stock" (BE-INV-19): order lines whose stock items go back on
              *     the shelf, posted as `return_restock` inside the refund's transaction
@@ -16117,6 +16337,11 @@ export interface components {
         };
         QuoteOrderDto: {
             /**
+             * @description AG-02: the app, required with `orderSource: 'aggregator'`.
+             * @enum {string}
+             */
+            channel?: "other" | "swiggy" | "zomato";
+            /**
              * @description A coupon code (BE-CUS-27), validated and priced by the server and
              *     redeemed inside the order transaction. Can't be combined with
              *     `discount` (409 `COUPON_DISCOUNT_LOCKED`). Needs the `coupons` feature.
@@ -16143,6 +16368,14 @@ export interface components {
              *     valid for this exact discount and this cashier (BE-POS-03).
              */
             managerApprovalToken?: string;
+            /**
+             * @description AG-02: `aggregator` for an order a delivery app (Swiggy, Zomato) took,
+             *     keyed in at the till; absent or `pos` for a till order. The server
+             *     derives the tax treatment from it (section 9(5): no GST charged by the
+             *     restaurant), never from anything else in the body.
+             * @enum {string}
+             */
+            orderSource?: "pos" | "aggregator";
             /** @enum {string} */
             orderType?: "delivery" | "online" | "dine_in" | "takeaway";
         };
@@ -17159,7 +17392,7 @@ export interface components {
             amount: number;
             cashReceived?: number;
             /** @enum {string} */
-            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+            method: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
             transactionReference?: string;
         };
         StaffSalesResponseDto: {
@@ -17639,6 +17872,8 @@ export interface components {
             regimeName: string;
             /** @description GST only: the GSTR-1 split. Read totals here, not from `b2cLarge`/`b2cSmall`. */
             supplies?: components["schemas"]["GstSuppliesDto"];
+            /** @description GST only, AG-04: GSTR-1 Table 14(b). */
+            table14b?: components["schemas"]["GstEcoSuppliesDto"];
             totalGrossValue: number;
             totalInvoices: number;
             totalTaxCollected: number;
@@ -18000,6 +18235,12 @@ export interface components {
             expectedVersion?: number;
             /** @description Which of manager and staff may use the assistant (owners always can). */
             roles?: string[];
+        };
+        UpdateAggregatorSettingsDto: {
+            /** @description Every app to change; apps left out keep their settings. */
+            channels: components["schemas"]["AggregatorChannelSettingDto"][];
+            /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
+            expectedVersion?: number;
         };
         UpdateAnnouncementDto: {
             content?: string;
@@ -21969,6 +22210,36 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AnalyticsBreakdownResponseDto"];
+                };
+            };
+        };
+    };
+    AnalyticsController_getChannels: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                /** @description Deprecated: use `from`. */
+                startDate?: string;
+                /** @description Deprecated: use `to`. */
+                endDate?: string;
+                /** @description Deprecated: `today | yesterday | week | month | quarter | year`. */
+                period?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnalyticsChannelsResponseDto"];
                 };
             };
         };
@@ -29378,7 +29649,7 @@ export interface operations {
     PaymentController_getPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 /** @description First day, inclusive (`YYYY-MM-DD`, business timezone). */
                 from?: string;
@@ -29439,7 +29710,7 @@ export interface operations {
     PaymentController_exportPayments: {
         parameters: {
             query?: {
-                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "net_banking";
+                method?: "upi" | "other" | "razorpay" | "card" | "stripe" | "wallet" | "cash" | "aggregator" | "net_banking";
                 status?: "pending" | "cancelled" | "completed" | "failed" | "partially_refunded" | "refunded";
                 from?: string;
                 to?: string;
@@ -31089,6 +31360,52 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    AggregatorSettingsController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AggregatorSettingsResponseDto"];
+                };
+            };
+        };
+    };
+    AggregatorSettingsController_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAggregatorSettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AggregatorSettingsResponseDto"];
+                };
             };
         };
     };

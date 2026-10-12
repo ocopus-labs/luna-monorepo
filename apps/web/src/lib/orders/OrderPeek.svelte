@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppOrderChip from './AppOrderChip.svelte';
   import {
     fetchOrder,
     ordersKeys,
@@ -79,6 +80,11 @@
         </Sheet.Title>
         <Sheet.Description class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem]">
           <span>{placeLabel(order)}</span><span aria-hidden="true">·</span>
+          {#if order.channel}<AppOrderChip
+              channel={order.channel}
+              externalOrderId={order.externalOrderId}
+              size="sm"
+            /><span aria-hidden="true">·</span>{/if}
           <span>Placed {timeLabel(order.createdAt, timezone)}</span><span aria-hidden="true">·</span
           >
           <AgeText from={order.createdAt} target={order.targetAt} {now} />

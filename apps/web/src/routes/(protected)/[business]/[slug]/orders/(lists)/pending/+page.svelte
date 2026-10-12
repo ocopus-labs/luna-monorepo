@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import {
     browserStorage,
     readPendingView,
@@ -169,6 +170,11 @@
     <span class="flex items-center gap-2">
       <span class="text-[1.0625rem] leading-6 font-semibold tracking-tight tabular-nums">{shortNumber(r)}</span>
       {#if source}<Badge tone="info" class="h-5 px-1.5">{source}</Badge>{/if}
+      {#if r.channel}<AppOrderChip
+          channel={r.channel}
+          externalOrderId={r.externalOrderId}
+          size="sm"
+        />{/if}
     </span>
     <span class="truncate text-[0.8125rem] text-muted-foreground">{placeLabel(r)}</span>
   </span>

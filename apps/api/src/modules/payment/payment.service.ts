@@ -292,9 +292,13 @@ export class PaymentService {
   private async assignInvoiceNumber(
     tx: Prisma.TransactionClient,
     businessId: string,
-    order: { invoiceNumber?: string | null },
+    order: { invoiceNumber?: string | null; taxRegime?: string | null },
   ): Promise<string | undefined> {
     if (order.invoiceNumber) return undefined;
+    // AG-02: an app order under s.9(5) is invoiced to the customer by the
+    // operator, not by the restaurant: it never takes a number from the
+    // business's tax-invoice series (and so never gets a credit note).
+    if (order.taxRegime === 'ecom_9_5') return undefined;
     if (typeof this.taxService?.generateInvoiceNumberInTx !== 'function') {
       return undefined;
     }
@@ -595,6 +599,15 @@ export class PaymentService {
    * own record could disagree.
    */
   private static assertManualMethod(method: string): void {
+    // AG-02: "Paid to the app" is written by the app order's own create
+    // transaction, for its whole total, and nowhere else.
+    if (method === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          'Payments to Swiggy or Zomato are recorded when the app order is placed. Choose how this customer paid instead.',
+      });
+    }
     if (method === 'razorpay' || method === 'stripe') {
       throw new BadRequestException({
         code: 'GATEWAY_METHOD_NOT_MANUAL',
@@ -604,13 +617,46 @@ export class PaymentService {
   }
 
   /**
+   * AG-02: money paid to the app goes back through the app (the app refunds
+   * its customer and pays the restaurant less), so a refund of an
+   * `aggregator` payment is method `aggregator`, never cash out of the
+   * drawer, a card or a gateway; and only such a payment can be refunded
+   * that way.
+   */
+  static assertRefundMethod(paymentMethod: string, refundMethod: string): void {
+    if ((paymentMethod === 'aggregator') !== (refundMethod === 'aggregator')) {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          paymentMethod === 'aggregator'
+            ? 'This order was paid to the app. Refund it back to the app.'
+            : 'Only an app order is refunded back to the app.',
+      });
+    }
+  }
+
+  /**
    * Validate an order can take `amount` and return its current balance due.
    * Used both as a fast pre-check and, authoritatively, under the row lock.
    */
   private static assertPayable(
-    order: { paymentStatus: string; status: string; balanceDue: unknown },
+    order: {
+      paymentStatus: string;
+      status: string;
+      balanceDue: unknown;
+      orderSource?: string | null;
+    },
     amount: number,
   ): number {
+    // AG-02: an app order is paid to the app in its own create; even if it
+    // reopens (a refunded app payment deleted), no till money goes on it.
+    if (order.orderSource === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          "App orders are paid to the app when they're placed. Nothing else is taken on them.",
+      });
+    }
     if (SETTLED_ORDER_STATUSES.includes(order.paymentStatus)) {
       throw new BadRequestException('Order is already fully paid');
     }
@@ -1179,12 +1225,14 @@ export class PaymentService {
       where: { id: paymentId, restaurantId: businessId, deletedAt: null },
       select: {
         orderId: true,
+        method: true,
         gateway: true,
         gatewayType: true,
         gatewayPaymentId: true,
       },
     });
     if (!target) throw new NotFoundException('Payment not found');
+    PaymentService.assertRefundMethod(target.method, dto.refundMethod);
 
     // Idempotent retry (BE-ORD-06): a request whose key already recorded a
     // refund gets that refund back, never a second one.
@@ -2835,6 +2883,15 @@ export class PaymentService {
       throw new BadRequestException(
         'Cannot delete a pending payment. Cancel it first.',
       );
+    }
+    // AG-02: the payment to the app is the record of a 9(5) supply; it stays
+    // (refunded or not) so the order can never reopen for till money.
+    if (payment.method === 'aggregator') {
+      throw new BadRequestException({
+        code: 'AGGREGATOR_PAYMENT_NOT_MANUAL',
+        message:
+          'A payment to the app stays on the books. Refund it back to the app instead.',
+      });
     }
     if (
       (SETTLED_PAYMENT_STATUSES as readonly string[]).includes(payment.status)

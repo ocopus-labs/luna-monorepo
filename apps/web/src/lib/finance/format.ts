@@ -24,6 +24,7 @@ const METHOD_LABELS: Record<string, string> = {
   razorpay: 'Razorpay',
   stripe: 'Stripe',
   other: 'Other',
+  aggregator: 'Paid to app',
 };
 
 export const methodLabel = (m: string) => METHOD_LABELS[m] ?? 'Other';

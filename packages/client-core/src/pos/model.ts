@@ -1,3 +1,8 @@
+import {
+  isAggregatorChannel,
+  type AggregatorChannel,
+  type OrderTaxRegime,
+} from '@ocopus/domain';
 import type { Schema } from '@ocopus/contract';
 import { canAddItems } from '@ocopus/domain';
 import { toMinorUnits } from '../format/money';
@@ -412,6 +417,11 @@ export interface PosOrder {
   readonly staffName: string | null;
   readonly createdAt: string;
   readonly payments: readonly PosPayment[];
+  /** AG-05: the app of an app (Swiggy/Zomato) order; null on the till's own. */
+  readonly channel: AggregatorChannel | null;
+  readonly externalOrderId: string | null;
+  /** `ecom_9_5`: the operator pays the GST (s.9(5)); no GST on the bill. */
+  readonly taxRegime: OrderTaxRegime;
 }
 
 const s = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -484,6 +494,9 @@ export function parsePosOrder(raw: unknown): PosOrder {
     payments: (Array.isArray(r.payments) ? r.payments : [])
       .map((p) => parsePosPayment(p, currency))
       .filter((p): p is PosPayment => p !== null),
+    channel: isAggregatorChannel(r.channel) ? r.channel : null,
+    externalOrderId: isAggregatorChannel(r.channel) ? sn(r.externalOrderId) : null,
+    taxRegime: r.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
   };
 }
 

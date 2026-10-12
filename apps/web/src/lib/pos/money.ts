@@ -9,8 +9,18 @@ export function money(minor: bigint, currency: string): string {
 export type QuoteView =
   | { readonly status: 'empty' }
   /** A quote for an older cart may still be shown dimmed while the new one loads. */
-  | { readonly status: 'updating'; readonly previous: PosPricing | null }
-  | { readonly status: 'ready'; readonly pricing: PosPricing }
+  | {
+      readonly status: 'updating';
+      readonly previous: PosPricing | null;
+      /** The last quote's s.9(5) line, kept while the new one loads. */
+      readonly taxNote?: string | null;
+    }
+  | {
+      readonly status: 'ready';
+      readonly pricing: PosPricing;
+      /** AG-05: "Tax paid by Swiggy (9(5))" when the server charged no GST for an app order. */
+      readonly taxNote?: string | null;
+    }
   | {
       readonly status: 'error';
       readonly message: string;

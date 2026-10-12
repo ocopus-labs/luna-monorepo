@@ -28,6 +28,8 @@ export interface CreditNoteRow {
    * number on the order); those were never renumbered.
    */
   creditNoteNumber: string | null;
+  /** AG-04: the app of a refunded app order (its Table 14(b) row). */
+  channel?: string;
   /** Credit-note value (tax inclusive). */
   value: number;
   taxableValue: number;
@@ -56,6 +58,7 @@ interface RefundWithOrder {
       orderNumber: string;
       invoiceNumber: string | null;
       pricing: unknown;
+      channel?: string | null;
     };
   };
 }
@@ -101,6 +104,7 @@ export function creditNoteFor(
     orderId: order.id,
     invoiceNumber: order.invoiceNumber || order.orderNumber,
     creditNoteNumber: refund.creditNoteNumber ?? null,
+    ...(order.channel && { channel: order.channel }),
     value: money(value),
     taxableValue: money(orderTaxableValue(order.pricing).times(ratio)),
     totalTax,
@@ -142,12 +146,24 @@ export function summariseCreditNotes(
 /**
  * Completed refunds of this business refunded within `[start, end)` (a
  * `FinanceRange`: `end` is midnight after the last day, business timezone).
+ *
+ * AG-04: refunds of app orders under s.9(5) are not GST credit notes (the
+ * restaurant charged no GST and issued no tax invoice); they are left out
+ * by default, and `taxRegime: 'ecom_9_5'` loads only them, for the Table
+ * 14(b) net value.
  */
 export async function loadCreditNotes(
   prisma: { refund: Pick<Prisma.TransactionClient['refund'], 'findMany'> },
   restaurantId: string,
-  range: { start: Date; end: Date; timeZone?: string; currency?: string },
+  range: {
+    start: Date;
+    end: Date;
+    timeZone?: string;
+    currency?: string;
+    taxRegime?: 'regular' | 'ecom_9_5';
+  },
 ): Promise<CreditNoteSummary> {
+  const ecom = range.taxRegime === 'ecom_9_5';
   const refunds = await prisma.refund.findMany({
     where: {
       restaurantId,
@@ -161,6 +177,7 @@ export async function loadCreditNotes(
           restaurantId,
           deletedAt: null,
           ...(range.currency ? { currency: range.currency } : {}),
+          taxRegime: ecom ? 'ecom_9_5' : { not: 'ecom_9_5' },
           OR: [
             { invoiceNumber: { not: null } },
             { paymentStatus: { in: [...INVOICED_PAYMENT_STATUSES] } },
@@ -183,6 +200,7 @@ export async function loadCreditNotes(
               orderNumber: true,
               invoiceNumber: true,
               pricing: true,
+              channel: true,
             },
           },
         },

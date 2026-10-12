@@ -1,3 +1,4 @@
+import { aggregatorOrderLabel } from '@ocopus/domain';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,
@@ -55,6 +56,10 @@ export interface PosQuote {
   readonly pricing: PosPricing;
   readonly lines: readonly QuoteLine[];
   readonly loyalty: PosQuoteLoyalty | null;
+  /** AG-05: `ecom_9_5` on an app order: show `taxNote` instead of GST lines. */
+  readonly taxRegime: 'regular' | 'ecom_9_5';
+  /** "Tax paid by Swiggy (9(5))"; null on a regular quote. */
+  readonly taxNote: string | null;
 }
 
 export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
@@ -63,6 +68,8 @@ export function parseQuote(raw: Schema<'OrderQuoteResponseDto'>): PosQuote {
   const l = raw.loyalty;
   return {
     pricing: parsePricing(raw.pricing, currency),
+    taxRegime: raw.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
+    taxNote: raw.taxNote ?? null,
     loyalty: l
       ? {
           enabled: l.enabled === true,
@@ -144,6 +151,10 @@ export interface PosReceipt {
   readonly deliveryFeeMinor: bigint;
   readonly taxMinor: bigint;
   readonly taxLines: readonly TaxLine[];
+  /** AG-03: the s.9(5) line printed instead of GST on an app order; null otherwise. */
+  readonly taxNote: string | null;
+  /** AG-03: "Swiggy #4521" for an app order; null otherwise. */
+  readonly appOrder: string | null;
   readonly totalMinor: bigint;
   readonly payments: readonly ReceiptPayment[];
   readonly paidMinor: bigint;
@@ -198,6 +209,10 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
       : taxMinor !== 0n
         ? [{ label: 'GST', amountMinor: taxMinor }]
         : [],
+    taxNote: r.pricing.taxNote ?? null,
+    appOrder: r.order.channel
+      ? aggregatorOrderLabel(r.order.channel, r.order.externalOrderId)
+      : null,
     totalMinor: m(r.pricing.total),
     payments: r.payments.map((p) => ({
       id: p.id,
@@ -248,6 +263,8 @@ export interface PosKot {
   readonly orderNumber: string;
   readonly dailyNumber: number | null;
   readonly orderType: string;
+  /** AG-03: "SWIGGY #4521" for the ticket header; null on the till's own orders. */
+  readonly appHeader: string | null;
   readonly tableNumber: string | null;
   readonly staffName: string | null;
   readonly printedAt: string;
@@ -266,6 +283,10 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
     orderNumber: k.orderNumber,
     dailyNumber: dailyOf(k.dailyNumber),
     orderType: k.orderType,
+    appHeader:
+      k.orderSource === 'aggregator' && k.channel
+        ? aggregatorOrderLabel(k.channel, k.externalOrderId).toUpperCase()
+        : null,
     tableNumber: k.tableNumber ?? null,
     staffName: k.staffName ?? null,
     printedAt: k.reprintedAt || k.printedAt,

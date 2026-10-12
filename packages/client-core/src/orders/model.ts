@@ -1,4 +1,10 @@
-import { isOpenSelfReport, orderCallNumber } from '@ocopus/domain';
+import {
+  isAggregatorChannel,
+  isOpenSelfReport,
+  orderCallNumber,
+  type AggregatorChannel,
+  type OrderTaxRegime,
+} from '@ocopus/domain';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
 import { dailyOf } from '../pos/till';
 
@@ -82,7 +88,12 @@ export interface OrderView {
   };
   readonly notes: string | null;
   /** BE-OO-28 staff hints on a QR order (`tableNotSeated`, `newDevice`, …); [] elsewhere. */
-  readonly riskFlags: readonly string[];
+  readonly riskFlags: readonly string[];  /** AG-05: the app of an app (Swiggy/Zomato) order; null on every other order. */
+  readonly channel: AggregatorChannel | null;
+  /** The app's own order id (no `#`); null unless `channel` is set. */
+  readonly externalOrderId: string | null;
+  /** `ecom_9_5`: the operator pays the GST (s.9(5)); no tax invoice number. */
+  readonly taxRegime: OrderTaxRegime;
 }
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -193,6 +204,9 @@ export function parseOrder(raw: unknown): OrderView {
     riskFlags: Array.isArray(r.riskFlags)
       ? r.riskFlags.filter((f): f is string => typeof f === 'string')
       : [],
+    channel: isAggregatorChannel(r.channel) ? r.channel : null,
+    externalOrderId: isAggregatorChannel(r.channel) ? sn(r.externalOrderId) : null,
+    taxRegime: r.taxRegime === 'ecom_9_5' ? 'ecom_9_5' : 'regular',
   };
 }
 

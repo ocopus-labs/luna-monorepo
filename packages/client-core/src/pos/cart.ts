@@ -1,5 +1,10 @@
 import type { Schema } from '@ocopus/contract';
-import type { OrderDiscountType, OrderPriority, OrderType } from '@ocopus/domain';
+import type {
+  AggregatorChannel,
+  OrderDiscountType,
+  OrderPriority,
+  OrderType,
+} from '@ocopus/domain';
 import { fromMinorUnits } from '../format/money';
 import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
 import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';
@@ -76,6 +81,16 @@ export interface PosCart {
     readonly orderId: string;
     readonly orderNumber: string;
     readonly tableNumber: string | null;
+  } | null;
+  /**
+   * AG-05: an order a delivery app (Swiggy, Zomato) took, keyed in here.
+   * Sent as `orderSource: 'aggregator'`; the server prices it with no GST
+   * (s.9(5)), records it paid to the app, and refuses a table, customer,
+   * coupon or points on it. `externalOrderId` is the app's id as typed.
+   */
+  readonly app?: {
+    readonly channel: AggregatorChannel;
+    readonly externalOrderId: string;
   } | null;
 }
 
@@ -204,13 +219,30 @@ export function updateLineChoices(
 export type CartContextPatch = Partial<
   Pick<
     PosCart,
-    'orderType' | 'tableId' | 'customerId' | 'discount' | 'priority' | 'couponCode' | 'pointsToRedeem'
+    | 'orderType'
+    | 'tableId'
+    | 'customerId'
+    | 'discount'
+    | 'priority'
+    | 'couponCode'
+    | 'pointsToRedeem'
+    | 'app'
   >
 >;
 
 export function setContext(cart: PosCart, patch: CartContextPatch): PosCart {
   if (isLocked(cart)) return cart;
   const next: { -readonly [K in keyof PosCart]: PosCart[K] } = { ...cart, ...patch };
+  // An app order is the app's delivery: never dine-in, and none of our own
+  // customer, coupon or points on it (the server refuses them too).
+  if (next.app) {
+    if (next.orderType !== 'delivery' && next.orderType !== 'takeaway') next.orderType = 'delivery';
+    next.customerId = null;
+    next.couponCode = null;
+    next.pointsToRedeem = null;
+  }
+  // Choosing another order type leaves the app.
+  if ('orderType' in patch && !('app' in patch) && cart.app) next.app = null;
   // A table only belongs to dine-in.
   if (next.orderType !== 'dine_in') next.tableId = null;
   // Points belong to the customer they were offered to (D5).
@@ -342,6 +374,7 @@ export function quoteBody(
   return {
     orderType: cart.orderType,
     items: buildOrderItems(cart, menu),
+    ...(cart.app ? { orderSource: 'aggregator' as const, channel: cart.app.channel } : {}),
     ...(cart.customerId ? { customerId: cart.customerId } : {}),
     ...(discount ? { discount } : {}),
     ...(coupon ? { couponCode: coupon } : {}),
@@ -365,6 +398,7 @@ export function createBody(
     ...(cart.tableId && extra.tableNumber ? { tableNumber: extra.tableNumber } : {}),
     ...(cart.priority && cart.priority !== 'normal' ? { priority: cart.priority } : {}),
     ...(managerApprovalToken ? { managerApprovalToken } : {}),
+    ...(cart.app ? { externalOrderId: cart.app.externalOrderId } : {}),
   };
 }
 
@@ -384,6 +418,8 @@ export function cartHash(cart: PosCart, version: MenuVersion): string {
     ...(cart.couponCode || cart.pointsToRedeem
       ? [{ coupon: cart.couponCode ?? null, points: cart.pointsToRedeem ?? null }]
       : []),
+    // An app order prices differently (no GST, no service charge).
+    ...(cart.app ? [{ app: cart.app.channel, id: cart.app.externalOrderId }] : []),
     cart.lines.map((l) => [
       l.menuItemId,
       l.quantity,

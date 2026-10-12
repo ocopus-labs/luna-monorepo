@@ -20,5 +20,6 @@ export function tenderOptions(tenders: readonly ManualTender[]): TenderOption[] 
 }
 
 export function tenderLabel(t: TenderChoice | string): string {
+  if (t === 'aggregator') return 'Paid to app';
   return t === 'split' ? 'Split' : (TENDER_LABELS[t as ManualTender] ?? t);
 }

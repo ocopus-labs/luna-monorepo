@@ -1086,6 +1086,16 @@ model Order {
   /// they look the order up by this column alone. Null on staff orders and on
   /// orders split off another (the token stays with the order it was issued to).
   trackingToken           String?                @unique @map("tracking_token")
+  /// AG-02: the delivery app of an `aggregator` order (`AGGREGATOR_CHANNELS`:
+  /// swiggy | zomato | other); null on every other order. Not `orderChannel`,
+  /// the older free-text analytics label.
+  channel                 String?
+  /// AG-02: the app's own order id, normalised (`normalizeExternalOrderId`).
+  /// Unique per business and channel, so one app order is keyed in once.
+  externalOrderId         String?                @map("external_order_id")
+  /// AG-02: `ORDER_TAX_REGIMES`, set by the server only. `ecom_9_5`: the
+  /// operator pays the GST (s.9(5)); no output GST, GSTR-1 Table 14(b).
+  taxRegime               String                 @default("regular") @map("tax_regime")
   createdAt               DateTime               @default(now()) @map("created_at")
   updatedAt               DateTime               @updatedAt @map("updated_at")
   customer                Customer?              @relation(fields: [customerId], references: [id])
@@ -1103,6 +1113,7 @@ model Order {
   @@unique([restaurantId, idempotencyKey])
   @@unique([restaurantId, invoiceNumber])
   @@unique([restaurantId, businessDay, dailyNumber])
+  @@unique([restaurantId, channel, externalOrderId])
   @@index([restaurantId, createdAt(sort: Desc)])
   @@index([orderNumber])
   @@index([customerId])

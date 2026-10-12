@@ -594,7 +594,11 @@ export async function rejectSelfReport(
   );
 }
 
-export type RefundMethod = 'original' | 'cash' | 'card' | 'upi' | 'other';
+/**
+ * `aggregator`: back to the app (Swiggy/Zomato), the only way an app
+ * payment is refunded (AG-02); never offered for any other payment.
+ */
+export type RefundMethod = 'original' | 'cash' | 'card' | 'upi' | 'other' | 'aggregator';
 
 export interface RefundInput {
   readonly paymentId: string;

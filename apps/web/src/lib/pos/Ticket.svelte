@@ -36,6 +36,8 @@
   } from '@ocopus/ui';
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import type { Snippet } from 'svelte';
+  import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain';
+  import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import { money, type QuoteView } from './money';
   import type { TicketPromotions } from './promotions';
@@ -82,6 +84,11 @@
     notice?: Snippet;
     onDone?: () => void;
     onOrderType: (t: OrderType) => void;
+    /**
+     * AG-05: "Online app" in the order type menu (Swiggy, Zomato); absent
+     * when the caller can't sell or no app is switched on.
+     */
+    onOnlineApp?: (() => void) | null;
     onTable: () => void;
     onCustomer: () => void;
     onSelect: (lineId: string | null) => void;
@@ -135,6 +142,7 @@
     notice,
     onDone,
     onOrderType,
+    onOnlineApp = null,
     onTable,
     onCustomer,
     onSelect,
@@ -178,8 +186,15 @@
   const ready = $derived(quote.status === 'ready' && !busy && !blockedReason);
   const dineInNeedsTable = $derived(mode === 'dine_in' && !cart.tableId);
   let gstOpen = $state(false);
-  const couponsOn = $derived(!!promotions?.couponsOn && !round);
-  const pointsInfo = $derived(round ? null : (promotions?.points ?? null));
+  /** AG-05: an app order (Swiggy/Zomato): paid to the app, no GST, none of our promotions. */
+  const app = $derived(round ? null : (cart.app ?? null));
+  const appLabel = $derived(app ? AGGREGATOR_CHANNEL_INFO[app.channel].label : null);
+  /** The server's s.9(5) line: shown in place of GST, only when the quote says so. */
+  const taxNote = $derived(
+    quote.status === 'ready' || quote.status === 'updating' ? (quote.taxNote ?? null) : null,
+  );
+  const couponsOn = $derived(!!promotions?.couponsOn && !round && !app);
+  const pointsInfo = $derived(round || app ? null : (promotions?.points ?? null));
   /** The coupon on the cart; its amount is the quote's. */
   const couponCode = $derived(cart.couponCode ?? null);
   const pointsOnBill = $derived(cart.pointsToRedeem ?? null);
@@ -398,26 +413,61 @@
                   variant="outline"
                   class="h-12 shrink-0 gap-2 rounded-xl px-3 text-sm shadow-none"
                   disabled={readOnly}
-                  aria-label="Order type: {ORDER_TYPE_LABELS[cart.orderType]}"
+                  aria-label="Order type: {app ? 'Online app' : ORDER_TYPE_LABELS[cart.orderType]}"
                 >
-                  {ORDER_TYPE_LABELS[cart.orderType]}
+                  {app ? 'Online app' : ORDER_TYPE_LABELS[cart.orderType]}
                   <Icon name="chevron-down" size={16} class="text-muted-foreground" />
                 </Button>
               {/snippet}
             </DropdownMenu.Trigger>
-            <DropdownMenu.Content align="start" class="min-w-48">
+            <DropdownMenu.Content align="start" class="min-w-52">
               {#each orderTypes as t (t)}
-                <DropdownMenu.Item onSelect={() => onOrderType(t)}>
-                  <Icon name="check" class={cart.orderType === t ? 'opacity-100' : 'opacity-0'} />
+                <DropdownMenu.Item class="min-h-12" onSelect={() => onOrderType(t)}>
+                  <Icon
+                    name="check"
+                    class={!app && cart.orderType === t ? 'opacity-100' : 'opacity-0'}
+                  />
                   {ORDER_TYPE_LABELS[t]}
                 </DropdownMenu.Item>
               {/each}
+              {#if onOnlineApp}
+                <DropdownMenu.Separator />
+                <DropdownMenu.Item
+                  class="min-h-12 py-1.5"
+                  onSelect={onOnlineApp}
+                  data-online-app-item
+                >
+                  <Icon name="check" class={app ? 'opacity-100' : 'opacity-0'} />
+                  <span class="flex flex-col">
+                    <span>Online app</span>
+                    <span class="text-xs text-muted-foreground">An order a delivery app took</span>
+                  </span>
+                </DropdownMenu.Item>
+              {/if}
             </DropdownMenu.Content>
           </DropdownMenu.Root>
         {:else}
           <span class="flex h-12 shrink-0 items-center gap-2 px-1 text-sm text-muted-foreground">
             <Icon name="takeaway" size={20} />{ORDER_TYPE_LABELS[cart.orderType]}
           </span>
+        {/if}
+        {#if app}
+          <!-- The app and its order id; tap to change either. -->
+          <Button
+            variant="outline"
+            class="h-12 min-w-0 flex-1 justify-start gap-2 rounded-xl px-2.5 text-sm shadow-none"
+            disabled={readOnly || !onOnlineApp}
+            aria-label="App order: {appLabel} #{app.externalOrderId}. Change"
+            onclick={() => onOnlineApp?.()}
+            data-app-chip
+          >
+            <AppOrderChip
+              channel={app.channel}
+              externalOrderId={app.externalOrderId}
+              class="border-0 bg-transparent px-0"
+            />
+            <Icon name="edit" size={16} class="ml-auto shrink-0 text-muted-foreground" />
+          </Button>
         {/if}
         {#if cart.orderType === 'dine_in'}
           {@render chip(
@@ -428,7 +478,7 @@
             table ? `Table: ${table.name}` : 'Choose a table',
           )}
         {/if}
-        {#if showCustomer}
+        {#if showCustomer && !app}
           {@render chip(
             customerLoading ? 'Loading…' : 'Customer',
             customer ? `${customer.name} ${masked(customer.phone)}`.trim() : null,
@@ -860,7 +910,16 @@
                 <dd class="text-foreground tabular-nums">{m(pricing.serviceChargeMinor)}</dd>
               </div>
             {/if}
-            {#if narrow && pricing.taxLines.length > 1}
+            {#if taxNote && pricing.taxMinor === 0n}
+              <!-- s.9(5): the app pays the GST on this sale; nothing is charged here. -->
+              <div class="flex items-center justify-between gap-3" data-tax-95>
+                <dt class="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                  <Icon name="info" size={16} class="shrink-0" />
+                  <span class="truncate">{taxNote}</span>
+                </dt>
+                <dd class="shrink-0 text-muted-foreground">No GST</dd>
+              </div>
+            {:else if narrow && pricing.taxLines.length > 1}
               <div class="flex items-center justify-between gap-3">
                 <dt>
                   <Button
@@ -924,7 +983,7 @@
         <Icon name="lock" size={16} class="text-muted-foreground" />{payingLabel}
       </p>
     {:else}
-      {#if canPay && mode !== 'round' && tenders.length > 0 && cart.lines.length > 0}
+      {#if canPay && mode !== 'round' && !app && tenders.length > 0 && cart.lines.length > 0}
         <TenderTiles
           value={tender}
           options={tenders}
@@ -944,8 +1003,16 @@
             aria-keyshortcuts="F10"
             onclick={onCharge}
           >
-            <span class="flex items-center gap-2">
-              {busy ? 'Placing order…' : locked ? 'Retry order' : 'Charge'}
+            <span class="flex min-w-0 items-center gap-2">
+              <span class="truncate"
+                >{busy
+                  ? 'Placing order…'
+                  : locked
+                    ? 'Retry order'
+                    : app
+                      ? `Mark paid to ${aggregatorPayee(app.channel)}`
+                      : 'Charge'}</span
+              >
               {#if showKeys && !busy}<Kbd
                   class="border-primary-foreground/30 bg-primary-foreground/15 text-primary-foreground"
                   >F10</Kbd

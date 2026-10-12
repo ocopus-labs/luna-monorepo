@@ -1,3 +1,4 @@
+import { section95BillLine } from '@ocopus/domain';
 import {
   Injectable,
   Logger,
@@ -100,6 +101,10 @@ export class ReceiptDeliveryService {
       total: pricing.total ?? pricing.grandTotal ?? 0,
       paymentMethod: latestPayment?.method || 'unpaid',
       amountPaid: latestPayment ? Number(latestPayment.amount) : 0,
+      // AG-03: a 9(5) app order is a bill with the operator's GST line.
+      ...(order.taxRegime === 'ecom_9_5' && {
+        taxNote: section95BillLine(order.channel),
+      }),
     };
 
     // Generate PDF

@@ -21,6 +21,12 @@
   {#if kot}
     <article class="flex flex-col gap-2 font-mono text-sm">
       <header class="flex flex-col gap-0.5 border-b border-dashed pb-2">
+        {#if kot.appHeader}
+          <!-- AG-03: the app and its order id, so the bag matches the rider's phone. -->
+          <p class="border-y-2 border-foreground py-1 text-center text-lg font-bold tracking-wide">
+            {kot.appHeader}
+          </p>
+        {/if}
         <p class="text-base font-bold">
           {kot.isReprint ? 'KOT · REPRINT' : 'KOT'} · Order {callNumber(kot)}
         </p>
