@@ -1,3 +1,5 @@
+import { ApiProperty } from '@nestjs/swagger';
+import { AGGREGATOR_CHANNELS, ORDER_TAX_REGIMES } from '@ocopus/domain';
 import type {
   AggregatorChannel,
   OrderTaxRegime,
@@ -126,6 +128,7 @@ export class OrderQuoteResponseDto {
    * AG-02: the server's tax treatment for this cart. `ecom_9_5` (an app
    * order): no GST is charged; show `taxNote` in place of the GST lines.
    */
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
   taxRegime?: OrderTaxRegime;
   /** AG-03: "Tax paid by Swiggy (9(5))" on a 9(5) quote; null otherwise. */
   taxNote?: string | null;
@@ -147,6 +150,7 @@ export class OrderDto {
   staffName?: string | null;
   orderSource: OrderSource;
   /** AG-02: the delivery app of an `aggregator` order; null otherwise. */
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
   channel?: AggregatorChannel | null;
   /** AG-02: the app's own order id (normalised, no `#`); null otherwise. */
   externalOrderId?: string | null;
@@ -154,6 +158,7 @@ export class OrderDto {
    * AG-02: `ecom_9_5` when the e-commerce operator pays the GST (s.9(5)):
    * the order has no output GST and no tax invoice number.
    */
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
   taxRegime?: OrderTaxRegime;
   orderType: OrderType;
   status: OrderStatus;
@@ -352,6 +357,7 @@ export class KotPayloadDto {
   orderType: string;
   /** AG-03: `aggregator` puts "SWIGGY #4521" on the ticket header. */
   orderSource?: string;
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
   channel?: AggregatorChannel | null;
   externalOrderId?: string | null;
   /** The kitchen lines: not cancelled and not ready to serve (those skip the kitchen). */
@@ -395,8 +401,10 @@ export class OrderReceiptOrderDto {
   currency: string;
   createdAt: Date;
   /** AG-03: the app and its order id, for the bill header; null on other orders. */
+  @ApiProperty({ enum: AGGREGATOR_CHANNELS, required: false, nullable: true })
   channel?: AggregatorChannel | null;
   externalOrderId?: string | null;
+  @ApiProperty({ enum: ORDER_TAX_REGIMES, required: false })
   taxRegime?: OrderTaxRegime;
 }
 

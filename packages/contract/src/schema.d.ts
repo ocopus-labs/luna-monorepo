@@ -14120,7 +14120,7 @@ export interface components {
         };
         KotPayloadDto: {
             /** @enum {string|null} */
-            channel?: "other" | "swiggy" | "zomato" | null;
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             /** @description BE-ORD-11 call number; null on older orders. */
@@ -14996,7 +14996,7 @@ export interface components {
              * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
              * @enum {string|null}
              */
-            channel?: "other" | "swiggy" | "zomato" | null;
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -15081,7 +15081,7 @@ export interface components {
              * @description AG-02: the delivery app of an `aggregator` order; null otherwise.
              * @enum {string|null}
              */
-            channel?: "other" | "swiggy" | "zomato" | null;
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;
@@ -15296,7 +15296,7 @@ export interface components {
              * @description AG-03: the app and its order id, for the bill header; null on other orders.
              * @enum {string|null}
              */
-            channel?: "other" | "swiggy" | "zomato" | null;
+            channel?: "swiggy" | "zomato" | "other" | null;
             /** Format: date-time */
             createdAt: string;
             currency: string;

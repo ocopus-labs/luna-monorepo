@@ -3915,9 +3915,9 @@ export const zKotItemDto = z.object({
 
 export const zKotPayloadDto = z.object({
     channel: z.enum([
-        'other',
         'swiggy',
-        'zomato'
+        'zomato',
+        'other'
     ]).optional(),
     createdAt: z.iso.datetime(),
     dailyNumber: z.number().nullish(),
@@ -4876,9 +4876,9 @@ export const zOrderReceiptLineDto = z.object({
 
 export const zOrderReceiptOrderDto = z.object({
     channel: z.enum([
-        'other',
         'swiggy',
-        'zomato'
+        'zomato',
+        'other'
     ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
@@ -5005,9 +5005,9 @@ export const zOrderDetailDto = z.object({
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
     channel: z.enum([
-        'other',
         'swiggy',
-        'zomato'
+        'zomato',
+        'other'
     ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),
@@ -5084,9 +5084,9 @@ export const zOrderDto = z.object({
     balanceDue: z.string(),
     businessDay: z.string().nullish(),
     channel: z.enum([
-        'other',
         'swiggy',
-        'zomato'
+        'zomato',
+        'other'
     ]).optional(),
     createdAt: z.iso.datetime(),
     currency: z.string(),

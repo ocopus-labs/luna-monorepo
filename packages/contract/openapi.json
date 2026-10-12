@@ -16665,9 +16665,9 @@
         "properties": {
           "channel": {
             "enum": [
-              "other",
               "swiggy",
-              "zomato"
+              "zomato",
+              "other"
             ],
             "nullable": true,
             "type": "string"
@@ -19653,9 +19653,9 @@
           "channel": {
             "description": "AG-02: the delivery app of an `aggregator` order; null otherwise.",
             "enum": [
-              "other",
               "swiggy",
-              "zomato"
+              "zomato",
+              "other"
             ],
             "nullable": true,
             "type": "string"
@@ -19891,9 +19891,9 @@
           "channel": {
             "description": "AG-02: the delivery app of an `aggregator` order; null otherwise.",
             "enum": [
-              "other",
               "swiggy",
-              "zomato"
+              "zomato",
+              "other"
             ],
             "nullable": true,
             "type": "string"
@@ -20585,9 +20585,9 @@
           "channel": {
             "description": "AG-03: the app and its order id, for the bill header; null on other orders.",
             "enum": [
-              "other",
               "swiggy",
-              "zomato"
+              "zomato",
+              "other"
             ],
             "nullable": true,
             "type": "string"
