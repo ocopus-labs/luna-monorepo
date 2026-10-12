@@ -103,7 +103,8 @@
     placeOfSupply: t.gstConfig.placeOfSupply || t.regionCode,
     defaultTaxRate: String(t.defaultTaxRate || 5),
     invoicePrefix: t.invoicePrefix || 'INV',
-    financialYearStart: String(t.financialYearStart || 4),
+    // Resolved by the API: the stored month, or April for an Indian business.
+    financialYearStart: String(t.financialYearStart),
     compositionScheme: t.gstConfig.compositionScheme,
     eInvoiceEnabled: t.gstConfig.eInvoiceEnabled,
     autoGenerateEinvoice: t.gstConfig.autoGenerateEinvoice,

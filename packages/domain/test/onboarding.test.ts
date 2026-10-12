@@ -13,7 +13,35 @@ import {
   businessTimeZoneFor,
   isIndianBusiness,
   isUnsetTimeZone,
+  DEFAULT_FINANCIAL_YEAR_START,
+  INDIA_FINANCIAL_YEAR_START,
+  defaultFinancialYearStart,
+  financialYearStartFor,
 } from '../src';
+
+describe('financial year start default (India: April)', () => {
+  it('April for a clearly Indian business, January elsewhere', () => {
+    expect(INDIA_FINANCIAL_YEAR_START).toBe(4);
+    expect(DEFAULT_FINANCIAL_YEAR_START).toBe(1);
+    expect(defaultFinancialYearStart({ country: 'in' })).toBe(4);
+    expect(defaultFinancialYearStart({ country: 'IN', currency: 'USD' })).toBe(4);
+    expect(defaultFinancialYearStart({ currency: 'INR' })).toBe(4);
+    expect(defaultFinancialYearStart({ taxRegime: 'gst_india' })).toBe(4);
+    expect(defaultFinancialYearStart({ country: 'us', currency: 'INR' })).toBe(1);
+    expect(defaultFinancialYearStart({ country: 'uk', currency: 'GBP' })).toBe(1);
+    expect(defaultFinancialYearStart({})).toBe(1);
+  });
+
+  it('a stored month always wins, January included; junk falls back to the default', () => {
+    expect(financialYearStartFor(1, { country: 'in' })).toBe(1);
+    expect(financialYearStartFor(7, { country: 'in' })).toBe(7);
+    expect(financialYearStartFor(4, { country: 'us' })).toBe(4);
+    for (const junk of [undefined, null, 0, 13, 4.5, '4', NaN]) {
+      expect(financialYearStartFor(junk, { country: 'in' })).toBe(4);
+      expect(financialYearStartFor(junk, { country: 'us' })).toBe(1);
+    }
+  });
+});
 
 describe('business time zone default (FY boundary in IST)', () => {
   it('treats empty and UTC aliases as unset', () => {

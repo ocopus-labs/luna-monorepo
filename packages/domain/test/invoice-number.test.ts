@@ -272,3 +272,77 @@ describe('uniqueness within a financial year across the switch', () => {
     expect(a.size).toBe(4 * 2 * 2000);
   });
 });
+
+describe('switching the FY start from January to April (Indian default, 2026-10)', () => {
+  // A business that numbered on the calendar year (`2026`) moves to April–March
+  // (`2026-27`). Counters are keyed by the FY label, so the new year starts its
+  // own counter at 1. Proof that nothing the new series issues equals a number
+  // the old series already issued, for every invoice/note series, prefix shape
+  // and digit-count boundary, over every realistic year.
+  const prefixes = ['INV', '', 'A', 'ABCD', 'RESTO-KOL', 'INV/2026', 'C', 'D', '2026'];
+  const seqs = [...BOUNDARY_SEQS, 2, 42, 1234, 12345];
+  const series: GstDocumentSeries[] = ['invoice', 'credit_note', 'debit_note'];
+  const years = Array.from({ length: 2099 - 2024 + 1 }, (_, i) => 2024 + i);
+
+  it('the two label shapes never coincide, so the counters never share a row', () => {
+    const calendar = new Set(years.map((y) => financialYearLabel(1, y, 6)));
+    for (const y of years) {
+      for (const month of [1, 3, 4, 12]) {
+        expect(calendar.has(financialYearLabel(4, y, month))).toBe(false);
+      }
+    }
+  });
+
+  it('no number issued on the calendar year equals one issued on April–March', () => {
+    const issued = new Set<string>();
+    for (const y of years) {
+      for (const prefix of prefixes) {
+        for (const s of series) {
+          for (const sequence of seqs) {
+            issued.add(
+              invoiceNumberFor({ prefix, financialYear: String(y), financialYearStart: 1, sequence, series: s })
+                .number,
+            );
+          }
+        }
+      }
+    }
+    let checked = 0;
+    for (const y of years) {
+      const fy = financialYearLabel(4, y, 4);
+      for (const prefix of prefixes) {
+        for (const s of series) {
+          for (const sequence of seqs) {
+            const { number } = invoiceNumberFor({
+              prefix,
+              financialYear: fy,
+              financialYearStart: 4,
+              sequence,
+              series: s,
+            });
+            if (issued.has(number)) throw new Error(`${fy} ${prefix} ${s} ${sequence} reuses ${number}`);
+            checked++;
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(30_000);
+  });
+
+  it('the switch month: October 2026 is `2026` before and `2026-27` after', () => {
+    expect(financialYearLabel(1, 2026, 10)).toBe('2026');
+    expect(financialYearLabel(4, 2026, 10)).toBe('2026-27');
+    // The first number after the switch restarts at 1 in its own series.
+    expect(
+      invoiceNumberFor({ prefix: 'INV', financialYear: '2026', financialYearStart: 1, sequence: 1 }).number,
+    ).toBe('INV/2026/0001');
+    expect(
+      invoiceNumberFor({ prefix: 'INV', financialYear: '2026-27', financialYearStart: 4, sequence: 1 }).number,
+    ).toBe('INV/2026-27/0001');
+  });
+
+  it('switching back (April → January) lands on the calendar counter again, which only counts up', () => {
+    // Same label → same counter row → the next sequence is lastNumber + 1.
+    expect(financialYearLabel(1, 2026, 11)).toBe(financialYearLabel(1, 2026, 2));
+  });
+});

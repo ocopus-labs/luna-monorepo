@@ -109,8 +109,12 @@ export class UpdateTaxSettingsDto {
   })
   invoicePrefix?: string;
 
+  /**
+   * Month (1–12) the financial year starts in. Never chosen: April (4) for an
+   * Indian business, January (1) elsewhere.
+   */
   @IsOptional()
-  @IsNumber()
+  @IsInt()
   @Min(1)
   @Max(12)
   financialYearStart?: number;

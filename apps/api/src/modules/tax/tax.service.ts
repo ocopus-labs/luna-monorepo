@@ -19,7 +19,10 @@ import {
 import type { Prisma } from '@prisma/client';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import type { TaxSettings, TaxRegime } from './interfaces';
-import { DEFAULT_TAX_SETTINGS } from './interfaces';
+import {
+  resolveTaxSettings,
+  TAX_SETTINGS_ROW_SELECT,
+} from './utils/tax-settings';
 import { REGIME_CONFIGS } from './utils/regime-config';
 import { validateRegistrationNumber } from './utils/tax-validators';
 import {
@@ -96,7 +99,7 @@ export class TaxService {
   ): Promise<TaxSettings & { version: number }> {
     const restaurant = await this.prisma.restaurant.findUnique({
       where: { id: businessId },
-      select: { settings: true },
+      select: TAX_SETTINGS_ROW_SELECT,
     });
 
     if (!restaurant) {
@@ -105,8 +108,7 @@ export class TaxService {
 
     const settings = restaurant.settings as Record<string, unknown>;
     return {
-      ...DEFAULT_TAX_SETTINGS,
-      ...(settings?.tax as Partial<TaxSettings>),
+      ...resolveTaxSettings(restaurant),
       version: settingsVersionOf(settings, 'tax'),
     };
   }
@@ -146,14 +148,33 @@ export class TaxService {
     return this.prisma.$transaction(async (tx) => {
       const existingSettings = await readSettingsForUpdate(tx, businessId);
       assertSettingsVersion(existingSettings, 'tax', expectedVersion);
-      const currentTax = {
-        ...DEFAULT_TAX_SETTINGS,
-        ...(existingSettings?.tax as Partial<TaxSettings>),
-      };
+      const locale = await tx.restaurant.findUnique({
+        where: { id: businessId },
+        select: { currency: true, address: true },
+      });
+      const storedTax = (existingSettings?.tax ?? {}) as Partial<TaxSettings>;
+      const currentTax = resolveTaxSettings({
+        ...locale,
+        settings: existingSettings,
+      });
+      // An FY start the business never chose follows the merged regime and
+      // the business's country (April in India), and is stored from now on,
+      // so a save that doesn't send it (switching tax off, MCP) can't pin
+      // January.
+      const financialYearStart =
+        updates.financialYearStart ??
+        resolveTaxSettings({
+          ...locale,
+          settings: {
+            ...existingSettings,
+            tax: { ...storedTax, ...updates },
+          },
+        }).financialYearStart;
 
       const newTax: TaxSettings = {
         ...currentTax,
         ...updates,
+        financialYearStart,
         // Merge nested configs rather than replacing
         ...(updates.gstConfig && {
           gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },

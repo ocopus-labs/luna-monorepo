@@ -1,8 +1,8 @@
 import type { Prisma } from '@prisma/client';
 import { DEFAULT_INVOICE_PREFIX, type GstDocumentSeries } from '@ocopus/domain';
 import type { TaxSettings } from '../interfaces';
-import { DEFAULT_TAX_SETTINGS } from '../interfaces';
 import { financialYearFor, formatInvoiceNumber } from './invoice-number';
+import { resolveTaxSettings, TAX_SETTINGS_ROW_SELECT } from './tax-settings';
 
 /**
  * GST credit-note numbers for refunds (CGST Rule 53, Section 34).
@@ -79,14 +79,10 @@ async function issueGstNoteNumberInTx(
 ): Promise<IssuedGstNote | null> {
   const restaurant = await tx.restaurant.findUnique({
     where: { id: businessId },
-    select: { settings: true, timezone: true },
+    select: { ...TAX_SETTINGS_ROW_SELECT, timezone: true },
   });
   if (!restaurant) return null;
-  const settings = restaurant.settings as Record<string, unknown> | null;
-  const taxSettings: TaxSettings = {
-    ...DEFAULT_TAX_SETTINGS,
-    ...(settings?.tax as Partial<TaxSettings>),
-  };
+  const taxSettings: TaxSettings = resolveTaxSettings(restaurant);
   const financialYear = financialYearFor(
     taxSettings.financialYearStart,
     at,

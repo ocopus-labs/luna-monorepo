@@ -314,6 +314,23 @@ describe('BusinessService — create persists onboarding settings', () => {
     expect(restaurantCreate.mock.calls[0][0].data.timezone).toBe('UTC');
   });
 
+  it('an Indian business starts its financial year in April (invoices 2026-27)', async () => {
+    await service.create(BASE_DTO as never, 'user-1');
+    expect(settingsWritten().tax).toEqual({ financialYearStart: 4 });
+  });
+
+  it('another country keeps the calendar-year default and stores no tax block', async () => {
+    await service.create(
+      {
+        ...BASE_DTO,
+        address: { ...BASE_DTO.address, country: 'uk' },
+        settings: { ...BASE_DTO.settings, currency: 'GBP' },
+      } as never,
+      'user-1',
+    );
+    expect(settingsWritten()).not.toHaveProperty('tax');
+  });
+
   it('omits the optional keys entirely when not supplied', async () => {
     await service.create(BASE_DTO as never, 'user-1');
 

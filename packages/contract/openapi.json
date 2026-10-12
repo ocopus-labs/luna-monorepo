@@ -27949,7 +27949,7 @@
             "type": "boolean"
           },
           "financialYearStart": {
-            "description": "Month the financial year starts (1–12).",
+            "description": "Month the financial year starts (1–12). When the business never chose\none: April (4) for an Indian business, January (1) elsewhere.",
             "type": "number"
           },
           "gstConfig": {
@@ -31320,6 +31320,7 @@
             "type": "number"
           },
           "financialYearStart": {
+            "description": "Month (1–12) the financial year starts in. Never chosen: April (4) for an\nIndian business, January (1) elsewhere.",
             "maximum": 12,
             "minimum": 1,
             "type": "number"

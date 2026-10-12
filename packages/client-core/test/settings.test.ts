@@ -266,6 +266,13 @@ describe('settings parsers', () => {
     expect(t.financialYearStart).toBe(4);
   });
 
+  it('tax view keeps the FY month the API sent, January included', () => {
+    expect(parseTaxSettingsView({ settings: { regime: 'gst_india', financialYearStart: 1 } }).financialYearStart).toBe(1);
+    expect(parseTaxSettingsView({ settings: { regime: 'vat_uk', financialYearStart: 4 } }).financialYearStart).toBe(4);
+    // No month and not GST: the calendar year, like the API elsewhere.
+    expect(parseTaxSettingsView({ settings: { regime: 'vat_uk' } }).financialYearStart).toBe(1);
+  });
+
   it('features view keeps the grace date', () => {
     expect(
       parseFeaturesView({ graceActive: true, graceExpiresAt: '2026-10-20T00:00:00.000Z' })
