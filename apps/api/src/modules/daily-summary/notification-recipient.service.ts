@@ -120,9 +120,14 @@ export class NotificationRecipientService {
       rows.map((r) => r.userId),
     );
     return {
-      recipients: rows.map((r) => this.view(r, roles.get(r.userId) ?? null, actor.userId)),
-      used: rows.filter((r) => r.status === 'active' || r.status === 'pending').length,
-      cap: DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ?? DAILY_SUMMARY_RECIPIENT_CAPS.FREE,
+      recipients: rows.map((r) =>
+        this.view(r, roles.get(r.userId) ?? null, actor.userId),
+      ),
+      used: rows.filter((r) => r.status === 'active' || r.status === 'pending')
+        .length,
+      cap:
+        DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ??
+        DAILY_SUMMARY_RECIPIENT_CAPS.FREE,
     };
   }
 
@@ -163,7 +168,11 @@ export class NotificationRecipientService {
     dto: CreateNotificationRecipientDto,
     actor: RecipientActor,
   ): Promise<NotificationRecipientViewDto> {
-    const membership = await resolveBusinessMembership(this.prisma, dto.userId, restaurantId);
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      dto.userId,
+      restaurantId,
+    );
     if (!membership || !canReceiveDailySummary(membership.role)) {
       throw new ForbiddenException({
         code: 'RECIPIENT_ROLE_NOT_ALLOWED',
@@ -185,7 +194,8 @@ export class NotificationRecipientService {
           feature: 'daily-summary',
           requiredTier: 'STARTER',
           details: { feature: 'daily-summary', requiredTier: 'STARTER' },
-          message: 'WhatsApp summaries are on Starter and up. Add an email recipient instead.',
+          message:
+            'WhatsApp summaries are on Starter and up. Add an email recipient instead.',
         });
       }
       this.assertWhatsappAvailable();
@@ -201,7 +211,9 @@ export class NotificationRecipientService {
       address = normalizeRecipientEmail(user.email);
     }
     const hash = notificationAddressHash(dto.channel, address);
-    const cap = DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ?? DAILY_SUMMARY_RECIPIENT_CAPS.FREE;
+    const cap =
+      DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ??
+      DAILY_SUMMARY_RECIPIENT_CAPS.FREE;
     const now = new Date();
     const whatsapp = dto.channel === 'whatsapp';
 
@@ -234,7 +246,9 @@ export class NotificationRecipientService {
           tx.notificationRecipient.count({
             where: { restaurantId, status: { in: ['active', 'pending'] } },
           }),
-          tx.notificationRecipient.count({ where: { restaurantId, status: 'pending' } }),
+          tx.notificationRecipient.count({
+            where: { restaurantId, status: 'pending' },
+          }),
         ]);
         if (used >= cap) {
           throw new ConflictException({
@@ -246,22 +260,31 @@ export class NotificationRecipientService {
         if (whatsapp && pending >= DAILY_SUMMARY_LIMITS.pendingMax) {
           throw new ConflictException({
             code: 'RECIPIENT_LIMIT_REACHED',
-            details: { limit: DAILY_SUMMARY_LIMITS.pendingMax, kind: 'pending', tier: actor.tier },
-            message: 'Five numbers are waiting for their code. Verify or remove one first.',
+            details: {
+              limit: DAILY_SUMMARY_LIMITS.pendingMax,
+              kind: 'pending',
+              tier: actor.tier,
+            },
+            message:
+              'Five numbers are waiting for their code. Verify or remove one first.',
           });
         }
         const data = {
           userId: dto.userId,
           addressEnc: encryptField(address),
           addressLast4: whatsapp ? address.replace(/\D/g, '').slice(-4) : '',
-          status: (whatsapp ? 'pending' : 'active') as NotificationRecipientStatus,
+          status: (whatsapp
+            ? 'pending'
+            : 'active') as NotificationRecipientStatus,
           verifiedAt: whatsapp ? null : now,
           optInAt: whatsapp ? null : now,
           noticeVersion: whatsapp ? null : DAILY_SUMMARY_EMAIL_NOTICE_VERSION,
           stoppedAt: null,
           stoppedVia: null,
           codeHash: null as string | null,
-          codeExpiresAt: whatsapp ? new Date(now.getTime() + DAILY_SUMMARY_LIMITS.codeTtlMs) : null,
+          codeExpiresAt: whatsapp
+            ? new Date(now.getTime() + DAILY_SUMMARY_LIMITS.codeTtlMs)
+            : null,
           codeAttempts: 0,
           codeSends: whatsapp ? 1 : 0,
           codeWindowStartedAt: whatsapp ? now : null,
@@ -274,7 +297,12 @@ export class NotificationRecipientService {
               select: { id: true },
             })
           : await tx.notificationRecipient.create({
-              data: { ...data, restaurantId, channel: dto.channel, addressHash: hash },
+              data: {
+                ...data,
+                restaurantId,
+                channel: dto.channel,
+                addressHash: hash,
+              },
               select: { id: true },
             });
         const code = whatsapp ? newCode() : null;
@@ -300,10 +328,14 @@ export class NotificationRecipientService {
         return { id: row.id, created: !existing, code };
       })
       .catch((err: unknown) => {
-        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        if (
+          err instanceof Prisma.PrismaClientKnownRequestError &&
+          err.code === 'P2002'
+        ) {
           throw new ConflictException({
             code: 'RECIPIENT_EXISTS',
-            message: 'That address already gets the daily summary for this business.',
+            message:
+              'That address already gets the daily summary for this business.',
           });
         }
         throw err;
@@ -314,7 +346,9 @@ export class NotificationRecipientService {
       if (!sent.ok) {
         // Nothing reached the number: undo the add so it doesn't hold a slot.
         if (created) {
-          await this.prisma.notificationRecipient.deleteMany({ where: { id, restaurantId } });
+          await this.prisma.notificationRecipient.deleteMany({
+            where: { id, restaurantId },
+          });
         } else {
           await this.prisma.notificationRecipient.updateMany({
             where: { id, restaurantId },
@@ -337,7 +371,8 @@ export class NotificationRecipientService {
       where: { id: recipientId, restaurantId },
     });
     if (!r) throw this.notFound();
-    if (r.status === 'active') return this.viewById(restaurantId, r.id, actor.userId);
+    if (r.status === 'active')
+      return this.viewById(restaurantId, r.id, actor.userId);
     if (r.status === 'stopped') throw this.stopped();
     const now = new Date();
     if (
@@ -357,7 +392,10 @@ export class NotificationRecipientService {
         where: { id: r.id, restaurantId, codeHash: r.codeHash },
         data: { codeAttempts: { increment: 1 } },
       });
-      const attemptsLeft = Math.max(0, DAILY_SUMMARY_LIMITS.codeMaxAttempts - attempts);
+      const attemptsLeft = Math.max(
+        0,
+        DAILY_SUMMARY_LIMITS.codeMaxAttempts - attempts,
+      );
       if (attemptsLeft === 0) {
         throw new BadRequestException({
           code: 'RECIPIENT_CODE_EXPIRED',
@@ -371,7 +409,11 @@ export class NotificationRecipientService {
       });
     }
     // The member must still be allowed money figures when they opt in.
-    const membership = await resolveBusinessMembership(this.prisma, r.userId, restaurantId);
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      r.userId,
+      restaurantId,
+    );
     if (!membership || !canReceiveDailySummary(membership.role)) {
       throw new ForbiddenException({
         code: 'RECIPIENT_ROLE_NOT_ALLOWED',
@@ -379,7 +421,12 @@ export class NotificationRecipientService {
       });
     }
     const done = await this.prisma.notificationRecipient.updateMany({
-      where: { id: r.id, restaurantId, status: 'pending', codeHash: r.codeHash },
+      where: {
+        id: r.id,
+        restaurantId,
+        status: 'pending',
+        codeHash: r.codeHash,
+      },
       data: {
         status: 'active',
         verifiedAt: now,
@@ -399,7 +446,10 @@ export class NotificationRecipientService {
           resource: 'notification_recipient',
           resourceId: r.id,
           // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input
-          details: { channel: r.channel, noticeVersion: DAILY_SUMMARY_NOTICE_VERSION } as object,
+          details: {
+            channel: r.channel,
+            noticeVersion: DAILY_SUMMARY_NOTICE_VERSION,
+          } as object,
           ipAddress: actor.ipAddress,
           userAgent: actor.userAgent,
         },
@@ -436,11 +486,12 @@ export class NotificationRecipientService {
     this.assertWhatsappAvailable();
     const now = new Date();
     const windowOpen =
-      !!r.codeWindowStartedAt && now.getTime() - r.codeWindowStartedAt.getTime() < HOUR_MS;
+      !!r.codeWindowStartedAt &&
+      now.getTime() - r.codeWindowStartedAt.getTime() < HOUR_MS;
     const sends = windowOpen ? r.codeSends : 0;
     if (sends >= DAILY_SUMMARY_LIMITS.codeSendsPerHour) {
       const retryAfter = Math.ceil(
-        (r.codeWindowStartedAt!.getTime() + HOUR_MS - now.getTime()) / 1000,
+        (r.codeWindowStartedAt.getTime() + HOUR_MS - now.getTime()) / 1000,
       );
       throw new HttpException(
         {
@@ -453,7 +504,12 @@ export class NotificationRecipientService {
     }
     const code = newCode();
     const claimed = await this.prisma.notificationRecipient.updateMany({
-      where: { id: r.id, restaurantId, status: 'pending', codeSends: r.codeSends },
+      where: {
+        id: r.id,
+        restaurantId,
+        status: 'pending',
+        codeSends: r.codeSends,
+      },
       data: {
         codeHash: codeHash(r.id, code),
         codeExpiresAt: new Date(now.getTime() + DAILY_SUMMARY_LIMITS.codeTtlMs),
@@ -464,7 +520,11 @@ export class NotificationRecipientService {
     });
     if (claimed.count !== 1) {
       throw new HttpException(
-        { code: 'RECIPIENT_RESEND_LIMIT', retryAfter: 5, message: 'A code was just sent. Wait a moment.' },
+        {
+          code: 'RECIPIENT_RESEND_LIMIT',
+          retryAfter: 5,
+          message: 'A code was just sent. Wait a moment.',
+        },
         HttpStatus.TOO_MANY_REQUESTS,
       );
     }
@@ -473,14 +533,20 @@ export class NotificationRecipientService {
     return this.viewById(restaurantId, r.id, actor.userId);
   }
 
-  async remove(restaurantId: string, recipientId: string, actor: RecipientActor): Promise<void> {
+  async remove(
+    restaurantId: string,
+    recipientId: string,
+    actor: RecipientActor,
+  ): Promise<void> {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: { id: recipientId, restaurantId },
       select: { id: true, channel: true },
     });
     if (!r) throw this.notFound();
     await this.prisma.$transaction([
-      this.prisma.notificationRecipient.deleteMany({ where: { id: r.id, restaurantId } }),
+      this.prisma.notificationRecipient.deleteMany({
+        where: { id: r.id, restaurantId },
+      }),
       this.prisma.auditLog.create({
         data: {
           restaurantId,
@@ -503,7 +569,15 @@ export class NotificationRecipientService {
     const rows = await this.prisma.notificationRecipient.findMany({
       where: { userId, status: { in: ['active', 'pending', 'stopped'] } },
       include: {
-        restaurant: { select: { id: true, name: true, timezone: true, settings: true, status: true } },
+        restaurant: {
+          select: {
+            id: true,
+            name: true,
+            timezone: true,
+            settings: true,
+            status: true,
+          },
+        },
       },
       orderBy: { createdAt: 'asc' },
       take: 100,
@@ -517,7 +591,10 @@ export class NotificationRecipientService {
           businessId: r.restaurant.id,
           businessName: r.restaurant.name,
           channel: r.channel as NotificationChannel,
-          maskedAddress: maskRecipientAddress(r.channel as NotificationChannel, decryptField(r.addressEnc)),
+          maskedAddress: maskRecipientAddress(
+            r.channel as NotificationChannel,
+            decryptField(r.addressEnc),
+          ),
           status: r.status as NotificationRecipientStatus,
           summaryEnabled: s.enabled,
           sendAt: s.sendAt,
@@ -527,7 +604,10 @@ export class NotificationRecipientService {
   }
 
   /** The recipient stops their own summary (the same `stopped` state as STOP). */
-  async stopMine(userId: string, recipientId: string): Promise<AccountSummarySubscriptionDto> {
+  async stopMine(
+    userId: string,
+    recipientId: string,
+  ): Promise<AccountSummarySubscriptionDto> {
     const r = await this.prisma.notificationRecipient.findFirst({
       where: { id: recipientId, userId },
       select: { id: true, restaurantId: true, status: true, channel: true },
@@ -536,7 +616,12 @@ export class NotificationRecipientService {
     if (r.status !== 'stopped') {
       await this.prisma.notificationRecipient.updateMany({
         where: { id: r.id, userId },
-        data: { status: 'stopped', stoppedAt: new Date(), stoppedVia: 'account', codeHash: null },
+        data: {
+          status: 'stopped',
+          stoppedAt: new Date(),
+          stoppedVia: 'account',
+          codeHash: null,
+        },
       });
       await this.prisma.auditLog.create({
         data: {
@@ -559,10 +644,17 @@ export class NotificationRecipientService {
   // ── Helpers ───────────────────────────────────────────────────────────
 
   /** Current roles of these users in the business (direct membership). */
-  private async memberRoles(restaurantId: string, userIds: string[]): Promise<Map<string, string>> {
+  private async memberRoles(
+    restaurantId: string,
+    userIds: string[],
+  ): Promise<Map<string, string>> {
     if (userIds.length === 0) return new Map();
     const rows = await this.prisma.businessUser.findMany({
-      where: { restaurantId, userId: { in: [...new Set(userIds)] }, status: 'active' },
+      where: {
+        restaurantId,
+        userId: { in: [...new Set(userIds)] },
+        status: 'active',
+      },
       select: { userId: true, role: true },
     });
     return new Map(rows.map((r) => [r.userId, r.role]));
@@ -585,7 +677,11 @@ export class NotificationRecipientService {
     return this.view(row, roles.get(row.userId) ?? null, callerId);
   }
 
-  private view(r: RecipientRow, role: string | null, callerId: string): NotificationRecipientViewDto {
+  private view(
+    r: RecipientRow,
+    role: string | null,
+    callerId: string,
+  ): NotificationRecipientViewDto {
     const channel = r.channel as NotificationChannel;
     const last = r.deliveries[0];
     return {
@@ -597,7 +693,10 @@ export class NotificationRecipientService {
       channel,
       maskedAddress: maskRecipientAddress(channel, decryptField(r.addressEnc)),
       status: r.status as NotificationRecipientStatus,
-      codeExpiresAt: r.status === 'pending' ? (r.codeExpiresAt?.toISOString() ?? null) : null,
+      codeExpiresAt:
+        r.status === 'pending'
+          ? (r.codeExpiresAt?.toISOString() ?? null)
+          : null,
       verifiedAt: r.verifiedAt?.toISOString() ?? null,
       stoppedAt: r.stoppedAt?.toISOString() ?? null,
       lastDelivery: last
@@ -628,7 +727,8 @@ export class NotificationRecipientService {
     if (!this.whatsapp.enabled) {
       throw new ServiceUnavailableException({
         code: 'WHATSAPP_UNAVAILABLE',
-        message: "WhatsApp isn't set up on this server yet. Add an email recipient instead.",
+        message:
+          "WhatsApp isn't set up on this server yet. Add an email recipient instead.",
       });
     }
   }
@@ -655,7 +755,8 @@ export class NotificationRecipientService {
   private stopped(): ConflictException {
     return new ConflictException({
       code: 'RECIPIENT_STOPPED',
-      message: 'This recipient stopped the summaries. Add the number again to send a new code.',
+      message:
+        'This recipient stopped the summaries. Add the number again to send a new code.',
     });
   }
 }

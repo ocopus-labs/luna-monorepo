@@ -26,10 +26,13 @@ export class WhatsappSendProcessor extends WorkerHost {
   async process(job: Job): Promise<string> {
     try {
       if (job.name === 'daily-summary') {
-        const outcome = await this.sender.deliver(job.data as DailySummaryJobData, {
-          made: job.attemptsMade,
-          max: job.opts.attempts ?? 1,
-        });
+        const outcome = await this.sender.deliver(
+          job.data as DailySummaryJobData,
+          {
+            made: job.attemptsMade,
+            max: job.opts.attempts ?? 1,
+          },
+        );
         return outcome.status;
       }
       if (job.name === 'paused-notice') {

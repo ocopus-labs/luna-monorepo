@@ -69,7 +69,9 @@ export function readWhatsappConfig(
 ): WhatsappConfig {
   const problems: string[] = [];
   const parsed = WhatsappEnvSchema.safeParse(env);
-  const e = parsed.success ? parsed.data : ({} as z.infer<typeof WhatsappEnvSchema>);
+  const e = parsed.success
+    ? parsed.data
+    : ({} as z.infer<typeof WhatsappEnvSchema>);
   if (!parsed.success) {
     for (const issue of parsed.error.issues) {
       problems.push(`${issue.path.join('.')} ${issue.message}; it is ignored`);
@@ -87,7 +89,9 @@ export function readWhatsappConfig(
   let provider: WhatsappConfig['provider'] =
     e.WHATSAPP_PROVIDER ?? (canSend ? 'meta' : 'off');
   if (provider === 'fake' && production) {
-    problems.push('WHATSAPP_PROVIDER=fake is refused in production; WhatsApp is off');
+    problems.push(
+      'WHATSAPP_PROVIDER=fake is refused in production; WhatsApp is off',
+    );
     provider = 'off';
   }
   if (provider === 'meta' && !canSend) {
@@ -101,7 +105,9 @@ export function readWhatsappConfig(
       'WHATSAPP_APP_SECRET is not set: delivery statuses and STOP replies will be refused',
     );
   }
-  const frontend = (e.FRONTEND_URL ?? 'http://localhost:5173').split(',')[0].trim();
+  const frontend = (e.FRONTEND_URL ?? 'http://localhost:5173')
+    .split(',')[0]
+    .trim();
   return {
     provider,
     phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID ?? null,

@@ -228,6 +228,9 @@ export const ICON_REGISTRY = {
   // Coupons (customers-brief §5.5)
   archive: 'archive-minimalistic',
   unarchive: 'archive-up-minimlistic',
+  // Daily summary (restroiq-gaps-brief §1.8)
+  notifications: 'bell',
+  messages: 'chat-round-dots',
 } as const;
 
 export type IconName = keyof typeof ICON_REGISTRY;

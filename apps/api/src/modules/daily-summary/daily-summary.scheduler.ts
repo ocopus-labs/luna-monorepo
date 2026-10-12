@@ -9,7 +9,10 @@ import {
   wallClockMinutesOf,
 } from 'src/lib/common/utils/date.util';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { DailySummaryDataService, shiftDay } from './daily-summary-data.service';
+import {
+  DailySummaryDataService,
+  shiftDay,
+} from './daily-summary-data.service';
 import { DailySummarySenderService } from './daily-summary-sender.service';
 
 /** Businesses looked at per tick (the rest wait 5 minutes). */

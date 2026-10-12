@@ -48,7 +48,10 @@ export class WhatsappWebhookController {
   @Get()
   @Header('Content-Type', 'text/plain; charset=utf-8')
   challenge(@Query() query: Record<string, unknown>): string {
-    const answer = metaChallengeResponse(query, readWhatsappConfig().verifyToken);
+    const answer = metaChallengeResponse(
+      query,
+      readWhatsappConfig().verifyToken,
+    );
     if (answer === null) throw new ForbiddenException('Verification failed');
     return answer;
   }
@@ -60,13 +63,15 @@ export class WhatsappWebhookController {
     @Req() req: Request,
   ): Promise<{ received: true; processed: number; duplicates: number }> {
     const rawBody = (req as unknown as { rawBody?: string }).rawBody;
-    if (!verifyMetaSignature(rawBody, signature, readWhatsappConfig().appSecret)) {
+    if (
+      !verifyMetaSignature(rawBody, signature, readWhatsappConfig().appSecret)
+    ) {
       this.logger.warn('WhatsApp webhook: signature rejected');
       throw new UnauthorizedException('Invalid webhook signature');
     }
     let payload: unknown;
     try {
-      payload = JSON.parse(rawBody as string);
+      payload = JSON.parse(rawBody);
     } catch {
       throw new BadRequestException('Body is not JSON');
     }

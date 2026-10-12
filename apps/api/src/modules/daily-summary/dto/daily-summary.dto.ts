@@ -6,7 +6,6 @@ import {
   IsInt,
   IsOptional,
   IsString,
-  IsUUID,
   Matches,
   MaxLength,
   Min,
@@ -80,7 +79,8 @@ export class DailySummarySettingsResponseDto {
 
 export class CreateNotificationRecipientDto {
   /** A member of the business (MANAGER and above, or ACCOUNTANT). */
-  @IsUUID()
+  @IsString()
+  @Matches(/^[A-Za-z0-9_-]{1,64}$/, { message: 'userId must be a user id' })
   userId: string;
 
   @IsIn(NOTIFICATION_CHANNELS)

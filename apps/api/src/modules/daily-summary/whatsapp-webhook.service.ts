@@ -44,7 +44,9 @@ export class WhatsappWebhookService {
     private readonly whatsapp: WhatsappProvider,
   ) {}
 
-  async handle(events: MetaWebhookEvent[]): Promise<{ processed: number; duplicates: number }> {
+  async handle(
+    events: MetaWebhookEvent[],
+  ): Promise<{ processed: number; duplicates: number }> {
     let processed = 0;
     let duplicates = 0;
     for (const e of events) {
@@ -77,7 +79,11 @@ export class WhatsappWebhookService {
       return {
         key: `status:${e.messageId}:${e.status}`,
         type: `message.${e.status}`,
-        stored: { messageId: e.messageId, status: e.status, errorCode: e.errorCode ?? null },
+        stored: {
+          messageId: e.messageId,
+          status: e.status,
+          errorCode: e.errorCode ?? null,
+        },
       };
     }
     if (e.kind === 'inbound') {
@@ -99,7 +105,11 @@ export class WhatsappWebhookService {
   }
 
   /** Insert once per (provider, key); null when it was already processed. */
-  private async store(key: string, type: string, payload: Record<string, unknown>): Promise<string | null> {
+  private async store(
+    key: string,
+    type: string,
+    payload: Record<string, unknown>,
+  ): Promise<string | null> {
     const rows = await this.prisma.$queryRaw<{ id: string }[]>`
       INSERT INTO "webhook_events"
         ("id", "provider", "event_type", "event_id", "payload", "status",
@@ -112,23 +122,38 @@ export class WhatsappWebhookService {
     if (rows.length > 0) return rows[0].id;
     // Seen before: re-run only one that failed last time.
     const retry = await this.prisma.webhookEvent.updateMany({
-      where: { provider: WHATSAPP_WEBHOOK_PROVIDER, eventId: key.slice(0, 255), status: 'failed' },
+      where: {
+        provider: WHATSAPP_WEBHOOK_PROVIDER,
+        eventId: key.slice(0, 255),
+        status: 'failed',
+      },
       data: { status: 'processing', attempts: { increment: 1 } },
     });
     if (retry.count === 0) return null;
     const row = await this.prisma.webhookEvent.findUnique({
-      where: { provider_eventId: { provider: WHATSAPP_WEBHOOK_PROVIDER, eventId: key.slice(0, 255) } },
+      where: {
+        provider_eventId: {
+          provider: WHATSAPP_WEBHOOK_PROVIDER,
+          eventId: key.slice(0, 255),
+        },
+      },
       select: { id: true },
     });
     return row?.id ?? null;
   }
 
-  private async finish(id: string, status: 'processed' | 'failed', error?: string) {
+  private async finish(
+    id: string,
+    status: 'processed' | 'failed',
+    error?: string,
+  ) {
     await this.prisma.webhookEvent.update({
       where: { id },
       data: {
         status,
-        ...(status === 'processed' ? { processedAt: new Date() } : { errorMessage: error }),
+        ...(status === 'processed'
+          ? { processedAt: new Date() }
+          : { errorMessage: error }),
       },
     });
   }
@@ -136,7 +161,10 @@ export class WhatsappWebhookService {
   private async process(e: MetaWebhookEvent): Promise<void> {
     if (e.kind === 'status') {
       await this.prisma.dailySummaryDelivery.updateMany({
-        where: { providerMessageId: e.messageId, status: { in: NEXT[e.status] } },
+        where: {
+          providerMessageId: e.messageId,
+          status: { in: NEXT[e.status] },
+        },
         data: {
           status: e.status,
           ...(e.status === 'failed' && {
@@ -160,7 +188,11 @@ export class WhatsappWebhookService {
   private async stopNumber(e164: string): Promise<void> {
     const hash = notificationAddressHash('whatsapp', e164);
     const recipients = await this.prisma.notificationRecipient.findMany({
-      where: { addressHash: hash, channel: 'whatsapp', status: { in: ['active', 'pending'] } },
+      where: {
+        addressHash: hash,
+        channel: 'whatsapp',
+        status: { in: ['active', 'pending'] },
+      },
       select: { id: true, restaurantId: true, userId: true },
     });
     if (recipients.length === 0) return;
@@ -169,7 +201,12 @@ export class WhatsappWebhookService {
     await this.prisma.$transaction([
       this.prisma.notificationRecipient.updateMany({
         where: { id: { in: ids }, addressHash: hash },
-        data: { status: 'stopped', stoppedAt: now, stoppedVia: 'stop_keyword', codeHash: null },
+        data: {
+          status: 'stopped',
+          stoppedAt: now,
+          stoppedVia: 'stop_keyword',
+          codeHash: null,
+        },
       }),
       this.prisma.dailySummaryDelivery.updateMany({
         where: { recipientId: { in: ids }, status: 'queued' },

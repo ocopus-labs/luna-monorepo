@@ -74,12 +74,19 @@ export class DailySummarySettingsService {
         const next: DailySummarySettings = {
           enabled: dto.enabled,
           sendAt: dto.sendAt,
-          sections: DAILY_SUMMARY_SECTIONS.filter((s) => dto.sections.includes(s)),
+          sections: DAILY_SUMMARY_SECTIONS.filter((s) =>
+            dto.sections.includes(s),
+          ),
         };
+        const existing = (settings.notifications ?? {}) as Record<
+          string,
+          unknown
+        >;
         const notifications = {
-          ...((settings.notifications as Record<string, unknown> | undefined) ?? {}),
+          ...existing,
           dailySummary: {
-            ...((settings.notifications?.dailySummary as Record<string, unknown> | undefined) ?? {}),
+            ...((existing.dailySummary as
+              Record<string, unknown> | undefined) ?? {}),
             ...next,
           },
         };
@@ -140,7 +147,9 @@ export class DailySummarySettingsService {
       lowStockAvailable:
         enabledFeatures.includes('inventory') &&
         featureGranted(actor.tier, 'inventory', enabledFeatures),
-      recipientCap: DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ?? DAILY_SUMMARY_RECIPIENT_CAPS.FREE,
+      recipientCap:
+        DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ??
+        DAILY_SUMMARY_RECIPIENT_CAPS.FREE,
       tier: actor.tier,
       canEdit: getRoleRank(actor.role ?? '') >= getRoleRank(USER_ROLES.MANAGER),
     };

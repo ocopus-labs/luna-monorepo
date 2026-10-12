@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- jest mocks and fake-db rows are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- jest mocks and fake-db rows are untyped */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -70,42 +70,82 @@ function setup() {
     },
     inventoryItem: {
       fields: { parBase: 'par_base' },
-      findMany: jest.fn().mockResolvedValue([{ name: 'Paneer' }, { name: 'Milk' }]),
+      findMany: jest.fn().mockResolvedValue([
+        {
+          name: 'Cups',
+          stockBase: new Prisma.Decimal(40),
+          parBase: new Prisma.Decimal(200),
+        },
+        {
+          name: 'Milk',
+          stockBase: new Prisma.Decimal(2000),
+          parBase: new Prisma.Decimal(10000),
+        },
+        {
+          name: 'Paneer',
+          stockBase: new Prisma.Decimal(400),
+          parBase: new Prisma.Decimal(3000),
+        },
+      ]),
       count: jest.fn().mockResolvedValue(3),
     },
   };
   const payments = {
     getPaymentSummary: jest.fn().mockResolvedValue({
-      summary: { byMethod: { upi: { net: 900 }, cash: { net: 300 }, aggregator: { net: 450 } } },
+      summary: {
+        byMethod: {
+          upi: { net: 900 },
+          cash: { net: 300 },
+          aggregator: { net: 450 },
+        },
+      },
     }),
   };
-  return { service: new DailySummaryDataService(prisma as never, payments as never), prisma, payments };
+  return {
+    service: new DailySummaryDataService(prisma as never, payments as never),
+    prisma,
+    payments,
+  };
 }
 
 describe('DailySummaryDataService', () => {
   beforeEach(() => {
     reporting.rolledSalesFigures.mockImplementation((_p: unknown, q: any) =>
-      Promise.resolve(q.from === '2026-10-11' ? sales(1650, 6, 1) : sales(1500, 5)),
+      Promise.resolve(
+        q.from === '2026-10-11' ? sales(1650, 6, 1) : sales(1500, 5),
+      ),
     );
-    reporting.rolledSalesBySource.mockResolvedValue(new Map([['aggregator', sales(450, 1)]]));
-    reporting.orderCounts.mockResolvedValue({ orders: 6, cancelled: 1, open: 0, completed: 6 });
-    reporting.itemSales.mockResolvedValue({ items: [{ name: 'Chai', quantity: 4 }] });
+    reporting.rolledSalesBySource.mockResolvedValue(
+      new Map([['aggregator', sales(450, 1)]]),
+    );
+    reporting.orderCounts.mockResolvedValue({
+      orders: 6,
+      cancelled: 1,
+      open: 0,
+      completed: 6,
+    });
+    reporting.itemSales.mockResolvedValue({
+      items: [{ name: 'Chai', quantity: 4 }],
+    });
   });
 
   it('reads the same rollup as Analytics › Sales for the business day', async () => {
     const { service, payments } = setup();
     const now = new Date('2026-10-12T04:00:00Z');
-    const b = (await service.business('biz-1', now))!;
+    const b = await service.business('biz-1', now);
     const f = await service.figures(b, '2026-10-11', undefined, now);
 
-    expect(reporting.rolledSalesFigures).toHaveBeenCalledWith(expect.anything(), {
-      restaurantId: 'biz-1',
-      timeZone: 'Asia/Kolkata',
-      currency: 'INR',
-      from: '2026-10-11',
-      to: '2026-10-11',
-      today: '2026-10-12',
-    });
+    expect(reporting.rolledSalesFigures).toHaveBeenCalledWith(
+      expect.anything(),
+      {
+        restaurantId: 'biz-1',
+        timeZone: 'Asia/Kolkata',
+        currency: 'INR',
+        from: '2026-10-11',
+        to: '2026-10-11',
+        today: '2026-10-12',
+      },
+    );
     // Same weekday last week, same definition.
     expect(reporting.rolledSalesFigures).toHaveBeenCalledWith(
       expect.anything(),
@@ -115,7 +155,10 @@ describe('DailySummaryDataService', () => {
     const window = reporting.orderCounts.mock.calls[0][2];
     expect(window.start.toISOString()).toBe('2026-10-10T18:30:00.000Z');
     expect(window.end.toISOString()).toBe('2026-10-11T18:30:00.000Z');
-    expect(payments.getPaymentSummary).toHaveBeenCalledWith('biz-1', { from: '2026-10-11', to: '2026-10-11' });
+    expect(payments.getPaymentSummary).toHaveBeenCalledWith('biz-1', {
+      from: '2026-10-11',
+      to: '2026-10-11',
+    });
 
     expect(f.sales).toEqual({
       netSales: 1650,
@@ -132,13 +175,19 @@ describe('DailySummaryDataService', () => {
       closedBy: 'Ravi Kumar',
       closedAt: '11:42 pm',
     });
-    expect(f.lowStock).toEqual({ names: ['Paneer', 'Milk'], total: 3 });
+    // Most depleted first, whatever the unit: paneer 13%, cups 20%, milk 20%.
+    expect(f.lowStock).toEqual({ names: ['Paneer', 'Cups'], total: 3 });
     expect(f.inventoryAvailable).toBe(true);
     expect(f.closedDay).toBe(false); // a Sunday
   });
 
   it('treats only configured, closed weekdays as closed', () => {
-    const hours = { businessHours: { monday: { isClosed: true }, Tuesday: { open: '09:00', close: '22:00' } } };
+    const hours = {
+      businessHours: {
+        monday: { isClosed: true },
+        Tuesday: { open: '09:00', close: '22:00' },
+      },
+    };
     expect(isClosedWeekday(hours, '2026-10-12')).toBe(true); // Monday, any key casing
     expect(isClosedWeekday(hours, '2026-10-13')).toBe(false);
     expect(isClosedWeekday({}, '2026-10-12')).toBe(false);
@@ -152,8 +201,11 @@ describe('DailySummaryDataService', () => {
 
   it('a closed day the rollup holds is ready; anything live is not', async () => {
     const { service } = setup();
-    const b = (await service.business('biz-1'))!;
-    reporting.rollupPlan.mockResolvedValueOnce({ rolled: ['2026-10-11'], live: [] });
+    const b = await service.business('biz-1');
+    reporting.rollupPlan.mockResolvedValueOnce({
+      rolled: ['2026-10-11'],
+      live: [],
+    });
     await expect(service.isDayRolledUp(b, '2026-10-11')).resolves.toBe(true);
     reporting.rollupPlan.mockResolvedValueOnce({ rolled: [], live: [{}] });
     await expect(service.isDayRolledUp(b, '2026-10-11')).resolves.toBe(false);

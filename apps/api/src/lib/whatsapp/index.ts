@@ -1,5 +1,8 @@
 import { readWhatsappConfig, type WhatsappConfig } from './whatsapp-config';
-import { DisabledWhatsappProvider, WhatsappProvider } from './whatsapp-provider';
+import {
+  DisabledWhatsappProvider,
+  WhatsappProvider,
+} from './whatsapp-provider';
 import { FakeWhatsappProvider } from './fake-whatsapp.provider';
 import { MetaCloudWhatsappProvider } from './meta-cloud-whatsapp.provider';
 
@@ -15,7 +18,11 @@ export function createWhatsappProvider(
   config: WhatsappConfig = readWhatsappConfig(),
 ): WhatsappProvider {
   if (config.provider === 'fake') return new FakeWhatsappProvider();
-  if (config.provider === 'meta' && config.phoneNumberId && config.accessToken) {
+  if (
+    config.provider === 'meta' &&
+    config.phoneNumberId &&
+    config.accessToken
+  ) {
     return new MetaCloudWhatsappProvider({
       phoneNumberId: config.phoneNumberId,
       accessToken: config.accessToken,

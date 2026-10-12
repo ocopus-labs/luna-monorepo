@@ -12617,10 +12617,7 @@ export interface components {
             channel: "whatsapp" | "email";
             /** @description The notice the adder was shown (`DAILY_SUMMARY_NOTICE_VERSION`). */
             noticeVersion?: string;
-            /**
-             * Format: uuid
-             * @description A member of the business (MANAGER and above, or ACCOUNTANT).
-             */
+            /** @description A member of the business (MANAGER and above, or ACCOUNTANT). */
             userId: string;
         };
         CreateOrderDto: {

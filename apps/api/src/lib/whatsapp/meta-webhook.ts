@@ -18,7 +18,9 @@ export function verifyMetaSignature(
   if (!appSecret || typeof rawBody !== 'string' || !header) return false;
   const m = /^sha256=([0-9a-f]{64})$/i.exec(header.trim());
   if (!m) return false;
-  const expected = createHmac('sha256', appSecret).update(rawBody, 'utf8').digest();
+  const expected = createHmac('sha256', appSecret)
+    .update(rawBody, 'utf8')
+    .digest();
   const given = Buffer.from(m[1], 'hex');
   return given.length === expected.length && timingSafeEqual(given, expected);
 }
@@ -35,7 +37,11 @@ export function metaChallengeResponse(
   const mode = query['hub.mode'];
   const token = query['hub.verify_token'];
   const challenge = query['hub.challenge'];
-  if (mode !== 'subscribe' || typeof token !== 'string' || typeof challenge !== 'string') {
+  if (
+    mode !== 'subscribe' ||
+    typeof token !== 'string' ||
+    typeof challenge !== 'string'
+  ) {
     return null;
   }
   const a = Buffer.from(token);
@@ -71,15 +77,30 @@ export type MetaWebhookEvent =
       template: string;
     };
 
-const STATUSES: ReadonlySet<string> = new Set(['sent', 'delivered', 'read', 'failed']);
+const STATUSES: ReadonlySet<string> = new Set([
+  'sent',
+  'delivered',
+  'read',
+  'failed',
+]);
 
-const str = (v: unknown): string | null => (typeof v === 'string' && v ? v : null);
+const str = (v: unknown): string | null =>
+  typeof v === 'string' && v ? v : null;
 
-/** Every event in a `whatsapp_business_account` payload we act on, in order. */
+/**
+ * Every event in a `whatsapp_business_account` payload we act on, in order.
+ * The payload is untrusted JSON, read defensively: every field is checked
+ * with `str()` / `typeof` before use, hence the `any` walks below.
+ */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access -- untrusted JSON, each field type-checked before use */
 export function parseMetaWebhook(payload: unknown): MetaWebhookEvent[] {
   const out: MetaWebhookEvent[] = [];
   const body = payload as { object?: unknown; entry?: unknown } | null;
-  if (!body || body.object !== 'whatsapp_business_account' || !Array.isArray(body.entry)) {
+  if (
+    !body ||
+    body.object !== 'whatsapp_business_account' ||
+    !Array.isArray(body.entry)
+  ) {
     return out;
   }
   for (const entry of body.entry as { changes?: unknown }[]) {
@@ -132,3 +153,4 @@ export function parseMetaWebhook(payload: unknown): MetaWebhookEvent[] {
   }
   return out;
 }
+/* eslint-enable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access */

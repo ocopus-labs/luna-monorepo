@@ -126,7 +126,10 @@ export class DailySummarySenderService {
     const settings = dailySummarySettingsOf(b.settings);
     const figures = await this.data.figures(b, day, settings.sections, now);
     if (opts.ignoreClosedDay) figures.closedDay = false;
-    return buildDailySummary(figures, DailySummarySenderService.dashboardPath(b));
+    return buildDailySummary(
+      figures,
+      DailySummarySenderService.dashboardPath(b),
+    );
   }
 
   /** The email rendering of a message (send and preview share it). */
@@ -155,7 +158,11 @@ export class DailySummarySenderService {
    * yet. Waits (deferred) while the rollup hasn't computed the closed day,
    * until `sendAt` + 30 min; after that the figures are read live.
    */
-  async enqueueBusiness(b: SummaryBusiness, day: string, now = new Date()): Promise<EnqueueResult> {
+  async enqueueBusiness(
+    b: SummaryBusiness,
+    day: string,
+    now = new Date(),
+  ): Promise<EnqueueResult> {
     const settings = dailySummarySettingsOf(b.settings);
     const result: EnqueueResult = { queued: 0, skipped: 0, deferred: false };
     if (!settings.enabled) return result;
@@ -165,7 +172,12 @@ export class DailySummarySenderService {
         restaurantId: b.id,
         status: 'active',
         NOT: {
-          deliveries: { some: { businessDay: new Date(`${day}T00:00:00Z`), kind: 'scheduled' } },
+          deliveries: {
+            some: {
+              businessDay: new Date(`${day}T00:00:00Z`),
+              kind: 'scheduled',
+            },
+          },
         },
       },
       select: { id: true, userId: true, channel: true },
@@ -173,8 +185,15 @@ export class DailySummarySenderService {
     if (recipients.length === 0) return result;
 
     if (!(await this.data.isDayRolledUp(b, day, now))) {
-      const sendAt = wallClockStringToUtc(shiftDay(day, 1), settings.sendAt, b.timeZone);
-      if (now.getTime() < sendAt.getTime() + DAILY_SUMMARY_LIMITS.lateRollupGraceMs) {
+      const sendAt = wallClockStringToUtc(
+        shiftDay(day, 1),
+        settings.sendAt,
+        b.timeZone,
+      );
+      if (
+        now.getTime() <
+        sendAt.getTime() + DAILY_SUMMARY_LIMITS.lateRollupGraceMs
+      ) {
         return { ...result, deferred: true };
       }
     }
@@ -197,7 +216,12 @@ export class DailySummarySenderService {
       if (!canReceiveDailySummary(role)) skip = 'role';
       else if (!message) skip = 'closed_day';
       // The email copy already goes to this member: don't send it twice.
-      else if (r.channel === 'whatsapp' && !whatsappAllowed && emailUsers.has(r.userId)) skip = 'plan';
+      else if (
+        r.channel === 'whatsapp' &&
+        !whatsappAllowed &&
+        emailUsers.has(r.userId)
+      )
+        skip = 'plan';
       rows.push({
         id: randomUUID(),
         recipientId: r.id,
@@ -266,8 +290,15 @@ export class DailySummarySenderService {
     if (!d) return { status: 'failed', reason: 'missing' };
     if (d.status !== 'queued') {
       return d.status === 'skipped'
-        ? { status: 'skipped', reason: (d.error ?? 'disabled') as DailySummarySkipReason }
-        : { status: 'sent', channel: d.channel as NotificationChannel, fallback: null };
+        ? {
+            status: 'skipped',
+            reason: (d.error ?? 'disabled') as DailySummarySkipReason,
+          }
+        : {
+            status: 'sent',
+            channel: d.channel as NotificationChannel,
+            fallback: null,
+          };
     }
     const r = d.recipient;
     if (r.status !== 'active') return this.skip(d.id, 'stopped');
@@ -287,7 +318,9 @@ export class DailySummarySenderService {
           template: WHATSAPP_TEMPLATES.dailySummary.name,
           language: WHATSAPP_TEMPLATES.dailySummary.language,
           bodyParams: job.message.params,
-          buttons: [{ index: 0, subType: 'url', text: job.message.dashboardPath }],
+          buttons: [
+            { index: 0, subType: 'url', text: job.message.dashboardPath },
+          ],
         });
         if (sent.ok) {
           await this.prisma.dailySummaryDelivery.updateMany({
@@ -322,7 +355,12 @@ export class DailySummarySenderService {
       select: { email: true },
     });
     if (!user?.email) {
-      await this.mark(deliveryId, 'failed', 'email', fallback ? `whatsapp:${fallback};no_email` : 'no_email');
+      await this.mark(
+        deliveryId,
+        'failed',
+        'email',
+        fallback ? `whatsapp:${fallback};no_email` : 'no_email',
+      );
       return { status: 'failed', reason: 'no_email' };
     }
     const note =
@@ -341,21 +379,44 @@ export class DailySummarySenderService {
       this.logger.warn(
         `Daily summary email failed for delivery ${deliveryId}: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`,
       );
-      await this.mark(deliveryId, 'failed', 'email', fallback ? `whatsapp:${fallback};email` : 'email');
+      await this.mark(
+        deliveryId,
+        'failed',
+        'email',
+        fallback ? `whatsapp:${fallback};email` : 'email',
+      );
       return { status: 'failed', reason: 'email' };
     }
-    await this.mark(deliveryId, 'sent', 'email', fallback ? `whatsapp:${fallback}` : null);
+    await this.mark(
+      deliveryId,
+      'sent',
+      'email',
+      fallback ? `whatsapp:${fallback}` : null,
+    );
     return { status: 'sent', channel: 'email', fallback };
   }
 
-  private async mark(id: string, status: 'sent' | 'failed', channel: NotificationChannel, error: string | null) {
+  private async mark(
+    id: string,
+    status: 'sent' | 'failed',
+    channel: NotificationChannel,
+    error: string | null,
+  ) {
     await this.prisma.dailySummaryDelivery.updateMany({
       where: { id, status: 'queued' },
-      data: { status, channel, error, ...(status === 'sent' && { sentAt: new Date() }) },
+      data: {
+        status,
+        channel,
+        error,
+        ...(status === 'sent' && { sentAt: new Date() }),
+      },
     });
   }
 
-  private async skip(id: string, reason: DailySummarySkipReason): Promise<DeliveryOutcome> {
+  private async skip(
+    id: string,
+    reason: DailySummarySkipReason,
+  ): Promise<DeliveryOutcome> {
     await this.prisma.dailySummaryDelivery.updateMany({
       where: { id, status: 'queued' },
       data: { status: 'skipped', error: reason },
@@ -364,16 +425,26 @@ export class DailySummarySenderService {
   }
 
   /** The member's role now (uncached; banned or removed = null). */
-  private async roleOf(restaurantId: string, userId: string): Promise<string | null> {
-    const m = await resolveBusinessMembership(this.prisma, userId, restaurantId);
+  private async roleOf(
+    restaurantId: string,
+    userId: string,
+  ): Promise<string | null> {
+    const m = await resolveBusinessMembership(
+      this.prisma,
+      userId,
+      restaurantId,
+    );
     return m?.role ?? null;
   }
 
   // ── Plan changed: tell WhatsApp recipients once (`summary_paused_v1`) ──
 
   private async pausedNoticeOnce(b: SummaryBusiness): Promise<void> {
-    const ds = (b.settings as { notifications?: { dailySummary?: { pausedNoticeAt?: unknown } } })
-      ?.notifications?.dailySummary;
+    const ds = (
+      b.settings as {
+        notifications?: { dailySummary?: { pausedNoticeAt?: unknown } };
+      }
+    )?.notifications?.dailySummary;
     if (ds?.pausedNoticeAt || !this.whatsapp.enabled) return;
     const recipients = await this.prisma.notificationRecipient.findMany({
       where: { restaurantId: b.id, channel: 'whatsapp', status: 'active' },
@@ -394,15 +465,24 @@ export class DailySummarySenderService {
     for (const r of recipients) {
       await this.queue.add(
         'paused-notice',
-        { recipientId: r.id, restaurantId: b.id, businessName: b.name } satisfies PausedNoticeJobData,
-        { jobId: `paused:${r.id}:${formatDateOnlyInTz(new Date(), b.timeZone)}` },
+        {
+          recipientId: r.id,
+          restaurantId: b.id,
+          businessName: b.name,
+        } satisfies PausedNoticeJobData,
+        {
+          jobId: `paused:${r.id}:${formatDateOnlyInTz(new Date(), b.timeZone)}`,
+        },
       );
     }
   }
 
   private async clearPausedNotice(b: SummaryBusiness): Promise<void> {
-    const ds = (b.settings as { notifications?: { dailySummary?: { pausedNoticeAt?: unknown } } })
-      ?.notifications?.dailySummary;
+    const ds = (
+      b.settings as {
+        notifications?: { dailySummary?: { pausedNoticeAt?: unknown } };
+      }
+    )?.notifications?.dailySummary;
     if (!ds?.pausedNoticeAt) return;
     await this.prisma.$executeRaw`
       UPDATE "restaurants"
@@ -412,7 +492,12 @@ export class DailySummarySenderService {
 
   async sendPausedNotice(job: PausedNoticeJobData): Promise<void> {
     const r = await this.prisma.notificationRecipient.findFirst({
-      where: { id: job.recipientId, restaurantId: job.restaurantId, status: 'active', channel: 'whatsapp' },
+      where: {
+        id: job.recipientId,
+        restaurantId: job.restaurantId,
+        status: 'active',
+        channel: 'whatsapp',
+      },
     });
     if (!r) return;
     const sent = await this.whatsapp.sendTemplate({
@@ -435,14 +520,22 @@ export class DailySummarySenderService {
     b: SummaryBusiness,
     callerId: string,
     now = new Date(),
-  ): Promise<{ channel: NotificationChannel; maskedAddress: string; day: string; remainingToday: number }> {
+  ): Promise<{
+    channel: NotificationChannel;
+    maskedAddress: string;
+    day: string;
+    remainingToday: number;
+  }> {
     const mine = await this.prisma.notificationRecipient.findMany({
       where: { restaurantId: b.id, userId: callerId, status: 'active' },
       orderBy: { createdAt: 'asc' },
     });
     const whatsappAllowed = featureGranted(b.tier, 'daily-summary');
     const target =
-      mine.find((r) => r.channel === 'whatsapp' && whatsappAllowed && this.whatsapp.enabled) ??
+      mine.find(
+        (r) =>
+          r.channel === 'whatsapp' && whatsappAllowed && this.whatsapp.enabled,
+      ) ??
       mine.find((r) => r.channel === 'email') ??
       mine[0];
     if (!target) {
@@ -462,11 +555,18 @@ export class DailySummarySenderService {
       },
     });
     if (used >= DAILY_SUMMARY_LIMITS.testsPerDay) {
-      const tomorrow = wallClockStringToUtc(shiftDay(today, 1), '00:00', b.timeZone);
+      const tomorrow = wallClockStringToUtc(
+        shiftDay(today, 1),
+        '00:00',
+        b.timeZone,
+      );
       throw new HttpException(
         {
           code: 'DAILY_SUMMARY_TEST_LIMIT',
-          retryAfter: Math.max(1, Math.ceil((tomorrow.getTime() - now.getTime()) / 1000)),
+          retryAfter: Math.max(
+            1,
+            Math.ceil((tomorrow.getTime() - now.getTime()) / 1000),
+          ),
           message: 'You can send three tests a day. Try again tomorrow.',
         },
         HttpStatus.TOO_MANY_REQUESTS,
@@ -474,7 +574,9 @@ export class DailySummarySenderService {
     }
     const day = shiftDay(today, -1);
     // A test always shows the message, even for a day marked closed.
-    const message = (await this.render(b, day, now, { ignoreClosedDay: true }))!;
+    const message = await this.render(b, day, now, {
+      ignoreClosedDay: true,
+    });
     const id = randomUUID();
     await this.prisma.dailySummaryDelivery.create({
       data: {
@@ -497,7 +599,10 @@ export class DailySummarySenderService {
     if (outcome.status !== 'sent') {
       throw new BadGatewayException({
         code: 'WHATSAPP_SEND_FAILED',
-        details: { reason: outcome.status === 'skipped' ? outcome.reason : outcome.reason },
+        details: {
+          reason:
+            outcome.status === 'skipped' ? outcome.reason : outcome.reason,
+        },
         message: "The test didn't go out. Check the recipient and try again.",
       });
     }
@@ -507,11 +612,16 @@ export class DailySummarySenderService {
       channel,
       maskedAddress:
         channel === target.channel
-          ? maskRecipientAddress(target.channel as NotificationChannel, address)
-          : maskRecipientAddress('email', (await this.prisma.user.findUnique({
-              where: { id: callerId },
-              select: { email: true },
-            }))?.email ?? ''),
+          ? maskRecipientAddress(target.channel, address)
+          : maskRecipientAddress(
+              'email',
+              (
+                await this.prisma.user.findUnique({
+                  where: { id: callerId },
+                  select: { email: true },
+                })
+              )?.email ?? '',
+            ),
       day,
       remainingToday: Math.max(0, DAILY_SUMMARY_LIMITS.testsPerDay - used - 1),
     };

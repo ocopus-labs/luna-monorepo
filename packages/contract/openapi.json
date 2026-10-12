@@ -10369,7 +10369,7 @@
           },
           "userId": {
             "description": "A member of the business (MANAGER and above, or ACCOUNTANT).",
-            "format": "uuid",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
             "type": "string"
           }
         },

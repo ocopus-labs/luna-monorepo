@@ -55,6 +55,12 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     general,
     appearance,
     hours: general,
+    // The owner's daily summary (restroiq-gaps-brief §1.8): MANAGER+ only,
+    // since it carries sales; STAFF never see it (the API 403s them too).
+    notifications: section(
+      b('notifications/daily-summary'),
+      b('notifications/daily-summary', 'PUT'),
+    ),
     'payment-methods': general,
     credentials: section(b('payment-credentials'), b('payment-credentials/:provider', 'PUT')),
     payments: section(b('qr/settings'), b('qr/settings', 'PUT')),

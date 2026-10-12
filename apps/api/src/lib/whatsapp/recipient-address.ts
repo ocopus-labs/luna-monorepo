@@ -15,7 +15,9 @@ import type { NotificationChannel } from '@ocopus/domain';
  */
 
 /** A WhatsApp number as E.164, or null when it isn't a valid number. */
-export function normalizeWhatsappNumber(input: string | null | undefined): string | null {
+export function normalizeWhatsappNumber(
+  input: string | null | undefined,
+): string | null {
   return normalizePhone(input);
 }
 
@@ -33,7 +35,9 @@ export function notificationAddressHash(
     return createHmac('sha256', key).update(value).digest('hex');
   }
   if (process.env.NODE_ENV === 'production') {
-    throw new Error('BLIND_INDEX_KEY is not configured; refusing to hash recipient addresses');
+    throw new Error(
+      'BLIND_INDEX_KEY is not configured; refusing to hash recipient addresses',
+    );
   }
   return createHash('sha256').update(value).digest('hex');
 }
@@ -57,5 +61,7 @@ export function maskRecipientAddress(
   channel: NotificationChannel,
   address: string,
 ): string {
-  return channel === 'whatsapp' ? maskWhatsappNumber(address) : maskEmail(address);
+  return channel === 'whatsapp'
+    ? maskWhatsappNumber(address)
+    : maskEmail(address);
 }

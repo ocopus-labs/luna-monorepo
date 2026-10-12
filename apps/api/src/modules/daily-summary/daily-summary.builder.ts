@@ -77,13 +77,7 @@ export interface DailySummaryFigures {
 }
 
 export type DailySummaryLineKey =
-  | 'sales'
-  | 'orders'
-  | 'top_items'
-  | 'payments'
-  | 'apps'
-  | 'cash'
-  | 'low_stock';
+  'sales' | 'orders' | 'top_items' | 'payments' | 'apps' | 'cash' | 'low_stock';
 
 export interface DailySummaryLine {
   key: DailySummaryLineKey;
@@ -122,7 +116,8 @@ export const DAILY_SUMMARY_TEMPLATE_BODY = [
   '',
   'Figures are for the business day, net of refunds.',
 ].join('\n');
-export const DAILY_SUMMARY_TEMPLATE_FOOTER = 'Reply STOP to stop these messages.';
+export const DAILY_SUMMARY_TEMPLATE_FOOTER =
+  'Reply STOP to stop these messages.';
 export const DAILY_SUMMARY_TEMPLATE_BUTTON = 'Open dashboard';
 
 const LABELS: Record<DailySummaryLineKey, string> = {
@@ -178,8 +173,15 @@ const count = (n: number) => new Intl.NumberFormat('en-IN').format(n);
 /** `2026-10-11` → `Sat 11 Oct` (a calendar day: no zone). */
 export function summaryDayLabel(day: string): string {
   const d = new Date(`${day}T00:00:00Z`);
-  const weekday = d.toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
-  const date = d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  const weekday = d.toLocaleDateString('en-GB', {
+    weekday: 'short',
+    timeZone: 'UTC',
+  });
+  const date = d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  });
   return `${weekday} ${date}`;
 }
 
@@ -190,7 +192,8 @@ const weekdayOf = (day: string) =>
   });
 
 function comparison(f: DailySummaryFigures): string {
-  if (!f.lastWeek || (f.lastWeek.bills === 0 && f.lastWeek.netSales === 0)) return '';
+  if (!f.lastWeek || (f.lastWeek.bills === 0 && f.lastWeek.netSales === 0))
+    return '';
   const prev = new Prisma.Decimal(f.lastWeek.netSales);
   if (prev.isZero()) return '';
   const pct = new Prisma.Decimal(f.sales.netSales)
@@ -206,7 +209,8 @@ function comparison(f: DailySummaryFigures): string {
 
 function salesLine(f: DailySummaryFigures): string {
   const money = formatSummaryMoney(f.sales.netSales, f.currency);
-  const other = f.sales.otherCurrencyRows > 0 ? ' + other currencies in the app' : '';
+  const other =
+    f.sales.otherCurrencyRows > 0 ? ' + other currencies in the app' : '';
   return `${money}${comparison(f)}${other}`;
 }
 
@@ -215,7 +219,8 @@ function ordersLine(f: DailySummaryFigures): string {
   if (f.sales.averageBill !== null && f.sales.bills > 0) {
     parts.push(`Avg ${formatSummaryMoney(f.sales.averageBill, f.currency)}`);
   }
-  if (f.orders.cancelled > 0) parts.push(`Cancelled ${count(f.orders.cancelled)}`);
+  if (f.orders.cancelled > 0)
+    parts.push(`Cancelled ${count(f.orders.cancelled)}`);
   return parts.join(' · ');
 }
 
@@ -223,7 +228,10 @@ function topItemsLine(f: DailySummaryFigures): string | null {
   const items = f.topItems.filter((i) => i.quantity > 0).slice(0, 3);
   if (items.length === 0) return null;
   return items
-    .map((i) => `${i.name.trim().slice(0, 40)} ×${count(Number(new Prisma.Decimal(i.quantity).toDecimalPlaces(3)))}`)
+    .map(
+      (i) =>
+        `${i.name.trim().slice(0, 40)} ×${count(Number(new Prisma.Decimal(i.quantity).toDecimalPlaces(3)))}`,
+    )
     .join(', ');
 }
 
@@ -232,14 +240,20 @@ function paymentsLine(f: DailySummaryFigures): string {
   for (const p of f.payments) {
     if (p.method === 'aggregator') continue;
     const label = METHOD_LABELS[p.method] ?? 'Other';
-    byLabel.set(label, (byLabel.get(label) ?? new Prisma.Decimal(0)).plus(p.net));
+    byLabel.set(
+      label,
+      (byLabel.get(label) ?? new Prisma.Decimal(0)).plus(p.net),
+    );
   }
   const rows = [...byLabel.entries()]
     .filter(([, v]) => !v.isZero())
     .sort((a, b) => b[1].comparedTo(a[1]));
   if (rows.length === 0) return 'No payments recorded';
   return rows
-    .map(([label, v]) => `${label} ${formatSummaryMoney(v.toNumber(), f.currency)}`)
+    .map(
+      ([label, v]) =>
+        `${label} ${formatSummaryMoney(v.toNumber(), f.currency)}`,
+    )
     .join(' · ');
 }
 
@@ -254,13 +268,14 @@ function cashLine(f: DailySummaryFigures): string | null {
   if (!c) return null;
   if (c.closedSessions === 0) return 'No drawer closed';
   const diff = new Prisma.Decimal(c.difference);
-  const drawers = c.closedSessions > 1 ? ` across ${c.closedSessions} drawers` : '';
+  const drawers =
+    c.closedSessions > 1 ? ` across ${c.closedSessions} drawers` : '';
   const who =
     c.closedSessions === 1 && c.closedBy
       ? ` (closed by ${c.closedBy.trim().split(/\s+/)[0]}${c.closedAt ? ` ${c.closedAt}` : ''})`
       : '';
   if (diff.isZero()) return `Balanced${drawers}${who}`;
-  const word = diff.isNegative() ? 'short' : 'over';
+  const word = diff.isNegative() ? 'Short' : 'Over';
   return `${word} ${formatSummaryMoney(diff.abs().toNumber(), f.currency)}${drawers}${who}`;
 }
 
@@ -297,7 +312,8 @@ export function buildDailySummary(
   if (quiet) {
     values.sales = 'No sales recorded';
     // A quiet day can still close a drawer short, or run low on stock.
-    if (on.has('cash')) values.cash = f.cash && f.cash.closedSessions > 0 ? cashLine(f) : null;
+    if (on.has('cash'))
+      values.cash = f.cash && f.cash.closedSessions > 0 ? cashLine(f) : null;
     if (on.has('low_stock') && f.inventoryAvailable && f.lowStock.total > 0) {
       values.low_stock = lowStockLine(f);
     }
@@ -310,10 +326,14 @@ export function buildDailySummary(
     if (on.has('top_items')) values.top_items = topItemsLine(f);
     if (on.has('payments')) values.payments = paymentsLine(f);
     if (on.has('cash')) values.cash = cashLine(f);
-    if (on.has('low_stock') && f.inventoryAvailable) values.low_stock = lowStockLine(f);
+    if (on.has('low_stock') && f.inventoryAvailable)
+      values.low_stock = lowStockLine(f);
   }
 
-  const business = cleanTemplateParam(f.businessName.slice(0, 60)).replace(/^—$/, 'Your business');
+  const business = cleanTemplateParam(f.businessName.slice(0, 60)).replace(
+    /^—$/,
+    'Your business',
+  );
   const params = [
     business,
     dayLabel,
@@ -322,7 +342,7 @@ export function buildDailySummary(
   const lines = LINE_ORDER.filter((k) => values[k] !== null).map((k) => ({
     key: k,
     label: LABELS[k],
-    value: values[k] as string,
+    value: values[k],
   }));
   const text = `${renderTemplate(DAILY_SUMMARY_TEMPLATE_BODY, params)}\n\n${DAILY_SUMMARY_TEMPLATE_FOOTER}`;
   return {
@@ -340,8 +360,14 @@ export function buildDailySummary(
 }
 
 /** `{{n}}` → the n-th parameter (1-based), as WhatsApp renders it. */
-export function renderTemplate(body: string, params: readonly string[]): string {
-  return body.replace(/\{\{(\d+)\}\}/g, (_, n: string) => params[Number(n) - 1] ?? '');
+export function renderTemplate(
+  body: string,
+  params: readonly string[],
+): string {
+  return body.replace(
+    /\{\{(\d+)\}\}/g,
+    (_, n: string) => params[Number(n) - 1] ?? '',
+  );
 }
 
 /** `summary_paused_v1` (sent once when the plan drops below Starter). */
@@ -351,7 +377,8 @@ export const SUMMARY_PAUSED_TEMPLATE_BODY =
 /** `recipient_verify_v1`: Meta's fixed authentication template text. */
 export const RECIPIENT_VERIFY_TEMPLATE_BODY =
   '*{{1}}* is your verification code. For your security, do not share this code.';
-export const RECIPIENT_VERIFY_TEMPLATE_FOOTER = 'This code expires in 10 minutes.';
+export const RECIPIENT_VERIFY_TEMPLATE_FOOTER =
+  'This code expires in 10 minutes.';
 
 export const TEMPLATE_NAMES = {
   dailySummary: WHATSAPP_TEMPLATES.dailySummary.name,

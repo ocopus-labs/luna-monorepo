@@ -32,7 +32,9 @@ export class AccountDailySummaryController {
 
   @Get()
   @ApiOkResponse({ type: AccountSummarySubscriptionsResponseDto })
-  async list(@Session() session: UserSession): Promise<AccountSummarySubscriptionsResponseDto> {
+  async list(
+    @Session() session: UserSession,
+  ): Promise<AccountSummarySubscriptionsResponseDto> {
     return { subscriptions: await this.recipients.listMine(session.user.id) };
   }
 

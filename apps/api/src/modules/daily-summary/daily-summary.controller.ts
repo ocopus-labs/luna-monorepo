@@ -32,7 +32,10 @@ import { MailService } from 'src/modules/mail/mail.service';
 import { DailySummarySettingsService } from './daily-summary-settings.service';
 import { NotificationRecipientService } from './notification-recipient.service';
 import { DailySummarySenderService } from './daily-summary-sender.service';
-import { DailySummaryDataService, shiftDay } from './daily-summary-data.service';
+import {
+  DailySummaryDataService,
+  shiftDay,
+} from './daily-summary-data.service';
 import { DAILY_SUMMARY_TEMPLATE_BUTTON } from './daily-summary.builder';
 import {
   CreateNotificationRecipientDto,
@@ -68,7 +71,7 @@ function actorOf(session: UserSession, req: SummaryRequest) {
   return {
     userId: session.user.id,
     role: req.businessUser?.role,
-    tier: req.businessUser?.restaurant?.tier ?? ('FREE' as FeatureTier),
+    tier: req.businessUser?.restaurant?.tier ?? 'FREE',
     ipAddress: req.ip,
     userAgent: Array.isArray(agent) ? agent[0] : agent,
   };
@@ -137,7 +140,9 @@ export class DailySummaryController {
     }
     const message = await this.sender.render(b, day, now);
     if (!message) {
-      const open = (await this.sender.render(b, day, now, { ignoreClosedDay: true }))!;
+      const open = await this.sender.render(b, day, now, {
+        ignoreClosedDay: true,
+      });
       return {
         day,
         dayLabel: open.dayLabel,
@@ -150,7 +155,9 @@ export class DailySummaryController {
         emailHtml: '',
       };
     }
-    const email = this.mail.renderDailySummary(this.sender.emailFor(b, message));
+    const email = this.mail.renderDailySummary(
+      this.sender.emailFor(b, message),
+    );
     return {
       day,
       dayLabel: message.dayLabel,
@@ -195,7 +202,12 @@ export class DailySummaryController {
     @Param('businessId') businessId: string,
     @Session() session: UserSession,
   ): Promise<EligibleRecipientMembersResponseDto> {
-    return { members: await this.recipients.eligibleMembers(businessId, session.user.id) };
+    return {
+      members: await this.recipients.eligibleMembers(
+        businessId,
+        session.user.id,
+      ),
+    };
   }
 
   @Post('recipients')
@@ -207,7 +219,13 @@ export class DailySummaryController {
     @Session() session: UserSession,
     @Req() req: SummaryRequest,
   ): Promise<NotificationRecipientResponseDto> {
-    return { recipient: await this.recipients.create(businessId, dto, actorOf(session, req)) };
+    return {
+      recipient: await this.recipients.create(
+        businessId,
+        dto,
+        actorOf(session, req),
+      ),
+    };
   }
 
   @Post('recipients/:recipientId/verify')
@@ -222,7 +240,12 @@ export class DailySummaryController {
     @Req() req: SummaryRequest,
   ): Promise<NotificationRecipientResponseDto> {
     return {
-      recipient: await this.recipients.verify(businessId, recipientId, dto.code, actorOf(session, req)),
+      recipient: await this.recipients.verify(
+        businessId,
+        recipientId,
+        dto.code,
+        actorOf(session, req),
+      ),
     };
   }
 
@@ -236,7 +259,11 @@ export class DailySummaryController {
     @Req() req: SummaryRequest,
   ): Promise<NotificationRecipientResponseDto> {
     return {
-      recipient: await this.recipients.resend(businessId, recipientId, actorOf(session, req)),
+      recipient: await this.recipients.resend(
+        businessId,
+        recipientId,
+        actorOf(session, req),
+      ),
     };
   }
 
@@ -248,6 +275,10 @@ export class DailySummaryController {
     @Session() session: UserSession,
     @Req() req: SummaryRequest,
   ): Promise<void> {
-    await this.recipients.remove(businessId, recipientId, actorOf(session, req));
+    await this.recipients.remove(
+      businessId,
+      recipientId,
+      actorOf(session, req),
+    );
   }
 }

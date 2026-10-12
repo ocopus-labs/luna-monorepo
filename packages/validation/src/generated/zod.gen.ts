@@ -2405,7 +2405,7 @@ export const zCreateNotificationRecipientDto = z.object({
     address: z.string().max(32).optional(),
     channel: z.enum(['whatsapp', 'email']),
     noticeVersion: z.string().max(64).optional(),
-    userId: z.uuid()
+    userId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
 });
 
 export const zCreatePaymentCheckoutDto = z.object({

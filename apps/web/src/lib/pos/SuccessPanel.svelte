@@ -29,6 +29,7 @@
     order: PosOrder;
     businessId: string;
     changeMinor: bigint | null;
+    /** Kept for the phase B WhatsApp receipt (bill_v1, WA-10). */
     customer: PosCustomer | null;
     timezone: string;
     canSend: boolean;
@@ -44,7 +45,6 @@
     order,
     businessId,
     changeMinor,
-    customer,
     timezone,
     canSend,
     canPrintKot,
@@ -80,7 +80,7 @@
 
   function openSend(channel: ReceiptChannel) {
     sendOpen = sendOpen === channel ? null : channel;
-    recipient = channel === 'whatsapp' ? (customer?.phone ?? '') : '';
+    recipient = '';
   }
 
   async function send(event: SubmitEvent) {
@@ -89,7 +89,7 @@
     sending = true;
     try {
       await sendReceipt(client, businessId, order.id, sendOpen, recipient.trim());
-      toast.success(sendOpen === 'whatsapp' ? 'Receipt sent on WhatsApp' : 'Receipt emailed');
+      toast.success('Receipt emailed');
       sendOpen = null;
     } catch (e) {
       toast.error("Couldn't send the receipt", { description: toPresentedError(e).message });
@@ -150,7 +150,7 @@
       {/if}
 
       <div class="flex flex-col gap-3">
-        <div class="grid grid-cols-2 gap-2 sm:grid-cols-4">
+        <div class="grid grid-cols-2 gap-2 sm:grid-cols-3">
           <Button
             variant="secondary"
             class="h-14 rounded-2xl"
@@ -160,14 +160,7 @@
             <Icon name="printer" size={20} />Print
           </Button>
           {#if canSend}
-            <Button
-              variant="secondary"
-              class="h-14 rounded-2xl"
-              aria-expanded={sendOpen === 'whatsapp'}
-              onclick={() => openSend('whatsapp')}
-            >
-              <Icon name="chat" size={20} />WhatsApp
-            </Button>
+            <!-- WhatsApp receipts return with the bill_v1 template (WA-09/10). -->
             <Button
               variant="secondary"
               class="h-14 rounded-2xl"

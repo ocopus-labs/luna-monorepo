@@ -43,9 +43,13 @@ export function dailySummaryEmailTemplate(
   const body = [
     `<h1>${escapeHtml(data.businessName)}</h1>`,
     `<p class="lede">${escapeHtml(
-      data.quiet ? `No sales recorded on ${data.dayLabel}.` : `How ${data.dayLabel} went.`,
+      data.quiet
+        ? `No sales recorded on ${data.dayLabel}.`
+        : `How ${data.dayLabel} went.`,
     )}</p>`,
-    data.fallbackNote ? `<p class="text-muted text-small">${escapeHtml(data.fallbackNote)}</p>` : '',
+    data.fallbackNote
+      ? `<p class="text-muted text-small">${escapeHtml(data.fallbackNote)}</p>`
+      : '',
     `<div class="section">${rows}</div>`,
     `<p class="text-muted text-small">Figures are for the business day, net of refunds, and match Analytics in the app.</p>`,
     `<div class="btn-row"><a class="btn" href="${escapeHtml(data.dashboardUrl)}">Open dashboard</a></div>`,
@@ -67,7 +71,9 @@ export function dailySummaryEmailTemplate(
     html: baseTemplate(
       body,
       {
-        preheader: data.lines[0] ? `${data.lines[0].label}: ${data.lines[0].value}` : data.subject,
+        preheader: data.lines[0]
+          ? `${data.lines[0].label}: ${data.lines[0].value}`
+          : data.subject,
         // baseTemplate inserts the footer as HTML: escape it here.
         footerText: `${escapeHtml(`You get this because you receive the daily summary for ${data.businessName}.`)} <a href="${escapeHtml(data.stopUrl)}">Stop these emails</a>`,
       },

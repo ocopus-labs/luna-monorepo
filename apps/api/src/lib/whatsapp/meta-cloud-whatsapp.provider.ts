@@ -130,7 +130,7 @@ export class MetaCloudWhatsappProvider extends WhatsappProvider {
       accessToken: string;
       graphVersion: string;
     },
-    private readonly fetchImpl: FetchLike = globalThis.fetch as unknown as FetchLike,
+    private readonly fetchImpl: FetchLike = globalThis.fetch,
   ) {
     super();
   }
@@ -177,7 +177,10 @@ export class MetaCloudWhatsappProvider extends WhatsappProvider {
     });
   }
 
-  private async post(to: string, payload: unknown): Promise<WhatsappSendResult> {
+  private async post(
+    to: string,
+    payload: unknown,
+  ): Promise<WhatsappSendResult> {
     const url = `https://graph.facebook.com/${this.opts.graphVersion}/${this.opts.phoneNumberId}/messages`;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
@@ -193,7 +196,8 @@ export class MetaCloudWhatsappProvider extends WhatsappProvider {
       });
       const body = await res.json().catch(() => null);
       if (res.status >= 200 && res.status < 300) {
-        const id = (body as { messages?: { id?: string }[] } | null)?.messages?.[0]?.id;
+        const id = (body as { messages?: { id?: string }[] } | null)
+          ?.messages?.[0]?.id;
         if (typeof id === 'string' && id) return { ok: true, messageId: id };
         return {
           ok: false,
@@ -203,7 +207,9 @@ export class MetaCloudWhatsappProvider extends WhatsappProvider {
         };
       }
       const failure = mapMetaError(res.status, body);
-      this.logger.warn(`WhatsApp send to ${maskPhone(to)} failed: ${failure.detail} → ${failure.reason}`);
+      this.logger.warn(
+        `WhatsApp send to ${maskPhone(to)} failed: ${failure.detail} → ${failure.reason}`,
+      );
       return failure;
     } catch (err) {
       const aborted = err instanceof Error && err.name === 'AbortError';
@@ -211,7 +217,9 @@ export class MetaCloudWhatsappProvider extends WhatsappProvider {
         ok: false,
         reason: 'transient',
         retryable: true,
-        detail: aborted ? 'meta request timed out' : 'meta request failed (network)',
+        detail: aborted
+          ? 'meta request timed out'
+          : 'meta request failed (network)',
       };
     } finally {
       clearTimeout(timer);

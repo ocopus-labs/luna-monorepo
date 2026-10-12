@@ -93,7 +93,10 @@ export class DailySummaryDataService {
     private readonly payments: PaymentService,
   ) {}
 
-  async business(restaurantId: string, now = new Date()): Promise<SummaryBusiness | null> {
+  async business(
+    restaurantId: string,
+    now = new Date(),
+  ): Promise<SummaryBusiness | null> {
     const row = await this.prisma.restaurant.findUnique({
       where: { id: restaurantId },
       select: {
@@ -108,7 +111,11 @@ export class DailySummaryDataService {
       },
     });
     if (!row) return null;
-    const entitlement = await resolveEntitlement(this.prisma, restaurantId, now);
+    const entitlement = await resolveEntitlement(
+      this.prisma,
+      restaurantId,
+      now,
+    );
     return {
       id: row.id,
       name: row.name,
@@ -128,7 +135,11 @@ export class DailySummaryDataService {
   }
 
   /** The rollup holds this closed day (computed after it closed, no pending event). */
-  async isDayRolledUp(b: SummaryBusiness, day: string, now = new Date()): Promise<boolean> {
+  async isDayRolledUp(
+    b: SummaryBusiness,
+    day: string,
+    now = new Date(),
+  ): Promise<boolean> {
     const plan = await rollupPlan(this.prisma, {
       restaurantId: b.id,
       timeZone: b.timeZone,
@@ -142,7 +153,9 @@ export class DailySummaryDataService {
   async figures(
     b: SummaryBusiness,
     day: string,
-    sections: readonly DailySummarySection[] = dailySummarySettingsOf(b.settings).sections,
+    sections: readonly DailySummarySection[] = dailySummarySettingsOf(
+      b.settings,
+    ).sections,
     now = new Date(),
   ): Promise<DailySummaryFigures> {
     const today = formatDateOnlyInTz(now, b.timeZone);
@@ -160,23 +173,33 @@ export class DailySummaryDataService {
       b.enabledFeatures.includes('inventory') &&
       featureGranted(b.tier, 'inventory', b.enabledFeatures);
 
-    const [sales, bySource, lastWeek, counts, items, paymentSummary, cash, lowStock] =
-      await Promise.all([
-        rolledSalesFigures(this.prisma, range(day)),
-        rolledSalesBySource(this.prisma, range(day)),
-        rolledSalesFigures(this.prisma, range(lastWeekDay)),
-        orderCounts(this.prisma, b.id, window),
-        itemSales(this.prisma, {
-          restaurantId: b.id,
-          currency: b.currency,
-          window,
-          limit: 3,
-          orderBy: 'quantity',
-        }),
-        this.payments.getPaymentSummary(b.id, { from: day, to: day }),
-        this.cash(b, window),
-        inventoryAvailable ? this.lowStock(b.id) : Promise.resolve({ names: [], total: 0 }),
-      ]);
+    const [
+      sales,
+      bySource,
+      lastWeek,
+      counts,
+      items,
+      paymentSummary,
+      cash,
+      lowStock,
+    ] = await Promise.all([
+      rolledSalesFigures(this.prisma, range(day)),
+      rolledSalesBySource(this.prisma, range(day)),
+      rolledSalesFigures(this.prisma, range(lastWeekDay)),
+      orderCounts(this.prisma, b.id, window),
+      itemSales(this.prisma, {
+        restaurantId: b.id,
+        currency: b.currency,
+        window,
+        limit: 3,
+        orderBy: 'quantity',
+      }),
+      this.payments.getPaymentSummary(b.id, { from: day, to: day }),
+      this.cash(b, window),
+      inventoryAvailable
+        ? this.lowStock(b.id)
+        : Promise.resolve({ names: [], total: 0 }),
+    ]);
     const apps = bySource.get('aggregator');
 
     return {
@@ -199,11 +222,16 @@ export class DailySummaryDataService {
           : null,
       orders: { placed: counts.orders, cancelled: counts.cancelled },
       apps: { netSales: apps?.netSales ?? 0, bills: apps?.bills ?? 0 },
-      topItems: items.items.map((i) => ({ name: i.name, quantity: i.quantity })),
-      payments: Object.entries(paymentSummary.summary.byMethod).map(([method, v]) => ({
-        method,
-        net: v.net,
+      topItems: items.items.map((i) => ({
+        name: i.name,
+        quantity: i.quantity,
       })),
+      payments: Object.entries(paymentSummary.summary.byMethod).map(
+        ([method, v]) => ({
+          method,
+          net: v.net,
+        }),
+      ),
       cash,
       lowStock,
     };
@@ -248,8 +276,13 @@ export class DailySummaryDataService {
     };
   }
 
-  /** Tracked, active inventory at or below par now; out of stock first. */
-  private async lowStock(restaurantId: string): Promise<{ names: string[]; total: number }> {
+  /**
+   * Tracked, active inventory at or below par now, most depleted first
+   * (stock ÷ par, so units don't matter; out of stock leads).
+   */
+  private async lowStock(
+    restaurantId: string,
+  ): Promise<{ names: string[]; total: number }> {
     const where: Prisma.InventoryItemWhereInput = {
       restaurantId,
       isActive: true,
@@ -259,12 +292,25 @@ export class DailySummaryDataService {
     const [rows, total] = await Promise.all([
       this.prisma.inventoryItem.findMany({
         where,
-        select: { name: true },
-        orderBy: [{ stockBase: 'asc' }, { name: 'asc' }],
-        take: 2,
+        select: { name: true, stockBase: true, parBase: true },
+        orderBy: { name: 'asc' },
+        take: 200,
       }),
       this.prisma.inventoryItem.count({ where }),
     ]);
-    return { names: rows.map((r) => r.name), total };
+    const ratio = (r: {
+      stockBase: Prisma.Decimal;
+      parBase: Prisma.Decimal;
+    }) => {
+      const par = new Prisma.Decimal(r.parBase ?? 0);
+      const stock = new Prisma.Decimal(r.stockBase ?? 0);
+      if (stock.lte(0)) return -1;
+      return par.lte(0) ? 0 : stock.dividedBy(par).toNumber();
+    };
+    const names = [...rows]
+      .sort((a, b) => ratio(a) - ratio(b) || a.name.localeCompare(b.name))
+      .slice(0, 2)
+      .map((r) => r.name);
+    return { names, total };
   }
 }

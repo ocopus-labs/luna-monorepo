@@ -11,16 +11,29 @@ import { NotificationRecipientService } from './notification-recipient.service';
 
 /** WA-03: who may receive it, the plan caps, the code step and masking. */
 
-const owner = { userId: 'owner-1', role: 'restaurant_owner', tier: 'STARTER' as const };
+const owner = {
+  userId: 'owner-1',
+  role: 'restaurant_owner',
+  tier: 'STARTER' as const,
+};
 
-function setup(opts: { used?: number; pending?: number; existing?: unknown; send?: unknown } = {}) {
+function setup(
+  opts: {
+    used?: number;
+    pending?: number;
+    existing?: unknown;
+    send?: unknown;
+  } = {},
+) {
   const rows = new Map<string, any>();
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
     notificationRecipient: {
       findUnique: jest.fn().mockResolvedValue(opts.existing ?? null),
       count: jest.fn(({ where }: any) =>
-        Promise.resolve(where.status === 'pending' ? (opts.pending ?? 0) : (opts.used ?? 0)),
+        Promise.resolve(
+          where.status === 'pending' ? (opts.pending ?? 0) : (opts.used ?? 0),
+        ),
       ),
       create: jest.fn(({ data }: any) => {
         const row = { id: 'rec-1', ...data };
@@ -36,15 +49,31 @@ function setup(opts: { used?: number; pending?: number; existing?: unknown; send
   };
   const prisma = {
     ...tx,
-    $transaction: jest.fn((cb: any) => (typeof cb === 'function' ? cb(tx) : Promise.all(cb))),
-    user: { findUnique: jest.fn().mockResolvedValue({ email: 'Ravi@Example.com', name: 'Ravi' }) },
-    businessUser: { findMany: jest.fn().mockResolvedValue([{ userId: 'user-1', role: 'manager' }]) },
+    $transaction: jest.fn((cb: any) =>
+      typeof cb === 'function' ? cb(tx) : Promise.all(cb),
+    ),
+    user: {
+      findUnique: jest
+        .fn()
+        .mockResolvedValue({ email: 'Ravi@Example.com', name: 'Ravi' }),
+    },
+    businessUser: {
+      findMany: jest
+        .fn()
+        .mockResolvedValue([{ userId: 'user-1', role: 'manager' }]),
+    },
     notificationRecipient: {
       ...tx.notificationRecipient,
       findFirst: jest.fn(({ where }: any) => {
         const r = rows.get(where.id);
         return Promise.resolve(
-          r ? { ...r, user: { name: 'Ravi', email: 'ravi@example.com' }, deliveries: [] } : null,
+          r
+            ? {
+                ...r,
+                user: { name: 'Ravi', email: 'ravi@example.com' },
+                deliveries: [],
+              }
+            : null,
         );
       }),
       updateMany: jest.fn(({ where, data }: any) => {
@@ -74,7 +103,10 @@ function setup(opts: { used?: number; pending?: number; existing?: unknown; send
     }),
   };
   return {
-    service: new NotificationRecipientService(prisma as never, whatsapp as never),
+    service: new NotificationRecipientService(
+      prisma as never,
+      whatsapp as never,
+    ),
     prisma,
     tx,
     rows,
@@ -88,13 +120,19 @@ beforeEach(() => {
   membership.mockResolvedValue({ role: 'manager' });
 });
 
-const addWhatsapp = { userId: 'user-1', channel: 'whatsapp' as const, address: '98765 43210' };
+const addWhatsapp = {
+  userId: 'user-1',
+  channel: 'whatsapp' as const,
+  address: '98765 43210',
+};
 
 describe('NotificationRecipientService.create', () => {
   it('refuses STAFF (money figures), with RECIPIENT_ROLE_NOT_ALLOWED', async () => {
     membership.mockResolvedValue({ role: 'staff' });
     const { service, whatsapp } = setup();
-    await expect(service.create('biz-1', addWhatsapp, owner)).rejects.toMatchObject({
+    await expect(
+      service.create('biz-1', addWhatsapp, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_ROLE_NOT_ALLOWED' },
     });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
@@ -103,7 +141,9 @@ describe('NotificationRecipientService.create', () => {
   it('refuses a non-member', async () => {
     membership.mockResolvedValue(null);
     const { service } = setup();
-    await expect(service.create('biz-1', addWhatsapp, owner)).rejects.toMatchObject({
+    await expect(
+      service.create('biz-1', addWhatsapp, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_ROLE_NOT_ALLOWED' },
     });
   });
@@ -112,7 +152,9 @@ describe('NotificationRecipientService.create', () => {
     const { service } = setup();
     await expect(
       service.create('biz-1', addWhatsapp, { ...owner, tier: 'FREE' }),
-    ).rejects.toMatchObject({ response: { code: 'FEATURE_NOT_IN_PLAN', feature: 'daily-summary' } });
+    ).rejects.toMatchObject({
+      response: { code: 'FEATURE_NOT_IN_PLAN', feature: 'daily-summary' },
+    });
   });
 
   it('rejects a number that is not a phone number', async () => {
@@ -124,8 +166,13 @@ describe('NotificationRecipientService.create', () => {
 
   it('enforces the plan cap (Starter 2)', async () => {
     const { service } = setup({ used: 2 });
-    await expect(service.create('biz-1', addWhatsapp, owner)).rejects.toMatchObject({
-      response: { code: 'RECIPIENT_LIMIT_REACHED', details: { limit: 2, kind: 'plan' } },
+    await expect(
+      service.create('biz-1', addWhatsapp, owner),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'RECIPIENT_LIMIT_REACHED',
+        details: { limit: 2, kind: 'plan' },
+      },
     });
   });
 
@@ -133,12 +180,16 @@ describe('NotificationRecipientService.create', () => {
     const { service } = setup({ used: 4, pending: 5 });
     await expect(
       service.create('biz-1', addWhatsapp, { ...owner, tier: 'GROWTH' }),
-    ).rejects.toMatchObject({ response: { details: { kind: 'pending', limit: 5 } } });
+    ).rejects.toMatchObject({
+      response: { details: { kind: 'pending', limit: 5 } },
+    });
   });
 
   it('refuses a number already on the list', async () => {
     const { service } = setup({ existing: { id: 'x', status: 'active' } });
-    await expect(service.create('biz-1', addWhatsapp, owner)).rejects.toMatchObject({
+    await expect(
+      service.create('biz-1', addWhatsapp, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_EXISTS' },
     });
   });
@@ -151,7 +202,10 @@ describe('NotificationRecipientService.create', () => {
     expect(row.addressHash).toMatch(/^[0-9a-f]{64}$/);
     expect(row.addressLast4).toBe('3210');
     expect(row.codeHash).toMatch(/^[0-9a-f]{64}$/);
-    expect(sent[0]).toMatchObject({ to: '+919876543210', template: 'recipient_verify_v1' });
+    expect(sent[0]).toMatchObject({
+      to: '+919876543210',
+      template: 'recipient_verify_v1',
+    });
     expect(sent[0].bodyParams[0]).toMatch(/^\d{6}$/);
     // The code is never stored, only its hash.
     expect(JSON.stringify(row)).not.toContain(`"${sent[0].bodyParams[0]}"`);
@@ -161,10 +215,20 @@ describe('NotificationRecipientService.create', () => {
 
   it('undoes the add when WhatsApp refuses the code', async () => {
     const { service, rows } = setup({
-      send: { ok: false, reason: 'invalid_recipient', retryable: false, detail: 'x' },
+      send: {
+        ok: false,
+        reason: 'invalid_recipient',
+        retryable: false,
+        detail: 'x',
+      },
     });
-    await expect(service.create('biz-1', addWhatsapp, owner)).rejects.toMatchObject({
-      response: { code: 'WHATSAPP_SEND_FAILED', details: { reason: 'invalid_recipient' } },
+    await expect(
+      service.create('biz-1', addWhatsapp, owner),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'WHATSAPP_SEND_FAILED',
+        details: { reason: 'invalid_recipient' },
+      },
     });
     expect(rows.size).toBe(0);
   });
@@ -204,25 +268,41 @@ describe('NotificationRecipientService.verify', () => {
   it('counts wrong tries down, then expires the code', async () => {
     const { service, code } = await pending();
     const wrong = code === '000000' ? '111111' : '000000';
-    await expect(service.verify('biz-1', 'rec-1', wrong, owner)).rejects.toMatchObject({
-      response: { code: 'RECIPIENT_CODE_INVALID', details: { attemptsLeft: 4 } },
+    await expect(
+      service.verify('biz-1', 'rec-1', wrong, owner),
+    ).rejects.toMatchObject({
+      response: {
+        code: 'RECIPIENT_CODE_INVALID',
+        details: { attemptsLeft: 4 },
+      },
     });
     for (let i = 0; i < 3; i++) {
-      await service.verify('biz-1', 'rec-1', wrong, owner).catch(() => undefined);
+      await service
+        .verify('biz-1', 'rec-1', wrong, owner)
+        .catch(() => undefined);
     }
-    await expect(service.verify('biz-1', 'rec-1', wrong, owner)).rejects.toMatchObject({
+    await expect(
+      service.verify('biz-1', 'rec-1', wrong, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_CODE_EXPIRED' },
     });
     // Even the right code is dead now.
-    await expect(service.verify('biz-1', 'rec-1', code, owner)).rejects.toMatchObject({
+    await expect(
+      service.verify('biz-1', 'rec-1', code, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_CODE_EXPIRED' },
     });
   });
 
   it('expires after 10 minutes', async () => {
     const { service, rows, code } = await pending();
-    rows.set('rec-1', { ...rows.get('rec-1'), codeExpiresAt: new Date(Date.now() - 1) });
-    await expect(service.verify('biz-1', 'rec-1', code, owner)).rejects.toMatchObject({
+    rows.set('rec-1', {
+      ...rows.get('rec-1'),
+      codeExpiresAt: new Date(Date.now() - 1),
+    });
+    await expect(
+      service.verify('biz-1', 'rec-1', code, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_CODE_EXPIRED' },
     });
   });
@@ -230,7 +310,9 @@ describe('NotificationRecipientService.verify', () => {
   it('refuses the opt-in when the member was demoted meanwhile', async () => {
     const { service, code } = await pending();
     membership.mockResolvedValue({ role: 'staff' });
-    await expect(service.verify('biz-1', 'rec-1', code, owner)).rejects.toMatchObject({
+    await expect(
+      service.verify('biz-1', 'rec-1', code, owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_ROLE_NOT_ALLOWED' },
     });
   });
@@ -242,7 +324,9 @@ describe('NotificationRecipientService.resend', () => {
     await s.service.create('biz-1', addWhatsapp, owner);
     await s.service.resend('biz-1', 'rec-1', owner);
     await s.service.resend('biz-1', 'rec-1', owner);
-    await expect(s.service.resend('biz-1', 'rec-1', owner)).rejects.toMatchObject({
+    await expect(
+      s.service.resend('biz-1', 'rec-1', owner),
+    ).rejects.toMatchObject({
       response: { code: 'RECIPIENT_RESEND_LIMIT' },
     });
     expect(s.sent).toHaveLength(3);

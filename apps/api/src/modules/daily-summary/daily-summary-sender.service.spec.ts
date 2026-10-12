@@ -1,4 +1,4 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call, @typescript-eslint/no-unsafe-argument -- jest mocks and fake-db rows are untyped */
+/* eslint-disable @typescript-eslint/no-unsafe-assignment, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-return, @typescript-eslint/no-unsafe-call -- jest mocks and fake-db rows are untyped */
 jest.mock('src/modules/prisma/prisma.service', () => ({
   PrismaService: class PrismaService {},
 }));
@@ -18,7 +18,10 @@ import {
   RetryableSendError,
   type DailySummaryJobData,
 } from './daily-summary-sender.service';
-import { buildDailySummary, type DailySummaryFigures } from './daily-summary.builder';
+import {
+  buildDailySummary,
+  type DailySummaryFigures,
+} from './daily-summary.builder';
 import type { SummaryBusiness } from './daily-summary-data.service';
 
 /**
@@ -34,7 +37,13 @@ const figures: DailySummaryFigures = {
   sections: ['sales', 'orders', 'top_items', 'payments', 'cash', 'low_stock'],
   closedDay: false,
   inventoryAvailable: false,
-  sales: { netSales: 48250, bills: 132, refunds: 0, averageBill: 365.53, otherCurrencyRows: 0 },
+  sales: {
+    netSales: 48250,
+    bills: 132,
+    refunds: 0,
+    averageBill: 365.53,
+    otherCurrencyRows: 0,
+  },
   lastWeek: null,
   orders: { placed: 132, cancelled: 3 },
   apps: { netSales: 0, bills: 0 },
@@ -43,7 +52,7 @@ const figures: DailySummaryFigures = {
   cash: null,
   lowStock: { names: [], total: 0 },
 };
-const message = buildDailySummary(figures, 'restaurant/apla-adda/dashboard')!;
+const message = buildDailySummary(figures, 'restaurant/apla-adda/dashboard');
 
 const business: SummaryBusiness = {
   id: 'biz-1',
@@ -52,17 +61,21 @@ const business: SummaryBusiness = {
   type: 'restaurant',
   timeZone: 'Asia/Kolkata',
   currency: 'INR',
-  settings: { notifications: { dailySummary: { enabled: true, sendAt: '09:00' } } },
+  settings: {
+    notifications: { dailySummary: { enabled: true, sendAt: '09:00' } },
+  },
   enabledFeatures: [],
   tier: 'STARTER',
 };
 
-function setup(opts: {
-  recipient?: Record<string, unknown>;
-  delivery?: Record<string, unknown>;
-  send?: Record<string, unknown>;
-  whatsappEnabled?: boolean;
-} = {}) {
+function setup(
+  opts: {
+    recipient?: Record<string, unknown>;
+    delivery?: Record<string, unknown>;
+    send?: Record<string, unknown>;
+    whatsappEnabled?: boolean;
+  } = {},
+) {
   const recipient = {
     id: 'rec-1',
     restaurantId: 'biz-1',
@@ -90,13 +103,17 @@ function setup(opts: {
       create: jest.fn().mockResolvedValue({}),
     },
     notificationRecipient: { findMany: jest.fn().mockResolvedValue([]) },
-    user: { findUnique: jest.fn().mockResolvedValue({ email: 'ravi@example.com' }) },
+    user: {
+      findUnique: jest.fn().mockResolvedValue({ email: 'ravi@example.com' }),
+    },
     $executeRaw: jest.fn().mockResolvedValue(1),
   };
   const whatsapp = {
     name: 'fake',
     enabled: opts.whatsappEnabled ?? true,
-    sendTemplate: jest.fn().mockResolvedValue(opts.send ?? { ok: true, messageId: 'wamid.1' }),
+    sendTemplate: jest
+      .fn()
+      .mockResolvedValue(opts.send ?? { ok: true, messageId: 'wamid.1' }),
     sendText: jest.fn(),
   };
   const mail = {
@@ -141,13 +158,18 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
         to: '+919876543210',
         template: 'daily_summary_v1',
         bodyParams: message.params,
-        buttons: [{ index: 0, subType: 'url', text: 'restaurant/apla-adda/dashboard' }],
+        buttons: [
+          { index: 0, subType: 'url', text: 'restaurant/apla-adda/dashboard' },
+        ],
       }),
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { id: 'del-1', status: 'queued' },
-        data: expect.objectContaining({ status: 'sent', providerMessageId: 'wamid.1' }),
+        data: expect.objectContaining({
+          status: 'sent',
+          providerMessageId: 'wamid.1',
+        }),
       }),
     );
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
@@ -156,7 +178,10 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
   it('skips a manager demoted to STAFF since it was queued: nothing is sent', async () => {
     membership.mockResolvedValue({ role: 'staff' });
     const { service, whatsapp, mail, prisma } = setup();
-    await expect(service.deliver(job)).resolves.toEqual({ status: 'skipped', reason: 'role' });
+    await expect(service.deliver(job)).resolves.toEqual({
+      status: 'skipped',
+      reason: 'role',
+    });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenCalledWith({
@@ -168,7 +193,10 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
   it('skips a removed (or banned) member', async () => {
     membership.mockResolvedValue(null);
     const { service, whatsapp, mail } = setup();
-    await expect(service.deliver(job)).resolves.toEqual({ status: 'skipped', reason: 'role' });
+    await expect(service.deliver(job)).resolves.toEqual({
+      status: 'skipped',
+      reason: 'role',
+    });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
   });
@@ -176,13 +204,18 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
   it('sends to the accountant (D-WA-3)', async () => {
     membership.mockResolvedValue({ role: 'accountant' });
     const { service } = setup();
-    await expect(service.deliver(job)).resolves.toMatchObject({ status: 'sent' });
+    await expect(service.deliver(job)).resolves.toMatchObject({
+      status: 'sent',
+    });
   });
 
   it('skips a recipient who sent STOP after it was queued', async () => {
     membership.mockResolvedValue({ role: 'manager' });
     const { service, whatsapp } = setup({ recipient: { status: 'stopped' } });
-    await expect(service.deliver(job)).resolves.toEqual({ status: 'skipped', reason: 'stopped' });
+    await expect(service.deliver(job)).resolves.toEqual({
+      status: 'skipped',
+      reason: 'stopped',
+    });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
   });
 
@@ -198,9 +231,9 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     const { service, mail } = setup({
       send: { ok: false, reason: 'transient', retryable: true, detail: 'x' },
     });
-    await expect(service.deliver(job, { made: 0, max: 3 })).rejects.toBeInstanceOf(
-      RetryableSendError,
-    );
+    await expect(
+      service.deliver(job, { made: 0, max: 3 }),
+    ).rejects.toBeInstanceOf(RetryableSendError);
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
   });
 
@@ -224,16 +257,27 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
     );
     expect(prisma.dailySummaryDelivery.updateMany).toHaveBeenLastCalledWith({
       where: { id: 'del-1', status: 'queued' },
-      data: expect.objectContaining({ status: 'sent', channel: 'email', error: 'whatsapp:transient' }),
+      data: expect.objectContaining({
+        status: 'sent',
+        channel: 'email',
+        error: 'whatsapp:transient',
+      }),
     });
   });
 
   it('falls back to email at once for the messaging limit (R1)', async () => {
     membership.mockResolvedValue({ role: 'manager' });
     const { service } = setup({
-      send: { ok: false, reason: 'limit_reached', retryable: false, detail: 'x' },
+      send: {
+        ok: false,
+        reason: 'limit_reached',
+        retryable: false,
+        detail: 'x',
+      },
     });
-    await expect(service.deliver(job, { made: 0, max: 3 })).resolves.toMatchObject({
+    await expect(
+      service.deliver(job, { made: 0, max: 3 }),
+    ).resolves.toMatchObject({
       channel: 'email',
       fallback: 'limit',
     });
@@ -242,7 +286,9 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
   it('sends by email when the plan no longer includes WhatsApp', async () => {
     membership.mockResolvedValue({ role: 'restaurant_owner' });
     const { service, whatsapp, mail } = setup();
-    await expect(service.deliver({ ...job, whatsappAllowed: false })).resolves.toMatchObject({
+    await expect(
+      service.deliver({ ...job, whatsappAllowed: false }),
+    ).resolves.toMatchObject({
       channel: 'email',
       fallback: 'plan',
     });
@@ -252,8 +298,13 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
 
   it('email recipients get email', async () => {
     membership.mockResolvedValue({ role: 'manager' });
-    const { service, whatsapp, mail } = setup({ recipient: { channel: 'email', addressEnc: 'r@x.in' } });
-    await expect(service.deliver(job)).resolves.toMatchObject({ channel: 'email', fallback: null });
+    const { service, whatsapp, mail } = setup({
+      recipient: { channel: 'email', addressEnc: 'r@x.in' },
+    });
+    await expect(service.deliver(job)).resolves.toMatchObject({
+      channel: 'email',
+      fallback: null,
+    });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).toHaveBeenCalled();
   });
@@ -284,10 +335,12 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
     expect(r).toEqual({ queued: 1, skipped: 1, deferred: false });
     const rows = prisma.dailySummaryDelivery.createMany.mock.calls[0][0];
     expect(rows.skipDuplicates).toBe(true);
-    expect(rows.data.map((d: any) => [d.dedupeKey, d.status, d.error])).toEqual([
-      ['ds:rec-1:2026-10-11', 'queued', null],
-      ['ds:rec-2:2026-10-11', 'skipped', 'role'],
-    ]);
+    expect(rows.data.map((d: any) => [d.dedupeKey, d.status, d.error])).toEqual(
+      [
+        ['ds:rec-1:2026-10-11', 'queued', null],
+        ['ds:rec-2:2026-10-11', 'skipped', 'role'],
+      ],
+    );
     expect(queue.add).toHaveBeenCalledTimes(1);
     expect(queue.add).toHaveBeenCalledWith(
       'daily-summary',
@@ -304,7 +357,9 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
     ]);
     data.isDayRolledUp.mockResolvedValue(false);
     const early = new Date('2026-10-12T03:45:00Z'); // 09:15 in Kolkata
-    await expect(service.enqueueBusiness(business, '2026-10-11', early)).resolves.toEqual({
+    await expect(
+      service.enqueueBusiness(business, '2026-10-11', early),
+    ).resolves.toEqual({
       queued: 0,
       skipped: 0,
       deferred: true,
@@ -319,11 +374,19 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
       { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
     ]);
     prisma.dailySummaryDelivery.findMany.mockImplementation(({ where }: any) =>
-      Promise.resolve(where.id.in.map((id: string) => ({ id, recipientId: 'rec-1', status: 'queued' }))),
+      Promise.resolve(
+        where.id.in.map((id: string) => ({
+          id,
+          recipientId: 'rec-1',
+          status: 'queued',
+        })),
+      ),
     );
     data.isDayRolledUp.mockResolvedValue(false);
     const late = new Date('2026-10-12T04:05:00Z'); // 09:35, past 09:00 + 30 min
-    await expect(service.enqueueBusiness(business, '2026-10-11', late)).resolves.toMatchObject({
+    await expect(
+      service.enqueueBusiness(business, '2026-10-11', late),
+    ).resolves.toMatchObject({
       queued: 1,
     });
   });
@@ -335,11 +398,19 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
       { id: 'rec-1', userId: 'user-1', channel: 'whatsapp' },
     ]);
     prisma.dailySummaryDelivery.findMany.mockImplementation(({ where }: any) =>
-      Promise.resolve(where.id.in.map((id: string) => ({ id, recipientId: 'rec-1', status: 'skipped' }))),
+      Promise.resolve(
+        where.id.in.map((id: string) => ({
+          id,
+          recipientId: 'rec-1',
+          status: 'skipped',
+        })),
+      ),
     );
     data.figures.mockResolvedValue({ ...figures, closedDay: true });
     await service.enqueueBusiness(business, '2026-10-11', now);
-    expect(prisma.dailySummaryDelivery.createMany.mock.calls[0][0].data[0]).toMatchObject({
+    expect(
+      prisma.dailySummaryDelivery.createMany.mock.calls[0][0].data[0],
+    ).toMatchObject({
       status: 'skipped',
       error: 'closed_day',
     });
@@ -348,7 +419,10 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
 
   it('does nothing while the summary is off', async () => {
     const { service, prisma } = setup();
-    const off = { ...business, settings: { notifications: { dailySummary: { enabled: false } } } };
+    const off = {
+      ...business,
+      settings: { notifications: { dailySummary: { enabled: false } } },
+    };
     await service.enqueueBusiness(off, '2026-10-11', now);
     expect(prisma.notificationRecipient.findMany).not.toHaveBeenCalled();
   });
@@ -361,7 +435,11 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
       { id: 'rec-e', userId: 'user-1', channel: 'email' },
     ]);
     prisma.dailySummaryDelivery.findMany.mockResolvedValue([]);
-    await service.enqueueBusiness({ ...business, tier: 'FREE' }, '2026-10-11', now);
+    await service.enqueueBusiness(
+      { ...business, tier: 'FREE' },
+      '2026-10-11',
+      now,
+    );
     const data = prisma.dailySummaryDelivery.createMany.mock.calls[0][0].data;
     expect(data.map((d: any) => [d.recipientId, d.status, d.error])).toEqual([
       ['rec-w', 'skipped', 'plan'],

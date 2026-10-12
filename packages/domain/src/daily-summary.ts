@@ -30,7 +30,7 @@ export const DAILY_SUMMARY_SECTION_INFO: Readonly<
 > = {
   sales: {
     label: 'Net sales',
-    description: 'Net of refunds, compared with the same weekday last week. App orders on their own line.',
+    description: 'Net of refunds, against the same day last week. App orders shown apart.',
   },
   orders: { label: 'Orders', description: 'Orders, average bill and cancellations.' },
   top_items: { label: 'Top items', description: 'The three best sellers by quantity.' },
