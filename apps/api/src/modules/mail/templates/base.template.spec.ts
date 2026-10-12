@@ -53,6 +53,7 @@ describe('baseTemplate branding', () => {
   it('welcomes to Luna, not a placeholder name', () => {
     const t = welcomeEmailTemplate({
       userName: 'Asha',
+      email: 'asha@example.in',
       dashboardUrl: 'https://app.example.in/dashboard',
     });
     expect(t.subject).toBe('Welcome to Luna, Asha!');

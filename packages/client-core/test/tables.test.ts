@@ -211,7 +211,7 @@ describe('createReservation', () => {
 
 describe('misc', () => {
   it('tracking url', () => {
-    expect(waitlistTrackingUrl('https://example.in/', 'a b')).toBe('https://example.in/waitlist/track/a%20b');
+    expect(waitlistTrackingUrl('https://ocopus.in/', 'a b')).toBe('https://ocopus.in/waitlist/track/a%20b');
   });
   it('floor view defaults by width', () => {
     const empty: StorageAreas = { local: null, session: null } as unknown as StorageAreas;

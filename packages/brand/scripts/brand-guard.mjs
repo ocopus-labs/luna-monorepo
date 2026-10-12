@@ -2,10 +2,11 @@
 /**
  * brand-guard: fail when a brand name is hardcoded outside packages/brand
  * (marketing-brief §4.3). Every name in GUARDED_BRAND_NAMES is matched
- * case-insensitively as a whole word; the `@ocopus/` workspace import scope is
- * ignored, since it's the repo's package scope and not the product name, and
- * so is a company name from GUARD_ALLOWED_PHRASES ("Ocopus Labs"): the company
- * isn't the product.
+ * case-insensitively as a whole word. Ignored: the `@ocopus/` workspace scope
+ * and other internal identifiers (`ocopus-guards`, `ocopus-shell-*`,
+ * `ocopus:theme`, `x-ocopus-client`), which are company-scoped and stay, and a
+ * company name from GUARD_ALLOWED_PHRASES ("Ocopus Labs"): the company isn't
+ * the product.
  *
  *   brand-guard [--allow <name>] <path>...
  *
@@ -44,10 +45,13 @@ const term = (name) => {
   const rests = GUARD_ALLOWED_PHRASES.filter((p) => p.toLowerCase().startsWith(`${name.toLowerCase()} `)).map(
     (p) => `(?!\\s+${p.slice(name.length).trim().split(/\s+/).map(escape).join('\\s+')}(?!\\w))`,
   );
-  return `${escape(name)}(?!\\w)${rests.join('')}`;
+  return `${escape(name)}(?![\\w:-])${rests.join('')}`;
 };
-// Whole word, case-insensitive; `@ocopus/` (the package scope) never matches.
-const pattern = new RegExp(`(?<![@\\w])(?:${names.map(term).join('|')})`, 'i');
+// Whole word, case-insensitive. Internal identifiers never match: the
+// `@ocopus/` package scope, and a name joined to an identifier by `-`, `:` or
+// `%` (`ocopus-guards`, `ocopus-shell-*`, `ocopus:theme`, `x-ocopus-client`,
+// `%ocopus.palette%`). Those are company-scoped and never shown to customers.
+const pattern = new RegExp(`(?<![@\\w%-])(?:${names.map(term).join('|')})`, 'i');
 
 function* files(path) {
   if (statSync(path).isFile()) {

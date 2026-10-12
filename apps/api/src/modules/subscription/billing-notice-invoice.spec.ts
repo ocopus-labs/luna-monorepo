@@ -22,7 +22,7 @@ function setup(suppressed: boolean) {
     number: 'OC/26-27/000001',
     restaurantId: 'biz-1',
     totalPaise: 82_482,
-    description: 'Luna Growth plan, monthly, 12 Oct – 11 Nov 2026',
+    description: 'ocopus Growth plan, monthly, 12 Oct – 11 Nov 2026',
     restaurant: { name: 'Masala Junction', type: 'restaurant', slug: 'masala' },
   };
   const invoices = {

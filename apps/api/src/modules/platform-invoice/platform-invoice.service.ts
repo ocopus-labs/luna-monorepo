@@ -238,7 +238,7 @@ export function documentFilename(number: string): string {
 }
 
 /**
- * Ocopus Labs' own GST invoices and credit notes (Razorpay brief §8, BE-INV-05..09).
+ * ocopus's own GST invoices and credit notes (Razorpay brief §8, BE-INV-05..09).
  *
  * - Issued inside the caller's transaction (the one recording the payment or
  *   refund), so a rollback never uses a number and never leaves a payment

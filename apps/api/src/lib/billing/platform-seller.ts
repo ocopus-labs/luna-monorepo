@@ -8,7 +8,7 @@ import {
 } from './platform-invoice';
 
 /**
- * Ocopus Labs as the seller on its own GST invoices (Razorpay brief §8.1, §11,
+ * ocopus as the seller on its own GST invoices (Razorpay brief §8.1, §11,
  * BE-INV-02, BE-INV-11). Read from the env on every call (tests set it) and
  * snapshotted onto each invoice, so an env change never rewrites a past
  * invoice.

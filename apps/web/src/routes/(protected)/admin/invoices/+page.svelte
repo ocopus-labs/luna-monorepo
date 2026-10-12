@@ -36,7 +36,7 @@
 
   /**
    * Platform invoices (Razorpay brief §8, BE-INV-09): every GST tax invoice
-   * and credit note Ocopus Labs issued to the businesses it bills, newest issued
+   * and credit note ocopus issued to the businesses it bills, newest issued
    * first. The server sorts (date, total, number), filters (kind, e-invoice
    * status, supply type, B2B/B2C, issued on IST days, search over number or
    * business) and pages by cursor. The figures are over the whole filter,

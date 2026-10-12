@@ -3,7 +3,7 @@ import type { PolicyClient } from '../http/clients';
 import { compactQuery, type AdminInvoiceListParams } from './list';
 
 /**
- * Every GST invoice and credit note Ocopus Labs issued to the businesses it bills
+ * Every GST invoice and credit note ocopus issued to the businesses it bills
  * (Razorpay brief §8, BE-INV-09). SUPER_ADMIN. The list carries no buyer
  * name or GSTIN; the PDF does, and the API audits each download. Money is
  * integer paise incl. GST; totals are net of credit notes (server-side).

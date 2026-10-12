@@ -6,7 +6,7 @@ import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { PlatformInvoiceService } from './platform-invoice.service';
 
 /**
- * Owners and the accountant read this business's invoices from Ocopus Labs
+ * Owners and the accountant read this business's invoices from ocopus
  * (Razorpay brief §8.7, BE-INV-09). The list is
  * `GET /business/:businessId/billing/invoices` (BusinessBillingController);
  * this is the PDF. The global guards prove membership of `:businessId` and

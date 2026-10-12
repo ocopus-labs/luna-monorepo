@@ -610,7 +610,7 @@ describe('invoice list (BE-INV-09)', () => {
       issuedAt: NOW,
       supplyFrom: null,
       supplyTo: null,
-      description: 'Luna Pro plan, monthly',
+      description: 'ocopus Pro plan, monthly',
       taxablePaise: 69_900,
       cgstPaise: 6_291,
       sgstPaise: 6_291,

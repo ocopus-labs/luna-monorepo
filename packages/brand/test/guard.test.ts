@@ -33,6 +33,19 @@ describe('brand-guard', () => {
     expect(run({ 'a.ts': "import { x } from '@ocopus/domain';\nconst n = BRAND.name;" }).code).toBe(0);
   });
 
+  it('lets the internal ocopus identifiers through (company-scoped, they stay)', () => {
+    const internal = [
+      "const SHELL = 'ocopus-shell-v2';",
+      "localStorage.getItem('ocopus:theme');",
+      "headers['x-ocopus-client'] = 'web';",
+      '"lint": "ocopus-guards --tokens src"',
+      '<html data-palette="%ocopus.palette%">',
+    ].join('\n');
+    expect(run({ 'a.ts': internal }).code).toBe(0);
+    // Copy still fails, domain included.
+    expect(run({ 'b.md': 'Welcome to Ocopus.' }).code).toBe(1);
+  });
+
   it('fails on a hardcoded name, case-insensitively, with file:line', () => {
     const r = run({ 'src/page.astro': '<h1>Welcome</h1>\n<p>Try OCOPUS today</p>', 'b.svelte': 'Orvia' });
     expect(r.code).toBe(1);

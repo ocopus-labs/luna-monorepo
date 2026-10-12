@@ -102,7 +102,7 @@ describe('invoice rows (WEB-RZP-04)', () => {
     issuedAt: '2026-10-12T06:00:00Z',
     supplyFrom: null,
     supplyTo: null,
-    description: 'Luna Growth plan, monthly',
+    description: 'ocopus Growth plan, monthly',
     taxablePaise: 69_900,
     taxPaise: 12_582,
     totalPaise: 82_482,

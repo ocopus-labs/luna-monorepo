@@ -37,7 +37,7 @@ afterEach(() => {
 
 function complete() {
   process.env.PLATFORM_SELLER_LEGAL_NAME = 'Example Labs Private Limited';
-  process.env.PLATFORM_SELLER_TRADE_NAME = 'Ocopus Labs';
+  process.env.PLATFORM_SELLER_TRADE_NAME = 'ocopus';
   process.env.PLATFORM_SELLER_GSTIN = '29AAACO1234A1Z2';
   process.env.PLATFORM_SELLER_ADDRESS = '1 Example Road, Bengaluru 560001';
 }
@@ -55,7 +55,7 @@ describe('platformInvoiceConfig', () => {
     expect(cfg.einvoiceEnabled).toBe(false);
     expect(cfg.seller).toEqual({
       legalName: 'Example Labs Private Limited',
-      tradeName: 'Ocopus Labs',
+      tradeName: 'ocopus',
       gstin: '29AAACO1234A1Z2',
       pan: 'AAACO1234A',
       address: '1 Example Road, Bengaluru 560001',

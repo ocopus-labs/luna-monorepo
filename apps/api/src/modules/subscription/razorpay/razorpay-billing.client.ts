@@ -57,7 +57,7 @@ function toCallError(err: unknown): GatewayCallError {
 }
 
 /**
- * Ocopus Labs' own Razorpay account for platform billing (billing-razorpay brief
+ * ocopus's own Razorpay account for platform billing (billing-razorpay brief
  * BE-RZP-01, §10 "Separation").
  *
  * - Its own SDK instance from `RZP_BILLING_KEY_ID` / `_SECRET`. It never

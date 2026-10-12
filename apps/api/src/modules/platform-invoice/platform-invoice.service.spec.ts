@@ -113,7 +113,7 @@ function fakeDb(seed: Partial<Record<string, Row[]>> = {}) {
 
 const ENV = {
   PLATFORM_SELLER_LEGAL_NAME: 'Example Labs Private Limited',
-  PLATFORM_SELLER_TRADE_NAME: 'Ocopus Labs',
+  PLATFORM_SELLER_TRADE_NAME: 'ocopus',
   PLATFORM_SELLER_GSTIN: '29AAACO1234A1Z2',
   PLATFORM_SELLER_ADDRESS: '1 Example Road, Bengaluru 560001',
   FIELD_ENCRYPTION_KEY: 'a'.repeat(64),

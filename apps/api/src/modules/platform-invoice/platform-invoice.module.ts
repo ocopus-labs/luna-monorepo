@@ -7,7 +7,7 @@ import { PlatformInvoiceController } from './platform-invoice.controller';
 import { PlatformInvoiceAdminController } from './platform-invoice-admin.controller';
 
 /**
- * Ocopus Labs' own GST invoices to the businesses it bills (Razorpay brief §8).
+ * ocopus's own GST invoices to the businesses it bills (Razorpay brief §8).
  * SubscriptionModule imports this to issue inside its payment transactions;
  * this module imports nothing from billing, so there is no cycle. No
  * `EINVOICE_PROVIDER` is bound (D13): see einvoice-provider.ts.

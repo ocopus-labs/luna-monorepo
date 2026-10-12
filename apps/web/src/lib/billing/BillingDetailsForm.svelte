@@ -16,7 +16,7 @@
   import { Alert, Button, ErrorState, Field, Input, Select, Skeleton, toast } from '@ocopus/ui';
 
   /**
-   * The buyer on this business's GST tax invoices from Ocopus Labs (Razorpay brief
+   * The buyer on this business's GST tax invoices from ocopus (Razorpay brief
    * §8.2, BE-INV-12, WEB-RZP-05): legal name, GSTIN, state, address and
    * pincode. The state is required (it is the place of supply without a
    * GSTIN). A GSTIN is optional (the invoice is then B2C); with one, the

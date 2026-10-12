@@ -23,7 +23,6 @@ import {
 } from '@dodopayments/better-auth';
 import DodoPayments from 'dodopayments';
 import { DISABLED_AUTH_PATHS } from './disabled-auth-paths';
-import { PRODUCT_NAME } from '../branding/brand';
 import { maskEmail } from '../common/utils/pii-mask';
 import { staffSessionCache, withSessionCache } from './session-cache';
 
@@ -154,7 +153,7 @@ export const createAuthConfig = (
 
       // Two-Factor Authentication
       twoFactor({
-        issuer: PRODUCT_NAME,
+        issuer: 'RestaurantPro',
         backupCodes: {
           length: 10,
           characterSet: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
