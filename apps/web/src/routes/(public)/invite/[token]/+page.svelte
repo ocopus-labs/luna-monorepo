@@ -14,6 +14,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import Brand from '$lib/shell/Brand.svelte';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
   import { teamErrorMessage } from '$lib/team/errors';
   import { tenantBase } from '$lib/tenant/paths';
@@ -159,9 +160,13 @@
         {:else}
           {@const pending = preview.status === 'pending'}
           <div class="flex flex-col gap-3">
-            <span class="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden="true">
-              <Icon name="team" size={24} variant="duotone" />
-            </span>
+            {#if preview.business.logo}
+              <BusinessMark name={preview.business.name} logo={preview.business.logo} size="lg" class="rounded-2xl" />
+            {:else}
+              <span class="flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary" aria-hidden="true">
+                <Icon name="team" size={24} variant="duotone" />
+              </span>
+            {/if}
             {#if pending}
               <h1 class="text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-balance text-foreground">
                 Join {preview.business.name}

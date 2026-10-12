@@ -204,6 +204,8 @@ export class BreakdownRowDto {
   /** Stable id: menu item, category, source, staff member or method. */
   key: string;
   label: string;
+  /** Items: the item's current menu photo, or null. Absent on other rows. */
+  image?: string | null;
   /**
    * The ranked figure: net sales (source, staff), item sales (item,
    * category: before discounts and refunds, excl. tax), money taken (method).

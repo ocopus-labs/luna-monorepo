@@ -448,6 +448,7 @@ export class TeamInvitationService {
           select: {
             id: true,
             name: true,
+            logo: true,
             slug: true,
             type: true,
             status: true,
@@ -477,7 +478,11 @@ export class TeamInvitationService {
       ...(status === 'pending' ? { email: row.email } : {}),
       role: row.role,
       roleLabel: getRoleDisplayName(row.role as UserRole) || row.role,
-      business: { name: row.restaurant.name, type: row.restaurant.type },
+      business: {
+        name: row.restaurant.name,
+        type: row.restaurant.type,
+        logo: row.restaurant.logo ?? null,
+      },
       inviterName: status === 'pending' ? (row.invitedBy?.name ?? null) : null,
       expiresAt: row.expiresAt,
     };

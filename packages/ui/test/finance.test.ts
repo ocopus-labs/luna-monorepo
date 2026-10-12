@@ -36,6 +36,18 @@ describe('finance components (finance-brief §6)', () => {
     expect(within(list).getByText('70%')).toBeInTheDocument();
   });
 
+  it('BarList shows a photo or the initial per row when items carry images', () => {
+    render(FinanceHarness);
+    const list = screen.getByRole('list', { name: 'Top items' });
+    const thumbs = list.querySelectorAll('[data-thumb]');
+    expect(thumbs).toHaveLength(2);
+    expect(thumbs[0].querySelector('img')).toHaveAttribute('src', '/dosa.jpg');
+    expect(thumbs[1]).toHaveTextContent('L');
+    // Lists without images keep the tone swatch and no thumbnails.
+    const spend = screen.getByRole('list', { name: 'Spend by category' });
+    expect(spend.querySelectorAll('[data-thumb]')).toHaveLength(0);
+  });
+
   it('BarChart carries its values in a table, pending said in words', () => {
     render(FinanceHarness);
     const table = screen.getByRole('table', { name: 'Spend by month' });

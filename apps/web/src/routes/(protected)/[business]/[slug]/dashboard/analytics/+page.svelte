@@ -331,6 +331,8 @@
       display:
         rank === 'quantity' ? `${(r.quantity ?? 0).toLocaleString('en-IN')} sold` : m(r.value),
       hint: rank === 'quantity' ? m(r.value) : `${(r.quantity ?? 0).toLocaleString('en-IN')} sold`,
+      // Item rows carry the menu photo; category rows have no key, so no thumbnails.
+      ...(r.image !== undefined && { image: r.image }),
       tone,
     }));
   const itemTotal = (d: BreakdownData) =>

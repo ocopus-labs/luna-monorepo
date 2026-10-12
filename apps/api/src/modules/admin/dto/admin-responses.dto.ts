@@ -37,6 +37,8 @@ export class AdminAttentionItemDto {
 export class AdminRecentBusinessDto {
   id: string;
   name: string;
+  /** Cloudinary URL of the business logo, or null. */
+  logo: string | null;
   type: string;
   status: string;
   createdAt: Date;
@@ -82,6 +84,8 @@ export class AdminBusinessCountsDto {
 export class AdminBusinessRowDto {
   id: string;
   name: string;
+  /** Cloudinary URL of the business logo, or null. */
+  logo: string | null;
   slug: string;
   type: string;
   status: string;
@@ -158,6 +162,8 @@ export class AdminRecentOrderDto {
 export class AdminBusinessDetailDto {
   id: string;
   name: string;
+  /** Cloudinary URL of the business logo, or null. */
+  logo: string | null;
   slug: string;
   type: string;
   status: string;
@@ -317,6 +323,8 @@ export class AdminUserMembershipDto {
 }
 
 export class AdminOwnedBusinessDto extends AdminUserBusinessRefDto {
+  /** Cloudinary URL of the business logo, or null. */
+  logo: string | null;
   createdAt: Date;
   billing: AdminBillingSummaryDto;
 }

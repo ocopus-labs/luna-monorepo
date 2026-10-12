@@ -348,6 +348,8 @@ export class KotPrintResponseDto {
 
 export class OrderReceiptBusinessDto {
   name: string;
+  /** Cloudinary URL of the business logo, when it has one. */
+  logo?: string;
   address?: string;
   phone?: string;
   gstin?: string;

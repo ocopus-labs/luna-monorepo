@@ -184,7 +184,10 @@ beforeAll(async () => {
         { id: 'cat-main', name: 'Mains' },
         { id: 'cat-main', name: 'Mains' },
       ],
-      items: [],
+      items: [
+        { id: 'mi-Dosa', name: 'Dosa', image: 'https://img.test/dosa.jpg' },
+        { id: 'mi-Lassi', name: 'Lassi', image: null },
+      ],
     }),
   ]);
   await db.query(
@@ -600,6 +603,11 @@ describe('items, hours and counts', () => {
     expect(r.items.map((i) => [i.name, i.quantity, i.value])).toEqual([
       ['Lassi', 4, 400],
       ['Dosa', 2, 600],
+    ]);
+    // Photos come from the current menu; an item without one stays null.
+    expect(r.items.map((i) => [i.name, i.image])).toEqual([
+      ['Lassi', null],
+      ['Dosa', 'https://img.test/dosa.jpg'],
     ]);
     expect(r.totalQuantity).toBe(6);
     const cats = await categorySales(client, {

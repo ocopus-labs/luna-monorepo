@@ -96,8 +96,20 @@
     caption="Points history"
     columns={{ label: 'What', amount: 'Points', balance: 'Balance' }}
     rows={[
-      { id: 'e1', label: 'Earned · Order 1042', hint: '8 Oct, 14:05', amount: '+320 pts', balance: '1,250 pts' },
-      { id: 'r1', label: 'Redeemed · Order 1050', hint: '9 Oct, 12:10', amount: '−200 pts', balance: '1,050 pts' },
+      {
+        id: 'e1',
+        label: 'Earned · Order 1042',
+        hint: '8 Oct, 14:05',
+        amount: '+320 pts',
+        balance: '1,250 pts',
+      },
+      {
+        id: 'r1',
+        label: 'Redeemed · Order 1050',
+        hint: '9 Oct, 12:10',
+        amount: '−200 pts',
+        balance: '1,050 pts',
+      },
     ]}
   />
   <DenominationCounter
@@ -115,6 +127,14 @@
     items={[
       { id: 'rent', label: 'Rent', value: 700, display: '₹700.00', tone: 1, hint: '1 expense' },
       { id: 'veg', label: 'Groceries', value: 300, display: '₹300.00', tone: 2 },
+    ]}
+  />
+  <BarList
+    label="Top items"
+    total={10}
+    items={[
+      { id: 'dosa', label: 'Dosa', value: 6, display: '6', tone: 1, image: '/dosa.jpg' },
+      { id: 'lassi', label: 'Lassi', value: 4, display: '4', tone: 1, image: null },
     ]}
   />
   <BarChart

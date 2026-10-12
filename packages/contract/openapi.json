@@ -952,6 +952,11 @@
             "nullable": true,
             "type": "string"
           },
+          "logo": {
+            "description": "Cloudinary URL of the business logo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -993,6 +998,7 @@
         "required": [
           "id",
           "name",
+          "logo",
           "slug",
           "type",
           "status",
@@ -1299,6 +1305,11 @@
           "id": {
             "type": "string"
           },
+          "logo": {
+            "description": "Cloudinary URL of the business logo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -1324,6 +1335,7 @@
         "required": [
           "id",
           "name",
+          "logo",
           "slug",
           "type",
           "status",
@@ -1779,6 +1791,11 @@
           "id": {
             "type": "string"
           },
+          "logo": {
+            "description": "Cloudinary URL of the business logo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -1798,6 +1815,7 @@
           "slug",
           "type",
           "status",
+          "logo",
           "createdAt",
           "billing"
         ],
@@ -2342,6 +2360,11 @@
           "id": {
             "type": "string"
           },
+          "logo": {
+            "description": "Cloudinary URL of the business logo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -2355,6 +2378,7 @@
         "required": [
           "id",
           "name",
+          "logo",
           "type",
           "status",
           "createdAt"
@@ -5320,6 +5344,11 @@
             "description": "Source, staff, method.",
             "nullable": true,
             "type": "number"
+          },
+          "image": {
+            "description": "Items: the item's current menu photo, or null. Absent on other rows.",
+            "nullable": true,
+            "type": "string"
           },
           "key": {
             "description": "Stable id: menu item, category, source, staff member or method.",
@@ -15193,6 +15222,11 @@
       },
       "HomeTopItemDto": {
         "properties": {
+          "image": {
+            "description": "The item's current menu photo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
@@ -15206,6 +15240,7 @@
         "required": [
           "key",
           "name",
+          "image",
           "quantity"
         ],
         "type": "object"
@@ -15872,6 +15907,11 @@
       },
       "InvitationBusinessDto": {
         "properties": {
+          "logo": {
+            "description": "Cloudinary URL of the business logo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -15881,7 +15921,8 @@
         },
         "required": [
           "name",
-          "type"
+          "type",
+          "logo"
         ],
         "type": "object"
       },
@@ -19963,6 +20004,10 @@
           "gstin": {
             "type": "string"
           },
+          "logo": {
+            "description": "Cloudinary URL of the business logo, when it has one.",
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -20794,6 +20839,11 @@
       },
       "OverviewItemDto": {
         "properties": {
+          "image": {
+            "description": "The item's current menu photo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
@@ -20811,6 +20861,7 @@
         "required": [
           "key",
           "name",
+          "image",
           "quantity",
           "value"
         ],
@@ -24034,6 +24085,11 @@
             "nullable": true,
             "type": "string"
           },
+          "image": {
+            "description": "The item's current menu photo, or null.",
+            "nullable": true,
+            "type": "string"
+          },
           "key": {
             "type": "string"
           },
@@ -24051,6 +24107,7 @@
         "required": [
           "key",
           "name",
+          "image",
           "categoryId",
           "quantity",
           "value"

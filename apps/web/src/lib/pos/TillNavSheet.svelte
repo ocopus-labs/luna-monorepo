@@ -1,5 +1,6 @@
 <script lang="ts">
   import { Button, Icon, Sheet } from '@ocopus/ui';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import NavGroups from '$lib/shell/NavGroups.svelte';
   import type { ShellNavGroup } from '$lib/nav/tenant-nav';
 
@@ -11,6 +12,7 @@
   interface Props {
     open: boolean;
     businessName: string;
+    businessLogo?: string | null;
     groups: readonly ShellNavGroup[];
     tillHref: string;
     homeHref: string;
@@ -31,6 +33,7 @@
   let {
     open,
     businessName,
+    businessLogo = null,
     groups,
     tillHref,
     homeHref,
@@ -44,9 +47,12 @@
 
 <Sheet.Root {open} {onOpenChange}>
   <Sheet.Content side="left" class="w-[min(20rem,100%-3rem)] gap-5">
-    <Sheet.Header class="pr-12">
-      <Sheet.Title>{businessName}</Sheet.Title>
-      <Sheet.Description>{surfaceLabel}</Sheet.Description>
+    <Sheet.Header class="flex-row items-center gap-3 pr-12">
+      <BusinessMark name={businessName} logo={businessLogo} size="lg" />
+      <div class="flex min-w-0 flex-col gap-0.5">
+        <Sheet.Title class="truncate">{businessName}</Sheet.Title>
+        <Sheet.Description>{surfaceLabel}</Sheet.Description>
+      </div>
     </Sheet.Header>
 
     {#if destinations.length}

@@ -156,6 +156,8 @@ export class TeamInvitationListResponseDto {
 export class InvitationBusinessDto {
   name: string;
   type: string;
+  /** Cloudinary URL of the business logo, or null. */
+  logo: string | null;
 }
 
 /** What the accept page shows the link's holder (`GET invitations/:token`). */

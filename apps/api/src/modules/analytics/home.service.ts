@@ -205,6 +205,7 @@ export class HomeService {
       topItems: items.items.map((i) => ({
         key: i.key,
         name: i.name,
+        image: i.image,
         quantity: i.quantity,
       })),
       topItemsTotalQuantity: items.totalQuantity,

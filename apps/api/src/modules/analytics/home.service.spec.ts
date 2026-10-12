@@ -358,8 +358,8 @@ describe('HomeService.getHome — no money for any role (BE-ANA-02)', () => {
     const m = makeMocks();
     const home = await m.service.getHome('r-1', {}, R.STAFF, NOW);
     expect(home.topItems).toEqual([
-      { key: 'mi-1', name: 'Paneer Tikka', quantity: 5 },
-      { key: 'mi-2', name: 'Lassi', quantity: 2 },
+      { key: 'mi-1', name: 'Paneer Tikka', image: null, quantity: 5 },
+      { key: 'mi-2', name: 'Lassi', image: null, quantity: 2 },
     ]);
     // Units over every item, not only the listed ones; never total_value.
     expect(home.topItemsTotalQuantity).toBe(7);
