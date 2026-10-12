@@ -3,6 +3,7 @@
   import type { Snippet } from 'svelte';
   import Button from '../button/Button.svelte';
   import { cn } from '../utils';
+  import { dialogFooter, dialogSurface } from '../dialog/surface';
 
   /**
    * A confirmation that needs an answer (00 §13.1 AlertDialog): role
@@ -60,13 +61,11 @@
     <AlertDialogPrimitive.Overlay
       class="fixed inset-0 z-50 bg-foreground/40 data-[state=closed]:animate-fade-out data-[state=open]:animate-fade-in"
     />
+    <!-- The same surface as Dialog: a bottom drawer on phones and tablets, centred on
+         desktop. No grab handle: an alert dialog is answered, not swiped away. -->
     <AlertDialogPrimitive.Content
-      class={cn(
-        'fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md',
-        '-translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto rounded-xl border bg-popover p-6',
-        'text-popover-foreground shadow-lg data-[state=open]:animate-dialog-in',
-        className,
-      )}
+      data-slot="dialog-content"
+      class={cn(dialogSurface, onSecondary && secondaryLabel ? 'max-w-xl' : 'max-w-md', className)}
     >
       <div class="flex flex-col gap-1.5">
         <AlertDialogPrimitive.Title class="text-lg leading-7 font-semibold text-foreground">
@@ -79,11 +78,14 @@
         {/if}
       </div>
       {@render children?.()}
-      <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <div class={dialogFooter}>
         <AlertDialogPrimitive.Cancel disabled={busy}>
           {#snippet child({ props })}
-            <Button {...props} variant={onSecondary ? 'ghost' : 'outline'} size="touch" disabled={busy}
-              >{cancelLabel}</Button
+            <Button
+              {...props}
+              variant={onSecondary ? 'ghost' : 'outline'}
+              size="touch"
+              disabled={busy}>{cancelLabel}</Button
             >
           {/snippet}
         </AlertDialogPrimitive.Cancel>

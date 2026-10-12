@@ -23,6 +23,27 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Dialogs are bottom drawers on phones and tablets (user report 2026-10-12):
+ * under 1024 px wide, or wherever the primary pointer is coarse, so a touch
+ * tablet in landscape (iPad at 1180 px) gets the drawer too. A desktop with a
+ * mouse keeps the centred dialog. Pure CSS: no layout flash on SSR.
+ * `dialog-drawer:` is the same rule, scoped to something inside a dialog
+ * surface (`[data-slot=dialog-content]`), for the sticky footer.
+ */
+@custom-variant drawer {
+  @media (width < 64rem), (pointer: coarse) {
+    @slot;
+  }
+}
+@custom-variant dialog-drawer {
+  @media (width < 64rem), (pointer: coarse) {
+    &:where([data-slot='dialog-content'] *) {
+      @slot;
+    }
+  }
+}
+
 :root {
   color-scheme: light;
   --radius: 0.5rem;
@@ -626,10 +647,12 @@
     transform: scaleX(0);
   }
 }
+/* The centred dialog sits on `translate: -50% -50%`; animate that property, not transform. */
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, -48%) scale(0.98);
+    translate: -50% -48%;
+    scale: 0.98;
   }
 }
 

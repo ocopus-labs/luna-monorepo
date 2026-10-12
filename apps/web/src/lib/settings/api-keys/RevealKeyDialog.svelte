@@ -49,7 +49,7 @@
 
 <Dialog.Root bind:open={() => !!secret, (next) => !next && requestClose()}>
   <Dialog.Content
-    class="max-w-[35rem] max-sm:top-0 max-sm:left-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:max-w-none max-sm:translate-x-0 max-sm:translate-y-0 max-sm:rounded-none"
+    class="max-w-[35rem]"
     onInteractOutside={(e) => e.preventDefault()}
     data-testid="reveal-dialog"
   >

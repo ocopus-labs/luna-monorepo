@@ -1,7 +1,8 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import OverlayHarness from './fixtures/OverlayHarness.svelte';
+import DrawerHarness from './fixtures/DrawerHarness.svelte';
 import { expectAccessible } from './axe';
 
 describe('Dialog', () => {
@@ -17,6 +18,89 @@ describe('Dialog', () => {
     await user.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(trigger).toHaveFocus());
+  });
+});
+
+describe('Dialog as a drawer (phones and tablets)', () => {
+  async function swipe(handle: Element, dy: number) {
+    await fireEvent.pointerDown(handle, {
+      pointerId: 1,
+      clientY: 100,
+      button: 0,
+      pointerType: 'touch',
+    });
+    await fireEvent.pointerMove(handle, { pointerId: 1, clientY: 100 + dy, pointerType: 'touch' });
+    await fireEvent.pointerUp(handle, { pointerId: 1, clientY: 100 + dy, pointerType: 'touch' });
+  }
+
+  it('is one surface that switches by CSS and never scrolls sideways', async () => {
+    const user = userEvent.setup();
+    render(DrawerHarness);
+    await user.click(screen.getByRole('button', { name: 'Open payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' });
+    expect(dialog).toHaveAttribute('data-slot', 'dialog-content');
+    // One shrinkable column, wrapping text, and the overflow-x guard (both modes).
+    expect(dialog).toHaveClass('grid-cols-[minmax(0,1fr)]', 'wrap-break-word', 'overflow-x-hidden');
+    // Centred by default, a bottom drawer under the `drawer` media rule.
+    expect(dialog).toHaveClass(
+      'top-1/2',
+      'drawer:bottom-0',
+      'drawer:max-h-[90dvh]',
+      'drawer:rounded-t-2xl',
+    );
+    const handle = dialog.querySelector('[data-drawer-handle]');
+    expect(handle).toHaveAttribute('aria-hidden', 'true');
+    expect(handle).toHaveClass('hidden', 'drawer:flex');
+    const footer = within(dialog).getByRole('button', { name: 'Record ₹780.00' }).parentElement;
+    expect(footer).toHaveClass('dialog-drawer:sticky', 'dialog-drawer:bottom-0', 'sm:flex-wrap');
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveClass('size-11');
+    await expectAccessible();
+  });
+
+  it('closes on a swipe down the handle and returns focus', async () => {
+    const onOpenChange = vi.fn();
+    const user = userEvent.setup();
+    render(DrawerHarness, { props: { onOpenChange } });
+    const trigger = screen.getByRole('button', { name: 'Open payment' });
+    await user.click(trigger);
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' });
+    await swipe(dialog.querySelector('[data-drawer-handle]')!, 160);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('springs back instead of closing when the dialog ignores outside taps and Escape', async () => {
+    const user = userEvent.setup();
+    render(DrawerHarness, { props: { behavior: 'ignore' } });
+    await user.click(screen.getByRole('button', { name: 'Open payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' });
+    await swipe(dialog.querySelector('[data-drawer-handle]')!, 400);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('dialog', { name: 'Take payment' })).toBeInTheDocument();
+    expect(dialog.style.translate).toBe('');
+  });
+
+  it('keeps a dialog open when its caller cancels outside taps', async () => {
+    const user = userEvent.setup();
+    render(DrawerHarness, { props: { blockOutside: true } });
+    await user.click(screen.getByRole('button', { name: 'Open payment' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Take payment' });
+    await swipe(dialog.querySelector('[data-drawer-handle]')!, 400);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.getByRole('dialog', { name: 'Take payment' })).toBeInTheDocument();
+  });
+
+  it('gives ConfirmDialog the same surface, without a swipe handle', async () => {
+    const user = userEvent.setup();
+    render(DrawerHarness);
+    await user.click(screen.getByRole('button', { name: 'Delete table' }));
+    const alert = await screen.findByRole('alertdialog', {
+      name: 'Delete Garden pavilion table by the fountain?',
+    });
+    expect(alert).toHaveAttribute('data-slot', 'dialog-content');
+    expect(alert).toHaveClass('grid-cols-[minmax(0,1fr)]', 'drawer:bottom-0', 'max-w-md');
+    expect(alert.querySelector('[data-drawer-handle]')).toBeNull();
+    await expectAccessible();
   });
 });
 

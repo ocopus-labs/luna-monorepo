@@ -128,7 +128,7 @@
 
 <Dialog.Root bind:open>
   <Dialog.Content
-    class="flex max-h-[calc(100dvh-2rem)] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0 max-sm:h-dvh max-sm:max-h-dvh max-sm:w-full max-sm:rounded-none"
+    class="flex max-h-[calc(100dvh-2rem)] w-[min(35rem,calc(100%-2rem))] flex-col gap-0 p-0"
   >
     <form class="flex min-h-0 flex-1 flex-col" onsubmit={submit} novalidate>
       <Dialog.Header class="px-6 pt-6 pb-2">
