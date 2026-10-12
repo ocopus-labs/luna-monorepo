@@ -203,7 +203,9 @@ export function registerTaxTools(server: McpServer, ctx: McpContext) {
           .min(1)
           .max(12)
           .optional()
-          .describe('Month number (1-12) the financial year starts in; India: 4 (April)'),
+          .describe(
+            'Month number (1-12) the financial year starts in; India: 4 (April)',
+          ),
       },
       async (args) => {
         const updates: Partial<TaxSettings> = {};

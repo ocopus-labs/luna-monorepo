@@ -137,12 +137,12 @@ describe('Modal scrim (dims the page in light and dark)', () => {
   }
 
   it.each([
-    ['Dialog', OverlayHarness, 'Open dialog'],
-    ['Sheet', OverlayHarness, 'Open sheet'],
-    ['ConfirmDialog', DrawerHarness, 'Delete table'],
-  ] as const)('%s uses the scrim token', async (_name, Harness, trigger) => {
+    ['Dialog', () => render(OverlayHarness), 'Open dialog'],
+    ['Sheet', () => render(OverlayHarness), 'Open sheet'],
+    ['ConfirmDialog', () => render(DrawerHarness), 'Delete table'],
+  ] as const)('%s uses the scrim token', async (_name, mount, trigger) => {
     const user = userEvent.setup();
-    render(Harness);
+    mount();
     await expectScrim(() => user.click(screen.getByRole('button', { name: trigger })));
   });
 

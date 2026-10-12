@@ -4,7 +4,10 @@ jest.mock('src/modules/prisma/prisma.service', () => ({
 
 import { TaxService } from '../tax.service';
 import { assignCreditNoteNumberInTx } from './credit-note-number';
-import { assignInvoiceNumberInTx, previewInvoiceNumber } from './invoice-number';
+import {
+  assignInvoiceNumberInTx,
+  previewInvoiceNumber,
+} from './invoice-number';
 import { resolveTaxSettings } from './tax-settings';
 
 /**
@@ -20,14 +23,20 @@ const UK = { currency: 'GBP', address: { country: 'uk' } };
 
 describe('resolveTaxSettings', () => {
   it('April for an Indian business with no stored month', () => {
-    expect(resolveTaxSettings({ ...INDIA, settings: {} }).financialYearStart).toBe(4);
+    expect(
+      resolveTaxSettings({ ...INDIA, settings: {} }).financialYearStart,
+    ).toBe(4);
     // Country decides; then INR; then the GST regime.
     expect(
-      resolveTaxSettings({ currency: 'USD', address: { country: 'IN' }, settings: {} })
-        .financialYearStart,
+      resolveTaxSettings({
+        currency: 'USD',
+        address: { country: 'IN' },
+        settings: {},
+      }).financialYearStart,
     ).toBe(4);
     expect(
-      resolveTaxSettings({ currency: 'INR', address: {}, settings: {} }).financialYearStart,
+      resolveTaxSettings({ currency: 'INR', address: {}, settings: {} })
+        .financialYearStart,
     ).toBe(4);
     expect(
       resolveTaxSettings({
@@ -38,33 +47,47 @@ describe('resolveTaxSettings', () => {
     ).toBe(4);
     // The settings-blob currency counts when the column is empty.
     expect(
-      resolveTaxSettings({ currency: null, address: null, settings: { currency: 'INR' } })
-        .financialYearStart,
+      resolveTaxSettings({
+        currency: null,
+        address: null,
+        settings: { currency: 'INR' },
+      }).financialYearStart,
     ).toBe(4);
   });
 
   it('January elsewhere, as today', () => {
-    expect(resolveTaxSettings({ ...UK, settings: {} }).financialYearStart).toBe(1);
+    expect(resolveTaxSettings({ ...UK, settings: {} }).financialYearStart).toBe(
+      1,
+    );
     expect(
-      resolveTaxSettings({ currency: 'INR', address: { country: 'us' }, settings: {} })
-        .financialYearStart,
+      resolveTaxSettings({
+        currency: 'INR',
+        address: { country: 'us' },
+        settings: {},
+      }).financialYearStart,
     ).toBe(1);
     expect(resolveTaxSettings(null).financialYearStart).toBe(1);
   });
 
   it('a stored month wins, January included', () => {
     expect(
-      resolveTaxSettings({ ...INDIA, settings: { tax: { financialYearStart: 1 } } })
-        .financialYearStart,
+      resolveTaxSettings({
+        ...INDIA,
+        settings: { tax: { financialYearStart: 1 } },
+      }).financialYearStart,
     ).toBe(1);
     expect(
-      resolveTaxSettings({ ...UK, settings: { tax: { financialYearStart: 4 } } })
-        .financialYearStart,
+      resolveTaxSettings({
+        ...UK,
+        settings: { tax: { financialYearStart: 4 } },
+      }).financialYearStart,
     ).toBe(4);
     // Junk is not a choice.
     expect(
-      resolveTaxSettings({ ...INDIA, settings: { tax: { financialYearStart: '1' } } })
-        .financialYearStart,
+      resolveTaxSettings({
+        ...INDIA,
+        settings: { tax: { financialYearStart: '1' } },
+      }).financialYearStart,
     ).toBe(4);
   });
 
@@ -73,7 +96,11 @@ describe('resolveTaxSettings', () => {
       ...INDIA,
       settings: { tax: { enabled: true, invoicePrefix: 'AB' } },
     });
-    expect(t).toMatchObject({ enabled: true, invoicePrefix: 'AB', regime: 'custom' });
+    expect(t).toMatchObject({
+      enabled: true,
+      invoicePrefix: 'AB',
+      regime: 'custom',
+    });
   });
 });
 
@@ -97,12 +124,14 @@ function numberingTx(row: Record<string, unknown>) {
         return Promise.resolve(n === undefined ? null : { lastNumber: n });
       }),
     },
-    $queryRawUnsafe: jest.fn((_sql: string, _id: string, fy: string, kind: string) => {
-      const key = `${fy}:${kind}`;
-      const next = (noteCounters.get(key) ?? 0) + 1;
-      noteCounters.set(key, next);
-      return Promise.resolve([{ last_number: next }]);
-    }),
+    $queryRawUnsafe: jest.fn(
+      (_sql: string, _id: string, fy: string, kind: string) => {
+        const key = `${fy}:${kind}`;
+        const next = (noteCounters.get(key) ?? 0) + 1;
+        noteCounters.set(key, next);
+        return Promise.resolve([{ last_number: next }]);
+      },
+    ),
   };
   return tx;
 }
@@ -120,16 +149,21 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
     await expect(assignInvoiceNumberInTx(tx as any, 'r-1')).resolves.toBe(
       'INV/2026-27/0001',
     );
-    await expect(previewInvoiceNumber(tx as any, 'r-1')).resolves.toMatchObject({
-      financialYear: '2026-27',
-      nextInvoiceNumber: 'INV/2026-27/0002',
-    });
+    await expect(previewInvoiceNumber(tx as any, 'r-1')).resolves.toMatchObject(
+      {
+        financialYear: '2026-27',
+        nextInvoiceNumber: 'INV/2026-27/0002',
+      },
+    );
     const note = await assignCreditNoteNumberInTx(tx as any, 'r-1', {
       invoiceNumber: 'INV/2026-27/0001',
       creditNoteAmount: 10,
       at: new Date('2026-10-12T06:00:00Z'),
     } as any);
-    expect(note).toEqual({ number: 'INV2627/C000001', financialYear: '2026-27' });
+    expect(note).toEqual({
+      number: 'INV2627/C000001',
+      financialYear: '2026-27',
+    });
   });
 
   it('a UK business with no stored month keeps the calendar year', async () => {
@@ -149,20 +183,26 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
     const tx = numberingTx({
       ...INDIA,
       timezone: 'Asia/Kolkata',
-      settings: { tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 1 } },
+      settings: {
+        tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 1 },
+      },
     });
     const before: string[] = [];
-    for (let i = 0; i < 42; i++) before.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
+    for (let i = 0; i < 42; i++)
+      before.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
     expect(before[0]).toBe('INV/2026/0001');
     expect(before[41]).toBe('INV/2026/0042');
 
     // The backfill (or the owner) sets April.
     tx.row = {
       ...tx.row,
-      settings: { tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 4 } },
+      settings: {
+        tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 4 },
+      },
     };
     const after: string[] = [];
-    for (let i = 0; i < 42; i++) after.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
+    for (let i = 0; i < 42; i++)
+      after.push((await assignInvoiceNumberInTx(tx as any, 'r-1'))!);
     expect(after[0]).toBe('INV/2026-27/0001');
     expect(after.filter((n) => before.includes(n))).toEqual([]);
     // The calendar counter is left exactly where it was.
@@ -172,7 +212,9 @@ describe('invoice and credit-note numbers follow the resolved FY start', () => {
     // Switching back resumes the calendar counter, which only counts up.
     tx.row = {
       ...tx.row,
-      settings: { tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 1 } },
+      settings: {
+        tax: { enabled: true, invoicePrefix: 'INV', financialYearStart: 1 },
+      },
     };
     await expect(assignInvoiceNumberInTx(tx as any, 'r-1')).resolves.toBe(
       'INV/2026/0043',
@@ -228,7 +270,11 @@ describe('TaxService reads and saves the resolved FY start', () => {
   });
 
   it('choosing GST on a business with no other Indian signal gives April', async () => {
-    const { service, tx } = makeService({ currency: null, address: {}, settings: {} });
+    const { service, tx } = makeService({
+      currency: null,
+      address: {},
+      settings: {},
+    });
     await service.updateSettings('r-1', { regime: 'gst_india' }, 'u-1');
     expect(savedTax(tx).financialYearStart).toBe(4);
   });

@@ -25,7 +25,13 @@
  *     scripts/backfill-india-fy-start.ts            # dry run
  *   APPLY=1 … scripts/backfill-india-fy-start.ts    # write
  *
- * Dev now; production before 1 April (the next FY boundary).
+ * Dev now. Production: before the first invoice of 1 April 2027, ideally just
+ * after the last one of 31 March (IST). Run mid-year, the Indian FY 2026-27
+ * holds two series (`INV/2026/…` for April to the run, then `INV/2026-27/…`);
+ * Rule 46 allows several series but GSTR-1 Table 13 must list both. CA to
+ * confirm. Deploying the code alone doesn't move a business that has saved
+ * tax settings: the old save path stored January explicitly, and a stored
+ * month wins. Only this script moves those.
  */
 import 'reflect-metadata';
 import { PrismaPg } from '@prisma/adapter-pg';
