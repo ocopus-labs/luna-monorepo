@@ -38,7 +38,8 @@
   <DialogPrimitive.Content
     bind:ref
     class={cn(
-      'fixed z-50 flex flex-col gap-4 overflow-y-auto bg-popover p-5 text-popover-foreground shadow-xl',
+      // Never sideways: long words wrap, overflow-x is only the last-resort guard.
+      'fixed z-50 flex flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-contain bg-popover p-5 wrap-break-word text-popover-foreground shadow-xl',
       sideClass[side],
       className as string,
     )}

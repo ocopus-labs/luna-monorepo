@@ -1,0 +1,4654 @@
+[
+  {
+    "id": "pos-payment @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 16,
+          "width": 375,
+          "height": 796,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 16,
+          "width": 375,
+          "height": 796,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 16,
+          "width": 375,
+          "height": 796,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 16,
+          "width": 375,
+          "height": 796,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 812,
+          "bottom": 812
+        },
+        "scrollWidth": 374,
+        "clientWidth": 374,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 812,
+          "bottom": 812
+        },
+        "scrollWidth": 374,
+        "clientWidth": 374,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 284,
+          "width": 343,
+          "height": 244,
+          "bottom": 528
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Table editor",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 268,
+          "width": 343,
+          "height": 276,
+          "bottom": 544
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Table editor",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 268,
+          "width": 343,
+          "height": 276,
+          "bottom": 544
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "T3",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 149,
+          "width": 343,
+          "height": 514,
+          "bottom": 663
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "T3",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 149,
+          "width": 343,
+          "height": 514,
+          "bottom": 663
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "T3",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 242,
+          "width": 343,
+          "height": 328,
+          "bottom": 570
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "T3",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 97.453125,
+          "width": 375,
+          "height": 714.546875,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      },
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 104.75,
+          "width": 343,
+          "height": 602.5,
+          "bottom": 707.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 341,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>341"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ phone-375 light",
+    "skipped": "TimeoutError: locator.click: Timeout 20000ms exceeded."
+  },
+  {
+    "id": "floor-leave @ phone-375 light",
+    "skipped": "TimeoutError: locator.click: Timeout 20000ms exceeded."
+  },
+  {
+    "id": "floor-leave @ phone-375 dark",
+    "skipped": "TimeoutError: locator.click: Timeout 20000ms exceeded."
+  },
+  {
+    "id": "reservation-delete @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 280,
+          "width": 343,
+          "height": 252,
+          "bottom": 532
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 375,
+          "height": 812,
+          "bottom": 812
+        },
+        "scrollWidth": 373,
+        "clientWidth": 373,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 16,
+          "width": 343,
+          "height": 780,
+          "bottom": 796
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 16,
+          "width": 343,
+          "height": 780,
+          "bottom": 796
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 72,
+          "width": 432,
+          "height": 952,
+          "bottom": 1024
+        },
+        "scrollWidth": 432,
+        "clientWidth": 432,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 72,
+          "width": 432,
+          "height": 952,
+          "bottom": 1024
+        },
+        "scrollWidth": 432,
+        "clientWidth": 432,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 72,
+          "width": 432,
+          "height": 952,
+          "bottom": 1024
+        },
+        "scrollWidth": 432,
+        "clientWidth": 432,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 72,
+          "width": 432,
+          "height": 952,
+          "bottom": 1024
+        },
+        "scrollWidth": 432,
+        "clientWidth": 432,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 0,
+          "width": 512,
+          "height": 1024,
+          "bottom": 1024
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 0,
+          "width": 512,
+          "height": 1024,
+          "bottom": 1024
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 192,
+          "y": 418,
+          "width": 384,
+          "height": 188,
+          "bottom": 606
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 414,
+          "width": 448,
+          "height": 196,
+          "bottom": 610
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 414,
+          "width": 448,
+          "height": 196,
+          "bottom": 610
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 192,
+          "y": 281,
+          "width": 384,
+          "height": 462,
+          "bottom": 743
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 192,
+          "y": 281,
+          "width": 384,
+          "height": 462,
+          "bottom": 743
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 192,
+          "y": 374,
+          "width": 384,
+          "height": 276,
+          "bottom": 650
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 236.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 787.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 1024,
+          "bottom": 1024
+        },
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 192,
+          "y": 333,
+          "width": 384,
+          "height": 358,
+          "bottom": 691
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 1024,
+          "bottom": 1024
+        },
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 426,
+          "width": 448,
+          "height": 172,
+          "bottom": 598
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 768,
+          "height": 1024,
+          "bottom": 1024
+        },
+        "scrollWidth": 768,
+        "clientWidth": 768,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 426,
+          "width": 448,
+          "height": 172,
+          "bottom": 598
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 160,
+          "y": 414,
+          "width": 448,
+          "height": 196,
+          "bottom": 610
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 128,
+          "y": 82,
+          "width": 512,
+          "height": 860,
+          "bottom": 942
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 128,
+          "y": 96,
+          "width": 512,
+          "height": 832,
+          "bottom": 928
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 96,
+          "y": 16,
+          "width": 576,
+          "height": 992,
+          "bottom": 1008
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 600,
+          "height": 696,
+          "bottom": 768
+        },
+        "scrollWidth": 600,
+        "clientWidth": 600,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 600,
+          "height": 696,
+          "bottom": 768
+        },
+        "scrollWidth": 600,
+        "clientWidth": 600,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 600,
+          "height": 696,
+          "bottom": 768
+        },
+        "scrollWidth": 600,
+        "clientWidth": 600,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 600,
+          "height": 696,
+          "bottom": 768
+        },
+        "scrollWidth": 600,
+        "clientWidth": 600,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 512,
+          "y": 0,
+          "width": 512,
+          "height": 768,
+          "bottom": 768
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 512,
+          "y": 0,
+          "width": 512,
+          "height": 768,
+          "bottom": 768
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 320,
+          "y": 290,
+          "width": 384,
+          "height": 188,
+          "bottom": 478
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 286,
+          "width": 448,
+          "height": 196,
+          "bottom": 482
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 286,
+          "width": 448,
+          "height": 196,
+          "bottom": 482
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 320,
+          "y": 153,
+          "width": 384,
+          "height": 462,
+          "bottom": 615
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 320,
+          "y": 153,
+          "width": 384,
+          "height": 462,
+          "bottom": 615
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 320,
+          "y": 246,
+          "width": 384,
+          "height": 276,
+          "bottom": 522
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 108.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 659.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 768,
+          "bottom": 768
+        },
+        "scrollWidth": 1024,
+        "clientWidth": 1024,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 320,
+          "y": 205,
+          "width": 384,
+          "height": 358,
+          "bottom": 563
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 768,
+          "bottom": 768
+        },
+        "scrollWidth": 1024,
+        "clientWidth": 1024,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 298,
+          "width": 448,
+          "height": 172,
+          "bottom": 470
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1024,
+          "height": 768,
+          "bottom": 768
+        },
+        "scrollWidth": 1024,
+        "clientWidth": 1024,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 298,
+          "width": 448,
+          "height": 172,
+          "bottom": 470
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 288,
+          "y": 286,
+          "width": 448,
+          "height": 196,
+          "bottom": 482
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 16,
+          "width": 512,
+          "height": 736,
+          "bottom": 752
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 16,
+          "width": 512,
+          "height": 736,
+          "bottom": 752
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 224,
+          "y": 16,
+          "width": 576,
+          "height": 736,
+          "bottom": 752
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 756,
+          "height": 748,
+          "bottom": 820
+        },
+        "scrollWidth": 756,
+        "clientWidth": 756,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 756,
+          "height": 748,
+          "bottom": 820
+        },
+        "scrollWidth": 756,
+        "clientWidth": 756,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 756,
+          "height": 748,
+          "bottom": 820
+        },
+        "scrollWidth": 756,
+        "clientWidth": 756,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 756,
+          "height": 748,
+          "bottom": 820
+        },
+        "scrollWidth": 756,
+        "clientWidth": 756,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 668,
+          "y": 0,
+          "width": 512,
+          "height": 820,
+          "bottom": 820
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 668,
+          "y": 0,
+          "width": 512,
+          "height": 820,
+          "bottom": 820
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 398,
+          "y": 316,
+          "width": 384,
+          "height": 188,
+          "bottom": 504
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 312,
+          "width": 448,
+          "height": 196,
+          "bottom": 508
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 312,
+          "width": 448,
+          "height": 196,
+          "bottom": 508
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 398,
+          "y": 179,
+          "width": 384,
+          "height": 462,
+          "bottom": 641
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 398,
+          "y": 179,
+          "width": 384,
+          "height": 462,
+          "bottom": 641
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 398,
+          "y": 272,
+          "width": 384,
+          "height": 276,
+          "bottom": 548
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 134.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 685.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1180,
+          "height": 820,
+          "bottom": 820
+        },
+        "scrollWidth": 1180,
+        "clientWidth": 1180,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 398,
+          "y": 231,
+          "width": 384,
+          "height": 358,
+          "bottom": 589
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1180,
+          "height": 820,
+          "bottom": 820
+        },
+        "scrollWidth": 1180,
+        "clientWidth": 1180,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 324,
+          "width": 448,
+          "height": 172,
+          "bottom": 496
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1180,
+          "height": 820,
+          "bottom": 820
+        },
+        "scrollWidth": 1180,
+        "clientWidth": 1180,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 324,
+          "width": 448,
+          "height": 172,
+          "bottom": 496
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 366,
+          "y": 312,
+          "width": 448,
+          "height": 196,
+          "bottom": 508
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 334,
+          "y": 16,
+          "width": 512,
+          "height": 788,
+          "bottom": 804
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 334,
+          "y": 16,
+          "width": 512,
+          "height": 788,
+          "bottom": 804
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 302,
+          "y": 16,
+          "width": 576,
+          "height": 788,
+          "bottom": 804
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 816,
+          "height": 728,
+          "bottom": 800
+        },
+        "scrollWidth": 816,
+        "clientWidth": 816,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 816,
+          "height": 728,
+          "bottom": 800
+        },
+        "scrollWidth": 816,
+        "clientWidth": 816,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 816,
+          "height": 728,
+          "bottom": 800
+        },
+        "scrollWidth": 816,
+        "clientWidth": 816,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 816,
+          "height": 728,
+          "bottom": 800
+        },
+        "scrollWidth": 816,
+        "clientWidth": 816,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 753,
+          "y": 0,
+          "width": 512,
+          "height": 800,
+          "bottom": 800
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 753,
+          "y": 0,
+          "width": 512,
+          "height": 800,
+          "bottom": 800
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 448,
+          "y": 306,
+          "width": 384,
+          "height": 188,
+          "bottom": 494
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 302,
+          "width": 448,
+          "height": 196,
+          "bottom": 498
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 302,
+          "width": 448,
+          "height": 196,
+          "bottom": 498
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 440.5,
+          "y": 169,
+          "width": 384,
+          "height": 462,
+          "bottom": 631
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 440.5,
+          "y": 169,
+          "width": 384,
+          "height": 462,
+          "bottom": 631
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 440.5,
+          "y": 262,
+          "width": 384,
+          "height": 276,
+          "bottom": 538
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 124.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 675.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 800,
+          "bottom": 800
+        },
+        "scrollWidth": 1265,
+        "clientWidth": 1265,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 440.5,
+          "y": 221,
+          "width": 384,
+          "height": 358,
+          "bottom": 579
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 800,
+          "bottom": 800
+        },
+        "scrollWidth": 1265,
+        "clientWidth": 1265,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 314,
+          "width": 448,
+          "height": 172,
+          "bottom": 486
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1265,
+          "height": 800,
+          "bottom": 800
+        },
+        "scrollWidth": 1265,
+        "clientWidth": 1265,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 314,
+          "width": 448,
+          "height": 172,
+          "bottom": 486
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c38.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 408.5,
+          "y": 302,
+          "width": 448,
+          "height": 196,
+          "bottom": 498
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 376.5,
+          "y": 16,
+          "width": 512,
+          "height": 768,
+          "bottom": 784
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 376.5,
+          "y": 16,
+          "width": 512,
+          "height": 768,
+          "bottom": 784
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 344.5,
+          "y": 16,
+          "width": 576,
+          "height": 768,
+          "bottom": 784
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 976,
+          "height": 828,
+          "bottom": 900
+        },
+        "scrollWidth": 976,
+        "clientWidth": 976,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 976,
+          "height": 828,
+          "bottom": 900
+        },
+        "scrollWidth": 976,
+        "clientWidth": 976,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 976,
+          "height": 828,
+          "bottom": 900
+        },
+        "scrollWidth": 976,
+        "clientWidth": 976,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 976,
+          "height": 828,
+          "bottom": 900
+        },
+        "scrollWidth": 976,
+        "clientWidth": 976,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 913,
+          "y": 0,
+          "width": 512,
+          "height": 900,
+          "bottom": 900
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 913,
+          "y": 0,
+          "width": 512,
+          "height": 900,
+          "bottom": 900
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 528,
+          "y": 356,
+          "width": 384,
+          "height": 188,
+          "bottom": 544
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 352,
+          "width": 448,
+          "height": 196,
+          "bottom": 548
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 352,
+          "width": 448,
+          "height": 196,
+          "bottom": 548
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 520.5,
+          "y": 219,
+          "width": 384,
+          "height": 462,
+          "bottom": 681
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 520.5,
+          "y": 219,
+          "width": 384,
+          "height": 462,
+          "bottom": 681
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 520.5,
+          "y": 312,
+          "width": 384,
+          "height": 276,
+          "bottom": 588
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 174.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 725.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1425,
+          "height": 900,
+          "bottom": 900
+        },
+        "scrollWidth": 1425,
+        "clientWidth": 1425,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 520.5,
+          "y": 271,
+          "width": 384,
+          "height": 358,
+          "bottom": 629
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1425,
+          "height": 900,
+          "bottom": 900
+        },
+        "scrollWidth": 1425,
+        "clientWidth": 1425,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 364,
+          "width": 448,
+          "height": 172,
+          "bottom": 536
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c41.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1425,
+          "height": 900,
+          "bottom": 900
+        },
+        "scrollWidth": 1425,
+        "clientWidth": 1425,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 364,
+          "width": 448,
+          "height": 172,
+          "bottom": 536
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c41.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 488.5,
+          "y": 352,
+          "width": 448,
+          "height": 196,
+          "bottom": 548
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 456.5,
+          "y": 20,
+          "width": 512,
+          "height": 860,
+          "bottom": 880
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 456.5,
+          "y": 34,
+          "width": 512,
+          "height": 832,
+          "bottom": 866
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 424.5,
+          "y": 16,
+          "width": 576,
+          "height": 868,
+          "bottom": 884
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 1456,
+          "height": 1008,
+          "bottom": 1080
+        },
+        "scrollWidth": 1456,
+        "clientWidth": 1456,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 1456,
+          "height": 1008,
+          "bottom": 1080
+        },
+        "scrollWidth": 1456,
+        "clientWidth": 1456,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 1456,
+          "height": 1008,
+          "bottom": 1080
+        },
+        "scrollWidth": 1456,
+        "clientWidth": 1456,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-split @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 1456,
+          "height": 1008,
+          "bottom": 1080
+        },
+        "scrollWidth": 1456,
+        "clientWidth": 1456,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 1393,
+          "y": 0,
+          "width": 512,
+          "height": 1080,
+          "bottom": 1080
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-payment-sheet @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 1393,
+          "y": 0,
+          "width": 512,
+          "height": 1080,
+          "bottom": 1080
+        },
+        "scrollWidth": 511,
+        "clientWidth": 511,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-clear-order @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Clear this order?",
+        "slot": null,
+        "rect": {
+          "x": 768,
+          "y": 446,
+          "width": 384,
+          "height": 188,
+          "bottom": 634
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 442,
+          "width": 448,
+          "height": 196,
+          "bottom": 638
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-delete @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Delete T3?",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 442,
+          "width": 448,
+          "height": 196,
+          "bottom": 638
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 760.5,
+          "y": 309,
+          "width": 384,
+          "height": 462,
+          "bottom": 771
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-status @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Set T3 status",
+        "slot": null,
+        "rect": {
+          "x": 760.5,
+          "y": 309,
+          "width": 384,
+          "height": 462,
+          "bottom": 771
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-walk-in @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Seat a walk-in at T3",
+        "slot": null,
+        "rect": {
+          "x": 760.5,
+          "y": 402,
+          "width": 384,
+          "height": 276,
+          "bottom": 678
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "table-qr @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "T3 · QR code",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 264.75,
+          "width": 448,
+          "height": 550.5,
+          "bottom": 815.25
+        },
+        "scrollWidth": 685,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c17.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 685>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-grid @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1905,
+          "height": 1080,
+          "bottom": 1080
+        },
+        "scrollWidth": 1905,
+        "clientWidth": 1905,
+        "overflowing": []
+      },
+      {
+        "label": "Add a grid of tables",
+        "slot": null,
+        "rect": {
+          "x": 760.5,
+          "y": 361,
+          "width": 384,
+          "height": 358,
+          "bottom": 719
+        },
+        "scrollWidth": 382,
+        "clientWidth": 382,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1905,
+          "height": 1080,
+          "bottom": 1080
+        },
+        "scrollWidth": 1905,
+        "clientWidth": 1905,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 454,
+          "width": 448,
+          "height": 172,
+          "bottom": 626
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c41.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "floor-leave @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Edit Ground floor layout",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 0,
+          "width": 1905,
+          "height": 1080,
+          "bottom": 1080
+        },
+        "scrollWidth": 1905,
+        "clientWidth": 1905,
+        "overflowing": []
+      },
+      {
+        "label": "Leave without saving?",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 454,
+          "width": 448,
+          "height": 172,
+          "bottom": 626
+        },
+        "scrollWidth": 525,
+        "clientWidth": 446,
+        "overflowing": [
+          "div#bits-c41.fixed.top-1/2.left-1/2.z-50.grid.max-h-[calc(100dvh-2rem)] 525>446"
+        ]
+      }
+    ]
+  },
+  {
+    "id": "reservation-delete @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Delete Priya Sharma's booking?",
+        "slot": null,
+        "rect": {
+          "x": 728.5,
+          "y": 442,
+          "width": 448,
+          "height": 196,
+          "bottom": 638
+        },
+        "scrollWidth": 446,
+        "clientWidth": 446,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "team-invite @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Invite to Masala Junction",
+        "slot": null,
+        "rect": {
+          "x": 696.5,
+          "y": 110,
+          "width": 512,
+          "height": 860,
+          "bottom": 970
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "customer-new @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "New customer",
+        "slot": null,
+        "rect": {
+          "x": 696.5,
+          "y": 124,
+          "width": 512,
+          "height": 832,
+          "bottom": 956
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "supplier-add @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "New supplier",
+        "slot": null,
+        "rect": {
+          "x": 664.5,
+          "y": 16,
+          "width": 576,
+          "height": 1048,
+          "bottom": 1064
+        },
+        "scrollWidth": 574,
+        "clientWidth": 574,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 16,
+          "width": 343,
+          "height": 780,
+          "bottom": 796
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ phone-375 dark",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 16,
+          "y": 16,
+          "width": 343,
+          "height": 780,
+          "bottom": 796
+        },
+        "scrollWidth": 341,
+        "clientWidth": 341,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ phone-375 light",
+    "viewport": {
+      "width": 375,
+      "height": 812
+    },
+    "page": {
+      "scrollWidth": 375,
+      "clientWidth": 375
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 16,
+          "width": 375,
+          "height": 796,
+          "bottom": 812
+        },
+        "scrollWidth": 375,
+        "clientWidth": 375,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 128,
+          "y": 146.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 877.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-768 dark",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 128,
+          "y": 146.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 877.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ tablet-768 light",
+    "viewport": {
+      "width": 768,
+      "height": 1024
+    },
+    "page": {
+      "scrollWidth": 768,
+      "clientWidth": 768
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 0,
+          "y": 72,
+          "width": 432,
+          "height": 952,
+          "bottom": 1024
+        },
+        "scrollWidth": 432,
+        "clientWidth": 432,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 18.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 749.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-1024 dark",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 256,
+          "y": 18.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 749.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ tablet-1024 light",
+    "viewport": {
+      "width": 1024,
+      "height": 768
+    },
+    "page": {
+      "scrollWidth": 1024,
+      "clientWidth": 1024
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 600,
+          "height": 696,
+          "bottom": 768
+        },
+        "scrollWidth": 600,
+        "clientWidth": 600,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 334,
+          "y": 44.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 775.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ tablet-1180 dark",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 334,
+          "y": 44.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 775.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ tablet-1180 light",
+    "viewport": {
+      "width": 1180,
+      "height": 820
+    },
+    "page": {
+      "scrollWidth": 1180,
+      "clientWidth": 1180
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 756,
+          "height": 748,
+          "bottom": 820
+        },
+        "scrollWidth": 756,
+        "clientWidth": 756,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 376.5,
+          "y": 34.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 765.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1280 dark",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1265,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 376.5,
+          "y": 34.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 765.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ desktop-1280 light",
+    "viewport": {
+      "width": 1280,
+      "height": 800
+    },
+    "page": {
+      "scrollWidth": 1280,
+      "clientWidth": 1280
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 816,
+          "height": 728,
+          "bottom": 800
+        },
+        "scrollWidth": 816,
+        "clientWidth": 816,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 456.5,
+          "y": 84.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 815.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1440 dark",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1425,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 456.5,
+          "y": 84.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 815.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ desktop-1440 light",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "page": {
+      "scrollWidth": 1440,
+      "clientWidth": 1440
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 976,
+          "height": 828,
+          "bottom": 900
+        },
+        "scrollWidth": 976,
+        "clientWidth": 976,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 696.5,
+          "y": 174.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 905.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "order-refund @ desktop-1920 dark",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1905,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Refund Cash payment",
+        "slot": null,
+        "rect": {
+          "x": 696.5,
+          "y": 174.75,
+          "width": 512,
+          "height": 730.5,
+          "bottom": 905.25
+        },
+        "scrollWidth": 510,
+        "clientWidth": 510,
+        "overflowing": []
+      }
+    ]
+  },
+  {
+    "id": "pos-payment-upi @ desktop-1920 light",
+    "viewport": {
+      "width": 1920,
+      "height": 1080
+    },
+    "page": {
+      "scrollWidth": 1920,
+      "clientWidth": 1920
+    },
+    "surfaces": [
+      {
+        "label": "Take payment",
+        "slot": null,
+        "rect": {
+          "x": 64,
+          "y": 72,
+          "width": 1456,
+          "height": 1008,
+          "bottom": 1080
+        },
+        "scrollWidth": 1456,
+        "clientWidth": 1456,
+        "overflowing": []
+      }
+    ]
+  }
+]

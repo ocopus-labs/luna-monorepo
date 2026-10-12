@@ -1,10 +1,11 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   import { cn } from '../utils';
+  import { dialogFooter } from './surface';
 
   let { class: className, children }: { class?: string; children?: Snippet } = $props();
 </script>
 
-<div class={cn('flex flex-col-reverse gap-2 sm:flex-row sm:justify-end', className)}>
+<div class={cn(dialogFooter, className)}>
   {@render children?.()}
 </div>
