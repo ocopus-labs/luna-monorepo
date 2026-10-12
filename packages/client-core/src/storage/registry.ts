@@ -200,6 +200,31 @@ export const STORAGE_KEYS = {
   ordersPendingView: { name: 'orders-pending-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Approval alerts muted on this device (ORD-FR-49). */
   approvalMuted: { name: 'approval-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /**
+   * How many staff sessions (browser tabs that opened the staff app) this
+   * device has had, for the one-time install hint after the third
+   * (pwa-brief §5.1, D-A6). A number; no PII.
+   */
+  staffSessions: { name: 'staff-sessions', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  /** This tab was counted in `staffSessions` already. */
+  staffSessionCounted: {
+    name: 'staff-session-counted',
+    storage: 'session',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
+   * When the install hint was dismissed on this device (FND-FR-102's
+   * persisted dismissal). It never shows again; the menu item stays.
+   */
+  installHintDismissedAt: {
+    name: 'install-hint-dismissed-at',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',
@@ -211,6 +236,25 @@ export const STORAGE_KEYS = {
 } as const satisfies Record<string, StorageKeyDef>;
 
 export type StorageKeyName = keyof typeof STORAGE_KEYS;
+
+/**
+ * Device cookies (FND-FR-75), set by the web server, never by page script.
+ * Both are device keys: no PII, kept across sign-out, and validated against
+ * the signed-in user's own businesses on every use (pwa-brief §4.2).
+ */
+export const DEVICE_COOKIES = {
+  /**
+   * The workspace this device last opened, `<type>/<slug>`, so the installed
+   * app's `/launch` reopens it. HttpOnly, SameSite=Lax, one year.
+   */
+  lastWorkspace: { name: 'ocopus_last_ws', httpOnly: true, maxAgeDays: 365 },
+  /**
+   * The work surface this device last opened (`pos`, `orders`, `kds`,
+   * `board` or `other`), so a kitchen tablet's `/launch` reopens the KDS.
+   * HttpOnly, SameSite=Lax, one year.
+   */
+  lastSurface: { name: 'ocopus_last_surface', httpOnly: true, maxAgeDays: 365 },
+} as const;
 
 export interface StorageAreas {
   readonly local: Storage | null;

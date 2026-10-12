@@ -5,6 +5,8 @@ const config = await svelteApp({ tsconfigRootDir: import.meta.dirname, svelteCon
 
 export default [
   ...config,
+  // Versioned builds for the PWA update tests (tests/pwa/build-versions.mjs).
+  { ignores: ['.pwa-builds/**'] },
   {
     files: ['src/**/*.{ts,svelte}'],
     rules: {

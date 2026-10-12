@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { OLD_FOREIGN_CACHES } from '$lib/pwa/cache-policy';
 import { GET } from './+server';
 
 describe('/sw.js kill-switch', () => {
@@ -11,6 +12,8 @@ describe('/sw.js kill-switch', () => {
     expect(body).toContain('skipWaiting');
     expect(body).toContain('registration.unregister()');
     expect(body).not.toMatch(/addEventListener\('fetch'/);
+    // The same list our own worker's activate deletes (cache-policy.ts).
+    expect(body).toContain(OLD_FOREIGN_CACHES.toString());
     const old = /^(workbox-|google-fonts-cache$|gstatic-fonts-cache$|sveltekit-data-cache$|api-cache$)/;
     for (const k of ['workbox-precache-v2-https://x/', 'api-cache', 'sveltekit-data-cache']) expect(old.test(k)).toBe(true);
     expect(old.test('ocopus-shell-abc')).toBe(false);

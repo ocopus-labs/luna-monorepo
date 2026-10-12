@@ -14,7 +14,25 @@ export interface ToastOptions {
   description?: string;
   /** ms; `0` keeps it until dismissed. Errors default to 8 s, others 5 s. */
   duration?: number;
-  action?: { label: string; onClick: () => void };
+  action?: {
+    label: string;
+    onClick: () => void;
+    /** `button`: a small filled button (a decision such as Reload); default a link. */
+    style?: 'link' | 'button';
+  };
+  /** Called when the user closes it with the close button (not on the action). */
+  onDismiss?: () => void;
+  /**
+   * A visible, named dismissal beside a `button` action, e.g. "Later". It
+   * and the close button both call `onDismiss`.
+   */
+  dismissLabel?: string;
+  /**
+   * `top`: on small screens the toast stack moves to the top while this
+   * toast shows, so it never covers a work surface's bottom bar (the POS bill
+   * panel). Desktop keeps the bottom-right corner.
+   */
+  placement?: 'default' | 'top';
 }
 
 export interface ToastItem extends ToastOptions {

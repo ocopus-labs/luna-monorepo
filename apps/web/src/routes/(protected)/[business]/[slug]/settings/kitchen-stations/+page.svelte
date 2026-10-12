@@ -17,6 +17,8 @@
   import { MANAGERS_PLUS } from '$lib/settings/access';
   import { settingsWorkspace } from '$lib/settings/context.svelte';
   import StationSheet from '$lib/settings/kitchen/StationSheet.svelte';
+  import KitchenTabletHelp from '$lib/settings/kitchen/KitchenTabletHelp.svelte';
+  import { page } from '$app/state';
   import ReadOnlyNote from '$lib/settings/ReadOnlyNote.svelte';
   import SectionError from '$lib/settings/SectionError.svelte';
 
@@ -302,6 +304,8 @@
       items skip every station and the kitchen ticket, and are ready the moment they're ordered.
     </p>
   </div>
+
+  <KitchenTabletHelp launchUrl="{page.url.origin}/launch/kds" />
 
   {#if !writable}
     <div class="pt-6"><ReadOnlyNote text={MANAGERS_PLUS} /></div>

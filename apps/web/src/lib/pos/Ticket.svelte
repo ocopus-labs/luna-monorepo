@@ -356,16 +356,19 @@
             {/snippet}
           </DropdownMenu.Trigger>
           <DropdownMenu.Content align="end" class="min-w-56">
-            <DropdownMenu.GroupHeading>Priority</DropdownMenu.GroupHeading>
-            {#each ['normal', 'high', 'urgent'] as const as p (p)}
-              <DropdownMenu.Item onSelect={() => onPriority(p)}>
-                <Icon
-                  name="check"
-                  class={(cart.priority ?? 'normal') === p ? 'opacity-100' : 'opacity-0'}
-                />
-                {p === 'normal' ? 'Normal' : p === 'high' ? 'High' : 'Urgent'}
-              </DropdownMenu.Item>
-            {/each}
+            <!-- A heading needs its Group (Bits UI throws without one). -->
+            <DropdownMenu.Group>
+              <DropdownMenu.GroupHeading>Priority</DropdownMenu.GroupHeading>
+              {#each ['normal', 'high', 'urgent'] as const as p (p)}
+                <DropdownMenu.Item onSelect={() => onPriority(p)}>
+                  <Icon
+                    name="check"
+                    class={(cart.priority ?? 'normal') === p ? 'opacity-100' : 'opacity-0'}
+                  />
+                  {p === 'normal' ? 'Normal' : p === 'high' ? 'High' : 'Urgent'}
+                </DropdownMenu.Item>
+              {/each}
+            </DropdownMenu.Group>
             <DropdownMenu.Separator />
             <DropdownMenu.Item disabled={cart.lines.length === 0} onSelect={onClear}>
               <Icon name="trash" />

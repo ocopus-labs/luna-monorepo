@@ -42,6 +42,7 @@
   import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { browser } from '$app/environment';
   import { useKioskReload, useWakeLock } from '$lib/display/kiosk.svelte';
+  import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
   import { boardClient } from '$lib/display/public-client';
   import { publicEnv } from '$lib/env';
   import { browserStaffClient } from '$lib/session/staff';
@@ -365,13 +366,15 @@
   });
 
   // ── Kiosk ─────────────────────────────────────────────────────────────
-  if (isPublic) {
-    useWakeLock();
-    useKioskReload(
-      () => zone,
-      () => takeover.busy(Date.now()),
-    );
-  }
+  // Both modes are wall screens: the public board and the staff hall board
+  // (which also applies a waiting service worker at its reload moment,
+  // pwa-brief §4.6).
+  useWakeLock();
+  useKioskReload(
+    () => zone,
+    () => takeover.busy(Date.now()),
+  );
+  const canFullscreen = useFullscreenAvailable();
 
   // Controls show on a tap or a pointer move and hide after 5 s (ORD-FR-65).
   let controls = $state(true);
@@ -679,12 +682,14 @@
         size="touch"
         onclick={toggleTheme}
       />
-      <IconButton
-        label={isFullscreen ? 'Exit full screen' : 'Full screen'}
-        icon={isFullscreen ? 'exit-fullscreen' : 'fullscreen'}
-        size="touch"
-        onclick={fullscreen}
-      />
+      {#if canFullscreen.current}
+        <IconButton
+          label={isFullscreen ? 'Exit full screen' : 'Full screen'}
+          icon={isFullscreen ? 'exit-fullscreen' : 'fullscreen'}
+          size="touch"
+          onclick={fullscreen}
+        />
+      {/if}
       {#if !isPublic}
         <Button variant="ghost" size="touch" href={`${tenant}/kitchen-display/orders`}>
           <Icon name="arrow-left" />Kitchen

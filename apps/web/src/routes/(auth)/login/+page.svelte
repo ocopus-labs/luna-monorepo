@@ -12,13 +12,14 @@
     type StaffUser,
   } from '@ocopus/client-core';
   import { Button, Checkbox, Field, Input, OtpInput, PasswordInput } from '@ocopus/ui';
-  import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { goAfterSignIn } from '$lib/auth/after-sign-in';
   import AuthHeading from '$lib/auth/AuthHeading.svelte';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import OrDivider from '$lib/auth/OrDivider.svelte';
   import ResendCode from '$lib/auth/ResendCode.svelte';
   import { publicEnv } from '$lib/env';
+  import PwaHead from '$lib/pwa/PwaHead.svelte';
   import { alertText } from '$lib/forms/alert-text';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
@@ -81,7 +82,7 @@
 
   async function finish(user: StaffUser) {
     await afterSignIn(user);
-    await goto(postSignInPath(user, returnTo), { invalidateAll: true, replaceState: true });
+    await goAfterSignIn(postSignInPath(user, returnTo));
   }
 
   async function signIn(event: SubmitEvent) {
@@ -247,6 +248,8 @@
 </script>
 
 <svelte:head><title>{titles[step]} · {appName}</title></svelte:head>
+<!-- The installed app opened signed out lands here; it stays installable (pwa-brief §4.2). -->
+<PwaHead />
 
 {#if step === 'password'}
   <AuthHeading title="Sign in to {appName}" focusKey={step} focusOnMount={stepChanged}>

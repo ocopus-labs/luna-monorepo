@@ -1,3 +1,4 @@
+import { OLD_FOREIGN_CACHES } from '$lib/pwa/cache-policy';
 import type { RequestHandler } from './$types';
 
 /**
@@ -9,9 +10,12 @@ import type { RequestHandler } from './$types';
  * deletes only the old caches, and unregisters itself. No fetch handler, no
  * forced reload (a POS mid-order keeps its cart). Keep it for at least six
  * months; remove it after 60 days with no hits.
+ *
+ * The cache list is shared with our own worker (`$lib/pwa/cache-policy`),
+ * whose `activate` deletes the same old caches, so the two never disagree.
  */
 const SCRIPT = `// /sw.js: retires the archived frontend's Workbox worker (pwa-brief §4.1).
-const OLD = /^(workbox-|google-fonts-cache$|gstatic-fonts-cache$|sveltekit-data-cache$|api-cache$)/;
+const OLD = ${OLD_FOREIGN_CACHES.toString()};
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {

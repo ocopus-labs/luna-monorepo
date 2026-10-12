@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="light dark" />
+    <!-- Title bar (pwa-brief §4.2): the default palette's page background,
+         from src/lib/pwa/colors.generated.ts. The staff shell keeps them in
+         step with the business's palette and the device's theme. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f8fbf9" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090d0b" />
     <link rel="icon" href="%sveltekit.assets%/favicon.svg" type="image/svg+xml" />
     <!--
       Theme bootstrap: the one inline script (to be CSP-hashed, FND-FR-107).

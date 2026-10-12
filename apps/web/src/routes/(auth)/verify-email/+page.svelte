@@ -12,6 +12,7 @@
   import { Button, Field, Input, OtpInput } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { goAfterSignIn } from '$lib/auth/after-sign-in';
   import AuthHeading from '$lib/auth/AuthHeading.svelte';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import ResendCode from '$lib/auth/ResendCode.svelte';
@@ -97,7 +98,7 @@
       if (user) {
         // Verifying signs the user in: straight on, no second password entry.
         await afterSignIn(user);
-        await goto(postSignInPath(user, returnTo), { invalidateAll: true, replaceState: true });
+        await goAfterSignIn(postSignInPath(user, returnTo));
         return;
       }
       await goto(

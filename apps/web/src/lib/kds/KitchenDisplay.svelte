@@ -82,6 +82,8 @@
   import { browserStaffClient } from '$lib/session/staff';
   import type { KdsAccess } from '$lib/orders/access';
   import { useAlertSounds, useSurfaceTheme } from './surface.svelte';
+  import { useKioskReload, useWakeLock } from '$lib/display/kiosk.svelte';
+  import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
 
   /**
    * The kitchen display (orders-kds-brief §9; PRD 04 §5.10). Its own full
@@ -451,8 +453,19 @@
     return null;
   }
 
+  // ── Kiosk (pwa-brief §4.6, PWA-08) ───────────────────────────────────
+  // The screen stays on, and the page reloads once a day at 04:00 and after
+  // a deploy, never while a ticket is being bumped or counting down to
+  // Complete. The station filter is a device key, so it survives the reload.
+  useWakeLock();
+  useKioskReload(
+    () => timezone,
+    () => busy.size > 0 || completing.size > 0,
+  );
+
   // ── Chrome ───────────────────────────────────────────────────────────
   let navOpen = $state(false);
+  const canFullscreen = useFullscreenAvailable();
   let recentOpen = $state(false);
   let fullscreen = $state(false);
   async function toggleFullscreen() {
@@ -639,9 +652,11 @@
           <DropdownMenu.Item class="lg:hidden" onSelect={() => (recentOpen = true)}
             >Recently done</DropdownMenu.Item
           >
-          <DropdownMenu.Item onSelect={toggleFullscreen}
-            >{fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenu.Item
-          >
+          {#if canFullscreen.current}
+            <DropdownMenu.Item onSelect={toggleFullscreen}
+              >{fullscreen ? 'Exit full screen' : 'Full screen'}</DropdownMenu.Item
+            >
+          {/if}
           <DropdownMenu.Separator />
           <p class="px-2 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">Text size</p>
           {#each [[null, 'Automatic'], ['m', 'Medium'], ['l', 'Large'], ['xl', 'Extra large']] as const as [value, label] (label)}

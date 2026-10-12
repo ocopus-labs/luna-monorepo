@@ -8,6 +8,7 @@
   import { ordersPage } from '$lib/orders/access';
   import { useOrdersLive } from '$lib/orders/live.svelte';
   import KitchenEntry from '$lib/orders/KitchenEntry.svelte';
+  import InstallHint from '$lib/pwa/InstallHint.svelte';
   import { activeQuery, approvalsQuery, openOrders, refreshLive, setWorkspace } from '$lib/orders/workspace';
   import { browserStaffClient } from '$lib/session/staff';
   import type { LayoutProps } from './$types';
@@ -128,6 +129,10 @@
     </div>
   </header>
   <div class="pt-6">
+    {#if path === base}
+      <!-- One-time install hint on the Orders home (pwa-brief §5.1). -->
+      <InstallHint class="mb-6" />
+    {/if}
     {@render children()}
   </div>
 </div>

@@ -16,6 +16,7 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
+  import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
   import { publicEnv } from '$lib/env';
   import { CONSENT_VERSION, browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -197,6 +198,9 @@
   />
 
   <FormAlert message={failure} />
+
+  <!-- This device (pwa-brief §5.1): installing the app. Push joins it later. -->
+  <DeviceAppSection />
 
   <SettingsSection
     id="email-alerts"
