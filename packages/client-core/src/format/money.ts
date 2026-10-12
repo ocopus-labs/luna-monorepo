@@ -1,4 +1,4 @@
-import { LAUNCH_CONFIG } from '@ocopus/domain';
+import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
 
 /**
  * Money formatting (PRD 00 `FND-FR-56`, `FND-FR-81`). Amounts stay decimal

@@ -16,7 +16,7 @@
     type StockCountLine,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { MAX_COUNT_ENTRY_PARTS } from '@ocopus/domain';
+  import { MAX_COUNT_ENTRY_PARTS } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

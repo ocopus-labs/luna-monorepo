@@ -10,7 +10,7 @@
     type StockCountSummary,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain';
+  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain/browser';
   import { Badge, Button, EmptyState, Icon, Skeleton, cn, type BadgeTone } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';

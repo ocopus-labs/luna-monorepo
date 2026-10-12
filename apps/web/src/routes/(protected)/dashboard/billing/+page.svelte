@@ -1,7 +1,7 @@
 <script lang="ts">
   import { billingKeys, fetchAccountBilling, type AccountBillingRow } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain';
+  import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain/browser';
   import { Alert, Button, EmptyState, ErrorState, Icon, Skeleton, StatusBadge } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import MovePlanDialog from '$lib/billing/MovePlanDialog.svelte';

@@ -21,7 +21,7 @@
     TIER_LABELS,
     planSlugToTier,
     tierAtLeast,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ageBand, lateByMinutes } from '@ocopus/domain';
+  import { ageBand, lateByMinutes } from '@ocopus/domain/browser';
   import { Icon, cn } from '@ocopus/ui';
   import { ageText } from './format';
 

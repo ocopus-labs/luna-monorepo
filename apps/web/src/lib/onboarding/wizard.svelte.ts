@@ -1,4 +1,4 @@
-import type { OnboardingStepId } from '@ocopus/domain';
+import type { OnboardingStepId } from '@ocopus/domain/browser';
 import {
   deriveSteps,
   furthestOf,

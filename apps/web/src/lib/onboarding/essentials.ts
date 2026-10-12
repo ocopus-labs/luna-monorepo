@@ -6,7 +6,7 @@ import {
   findIndianState,
   isLaunchBusinessType,
   type BusinessType,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /** Plain-language type copy for the picker (labels stay the domain's). */
 const TYPE_BLURBS: Partial<Record<BusinessType, string>> = {

@@ -7,7 +7,7 @@
  * server quote.
  */
 
-import { isCheckoutMethodAccepted, orderCallNumber } from '@ocopus/domain';
+import { isCheckoutMethodAccepted, orderCallNumber } from '@ocopus/domain/browser';
 
 type Json = Record<string, unknown>;
 

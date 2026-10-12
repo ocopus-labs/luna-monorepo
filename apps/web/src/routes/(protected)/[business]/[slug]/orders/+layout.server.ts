@@ -14,7 +14,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async (event) => {
   const data = await event.parent();
   if (data.outcome !== 'ok') return { orders: null, tenders: [] };
-  const access = ordersAccess(data.context);
+  const access = ordersAccess(data.context, data.capabilities);
   if (!access.read && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }

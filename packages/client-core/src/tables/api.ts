@@ -1,6 +1,6 @@
 import { unwrap } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
-import { topLeftOf } from '@ocopus/domain';
+import { topLeftOf } from '@ocopus/domain/browser';
 import { FLOOR_API, diffLayout, parseFloorAreas, type FloorAreasView, type FloorLayout, type LayoutFixture, type LayoutTable } from './floor-layout';
 import {
   parseReservation,

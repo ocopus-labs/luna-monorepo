@@ -37,7 +37,7 @@
     ORDER_SOURCE_LABELS,
     ORDER_SOURCES,
     ORDER_STATUSES,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

@@ -1,4 +1,4 @@
-import { STANDARD_UNITS, type BaseUnit } from '@ocopus/domain';
+import { STANDARD_UNITS, type BaseUnit } from '@ocopus/domain/browser';
 
 /**
  * Quantities for display (inventory-brief §9.5). The API sends every stock

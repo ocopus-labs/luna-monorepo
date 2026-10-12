@@ -1,6 +1,6 @@
 <script lang="ts">
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
-  import { DISPLAY_READY_WINDOW_CHOICES } from '@ocopus/domain';
+  import { DISPLAY_READY_WINDOW_CHOICES } from '@ocopus/domain/browser';
   import { Button, CopyButton, Field, Icon, Input, QrCode, Select, Switch } from '@ocopus/ui';
   import { browser } from '$app/environment';
   import PageHeader from '$lib/account/PageHeader.svelte';

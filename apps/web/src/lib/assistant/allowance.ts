@@ -1,5 +1,5 @@
 import type { AgentError, AgentQuota } from '@ocopus/client-core';
-import { AGENT_MANAGE_ROLES, ASSISTANT_WARN_AT, USER_ROLES } from '@ocopus/domain';
+import { AGENT_MANAGE_ROLES, ASSISTANT_WARN_AT, USER_ROLES } from '@ocopus/domain/browser';
 
 /**
  * The allowance in words (assistant brief §7.4, D6, D12): messages, never

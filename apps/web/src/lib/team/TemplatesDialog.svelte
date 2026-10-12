@@ -8,7 +8,11 @@
     type ShiftTemplate,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { SHIFT_BREAK_MAX, SHIFT_TEMPLATE_TONES, type ShiftTemplateTone } from '@ocopus/domain';
+  import {
+    SHIFT_BREAK_MAX,
+    SHIFT_TEMPLATE_TONES,
+    type ShiftTemplateTone,
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

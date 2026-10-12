@@ -8,7 +8,7 @@
     type ExpenseRow,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { canDecideExpense } from '@ocopus/domain';
+  import { canDecideExpense } from '@ocopus/domain/browser';
   import { Alert, Badge, Button, EmptyState, ErrorState, Skeleton, cn } from '@ocopus/ui';
   import { chartToneClass } from '@ocopus/ui/charts';
   import { page } from '$app/state';

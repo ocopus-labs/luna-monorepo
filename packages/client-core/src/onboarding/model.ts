@@ -12,7 +12,7 @@ import {
   resolveBusinessPalette,
   type BusinessPalette,
   type FeatureTier,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /** Server onboarding state (`OnboardingStateDto`). */
 export type OnboardingState = Schema<'OnboardingStateDto'>;

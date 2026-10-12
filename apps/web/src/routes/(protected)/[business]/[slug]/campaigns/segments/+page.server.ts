@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { campaigns: null };
-  return { campaigns: campaignsAccess(data.context) };
+  return { campaigns: campaignsAccess(data.context, data.capabilities) };
 };

@@ -15,7 +15,7 @@
     CAMPAIGN_DAILY_CAP_MAX,
     CAMPAIGN_FREQUENCY_CAP_LIMITS,
     CAMPAIGN_SEND_WINDOW_LIMITS,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

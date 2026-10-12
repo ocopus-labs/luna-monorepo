@@ -21,7 +21,7 @@ import {
   type PosMenu,
   type ResolveOutcome,
 } from '@ocopus/client-core';
-import { normalizeExternalOrderId, type OrderPriority, type OrderType } from '@ocopus/domain';
+import { normalizeExternalOrderId, type OrderPriority, type OrderType } from '@ocopus/domain/browser';
 import type { PosPage } from './access';
 
 /** A manager's approval for the current discount, in memory only (POS-FR-70). */

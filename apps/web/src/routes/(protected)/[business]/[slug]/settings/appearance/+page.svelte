@@ -1,6 +1,6 @@
 <script lang="ts">
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
-  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain/browser';
   import { Field, RadioGroup } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';

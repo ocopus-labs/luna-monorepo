@@ -7,7 +7,7 @@ import {
   STOCK_STATUS_LABELS,
   type InventoryKind,
   type StockStatus,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 import type { StockMovementRow } from '@ocopus/client-core';
 

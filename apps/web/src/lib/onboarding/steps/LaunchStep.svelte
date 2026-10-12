@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { ONBOARDING_STEP_LABELS } from '@ocopus/domain';
+  import { ONBOARDING_STEP_LABELS } from '@ocopus/domain/browser';
   import {
     TRIAL_INELIGIBLE_COPY,
     daysLeft,

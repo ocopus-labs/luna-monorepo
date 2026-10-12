@@ -7,7 +7,7 @@
     type ClockShift,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Input, Textarea, toast } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
   import { displayName, formatDuration } from './format';

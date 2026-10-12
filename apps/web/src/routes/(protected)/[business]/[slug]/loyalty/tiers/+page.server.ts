@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { loyalty: null };
-  return { loyalty: loyaltyAccess(data.context) };
+  return { loyalty: loyaltyAccess(data.context, data.capabilities) };
 };

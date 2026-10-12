@@ -6,7 +6,7 @@
     spanDays,
     type FilingPreset,
   } from '@ocopus/client-core';
-  import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain';
+  import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain/browser';
   import { Field, Input, Select } from '@ocopus/ui';
   import { rangeLabel } from '../gst/format';
 

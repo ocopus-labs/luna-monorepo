@@ -5,7 +5,7 @@ import {
   timeZoneLabel,
   type UserDateStyle,
 } from '@ocopus/client-core';
-import { DEFAULT_USER_DISPLAY_PREFERENCES } from '@ocopus/domain';
+import { DEFAULT_USER_DISPLAY_PREFERENCES } from '@ocopus/domain/browser';
 
 /**
  * How the account area writes dates and times: the user's saved time zone

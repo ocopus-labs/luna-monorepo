@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain';
+import { GSTIN_PATTERN, INDIAN_STATES } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { formatDate } from '../format/date';
 import { parseBusinessUsage, type BusinessUsageView, type Plan } from '../account/model';

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getFeatureLabel } from '@ocopus/domain';
+  import { getFeatureLabel } from '@ocopus/domain/browser';
   import { page as appPage } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { posPage } from '$lib/pos/access';

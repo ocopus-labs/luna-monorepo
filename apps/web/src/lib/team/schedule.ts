@@ -13,7 +13,7 @@ import {
   type RosterRange,
   type ShiftConflict,
 } from '@ocopus/client-core';
-import { LEAVE_STATUS_META, templateTone, type ShiftTemplateTone } from '@ocopus/domain';
+import { LEAVE_STATUS_META, templateTone, type ShiftTemplateTone } from '@ocopus/domain/browser';
 import type { QueryClient } from '@tanstack/svelte-query';
 import type { TeamWorkspace } from './workspace';
 

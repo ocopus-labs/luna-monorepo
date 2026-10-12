@@ -12,7 +12,7 @@
     type AdminSubscriptionQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
-  import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain';
+  import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain/browser';
   import { Badge, Button, ErrorState, Field, Select, StatusBadge, Table } from '@ocopus/ui';
   import { page } from '$app/state';
   import PageHeader from '$lib/account/PageHeader.svelte';

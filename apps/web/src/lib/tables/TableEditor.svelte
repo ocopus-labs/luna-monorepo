@@ -1,6 +1,6 @@
 <script lang="ts">
   import { ApiError, toPresentedError, type TableInput, type TableView } from '@ocopus/client-core';
-  import { TABLE_LIMITS, TABLE_SHAPES, TURN_TIMES } from '@ocopus/domain';
+  import { TABLE_LIMITS, TABLE_SHAPES, TURN_TIMES } from '@ocopus/domain/browser';
   import {
     Button,
     ConfirmDialog,

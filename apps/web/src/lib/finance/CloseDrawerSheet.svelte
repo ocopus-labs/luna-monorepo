@@ -12,7 +12,7 @@
     denominationsFor,
     drawerNoteRequired,
     DRAWER_NOTE_MAX_LENGTH,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

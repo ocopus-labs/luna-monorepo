@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { parseBusinessContext, type BusinessContext } from '@ocopus/client-core';
-import { FEATURE_REGISTRY, USER_ROLES } from '@ocopus/domain';
+import { FEATURE_REGISTRY, USER_ROLES, type UiCapabilitySet } from '@ocopus/domain/browser';
 import { buildShellNav } from '$lib/nav/tenant-nav';
+import { capabilitySetFor } from '$lib/testing/capability-set';
 import { assistantAccess } from './assistant-access';
 import { campaignsAccess } from './campaigns-access';
 import { catalogAccess } from './catalog-access';
@@ -126,45 +127,47 @@ function persona(s: Scenario, role: string): BusinessContext {
 }
 
 type Load = (event: never) => unknown;
-async function page(load: Load, context: BusinessContext) {
-  const parent = async () => ({ outcome: 'ok', context, impersonatedBy: null });
+async function page(load: Load, context: BusinessContext, capabilities: UiCapabilitySet) {
+  const parent = async () => ({ outcome: 'ok', context, capabilities, impersonatedBy: null });
   return load({ parent } as never);
 }
 
 async function surfaces(context: BusinessContext) {
+  // What the API's capability endpoint returns for this persona.
+  const set = capabilitySetFor(context);
   return {
-    nav: buildShellNav(context),
+    nav: buildShellNav(context, set),
     shell: {
-      approvalAlerts: ordersAccess(context).approve,
-      serviceCalls: serviceCallsAccess(context),
-      clock: clockAccess(context),
-      assistant: assistantAccess(context),
+      approvalAlerts: ordersAccess(context, set).approve,
+      serviceCalls: serviceCallsAccess(set),
+      clock: clockAccess(set),
+      assistant: assistantAccess(context, set),
     },
-    launch: launchAccess(context),
-    pos: posAccess(context),
-    stock: inventoryEnabled(context),
-    orders: ordersAccess(context),
-    kds: kdsAccess(context),
-    tables: tablesAccess(context),
-    payments: paymentsAccess(context),
-    drawer: drawerAccess(context),
-    expenses: expensesAccess(context),
-    gst: gstAccess(context),
-    exports: exportsAccess(context),
-    catalog: catalogAccess(context),
-    inventory: inventoryAccess(context),
-    customers: customersAccess(context),
-    loyalty: loyaltyAccess(context),
-    customerLoyalty: customerLoyaltyAccess(context),
-    coupons: couponsAccess(context),
-    campaigns: campaignsAccess(context),
-    settings: settingsAccess(context),
-    team: teamAccess(context),
-    schedule: scheduleAccess(context),
-    home: await page(homeLoad as Load, context),
-    analytics: await page(analyticsLoad as Load, context),
-    reports: await page(reportsLoad as Load, context),
-    builder: await page(builderLoad as Load, context),
+    launch: launchAccess(context, set),
+    pos: posAccess(context, set),
+    stock: inventoryEnabled(set),
+    orders: ordersAccess(context, set),
+    kds: kdsAccess(set),
+    tables: tablesAccess(context, set),
+    payments: paymentsAccess(set),
+    drawer: drawerAccess(set),
+    expenses: expensesAccess(set),
+    gst: gstAccess(context, set),
+    exports: exportsAccess(context, set),
+    catalog: catalogAccess(set),
+    inventory: inventoryAccess(context, set),
+    customers: customersAccess(set),
+    loyalty: loyaltyAccess(context, set),
+    customerLoyalty: customerLoyaltyAccess(set),
+    coupons: couponsAccess(context, set),
+    campaigns: campaignsAccess(context, set),
+    settings: settingsAccess(context, set),
+    team: teamAccess(context, set),
+    schedule: scheduleAccess(set),
+    home: await page(homeLoad as Load, context, set),
+    analytics: await page(analyticsLoad as Load, context, set),
+    reports: await page(reportsLoad as Load, context, set),
+    builder: await page(builderLoad as Load, context, set),
   };
 }
 
