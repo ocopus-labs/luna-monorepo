@@ -2833,6 +2833,29 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/capabilities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The evaluated set. Per user, so never stored by a shared or service-worker
+         *     cache (`private, no-store`); a client that keeps it (the native apps'
+         *     local store) revalidates with `If-None-Match` and gets a 304 while the
+         *     rules and its context are unchanged. A suspended or deleted business
+         *     still answers, with every business surface `business_blocked`.
+         */
+        get: operations["CapabilitiesController_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/cash-drawer/close": {
         parameters: {
             query?: never;
@@ -18192,6 +18215,25 @@ export interface components {
             refunds: number;
             to: string;
         };
+        UiCapabilitiesResponseDto: {
+            /** @description Every UI capability id the caller may use. */
+            allowed: string[];
+            /**
+             * @description Denied ids the UI explains, with the reason. A plain role refusal is
+             *     omitted: an id in neither list is denied for the caller's role.
+             */
+            denied: {
+                [key: string]: "permission" | "feature_disabled" | "feature_unavailable_for_type" | "plan" | "grace_readonly" | "business_blocked" | "unbacked" | "deferred";
+            };
+            /** @description Feature grace is open: extras the plan dropped are read-only. */
+            grace: boolean;
+            /** @description The caller's business role the set was evaluated for. */
+            role: string;
+            /** @description The business's resolved plan tier (`FREE`, `STARTER`, `GROWTH`, `PRO`, `ENTERPRISE`). */
+            tier: string;
+            /** @description `<manifestHash>:<contextHash>`; also the `ETag`. */
+            version: string;
+        };
         UnsubscribeResultDto: {
             /** @description The link had been used already (or consent was already off). */
             alreadyUnsubscribed: boolean;
@@ -23787,6 +23829,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CampaignDetailResponseDto"];
+                };
+            };
+        };
+    };
+    CapabilitiesController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UiCapabilitiesResponseDto"];
                 };
             };
         };

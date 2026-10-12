@@ -29968,6 +29968,59 @@
         ],
         "type": "object"
       },
+      "UiCapabilitiesResponseDto": {
+        "properties": {
+          "allowed": {
+            "description": "Every UI capability id the caller may use.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "denied": {
+            "additionalProperties": {
+              "enum": [
+                "permission",
+                "feature_disabled",
+                "feature_unavailable_for_type",
+                "plan",
+                "grace_readonly",
+                "business_blocked",
+                "unbacked",
+                "deferred"
+              ],
+              "type": "string"
+            },
+            "description": "Denied ids the UI explains, with the reason. A plain role refusal is\nomitted: an id in neither list is denied for the caller's role.",
+            "type": "object"
+          },
+          "grace": {
+            "description": "Feature grace is open: extras the plan dropped are read-only.",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "The caller's business role the set was evaluated for.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "The business's resolved plan tier (`FREE`, `STARTER`, `GROWTH`, `PRO`, `ENTERPRISE`).",
+            "type": "string"
+          },
+          "version": {
+            "description": "`<manifestHash>:<contextHash>`; also the `ETag`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "denied",
+          "version",
+          "role",
+          "tier",
+          "grace",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "UnsubscribeResultDto": {
         "properties": {
           "alreadyUnsubscribed": {
@@ -41456,6 +41509,37 @@
         },
         "tags": [
           "Campaign"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/capabilities": {
+      "get": {
+        "operationId": "CapabilitiesController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiCapabilitiesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The evaluated set. Per user, so never stored by a shared or service-worker\ncache (`private, no-store`); a client that keeps it (the native apps'\nlocal store) revalidates with `If-None-Match` and gets a 304 while the\nrules and its context are unchanged. A suspended or deleted business\nstill answers, with every business surface `business_blocked`.",
+        "tags": [
+          "Capabilities"
         ]
       }
     },

@@ -1,9 +1,4 @@
-import {
-  can,
-  type CapabilityContext,
-  type CapabilityReason,
-  type RouteRef,
-} from './can';
+import type { CapabilityReason, CapabilityResult, RouteRef } from './can';
 import { getFeatureLabel } from './feature-registry';
 import { OWNER_ROLES, type UserRole } from './roles';
 
@@ -356,19 +351,15 @@ export interface ResolvedNavGroup extends NavGroup {
 }
 
 /** How a nav entry renders for a capability outcome (§4.3 table). */
-export function navVisibility(
-  ctx: CapabilityContext,
-  item: NavItem,
+export function navVisibilityFor(
+  result: CapabilityResult,
+  role: string,
 ): { visibility: NavVisibility; reason?: CapabilityReason } {
-  const result = can(ctx, {
-    route: item.route,
-    features: item.feature ? [item.feature] : [],
-  });
   if (result.allowed) return { visibility: 'shown' };
   switch (result.reason) {
     case 'plan':
       return {
-        visibility: OWNER_ROLES.includes(ctx.role as UserRole)
+        visibility: OWNER_ROLES.includes(role as UserRole)
           ? 'locked'
           : 'hidden',
         reason: result.reason,
@@ -386,9 +377,24 @@ export function navItemLabel(item: NavItem, businessType: string): string {
     : item.label;
 }
 
-/** The capability-filtered, grouped nav; groups with no visible item disappear. */
-export function resolveNav(
-  ctx: CapabilityContext,
+/**
+ * The UI capability id a nav item is evaluated under
+ * (`ui-capabilities.ts`): `nav.<item id>`.
+ */
+export function navCapabilityId(item: Pick<NavItem, 'id'>): `nav.${string}` {
+  return `nav.${item.id}`;
+}
+
+/**
+ * The grouped nav from each item's capability outcome; groups with no
+ * visible item disappear. `resultOf` is `can()` on the server
+ * (`resolveNav`) or the evaluated capability set in a client
+ * (`GET /business/:businessId/capabilities`).
+ */
+export function resolveNavFrom(
+  resultOf: (item: NavItem) => CapabilityResult,
+  role: string,
+  businessType: string,
   items: readonly NavItem[] = NAV_ITEMS,
 ): ResolvedNavGroup[] {
   return NAV_GROUPS.map((group) => ({
@@ -396,11 +402,11 @@ export function resolveNav(
     items: items
       .filter((item) => item.group === group.id)
       .flatMap((item): ResolvedNavItem[] => {
-        const { visibility, reason } = navVisibility(ctx, item);
+        const { visibility, reason } = navVisibilityFor(resultOf(item), role);
         if (visibility === 'hidden') return [];
         const resolved: ResolvedNavItem = {
           ...item,
-          label: navItemLabel(item, ctx.businessType),
+          label: navItemLabel(item, businessType),
           visibility,
           ...(reason ? { reason } : {}),
         };
