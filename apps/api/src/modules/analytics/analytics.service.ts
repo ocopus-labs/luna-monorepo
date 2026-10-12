@@ -265,6 +265,7 @@ export class AnalyticsService {
         items: items.items.map((i) => ({
           key: i.key,
           name: i.name,
+          image: i.image,
           quantity: i.quantity,
           value: i.value,
         })),
@@ -346,6 +347,7 @@ export class AnalyticsService {
       items: r.items.map((i) => ({
         key: i.key,
         name: i.name,
+        image: i.image,
         quantity: i.quantity,
         value: i.value,
       })),
@@ -441,6 +443,7 @@ export class AnalyticsService {
       topItems: items.items.map((i) => ({
         key: i.key,
         name: i.name,
+        image: i.image,
         quantity: i.quantity,
         value: i.value,
       })),

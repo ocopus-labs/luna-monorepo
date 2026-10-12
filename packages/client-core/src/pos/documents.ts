@@ -115,6 +115,8 @@ export interface PosReceipt {
   readonly currency: string;
   readonly business: {
     readonly name: string;
+    /** The business logo (Cloudinary URL), or null. */
+    readonly logo: string | null;
     readonly address: string | null;
     readonly phone: string | null;
     readonly gstin: string | null;
@@ -160,6 +162,7 @@ export function parseReceipt(raw: Schema<'OrderReceiptResponseDto'>): PosReceipt
     currency,
     business: {
       name: r.business.name,
+      logo: r.business.logo || null,
       address: r.business.address || null,
       phone: r.business.phone || null,
       gstin: r.business.gstin || null,

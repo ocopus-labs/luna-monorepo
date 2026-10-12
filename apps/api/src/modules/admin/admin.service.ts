@@ -457,6 +457,7 @@ export class AdminService {
       select: {
         id: true,
         name: true,
+        logo: true,
         slug: true,
         type: true,
         status: true,
@@ -851,6 +852,7 @@ export class AdminService {
           select: {
             id: true,
             name: true,
+            logo: true,
             slug: true,
             type: true,
             status: true,
@@ -3156,6 +3158,7 @@ export class AdminService {
         select: {
           id: true,
           name: true,
+          logo: true,
           type: true,
           status: true,
           createdAt: true,

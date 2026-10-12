@@ -120,6 +120,7 @@
   import { tenderOptions, type TenderChoice } from './tenders';
   import Ticket from './Ticket.svelte';
   import TillNavSheet from './TillNavSheet.svelte';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
 
   /**
    * The till (PRD 03; docs/frontend/design/pos.md). Till mode: its own rail,
@@ -1558,10 +1559,11 @@
   {#if desk.current}
     <TillRail items={railItems} footer={railFooter} label="Till">
       {#snippet brand()}
-        <span
-          class="flex size-10 items-center justify-center rounded-xl bg-primary text-base font-semibold text-primary-foreground"
-          aria-hidden="true">{page.businessName.charAt(0)}</span
-        >
+        <BusinessMark
+          name={page.businessName}
+          logo={page.businessLogo}
+          class="size-10 rounded-xl text-base"
+        />
       {/snippet}
     </TillRail>
   {/if}
@@ -1586,9 +1588,12 @@
       {#if wide.current}
         {@render searchBox('max-w-[30rem] flex-1')}
       {:else}
-        <span class="min-w-0 flex-1 truncate text-base font-semibold text-foreground"
-          >{page.businessName}</span
-        >
+        <span class="flex min-w-0 flex-1 items-center gap-2.5">
+          <BusinessMark name={page.businessName} logo={page.businessLogo} size="sm" />
+          <span class="min-w-0 truncate text-base font-semibold text-foreground"
+            >{page.businessName}</span
+          >
+        </span>
       {/if}
       <div class="ml-auto flex shrink-0 items-center gap-3">
         {#if clock?.enabled}
@@ -1818,6 +1823,7 @@
 <TillNavSheet
   open={navOpen}
   businessName={page.businessName}
+  businessLogo={page.businessLogo}
   groups={nav.groups}
   {tillHref}
   homeHref="{page.tenant}/dashboard"

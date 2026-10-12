@@ -53,6 +53,7 @@
   } from '@ocopus/ui/charts';
   import { useHomeLive } from '$lib/analytics/live.svelte';
   import OutletsStrip from '$lib/analytics/OutletsStrip.svelte';
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { nowRows } from '$lib/analytics/now';
   import { orderStatus, placeLabel, shortNumber, sourceLabel } from '$lib/orders/format';
   import { browserStaffClient } from '$lib/session/staff';
@@ -269,6 +270,7 @@
         value: i.quantity,
         display: `${i.quantity} sold`,
         hint: m(i.value),
+        image: i.image ?? null,
         tone: 1,
       }));
     }
@@ -277,6 +279,7 @@
       label: i.name,
       value: i.quantity,
       display: `${i.quantity} sold`,
+      image: i.image ?? null,
       tone: 1,
     }));
   });
@@ -418,15 +421,19 @@
 {#if business && access}
   <div class="flex flex-col gap-8 pb-24 sm:pb-8" data-home>
     <header class="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-      <div class="flex min-w-0 flex-col gap-1">
-        <h1
-          class="truncate text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
-        >
-          {business.name}
-        </h1>
-        <p class="text-[0.875rem] leading-6 text-muted-foreground">
-          {isToday ? headerDate : rangeLabel}
-        </p>
+      <div class="flex min-w-0 items-center gap-4">
+        <!-- Phones already show the mark in the top bar. -->
+        <BusinessMark name={business.name} logo={business.logo} size="xl" class="max-sm:hidden" />
+        <div class="flex min-w-0 flex-col gap-1">
+          <h1
+            class="truncate text-[1.75rem] leading-9 font-semibold tracking-[-0.03em] text-foreground"
+          >
+            {business.name}
+          </h1>
+          <p class="text-[0.875rem] leading-6 text-muted-foreground">
+            {isToday ? headerDate : rangeLabel}
+          </p>
+        </div>
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if !firstDay}

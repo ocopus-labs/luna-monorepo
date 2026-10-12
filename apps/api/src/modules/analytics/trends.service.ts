@@ -454,6 +454,7 @@ export class AnalyticsTrendsService {
         const rows = r.items.map((i) => ({
           key: i.key,
           label: i.name,
+          image: i.image,
           value: i.value,
           quantity: i.quantity,
         }));
@@ -598,6 +599,8 @@ export class AnalyticsTrendsService {
     rows: Array<{
       key: string;
       label: string;
+      /** A menu item's photo; only item rows carry one. */
+      image?: string | null;
       value: number;
       quantity: number;
     }>,

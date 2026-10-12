@@ -49,6 +49,8 @@ export class ReportSourceDto {
 export class ReportItemRowDto {
   key: string;
   name: string;
+  /** The item's current menu photo, or null. */
+  image: string | null;
   categoryId: string | null;
   quantity: number;
   /** Σ line totals: before order discounts and refunds, excl. tax. */

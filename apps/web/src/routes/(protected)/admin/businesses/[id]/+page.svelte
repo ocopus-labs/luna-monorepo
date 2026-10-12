@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     adminConsoleKeys,
     adminStatusView,
@@ -212,6 +213,8 @@
     {@const status = businessStatusView(b.status)}
     {@const live = b.subscriptions.find((s) => s.id === b.liveSubscriptionId) ?? null}
     <header class="flex flex-wrap items-end justify-between gap-4">
+      <div class="flex min-w-0 items-center gap-4">
+      <BusinessMark name={b.name} logo={b.logo} size="xl" />
       <div class="flex min-w-0 flex-col gap-2">
         <h1
           class="text-[1.75rem] leading-tight font-semibold tracking-[-0.03em] text-foreground sm:text-[2rem]"
@@ -234,6 +237,7 @@
             >
           {/if}
         </div>
+      </div>
       </div>
       <div class="flex flex-wrap gap-2">
         {#if b.owner}

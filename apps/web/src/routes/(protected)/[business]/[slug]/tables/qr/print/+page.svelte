@@ -74,6 +74,9 @@
           {#each sheet as x (x.id)}
             {#if layout === 'tent'}
               <article class="cut flex flex-col items-center justify-center gap-[4mm] p-[8mm] text-center">
+                {#if t.businessLogo}
+                  <img src={t.businessLogo} alt="" class="size-[16mm] rounded-[3mm] object-cover" />
+                {/if}
                 <p class="text-[11pt] font-medium">{t.businessName}</p>
                 <p class="text-[20pt] leading-tight font-semibold">Scan to order</p>
                 <QrCode value={x.qr!.url} label="QR code for {x.name}" size={227} />

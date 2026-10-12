@@ -98,12 +98,21 @@
   interface Props {
     businessId: string;
     businessName: string;
+    businessLogo?: string | null;
     tenant: string;
     timezone: string;
     access: KdsAccess;
     nav: ShellNav;
   }
-  let { businessId, businessName, tenant, timezone, access, nav }: Props = $props();
+  let {
+    businessId,
+    businessName,
+    businessLogo = null,
+    tenant,
+    timezone,
+    access,
+    nav,
+  }: Props = $props();
 
   const client = browserStaffClient();
   const queryClient = useQueryClient();
@@ -1009,6 +1018,7 @@
 <TillNavSheet
   open={navOpen}
   {businessName}
+  {businessLogo}
   groups={nav.groups}
   tillHref="{tenant}/kitchen-display/orders"
   homeHref="{tenant}/dashboard"

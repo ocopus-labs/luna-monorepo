@@ -56,6 +56,7 @@
   import { rangeLabel as filingRange } from '$lib/finance/gst/format';
   import SectionView from '$lib/section/SectionView.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
+  import ItemThumb from '$lib/catalog/ItemThumb.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { browserStaffClient } from '$lib/session/staff';
   import { tenantBase } from '$lib/tenant/paths';
@@ -691,7 +692,12 @@
                   <Table.Body>
                     {#each d.items.slice(0, 15) as it (it.key)}
                       <Table.Row>
-                        <Table.Cell class="h-11 max-w-0 truncate py-1.5">{it.name}</Table.Cell>
+                        <Table.Cell class="h-12 max-w-0 py-1.5">
+                          <span class="flex min-w-0 items-center gap-3">
+                            <ItemThumb name={it.name} src={it.image ?? null} class="size-9" />
+                            <span class="truncate">{it.name}</span>
+                          </span>
+                        </Table.Cell>
                         <Table.Cell numeric class="h-11 py-1.5">{qty(it.quantity)}</Table.Cell>
                         <Table.Cell numeric class="h-11 py-1.5">{m(it.value)}</Table.Cell>
                       </Table.Row>

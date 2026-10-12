@@ -5313,6 +5313,7 @@ export class OrderService {
         restaurant: {
           select: {
             name: true,
+            logo: true,
             address: true,
             contact: true,
             businessInfo: true,

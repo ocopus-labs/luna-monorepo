@@ -53,6 +53,7 @@ export interface OrderReceiptPayment {
 export interface OrderReceipt {
   business: {
     name: string;
+    logo?: string;
     address?: string;
     phone?: string;
     gstin?: string;
@@ -136,6 +137,7 @@ interface ReceiptPaymentRow extends PaymentLike {
 
 interface ReceiptBusinessRow {
   name: string;
+  logo?: string | null;
   address?: unknown;
   contact?: unknown;
   businessInfo?: unknown;
@@ -204,6 +206,7 @@ export function buildOrderReceipt(
   return {
     business: {
       name: business.name,
+      ...(business.logo && { logo: business.logo }),
       ...(address && {
         address: [
           address.street,

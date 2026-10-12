@@ -1,4 +1,5 @@
 <script lang="ts">
+  import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import {
     BAN_DURATIONS,
     adminBillingView,
@@ -175,6 +176,7 @@
               href="/admin/businesses/{b.id}"
               class="-mx-2 flex min-h-12 items-center gap-3 rounded-lg px-2 py-2 hover:bg-muted/60"
             >
+              <BusinessMark name={b.name} logo={b.logo} size="sm" />
               <span class="flex min-w-0 flex-1 flex-col">
                 <span class="truncate text-sm font-medium">{b.name}</span>
                 <span class="text-xs text-muted-foreground">{businessTypeLabel(b.type)}</span>

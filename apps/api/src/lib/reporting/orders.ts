@@ -189,6 +189,8 @@ export interface ItemSalesRow {
   /** The latest name the item was sold under. */
   name: string;
   categoryId: string | null;
+  /** The item's current photo on the menu, or null (none, or since removed). */
+  image: string | null;
   quantity: number;
   /** Σ line `totalPrice`: before order discounts and refunds, excl. tax. */
   value: number;
@@ -224,6 +226,7 @@ export async function itemSales(
       menu_item_id: string | null;
       name: string | null;
       category_id: string | null;
+      image: string | null;
       quantity: string;
       value: string;
       total_quantity: string;
@@ -239,13 +242,14 @@ export async function itemSales(
              SUM(quantity) AS quantity,
              SUM(value) AS value
       FROM lines GROUP BY key
-    )
-    SELECT g.key, g.menu_item_id, g.name, g.category_id,
+    ), images AS (${menuItemImagesSql(q.restaurantId)})
+    SELECT g.key, g.menu_item_id, g.name, g.category_id, i.image,
            g.quantity::text AS quantity, g.value::text AS value,
            (SUM(g.quantity) OVER ())::text AS total_quantity,
            (SUM(g.value) OVER ())::text AS total_value,
            (COUNT(*) OVER ())::int AS n
     FROM grouped g
+    LEFT JOIN images i ON i.id = g.menu_item_id
     ORDER BY ${q.orderBy === 'value' ? Prisma.sql`g.value DESC, g.quantity DESC` : Prisma.sql`g.quantity DESC, g.value DESC`}, g.key ASC
     LIMIT ${Math.max(1, Math.min(q.limit, 1000))}`);
   const first = rows[0];
@@ -255,6 +259,7 @@ export async function itemSales(
       menuItemId: r.menu_item_id,
       name: r.name?.trim() || 'Unnamed item',
       categoryId: r.category_id,
+      image: r.image?.trim() || null,
       quantity: Number(r.quantity),
       value: money(r.value),
     })),
@@ -283,6 +288,27 @@ export function menuCategoriesSql(restaurantId: string): Prisma.Sql {
     WHERE m.restaurant_id = ${restaurantId}
       AND c->>'id' IS NOT NULL
     ORDER BY c->>'id', m.updated_at DESC`;
+}
+
+/**
+ * The business's current menu item photos, one row per item id (`id`,
+ * `image`), from the menu document's `items` array; items without a photo
+ * are left out. Tenant-scoped, deduplicated like `menuCategoriesSql`.
+ */
+export function menuItemImagesSql(restaurantId: string): Prisma.Sql {
+  return Prisma.sql`
+    SELECT DISTINCT ON (it->>'id') it->>'id' AS id, it->>'image' AS image
+    FROM menu_items m
+    CROSS JOIN LATERAL jsonb_array_elements(
+      CASE
+        WHEN jsonb_typeof(m.categories->'items') = 'array' THEN m.categories->'items'
+        ELSE '[]'::jsonb
+      END) it
+    WHERE m.restaurant_id = ${restaurantId}
+      AND it->>'id' IS NOT NULL
+      AND jsonb_typeof(it->'image') = 'string'
+      AND it->>'image' <> ''
+    ORDER BY it->>'id', m.updated_at DESC`;
 }
 
 /** Category id → current name, for labelling rows that carry a stamped id. */

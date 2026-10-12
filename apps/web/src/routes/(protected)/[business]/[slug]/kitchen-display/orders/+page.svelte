@@ -15,6 +15,7 @@
     <KitchenDisplay
       businessId={business.id}
       businessName={business.name}
+      businessLogo={business.logo}
       tenant={tenantBase(business.type, business.slug)}
       timezone={business.timezone}
       access={data.kds}
