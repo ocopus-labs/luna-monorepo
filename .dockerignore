@@ -29,3 +29,6 @@ docs
 # Docker files themselves
 **/Dockerfile
 **/docker-compose*.yml
+
+# NAT-00 throwaway Android spike: never in an image.
+spikes

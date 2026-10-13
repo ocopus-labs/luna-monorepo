@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Luna Spike: measurements</title>
+    <link rel="stylesheet" href="spike.css" />
+  </head>
+  <body>
+    <h1>Spike screen</h1>
+    <p class="sub">NAT-00 measurements for this device. When done, tap <b>Send results</b>.</p>
+    <div class="row">
+      <button id="share" class="primary">Send results</button>
+      <button id="back">Launcher</button>
+      <button id="gate">Gate check</button>
+      <button id="exit">Close app</button>
+    </div>
+
+    <h2>Device</h2>
+    <table id="device"></table>
+
+    <h2>Start-up (cold = process start → first paint of the app)</h2>
+    <table id="starts"></table>
+    <p class="hint">To measure: Launcher → pick a target → tick "Open it directly on next start" → Open → Close app (overlay) → tap the icon. Repeat 5×.</p>
+
+    <h2>Scroll fps</h2>
+    <table id="fps"></table>
+    <p class="hint">On the POS menu: tap the NAT pill → Scripted scroll (3 times), then Record manual and fling the grid for ~10 s.</p>
+
+    <h2>KDS soak</h2>
+    <div id="soak"></div>
+    <div class="row">
+      <button id="soakStop">Stop soak</button>
+    </div>
+    <p class="hint">Start it from the NAT pill on the KDS page (every 5 min), leave the tablet on the charger for 12 h, then stop it here or from the pill.</p>
+
+    <h2>Printing (golden ticket <span id="golden" class="mono"></span>)</h2>
+    <label>
+      <span class="t">LAN printer (raw TCP)</span>
+      <input type="text" id="lanHost" placeholder="192.168.1.87" />
+      <input type="number" id="lanPort" value="9100" />
+    </label>
+    <div class="row"><button id="pLan">Print LAN</button></div>
+    <label>
+      <span class="t">Bluetooth (paired printers only; pair in Android settings first)</span>
+      <select id="btDevice"><option value="">Tap "List paired"</option></select>
+    </label>
+    <div class="row"><button id="btList">List paired</button><button id="pBt">Print Bluetooth</button></div>
+    <div class="row">
+      <button id="pSunmi">Print Sunmi built-in</button>
+      <button id="pImin">Print iMin built-in</button>
+    </div>
+    <table id="prints"></table>
+
+    <h2>Push (FCM)</h2>
+    <div id="push"></div>
+    <div class="row">
+      <button id="pushReg">Register for push</button>
+      <button id="pushCopy">Copy token</button>
+    </div>
+    <textarea id="pushToken" readonly placeholder="token appears here"></textarea>
+    <div id="pushLog" class="log mono"></div>
+
+    <h2>All results (results.jsonl)</h2>
+    <div class="row"><button id="refresh">Refresh</button><button id="clear">Clear results</button></div>
+    <div id="raw" class="log mono"></div>
+
+    <script src="capacitor.js"></script>
+    <script src="spike.js"></script>
+  </body>
+</html>

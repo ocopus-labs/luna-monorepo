@@ -1,0 +1,95 @@
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+// NAT-00: the Sunmi (Maven Central) and iMin (JitPack) printer SDKs are pulled
+// at build time, never committed. `-PspikeVendorSdks=false` builds without
+// them (the two built-in transports then report "built without vendor SDKs").
+def spikeVendorSdks = (findProperty('spikeVendorSdks') ?: 'true').toString().toBoolean()
+
+android {
+    namespace = "com.ocopuslabs.luna.spike"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        // Never the real id (com.ocopuslabs.luna): this is a throwaway spike.
+        applicationId "com.ocopuslabs.luna.spike"
+        // 24, not the brief's 26: the spike must install on the old Android
+        // 7.x terminals it is meant to measure (R-N3).
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "0.0.1-nat00"
+        buildConfigField "boolean", "VENDOR_SDKS", "${spikeVendorSdks}"
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    sourceSets {
+        main {
+            java.srcDirs += spikeVendorSdks ? 'src/vendor/java' : 'src/novendor/java'
+        }
+    }
+    buildTypes {
+        release {
+            // "Release-ish": unsigned, not minified, still debuggable WebView
+            // contents so chrome://inspect works on a device.
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation "androidx.webkit:webkit:$androidxWebkitVersion"
+    implementation project(':capacitor-android')
+    if (spikeVendorSdks) {
+        // Sunmi: Apache-2.0 per its POM (Maven Central).
+        implementation 'com.sunmi:printerlibrary:1.0.24'
+        // iMin: SDK 2.0 (Android 13+ devices per iMin's docs); no licence is
+        // declared on the repo, so it is only ever fetched, never committed.
+        implementation 'com.github.iminsoftware:IminPrinterLibrary:V2.0.0.18'
+    }
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// FCM (NAT-00 push test): only when the user has dropped their own Firebase
+// project's google-services.json next to this file (gitignored). Without it
+// the app builds and the Spike screen says "FCM not configured".
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}
