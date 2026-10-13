@@ -187,6 +187,57 @@ describe('PushService subscriptions', () => {
     });
   });
 
+  it('moves the caller’s row to a rotated endpoint (previousEndpoint), keeping its businesses', async () => {
+    const prisma = makePrisma();
+    const svc = new PushService(prisma, pushConfig(), queue());
+    const first = await svc.upsert('u1', webDto, null);
+    const NEXT = 'https://fcm.googleapis.com/fcm/send/endpoint-rotated';
+    const moved = await svc.upsert(
+      'u1',
+      { ...webDto, endpoint: NEXT, previousEndpoint: ENDPOINT },
+      null,
+    );
+    expect(moved.id).toBe(first.id);
+    expect(prisma.rows.size).toBe(1);
+    const row = prisma.rows.get(first.id);
+    expect(row.addressHash).toBe(pushAddressHash(`webpush:${NEXT}`));
+    expect(decryptField(row.endpoint)).toBe(NEXT);
+    // Same owner: no transfer, so the per-business rows stay.
+    expect(prisma.pushSubscriptionBusiness.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('never moves another user’s row through previousEndpoint', async () => {
+    const prisma = makePrisma();
+    const svc = new PushService(prisma, pushConfig(), queue());
+    const theirs = await svc.upsert('u-other', webDto, null);
+    const NEXT = 'https://fcm.googleapis.com/fcm/send/endpoint-mine';
+    const mine = await svc.upsert(
+      'u1',
+      { ...webDto, endpoint: NEXT, previousEndpoint: ENDPOINT },
+      null,
+    );
+    expect(mine.id).not.toBe(theirs.id);
+    expect(prisma.rows.get(theirs.id).userId).toBe('u-other');
+    expect(prisma.rows.get(theirs.id).addressHash).toBe(
+      pushAddressHash(`webpush:${ENDPOINT}`),
+    );
+  });
+
+  it('drops the old row when the rotated endpoint is already registered', async () => {
+    const prisma = makePrisma();
+    const svc = new PushService(prisma, pushConfig(), queue());
+    const NEXT = 'https://fcm.googleapis.com/fcm/send/endpoint-two';
+    const old = await svc.upsert('u1', webDto, null);
+    const current = await svc.upsert('u1', { ...webDto, endpoint: NEXT }, null);
+    const saved = await svc.upsert(
+      'u1',
+      { ...webDto, endpoint: NEXT, previousEndpoint: ENDPOINT },
+      null,
+    );
+    expect(saved.id).toBe(current.id);
+    expect(prisma.rows.has(old.id)).toBe(false);
+  });
+
   it('keeps at most 10 per user, evicting the least recently reached', async () => {
     const prisma = makePrisma();
     const svc = new PushService(prisma, pushConfig(), queue());

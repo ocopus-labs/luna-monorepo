@@ -10,7 +10,7 @@
   let { data, children }: LayoutProps & { children: Snippet } = $props();
 </script>
 
-<PwaRoot />
+<PwaRoot userId={data.user.id} />
 {#if data.impersonation}
   <ImpersonationBanner session={data.impersonation} />
 {/if}

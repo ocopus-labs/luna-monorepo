@@ -12,6 +12,7 @@
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
   import { isAlertMoment } from '$lib/native/push-routing';
+  import { rememberAlertsBusiness } from '$lib/pwa/device-alerts.svelte';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
@@ -30,6 +31,8 @@
       assistantPanel.reset();
     }
     previousBusinessId = id;
+    // Account › Notifications turns this business on first (pwa-brief §6.7).
+    if (id) rememberAlertsBusiness(id);
   });
 
   // The installed app's /launch device cookies (pwa-brief §4.2): the server

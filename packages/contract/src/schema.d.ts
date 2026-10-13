@@ -20006,6 +20006,14 @@ export interface components {
             keys?: components["schemas"]["PushKeysDto"];
             /** @enum {string} */
             platform: "android" | "ios" | "ipados" | "macos" | "windows" | "linux" | "chromeos" | "other";
+            /**
+             * @description webpush only: the endpoint this browser had before the push service
+             *     rotated it or the VAPID key changed (`pushsubscriptionchange`, the
+             *     start-up resubscribe; pwa-brief §6.6/§6.7). The caller's row for it is
+             *     moved to the new endpoint, so its per-business preferences are kept.
+             *     Hashed server-side; another user's row is never touched.
+             */
+            previousEndpoint?: string;
             /** @description webpush: running as an installed app (display-mode standalone). */
             standalone?: boolean;
             /** @description fcm: the FCM registration token; apns: the APNs device token (hex). */

@@ -192,11 +192,40 @@ export class PushService {
       disabledAt: null,
     };
 
+    // The browser's previous endpoint (pwa-brief §6.6/§6.7): the caller's row
+    // for it moves to the new endpoint and keeps its business preferences.
+    const previousHash =
+      dto.channel === 'webpush' &&
+      dto.previousEndpoint &&
+      dto.previousEndpoint !== dto.endpoint
+        ? pushAddressHash(`webpush:${dto.previousEndpoint}`)
+        : null;
+
     const row = await this.prisma.$transaction(async (tx) => {
-      const existing = await tx.pushSubscription.findUnique({
+      let existing = await tx.pushSubscription.findUnique({
         where: { addressHash },
         select: { id: true, userId: true },
       });
+      if (previousHash) {
+        const previous = await tx.pushSubscription.findUnique({
+          where: { addressHash: previousHash },
+          select: { id: true, userId: true },
+        });
+        if (previous && previous.userId === userId) {
+          if (existing) {
+            // The new endpoint is already registered: the old row is dead.
+            await tx.pushSubscription.deleteMany({
+              where: { id: previous.id, userId },
+            });
+          } else {
+            await tx.pushSubscription.update({
+              where: { id: previous.id },
+              data: { addressHash },
+            });
+            existing = previous;
+          }
+        }
+      }
       if (existing && existing.userId !== userId) {
         // Transfer (pwa-brief §6.4): drop the previous owner's businesses.
         await tx.pushSubscriptionBusiness.deleteMany({

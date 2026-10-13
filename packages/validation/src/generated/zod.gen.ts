@@ -9403,6 +9403,7 @@ export const zUpsertPushSubscriptionDto = z.object({
         'chromeos',
         'other'
     ]),
+    previousEndpoint: z.string().max(1024).optional(),
     standalone: z.boolean().optional(),
     token: z.string().min(32).max(4096).optional()
 });
