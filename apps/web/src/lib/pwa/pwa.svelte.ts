@@ -1,4 +1,5 @@
 import { dev } from '$app/environment';
+import { IS_SPA } from '$lib/platform';
 import { env } from '$env/dynamic/public';
 import { detectPlatform, type InstallPlatform } from './platform';
 
@@ -75,6 +76,9 @@ class Pwa {
 
   async #register(): Promise<void> {
     const forced = dev && env.PUBLIC_PWA_DEV === '1';
+    // The SPA build ships no service worker: the native shells bundle the app
+    // and update with it (tauri-offline-brief §3.12).
+    if (IS_SPA) return;
     if ((dev && !forced) || !('serviceWorker' in navigator) || !window.isSecureContext) return;
     this.state = 'registering';
     const container = navigator.serviceWorker;

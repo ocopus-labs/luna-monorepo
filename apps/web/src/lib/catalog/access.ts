@@ -5,7 +5,7 @@ import { tenantBase } from '$lib/tenant/paths';
 
 /**
  * What the caller may do in the catalog (PRD 08 §2, CAT-FR-08). Worked out on
- * the server (`$lib/server/catalog-access`) from the generated capability
+ * the server (`$lib/access/catalog-access`) from the generated capability
  * map, so the manifest never reaches the browser, and sent to the page as
  * plain flags. Every control a page renders reads one of these.
  */

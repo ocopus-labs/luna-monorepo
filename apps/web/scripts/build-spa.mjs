@@ -1,0 +1,45 @@
+#!/usr/bin/env node
+/**
+ * `pnpm --filter web build:spa` (TAURI-02): the staff SPA (`KIT_TARGET=spa`,
+ * adapter-static, `build-spa/`, or `$KIT_OUT_DIR/spa`) the Tauri and
+ * Capacitor shells embed. A wrapper so the env var works on every shell
+ * (Windows `cmd` has no `VAR=x cmd`).
+ *
+ * Build-time env: `PUBLIC_API_BASE` (the API origin the app calls; set it
+ * for a shell, whose origin is never the API's), `PUBLIC_DISTRIBUTION`
+ * (`web|play|appstore|sideload`, default `web`) and the other `PUBLIC_*`
+ * values, which are baked into `_app/env.js` (no server reads them later).
+ *
+ * After the build, the client bundle check (no capability manifest in a
+ * client asset) runs over the SPA output too.
+ */
+import { spawnSync } from 'node:child_process';
+import { rmSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const env = { ...process.env, KIT_TARGET: 'spa' };
+const out = process.env.KIT_OUT_DIR
+  ? join(process.env.KIT_OUT_DIR, 'spa')
+  : join(root, 'build-spa');
+
+const vite = join(
+  dirname(createRequire(import.meta.url).resolve('vite/package.json')),
+  'bin',
+  'vite.js',
+);
+
+function run(args, cleanup = () => {}) {
+  const result = spawnSync(process.execPath, args, { cwd: root, env, stdio: 'inherit' });
+  cleanup();
+  if (result.status !== 0) process.exit(result.status ?? 1);
+}
+
+// The filtered route copy `svelte.config.js` writes (scripts/spa-routes.mjs)
+// is only for this build.
+run([vite, 'build'], () =>
+  rmSync(join(root, 'src', '.spa-routes'), { recursive: true, force: true }),
+);
+run([join(root, 'scripts', 'check-client-bundle.mjs'), out]);

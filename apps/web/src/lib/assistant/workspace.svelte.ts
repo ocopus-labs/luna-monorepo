@@ -9,6 +9,7 @@ import {
   type PolicyClient,
 } from '@ocopus/client-core';
 import { browserStaffClient } from '$lib/session/staff';
+import { apiFetch } from '$lib/session/transport';
 import { publicEnv } from '$lib/env';
 
 /**
@@ -54,7 +55,8 @@ export function assistantWorkspace(): AssistantWorkspace {
 export function storeFor(businessId: string, queryClient: QueryClient): AgentStore {
   return agentStoreFor({
     client: browserStaffClient(),
-    http: { baseUrl: publicEnv().PUBLIC_API_BASE },
+    // The SPA's bearer transport when it has no cookie (TAURI-02).
+    http: { baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() },
     businessId,
     onUnauthorized: () => window.location.reload(),
     onTurnEnd: ({ wroteData }) => {

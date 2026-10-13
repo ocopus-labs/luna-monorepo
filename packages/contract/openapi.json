@@ -27814,6 +27814,53 @@
         },
         "type": "object"
       },
+      "SetupCapabilitiesResponseDto": {
+        "properties": {
+          "createTables": {
+            "type": "boolean"
+          },
+          "editEssentials": {
+            "type": "boolean"
+          },
+          "editLogo": {
+            "type": "boolean"
+          },
+          "readCredentials": {
+            "type": "boolean"
+          },
+          "saveHours": {
+            "type": "boolean"
+          },
+          "savePaymentMethods": {
+            "type": "boolean"
+          },
+          "saveTax": {
+            "type": "boolean"
+          },
+          "saveUpi": {
+            "type": "boolean"
+          },
+          "seedCatalog": {
+            "type": "boolean"
+          },
+          "toggleFeatures": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "editEssentials",
+          "editLogo",
+          "toggleFeatures",
+          "seedCatalog",
+          "createTables",
+          "savePaymentMethods",
+          "saveUpi",
+          "saveTax",
+          "saveHours",
+          "readCredentials"
+        ],
+        "type": "object"
+      },
       "ShiftConflictDto": {
         "properties": {
           "date": {
@@ -42769,6 +42816,37 @@
           }
         },
         "summary": "The evaluated set. Per user, so never stored by a shared or service-worker\ncache (`private, no-store`); a client that keeps it (the native apps'\nlocal store) revalidates with `If-None-Match` and gets a 304 while the\nrules and its context are unchanged. A suspended or deleted business\nstill answers, with every business surface `business_blocked`.",
+        "tags": [
+          "Capabilities"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/capabilities/setup": {
+      "get": {
+        "operationId": "CapabilitiesController_setup",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupCapabilitiesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The setup wizard's controls (PRD 02 ONB-FR-12) for a business whose\nsetup isn't finished: which steps the caller may save. Evaluated here so\nno client needs the capability manifest (TAURI-02). Per user, never\ncached.",
         "tags": [
           "Capabilities"
         ]

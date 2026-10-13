@@ -1,11 +1,22 @@
-import type { Handle, ServerInit } from '@sveltejs/kit';
+import type { Handle, HandleFetch, ServerInit } from '@sveltejs/kit';
 import { dev } from '$app/environment';
 import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette } from '@ocopus/domain/browser';
 import { serverConfig } from '$lib/server/env';
+import { rememberWorkspace } from '$lib/server/launch';
+import {
+  loadApiHeaders,
+  loadApiTarget,
+  paletteFromLoad,
+  serializedLoadHeader,
+  withoutSessionToken,
+} from '$lib/server/load-fetch';
+import { IS_SPA } from '$lib/platform';
 
 /** Fail fast on a bad environment (FND-FR-101): the server refuses to start. */
 export const init: ServerInit = () => {
-  serverConfig();
+  // The SPA build has no server: this only runs while writing its fallback
+  // page, and its env is checked by `svelte.config.js` instead.
+  if (!IS_SPA) serverConfig();
 };
 
 /**
@@ -13,12 +24,24 @@ export const init: ServerInit = () => {
  * staff session (FND-FR-20). Each route group's layout does its own check.
  */
 export const handle: Handle = async ({ event, resolve }) => {
+  // The SPA build only runs this to write its fallback page: leave app.html's
+  // placeholders for the inline theme bootstrap, which picks the device's
+  // last palette (TAURI-02; there is no server to paint it).
+  if (IS_SPA) return resolve(event);
   // Dev only: ?palette= previews a palette on any page (design reviews).
   const asked = dev ? event.url.searchParams.get('palette') : null;
   if (isBusinessPalette(asked)) event.locals.palette = asked;
+  // The installed app's /launch reopens this workspace and surface
+  // (pwa-brief §4.2); client navigations report through POST /launch/remember.
+  if (event.request.method === 'GET' && !event.isDataRequest) {
+    rememberWorkspace(event.cookies, event.url.pathname);
+  }
   const response = await resolve(event, {
-    // The business palette (set by the tenant and setup loads) paints the
-    // first response, so it never flashes; everything else uses the default.
+    // What openapi-fetch reads off a response a universal load fetched.
+    filterSerializedResponseHeaders: serializedLoadHeader,
+    // The business palette (captured from the tenant and setup loads' API
+    // reads in `handleFetch`) paints the first response, so it never
+    // flashes; everything else uses the default.
     transformPageChunk: ({ html }) =>
       html
         .replace('%ocopus.palette%', event.locals.palette ?? DEFAULT_BUSINESS_PALETTE)
@@ -55,3 +78,43 @@ export const handle: Handle = async ({ event, resolve }) => {
   response.headers.set('x-frame-options', 'DENY');
   return response;
 };
+
+/**
+ * Universal staff loads during SSR (TAURI-02) call the API on the page's own
+ * origin (`/api/…`, `$lib/load/api.ts`). Exactly those requests go to
+ * `API_ORIGIN` with only the caller's cookie and address, as the old server
+ * loads did (FND-FR-104). The session token is stripped from `get-session`
+ * before SvelteKit inlines the response for hydration, and the tenant
+ * context's palette is kept for the first paint. Every other fetch passes
+ * through untouched.
+ */
+export const handleFetch: HandleFetch = async ({ event, request, fetch }) => {
+  const url = new URL(request.url);
+  const target = loadApiTarget(url, event.url.origin, serverConfig().apiOrigin);
+  if (!target) return fetch(request);
+  let clientAddress: string | null;
+  try {
+    clientAddress = event.getClientAddress();
+  } catch {
+    clientAddress = null;
+  }
+  const headers = loadApiHeaders(request, {
+    cookie: event.request.headers.get('cookie'),
+    clientAddress,
+  });
+  const response = await fetch(new Request(target, { ...requestInit(request), headers }));
+  const palette = await paletteFromLoad(request.method, url.pathname, response);
+  if (palette) event.locals.palette = palette;
+  return withoutSessionToken(url.pathname, response);
+};
+
+/** A request's init minus its URL (body, method, signal, credentials). */
+function requestInit(request: Request): RequestInit & { duplex?: 'half' } {
+  const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+  return {
+    method: request.method,
+    signal: request.signal,
+    credentials: request.credentials,
+    ...(hasBody ? { body: request.body, duplex: 'half' as const } : {}),
+  };
+}

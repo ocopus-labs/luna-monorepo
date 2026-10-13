@@ -17,11 +17,21 @@
       preference before first paint, so dark mode never flashes light. The
       palette is the business's choice and is set on <html> by the server;
       so is `data-surface-theme` on the public order board (dark by default).
+      The SPA build has no server, so the script applies the last palette.
     -->
     <script>
       (function () {
         try {
           var root = document.documentElement;
+          // The SPA build (TAURI-02) has no server to fill the palette in:
+          // the placeholder is still there, so use this device's last
+          // business palette ("ocopus:palette"), else the default.
+          if ((root.getAttribute('data-palette') || '').charAt(0) === '%') {
+            root.setAttribute('data-palette', 'luna');
+            root.removeAttribute('%ocopus.surface%');
+            var last = localStorage.getItem('ocopus:palette');
+            if (/^[a-z]{2,24}$/.test(last || '')) root.setAttribute('data-palette', last);
+          }
           // A kiosk surface (the public order board on a TV) paints its own
           // theme; on a phone it follows the device like every other page.
           var surface = root.getAttribute('data-surface-theme');

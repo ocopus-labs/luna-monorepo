@@ -3,7 +3,7 @@ import { tenantBase } from '$lib/tenant/paths';
 
 /**
  * Campaigns and segments (customers-brief §3, §5.6-5.7) as plain flags from
- * `$lib/server/campaigns-access` (the capability map stays on the server).
+ * `$lib/access/campaigns-access` (the capability map stays on the server).
  * MANAGER+ only, behind the opt-in `campaigns` feature (D17).
  */
 export interface CampaignsAccess {

@@ -2,7 +2,7 @@ import type { BusinessContext } from '@ocopus/client-core';
 import type { CapabilityReason, DineInCapabilities } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
-/** What the caller may do in Tables (PRD 05 §2), from `$lib/server/tables-access`, as plain flags. */
+/** What the caller may do in Tables (PRD 05 §2), from `$lib/access/tables-access`, as plain flags. */
 export interface TablesAccess {
   readonly read: boolean;
   readonly reason: CapabilityReason | null;

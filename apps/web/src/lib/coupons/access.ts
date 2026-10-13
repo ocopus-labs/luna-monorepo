@@ -3,7 +3,7 @@ import { tenantBase } from '$lib/tenant/paths';
 
 /**
  * What the caller may do in Coupons (customers-brief §3, §5.5), as plain
- * flags from `$lib/server/coupons-access` (the capability map stays on the
+ * flags from `$lib/access/coupons-access` (the capability map stays on the
  * server). Coupons are MANAGER+ behind the `coupons` feature; STAFF only
  * apply codes at the till.
  */

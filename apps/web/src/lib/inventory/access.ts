@@ -3,7 +3,7 @@ import { tenantBase } from '$lib/tenant/paths';
 
 /**
  * What the caller may do in Inventory (inventory-brief §3), as plain flags
- * from `$lib/server/inventory-access` (the capability map stays on the
+ * from `$lib/access/inventory-access` (the capability map stays on the
  * server). Costs follow the role (D19): the API leaves cost fields out for
  * STAFF, and `seeCost` hides the columns that would be empty.
  */

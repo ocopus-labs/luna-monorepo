@@ -9,6 +9,8 @@
   import { browser } from '$app/environment';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
+  import { IS_SPA } from '$lib/platform';
+  import { rememberBootPalette } from '$lib/shell/theme';
 
   let { children }: { children: Snippet } = $props();
 
@@ -18,9 +20,12 @@
   // business's palette inside it, the default elsewhere (the server sets the
   // first paint).
   $effect(() => {
-    const palette = (page.data as { palette?: string }).palette ?? DEFAULT_BUSINESS_PALETTE;
+    const business = (page.data as { palette?: string }).palette;
+    const palette = business ?? DEFAULT_BUSINESS_PALETTE;
     const asked = page.url.searchParams.get('palette');
     document.documentElement.dataset.palette = import.meta.env.DEV && asked ? asked : palette;
+    // The SPA boots in the last business palette (no server paints it).
+    if (IS_SPA && business) rememberBootPalette(business);
   });
 
   const queryClient = createQueryClient({

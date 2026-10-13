@@ -4,7 +4,7 @@ import type { BusinessContext } from '@ocopus/client-core';
 import { codeForReason, composerNotice, stateForCode } from './states';
 import { suggestionsFor } from './suggestions';
 import { conversationMarkdown, exportFilename } from './export';
-import { assistantAccess } from '$lib/server/assistant-access';
+import { assistantAccess } from '$lib/access/assistant-access';
 import { capabilitySetFor } from '$lib/testing/capability-set';
 
 const owner = { canManage: true, tenant: '/restaurant/masala', businessName: 'Masala Junction' };

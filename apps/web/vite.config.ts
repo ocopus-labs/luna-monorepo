@@ -28,8 +28,19 @@ const serviceWorkerHeaders: Plugin = {
   },
 };
 
+/**
+ * Build-time constants (`$lib/platform.ts`, TAURI-02): the target (`node` or
+ * `spa`, see `svelte.config.js`) and `PUBLIC_DISTRIBUTION`
+ * (native-apps-brief §5.3), baked into this artefact.
+ */
+const define = {
+  __OCOPUS_KIT_TARGET__: JSON.stringify(process.env.KIT_TARGET === 'spa' ? 'spa' : 'node'),
+  __OCOPUS_DISTRIBUTION__: JSON.stringify(process.env.PUBLIC_DISTRIBUTION ?? ''),
+};
+
 export default defineConfig({
   plugins: [tailwindcss(), sveltekit(), serviceWorkerHeaders],
+  define,
   server: {
     port: Number(process.env.PORT ?? 5173),
     allowedHosts,

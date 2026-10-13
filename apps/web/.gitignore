@@ -1,3 +1,5 @@
 test-results/
 playwright-report/
 .pwa-builds/
+src/.spa-routes/
+build-spa/

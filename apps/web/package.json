@@ -8,7 +8,9 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/check-client-bundle.mjs && node scripts/precache-report.mjs",
+    "build": "node scripts/spa-routes.mjs && vite build && node scripts/check-client-bundle.mjs && node scripts/precache-report.mjs",
+    "build:spa": "node scripts/build-spa.mjs",
+    "check:spa-routes": "node scripts/spa-routes.mjs",
     "preview": "vite preview",
     "start": "node server.js",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
@@ -35,6 +37,7 @@
     "@ocopus/config": "workspace:*",
     "@playwright/test": "1.63.0",
     "@sveltejs/adapter-node": "^5.5.7",
+    "@sveltejs/adapter-static": "^3.0.10",
     "@sveltejs/kit": "^2.70.3",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tailwindcss/vite": "^4.3.3",

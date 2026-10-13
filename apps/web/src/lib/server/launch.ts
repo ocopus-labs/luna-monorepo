@@ -1,43 +1,39 @@
 import type { Cookies } from '@sveltejs/kit';
-import { DEVICE_COOKIES, type BusinessContext } from '@ocopus/client-core';
-import type { UiCapabilitySet } from '@ocopus/domain/browser';
-import { buildShellNav } from '$lib/nav/tenant-nav';
-import { kdsAccess, ordersAccess } from '$lib/server/orders-access';
-import { posAccess } from '$lib/server/pos-access';
-import { surfaceOf, type LaunchAccess } from '$lib/pwa/launch';
-
-/** What `/launch` may open in this business, from the capability set (pwa-brief §4.2). */
-export function launchAccess(context: BusinessContext, set: UiCapabilitySet): LaunchAccess {
-  const kds = kdsAccess(set).view;
-  const finance = buildShellNav(context, set).groups.find((g) => g.id === 'finance');
-  const financeHome = finance?.items.find((i) => i.visibility === 'shown')?.path ?? null;
-  return {
-    role: context.role,
-    pos: posAccess(context, set).sell,
-    orders: ordersAccess(context, set).read,
-    kds,
-    board: kds,
-    financeHome,
-  };
-}
+import { DEVICE_COOKIES } from '@ocopus/client-core';
+import { BUSINESS_TYPES } from '@ocopus/domain/browser';
+import { surfaceOf } from '$lib/pwa/launch';
 
 const YEAR = 365 * 24 * 60 * 60;
+const SLUG = /^[A-Za-z0-9_-]{1,100}$/;
+const TYPES: readonly string[] = Object.values(BUSINESS_TYPES);
+
+/** The workspace a tenant path is in (`/<type>/<slug>/…`), or null. */
+export function tenantFromPath(pathname: string): { type: string; slug: string } | null {
+  const [, type, slug] = pathname.split('/');
+  if (!type || !slug) return null;
+  if (!TYPES.includes(type) || !SLUG.test(slug)) return null;
+  return { type, slug };
+}
 
 /**
  * Remember this device's workspace and surface for the installed app's
- * `/launch` (device cookies, `DEVICE_COOKIES`). Called by the tenant layout,
- * which reruns on every tenant navigation. No PII: a business type, slug and
- * a surface name.
+ * `/launch` (device cookies, `DEVICE_COOKIES`). No PII: a business type, slug
+ * and a surface name. `/launch` checks the workspace against the signed-in
+ * user's own businesses on every use, so a path the user can't open is
+ * harmless here.
+ *
+ * Set from the page request path by `hooks.server.ts` on a full load of a
+ * tenant page, and by `POST /launch/remember` after a client navigation
+ * (the tenant layout's load is universal since TAURI-02, so it can't set
+ * cookies itself).
  */
-export function rememberWorkspace(
-  cookies: Cookies,
-  business: { type: string; slug: string },
-  pathname: string,
-): void {
-  const base = `/${business.type}/${business.slug}`;
-  const rest = pathname.startsWith(base) ? pathname.slice(base.length) : '';
+export function rememberWorkspace(cookies: Cookies, pathname: string): void {
+  const tenant = tenantFromPath(pathname);
+  if (!tenant) return;
+  const base = `/${tenant.type}/${tenant.slug}`;
+  const rest = pathname.slice(base.length);
   const options = { path: '/', httpOnly: true, sameSite: 'lax', maxAge: YEAR } as const;
-  const ws = `${business.type}/${business.slug}`;
+  const ws = `${tenant.type}/${tenant.slug}`;
   if (cookies.get(DEVICE_COOKIES.lastWorkspace.name) !== ws) {
     cookies.set(DEVICE_COOKIES.lastWorkspace.name, ws, options);
   }

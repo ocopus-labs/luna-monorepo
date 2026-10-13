@@ -23,10 +23,15 @@ import {
 } from '@ocopus/client-core';
 import { toast } from '@ocopus/ui';
 import { publicEnv } from '$lib/env';
+import { apiFetch, bearerTransport } from './transport';
 
-/** The browser's Better Auth client (`/api/auth`, via the dev proxy when PUBLIC_API_BASE is empty). */
+/**
+ * The browser's Better Auth client (`/api/auth`, via the dev proxy when
+ * PUBLIC_API_BASE is empty). In the SPA build on another origin it signs in
+ * through the device-bound bearer transport (TAURI-02, `transport.ts`).
+ */
 export function browserStaffAuth(): StaffAuth {
-  return createStaffAuth({ baseUrl: publicEnv().PUBLIC_API_BASE });
+  return createStaffAuth({ baseUrl: publicEnv().PUBLIC_API_BASE, fetch: apiFetch() });
 }
 
 let client: PolicyClient | undefined;
@@ -38,6 +43,7 @@ let client: PolicyClient | undefined;
 export function browserStaffClient(): PolicyClient {
   client ??= createStaffClient({
     baseUrl: publicEnv().PUBLIC_API_BASE,
+    fetch: apiFetch(),
     onUnauthorized: () => {
       window.location.assign(
         loginUrl(returnToFromUrl(new URL(window.location.href)), 'session-expired'),
@@ -126,6 +132,8 @@ export async function signOutEverywhere(queryClient: QueryClient): Promise<void>
   try {
     await browserStaffAuth().signOut();
   } finally {
+    // The SPA's bearer token (TAURI-02); `clearUserStorage` drops it too.
+    await bearerTransport()?.forgetSession();
     await clearAllQueries(queryClient);
     // The service worker stores no user data (pwa-brief §4.4); this is the
     // hook for when it does. Device keys and the app shell stay.

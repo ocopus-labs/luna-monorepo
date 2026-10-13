@@ -55,6 +55,18 @@ jobs:
           NODE_OPTIONS: --max-old-space-size=4096
         run: pnpm turbo run typecheck test build --concurrency=2 --cache-dir=.turbo/cache
 
+      # The second web target (TAURI-02, tauri-offline-brief §3.1): the staff
+      # SPA the native shells embed (adapter-static, ssr off). It fails if a
+      # staff route still loads on the server (scripts/spa-routes.mjs) or the
+      # capability manifest reaches its bundle. The web build above checks
+      # the route tree too. `PUBLIC_API_BASE` is a placeholder origin.
+      - name: Build the SPA target
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          PUBLIC_API_BASE: https://api.example.in
+          PUBLIC_DISTRIBUTION: web
+        run: pnpm turbo run build:spa --filter=web --concurrency=2 --cache-dir=.turbo/cache
+
       # Regenerate everything derived from the API (OpenAPI document ->
       # @ocopus/contract types -> @ocopus/validation zod schemas -> capability
       # manifest, plus the route-coverage check) and fail if the committed

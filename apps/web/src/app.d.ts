@@ -1,5 +1,9 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
 declare global {
+  /** `vite.config.ts` `define`: the build target, `node` or `spa` (TAURI-02). */
+  const __OCOPUS_KIT_TARGET__: string;
+  /** `vite.config.ts` `define`: `PUBLIC_DISTRIBUTION` at build time (native-apps-brief §5.3). */
+  const __OCOPUS_DISTRIBUTION__: string;
   namespace App {
     interface Error {
       message: string;
