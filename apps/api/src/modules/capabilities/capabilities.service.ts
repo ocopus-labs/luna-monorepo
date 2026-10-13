@@ -4,9 +4,11 @@ import {
   CAPABILITY_MANIFEST,
   evaluateUiCapabilities,
   planFeaturesForTier,
+  setupCapabilities,
   uiCapabilityDefinitions,
   type CapabilityContext,
   type FeatureTier,
+  type SetupCapabilities,
   type UiCapabilitySet,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
@@ -98,5 +100,36 @@ export class CapabilitiesService {
       allowed,
       denied,
     };
+  }
+
+  /**
+   * The setup wizard's controls for a business still being set up (PRD 02
+   * ONB-FR-12; TAURI-02 moved this off the web server). Exactly what the web
+   * evaluated before: `setupCapabilities` over the caller's role and the
+   * business's type, status and enabled features, with no plan or grace
+   * input (creating a business is never plan-gated, D6). Read from the state
+   * the guards just enforced for this request.
+   */
+  async setupForMember(
+    businessId: string,
+    member: RequestBusinessUser,
+  ): Promise<SetupCapabilities> {
+    const business = await this.prisma.restaurant.findUnique({
+      where: { id: businessId },
+      select: { type: true },
+    });
+    if (!business) {
+      throw new NotFoundException({
+        code: 'BUSINESS_NOT_FOUND',
+        message: 'Business not found',
+      });
+    }
+    const state = (member.restaurant ?? {}) as Partial<BusinessAccessState>;
+    return setupCapabilities({
+      role: member.role,
+      businessType: business.type,
+      businessStatus: state.status ?? 'deleted',
+      enabledFeatures: [...(state.enabledFeatures ?? [])],
+    });
   }
 }

@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 708,
+  "routeCount": 709,
   "routes": [
     {
       "method": "GET",
@@ -4880,6 +4880,27 @@
       "routePath": "/business/:businessId/capabilities",
       "controller": "CapabilitiesController",
       "handler": "get",
+      "file": "src/modules/capabilities/capabilities.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": true,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/capabilities/setup",
+      "routePath": "/business/:businessId/capabilities/setup",
+      "controller": "CapabilitiesController",
+      "handler": "setup",
       "file": "src/modules/capabilities/capabilities.controller.ts",
       "mounted": true,
       "public": false,

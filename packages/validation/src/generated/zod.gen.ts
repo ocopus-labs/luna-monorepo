@@ -7309,6 +7309,19 @@ export const zSetStaffCommissionDto = z.object({
     commissionValue: z.number().gte(0).nullish()
 });
 
+export const zSetupCapabilitiesResponseDto = z.object({
+    createTables: z.boolean(),
+    editEssentials: z.boolean(),
+    editLogo: z.boolean(),
+    readCredentials: z.boolean(),
+    saveHours: z.boolean(),
+    savePaymentMethods: z.boolean(),
+    saveTax: z.boolean(),
+    saveUpi: z.boolean(),
+    seedCatalog: z.boolean(),
+    toggleFeatures: z.boolean()
+});
+
 export const zShiftConflictDto = z.object({
     date: z.string(),
     endTime: z.string(),
@@ -11077,6 +11090,12 @@ export const zCapabilitiesControllerGetPath = z.object({
 });
 
 export const zCapabilitiesControllerGetResponse = zUiCapabilitiesResponseDto;
+
+export const zCapabilitiesControllerSetupPath = z.object({
+    businessId: z.string()
+});
+
+export const zCapabilitiesControllerSetupResponse = zSetupCapabilitiesResponseDto;
 
 export const zCashDrawerControllerCloseDrawerBody = zCloseDrawerDto;
 

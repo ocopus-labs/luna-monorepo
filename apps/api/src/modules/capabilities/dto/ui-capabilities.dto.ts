@@ -38,3 +38,20 @@ export class UiCapabilitiesResponseDto {
   })
   denied: Record<string, string>;
 }
+
+/**
+ * `GET /business/:businessId/capabilities/setup` (TAURI-02): which setup
+ * wizard steps the caller may save (PRD 02 ONB-FR-12), evaluated on the API.
+ */
+export class SetupCapabilitiesResponseDto {
+  editEssentials: boolean;
+  editLogo: boolean;
+  toggleFeatures: boolean;
+  seedCatalog: boolean;
+  createTables: boolean;
+  savePaymentMethods: boolean;
+  saveUpi: boolean;
+  saveTax: boolean;
+  saveHours: boolean;
+  readCredentials: boolean;
+}

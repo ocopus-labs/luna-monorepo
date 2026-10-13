@@ -2973,6 +2973,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/capabilities/setup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The setup wizard's controls (PRD 02 ONB-FR-12) for a business whose
+         *     setup isn't finished: which steps the caller may save. Evaluated here so
+         *     no client needs the capability manifest (TAURI-02). Per user, never
+         *     cached.
+         */
+        get: operations["CapabilitiesController_setup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/cash-drawer/close": {
         parameters: {
             query?: never;
@@ -18018,6 +18040,18 @@ export interface components {
              */
             commissionValue?: number | null;
         };
+        SetupCapabilitiesResponseDto: {
+            createTables: boolean;
+            editEssentials: boolean;
+            editLogo: boolean;
+            readCredentials: boolean;
+            saveHours: boolean;
+            savePaymentMethods: boolean;
+            saveTax: boolean;
+            saveUpi: boolean;
+            seedCatalog: boolean;
+            toggleFeatures: boolean;
+        };
         ShiftConflictDto: {
             /** @description Date key of the clashing shift. */
             date: string;
@@ -24675,6 +24709,27 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UiCapabilitiesResponseDto"];
+                };
+            };
+        };
+    };
+    CapabilitiesController_setup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupCapabilitiesResponseDto"];
                 };
             };
         };

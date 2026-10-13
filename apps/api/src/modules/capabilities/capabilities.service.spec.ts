@@ -2,6 +2,7 @@ import {
   FEATURE_REGISTRY,
   can,
   planFeaturesForTier,
+  setupCapabilities,
   uiCapabilities,
   uiCapabilityDefinitions,
 } from '@ocopus/domain';
@@ -197,5 +198,59 @@ describe('CapabilitiesController', () => {
     );
     expect(second).toBeUndefined();
     expect(again.res.statusCode).toBe(304);
+  });
+});
+
+describe('setup capabilities (TAURI-02)', () => {
+  it('answers exactly what setupCapabilities() answers for the guards’ context', async () => {
+    const { service, findUnique } = setup('cafe');
+    for (const role of ['restaurant_owner', 'manager', 'staff', 'accountant']) {
+      const m = member(role, { enabledFeatures: ['pos', 'menu'] });
+      const got = await service.setupForMember('biz-1', m);
+      expect(got).toEqual(
+        setupCapabilities({
+          role,
+          businessType: 'cafe',
+          businessStatus: 'active',
+          enabledFeatures: ['pos', 'menu'],
+        }),
+      );
+    }
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'biz-1' },
+      select: { type: true },
+    });
+  });
+
+  it('an owner may save every step; staff may save none of the owner steps', async () => {
+    const { service } = setup();
+    const owner = await service.setupForMember(
+      'biz-1',
+      member('restaurant_owner'),
+    );
+    expect(owner.editEssentials).toBe(true);
+    expect(owner.toggleFeatures).toBe(true);
+    const staff = await service.setupForMember('biz-1', member('staff'));
+    expect(staff.editEssentials).toBe(false);
+    expect(staff.toggleFeatures).toBe(false);
+  });
+
+  it('a suspended business allows nothing', async () => {
+    const { service } = setup();
+    const got = await service.setupForMember(
+      'biz-1',
+      member('restaurant_owner', { status: 'suspended' }),
+    );
+    expect(Object.values(got).every((v) => v === false)).toBe(true);
+  });
+
+  it('404s when the business is gone', async () => {
+    const findUnique = jest.fn().mockResolvedValue(null);
+    const service = new CapabilitiesService({
+      restaurant: { findUnique },
+    } as never);
+    await expect(
+      service.setupForMember('x', member('staff')),
+    ).rejects.toThrow();
   });
 });

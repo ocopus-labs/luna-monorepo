@@ -12,7 +12,10 @@ import type { Request, Response } from 'express';
 import { AllowInactiveBusiness, CurrentBusinessUser } from 'src/lib/common';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { CapabilitiesService } from './capabilities.service';
-import { UiCapabilitiesResponseDto } from './dto/ui-capabilities.dto';
+import {
+  SetupCapabilitiesResponseDto,
+  UiCapabilitiesResponseDto,
+} from './dto/ui-capabilities.dto';
 
 /**
  * BE-TAURI-01: what the caller may do in this business, as UI capability
@@ -54,5 +57,22 @@ export class CapabilitiesController {
       allowed: [...set.allowed],
       denied: { ...set.denied },
     };
+  }
+
+  /**
+   * The setup wizard's controls (PRD 02 ONB-FR-12) for a business whose
+   * setup isn't finished: which steps the caller may save. Evaluated here so
+   * no client needs the capability manifest (TAURI-02). Per user, never
+   * cached.
+   */
+  @Get('setup')
+  @AllowInactiveBusiness()
+  @Header('Cache-Control', 'private, no-store')
+  @ApiOkResponse({ type: SetupCapabilitiesResponseDto })
+  setup(
+    @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
+  ): Promise<SetupCapabilitiesResponseDto> {
+    return this.capabilities.setupForMember(businessId, member);
   }
 }
