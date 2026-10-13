@@ -4,7 +4,7 @@ import { tenantBase } from '$lib/tenant/paths';
 
 /**
  * What the caller may do on the till (PRD 03 §2), worked out on the server
- * (`$lib/server/pos-access`) from the generated capability map, so the
+ * (`$lib/access/pos-access`) from the generated capability map, so the
  * manifest never reaches the browser, and sent to the page as plain flags.
  */
 export interface PosAccess {

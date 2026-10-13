@@ -1,7 +1,7 @@
 import { defaultFinancialYearStart, type CapabilityReason } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
-/** Payments (finance-brief §3, §5.1), as plain flags from `$lib/server/finance-access`. */
+/** Payments (finance-brief §3, §5.1), as plain flags from `$lib/access/finance-access`. */
 export interface PaymentsAccess {
   /** The full page: summary, method mix, every payment (MANAGER+, ACCOUNTANT). */
   readonly full: boolean;
@@ -22,7 +22,7 @@ export interface DrawerAccess {
   readonly history: boolean;
 }
 
-/** Expenses (finance-brief §3, §5.3), as plain flags from `$lib/server/finance-access`. */
+/** Expenses (finance-brief §3, §5.3), as plain flags from `$lib/access/finance-access`. */
 export interface ExpensesAccess {
   readonly read: boolean;
   /** Why `read` is false (`feature_disabled` renders the feature-off state). */

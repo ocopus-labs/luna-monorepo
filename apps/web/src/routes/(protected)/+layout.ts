@@ -1,0 +1,107 @@
+import { error, redirect } from '@sveltejs/kit';
+import {
+  fetchEffectiveConsent,
+  fetchImpersonationState,
+  fetchMaintenance,
+  fetchProfile,
+  loginUrl,
+  maintenanceUrl,
+  returnToFromUrl,
+  type StaffSession,
+} from '@ocopus/client-core';
+import { loadApi } from '$lib/load/api';
+import { bearerTransport } from '$lib/session/transport';
+import type { LayoutLoad } from './$types';
+
+/** Consents every staff user needs for the current policy (PRD 01 AUTH-FR-30). */
+const REQUIRED_CONSENTS = ['essential', 'data_processing'] as const;
+const CONSENT_PATH = '/consent';
+
+/**
+ * `staff` route class (§5.1): a staff session is required. No session →
+ * `/login?returnTo=<path+query>`; an unreachable API → a retry screen, never
+ * `/login` (FND-FR-25). A user without the required consent is held on the
+ * consent step before any staff shell renders (AUTH-FR-30), except while an
+ * admin impersonates them (PRD 01 §9 edge case 8).
+ *
+ * Universal (TAURI-02): on the web it runs on the server for the first
+ * request (the cookie is forwarded by `handleFetch`) and in the browser
+ * after that; the SPA build runs it in the browser with its bearer session.
+ */
+export const load: LayoutLoad = async (event) => {
+  event.depends('app:session');
+  const api = loadApi(event);
+  let session: StaffSession | null;
+  try {
+    session = await api.auth.getSession();
+  } catch {
+    error(503, { message: "Can't reach the server.", kind: 'unreachable' });
+  }
+  if (!session) {
+    // The SPA's bearer token is stale (expired, revoked): drop it (TAURI-02).
+    await bearerTransport()?.forgetSession();
+    redirect(303, loginUrl(returnToFromUrl(event.url)));
+  }
+
+  const impersonatedBy = session.session.impersonatedBy ?? null;
+  const checkConsent = !impersonatedBy && event.url.pathname !== CONSENT_PATH;
+  // Neither read blocks the shell: a failed consent read doesn't lock anyone
+  // out (the next load asks again), and a failed profile read only hides the
+  // pending-deletion banner until then.
+  // Maintenance (D17): a super admin's own session passes; everyone else,
+  // including a support session, goes to /maintenance. Support sessions get
+  // their banner state from the server's session row (pa19).
+  const ownAdmin = session.user.role === 'super_admin' && !impersonatedBy;
+  const [effective, profile, impersonation, maintenance] = await Promise.all([
+    checkConsent ? fetchEffectiveConsent(api.staff).catch(() => null) : null,
+    fetchProfile(api.staff).catch(() => null),
+    impersonatedBy ? fetchImpersonationState(api.staff).catch(() => null) : null,
+    ownAdmin ? null : fetchMaintenance(api.staff).catch(() => null),
+  ]);
+  if (maintenance?.on) redirect(303, maintenanceUrl(returnToFromUrl(event.url)));
+  if (effective && REQUIRED_CONSENTS.some((type) => effective[type] !== true)) {
+    redirect(303, `${CONSENT_PATH}?returnTo=${encodeURIComponent(returnToFromUrl(event.url))}`);
+  }
+
+  const { user } = session;
+  return {
+    user: {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      image: user.image ?? null,
+      role: user.role ?? null,
+      emailVerified: user.emailVerified,
+    },
+    impersonatedBy,
+    /** The support-session banner (pa19); null unless an admin acts as this user. */
+    impersonation: impersonation
+      ? {
+          adminName: impersonation.adminName ?? null,
+          targetName: impersonation.targetName ?? null,
+          targetUserId: impersonation.targetUserId,
+          mode: impersonation.mode,
+          expiresAt: impersonation.expiresAt,
+          expired: impersonation.expired,
+        }
+      : null,
+    /**
+     * The platform maintenance status this load read (null for a super
+     * admin's own session, or when it couldn't be read): seeds the shell's
+     * planned-maintenance notice so it paints with the page (D17).
+     */
+    maintenance: maintenance
+      ? {
+          on: maintenance.on,
+          message: maintenance.message ?? null,
+          until: maintenance.until ?? null,
+          startsAt: maintenance.startsAt ?? null,
+        }
+      : null,
+    /** A pending account deletion (BE-12); null when none or not yet exposed. */
+    deletion:
+      profile?.deletionRequestedAt && profile.deletionScheduledFor
+        ? { requestedAt: profile.deletionRequestedAt, scheduledFor: profile.deletionScheduledFor }
+        : null,
+  };
+};

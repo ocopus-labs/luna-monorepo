@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { FEATURE_REGISTRY, USER_ROLES } from '@ocopus/domain/browser';
 import type { BusinessContext } from '@ocopus/client-core';
-import { drawerAccess, expensesAccess } from '$lib/server/finance-access';
-import { customersAccess } from '$lib/server/customers-access';
+import { drawerAccess, expensesAccess } from '$lib/access/finance-access';
+import { customersAccess } from '$lib/access/customers-access';
 import { capabilitySetFor } from '$lib/testing/capability-set';
 
 /**

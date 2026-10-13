@@ -8,6 +8,9 @@
   import ContextOutcome from '$lib/shell/ContextOutcome.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import TenantShell from '$lib/shell/TenantShell.svelte';
+  import { afterNavigate } from '$app/navigation';
+  import { IS_SPA } from '$lib/platform';
+  import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
@@ -26,6 +29,15 @@
       assistantPanel.reset();
     }
     previousBusinessId = id;
+  });
+
+  // The installed app's /launch device cookies (pwa-brief §4.2): the server
+  // set them for the page it rendered; client navigations report here.
+  afterNavigate((navigation) => {
+    if (IS_SPA || !navigation.to) return;
+    const path = navigation.to.url.pathname;
+    if (navigation.type === 'enter') seedRememberedWorkspace(path);
+    else rememberWorkspaceAfterNavigation(path);
   });
 </script>
 

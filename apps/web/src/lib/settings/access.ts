@@ -3,7 +3,7 @@ import type { IconName } from '@ocopus/ui';
 
 /**
  * What the caller may do in Settings (PRD 16 §2, settings-brief §2), from the
- * generated capability map on the server (`$lib/server/settings-access`), as
+ * generated capability map on the server (`$lib/access/settings-access`), as
  * plain flags so the manifest never reaches the browser.
  */
 

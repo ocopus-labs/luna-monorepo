@@ -9,7 +9,7 @@ import {
   type StaffSession,
 } from '@ocopus/client-core';
 import { serverApi } from '$lib/server/api';
-import { launchAccess } from '$lib/server/launch';
+import { launchAccess } from '$lib/access/launch';
 import {
   isLaunchSurface,
   launchTarget,
