@@ -63,13 +63,16 @@ const declarations = (t: ToneTokens) =>
 
 /**
  * The tones with the brand's accent override (`BRAND.accent`) applied: its
- * `light` value on the light tone, `dark` on the ink band.
+ * `light` value on the light tone, `dark` on the ink band (where it is also
+ * the CTA fill).
  */
 export function tonesWith(accent?: { light: string; dark: string }): Readonly<Record<Tone, ToneTokens>> {
   if (!accent) return TONES;
   return {
     light: { ...light, accent: accent.light, 'accent-text': accent.light },
-    dark: { ...dark, accent: accent.dark, 'accent-text': accent.dark },
+    // On the ink band the CTA is the brand's own fill (Lime behind Ink text,
+    // 14:1), the one place the signature colour is a surface on the site.
+    dark: { ...dark, accent: accent.dark, 'accent-text': accent.dark, cta: accent.dark },
   };
 }
 

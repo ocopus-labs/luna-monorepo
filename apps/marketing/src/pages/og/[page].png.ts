@@ -17,11 +17,12 @@ import { MEDIUM_TTF, REGULAR_TTF, brandAsset, readFont, wordmark } from '../../l
  */
 
 const PAGES = {
-  home: { kicker: 'POS for restaurants in India', line: 'Billing, kitchen and tables for restaurants in India' },
+  home: { kicker: 'Restaurant POS and billing', line: 'Billing, kitchen and tables for restaurants in India' },
   pricing: { kicker: 'Pricing', line: 'Prices in rupees, per outlet, per month.' },
   contact: { kicker: 'Contact', line: 'Talk to a person.' },
   privacy: { kicker: 'Privacy', line: 'What we keep, and your rights over it.' },
   terms: { kicker: 'Terms', line: 'The terms for using the service.' },
+  credits: { kicker: 'Credits', line: 'The icons and typefaces we build with.' },
   features: { kicker: 'Features', line: 'What the app does, one module at a time' },
   for: { kicker: 'Business types', line: 'Set up for the way your place runs' },
   compare: { kicker: 'Compare', line: 'Comparisons, with dates and sources' },
@@ -47,7 +48,7 @@ const C = BRAND.colors;
 const GROUND = C ? C.ink.hex : PAPER;
 const INK = C ? C.chalk.hex : '#181716';
 const MUTED = C ? '#a7acb1' : '#6e6d6c'; // 8.4:1 on Ink
-const ACCENT = C ? C.lime.hex : '#1f5b40';
+const ACCENT = C ? C.lime.hex : INK;
 
 type Node = { type: string; props: Record<string, unknown> & { children?: unknown } };
 const h = (type: string, style: Record<string, unknown>, children?: unknown, extra: Record<string, unknown> = {}): Node => ({
@@ -94,7 +95,7 @@ async function render(card: Card): Promise<Uint8Array> {
           h('span', { fontSize: 26, color: ACCENT }, kicker),
           h('span', { fontFamily: 'Display', fontSize: size, lineHeight: 1.08, letterSpacing: -2, maxWidth: 1056 }, line),
         ]),
-        h('span', { fontSize: 22, color: MUTED }, 'For restaurants, cafés, bars and food trucks in India'),
+        h('span', { fontSize: 22, color: MUTED }, 'For restaurants, cafés, bars and food trucks'),
       ]),
     ],
   );

@@ -5,7 +5,7 @@ import { BRAND } from '../lib/config';
 
 /**
  * The favicon: the brand's own `favicon.svg` (the mark on its accent tile)
- * when it has one, else the bare mark in the day accent on paper.
+ * when it has one, else the bare mark in ink.
  */
 export const GET: APIRoute = () => {
   const require = createRequire(import.meta.url);
@@ -14,6 +14,6 @@ export const GET: APIRoute = () => {
     ? asset('favicon.svg')
     : asset(BRAND.mark)
         .replace(/ role="img"| aria-hidden="true"/g, '')
-        .replace('fill="currentColor"', 'fill="#1f5b40"');
+        .replace('fill="currentColor"', 'fill="#181716"');
   return new Response(svg, { headers: { 'content-type': 'image/svg+xml' } });
 };
