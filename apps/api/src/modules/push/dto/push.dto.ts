@@ -80,6 +80,21 @@ export class UpsertPushSubscriptionDto {
   @Type(() => PushKeysDto)
   keys?: PushKeysDto;
 
+  /**
+   * webpush only: the endpoint this browser had before the push service
+   * rotated it or the VAPID key changed (`pushsubscriptionchange`, the
+   * start-up resubscribe; pwa-brief §6.6/§6.7). The caller's row for it is
+   * moved to the new endpoint, so its per-business preferences are kept.
+   * Hashed server-side; another user's row is never touched.
+   */
+  @ValidateIf(
+    (o: UpsertPushSubscriptionDto) =>
+      isWebPush(o) && o.previousEndpoint !== undefined,
+  )
+  @IsString()
+  @MaxLength(1024)
+  previousEndpoint?: string;
+
   /** webpush only: `PushSubscription.expirationTime` (unix ms), usually null. */
   @IsOptional()
   @IsInt()

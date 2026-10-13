@@ -86,6 +86,10 @@
       <DropdownMenu.Item onSelect={() => goto('/dashboard/billing')}>
         <Icon name="billing" /> Plan and billing
       </DropdownMenu.Item>
+      <!-- pwa-brief §6.8: order alerts are set per device, from Account › Notifications. -->
+      <DropdownMenu.Item onSelect={() => goto('/dashboard/notifications#device')}>
+        <Icon name="notifications" /> Notifications on this device
+      </DropdownMenu.Item>
       <DropdownMenu.Item onSelect={toggleTheme}>
         <Icon name="theme" /> Switch theme (this device)
       </DropdownMenu.Item>

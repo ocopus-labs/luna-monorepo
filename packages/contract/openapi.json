@@ -33944,6 +33944,11 @@
             ],
             "type": "string"
           },
+          "previousEndpoint": {
+            "description": "webpush only: the endpoint this browser had before the push service\nrotated it or the VAPID key changed (`pushsubscriptionchange`, the\nstart-up resubscribe; pwa-brief §6.6/§6.7). The caller's row for it is\nmoved to the new endpoint, so its per-business preferences are kept.\nHashed server-side; another user's row is never touched.",
+            "maxLength": 1024,
+            "type": "string"
+          },
           "standalone": {
             "description": "webpush: running as an installed app (display-mode standalone).",
             "type": "boolean"

@@ -3,7 +3,17 @@
 /// <reference lib="esnext" />
 /// <reference lib="webworker" />
 import { build, files, version } from '$service-worker';
+import { BRAND } from '@ocopus/brand';
+import type { PushSubscriptionInput } from '@ocopus/client-core';
 import * as policy from '$lib/pwa/cache-policy';
+import {
+  handleNotificationClick,
+  handlePush,
+  handleSubscriptionChange,
+  type PushWindow,
+  type PushWorker,
+  type WorkerSubscription,
+} from '$lib/pwa/push-handler';
 
 /**
  * The staff app's service worker (pwa-brief §4.4, PWA-04). SvelteKit's
@@ -20,6 +30,12 @@ import * as policy from '$lib/pwa/cache-policy';
  * - No `skipWaiting()` on install: a new version waits until the user taps
  *   Reload (or a kiosk reaches its reload moment) and the page posts
  *   `SKIP_WAITING`.
+ *
+ * - Web Push (pwa-brief §6.6, PUSH-06): `push` always shows a notification
+ *   (silent when the business's page is open and focused, which then gets a
+ *   `push` message for its own toast); `notificationclick` asks an open page
+ *   to `goto()` the deep link, else navigates or opens a window;
+ *   `pushsubscriptionchange` re-registers the rotated endpoint.
  *
  * SvelteKit 3 moves `$service-worker` (§4.10): keep the imports above.
  */
@@ -123,3 +139,105 @@ sw.addEventListener('fetch', (event) => {
     })(),
   );
 });
+
+// ── Web Push (pwa-brief §6.6) ───────────────────────────────────────────
+
+/** The app name for the fallback notification ("New alert. Open {app}."). */
+const APP_NAME = BRAND.name;
+
+async function windowClients(): Promise<PushWindow[]> {
+  const list = await sw.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  return list.map((c) => ({
+    url: c.url,
+    focused: c.focused,
+    visibilityState: c.visibilityState,
+    postMessage: (message: unknown, transfer?: Transferable[]) =>
+      c.postMessage(message, transfer ?? []),
+    focus: () => c.focus(),
+    navigate: (url: string) => c.navigate(url),
+  }));
+}
+
+const worker: PushWorker = {
+  origin: sw.location.origin,
+  appName: APP_NAME,
+  windows: windowClients,
+  showNotification: (title, options) =>
+    sw.registration.showNotification(title, options as NotificationOptions),
+  openWindow: (url) => sw.clients.openWindow(url),
+  setAppBadge: (count) =>
+    (navigator as unknown as { setAppBadge?: (n: number) => Promise<void> }).setAppBadge?.(
+      count,
+    ) ?? Promise.resolve(),
+  clearAppBadge: () =>
+    (navigator as unknown as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.() ??
+    Promise.resolve(),
+  askToNavigate: (client, url, timeoutMs) =>
+    new Promise<boolean>((resolve) => {
+      const channel = new MessageChannel();
+      const timer = setTimeout(() => resolve(false), timeoutMs);
+      channel.port1.onmessage = (event) => {
+        clearTimeout(timer);
+        resolve((event.data as { ok?: boolean } | null)?.ok === true);
+      };
+      try {
+        client.postMessage({ type: 'navigate', url }, [channel.port2]);
+      } catch {
+        clearTimeout(timer);
+        resolve(false);
+      }
+    }),
+};
+
+sw.addEventListener('push', (event) => {
+  let raw: unknown;
+  try {
+    raw = event.data?.json() ?? null;
+  } catch {
+    raw = null;
+  }
+  event.waitUntil(handlePush(worker, raw));
+});
+
+sw.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(handleNotificationClick(worker, event.notification.data));
+});
+
+/** Not in the TS DOM lib yet. */
+interface PushSubscriptionChangeEvent extends ExtendableEvent {
+  readonly oldSubscription: PushSubscription | null;
+  readonly newSubscription: PushSubscription | null;
+}
+
+sw.addEventListener('pushsubscriptionchange', ((event: PushSubscriptionChangeEvent) => {
+  event.waitUntil(
+    handleSubscriptionChange(
+      {
+        windows: windowClients,
+        subscribe: (applicationServerKey) =>
+          sw.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey }),
+        // Same origin with the session cookie (the API behind the web
+        // server's proxy). A cross-origin API or an expired session fails
+        // here, and the page re-registers on its next start (§6.7).
+        // The one hand-built API call in the app: the typed client would add
+        // ~95 KB to the worker, which every staff device downloads on each
+        // deploy. Same contract type (`UpsertPushSubscriptionDto`).
+        put: async (body: Record<string, unknown>) => {
+          const input = body as unknown as PushSubscriptionInput;
+          // eslint-disable-next-line no-restricted-syntax -- see above
+          const response = await fetch('/api/v1/push/subscriptions', {
+            method: 'PUT',
+            credentials: 'include',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify(input),
+          });
+          return response.ok;
+        },
+        userAgent: navigator.userAgent,
+      },
+      event.oldSubscription as WorkerSubscription | null,
+      event.newSubscription as WorkerSubscription | null,
+    ).then(() => undefined),
+  );
+}) as EventListener);

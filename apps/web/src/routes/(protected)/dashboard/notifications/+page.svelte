@@ -195,13 +195,13 @@
 <form class="flex flex-col" novalidate onsubmit={save}>
   <PageHeader
     title="Notifications"
-    lead="Email we send to {data.user.email}. Push notifications aren’t available yet."
+    lead="Alerts on this device, and the email we send to {data.user.email}."
   />
 
   <FormAlert message={failure} />
 
-  <!-- This device (pwa-brief §5.1): installing the app. Push joins it later. -->
-  <DeviceAppSection />
+  <!-- This device (pwa-brief §5.1, §6.8): installing the app and order alerts. -->
+  <DeviceAppSection userId={data.user.id} />
 
   <SettingsSection
     id="email-alerts"

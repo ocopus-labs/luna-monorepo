@@ -13,6 +13,7 @@
   import { page } from '$app/state';
   import { useAlertSounds } from '$lib/kds/surface.svelte';
   import { browserStaffClient } from '$lib/session/staff';
+  import { onPushMessage } from '$lib/pwa/push-bridge';
   import { approvals } from './approvals.svelte';
   import { useOrdersLive } from './live.svelte';
 
@@ -87,6 +88,38 @@
       if ((approvals.count ?? 0) > 0) sounds.engine.play('approval');
     }, APPROVAL_REMINDER_MS);
     return () => clearInterval(id);
+  });
+
+  // A push for this business while the page is focused (pwa-brief §6.6):
+  // the worker showed it silently and hands it here. Refreshing the count
+  // toasts and chimes once per new order, so a push that arrives after the
+  // socket already did (the usual case) changes nothing; seen ids skip even
+  // the refetch.
+  // Not reactive state: only read inside the listener.
+  // eslint-disable-next-line svelte/prefer-svelte-reactivity
+  const seenPushes = new Set<string>();
+  $effect(() =>
+    onPushMessage((message) => {
+      if (message.businessId !== businessId) return;
+      if (message.event !== 'qr_waiting' && message.event !== 'manager_approval') return;
+      if (message.orderId) {
+        if (seenPushes.has(message.orderId)) return;
+        seenPushes.add(message.orderId);
+      }
+      void queryClient.invalidateQueries({ queryKey: ordersKeys.approvalCount(businessId) });
+    }),
+  );
+
+  // The installed app's icon badge follows the waiting count (§6.6), where
+  // the platform has one; the worker sets it when a push arrives closed.
+  $effect(() => {
+    const total = approvals.count;
+    const nav = navigator as Navigator & {
+      setAppBadge?: (n: number) => Promise<void>;
+      clearAppBadge?: () => Promise<void>;
+    };
+    if (total === null || !nav.setAppBadge) return;
+    void (total > 0 ? nav.setAppBadge(total) : nav.clearAppBadge?.())?.catch(() => undefined);
   });
 
   $effect(() => {

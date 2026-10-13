@@ -290,6 +290,22 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'logout',
   },
+  /**
+   * This browser's Web Push registration (PUSH-07, pwa-brief §6.7): the
+   * server subscription id (`pushSubscriptionId`), the signed-in user, the
+   * push service endpoint and the VAPID key it was made with (so a rotated
+   * endpoint or key moves the same server row), and when it last registered
+   * (the daily re-PUT). The endpoint is a capability URL the browser already
+   * holds for this origin; no keys or secrets are stored. Cleared on
+   * sign-out, after the subscription is deleted server-side (§6.9).
+   */
+  webPushState: {
+    name: 'web-push-state',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'logout',
+  },
   /** Whether this device already showed the OS notification prompt (ask once). */
   nativePushPrompted: {
     name: 'native-push-prompted',

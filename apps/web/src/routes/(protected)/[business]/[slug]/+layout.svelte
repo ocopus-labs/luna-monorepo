@@ -11,6 +11,7 @@
   import { afterNavigate } from '$app/navigation';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
+  import { rememberAlertsBusiness } from '$lib/pwa/device-alerts.svelte';
   import { modeAvailability, modeNav, promptOnNavigation } from '$lib/device/mode';
   import { syncSharedDevice } from '$lib/device/pairing';
   import { deviceProfile } from '$lib/device/profile.svelte';
@@ -61,6 +62,8 @@
       assistantPanel.reset();
     }
     previousBusinessId = id;
+    // Account › Notifications turns this business on first (pwa-brief §6.7).
+    if (id) rememberAlertsBusiness(id);
   });
 
   // The installed app's /launch device cookies (pwa-brief §4.2): the server

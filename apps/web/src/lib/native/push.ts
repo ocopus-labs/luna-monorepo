@@ -195,3 +195,48 @@ export async function nativePushSignOut(): Promise<void> {
   await nativeRegistration().signOut();
   await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
 }
+
+/** What Account › Notifications shows for this app install (PUSH-08). */
+export interface NativePushSnapshot {
+  status: NativePushStatus;
+  /** This install's subscription, when registered for `userId`. */
+  subscriptionId: string | null;
+}
+
+/**
+ * The state of this install for the signed-in user, without prompting:
+ * the server's channel, the OS permission and the stored registration.
+ */
+export async function nativePushSnapshot(userId: string): Promise<NativePushSnapshot> {
+  await startNativePush();
+  const config = await fetchPushConfig(browserStaffClient());
+  if (!config.enabled || !config.channels.fcm) return { status: 'unavailable', subscriptionId: null };
+  const permission = await platform.checkPermission();
+  if (permission !== 'granted') return { status: permission, subscriptionId: null };
+  const state = await storageNativePushStore(browserStorage()).get();
+  if (state && state.userId === userId) {
+    return { status: 'registered', subscriptionId: state.subscriptionId };
+  }
+  // Granted but not registered yet: register now (no prompt needed).
+  const status = await syncNativePush({ userId, businessId: null });
+  const next = await storageNativePushStore(browserStorage()).get();
+  return { status, subscriptionId: next?.userId === userId ? next.subscriptionId : null };
+}
+
+/**
+ * "Turn on" from the screen: a tap is the useful moment, so ask the OS now
+ * (Android shows its dialog unless the person already refused it twice),
+ * then register and turn `businessId` on with role defaults.
+ */
+export async function nativePushTurnOn(
+  userId: string,
+  businessId: string | null,
+): Promise<NativePushSnapshot> {
+  await startNativePush();
+  await storagePromptMemory(browserStorage()).markAsked();
+  const permission = await platform.requestPermission();
+  if (permission !== 'granted') return { status: permission, subscriptionId: null };
+  const status = await syncNativePush({ userId, businessId });
+  const state = await storageNativePushStore(browserStorage()).get();
+  return { status, subscriptionId: state?.userId === userId ? state.subscriptionId : null };
+}

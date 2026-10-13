@@ -112,11 +112,33 @@ export async function afterSignIn(user: { id: string }): Promise<void> {
  * the admin's own session; the browser then forgets everything the target's
  * session loaded (queries, sockets, stored state) and reloads hard.
  */
+/**
+ * Sign-out step 2b (pwa-brief §6.9, native-apps-brief §6.6): delete this
+ * device's push subscription while the session still authorises it (3 s at
+ * most), then unsubscribe and forget it. The Android app's FCM registration
+ * or the browser's Web Push one. Never throws. Also run when a support
+ * session starts or ends, so an admin's browser never gets the other
+ * account's alerts.
+ */
+export async function stopDeviceAlerts(): Promise<void> {
+  if (IS_SPA) {
+    if (detectRuntime() !== 'capacitor-android') return;
+    await import('$lib/native/push')
+      .then((push) => push.nativePushSignOut())
+      .catch(() => undefined);
+    return;
+  }
+  await import('$lib/pwa/web-push')
+    .then((push) => push.webPushSignOut())
+    .catch(() => undefined);
+}
+
 export async function leaveSupportSession(
   queryClient: QueryClient,
   landing: string,
 ): Promise<void> {
   let restored = false;
+  await stopDeviceAlerts();
   try {
     restored = (await stopImpersonation(browserStaffClient())).restored;
   } finally {
@@ -133,11 +155,7 @@ export async function leaveSupportSession(
 export async function signOutEverywhere(queryClient: QueryClient): Promise<void> {
   // Step 2b (pwa-brief §6.9, native-apps-brief §6.6): stop this device's
   // alerts while the session still authorises the DELETE (3 s at most).
-  if (IS_SPA && detectRuntime() === 'capacitor-android') {
-    await import('$lib/native/push')
-      .then((push) => push.nativePushSignOut())
-      .catch(() => undefined);
-  }
+  await stopDeviceAlerts();
   try {
     await browserStaffAuth().signOut();
   } finally {
