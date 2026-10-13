@@ -6,7 +6,7 @@ import {
   returnToFromUrl,
   type PolicyClient,
 } from '@ocopus/client-core';
-import { isBusinessPalette } from '@ocopus/domain';
+import { isBusinessPalette } from '@ocopus/domain/browser';
 import { redirect, type RequestEvent } from '@sveltejs/kit';
 import { serverConfig } from './env';
 

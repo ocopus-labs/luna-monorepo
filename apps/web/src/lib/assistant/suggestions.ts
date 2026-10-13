@@ -1,4 +1,4 @@
-import { USER_ROLES } from '@ocopus/domain';
+import { USER_ROLES } from '@ocopus/domain/browser';
 
 /**
  * The four suggestion chips on an empty assistant (assistant brief §5.1),

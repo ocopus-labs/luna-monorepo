@@ -11,7 +11,7 @@
     ONLINE_PAYMENT_METHODS,
     ONLINE_PAYMENT_METHOD_LABELS,
     type OnlinePaymentMethod,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

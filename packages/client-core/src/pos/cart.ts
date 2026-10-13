@@ -4,7 +4,7 @@ import type {
   OrderDiscountType,
   OrderPriority,
   OrderType,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { fromMinorUnits } from '../format/money';
 import { choiceErrors, choiceLabels, unitMenuPriceMinor, type LineChoices } from './choices';
 import type { MenuVersion, PosItem, PosMenu, PosOption } from './model';

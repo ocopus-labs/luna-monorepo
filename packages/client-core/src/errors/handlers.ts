@@ -1,5 +1,5 @@
 import { ApiError } from '@ocopus/contract';
-import { isErrorCode, type ErrorCode } from '@ocopus/domain';
+import { isErrorCode, type ErrorCode } from '@ocopus/domain/browser';
 
 /**
  * Per-code error handling (PRD 00 §7). Precedence (§7.1): (1) a registered

@@ -19,7 +19,7 @@
     INVOICE_NUMBER_MAX_LENGTH,
     INVOICE_PREFIX_MAX_LENGTH,
     isValidInvoicePrefix,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { Alert, Badge, Button, Field, Icon, Input, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';

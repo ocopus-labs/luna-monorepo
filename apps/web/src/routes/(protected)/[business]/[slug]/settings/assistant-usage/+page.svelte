@@ -10,7 +10,7 @@
     type SectionState,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { assistantDisclosure } from '@ocopus/domain';
+  import { assistantDisclosure } from '@ocopus/domain/browser';
   import {
     PeriodStepper,
     SegmentedControl,

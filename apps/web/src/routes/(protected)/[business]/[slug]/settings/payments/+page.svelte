@@ -9,7 +9,7 @@
     settingsKeys,
     toPresentedError,
   } from '@ocopus/client-core';
-  import { UPI_VPA_PATTERN } from '@ocopus/domain';
+  import { UPI_VPA_PATTERN } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Button, Field, Icon, Input, Switch } from '@ocopus/ui';
   import type { Snippet } from 'svelte';

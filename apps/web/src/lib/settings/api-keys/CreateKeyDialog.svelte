@@ -6,7 +6,7 @@
     toPresentedError,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import type { ApiKeyCatalogue } from '@ocopus/domain';
+  import type { ApiKeyCatalogue } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

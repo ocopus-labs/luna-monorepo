@@ -1,4 +1,4 @@
-import { denominationsFor } from '@ocopus/domain';
+import { denominationsFor } from '@ocopus/domain/browser';
 import type { DrawerTotals } from '@ocopus/client-core';
 import type { LedgerRow } from '@ocopus/ui';
 import { minus, money, signed } from './format';

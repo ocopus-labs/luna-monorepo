@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { BaseUnit, InventoryCategory } from '@ocopus/domain';
+import type { BaseUnit, InventoryCategory } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { toMilli, unitFactorMilli } from './quantity';
 

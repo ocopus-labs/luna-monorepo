@@ -40,7 +40,7 @@
     type Guide,
     type Placed,
     type Rect,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { untrack } from 'svelte';
   import IconButton from '../icon-button/IconButton.svelte';
   import { cn } from '../utils';

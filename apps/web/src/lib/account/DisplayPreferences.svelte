@@ -10,7 +10,7 @@
     updateDisplayPreferences,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { USER_DATE_FORMATS, USER_TIME_FORMATS } from '@ocopus/domain';
+  import { USER_DATE_FORMATS, USER_TIME_FORMATS } from '@ocopus/domain/browser';
   import { Button, Combobox, ErrorState, Field, Select, Skeleton, toast } from '@ocopus/ui';
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import { browserStaffClient } from '$lib/session/staff';

@@ -6,7 +6,7 @@ import {
   type HomeData,
   type OverviewData,
 } from '@ocopus/client-core';
-import { USER_ROLES } from '@ocopus/domain';
+import { USER_ROLES } from '@ocopus/domain/browser';
 import type { LiveListItem } from '@ocopus/ui';
 
 /**

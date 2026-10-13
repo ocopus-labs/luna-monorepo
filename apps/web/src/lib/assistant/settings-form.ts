@@ -1,5 +1,5 @@
 import type { AgentSettings, AgentSettingsPatch } from '@ocopus/client-core';
-import { ASSISTANT_MAX_DAILY_LIMIT } from '@ocopus/domain';
+import { ASSISTANT_MAX_DAILY_LIMIT } from '@ocopus/domain/browser';
 import { resetDate } from './allowance';
 
 /**

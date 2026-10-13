@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Guide } from '@ocopus/domain';
+  import type { Guide } from '@ocopus/domain/browser';
 
   /** Smart-guide lines while moving (tables-brief §4.5): edges and centres that line up, in the accent colour. */
   let { guides }: { guides: readonly Guide[] } = $props();

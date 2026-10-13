@@ -1,4 +1,4 @@
-import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain';
+import { FINANCE_RANGE_MAX_DAYS } from '@ocopus/domain/browser';
 import { formatMoney, type MoneyAmount } from '../format/money';
 
 /**

@@ -5,7 +5,7 @@
     aggregatorPayee,
     normalizeExternalOrderId,
     type AggregatorChannel,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { Button, Dialog, Field, Input, OptionGroup, Skeleton } from '@ocopus/ui';
 
   /**

@@ -1,4 +1,4 @@
-import { defaultTableSize } from '@ocopus/domain';
+import { defaultTableSize } from '@ocopus/domain/browser';
 import type { CanvasFixture } from './FixtureShape.svelte';
 import type { CanvasTable } from './TableShape.svelte';
 

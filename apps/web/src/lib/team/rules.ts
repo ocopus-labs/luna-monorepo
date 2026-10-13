@@ -1,4 +1,4 @@
-import { isOwnerRole, manageRefusal, type TeamRefusal } from '@ocopus/domain';
+import { isOwnerRole, manageRefusal, type TeamRefusal } from '@ocopus/domain/browser';
 import type { TeamMember } from '@ocopus/client-core';
 import type { TeamAccess } from './access';
 

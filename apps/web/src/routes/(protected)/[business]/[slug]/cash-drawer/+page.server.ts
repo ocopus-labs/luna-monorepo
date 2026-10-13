@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { drawer: null };
-  return { drawer: drawerAccess(data.context) };
+  return { drawer: drawerAccess(data.capabilities) };
 };

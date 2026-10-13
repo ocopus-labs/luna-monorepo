@@ -1,5 +1,5 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import type { AssignableRole, CapabilityReason } from '@ocopus/domain';
+import type { AssignableRole, CapabilityReason } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
 /** The shell clock's gate, from `$lib/server/team-access`. */

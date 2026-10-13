@@ -13,7 +13,7 @@
     GSTIN_PATTERN,
     aggregatorPayee,
     type AggregatorChannel,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { Field, Icon, Input, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';

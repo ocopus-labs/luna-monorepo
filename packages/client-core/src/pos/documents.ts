@@ -1,4 +1,4 @@
-import { aggregatorOrderLabel } from '@ocopus/domain';
+import { aggregatorOrderLabel } from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
 import {
   minorFromApi,

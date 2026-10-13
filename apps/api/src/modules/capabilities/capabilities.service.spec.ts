@@ -1,0 +1,201 @@
+import {
+  FEATURE_REGISTRY,
+  can,
+  planFeaturesForTier,
+  uiCapabilities,
+  uiCapabilityDefinitions,
+} from '@ocopus/domain';
+import { CapabilitiesService } from './capabilities.service';
+import { CapabilitiesController } from './capabilities.controller';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
+
+const ALL = FEATURE_REGISTRY.filter((f) => !f.planOnly).map((f) => f.slug);
+const NOW = new Date('2026-10-13T00:00:00Z');
+
+function setup(type = 'restaurant') {
+  const findUnique = jest.fn().mockResolvedValue({ type });
+  const prisma = { restaurant: { findUnique } };
+  const service = new CapabilitiesService(prisma as never);
+  return { service, findUnique };
+}
+
+function member(
+  role: string,
+  state: Partial<{
+    enabledFeatures: string[];
+    tier: string;
+    status: string;
+    featureGraceExpiresAt: string | null;
+  }> = {},
+): RequestBusinessUser {
+  return {
+    id: 'bu1',
+    role,
+    permissions: [],
+    restaurant: {
+      enabledFeatures: ALL,
+      featureGraceExpiresAt: null,
+      status: 'active',
+      tier: 'PRO',
+      ...state,
+    },
+  };
+}
+
+describe('CapabilitiesService (BE-TAURI-01)', () => {
+  it('reads the business type scoped to the authorised business id only', async () => {
+    const { service, findUnique } = setup();
+    await service.forMember('biz-1', member('staff'), NOW);
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: 'biz-1' },
+      select: { type: true },
+    });
+  });
+
+  it('answers exactly what can() answers for the guards’ context', async () => {
+    const { service } = setup();
+    for (const role of ['restaurant_owner', 'manager', 'staff', 'accountant']) {
+      const set = await service.forMember('biz-1', member(role), NOW);
+      const caps = uiCapabilities(set);
+      const ctx = {
+        role,
+        businessType: 'restaurant',
+        businessStatus: 'active',
+        enabledFeatures: ALL,
+        planFeatures: planFeaturesForTier('PRO', ALL),
+        graceActive: false,
+      };
+      for (const [id, def] of uiCapabilityDefinitions()) {
+        expect([role, id, caps.allowed(id)]).toEqual([
+          role,
+          id,
+          can(ctx, def).allowed,
+        ]);
+      }
+    }
+  });
+
+  it('STAFF get no money surfaces (staff-money rule)', async () => {
+    const { service } = setup();
+    const caps = uiCapabilities(
+      await service.forMember('biz-1', member('staff'), NOW),
+    );
+    expect(caps.allowed('pos.sell')).toBe(true);
+    expect(caps.allowed('orders.list')).toBe(true);
+    for (const id of [
+      'home.money',
+      'payments.summary',
+      'expenses.summary',
+      'customers.money',
+      'drawer.history',
+      'analytics.sales',
+      'nav.payments',
+      'nav.analytics',
+    ] as const) {
+      expect([id, caps.allowed(id)]).toEqual([id, false]);
+    }
+  });
+
+  it('returns ids and reasons only, never routes, and omits role denials', async () => {
+    const { service } = setup();
+    const set = await service.forMember('biz-1', member('accountant'), NOW);
+    const body = JSON.stringify(set);
+    expect(body).not.toContain('/api/');
+    expect(body).not.toContain('Controller');
+    expect(Object.values(set.denied)).not.toContain('role');
+    expect(set).toMatchObject({
+      role: 'accountant',
+      tier: 'PRO',
+      grace: false,
+    });
+    expect(set.version).toMatch(/^[\w-]+:[\w-]+$/);
+  });
+
+  it('a suspended business answers with business surfaces blocked', async () => {
+    const { service } = setup();
+    const set = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', { status: 'suspended' }),
+      NOW,
+    );
+    expect(set.denied['pos.sell']).toBe('business_blocked');
+    expect(set.allowed).not.toContain('pos.sell');
+  });
+
+  it('grace makes writes read-only and is reported', async () => {
+    const { service } = setup();
+    const set = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', {
+        tier: 'FREE',
+        featureGraceExpiresAt: '2026-11-01T00:00:00Z',
+      }),
+      NOW,
+    );
+    expect(set.grace).toBe(true);
+    expect(set.denied['inventory.create']).toBe('grace_readonly');
+    expect(set.allowed).toContain('inventory.list');
+  });
+
+  it('names the plan for a feature the tier cannot grant (explainPlan)', async () => {
+    const { service } = setup();
+    const set = await service.forMember(
+      'biz-1',
+      member('restaurant_owner', {
+        tier: 'FREE',
+        enabledFeatures: ['pos', 'orders', 'menu'],
+      }),
+      NOW,
+    );
+    expect(set.denied['inventory.list']).toBe('plan');
+  });
+
+  it('the version changes with the context and is stable otherwise', async () => {
+    const { service } = setup();
+    const a = await service.forMember('biz-1', member('staff'), NOW);
+    const b = await service.forMember('biz-1', member('staff'), NOW);
+    const c = await service.forMember('biz-1', member('manager'), NOW);
+    expect(a.version).toBe(b.version);
+    expect(c.version).not.toBe(a.version);
+    expect(c.version.split(':')[0]).toBe(a.version.split(':')[0]);
+  });
+});
+
+describe('CapabilitiesController', () => {
+  function response() {
+    const headers: Record<string, string> = {};
+    const res = {
+      statusCode: 200,
+      setHeader: (k: string, v: string) => (headers[k] = v),
+      status: (code: number) => {
+        res.statusCode = code;
+        return res;
+      },
+    };
+    return { res, headers };
+  }
+
+  it('sets the ETag and answers 304 when it matches', async () => {
+    const { service } = setup();
+    const controller = new CapabilitiesController(service);
+    const first = response();
+    const body = await controller.get(
+      'biz-1',
+      member('staff'),
+      { headers: {} } as never,
+      first.res as never,
+    );
+    expect(body?.allowed).toContain('pos.sell');
+    expect(first.headers.ETag).toBe(`"${body?.version}"`);
+
+    const again = response();
+    const second = await controller.get(
+      'biz-1',
+      member('staff'),
+      { headers: { 'if-none-match': first.headers.ETag } } as never,
+      again.res as never,
+    );
+    expect(second).toBeUndefined();
+    expect(again.res.statusCode).toBe(304);
+  });
+});

@@ -28,7 +28,7 @@
     weekdayOf,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { FEATURE_REGISTRY } from '@ocopus/domain';
+  import { FEATURE_REGISTRY } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

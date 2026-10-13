@@ -8,7 +8,7 @@
     type StockCountDetail,
     type StockCountLine,
   } from '@ocopus/client-core';
-  import { COUNT_VARIANCE_REASON_LABELS, COUNT_VARIANCE_REASONS } from '@ocopus/domain';
+  import { COUNT_VARIANCE_REASON_LABELS, COUNT_VARIANCE_REASONS } from '@ocopus/domain/browser';
   import { Button, Field, Icon, Input, Select, ToleranceVerdict, cn } from '@ocopus/ui';
 
   /**

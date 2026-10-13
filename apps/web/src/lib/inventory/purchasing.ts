@@ -3,7 +3,7 @@ import {
   RECEIVE_REASON_LABELS,
   STANDARD_UNITS,
   type ReceiveVerdict,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 import type { PurchaseOrder, PurchaseOrderLine } from '@ocopus/client-core';
 

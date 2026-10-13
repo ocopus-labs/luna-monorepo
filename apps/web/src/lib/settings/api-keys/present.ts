@@ -7,7 +7,7 @@ import {
   type ApiKeyRow,
 } from '@ocopus/client-core';
 import { ApiError, toPresentedError } from '@ocopus/client-core';
-import type { ApiKeyCatalogue } from '@ocopus/domain';
+import type { ApiKeyCatalogue } from '@ocopus/domain/browser';
 
 /**
  * Words for the API-keys page (ai-assistant-api-keys brief §5.12–5.16): the

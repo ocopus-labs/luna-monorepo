@@ -1,0 +1,878 @@
+{
+  "nav": {
+    "groups": [
+      {
+        "id": "overview",
+        "label": "Overview",
+        "items": [
+          {
+            "id": "dashboard",
+            "group": "overview",
+            "label": "Dashboard",
+            "path": "/dashboard",
+            "icon": "LayoutDashboard",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/home"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/dashboard"
+          }
+        ]
+      },
+      {
+        "id": "operations",
+        "label": "Operations",
+        "items": [
+          {
+            "id": "orders",
+            "group": "operations",
+            "label": "Orders",
+            "path": "/orders",
+            "icon": "ClipboardList",
+            "feature": "orders",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/orders"
+            },
+            "badge": "pendingApprovals",
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/orders"
+          },
+          {
+            "id": "kds",
+            "group": "operations",
+            "label": "Kitchen Display",
+            "path": "/kitchen-display",
+            "icon": "ChefHat",
+            "feature": "kds",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/kitchen-stations"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/kitchen-display"
+          },
+          {
+            "id": "tables",
+            "group": "operations",
+            "label": "Tables",
+            "path": "/tables",
+            "icon": "Table2",
+            "feature": "tables",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/tables"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/tables"
+          },
+          {
+            "id": "reservations",
+            "group": "operations",
+            "label": "Reservations",
+            "path": "/tables/reservations",
+            "icon": "CalendarCheck",
+            "feature": "reservations",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/reservations"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/tables/reservations"
+          }
+        ]
+      },
+      {
+        "id": "catalog",
+        "label": "Menu & stock",
+        "items": [
+          {
+            "id": "menu",
+            "group": "catalog",
+            "label": "Menu",
+            "path": "/menu",
+            "icon": "UtensilsCrossed",
+            "feature": "menu",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/menu"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/menu"
+          },
+          {
+            "id": "inventory",
+            "group": "catalog",
+            "label": "Inventory",
+            "path": "/inventory",
+            "icon": "Package",
+            "feature": "inventory",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/inventory"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/inventory"
+          }
+        ]
+      },
+      {
+        "id": "customers",
+        "label": "Customers",
+        "items": [
+          {
+            "id": "loyalty",
+            "group": "customers",
+            "label": "Loyalty",
+            "path": "/loyalty",
+            "icon": "Award",
+            "feature": "loyalty",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/loyalty/overview"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/loyalty"
+          }
+        ]
+      },
+      {
+        "id": "finance",
+        "label": "Finance",
+        "items": [
+          {
+            "id": "payments",
+            "group": "finance",
+            "label": "Payments",
+            "path": "/payments",
+            "icon": "Wallet",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/payments/summary"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/payments"
+          },
+          {
+            "id": "cash-drawer",
+            "group": "finance",
+            "label": "Cash drawer",
+            "path": "/cash-drawer",
+            "icon": "Banknote",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/cash-drawer/current"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/cash-drawer"
+          },
+          {
+            "id": "expenses",
+            "group": "finance",
+            "label": "Expenses",
+            "path": "/expenses",
+            "icon": "Receipt",
+            "feature": "expenses",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/expenses"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/expenses"
+          },
+          {
+            "id": "gst",
+            "group": "finance",
+            "label": "GST",
+            "path": "/gst",
+            "icon": "ReceiptIndianRupee",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/tax/gst-summary"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/gst"
+          },
+          {
+            "id": "exports",
+            "group": "finance",
+            "label": "Exports",
+            "path": "/exports",
+            "icon": "FileDown",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/accounting/exports"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/exports"
+          }
+        ]
+      },
+      {
+        "id": "team",
+        "label": "Team",
+        "items": [
+          {
+            "id": "team",
+            "group": "team",
+            "label": "Team",
+            "path": "/team",
+            "icon": "Users",
+            "feature": "team",
+            "route": {
+              "method": "GET",
+              "path": "/api/v1/business/:businessId/team"
+            },
+            "visibility": "shown",
+            "href": "/restaurant/spice-route/team"
+          }
+        ]
+      }
+    ],
+    "bottom": [
+      {
+        "id": "dashboard",
+        "group": "overview",
+        "label": "Dashboard",
+        "path": "/dashboard",
+        "icon": "LayoutDashboard",
+        "route": {
+          "method": "GET",
+          "path": "/api/v1/business/:businessId/home"
+        },
+        "visibility": "shown",
+        "href": "/restaurant/spice-route/dashboard"
+      },
+      {
+        "id": "payments",
+        "group": "finance",
+        "label": "Payments",
+        "path": "/payments",
+        "icon": "Wallet",
+        "route": {
+          "method": "GET",
+          "path": "/api/v1/business/:businessId/payments/summary"
+        },
+        "visibility": "shown",
+        "href": "/restaurant/spice-route/payments"
+      },
+      {
+        "id": "expenses",
+        "group": "finance",
+        "label": "Expenses",
+        "path": "/expenses",
+        "icon": "Receipt",
+        "feature": "expenses",
+        "route": {
+          "method": "GET",
+          "path": "/api/v1/business/:businessId/expenses"
+        },
+        "visibility": "shown",
+        "href": "/restaurant/spice-route/expenses"
+      }
+    ]
+  },
+  "shell": {
+    "approvalAlerts": false,
+    "serviceCalls": null,
+    "clock": {
+      "enabled": true,
+      "history": true
+    },
+    "assistant": {
+      "allowed": false,
+      "reason": "role",
+      "canManage": false,
+      "role": "accountant",
+      "enabledFeatures": [
+        "pos",
+        "orders",
+        "customers",
+        "tables",
+        "menu",
+        "appointments",
+        "services",
+        "memberships",
+        "classes",
+        "reservations",
+        "qr-ordering",
+        "inventory",
+        "expenses",
+        "loyalty",
+        "coupons",
+        "campaigns",
+        "team",
+        "analytics",
+        "delivery",
+        "scheduling",
+        "kds",
+        "ai-assistant",
+        "api",
+        "white-label"
+      ]
+    }
+  },
+  "launch": {
+    "role": "accountant",
+    "pos": false,
+    "orders": true,
+    "kds": true,
+    "board": true,
+    "financeHome": "/payments"
+  },
+  "pos": {
+    "sell": false,
+    "reason": "role",
+    "pay": false,
+    "orderTypes": [
+      "takeaway"
+    ],
+    "tables": false,
+    "customers": false,
+    "loyalty": false,
+    "coupons": false,
+    "managerApproval": false,
+    "staffDiscountCap": false,
+    "favorites": false,
+    "toggleAvailability": false,
+    "editLayout": false,
+    "upiQr": false,
+    "openOrders": true,
+    "addRounds": false,
+    "printKot": false,
+    "sendReceipt": false,
+    "canEnableFeature": false
+  },
+  "stock": true,
+  "orders": {
+    "read": true,
+    "reason": null,
+    "role": "accountant",
+    "revenue": true,
+    "changeStatus": false,
+    "approve": false,
+    "editItems": false,
+    "itemStatus": false,
+    "cancelItem": false,
+    "discount": false,
+    "managerApproval": false,
+    "staffDiscountCap": false,
+    "transfer": false,
+    "split": false,
+    "merge": false,
+    "remove": false,
+    "pay": false,
+    "upiQr": false,
+    "selfReport": false,
+    "refund": false,
+    "restock": false,
+    "voidPayment": false,
+    "einvoiceRead": true,
+    "einvoiceWrite": false,
+    "reprintKot": false,
+    "sendReceipt": false,
+    "export": true,
+    "tables": true,
+    "clearGuard": false,
+    "gatewayAttempt": true,
+    "kitchen": {
+      "state": "on"
+    },
+    "kitchenDisplay": false
+  },
+  "kds": {
+    "view": true,
+    "reason": null,
+    "act": false,
+    "complete": false,
+    "reprintKot": false,
+    "canEnableFeature": false
+  },
+  "tables": {
+    "read": true,
+    "reason": null,
+    "role": "accountant",
+    "graceReadOnly": false,
+    "features": {
+      "tables": true,
+      "reservations": true,
+      "qr": true
+    },
+    "manage": false,
+    "editLayout": false,
+    "remove": false,
+    "setStatus": false,
+    "endSession": false,
+    "maintenance": false,
+    "startOrder": false,
+    "takePayment": false,
+    "transfer": false,
+    "maskNames": true,
+    "qrView": true,
+    "qrManage": false,
+    "qrRotate": false,
+    "reservations": {
+      "read": true,
+      "reason": null,
+      "write": false,
+      "remove": false
+    },
+    "waitlist": {
+      "read": false,
+      "reason": "role",
+      "write": false
+    }
+  },
+  "payments": {
+    "full": true,
+    "ownShift": false,
+    "reason": null,
+    "exportCsv": true,
+    "refund": false
+  },
+  "drawer": {
+    "read": true,
+    "reason": null,
+    "open": false,
+    "close": false,
+    "history": false
+  },
+  "expenses": {
+    "read": true,
+    "reason": null,
+    "summary": true,
+    "graceReadOnly": false,
+    "create": false,
+    "edit": false,
+    "approve": false,
+    "queue": false,
+    "markPaid": false,
+    "remove": false,
+    "stopRepeat": false,
+    "categories": false,
+    "deleteCategory": false,
+    "exportCsv": true,
+    "canEnableFeature": false
+  },
+  "gst": {
+    "read": true,
+    "reason": null,
+    "registered": true,
+    "exportCsv": true,
+    "settings": false
+  },
+  "exports": {
+    "read": true,
+    "reason": null,
+    "gst": true,
+    "taxReturn": true,
+    "payments": true,
+    "expenses": true,
+    "accounting": true,
+    "generate": true,
+    "taxSettings": false
+  },
+  "catalog": {
+    "read": true,
+    "reason": null,
+    "editItems": false,
+    "writeReason": "role",
+    "toggleAvailability": false,
+    "bulkAvailability": false,
+    "bulkPrice": false,
+    "editCategories": false,
+    "reorderCategories": false,
+    "modifierLibrary": true,
+    "editModifierGroups": false,
+    "linkModifierGroups": false,
+    "posLayout": true,
+    "editPosLayout": false,
+    "search": true,
+    "canEnableFeature": false,
+    "stations": true,
+    "routeStations": false
+  },
+  "inventory": {
+    "read": true,
+    "reason": null,
+    "graceReadOnly": false,
+    "manage": false,
+    "archive": false,
+    "move": false,
+    "adjust": false,
+    "seeCost": true,
+    "exportCsv": true,
+    "settings": false,
+    "editRecipes": false,
+    "canEnableFeature": false,
+    "counts": true,
+    "startCount": false,
+    "enterCount": false,
+    "postCount": false,
+    "variance": true,
+    "wastage": true,
+    "purchaseOrders": true,
+    "managePurchasing": false,
+    "receive": false,
+    "closeShort": false,
+    "suppliers": true,
+    "manageSuppliers": false,
+    "prep": true,
+    "produce": false,
+    "editPrepRecipe": false
+  },
+  "customers": {
+    "read": false,
+    "reason": "role",
+    "stats": true,
+    "money": false,
+    "create": false,
+    "edit": false,
+    "manage": false,
+    "remove": false,
+    "exportCsv": false,
+    "merge": false,
+    "erase": false,
+    "dataExport": false,
+    "recordConsent": false,
+    "duplicates": false,
+    "loyalty": {
+      "read": false,
+      "adjust": false,
+      "generateReferral": false
+    }
+  },
+  "loyalty": {
+    "featureOn": true,
+    "planLocked": false,
+    "overview": true,
+    "overviewReason": null,
+    "topMembers": false,
+    "tiers": true,
+    "tiersReason": null,
+    "editTiers": false,
+    "promotions": true,
+    "promotionsReason": null,
+    "managePromotions": false,
+    "settings": false,
+    "canEnableFeature": false,
+    "graceReadOnly": false
+  },
+  "customerLoyalty": {
+    "read": false,
+    "adjust": false,
+    "generateReferral": false
+  },
+  "coupons": {
+    "read": false,
+    "reason": "role",
+    "graceReadOnly": false,
+    "create": false,
+    "edit": false,
+    "archive": false,
+    "remove": false,
+    "canEnableFeature": false,
+    "delivery": true,
+    "loyalty": true,
+    "customers": false,
+    "orders": true
+  },
+  "campaigns": {
+    "read": false,
+    "reason": "role",
+    "graceReadOnly": false,
+    "create": false,
+    "send": false,
+    "segments": false,
+    "createSegment": false,
+    "settings": false,
+    "editSettings": false,
+    "canEnableFeature": false,
+    "loyalty": true
+  },
+  "settings": {
+    "role": "accountant",
+    "isOwner": false,
+    "sections": {
+      "general": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "appearance": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "hours": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "payment-methods": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "credentials": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "payments": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "tax": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "online-ordering": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "kitchen-stations": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
+      "order-board": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "loyalty": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "inventory": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "online-apps": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "features": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
+      "api-keys": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "assistant-usage": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
+      "billing": {
+        "read": true,
+        "reason": null,
+        "write": false
+      }
+    },
+    "identityWrite": false,
+    "logoWrite": false,
+    "defaultsWrite": false,
+    "credentialsVerify": false,
+    "credentialsDelete": false,
+    "qrOrdering": {
+      "read": false,
+      "reason": "role",
+      "write": false
+    },
+    "typeChange": false,
+    "apiKeysCreate": false,
+    "apiKeysPlan": false,
+    "graceReadOnly": false,
+    "readiness": false,
+    "taxRead": false,
+    "billingInvoices": true,
+    "billingDetailsWrite": false,
+    "enabledFeatures": [
+      "pos",
+      "orders",
+      "customers",
+      "tables",
+      "menu",
+      "appointments",
+      "services",
+      "memberships",
+      "classes",
+      "reservations",
+      "qr-ordering",
+      "inventory",
+      "expenses",
+      "loyalty",
+      "coupons",
+      "campaigns",
+      "team",
+      "analytics",
+      "delivery",
+      "scheduling",
+      "kds",
+      "ai-assistant",
+      "api",
+      "white-label"
+    ]
+  },
+  "team": {
+    "read": true,
+    "reason": null,
+    "role": "accountant",
+    "graceReadOnly": false,
+    "stats": false,
+    "exportCsv": false,
+    "invite": false,
+    "invitations": false,
+    "permissionTree": false,
+    "managerPath": false,
+    "ownerPath": false,
+    "suspend": false,
+    "remove": false,
+    "leave": false,
+    "assignableRoles": [],
+    "pinSet": false,
+    "pinStatus": false,
+    "pinReset": false,
+    "onDuty": false,
+    "attendance": false,
+    "correct": false,
+    "clock": {
+      "enabled": true,
+      "history": true
+    },
+    "schedule": {
+      "rota": false,
+      "rotaReason": "role",
+      "manage": false,
+      "templates": false,
+      "manageTemplates": false,
+      "leave": false,
+      "leaveReason": "role",
+      "requestLeave": false,
+      "decideLeave": false,
+      "graceReadOnly": false
+    }
+  },
+  "schedule": {
+    "rota": false,
+    "rotaReason": "role",
+    "manage": false,
+    "templates": false,
+    "manageTemplates": false,
+    "leave": false,
+    "leaveReason": "role",
+    "requestLeave": false,
+    "decideLeave": false,
+    "graceReadOnly": false
+  },
+  "home": {
+    "home": {
+      "money": true,
+      "setup": false,
+      "newOrder": false,
+      "assistant": false,
+      "reports": {
+        "gst": true,
+        "exports": true
+      },
+      "links": {
+        "orders": true,
+        "kitchen": true,
+        "tables": true,
+        "drawer": true,
+        "openDrawer": false,
+        "approvals": false,
+        "inventory": true,
+        "reservations": true,
+        "team": true,
+        "qr": true,
+        "menu": false
+      },
+      "labels": {
+        "orders": "Orders",
+        "menu": "Menu",
+        "tables": "Tables"
+      }
+    }
+  },
+  "analytics": {
+    "analytics": {
+      "allowed": false,
+      "planLocked": false,
+      "owner": false,
+      "sections": {
+        "trend": false,
+        "breakdown": false,
+        "heatmap": false
+      },
+      "links": {
+        "orders": true,
+        "payments": true,
+        "expenses": true,
+        "variance": true,
+        "wastage": true,
+        "team": true,
+        "reports": false,
+        "reportExport": false
+      },
+      "labels": {
+        "orders": "Orders"
+      }
+    }
+  },
+  "reports": {
+    "reports": {
+      "allowed": true,
+      "figures": false,
+      "planLocked": true,
+      "owner": false,
+      "full": false,
+      "exportCsv": false,
+      "builder": false,
+      "saved": false,
+      "deleteSaved": false,
+      "assistant": false,
+      "gst": true,
+      "exportsPage": true,
+      "accountingHistory": true,
+      "quick": {
+        "sales": true,
+        "payments": true,
+        "expenses": true,
+        "inventory": true,
+        "team": false,
+        "customers": false
+      },
+      "labels": {
+        "orders": "Orders",
+        "catalog": "Menu"
+      }
+    }
+  },
+  "builder": {
+    "builder": {
+      "allowed": false,
+      "planLocked": false,
+      "owner": false,
+      "save": false,
+      "deleteSaved": false,
+      "readOnly": false,
+      "saved": false,
+      "exportCsv": false,
+      "staffPicker": true,
+      "categoryPicker": true
+    }
+  }
+}

@@ -2,7 +2,13 @@
   import { resetMemberPin, setOwnPin, teamKeys, type TeamMember } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
   import { formatDayKey, dateKey } from '@ocopus/client-core';
-  import { getRoleRank, isWeakPin, PIN_LENGTH, PIN_PATTERN, USER_ROLES } from '@ocopus/domain';
+  import {
+    getRoleRank,
+    isWeakPin,
+    PIN_LENGTH,
+    PIN_PATTERN,
+    USER_ROLES,
+  } from '@ocopus/domain/browser';
   import { Alert, Button, ConfirmDialog, Dialog, Field, Input, Skeleton, toast } from '@ocopus/ui';
   import { errorCode, teamErrorMessage } from './errors';
   import { displayName } from './format';
