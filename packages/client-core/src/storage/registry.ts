@@ -157,6 +157,31 @@ export const STORAGE_KEYS = {
     clearOn: 'logout',
     maxAgeMs: 18 * 60 * 60 * 1000,
   },
+  /**
+   * The shared device this app install is paired as (NAT-04): its device
+   * id, the business it belongs to (id, name, slug, type) and what it opens
+   * as. Set on pairing, refreshed from the heartbeat, removed when it is
+   * unpaired or revoked. No personal data; survives sign-out on purpose.
+   */
+  deviceShared: {
+    name: 'device-shared',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  /**
+   * What this personal phone opens as and the business it last opened
+   * (NAT-04), tagged with the user who chose it so someone else signing in
+   * starts fresh. Opaque ids and a mode only; survives sign-out.
+   */
+  devicePersonal: {
+    name: 'device-personal',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Till tile density on this device: `auto` (by the menu's photos), `photo` or `compact`. */
   posTileDensity: {
     name: 'pos-tile-density',

@@ -1,6 +1,10 @@
 <script lang="ts">
   import { getFeatureLabel } from '@ocopus/domain/browser';
+  import { goto } from '$app/navigation';
   import { page as appPage } from '$app/state';
+  import { askForAlerts } from '$lib/device/alerts';
+  import { deviceProfile } from '$lib/device/profile.svelte';
+  import { useWakeLock } from '$lib/display/kiosk.svelte';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { posPage } from '$lib/pos/access';
   import PosRegister from '$lib/pos/PosRegister.svelte';
@@ -19,6 +23,28 @@
   const label = $derived(business ? getFeatureLabel('pos', business.type) : 'POS');
   const tableParam = $derived(appPage.url.searchParams.get('table'));
   const addToParam = $derived(appPage.url.searchParams.get('addTo'));
+
+  // Captain (NAT-04): the floor sent the waiter here for one table; once the
+  // order or round is in the kitchen, back to the floor. Right after the
+  // first send is when alerts make sense to a waiter, so the app asks then.
+  const fromFloor = $derived(appPage.url.searchParams.get('from') === 'captain');
+  let askedForAlerts = false;
+  function sent() {
+    if (!pos) return;
+    if (!askedForAlerts && deviceProfile.mode === 'captain') {
+      askedForAlerts = true;
+      void askForAlerts({ userId: data.user.id, businessId: pos.businessId });
+    }
+    // A beat on the till first, so a kitchen ticket that is printing in the
+    // page finishes before the page goes.
+    if (fromFloor) {
+      const floor = `${pos.tenant}/captain`;
+      setTimeout(() => void goto(floor, { replaceState: true }), 1000);
+    }
+  }
+
+  // A Counter POS device keeps its screen on while the till is open.
+  useWakeLock(() => deviceProfile.mode === 'counter' && !!pos?.access.sell);
 </script>
 
 <svelte:head>
@@ -38,6 +64,8 @@
       user={data.user}
       roleLabel={data.outcome === 'ok' ? (data.roleLabel ?? '') : ''}
       clock={data.outcome === 'ok' ? (data.clock ?? null) : null}
+      onSent={sent}
+      leavesAfterSend={fromFloor}
     />
   {/key}
 {:else if pos && business}

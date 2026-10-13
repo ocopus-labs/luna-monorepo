@@ -51,8 +51,21 @@ export const ADMIN_NAV_GROUP: AccountNavGroup = {
   items: [{ href: '/admin', label: 'Platform admin', short: 'Admin', icon: 'security' }],
 };
 
-export function accountNav(role: string | null | undefined): readonly AccountNavGroup[] {
-  return role === 'super_admin' ? [...ACCOUNT_NAV, ADMIN_NAV_GROUP] : ACCOUNT_NAV;
+/** The app only (NAT-04): this install's mode and pairing. */
+export const DEVICE_NAV_GROUP: AccountNavGroup = {
+  id: 'device',
+  label: 'App',
+  items: [
+    { href: '/dashboard/device', label: 'This device', short: 'Device', icon: 'device-phone' },
+  ],
+};
+
+export function accountNav(
+  role: string | null | undefined,
+  app = false,
+): readonly AccountNavGroup[] {
+  const groups = app ? [...ACCOUNT_NAV, DEVICE_NAV_GROUP] : ACCOUNT_NAV;
+  return role === 'super_admin' ? [...groups, ADMIN_NAV_GROUP] : groups;
 }
 
 /** The three bottom-nav slots before More, most used first. */
@@ -62,7 +75,7 @@ export const ACCOUNT_BOTTOM_NAV: readonly string[] = [
   '/dashboard/settings',
 ];
 
-const ALL = ACCOUNT_NAV.flatMap((g) => g.items);
+const ALL = [...ACCOUNT_NAV, DEVICE_NAV_GROUP].flatMap((g) => g.items);
 
 /** Which nav item a path belongs to; the subscription result page sits under billing. */
 export function activeAccountHref(pathname: string): string | null {

@@ -16,6 +16,7 @@
   import Brand from '$lib/shell/Brand.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
+  import { apiFetch } from '$lib/session/transport';
   import { teamErrorMessage } from '$lib/team/errors';
   import { tenantBase } from '$lib/tenant/paths';
 
@@ -28,12 +29,14 @@
    *  - signed in as the invited email → Join;
    *  - signed in as someone else → say so, and offer to switch account.
    * Expired, cancelled and already-used links each say what to do.
+   * The app ships this page too (NAT-04): an invite link opens in the app.
    */
   const env = publicEnv();
   const appName = env.PUBLIC_APP_NAME;
   const token = $derived(page.params.token ?? '');
   // No redirect on 401 here: a signed-out visitor is a normal state of this page.
-  const client = createStaffClient({ baseUrl: env.PUBLIC_API_BASE });
+  // In the app (NAT-04) it goes through the device-bound bearer session.
+  const client = createStaffClient({ baseUrl: env.PUBLIC_API_BASE, fetch: apiFetch() });
   const auth = browserStaffAuth();
 
   let preview = $state<InvitationPreview | null>(null);

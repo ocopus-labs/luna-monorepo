@@ -16,10 +16,12 @@ interface WakeLockSentinelLike {
 /**
  * Keep the screen on. Re-requested whenever the page becomes visible again
  * (the browser drops the lock when it hides); skipped quietly where the API
- * is missing or refused.
+ * is missing or refused. `enabled` (reactive) turns it off, e.g. the till
+ * keeps the screen on only on a Counter POS device (NAT-04).
  */
-export function useWakeLock(): void {
+export function useWakeLock(enabled: () => boolean = () => true): void {
   $effect(() => {
+    if (!enabled()) return;
     const wakeLock = (
       navigator as Navigator & {
         wakeLock?: { request(type: 'screen'): Promise<WakeLockSentinelLike> };

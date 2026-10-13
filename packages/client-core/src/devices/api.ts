@@ -107,6 +107,53 @@ export async function revokePersonalDevice(
   );
 }
 
+// ── The device itself (NAT-04) ───────────────────────────────────────────
+
+export type RegisterDeviceBody = Schema<'RegisterDeviceDto'>;
+export type RegisteredDevice = Schema<'RegisterDeviceResponseDto'>;
+export type DeviceSelf = Schema<'DeviceHeartbeatResponseDto'>;
+
+/**
+ * Redeem a pairing code from Settings › Devices (public: the code plus a
+ * signature by the key being registered is the credential). Send it through
+ * the bearer transport so the native origin's CORS answers (device-signed
+ * requests only). 400 `PAIRING_CODE_INVALID` for a wrong, expired or used code.
+ */
+export async function registerDevice(
+  client: PolicyClient,
+  body: RegisterDeviceBody,
+): Promise<RegisteredDevice> {
+  return unwrap(client.api.POST('/api/v1/devices/register', { body }));
+}
+
+/** "I'm alive": what the device is now (its mode may have changed in Settings › Devices). */
+export async function deviceHeartbeat(
+  client: PolicyClient,
+  deviceId: string,
+  appVersion?: string,
+): Promise<DeviceSelf> {
+  return unwrap(
+    client.api.POST('/api/v1/devices/{deviceId}/heartbeat', {
+      params: { path: { deviceId } },
+      body: appVersion ? { appVersion } : {},
+    }),
+  );
+}
+
+/** A shared device changing what it opens as, from its own device settings. */
+export async function setOwnDeviceMode(
+  client: PolicyClient,
+  deviceId: string,
+  mode: DeviceMode,
+): Promise<DeviceSelf> {
+  return unwrap(
+    client.api.PUT('/api/v1/devices/{deviceId}/mode', {
+      params: { path: { deviceId } },
+      body: { mode },
+    }),
+  );
+}
+
 // ── Presentation ─────────────────────────────────────────────────────────
 
 /** A device counts as online when it was seen in the last 5 minutes. */

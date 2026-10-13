@@ -15,3 +15,10 @@ import { parseDistribution, type Distribution } from '@ocopus/client-core';
 export const KIT_TARGET: 'node' | 'spa' = __OCOPUS_KIT_TARGET__ === 'spa' ? 'spa' : 'node';
 export const IS_SPA = KIT_TARGET === 'spa';
 export const DISTRIBUTION: Distribution = parseDistribution(__OCOPUS_DISTRIBUTION__);
+
+/**
+ * Where a signed-in person lands with nowhere else to go: the account
+ * dashboard on the web; in the app, `/start`, which opens this device's mode
+ * (NAT-04).
+ */
+export const APP_HOME = IS_SPA ? '/start' : '/dashboard';

@@ -9,6 +9,7 @@ import {
   HttpStatus,
   Param,
   Post,
+  Put,
   Req,
   UnauthorizedException,
   UsePipes,
@@ -27,6 +28,7 @@ import {
   PersonalDeviceListResponseDto,
   RegisterDeviceDto,
   RegisterDeviceResponseDto,
+  SetOwnDeviceModeDto,
 } from './dto';
 
 /**
@@ -84,6 +86,41 @@ export class DevicePublicController {
       });
     }
     return this.devices.heartbeat(device, dto.appVersion);
+  }
+
+  /**
+   * What this shared device opens as (NAT-04): the app's own device settings
+   * and the mode step right after pairing, before anyone has signed in. The
+   * device's signature is the credential, like the heartbeat. A mode only
+   * picks the start screen and the nav order; what anyone may do on the
+   * device still comes from their own role, so no session is needed.
+   * Audited. A personal device has no server mode (404 `DEVICE_NOT_FOUND`).
+   */
+  @Put(':deviceId/mode')
+  @AllowAnonymous()
+  // Per address, and every device in a restaurant shares one: room for a
+  // manager setting up a handful of devices in one sitting.
+  @Throttle({ medium: { ttl: 60_000, limit: 30 } })
+  @ApiOkResponse({ type: DeviceHeartbeatResponseDto })
+  setOwnMode(
+    @Param('deviceId') deviceId: string,
+    @Body() dto: SetOwnDeviceModeDto,
+    @Req() req: Request,
+  ) {
+    const device = requestDevice(req);
+    if (!device) {
+      throw new UnauthorizedException({
+        code: 'DEVICE_SIGNATURE_INVALID',
+        message: 'Sign the request with the device key.',
+      });
+    }
+    if (device.id !== deviceId) {
+      throw new ForbiddenException({
+        code: 'FORBIDDEN',
+        message: 'A device can only change itself.',
+      });
+    }
+    return this.devices.setOwnMode(device, dto.mode, auditContext(req));
   }
 }
 

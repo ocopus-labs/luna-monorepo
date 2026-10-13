@@ -548,6 +548,68 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     };
   }
 
+  /**
+   * A shared device setting what it opens as (NAT-04), from the app itself.
+   * The caller is the device (its signature, checked by the middleware, is
+   * the credential; revoked devices never get here). Scoped to the device's
+   * own row and its own business; a personal device has no server mode.
+   * Audited like a manager's change, with no user (`by: 'device'`).
+   */
+  async setOwnMode(
+    device: RequestDevice,
+    mode: DeviceMode,
+    ctx: DeviceAuditContext = {},
+    now: Date = new Date(),
+  ): Promise<DeviceHeartbeatResponseDto> {
+    if (device.kind !== 'shared' || !device.restaurantId)
+      throw DEVICE_NOT_FOUND();
+    const restaurantId = device.restaurantId;
+    const row = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.device.findFirst({
+        where: { id: device.id, restaurantId, kind: 'shared', revokedAt: null },
+      });
+      if (!before) throw DEVICE_NOT_FOUND();
+      if (before.mode === mode) {
+        return tx.device.update({
+          where: { id: before.id },
+          data: { lastSeenAt: now },
+        });
+      }
+      // The same scope on the write, so a revoke landing in between wins.
+      const written = await tx.device.updateMany({
+        where: { id: before.id, restaurantId, kind: 'shared', revokedAt: null },
+        data: { mode, lastSeenAt: now },
+      });
+      if (written.count !== 1) throw DEVICE_NOT_FOUND();
+      const updated = { ...before, mode, lastSeenAt: now };
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: null,
+          action: 'device.mode_changed',
+          resource: 'device',
+          resourceId: before.id,
+          details: {
+            by: 'device',
+            before: { mode: before.mode },
+            after: { mode: updated.mode },
+          },
+          ipAddress: ctx.ipAddress ?? undefined,
+          userAgent: ctx.userAgent ?? undefined,
+        },
+      });
+      return updated;
+    });
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind as DeviceKind,
+      mode: (row.mode as DeviceMode | null) ?? null,
+      businessId: row.restaurantId,
+      serverTime: now.toISOString(),
+    };
+  }
+
   // ── Personal devices (their owner) ─────────────────────────────────────
 
   async listPersonal(

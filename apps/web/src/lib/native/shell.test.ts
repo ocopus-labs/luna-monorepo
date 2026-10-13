@@ -3,7 +3,19 @@ import { backAction, hasInAppHistory, isClientTooOld, isRootPath, resolveDeepLin
 
 describe('hardware back button (NAT-03)', () => {
   it('treats sign-in, the account home and a business home as roots', () => {
-    for (const p of ['/', '/login', '/dashboard', '/dashboard/', '/consent', '/restaurant/acme']) {
+    for (const p of [
+      '/',
+      '/login',
+      '/dashboard',
+      '/dashboard/',
+      '/consent',
+      '/restaurant/acme',
+      // NAT-04: the app's start, the first-run mode picker and the mode homes.
+      '/start',
+      '/device',
+      '/restaurant/acme/captain',
+      '/cafe/acme/owner',
+    ]) {
       expect(isRootPath(p), p).toBe(true);
     }
     for (const p of [
@@ -12,6 +24,9 @@ describe('hardware back button (NAT-03)', () => {
       '/dashboard/security',
       '/admin/users',
       '/business/new',
+      '/invite/tok_123',
+      '/pair/ABCD-EFGH',
+      '/restaurant/acme/pos/menu',
     ]) {
       expect(isRootPath(p), p).toBe(false);
     }
@@ -53,12 +68,15 @@ describe('App Links (NAT-03)', () => {
     });
   });
 
-  it('sends links the app cannot open yet to the browser', () => {
+  it('opens invitations and pairing links in the app (NAT-04)', () => {
     expect(resolveDeepLink('https://app.example.in/invite/tok_123')).toEqual({
-      kind: 'browser',
-      url: 'https://app.example.in/invite/tok_123',
+      kind: 'navigate',
+      path: '/invite/tok_123',
     });
-    expect(resolveDeepLink('https://app.example.in/pair/ABCD-EFGH').kind).toBe('browser');
+    expect(resolveDeepLink('https://app.example.in/pair/ABCD-EFGH')).toEqual({
+      kind: 'navigate',
+      path: '/pair/ABCD-EFGH',
+    });
   });
 
   it('ignores anything that is not an https URL', () => {

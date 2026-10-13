@@ -36,6 +36,8 @@ describe('scripts/spa-routes.mjs', () => {
       '(public)/maintenance/+page.ts': '',
       '(public)/maintenance/+page.svelte': '',
       '(public)/credits/+page.svelte': '',
+      '(public)/invite/[token]/+page.svelte': '',
+      '(device)/pair/[[code]]/+page.svelte': '',
       '(store)/order/[slug]/+layout.server.ts': '',
       'launch/[[surface]]/+server.ts': '',
       'sw.js/+server.ts': '',
@@ -50,6 +52,9 @@ describe('scripts/spa-routes.mjs', () => {
     expect(has('(protected)/[business]/[slug]/pos/+layout.ts')).toBe(true);
     expect(has('(public)/maintenance/+page.ts')).toBe(true);
     expect(has('(public)/credits/+page.svelte')).toBe(true);
+    // NAT-04: invitations and device pairing open inside the app.
+    expect(has('(public)/invite/[token]/+page.svelte')).toBe(true);
+    expect(has('(device)/pair/[[code]]/+page.svelte')).toBe(true);
     expect(has('(public)/+page.svelte')).toBe(false);
     expect(has('(public)/display')).toBe(false);
     expect(has('(store)')).toBe(false);
@@ -57,7 +62,7 @@ describe('scripts/spa-routes.mjs', () => {
     expect(has('sw.js')).toBe(false);
     expect(has('(auth)/forget-password/+server.ts')).toBe(false);
     // The SPA's `/` (the web's is the public landing page).
-    expect(readFileSync(join(target, '+page.ts'), 'utf8')).toContain("redirect(307, '/dashboard')");
+    expect(readFileSync(join(target, '+page.ts'), 'utf8')).toContain("redirect(307, '/start')");
   });
 
   it('fails the build when a staff route loads on the server', () => {

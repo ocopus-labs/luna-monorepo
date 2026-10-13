@@ -52,6 +52,7 @@
     readTileDensity,
     setFavorite,
     callNumber,
+    shortOrderNumber,
     inventoryKeys,
     tileDensity,
     toPresentedError,
@@ -108,6 +109,7 @@
   import OpenOrdersPanel from './OpenOrdersPanel.svelte';
   import OnlineAppDialog from './OnlineAppDialog.svelte';
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
+  import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
   import { shortName, type TicketPromotions } from './promotions';
   import RedeemPointsSheet from './RedeemPointsSheet.svelte';
@@ -147,6 +149,16 @@
     clock?: ClockAccess | null;
     /** The `inventory` feature is on: stock states on tiles (inventory-brief §5.3). */
     stockOn?: boolean;
+    /**
+     * An order (or a later round) went to the kitchen. The Captain flow
+     * (NAT-04) takes the waiter back to the floor from here.
+     */
+    onSent?: (order: PosOrder, kind: 'order' | 'round') => void;
+    /**
+     * The page leaves the till after a send (Captain): the "sent" toast then
+     * offers no Pay action, which would point at a till that's gone.
+     */
+    leavesAfterSend?: boolean;
   }
 
   let {
@@ -159,6 +171,8 @@
     roleLabel,
     clock = null,
     stockOn = false,
+    onSent,
+    leavesAfterSend = false,
   }: Props = $props();
   // svelte-ignore state_referenced_locally
   const { businessId, currency, access } = page;
@@ -172,6 +186,8 @@
    * `stockOverride`. `run` is what happens on "Sell anyway".
    */
   let stockConfirm = $state.raw<{ what: string; run: () => void } | null>(null);
+  /** Unsent lines on this device when the till is opened for another table or round. */
+  let entryConfirm = $state.raw<{ lines: number; entry: TillEntry } | null>(null);
   const client = browserStaffClient();
   const queryClient = useQueryClient();
   // svelte-ignore state_referenced_locally
@@ -274,13 +290,22 @@
   onMount(() => {
     densitySetting = readTileDensity(browserStorage());
     printKotOnCreate = readPrintKotOnCreate(browserStorage());
-    if (initialTableId && access.tables) register.setTable(initialTableId);
-    if (initialRoundOrderId && access.addRounds) {
-      void fetchPosOrder(client, businessId, initialRoundOrderId)
-        .then((o) =>
-          startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }),
-        )
-        .catch(() => toast.error("Couldn't open that order to add items"));
+    // Opened for a table or a round (the Captain floor, the order page): a
+    // cart left on this device never moves silently onto another bill.
+    const entry: TillEntry = {
+      tableId: initialTableId && access.tables ? initialTableId : null,
+      roundOrderId: initialRoundOrderId && access.addRounds ? initialRoundOrderId : null,
+    };
+    const plan = planTillEntry(register.cart, entry);
+    if (plan.kind === 'apply') {
+      register.reset();
+      applyEntry(entry);
+    } else if (plan.kind === 'confirm') {
+      entryConfirm = { lines: plan.lines, entry };
+    } else if (plan.kind === 'blocked') {
+      toast.warning('An order is still being placed', {
+        description: 'Finish it on the till before starting another.',
+      });
     }
     const tickTimer = setInterval(() => (now = Date.now()), 30_000);
     let offlineTimer: ReturnType<typeof setTimeout> | undefined;
@@ -741,10 +766,13 @@
         : access.printKot
           ? 'The kitchen ticket is printing.'
           : undefined,
-      ...(access.pay ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } } : {}),
+      ...(access.pay && !leavesAfterSend
+        ? { action: { label: 'Pay', onClick: () => void openPay(order.id) } }
+        : {}),
     });
     lastUnpaid = order;
     focusSearch();
+    onSent?.(order, 'order');
   }
 
   /** A later round for an open order (`POST …/orders/:id/items`). */
@@ -770,6 +798,7 @@
         description: `${money(order.balanceDueMinor, order.currency)} now due.`,
       });
       focusSearch();
+      onSent?.(order, 'round');
     } catch (failure) {
       if (applyStockError(failure, () => void sendRound())) return;
       if (!applyLineError(failure)) createError = toPresentedError(failure).message;
@@ -1011,6 +1040,18 @@
 
   function focusSearch() {
     if (wide.current) queueMicrotask(() => searchRef?.focus());
+  }
+
+  /** Apply a `?table=` / `?addTo=` entry to an empty cart. */
+  function applyEntry(entry: TillEntry) {
+    if (entry.tableId) register.setTable(entry.tableId);
+    if (entry.roundOrderId) {
+      void fetchPosOrder(client, businessId, entry.roundOrderId)
+        .then((o) =>
+          startRound({ id: o.id, orderNumber: o.orderNumber, tableNumber: o.tableNumber }),
+        )
+        .catch(() => toast.error("Couldn't open that order to add items"));
+    }
   }
 
   function startRound(order: { id: string; orderNumber: string; tableNumber: string | null }) {
@@ -1977,6 +2018,35 @@
 {/if}
 <KotTicket {kot} timezone={page.timezone} bind:ref={kotElement} />
 <ShortcutsDialog open={helpOpen} onOpenChange={(o) => (helpOpen = o)} />
+
+<Dialog.Root open={!!entryConfirm} onOpenChange={(o) => !o && (entryConfirm = null)}>
+  <Dialog.Content class="max-w-sm">
+    <Dialog.Header>
+      <Dialog.Title>Discard the unsent order?</Dialog.Title>
+      <Dialog.Description>
+        The till still has {entryConfirm?.lines}
+        {entryConfirm?.lines === 1 ? 'item' : 'items'} that weren’t sent{register.cart.appendTo
+          ? ` for order ${shortOrderNumber(register.cart.appendTo.orderNumber)}`
+          : ''}. Discard them to start this one, or keep them and send them first.
+      </Dialog.Description>
+    </Dialog.Header>
+    <Dialog.Footer>
+      <Button variant="outline" size="touch" onclick={() => (entryConfirm = null)}>Keep them</Button
+      >
+      <Button
+        variant="destructive"
+        size="touch"
+        onclick={() => {
+          const entry = entryConfirm?.entry;
+          entryConfirm = null;
+          if (!entry) return;
+          register.reset();
+          applyEntry(entry);
+        }}>Discard</Button
+      >
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
 
 <Dialog.Root open={!!stockConfirm} onOpenChange={(o) => !o && (stockConfirm = null)}>
   <Dialog.Content class="max-w-sm">

@@ -8515,6 +8515,30 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/devices/{deviceId}/mode": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * What this shared device opens as (NAT-04): the app's own device settings
+         *     and the mode step right after pairing, before anyone has signed in. The
+         *     device's signature is the credential, like the heartbeat. A mode only
+         *     picks the start screen and the nav order; what anyone may do on the
+         *     device still comes from their own role, so no session is needed.
+         *     Audited. A personal device has no server mode (404 `DEVICE_NOT_FOUND`).
+         */
+        put: operations["DevicePublicController_setOwnMode"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/display/{slug}/queue": {
         parameters: {
             query?: never;
@@ -18189,6 +18213,10 @@ export interface components {
         SetOrderCouponDto: {
             code: string | null;
             expectedUpdatedAt?: string;
+        };
+        SetOwnDeviceModeDto: {
+            /** @enum {string} */
+            mode: "counter" | "captain" | "kitchen";
         };
         SetStaffCommissionDto: {
             /**
@@ -34695,6 +34723,31 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["DeviceHeartbeatDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeviceHeartbeatResponseDto"];
+                };
+            };
+        };
+    };
+    DevicePublicController_setOwnMode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                deviceId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetOwnDeviceModeDto"];
             };
         };
         responses: {

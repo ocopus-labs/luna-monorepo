@@ -1,0 +1,360 @@
+<script lang="ts">
+  import {
+    fetchOrders,
+    fetchPosTables,
+    ordersKeys,
+    posKeys,
+    shortOrderNumber,
+    toSectionState,
+    type PosTable,
+  } from '@ocopus/client-core';
+  import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
+  import { canDecidePendingOrder } from '@ocopus/domain/browser';
+  import {
+    Button,
+    ConnectionIndicator,
+    Dialog,
+    Icon,
+    SegmentedControl,
+    Skeleton,
+    TableTile,
+    cn,
+  } from '@ocopus/ui';
+  import { SvelteSet } from 'svelte/reactivity';
+  import { goto } from '$app/navigation';
+  import { page } from '$app/state';
+  import {
+    elapsedLabel,
+    floorAction,
+    floorSections,
+    floorStatus,
+    minutesSeated,
+    tillForRound,
+    tillForTable,
+  } from '$lib/captain/floor';
+  import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
+  import { money } from '$lib/pos/money';
+  import SectionView from '$lib/section/SectionView.svelte';
+  import StateNotice from '$lib/section/StateNotice.svelte';
+  import { browserStaffClient } from '$lib/session/staff';
+  import { useFloorLive } from '$lib/tables/live.svelte';
+  import type { PageProps } from './$types';
+
+  /**
+   * Captain (NAT-04, native-apps-brief §2.1): the waiter's phone. Table
+   * first: the floor as tiles, a free table opens the till for it (dine-in,
+   * that table), a table with an open order offers a round. After the send
+   * the till brings the waiter back here. A second tab holds the QR orders
+   * waiting to be accepted, for roles that may accept them. Same reads as
+   * the till and the approval queue, live over the floor room.
+   */
+  let { data }: PageProps = $props();
+  const c = $derived(data.captain);
+  const client = browserStaffClient();
+  const queryClient = useQueryClient();
+  const now = useNow(30_000);
+  const WARN_AFTER = 60;
+
+  const tables = createQuery(() => ({
+    queryKey: posKeys.tables(c?.businessId ?? ''),
+    queryFn: () => fetchPosTables(client, c!.businessId, c!.currency),
+    enabled: !!c?.allowed,
+    staleTime: 0,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  }));
+  const QUEUE_SIZE = 50;
+  const queue = createQuery(() => ({
+    queryKey: ordersKeys.approvals(c?.businessId ?? '', 0, QUEUE_SIZE),
+    queryFn: () =>
+      fetchOrders(
+        client,
+        c!.businessId,
+        { status: 'pending_approval', limit: QUEUE_SIZE, offset: 0 },
+        c!.timezone,
+      ),
+    enabled: !!c?.allowed && !!c?.approve,
+    refetchInterval: 30_000,
+    refetchOnWindowFocus: true,
+  }));
+
+  function refresh() {
+    if (!c) return;
+    void queryClient.invalidateQueries({ queryKey: posKeys.tables(c.businessId) });
+    if (c.approve) void queryClient.invalidateQueries({ queryKey: ordersKeys.all(c.businessId) });
+  }
+  const live = useFloorLive(() => (c?.allowed ? c.businessId : null), refresh);
+
+  let tab = $state<'tables' | 'qr'>(page.url.searchParams.get('tab') === 'qr' ? 'qr' : 'tables');
+  let section = $state<string | null>(null);
+  const list = $derived(tables.data ?? []);
+  const sections = $derived(floorSections(list));
+  const free = $derived(list.filter((t) => t.status === 'available').length);
+  const tablesState = $derived(toSectionState(tables, { isEmpty: () => list.length === 0 }));
+
+  const decided = new SvelteSet<string>();
+  const waiting = $derived((queue.data?.orders ?? []).filter((o) => !decided.has(o.id)));
+  const waitingCount = $derived(
+    queue.data ? Math.max(0, (queue.data.total ?? waiting.length) - decided.size) : null,
+  );
+  const queueState = $derived(toSectionState(queue, { isEmpty: () => waiting.length === 0 }));
+  let opened = $state<string | null>(null);
+  $effect(() => {
+    const ids = new Set((queue.data?.orders ?? []).map((o) => o.id));
+    for (const id of decided) if (!ids.has(id)) decided.delete(id);
+  });
+
+  let picked = $state<PosTable | null>(null);
+  let sheetOpen = $state(false);
+
+  function tap(t: PosTable) {
+    if (!c) return;
+    const action = floorAction(t);
+    if (action.kind === 'order') void goto(tillForTable(c.tenant, action.tableId));
+    else if (action.kind === 'open' || action.kind === 'start') {
+      picked = action.table;
+      sheetOpen = true;
+    }
+  }
+
+  function detail(t: PosTable): string {
+    const st = floorStatus(t);
+    if (st === 'free') return `${t.capacity} seats`;
+    if (st === 'occupied') {
+      if (t.session?.totalMinor != null && c) return money(t.session.totalMinor, c.currency);
+      return t.session
+        ? `${t.session.itemCount} ${t.session.itemCount === 1 ? 'item' : 'items'}`
+        : 'No order yet';
+    }
+    if (st === 'reserved') return 'Reserved';
+    return 'Out of service';
+  }
+</script>
+
+<svelte:head><title>Floor{c ? ` · ${c.businessName}` : ''}</title></svelte:head>
+
+{#if !c}
+  <!-- The tenant layout renders the business state. -->
+{:else if !c.allowed}
+  <StateNotice
+    icon="tables"
+    title="The floor isn’t open to you here"
+    body={c.reason === 'feature_disabled' || c.reason === 'feature_unavailable_for_type'
+      ? c.canEnableFeature
+        ? 'Turn on POS and Tables in Settings to take table orders from a phone.'
+        : 'An owner can turn on POS and Tables in Settings to take table orders from a phone.'
+      : 'Taking table orders needs the till and the floor. Ask an owner if you need them.'}
+    href={c.canEnableFeature ? `${c.tenant}/settings/features` : `${c.tenant}/dashboard`}
+    action={c.canEnableFeature ? 'Open Settings' : 'Go to the business home'}
+  />
+{:else}
+  <div class="flex flex-col gap-4 pb-4">
+    <header class="flex flex-col gap-3">
+      <div class="flex items-center justify-between gap-3">
+        <div class="flex min-w-0 flex-col">
+          <h1 class="text-[1.375rem] leading-7 font-semibold tracking-[-0.02em] text-foreground">
+            Floor
+          </h1>
+          <p class="text-sm text-muted-foreground tabular-nums">
+            {#if tables.data}{free} of {list.length} free{:else}&nbsp;{/if}
+          </p>
+        </div>
+        <ConnectionIndicator state={live.indicator} pollSeconds={30} compact class="shrink-0" />
+      </div>
+      {#if c.approve}
+        <SegmentedControl
+          size="touch"
+          block
+          aria-label="Floor or QR orders"
+          value={tab}
+          onValueChange={(v) => (tab = v === 'qr' ? 'qr' : 'tables')}
+          options={[
+            { value: 'tables', label: 'Tables', icon: 'tables' },
+            { value: 'qr', label: 'QR orders', icon: 'qr', count: waitingCount || null },
+          ]}
+        />
+      {/if}
+    </header>
+
+    {#if tab === 'tables' || !c.approve}
+      {#if sections.length > 1}
+        <div
+          class="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0"
+          role="group"
+          aria-label="Sections"
+        >
+          <Button
+            variant="outline"
+            class={cn(
+              'h-12 shrink-0 rounded-full px-4 shadow-none',
+              section === null && 'border-transparent bg-accent text-accent-foreground',
+            )}
+            aria-pressed={section === null}
+            onclick={() => (section = null)}
+          >
+            All <span class="text-xs text-muted-foreground tabular-nums">{list.length}</span>
+          </Button>
+          {#each sections as s (s)}
+            <Button
+              variant="outline"
+              class={cn(
+                'h-12 shrink-0 rounded-full px-4 shadow-none',
+                section === s && 'border-transparent bg-accent text-accent-foreground',
+              )}
+              aria-pressed={section === s}
+              onclick={() => (section = s)}
+            >
+              {s || 'Other'}
+              <span class="text-xs text-muted-foreground tabular-nums"
+                >{list.filter((t) => (t.section ?? '') === s).length}</span
+              >
+            </Button>
+          {/each}
+        </div>
+      {/if}
+
+      <SectionView
+        state={tablesState}
+        noun="the tables"
+        onRetry={() => tables.refetch()}
+        retrying={tables.isRefetching}
+        featureHref={c.canEnableFeature ? `${c.tenant}/settings/features` : null}
+        featureLabel="Tables"
+      >
+        {#snippet loading()}
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-3">
+            {#each Array.from({ length: 12 }, (_, i) => i) as i (i)}<Skeleton
+                class="h-24 rounded-2xl"
+              />{/each}
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          <StateNotice
+            icon="floor-plan"
+            title="No tables yet"
+            body="An owner or manager adds tables under Tables › Floor. Until then, orders can be taken at the till."
+            href="{c.tenant}/pos"
+            action="Open the till"
+          />
+        {/snippet}
+        {#snippet data(rows)}
+          <div class="flex flex-col gap-4">
+            <div class="grid grid-cols-[repeat(auto-fill,minmax(6rem,1fr))] gap-3">
+              {#each rows.filter((t) => section === null || (t.section ?? '') === section) as t (t.id)}
+                {@const st = floorStatus(t)}
+                {@const mins = minutesSeated(t, now.current)}
+                <TableTile
+                  name={t.name}
+                  status={st}
+                  detail={detail(t)}
+                  elapsed={st === 'occupied' ? elapsedLabel(mins) : null}
+                  warn={mins !== null && mins >= WARN_AFTER}
+                  selected={sheetOpen && picked?.id === t.id}
+                  onclick={() => tap(t)}
+                />
+              {/each}
+            </div>
+            <p class="text-[0.8125rem] leading-5 text-muted-foreground">
+              Tap a free table to take its order. Tap a busy one to add a round.
+            </p>
+          </div>
+        {/snippet}
+      </SectionView>
+    {:else}
+      <SectionView
+        state={queueState}
+        noun="the QR orders"
+        onRetry={() => queue.refetch()}
+        retrying={queue.isRefetching}
+      >
+        {#snippet loading()}
+          <div class="flex flex-col divide-y border-y">
+            {#each [0, 1, 2] as i (i)}
+              <div class="flex items-center gap-3 py-4">
+                <Skeleton class="size-11 rounded-lg" />
+                <div class="flex flex-1 flex-col gap-2">
+                  <Skeleton class="h-5 w-32" /><Skeleton class="h-4 w-48" />
+                </div>
+              </div>
+            {/each}
+          </div>
+        {/snippet}
+        {#snippet empty()}
+          <StateNotice
+            icon="qr"
+            title="No QR orders waiting"
+            body="When a guest orders from the table’s QR code, it waits here for someone to accept it. Accepted orders go to the kitchen."
+          />
+        {/snippet}
+        {#snippet data()}
+          <ul class="flex flex-col divide-y border-y">
+            {#each waiting as order (order.id)}
+              <li>
+                <ApprovalRow
+                  {order}
+                  href="{c.tenant}/orders/{order.id}"
+                  now={now.current}
+                  businessId={c.businessId}
+                  {client}
+                  canDecide={canDecidePendingOrder(c.role, order)}
+                  expanded={opened === order.id}
+                  compact
+                  onToggle={() => (opened = opened === order.id ? null : order.id)}
+                  onDecided={(id) => {
+                    decided.add(id);
+                    refresh();
+                  }}
+                  onChanged={refresh}
+                />
+              </li>
+            {/each}
+          </ul>
+        {/snippet}
+      </SectionView>
+    {/if}
+  </div>
+
+  <Dialog.Root bind:open={sheetOpen}>
+    <Dialog.Content class="max-w-md">
+      {#if picked}
+        {@const s = picked.session}
+        {@const mins = minutesSeated(picked, now.current)}
+        <Dialog.Header>
+          <Dialog.Title>
+            {picked.name}{#if s}{' · Order '}<span class="font-mono"
+                >{shortOrderNumber(s.orderNumber)}</span
+              >{/if}
+          </Dialog.Title>
+          <Dialog.Description>
+            {#if s}
+              {s.itemCount}
+              {s.itemCount === 1 ? 'item' : 'items'}{mins !== null
+                ? ` · seated ${elapsedLabel(mins)}`
+                : ''}{s.totalMinor != null ? ` · ${money(s.totalMinor, c.currency)}` : ''}
+            {:else}
+              {floorStatus(picked) === 'reserved'
+                ? 'Reserved, no order yet.'
+                : 'Seated, no order yet.'}
+            {/if}
+          </Dialog.Description>
+        </Dialog.Header>
+        <div class="flex flex-col gap-3">
+          {#if s && c.addRounds}
+            <Button size="lg" block href={tillForRound(c.tenant, s.orderId)}>
+              <Icon name="plus" size={20} />Add a round
+            </Button>
+          {:else if !s}
+            <Button size="lg" block href={tillForTable(c.tenant, picked.id)}>
+              <Icon name="plus" size={20} />Start an order
+            </Button>
+          {/if}
+          {#if s && c.ordersRead}
+            <Button size="lg" variant="outline" block href="{c.tenant}/orders/{s.orderId}">
+              <Icon name="orders" size={20} />Open the order
+            </Button>
+          {/if}
+        </div>
+      {/if}
+    </Dialog.Content>
+  </Dialog.Root>
+{/if}
