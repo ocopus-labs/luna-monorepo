@@ -78,6 +78,28 @@ export const DEVICE_HEADERS = {
   appVersion: 'x-ocopus-device-version',
 } as const;
 
+/**
+ * The app build a native client sends on every API call
+ * (tauri-offline-brief §3.12, native-apps-brief §7.1): `<channel>/<version>`,
+ * e.g. `desktop/1.4.2`, `android/0.1.0`, `ios/1.0.0`. The API will compare it
+ * with a per-channel minimum and answer {@link CLIENT_TOO_OLD_STATUS} below
+ * it. TODO(TAURI-04): the API side (`minVersion` per channel and the 426) is
+ * not built yet; today the API only lets the header through CORS.
+ */
+export const CLIENT_HEADER = 'x-ocopus-client';
+
+/** Native app channels for {@link CLIENT_HEADER}. */
+export const CLIENT_CHANNELS = ['desktop', 'android', 'ios'] as const;
+export type ClientChannel = (typeof CLIENT_CHANNELS)[number];
+
+/** `android` + `0.1.0` → `android/0.1.0`. */
+export function clientHeaderValue(channel: ClientChannel, version: string): string {
+  return `${channel}/${version.trim().slice(0, 32) || '0.0.0'}`;
+}
+
+/** HTTP status the API answers when the app build is below the minimum (426 Upgrade Required). */
+export const CLIENT_TOO_OLD_STATUS = 426;
+
 /** The `id` a personal device signs with before it has one. */
 export const DEVICE_ENROLL_ID = 'enroll';
 

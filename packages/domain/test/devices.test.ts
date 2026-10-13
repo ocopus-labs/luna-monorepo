@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  CLIENT_HEADER,
   PAIRING_CODE_ALPHABET,
+  clientHeaderValue,
   deviceSigningPayload,
   devicePairingPayload,
   formatPairingCode,
@@ -40,5 +42,14 @@ describe('signing payloads', () => {
     expect(devicePairingPayload({ code: 'ABCDEFGH', timestamp: 7, publicKey: 'k' })).toBe(
       'ocopus-device-register-v1\nABCDEFGH\n7\nk',
     );
+  });
+});
+
+describe('client build header (tauri-offline-brief §3.12)', () => {
+  it('is <channel>/<version>, trimmed and capped', () => {
+    expect(CLIENT_HEADER).toBe('x-ocopus-client');
+    expect(clientHeaderValue('android', '0.1.0')).toBe('android/0.1.0');
+    expect(clientHeaderValue('desktop', '  ')).toBe('desktop/0.0.0');
+    expect(clientHeaderValue('ios', '1'.repeat(40))).toBe(`ios/${'1'.repeat(32)}`);
   });
 });

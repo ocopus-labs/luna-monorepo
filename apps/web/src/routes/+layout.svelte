@@ -2,13 +2,15 @@
   import '@fontsource-variable/inter';
   import '../app.css';
   import type { Snippet } from 'svelte';
-  import { createQueryClient } from '@ocopus/client-core';
+  import { onMount } from 'svelte';
+  import { createQueryClient, detectRuntime } from '@ocopus/client-core';
   import { QueryClientProvider } from '@ocopus/client-core/svelte';
   import { Toaster } from '@ocopus/ui';
   import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
   import { browser } from '$app/environment';
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
+  import ClientTooOld from '$lib/native/ClientTooOld.svelte';
   import { IS_SPA } from '$lib/platform';
   import { rememberBootPalette } from '$lib/shell/theme';
 
@@ -28,6 +30,14 @@
     if (IS_SPA && business) rememberBootPalette(business);
   });
 
+  // The Android app (NAT-03): back button, App Links and bar colours. A
+  // lazy chunk, loaded only inside the app; the web build never fetches it.
+  onMount(() => {
+    if (IS_SPA && detectRuntime() === 'capacitor-android') {
+      void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
+    }
+  });
+
   const queryClient = createQueryClient({
     defaultOptions: { queries: { enabled: browser } },
   });
@@ -40,4 +50,5 @@
 <QueryClientProvider client={queryClient}>
   {@render children()}
   <Toaster />
+  {#if IS_SPA}<ClientTooOld />{/if}
 </QueryClientProvider>

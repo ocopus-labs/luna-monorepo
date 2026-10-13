@@ -42,7 +42,13 @@
     },
     "build": {
       "dependsOn": ["^build", "db:generate"],
-      "inputs": ["$TURBO_DEFAULT$", "!**/*.spec.ts", "!test/**", "!.env*", ".env.example"],
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "!**/*.spec.ts",
+        "!test/**",
+        "!.env*",
+        ".env.example"
+      ],
       "outputs": ["dist/**"]
     },
     "web#build": {
@@ -69,6 +75,40 @@
         "PUBLIC_DISTRIBUTION"
       ],
       "passThroughEnv": ["GIT_SHA", "KIT_OUT_DIR"]
+    },
+    "mobile#mobile:sync": {
+      "dependsOn": ["web#build:spa"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "JAVA_HOME",
+        "MOBILE_APP_LINK_HOST"
+      ]
+    },
+    "mobile#mobile:build": {
+      "dependsOn": ["web#build:spa"],
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "JAVA_HOME",
+        "LOCALAPPDATA",
+        "MOBILE_APP_LINK_HOST",
+        "MOBILE_RELEASE"
+      ]
+    },
+    "mobile#mobile:test": {
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": [
+        "ANDROID_HOME",
+        "ANDROID_SDK_ROOT",
+        "JAVA_HOME",
+        "LOCALAPPDATA"
+      ]
     },
     "marketing#build": {
       "dependsOn": ["^build"],

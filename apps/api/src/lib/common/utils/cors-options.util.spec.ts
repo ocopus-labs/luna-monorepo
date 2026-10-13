@@ -58,6 +58,40 @@ describe('native app origins', () => {
     });
   });
 
+  it('lets the app build header (x-ocopus-client) through a native preflight (NAT-03)', () => {
+    const preflight = corsOptionsFor({
+      method: 'OPTIONS',
+      originalUrl: '/api/v1/account/dashboard',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-headers':
+          'authorization, x-ocopus-client, x-ocopus-device-sig',
+      },
+    });
+    expect(preflight).toEqual({ origin: false });
+    process.env.NATIVE_APP_ORIGINS = 'https://localhost';
+    const allowed = corsOptionsFor({
+      method: 'OPTIONS',
+      originalUrl: '/api/v1/account/dashboard',
+      headers: {
+        origin: 'https://localhost',
+        'access-control-request-headers':
+          'authorization, x-ocopus-client, x-ocopus-device-sig',
+      },
+    });
+    expect(allowed).toMatchObject({
+      origin: 'https://localhost',
+      credentials: false,
+    });
+    for (const header of [
+      'x-ocopus-client',
+      'x-ocopus-device-sig',
+      'authorization',
+    ]) {
+      expect(allowed.allowedHeaders).toContain(header);
+    }
+  });
+
   it('refuses a native origin without device headers (never cookie-trusted)', () => {
     expect(
       corsOptionsFor({

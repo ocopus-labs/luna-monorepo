@@ -16,6 +16,7 @@
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import PasswordSection from '$lib/account/security/PasswordSection.svelte';
+  import PersonalDevices from '$lib/account/security/PersonalDevices.svelte';
   import SessionsList from '$lib/account/security/SessionsList.svelte';
   import TwoFactorDialog from '$lib/account/security/TwoFactorDialog.svelte';
   import { publicEnv } from '$lib/env';
@@ -285,6 +286,14 @@
         <p class="text-sm text-muted-foreground">Only this device is signed in.</p>
       {/if}
     {/if}
+  </SettingsSection>
+
+  <SettingsSection
+    id="phones"
+    title="Your phones"
+    description="The Android app on your own phone or tablet. Each one is tied to its own key; remove one you've lost or replaced."
+  >
+    <PersonalDevices />
   </SettingsSection>
 
   <SettingsSection

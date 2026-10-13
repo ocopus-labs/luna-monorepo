@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import { backAction, hasInAppHistory, isClientTooOld, isRootPath, resolveDeepLink } from './shell';
+
+describe('hardware back button (NAT-03)', () => {
+  it('treats sign-in, the account home and a business home as roots', () => {
+    for (const p of ['/', '/login', '/dashboard', '/dashboard/', '/consent', '/restaurant/acme']) {
+      expect(isRootPath(p), p).toBe(true);
+    }
+    for (const p of [
+      '/restaurant/acme/pos',
+      '/restaurant/acme/orders/123',
+      '/dashboard/security',
+      '/admin/users',
+      '/business/new',
+    ]) {
+      expect(isRootPath(p), p).toBe(false);
+    }
+  });
+
+  it('closes an open overlay first, then goes back, and leaves the app at a root', () => {
+    expect(
+      backAction({ pathname: '/restaurant/acme/pos', canGoBack: true, overlayOpen: true }),
+    ).toBe('close-overlay');
+    expect(
+      backAction({ pathname: '/restaurant/acme/pos', canGoBack: true, overlayOpen: false }),
+    ).toBe('history-back');
+    expect(backAction({ pathname: '/restaurant/acme', canGoBack: true, overlayOpen: false })).toBe(
+      'exit',
+    );
+    // Nothing to go back to (a deep link opened the app): leave.
+    expect(
+      backAction({ pathname: '/restaurant/acme/pos', canGoBack: false, overlayOpen: false }),
+    ).toBe('exit');
+  });
+});
+
+describe('in-app history', () => {
+  it('counts SvelteKit pushes past the session start, not the WebView flag', () => {
+    expect(hasInAppHistory({ 'sveltekit:history': 1005 }, 1003)).toBe(true);
+    expect(hasInAppHistory({ 'sveltekit:history': 1003 }, 1003)).toBe(false);
+    expect(hasInAppHistory(null, 1003)).toBe(false);
+    expect(hasInAppHistory({ 'sveltekit:history': 1005 }, null)).toBe(false);
+  });
+});
+
+describe('App Links (NAT-03)', () => {
+  it('navigates in-app to the path, query and hash of an https link', () => {
+    expect(
+      resolveDeepLink('https://app.example.in/restaurant/acme/orders?status=open#top'),
+    ).toEqual({
+      kind: 'navigate',
+      path: '/restaurant/acme/orders?status=open#top',
+    });
+  });
+
+  it('sends links the app cannot open yet to the browser', () => {
+    expect(resolveDeepLink('https://app.example.in/invite/tok_123')).toEqual({
+      kind: 'browser',
+      url: 'https://app.example.in/invite/tok_123',
+    });
+    expect(resolveDeepLink('https://app.example.in/pair/ABCD-EFGH').kind).toBe('browser');
+  });
+
+  it('ignores anything that is not an https URL', () => {
+    expect(resolveDeepLink('javascript:alert(1)')).toEqual({ kind: 'ignore' });
+    expect(resolveDeepLink('http://app.example.in/x')).toEqual({ kind: 'ignore' });
+    expect(resolveDeepLink('not a url')).toEqual({ kind: 'ignore' });
+  });
+});
+
+describe('426 (tauri-offline-brief §3.12)', () => {
+  it('only 426 means the app build is too old', () => {
+    expect(isClientTooOld(426)).toBe(true);
+    expect(isClientTooOld(401)).toBe(false);
+  });
+});

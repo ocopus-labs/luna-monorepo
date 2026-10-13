@@ -1,0 +1,138 @@
+/**
+ * `@ocopus/capacitor-device` (NAT-03, native-apps-brief §4.3): the staff
+ * app's device identity and secrets on Android.
+ *
+ * - **Session token**: the Better Auth bearer token, encrypted with an
+ *   AES-256-GCM key that lives in the Android Keystore (never exportable);
+ *   only the ciphertext is in app-private storage, which is excluded from
+ *   backups. Never `localStorage` or `@capacitor/preferences`.
+ * - **Device key**: a P-256 signing key generated inside the Keystore
+ *   (StrongBox when the device has one, else the TEE). The private key never
+ *   leaves it: JS passes the bytes to sign (`deviceSigningPayload` from
+ *   `@ocopus/domain`) and gets a base64url raw `r||s` signature, the format
+ *   the API verifies (TAURI-03 `device-auth.ts`).
+ * - **Device id**: the registered id (not a secret).
+ * - **Biometric gate** (optional, API only): when on, the token can't be read
+ *   until the user passes the system biometric / screen-lock prompt; NAT-08's
+ *   owner re-lock builds its UI on this.
+ *
+ * The method shapes are a superset of client-core's `NativeDeviceBridge`, so
+ * `keystoreStores(OcopusDevice)` gives the bearer transport its stores.
+ */
+
+export type KeySecurity = 'strongbox' | 'tee' | 'software' | 'unknown';
+
+export interface DeviceKeyInfo {
+  /** Always `p256` on Android (StrongBox and every TEE support it; Ed25519 they don't). */
+  algorithm: 'p256';
+  /** base64 (not url) SPKI DER, as `x-ocopus-device-key` carries it. */
+  publicKey: string;
+  security: KeySecurity;
+}
+
+export interface AppInfo {
+  platform: 'android';
+  /** The applicationId (NAT-01 / D-N19: not final). */
+  appId: string;
+  /** versionName, e.g. `0.1.0`. */
+  version: string;
+  /** versionCode. */
+  build: number;
+  /** "Pixel Tablet". */
+  model: string;
+  manufacturer: string;
+  /** Android release, e.g. `16`. */
+  osVersion: string;
+  sdkInt: number;
+  /** The WebView provider package and version, e.g. `com.google.android.webview` `141.0.7390.0`. */
+  webViewPackage: string | null;
+  webViewVersion: string | null;
+  /** Major version, or 0 when unknown. */
+  webViewMajor: number;
+  /** The minimum WebView major the app runs on (native-apps-brief §3.4). */
+  minWebViewMajor: number;
+  hasStrongBox: boolean;
+}
+
+export type BiometricUnavailableReason =
+  | 'no_hardware'
+  | 'hardware_unavailable'
+  | 'none_enrolled'
+  | 'security_update_required'
+  | 'unsupported'
+  | 'unknown';
+
+export interface BiometricStatus {
+  /** A strong biometric or the device screen lock can authenticate now. */
+  available: boolean;
+  reason?: BiometricUnavailableReason;
+  /** Whether the gate on the session token is on. */
+  gateEnabled: boolean;
+  /** Whether the gate is currently unlocked for this app process. */
+  unlocked: boolean;
+}
+
+export interface AuthenticateOptions {
+  title?: string;
+  subtitle?: string;
+}
+
+/**
+ * Error codes the plugin rejects with (`error.code`):
+ * - `LOCKED`: the biometric gate is on and the user cancelled the prompt.
+ * - `NO_KEY`: `sign` before `createDeviceKey`.
+ * - `KEYSTORE`: the Keystore refused (key invalidated, device reset).
+ * - `BIOMETRIC_UNAVAILABLE`, `BIOMETRIC_CANCELLED`, `BIOMETRIC_FAILED`.
+ */
+export type OcopusDeviceErrorCode =
+  | 'LOCKED'
+  | 'NO_KEY'
+  | 'KEYSTORE'
+  | 'BIOMETRIC_UNAVAILABLE'
+  | 'BIOMETRIC_CANCELLED'
+  | 'BIOMETRIC_FAILED';
+
+export interface SystemBarsTheme {
+  /** The page background behind the status and navigation bars, `#rrggbb`. */
+  color: string;
+  /** Dark page: light bar icons. */
+  dark: boolean;
+}
+
+export interface OcopusDevicePlugin {
+  // Session token (Keystore-wrapped)
+  /** With the biometric gate on and locked, shows the prompt first (rejects `LOCKED` on cancel). */
+  getSessionToken(): Promise<{ token: string | null }>;
+  setSessionToken(options: { token: string }): Promise<void>;
+  clearSessionToken(): Promise<void>;
+
+  // Device id
+  getDeviceId(): Promise<{ deviceId: string | null }>;
+  setDeviceId(options: { deviceId: string }): Promise<void>;
+  clearDeviceId(): Promise<void>;
+
+  // Device key (Keystore, StrongBox when available)
+  getDeviceKey(): Promise<{ key: DeviceKeyInfo | null }>;
+  createDeviceKey(): Promise<{ key: DeviceKeyInfo }>;
+  clearDeviceKey(): Promise<void>;
+  /** base64url raw r||s (64 bytes) ECDSA-SHA256 signature of `payload` (UTF-8). */
+  sign(options: { payload: string }): Promise<{ signature: string }>;
+
+  // Biometric gate (optional)
+  biometricStatus(): Promise<BiometricStatus>;
+  /** Show the system prompt (strong biometric or screen lock). Resolves on success. */
+  authenticate(options?: AuthenticateOptions): Promise<void>;
+  /** Turn the token gate on or off. Turning it on needs a successful prompt first. */
+  setBiometricGate(options: { enabled: boolean } & AuthenticateOptions): Promise<void>;
+  /** Lock the gate now (it also locks after 5 minutes in the background). */
+  lock(): Promise<void>;
+
+  // Shell
+  getInfo(): Promise<AppInfo>;
+  /** Colour the status and navigation bar areas to match the page (edge-to-edge, NAT-03). */
+  setSystemBarsTheme(options: SystemBarsTheme): Promise<void>;
+  /** Open a URL in the user's browser, never back in this app (App Links). */
+  openInBrowser(options: { url: string }): Promise<void>;
+  /** Open this app's store listing (the 426 "update the app" screen). */
+  openStoreListing(): Promise<void>;
+}

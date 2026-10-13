@@ -1,16 +1,21 @@
 import { browser, version } from '$app/environment';
-import { DEVICE_PLATFORM_LABELS } from '@ocopus/domain/browser';
+import { DEVICE_PLATFORM_LABELS, clientHeaderValue } from '@ocopus/domain/browser';
 import {
   browserStorage,
   createBearerTransport,
+  deferredBridge,
   detectDevicePlatform,
+  detectRuntime,
   indexedDbDeviceKeyStore,
+  keystoreStores,
   setSocketAuthProvider,
   webDeviceIdStore,
   webSessionTokenStore,
   type BearerTransport,
+  type BearerTransportOptions,
 } from '@ocopus/client-core';
 import { publicEnv } from '$lib/env';
+import { markClientTooOld } from '$lib/native/client-update.svelte';
 import { IS_SPA } from '$lib/platform';
 
 /**
@@ -24,9 +29,14 @@ import { IS_SPA } from '$lib/platform';
  * API (a reverse proxy in front of both). When it isn't (the Tauri and
  * Capacitor shells, a static host), cookies can't reach the API, so it uses
  * the TAURI-03 device-bound bearer session through client-core's bearer
- * transport. The token sits in browser storage behind `SessionTokenStore`
- * for now; the native shells swap in their OS keystore store
- * (TODO(TAURI-04, NAT-03)), and the device key behind `DeviceKeyStore`.
+ * transport. Where its token, device key and device id live depends on the
+ * shell, detected at runtime so one SPA artefact serves all of them:
+ *
+ * - the Android app (Capacitor, NAT-03): the Android Keystore, through the
+ *   `@ocopus/capacitor-device` plugin, loaded lazily (`$lib/native/capacitor`);
+ *   it also sends `x-ocopus-client: android/<version>`;
+ * - a plain browser (a static host; the Tauri app until TAURI-04 implements
+ *   the same native bridge): browser storage and a WebCrypto key in IndexedDB.
  */
 
 /** The API origin the browser calls (`''` = same origin). */
@@ -51,6 +61,42 @@ export function usesBearer(): boolean {
 
 let transport: BearerTransport | null | undefined;
 
+/** An SPA in a plain browser: web storage and a WebCrypto key (TAURI-02). */
+function browserOptions(): BearerTransportOptions {
+  const areas = browserStorage();
+  const platform = detectDevicePlatform(navigator.userAgent);
+  return {
+    tokens: webSessionTokenStore(areas),
+    keys: indexedDbDeviceKeyStore(),
+    deviceIds: webDeviceIdStore(areas),
+    platform,
+    deviceName: `${publicEnv().PUBLIC_APP_NAME} on ${DEVICE_PLATFORM_LABELS[platform]}`,
+    appVersion: version.slice(0, 32),
+    onClientTooOld: markClientTooOld,
+  };
+}
+
+/**
+ * The Android app (NAT-03): everything in the Android Keystore through the
+ * device plugin. The plugin chunk loads on the first request, never in a
+ * browser.
+ */
+function androidOptions(): BearerTransportOptions {
+  const native = () => import('$lib/native/capacitor');
+  const info = async () => (await native()).appInfo();
+  return {
+    ...keystoreStores(deferredBridge(async () => (await native()).deviceBridge())),
+    platform: 'android',
+    // "Luna on Pixel Tablet" in Settings › Devices.
+    deviceName: async () => `${publicEnv().PUBLIC_APP_NAME} on ${(await info()).model}`,
+    // The installed app's version, not the web bundle's SHA: it is what
+    // the store, Settings › Devices and the API's minimum compare.
+    appVersion: async () => (await info()).version,
+    client: async () => clientHeaderValue('android', (await info()).version),
+    onClientTooOld: markClientTooOld,
+  };
+}
+
 /** The page's bearer transport, or null when it uses the session cookie. */
 export function bearerTransport(): BearerTransport | null {
   if (transport !== undefined) return transport;
@@ -58,17 +104,9 @@ export function bearerTransport(): BearerTransport | null {
     transport = null;
     return transport;
   }
-  const areas = browserStorage();
-  const platform = detectDevicePlatform(navigator.userAgent);
-  const t = createBearerTransport({
-    // TODO(TAURI-04, NAT-03): the shells inject keystore-backed stores here.
-    tokens: webSessionTokenStore(areas),
-    keys: indexedDbDeviceKeyStore(),
-    deviceIds: webDeviceIdStore(areas),
-    platform,
-    deviceName: `${publicEnv().PUBLIC_APP_NAME} on ${DEVICE_PLATFORM_LABELS[platform]}`,
-    appVersion: version.slice(0, 32),
-  });
+  const t = createBearerTransport(
+    detectRuntime() === 'capacitor-android' ? androidOptions() : browserOptions(),
+  );
   // Staff sockets authenticate with the same session (token + signature).
   setSocketAuthProvider(async () => {
     const auth = await t.socketAuth();

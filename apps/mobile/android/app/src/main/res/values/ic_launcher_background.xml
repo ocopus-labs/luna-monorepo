@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Brand ink (packages/brand colors.ink). -->
+    <color name="ic_launcher_background">#151719</color>
+</resources>

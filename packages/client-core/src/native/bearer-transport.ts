@@ -1,11 +1,13 @@
 import {
+  CLIENT_HEADER,
+  CLIENT_TOO_OLD_STATUS,
   DEVICE_ENROLL_ID,
   DEVICE_HEADERS,
   DEVICE_SOCKET_SIGNING,
   deviceSigningPayload,
   type DevicePlatform,
 } from '@ocopus/domain/browser';
-import type { DeviceIdStore, DeviceKeyStore, SessionTokenStore } from './stores';
+import type { DeviceIdStore, DeviceKey, DeviceKeyStore, SessionTokenStore } from './stores';
 
 /**
  * The SPA build's API transport (TAURI-02 over the TAURI-03 API): a device-
@@ -38,11 +40,38 @@ export interface BearerTransportOptions {
   deviceIds: DeviceIdStore;
   /** Sent on enrolment only (`x-ocopus-device-platform`). */
   platform: DevicePlatform;
-  /** A name for Settings › Devices on enrolment ("Chrome on Windows"). */
-  deviceName?: string;
-  /** `x-ocopus-device-version`, optional on every request. */
-  appVersion?: string;
+  /**
+   * A name for Settings › Devices on enrolment ("Chrome on Windows"). A
+   * function is called once, on first use (a native shell asks its plugin).
+   */
+  deviceName?: LazyString;
+  /** `x-ocopus-device-version`, optional on every request. Same lazy rule. */
+  appVersion?: LazyString;
+  /**
+   * `x-ocopus-client` (`android/0.1.0`, tauri-offline-brief §3.12): the app
+   * build, on every request. Native shells only. Same lazy rule.
+   */
+  client?: LazyString;
+  /**
+   * Called when the API answers `426` (the app build is below its minimum,
+   * §3.12): the app shows "update the app" instead of the screen.
+   */
+  onClientTooOld?: (response: Response) => void;
   now?: () => number;
+}
+
+/** A value, or a function that resolves it once (memoised). */
+export type LazyString = string | (() => Promise<string | undefined> | string | undefined);
+
+function lazy(value: LazyString | undefined): () => Promise<string | undefined> {
+  if (typeof value !== 'function') return async () => value;
+  let pending: Promise<string | undefined> | null = null;
+  return () => {
+    pending ??= Promise.resolve()
+      .then(value)
+      .catch(() => undefined);
+    return pending;
+  };
 }
 
 /** What a native socket sends as Socket.IO `auth` (TAURI-03, brief §3.3 step 4). */
@@ -82,8 +111,27 @@ async function errorCode(response: Response): Promise<string | null> {
 export function createBearerTransport(options: BearerTransportOptions): BearerTransport {
   const now = options.now ?? Date.now;
   const { tokens, keys, deviceIds } = options;
+  const deviceName = lazy(options.deviceName);
+  const appVersion = lazy(options.appVersion);
+  const client = lazy(options.client);
 
-  const key = async () => (await keys.load()) ?? (await keys.create());
+  // One load-or-create at a time: the first page load fires several requests
+  // at once, and each creating its own key would leave signatures from keys
+  // that were already replaced (the API then refuses them).
+  let pendingKey: Promise<DeviceKey> | null = null;
+  const key = (): Promise<DeviceKey> => {
+    pendingKey ??= (async () => (await keys.load()) ?? (await keys.create()))().catch(
+      (error: unknown) => {
+        pendingKey = null;
+        throw error;
+      },
+    );
+    return pendingKey;
+  };
+  const retireKey = async () => {
+    pendingKey = null;
+    await keys.clear();
+  };
 
   async function deviceHeaders(method: string, path: string): Promise<Record<string, string>> {
     const signer = await key();
@@ -101,9 +149,13 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     if (!id) {
       headers[DEVICE_HEADERS.key] = `${signer.algorithm}:${signer.publicKey}`;
       headers[DEVICE_HEADERS.platform] = options.platform;
-      if (options.deviceName) headers[DEVICE_HEADERS.name] = encodeURIComponent(options.deviceName);
+      const name = await deviceName();
+      if (name) headers[DEVICE_HEADERS.name] = encodeURIComponent(name);
     }
-    if (options.appVersion) headers[DEVICE_HEADERS.appVersion] = options.appVersion;
+    const version = await appVersion();
+    if (version) headers[DEVICE_HEADERS.appVersion] = version;
+    const build = await client();
+    if (build) headers[CLIENT_HEADER] = build;
     return headers;
   }
 
@@ -119,7 +171,7 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     // Enrol again on the next sign-in; a removed device's key is retired too.
     await tokens.clear();
     if (signedWithId) await deviceIds.clear();
-    if (code === 'DEVICE_REVOKED') await keys.clear();
+    if (code === 'DEVICE_REVOKED') await retireKey();
   }
 
   return {
@@ -136,6 +188,7 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
         else headers.delete('authorization');
         const response = await fetchImpl(new Request(request, { headers, credentials: 'omit' }));
         await capture(response, signed[DEVICE_HEADERS.id] !== DEVICE_ENROLL_ID);
+        if (response.status === CLIENT_TOO_OLD_STATUS) options.onClientTooOld?.(response);
         return response;
       };
     },

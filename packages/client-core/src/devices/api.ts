@@ -14,8 +14,12 @@ export type PairingCode = Schema<'PairingCodeResponseDto'>;
 export type PairingCodeStatus = Schema<'PairingCodeStatusResponseDto'>;
 export type DevicePatch = Schema<'UpdateDeviceDto'>;
 
+export type PersonalDeviceList = Schema<'PersonalDeviceListResponseDto'>;
+
 export const devicesKeys = {
   list: (businessId: string) => ['biz', businessId, 'devices'] as const,
+  /** The caller's own phones (account-scoped, `kind: personal`). */
+  personal: () => ['account', 'devices'] as const,
   pairing: (businessId: string, codeId: string) =>
     ['biz', businessId, 'devices', 'pairing', codeId] as const,
 };
@@ -78,6 +82,27 @@ export async function revokeDevice(
   return unwrap(
     client.api.DELETE('/api/v1/business/{businessId}/devices/{deviceId}', {
       params: { path: { businessId, deviceId }, query: { wipe } },
+    }),
+  );
+}
+
+/**
+ * The caller's own phones (native-apps-brief §4.3, NAT-03): the app enrols a
+ * personal device on sign-in; it belongs to the user, not to a business, so
+ * it lists under the account, not under Settings › Devices.
+ */
+export async function fetchPersonalDevices(client: PolicyClient): Promise<PersonalDeviceList> {
+  return unwrap(client.api.GET('/api/v1/account/devices'));
+}
+
+/** Remove one of your phones: it is signed out everywhere at once. */
+export async function revokePersonalDevice(
+  client: PolicyClient,
+  deviceId: string,
+): Promise<DeviceRow> {
+  return unwrap(
+    client.api.DELETE('/api/v1/account/devices/{deviceId}', {
+      params: { path: { deviceId } },
     }),
   );
 }

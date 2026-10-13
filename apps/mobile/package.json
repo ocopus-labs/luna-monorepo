@@ -1,0 +1,36 @@
+{
+  "name": "mobile",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Luna staff app for Android (NAT-03): a Capacitor 8 shell around the TAURI-02 SPA build (apps/web/build-spa). iOS is NAT-10.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "mobile:sync": "node scripts/mobile.mjs sync",
+    "mobile:build": "node scripts/mobile.mjs build",
+    "mobile:test": "node scripts/mobile.mjs test",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "icons": "node scripts/icons.mjs",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@capacitor/android": "8.5.3",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.5.3",
+    "@ocopus/capacitor-device": "workspace:*"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3",
+    "@ocopus/brand": "workspace:*",
+    "@ocopus/config": "workspace:*",
+    "@types/node": "^24.19.1",
+    "prettier": "^3.9.9",
+    "sharp": "^0.35.5",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

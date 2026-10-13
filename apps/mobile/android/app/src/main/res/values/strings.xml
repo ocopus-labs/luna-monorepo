@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- app_name comes from app-identity.properties (resValue in app/build.gradle). -->
+
+    <!-- The WebView floor screen (native-apps-brief §3.4). -->
+    <string name="webview_gate_title">This device\'s web engine is too old</string>
+    <string name="webview_gate_body">%1$s needs Android System WebView %2$d or newer to run. This device has %3$s.</string>
+    <string name="webview_gate_unknown_version">an unknown version</string>
+    <string name="webview_gate_steps">Update Android System WebView (or Chrome) from the Play Store, then open %1$s again. On a billing terminal without the Play Store, ask your terminal supplier for a firmware update.</string>
+    <string name="webview_gate_update">Update web engine</string>
+    <string name="webview_gate_retry">Try again</string>
+</resources>

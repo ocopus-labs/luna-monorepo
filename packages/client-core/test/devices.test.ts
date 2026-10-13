@@ -1,7 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { createStaffClient } from '../src';
 import {
   DEVICE_ONLINE_MS,
   deviceState,
+  fetchPersonalDevices,
+  revokePersonalDevice,
   formatCountdown,
   relativeSeen,
   secondsLeft,
@@ -62,5 +65,27 @@ describe('pairing countdown', () => {
     expect(secondsLeft(new Date(NOW + 545_000).toISOString(), NOW)).toBe(545);
     expect(formatCountdown(545)).toBe('9:05');
     expect(secondsLeft(new Date(NOW - 1000).toISOString(), NOW)).toBe(0);
+  });
+});
+
+describe('personal devices (NAT-03)', () => {
+  it('lists and removes your own phones under the account', async () => {
+    const seen: string[] = [];
+    const fetch = vi.fn(async (req: Request) => {
+      seen.push(`${req.method} ${new URL(req.url).pathname}`);
+      const body =
+        req.method === 'GET'
+          ? { devices: [row({ kind: 'personal', mode: null, platform: 'android' })], limit: 10 }
+          : row({ kind: 'personal', revokedAt: '2026-10-13T10:00:00Z' });
+      return new Response(JSON.stringify(body), {
+        headers: { 'content-type': 'application/json' },
+      });
+    }) as unknown as typeof globalThis.fetch;
+    const client = createStaffClient({ baseUrl: 'https://api.test', fetch });
+    const list = await fetchPersonalDevices(client);
+    expect(list.devices[0]?.platform).toBe('android');
+    const gone = await revokePersonalDevice(client, 'd');
+    expect(gone.revokedAt).not.toBeNull();
+    expect(seen).toEqual(['GET /api/v1/account/devices', 'DELETE /api/v1/account/devices/d']);
   });
 });

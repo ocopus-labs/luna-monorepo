@@ -1,0 +1,135 @@
+package com.ocopuslabs.mobile
+
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.net.Uri
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.Button
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.getcapacitor.BridgeActivity
+import com.ocopuslabs.capacitor.device.WebViewGate
+
+/**
+ * The Luna staff app shell (NAT-03): Capacitor's BridgeActivity around the
+ * bundled SPA. Plugins in node_modules (@capacitor/app,
+ * @ocopus/capacitor-device) are registered from capacitor.plugins.json, which
+ * `cap sync` writes.
+ *
+ * Before the bridge loads, the WebView floor check (native-apps-brief §3.4):
+ * below Chromium 111 the SPA can't run, so the app shows a native "web
+ * engine too old" screen with the update path instead of a white screen.
+ */
+class MainActivity : BridgeActivity() {
+    private var gated = false
+
+    /** BridgeActivity.onCreate calls this to create the bridge and load the SPA. */
+    override fun load() {
+        val webView = WebViewGate.status(this)
+        if (!webView.supported) {
+            gated = true
+            showWebViewGate(webView)
+            return
+        }
+        super.load()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Back from the Play Store after updating: re-check, and start for real.
+        if (gated && WebViewGate.status(this).supported) recreate()
+    }
+
+    private fun showWebViewGate(status: WebViewGate.Status) {
+        val ink = Color.parseColor("#151719")
+        val paper = Color.parseColor("#FAFAF7")
+        val lime = Color.parseColor("#C9F36A")
+        val muted = Color.parseColor("#B8BCC2")
+        val appName = getString(R.string.app_name)
+        fun dp(v: Int) = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, v.toFloat(), resources.displayMetrics).toInt()
+        fun text(value: String, sizeSp: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
+            text = value
+            setTextColor(color)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, sizeSp)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            setLineSpacing(0f, 1.25f)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { bottomMargin = dp(16) }
+        }
+
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(32), dp(48), dp(32), dp(48))
+            addView(text(getString(R.string.webview_gate_title), 24f, paper, bold = true))
+            addView(
+                text(
+                    getString(
+                        R.string.webview_gate_body,
+                        appName,
+                        WebViewGate.MIN_MAJOR,
+                        status.version ?: getString(R.string.webview_gate_unknown_version),
+                    ),
+                    16f,
+                    paper,
+                ),
+            )
+            addView(text(getString(R.string.webview_gate_steps, appName), 15f, muted))
+            addView(
+                Button(this@MainActivity).apply {
+                    text = getString(R.string.webview_gate_update)
+                    isAllCaps = false
+                    setTextColor(ink)
+                    setBackgroundColor(lime)
+                    minHeight = dp(48)
+                    setOnClickListener { openWebViewListing(status.packageName) }
+                },
+            )
+            addView(
+                Button(this@MainActivity).apply {
+                    text = getString(R.string.webview_gate_retry)
+                    isAllCaps = false
+                    setTextColor(paper)
+                    setBackgroundColor(Color.TRANSPARENT)
+                    minHeight = dp(48)
+                    setOnClickListener { recreate() }
+                },
+            )
+        }
+        val root = ScrollView(this).apply {
+            setBackgroundColor(ink)
+            isFillViewport = true
+            addView(column)
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v: View, insets: WindowInsetsCompat ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
+        window.decorView.setBackgroundColor(ink)
+        setContentView(root)
+    }
+
+    private fun openWebViewListing(provider: String?) {
+        val pkg = provider ?: "com.google.android.webview"
+        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg"))
+        val web = Intent(Intent.ACTION_VIEW, Uri.parse("https://play.google.com/store/apps/details?id=$pkg"))
+        try {
+            startActivity(market)
+        } catch (e: ActivityNotFoundException) {
+            try {
+                startActivity(web)
+            } catch (e2: ActivityNotFoundException) {
+                // No Play Store and no browser (a locked-down terminal): the
+                // text already says to ask the supplier for a firmware update.
+            }
+        }
+    }
+}

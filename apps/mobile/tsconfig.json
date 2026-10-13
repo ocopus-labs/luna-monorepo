@@ -1,0 +1,8 @@
+{
+  "extends": "@ocopus/config/tsconfig/node.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "allowImportingTsExtensions": true
+  },
+  "include": ["capacitor.config.ts", "scripts/**/*.cts", "test", "vitest.config.ts"]
+}

@@ -1,5 +1,5 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
-import { DEVICE_HEADERS } from '@ocopus/domain';
+import { CLIENT_HEADER, DEVICE_HEADERS } from '@ocopus/domain';
 import {
   frontendOrigins,
   marketingOrigins,
@@ -27,11 +27,17 @@ export interface CorsRequestLike {
   };
 }
 
-/** Headers a device-signed request may send (TAURI-03). */
+/**
+ * Headers a device-signed request may send (TAURI-03), plus the app build
+ * (`x-ocopus-client`, tauri-offline-brief §3.12; NAT-03 sends it from the
+ * Android app). The API doesn't act on the build yet (no minimum version or
+ * 426), but a header missing here would fail every preflight.
+ */
 const DEVICE_ALLOWED_HEADERS = [
   'authorization',
   'content-type',
   'idempotency-key',
+  CLIENT_HEADER,
   ...Object.values(DEVICE_HEADERS),
 ];
 /** Response headers a native app must read. */
