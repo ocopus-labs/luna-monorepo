@@ -1,0 +1,102 @@
+import groovy.json.JsonSlurper
+
+apply plugin: 'com.android.application'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+// ── The app's identity: read from ONE place (NAT-01 / D-N19) ─────────────
+// appId and appName live in apps/mobile/app-identity.properties, which
+// capacitor.config.ts reads too. The applicationId is NOT confirmed yet and
+// can never change once a build is on Google Play; see the warning there.
+def identity = new Properties()
+file('../../app-identity.properties').withInputStream { identity.load(it) }
+def appId = identity.getProperty('appId')
+def appName = identity.getProperty('appName')
+// App Links host: -PappLinkHost / MOBILE_APP_LINK_HOST override the placeholder.
+def appLinkHost = (findProperty('appLinkHost') ?: System.getenv('MOBILE_APP_LINK_HOST') ?: identity.getProperty('appLinkHost')).toString()
+if (!appId || !appName || !appLinkHost) {
+    throw new GradleException('apps/mobile/app-identity.properties must set appId, appName and appLinkHost')
+}
+
+// versionName is apps/mobile/package.json "version" (x.y.z), so the app, the
+// `x-ocopus-client: android/<version>` header and the store listing agree.
+// versionCode is derived from it (x*10000 + y*100 + z) unless -PversionCode
+// is given (CI can pass a monotonic build number).
+def appVersion = new JsonSlurper().parse(file('../../package.json')).version.toString()
+def versionParts = appVersion.tokenize('.-')
+def derivedCode = (versionParts[0].toInteger() * 10000) + (versionParts[1].toInteger() * 100) + versionParts[2].toInteger()
+def appVersionCode = (findProperty('versionCode') ?: derivedCode).toString().toInteger()
+
+android {
+    // The Kotlin/R package, deliberately not the store id (applicationId
+    // below), so NAT-01 can pick any applicationId without moving code.
+    namespace = "com.ocopuslabs.mobile"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId appId
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode appVersionCode
+        versionName appVersion
+        resValue "string", "app_name", appName
+        manifestPlaceholders = [appLinkHost: appLinkHost]
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    buildFeatures {
+        resValues = true
+    }
+    buildTypes {
+        release {
+            // Unsigned here: NAT-07 signs the AAB with the upload key (Play
+            // App Signing holds the app-signing key). No minification yet,
+            // so plugin reflection (Capacitor) needs no keep rules.
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+// Push (NAT-02): FCM is applied only when a google-services.json is present
+// (gitignored; never committed).
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

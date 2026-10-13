@@ -1,0 +1,54 @@
+# apps/mobile: the Luna staff app for Android (NAT-03)
+
+A Capacitor 8 shell around the TAURI-02 SPA build (`apps/web/build-spa`). There's one SPA artefact for the Tauri and Capacitor shells, and no remote `server.url`. iOS is NAT-10.
+
+## Build
+
+Needs Node 24, pnpm 10, JDK 21 (Android Studio's bundled JBR is used when `JAVA_HOME` isn't 21+) and the Android SDK with platform 36.
+
+```sh
+# SPA, then cap sync, then a debug APK (+ an unsigned release AAB with --release)
+PUBLIC_API_BASE=https://api.<domain> PUBLIC_DISTRIBUTION=play \
+  pnpm turbo run mobile:build --filter=mobile -- --release
+# -> apps/mobile/dist/luna-<version>-debug.apk, luna-<version>-release-unsigned.aab
+
+pnpm turbo run mobile:sync --filter=mobile   # SPA + cap sync only (then open android/ in Android Studio)
+pnpm --filter mobile mobile:test             # the plugin's JVM unit tests (after one sync)
+pnpm --filter mobile icons                   # regenerate launcher icons from packages/brand
+```
+
+`PUBLIC_*` values are baked into the SPA at build time. `PUBLIC_API_BASE` must be the API origin, and that API must list `https://localhost` (the app's origin) in `NATIVE_APP_ORIGINS`. Never put it in `FRONTEND_URL`.
+
+### Against a local API on the emulator
+
+```sh
+adb reverse tcp:3020 tcp:3020
+PUBLIC_API_BASE=http://localhost:3020 pnpm --filter web build:spa
+pnpm --filter mobile mobile:build
+adb install -r apps/mobile/dist/luna-0.1.0-debug.apk
+```
+
+Only debug builds allow cleartext http, and only to `localhost`, `127.0.0.1` and `10.0.2.2` (`android/app/src/debug/res/xml/network_security_config.xml`). Release builds are HTTPS only.
+
+## Identity: one place, not final
+
+`app-identity.properties` holds `appId`, `appName` and `appLinkHost`. `capacitor.config.ts` and `android/app/build.gradle` both read it, and a test fails if the id appears anywhere else. **`com.ocopuslabs.luna` isn't confirmed yet (NAT-01 / D-N19), and an applicationId can't change once a build is on Play.** The Kotlin namespace (`com.ocopuslabs.mobile`) is separate on purpose.
+
+`versionName` is `package.json` `version`. `versionCode` is derived from it (`x*10000 + y*100 + z`) unless `-PversionCode` is passed. The app sends `x-ocopus-client: android/<versionName>` on every API call.
+
+## App Links (domain not chosen)
+
+- The intent filter claims `https://<appLinkHost>/invite/…` and `/pair/…`. The host is a placeholder (`app.example.in`). Override it per build with `--app-link-host=<host>` or `MOBILE_APP_LINK_HOST`.
+- The web app serves `/.well-known/assetlinks.json` from `ANDROID_APP_LINKS_PACKAGE` + `ANDROID_APP_LINKS_SHA256` (`apps/web/.env.example`). Use the Play App Signing certificate's SHA-256 from Play Console, plus the upload or debug key for sideloaded tests. If either is empty, the file is `[]` and nothing is claimed.
+- The SPA doesn't ship `/invite/…` (it's in the web's `(public)` group), and there's no device-side pairing screen yet. Until those exist, the app opens both kinds of link in the browser (`$lib/native/shell.ts` `resolveDeepLink`). Every other path on the host is opened in the app.
+
+## What lives where
+
+| Piece | Where |
+|---|---|
+| Keystore token, P-256 device key (StrongBox when present), device id, biometric gate, WebView floor, bar colours | `packages/capacitor-device` (`@ocopus/capacitor-device`, Kotlin) |
+| Store interfaces over the plugin (`keystoreStores`, `deferredBridge`), runtime detection | `packages/client-core/src/native` |
+| Injection, back button, App Links, status bar, 426 screen | `apps/web/src/lib/native`, `apps/web/src/lib/session/transport.ts` |
+| WebView < 111 screen (before the bridge starts) | `android/app/src/main/java/com/ocopuslabs/mobile/MainActivity.kt` |
+
+Push (NAT-02), printing (NAT-05), device modes (NAT-04) and kiosk (NAT-06) aren't here yet. They hook into `apps/web/src/lib/native/capacitor.ts` and add their own plugins and permissions.

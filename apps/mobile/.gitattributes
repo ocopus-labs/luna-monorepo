@@ -1,0 +1,3 @@
+# Windows batch files must keep CRLF; the Gradle wrapper jar is binary.
+*.bat text eol=crlf
+*.jar binary

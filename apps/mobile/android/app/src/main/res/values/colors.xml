@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The page background before the web app paints (the web shell's
+         light background, apps/web/src/app.html theme-color). The app then
+         colours the bars from the page itself (OcopusDevice.setSystemBarsTheme). -->
+    <color name="window_background">#FAFAF7</color>
+    <color name="colorPrimary">#151719</color>
+    <color name="colorPrimaryDark">#151719</color>
+    <color name="colorAccent">#C9F36A</color>
+</resources>
