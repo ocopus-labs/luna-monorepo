@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  APP_MODES,
+  APP_MODE_DESCRIPTIONS,
+  APP_MODE_LABELS,
   CLIENT_HEADER,
+  isAppMode,
+  isDeviceMode,
   PAIRING_CODE_ALPHABET,
   clientHeaderValue,
   deviceSigningPayload,
@@ -51,5 +56,20 @@ describe('client build header (tauri-offline-brief §3.12)', () => {
     expect(clientHeaderValue('android', '0.1.0')).toBe('android/0.1.0');
     expect(clientHeaderValue('desktop', '  ')).toBe('desktop/0.0.0');
     expect(clientHeaderValue('ios', '1'.repeat(40))).toBe(`ios/${'1'.repeat(32)}`);
+  });
+});
+
+describe('app modes (NAT-04)', () => {
+  it('are the shared device modes plus Owner home, each labelled and described', () => {
+    expect(APP_MODES).toEqual(['counter', 'captain', 'kitchen', 'owner']);
+    for (const m of APP_MODES) {
+      expect(APP_MODE_LABELS[m]).toBeTruthy();
+      expect(APP_MODE_DESCRIPTIONS[m]).toBeTruthy();
+    }
+    expect(isAppMode('owner')).toBe(true);
+    expect(isDeviceMode('owner')).toBe(false);
+    expect(isDeviceMode('captain')).toBe(true);
+    expect(isAppMode('admin')).toBe(false);
+    expect(isAppMode(null)).toBe(false);
   });
 });

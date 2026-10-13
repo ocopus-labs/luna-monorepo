@@ -1,5 +1,6 @@
 import { redirect } from '@sveltejs/kit';
-import { ApiError, postSignInPath, type StaffSession } from '@ocopus/client-core';
+import { ApiError, postSignInPath, safeReturnTo, type StaffSession } from '@ocopus/client-core';
+import { APP_HOME } from '$lib/platform';
 import { loadApi } from '$lib/load/api';
 import type { LayoutLoad } from './$types';
 
@@ -19,7 +20,10 @@ export const load: LayoutLoad = async (event) => {
     apiDown = !(error instanceof ApiError) || error.status === 0 || error.status >= 500;
   }
   if (session && !session.user.banned) {
-    redirect(303, postSignInPath(session.user, event.url.searchParams.get('returnTo')));
+    redirect(
+      303,
+      postSignInPath(session.user, safeReturnTo(event.url.searchParams.get('returnTo'), APP_HOME)),
+    );
   }
   return { apiDown };
 };

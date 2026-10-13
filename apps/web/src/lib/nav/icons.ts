@@ -9,6 +9,9 @@ const ICONS: Record<string, IconName> = {
   Award: 'loyalty',
   // Already a registry name (the assistant has no Lucide-era alias).
   assistant: 'assistant',
+  // Device mode homes (NAT-04): the Captain floor and Owner home.
+  'floor-plan': 'floor-plan',
+  home: 'home',
   Banknote: 'cash',
   Bike: 'delivery',
   CalendarCheck: 'reservations',

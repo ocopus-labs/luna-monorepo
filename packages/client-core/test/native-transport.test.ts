@@ -1,6 +1,6 @@
 import { createPublicKey, verify } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
-import { DEVICE_HEADERS, deviceSigningPayload } from '@ocopus/domain/browser';
+import { DEVICE_HEADERS, devicePairingPayload, deviceSigningPayload } from '@ocopus/domain/browser';
 import {
   STORAGE_KEYS,
   allowsPurchaseUi,
@@ -172,6 +172,36 @@ describe('bearer transport (TAURI-02 over TAURI-03)', () => {
       path: '/socket.io',
     });
     expect(apiVerifies((await keys.load())!.publicKey, payload, auth.signature)).toBe(true);
+  });
+});
+
+describe('pairing a shared device (NAT-04)', () => {
+  it('signs the normalised code with the device key, as the API verifies it', async () => {
+    const { transport, keys } = setup();
+    expect(await transport.pairingProof('not a code')).toBeNull();
+    const proof = (await transport.pairingProof('abcd-efgh'))!;
+    const key = (await keys.load())!;
+    expect(proof).toMatchObject({
+      code: 'ABCDEFGH',
+      publicKey: key.publicKey,
+      keyAlgorithm: 'p256',
+      timestamp: '1791900000000',
+    });
+    const payload = devicePairingPayload({
+      code: 'ABCDEFGH',
+      timestamp: proof.timestamp,
+      publicKey: key.publicKey,
+    });
+    expect(apiVerifies(key.publicKey, payload, proof.signature)).toBe(true);
+  });
+
+  it('adopting the paired device keeps its id and drops an earlier personal session', async () => {
+    const { transport, tokens } = setup({ token: 'personal-token', deviceId: 'personal-1' });
+    expect(await transport.deviceId()).toBe('personal-1');
+    await transport.adoptPairedDevice('shared-9');
+    expect(await transport.deviceId()).toBe('shared-9');
+    expect(await tokens.get()).toBeNull();
+    expect(await transport.hasSession()).toBe(false);
   });
 });
 

@@ -15,16 +15,42 @@ import { CLIENT_TOO_OLD_STATUS } from '@ocopus/domain/browser';
  */
 export function isRootPath(pathname: string): boolean {
   const path = pathname.replace(/\/+$/, '') || '/';
-  if (['/', '/login', '/dashboard', '/consent', '/maintenance', '/business/setup'].includes(path)) {
+  if (
+    [
+      '/',
+      '/login',
+      '/dashboard',
+      '/consent',
+      '/maintenance',
+      '/business/setup',
+      '/start',
+      '/device',
+    ].includes(path)
+  ) {
     return true;
   }
   // `/[business]/[slug]`: a business's home (two segments, not a known top-level area).
   const segments = path.split('/').filter(Boolean);
-  return segments.length === 2 && !TOP_LEVEL.has(segments[0] ?? '');
+  if (TOP_LEVEL.has(segments[0] ?? '')) return false;
+  if (segments.length === 2) return true;
+  // A device mode's own home (NAT-04): the Captain floor and Owner home.
+  return segments.length === 3 && MODE_HOMES.has(segments[2] ?? '');
 }
 
 /** Top-level staff areas whose two-segment paths are pages, not a business home. */
-const TOP_LEVEL = new Set(['admin', 'dashboard', 'business', 'consent', 'maintenance', 'credits']);
+const TOP_LEVEL = new Set([
+  'admin',
+  'dashboard',
+  'business',
+  'consent',
+  'maintenance',
+  'credits',
+  'invite',
+  'pair',
+]);
+
+/** Business screens that are a device mode's home, so back leaves the app there. */
+const MODE_HOMES = new Set(['captain', 'owner']);
 
 export type BackAction = 'close-overlay' | 'exit' | 'history-back';
 
@@ -54,22 +80,15 @@ export function backAction(input: {
   return 'history-back';
 }
 
-/**
- * Path prefixes an App Link may claim that this build of the app can't open
- * yet, so they go to the browser instead: the invitation page lives in the
- * web's `(public)` group, which the SPA doesn't ship (TAURI-02). TODO(NAT-04):
- * an in-app invitation screen; `/pair/` waits for the device-side pairing UI.
- */
-const BROWSER_ONLY_PREFIXES = ['/invite/', '/pair/'];
-
-export type DeepLinkAction =
-  { kind: 'navigate'; path: string } | { kind: 'browser'; url: string } | { kind: 'ignore' };
+export type DeepLinkAction = { kind: 'navigate'; path: string } | { kind: 'ignore' };
 
 /**
  * Where an opened link goes (Android App Links, native-apps-brief §4.3). Only
  * `https` links reach the app (the intent filter), on the configured host;
  * anything else is ignored rather than navigated, so a crafted intent can't
- * steer the WebView to another origin.
+ * steer the WebView to another origin. Every path the intent filter claims
+ * opens in the app: `/invite/…` (the SPA ships the invitation page) and
+ * `/pair/…` (the device pairing screen), NAT-04.
  */
 export function resolveDeepLink(raw: string): DeepLinkAction {
   let url: URL;
@@ -79,9 +98,6 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
     return { kind: 'ignore' };
   }
   if (url.protocol !== 'https:') return { kind: 'ignore' };
-  if (BROWSER_ONLY_PREFIXES.some((p) => url.pathname.startsWith(p))) {
-    return { kind: 'browser', url: url.href };
-  }
   return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };
 }
 

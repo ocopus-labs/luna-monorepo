@@ -11,10 +11,41 @@
   import { afterNavigate } from '$app/navigation';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
-  import { isAlertMoment } from '$lib/native/push-routing';
+  import { modeAvailability, modeNav, promptOnNavigation } from '$lib/device/mode';
+  import { syncSharedDevice } from '$lib/device/pairing';
+  import { deviceProfile } from '$lib/device/profile.svelte';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
+
+  // Device modes (NAT-04, the app only): the mode puts its destinations
+  // first in the bottom nav; nothing the role allows goes away. A shared
+  // device checks in once per launch (a manager may have changed its mode);
+  // a personal phone remembers the business it last opened for `/start`.
+  $effect.pre(() => {
+    if (IS_SPA) deviceProfile.load(data.user.id);
+  });
+  const shellNav = $derived.by(() => {
+    if (data.outcome !== 'ok') return null;
+    const { business } = data.context;
+    return modeNav(
+      data.nav,
+      deviceProfile.mode,
+      tenantBase(business.type, business.slug),
+      modeAvailability(data.context.role, data.capabilities),
+    );
+  });
+  $effect(() => {
+    if (!IS_SPA || data.outcome !== 'ok') return;
+    if (deviceProfile.shared) {
+      void syncSharedDevice();
+      return;
+    }
+    const { id, name, slug, type } = data.context.business;
+    const last = deviceProfile.personal?.lastBusiness;
+    if (last?.id === id && last.slug === slug && last.type === type && last.name === name) return;
+    deviceProfile.setPersonal(data.user.id, { lastBusiness: { id, name, slug, type } });
+  });
 
   // Leaving business A for B drops every A query (FND-FR-09). Socket rooms
   // and in-memory stores join this release as they land.
@@ -42,16 +73,16 @@
   });
 
   // The Android app (NAT-02): keep this device registered for alerts from
-  // the business on screen; ask for permission only on a screen where order
-  // alerts obviously matter (never on first launch). A lazy chunk, never
-  // loaded in a browser.
+  // the business on screen; ask for permission only at the mode's useful
+  // moment (never on first launch; NAT-04 `promptOnNavigation`). A lazy
+  // chunk, never loaded in a browser.
   afterNavigate((navigation) => {
     if (!IS_SPA || data.outcome !== 'ok' || !navigation.to) return;
     if (detectRuntime() !== 'capacitor-android') return;
     const ctx = {
       userId: data.user.id,
       businessId: data.context.business.id,
-      prompt: isAlertMoment(navigation.to.url.pathname),
+      prompt: promptOnNavigation(deviceProfile.mode, navigation.to.url.pathname),
     };
     void import('$lib/native/push').then((push) => push.syncNativePush(ctx)).catch(() => undefined);
   });
@@ -80,7 +111,7 @@
     <TenantShell
       context={data.context}
       businesses={data.businesses}
-      nav={data.nav}
+      nav={shellNav ?? data.nav}
       user={data.user}
       roleLabel={data.roleLabel}
       planBanner={data.planBanner}

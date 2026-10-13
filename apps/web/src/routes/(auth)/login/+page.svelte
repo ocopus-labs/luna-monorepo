@@ -18,7 +18,11 @@
   import FormAlert from '$lib/auth/FormAlert.svelte';
   import OrDivider from '$lib/auth/OrDivider.svelte';
   import ResendCode from '$lib/auth/ResendCode.svelte';
+  import { canPairHere } from '$lib/device/pairing';
+  import { readShared } from '$lib/device/profile.svelte';
+  import { APP_MODE_LABELS } from '@ocopus/domain/browser';
   import { publicEnv } from '$lib/env';
+  import { APP_HOME, IS_SPA } from '$lib/platform';
   import PwaHead from '$lib/pwa/PwaHead.svelte';
   import { alertText } from '$lib/forms/alert-text';
   import { FormField, validateFields } from '$lib/forms/field.svelte';
@@ -28,7 +32,10 @@
 
   const { PUBLIC_APP_NAME: appName, PUBLIC_SUPPORT_EMAIL: support } = publicEnv();
   const params = $derived(page.url.searchParams);
-  const returnTo = $derived(safeReturnTo(params.get('returnTo')));
+  const returnTo = $derived(safeReturnTo(params.get('returnTo'), APP_HOME));
+  // The app (NAT-04): a shared device says what it is; any device can pair.
+  const shared = IS_SPA ? readShared() : null;
+  const offerPairing = canPairHere();
 
   type Step = 'password' | 'totp' | 'backup' | 'verify';
   let step = $state<Step>('password');
@@ -252,8 +259,23 @@
 <PwaHead />
 
 {#if step === 'password'}
+  {#if shared}
+    <p
+      class="-mb-2 flex items-center gap-2 text-sm text-muted-foreground"
+      data-testid="shared-device"
+    >
+      <Icon name={shared.mode === 'captain' ? 'device-phone' : 'device-tablet'} size={16} />
+      <span class="min-w-0 truncate"
+        >{shared.name} · {APP_MODE_LABELS[shared.mode]} · {shared.business.name}</span
+      >
+    </p>
+  {/if}
   <AuthHeading title="Sign in to {appName}" focusKey={step} focusOnMount={stepChanged}>
-    Use the email you registered with, or continue with Google.
+    {#if shared}
+      Sign in with your own account. This device opens {shared.business.name}.
+    {:else}
+      Use the email you registered with, or continue with Google.
+    {/if}
   </AuthHeading>
 
   {#if banned}
@@ -346,6 +368,14 @@
       Create an account
     </a>
   </p>
+  {#if offerPairing && !shared}
+    <p class="-mt-3 text-sm text-muted-foreground">
+      A till, kitchen screen or waiter phone?
+      <a href="/pair" class="font-medium text-primary underline-offset-4 hover:underline">
+        Pair with a code
+      </a>
+    </p>
+  {/if}
 {:else if step === 'verify'}
   <AuthHeading title="Verify your email" focusKey={step} focusOnMount={stepChanged}>
     We sent a 6-digit code to <span class="font-medium text-foreground">{email.value.trim()}</span>.

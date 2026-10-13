@@ -21,6 +21,7 @@
   import DeletionBanner from './DeletionBanner.svelte';
   import { effectiveDeletion, type PendingDeletion } from './deletion.svelte';
   import { accountNav, activeAccountHref, bottomNavItems } from './nav';
+  import { IS_SPA } from '$lib/platform';
   import { setAccountDateStyle } from './time.svelte';
 
   /**
@@ -40,7 +41,7 @@
   const appName = publicEnv().PUBLIC_APP_NAME;
 
   const activeHref = $derived(activeAccountHref(page.url.pathname));
-  const navGroups = $derived(accountNav(user.role));
+  const navGroups = $derived(accountNav(user.role, IS_SPA));
   const bottom = $derived(
     bottomNavItems().map((item) => ({
       href: item.href,
