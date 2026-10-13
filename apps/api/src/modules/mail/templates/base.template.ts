@@ -12,13 +12,24 @@
  * options, config) and get back an HTML string.
  */
 
-import { tokens } from '../../../lib/branding/brand';
+import {
+  COMPANY_NAME,
+  platformBrand,
+  tokens,
+} from '../../../lib/branding/brand';
 
 export interface TemplateConfig {
   appName: string;
+  /** The company in the default © footer line ("Ocopus Labs"). */
+  companyName?: string;
   appUrl: string;
   supportEmail: string;
   logoUrl?: string;
+  /**
+   * The product's square mark (hosted PNG), shown beside the name as text
+   * when there is no `logoUrl`: Luna's own emails.
+   */
+  markUrl?: string;
   /** Accent color (hex, e.g. #111827). Used for primary buttons, totals rule. */
   primaryColor?: string;
   /** Legacy alias for primaryColor — kept for back-compat. */
@@ -32,13 +43,21 @@ export interface BaseTemplateOptions {
   headerSubline?: string;
 }
 
-const defaultConfig: TemplateConfig = {
-  appName: 'RestaurantPro',
-  appUrl: 'https://app.restaurantpro.io',
-  supportEmail: 'support@restaurantpro.app',
-  primaryColor: tokens.accent.default,
-  accentColor: tokens.accent.default,
-};
+/**
+ * The platform brand (Luna by Ocopus Labs). URL and support address come from
+ * FRONTEND_URL / SUPPORT_EMAIL, else the placeholder domain (TODO(domain)).
+ */
+function defaultConfig(): TemplateConfig {
+  const brand = platformBrand();
+  return {
+    appName: brand.appName,
+    companyName: brand.companyName,
+    appUrl: brand.appUrl,
+    supportEmail: brand.supportEmail,
+    primaryColor: tokens.accent.default,
+    accentColor: tokens.accent.default,
+  };
+}
 
 /** Resolve final accent — primaryColor wins, then legacy accentColor, then default. */
 function resolveAccent(cfg: TemplateConfig): string {
@@ -50,17 +69,25 @@ export function baseTemplate(
   options: BaseTemplateOptions = {},
   config: Partial<TemplateConfig> = {},
 ): string {
-  const cfg = { ...defaultConfig, ...config };
+  // An unset value (undefined or '') keeps the platform default.
+  const set = Object.fromEntries(
+    Object.entries(config).filter(([, v]) => v !== undefined && v !== ''),
+  ) as Partial<TemplateConfig>;
+  const cfg = { ...defaultConfig(), ...set };
   const accent = resolveAccent(cfg);
   const preheader = options.preheader || '';
   const currentYear = new Date().getFullYear();
+  const company = cfg.companyName || COMPANY_NAME;
+  // "Luna by Ocopus Labs" (BRAND.endorsed), then the © line.
   const footerText =
     options.footerText ||
-    `© ${currentYear} ${cfg.appName}. All rights reserved.`;
+    `${escapeHtml(cfg.appName)} by ${escapeHtml(company)} · © ${currentYear} ${escapeHtml(company)}. All rights reserved.`;
 
   const wordmark = cfg.logoUrl
     ? `<img src="${cfg.logoUrl}" alt="${escapeAttr(cfg.appName)}" width="120" style="display:block;max-width:160px;height:auto;border:0;outline:none;text-decoration:none;">`
-    : `<span class="wordmark">${escapeHtml(cfg.appName)}</span>`;
+    : cfg.markUrl
+      ? `<img src="${escapeAttr(cfg.markUrl)}" alt="" width="28" height="28" style="display:inline-block;vertical-align:middle;border:0;outline:none;border-radius:7px;margin-right:10px;"><span class="wordmark" style="vertical-align:middle;">${escapeHtml(cfg.appName)}</span>`
+      : `<span class="wordmark">${escapeHtml(cfg.appName)}</span>`;
 
   return `<!DOCTYPE html>
 <html lang="en">

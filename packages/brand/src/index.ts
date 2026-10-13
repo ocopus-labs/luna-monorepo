@@ -1,17 +1,32 @@
 /**
  * The brand, as one swappable token (marketing-brief §4.3, D3).
  *
- * The product name isn't chosen yet. Everything user-facing that names the
- * product, links to it or gives a contact address reads `BRAND` (or
- * `resolveBrand()` for build-time env overrides). Changing the brand is the
- * one-line `BRAND = BRANDS.<key>` switch below plus a re-shoot of the app
- * screenshots. `brand-guard` fails a build that hardcodes a brand name
- * outside this package.
+ * The product is **Luna**, made by **Ocopus Labs**. Everything user-facing
+ * that names the product or the company, links to it or gives a contact
+ * address reads `BRAND` (or `resolveBrand()` for build-time env overrides).
+ * Changing the brand is the one-line `BRAND = BRANDS.<key>` switch below plus
+ * a re-shoot of the app screenshots. `brand-guard` fails a build that
+ * hardcodes a brand name outside this package.
+ *
+ * The domain is not chosen yet: the `luna` preset keeps the placeholder
+ * `example.in` origins and emails (overridable per deploy with
+ * PUBLIC_SITE_URL / PUBLIC_APP_URL / PUBLIC_SUPPORT_EMAIL / PUBLIC_SALES_EMAIL).
  */
 
 export interface Brand {
-  /** The product name as it appears in copy ("Product name" until chosen). */
+  /** The product name as it appears in copy ("Luna"). */
   readonly name: string;
+  /**
+   * The company that makes the product, for © lines, legal and footer copy,
+   * "by …" credits, email footers and the seller-of-record display.
+   */
+  readonly company: string;
+  /**
+   * The endorsed name, `"<name> by <company>"` ("Luna by Ocopus Labs"), for
+   * an endorsement: footers, the © area, about screens, email footers,
+   * author/publisher metadata. Headings and titles use plain `name`.
+   */
+  readonly endorsed: string;
   /**
    * An SVG wordmark in `packages/brand/assets`, or `null` to generate one from
    * the marketing display face at build (so a name change needs no designer).
@@ -30,17 +45,57 @@ export interface Brand {
   readonly supportEmail: string;
   /** Falls back to `supportEmail` when unset (brief Q13). */
   readonly salesEmail?: string;
-  /** Optional OKLCH accent override for when the final brand has its own colour. */
+  /**
+   * Optional OKLCH accent override for when the brand has its own colour:
+   * links, focus and accent text, so `light` must read on a white page
+   * (≥ 4.5:1) and `dark` on an ink one.
+   */
   readonly accent?: { readonly light: string; readonly dark: string };
+  /** The brand's own palette, for its logo, icons and chrome (not a business's palette). */
+  readonly colors?: BrandColors;
 }
+
+/** Hex from the logo sheet; `oklch` is the same colour for the CSS tokens. */
+export interface BrandColor {
+  readonly hex: string;
+  readonly oklch: string;
+}
+
+export interface BrandColors {
+  /** Near-black: text, the app-icon tile. */
+  readonly ink: BrandColor;
+  /**
+   * The signature accent. A fill only: behind Ink text or on Ink grounds
+   * (14.1:1). Never text or a thin line on white or Chalk (1.3:1).
+   */
+  readonly lime: BrandColor;
+  /** Warm off-white: light grounds, text on Ink. */
+  readonly chalk: BrandColor;
+  /** Mid grey: secondary marks. 4.3:1 on Ink, 4.2:1 on white: large text only. */
+  readonly slate: BrandColor;
+}
+
+/** Luna's palette (logo sheet, 2026-10-13). */
+export const LUNA_COLORS: BrandColors = {
+  ink: { hex: '#151719', oklch: 'oklch(0.203 0.005 248.1)' },
+  lime: { hex: '#C9F36A', oklch: 'oklch(0.907 0.17 124)' },
+  chalk: { hex: '#F5F5F0', oklch: 'oklch(0.969 0.007 106.5)' },
+  slate: { hex: '#777D83', oklch: 'oklch(0.587 0.012 248)' },
+};
 
 const TAGLINE = 'Billing, kitchen tickets and tables for restaurants in India.';
 
-/** Every preset. Only `placeholder` is live until a name is chosen. */
+/** A preset with its endorsed name derived, so no copy spells it out. */
+function preset<const T extends Omit<Brand, 'endorsed'>>(b: T): T & { readonly endorsed: string } {
+  return { ...b, endorsed: `${b.name} by ${b.company}` };
+}
+
+/** Every preset. `luna` is live; `placeholder` stays for tests and previews. */
 export const BRANDS = {
   /** Visibly neutral, so nobody mistakes it for a decision. */
-  placeholder: {
+  placeholder: preset({
     name: 'Product name',
+    company: 'Company name',
     wordmark: null,
     mark: 'mark.svg',
     domain: 'example.in',
@@ -48,37 +103,33 @@ export const BRANDS = {
     appUrl: 'https://app.example.in',
     tagline: TAGLINE,
     supportEmail: 'support@example.in',
-  },
-  /** Shortlist candidate (trademark and domain check pending). */
-  orvia: {
-    name: 'Orvia',
-    wordmark: null,
+  }),
+  /** The product. Logo files: `assets/` (scripts/build-assets.mjs). */
+  luna: preset({
+    name: 'Luna',
+    company: 'Ocopus Labs',
+    wordmark: 'wordmark.svg',
     mark: 'mark.svg',
-    domain: 'orvia.in',
-    siteUrl: 'https://orvia.in',
-    appUrl: 'https://app.orvia.in',
+    // TODO(domain): the domain isn't chosen yet. These stay on the placeholder
+    // until it is; deploys override them with PUBLIC_SITE_URL / PUBLIC_APP_URL /
+    // PUBLIC_SUPPORT_EMAIL / PUBLIC_SALES_EMAIL.
+    domain: 'example.in',
+    siteUrl: 'https://example.in',
+    appUrl: 'https://app.example.in',
     tagline: TAGLINE,
-    supportEmail: 'support@orvia.in',
-    salesEmail: 'sales@orvia.in',
-  },
-  /** Shortlist candidate (trademark and domain check pending). */
-  menova: {
-    name: 'Menova',
-    wordmark: null,
-    mark: 'mark.svg',
-    domain: 'menova.in',
-    siteUrl: 'https://menova.in',
-    appUrl: 'https://app.menova.in',
-    tagline: TAGLINE,
-    supportEmail: 'support@menova.in',
-    salesEmail: 'sales@menova.in',
-  },
-} as const satisfies Record<string, Brand>;
+    supportEmail: 'support@example.in',
+    // From Lime, the same values as the Luna palette's `--primary-ink` in
+    // @ocopus/ui: Lime itself fails as text on white (1.3:1), so on light
+    // grounds it is the darkened lime-olive; on dark grounds Lime itself.
+    accent: { light: 'oklch(0.47 0.115 130)', dark: LUNA_COLORS.lime.oklch },
+    colors: LUNA_COLORS,
+  }),
+} satisfies Record<string, Brand>;
 
 export type BrandKey = keyof typeof BRANDS;
 
 /** ← The one-line brand switch. */
-export const BRAND: Brand = BRANDS.placeholder;
+export const BRAND: Brand = BRANDS.luna;
 
 /** Build env that may override a brand's URLs and emails (staging, previews). */
 export interface BrandEnv {
@@ -152,12 +203,26 @@ export const salesEmailOf = (brand: Brand): string => brand.salesEmail ?? brand.
 
 /**
  * Names the guard refuses outside this package (case-insensitive): the old
- * working names and every preset that isn't the placeholder.
+ * working names, the shortlist candidates that weren't picked, and every
+ * preset name that isn't the placeholder (so "Luna" too: copy reads
+ * `BRAND.name`). Bare "ocopus" was the working product name; the guard still
+ * lets the company name ("Ocopus Labs") and the `@ocopus/` package scope
+ * through (see `scripts/brand-guard.mjs`).
  */
 export const GUARDED_BRAND_NAMES: readonly string[] = [
   'ocopus',
   'RestaurantPro',
+  'Orvia',
+  'Menova',
   ...Object.entries(BRANDS)
     .filter(([key]) => key !== 'placeholder')
     .map(([, b]) => b.name),
+];
+
+/**
+ * Phrases that start with a guarded name but are allowed: the company names
+ * ("Ocopus Labs"). The guard skips a guarded name when one of these follows.
+ */
+export const GUARD_ALLOWED_PHRASES: readonly string[] = [
+  ...new Set(Object.values(BRANDS).map((b) => b.company)),
 ];

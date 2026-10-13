@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { BRAND } from '@ocopus/brand';
   import { publicEnv } from '$lib/env';
   import Brand from '$lib/shell/Brand.svelte';
 
@@ -36,6 +37,12 @@
         </dd>
       </div>
       <div class="flex flex-col gap-1 py-4">
+        <dt class="text-sm font-medium text-foreground">Wordmark</dt>
+        <dd class="text-sm leading-6 text-muted-foreground">
+          Drawn from Comfortaa by Johan Aakerlund, under the SIL Open Font License 1.1.
+        </dd>
+      </div>
+      <div class="flex flex-col gap-1 py-4">
         <dt class="text-sm font-medium text-foreground">Charts</dt>
         <dd class="text-sm leading-6 text-muted-foreground">
           <a
@@ -46,5 +53,6 @@
         </dd>
       </div>
     </dl>
+    <p class="text-sm text-muted-foreground">{appName} by {BRAND.company}</p>
   </main>
 </div>

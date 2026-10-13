@@ -33,11 +33,40 @@ describe('brand-guard', () => {
     expect(run({ 'a.ts': "import { x } from '@ocopus/domain';\nconst n = BRAND.name;" }).code).toBe(0);
   });
 
+  it('lets the internal ocopus identifiers through (company-scoped, they stay)', () => {
+    const internal = [
+      "const SHELL = 'ocopus-shell-v2';",
+      "localStorage.getItem('ocopus:theme');",
+      "headers['x-ocopus-client'] = 'web';",
+      '"lint": "ocopus-guards --tokens src"',
+      '<html data-palette="%ocopus.palette%">',
+    ].join('\n');
+    expect(run({ 'a.ts': internal }).code).toBe(0);
+    // Copy still fails, domain included.
+    expect(run({ 'b.md': 'Welcome to Ocopus.' }).code).toBe(1);
+  });
+
   it('fails on a hardcoded name, case-insensitively, with file:line', () => {
     const r = run({ 'src/page.astro': '<h1>Welcome</h1>\n<p>Try OCOPUS today</p>', 'b.svelte': 'Orvia' });
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/page\.astro:2: "OCOPUS"/);
     expect(r.out).toMatch(/b\.svelte:1: "Orvia"/);
+  });
+
+  it('lets the company name through but not the bare old product name', () => {
+    expect(run({ 'f.astro': '<p>© 2026 Ocopus Labs</p>\n<p>Made by ocopus labs.</p>' }).code).toBe(0);
+    const r = run({ 'f.astro': '<p>Ocopus Labs</p>\n<p>Try Ocopus, by Ocopus Labs</p>\n<p>Ocopus is down</p>' });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/f\.astro:2: "Ocopus"/);
+    expect(r.out).toMatch(/f\.astro:3: "Ocopus"/);
+    expect(r.out).not.toMatch(/f\.astro:1:/);
+  });
+
+  it('guards a hardcoded Luna like any other preset name', () => {
+    const r = run({ 'page.astro': '<title>Luna</title>' });
+    expect(r.code).toBe(1);
+    expect(r.out).toMatch(/page\.astro:1: "Luna"/);
+    expect(run({ 'index.html': '<title>Luna, by Ocopus Labs</title>' }, ['--allow', 'Luna']).code).toBe(0);
   });
 
   it('checks _redirects and _headers too', () => {

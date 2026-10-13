@@ -66,7 +66,7 @@ interface State {
 }
 
 const FAKE_URI =
-  'otpauth://totp/Ocopus:asha%40example.in?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Ocopus';
+  'otpauth://totp/Luna:asha%40example.in?secret=JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP&issuer=Luna';
 const FAKE_CODES = Array.from(
   { length: 10 },
   (_, i) => `K${i}Q7M-${(48211 + i * 7919).toString(36).toUpperCase().padStart(5, 'X')}`,

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds the API, the web app being rebuilt, the marketing site and the shared packages. Designed for restaurants but generalized to support any business type (salons, gyms, clinics); launch is restaurant-only (restaurant, cafe, bar, food truck), and the backend keeps every vertical. The working product name is pending (see `docs/MONOREPO-PLAN.md`); older docs say "RestaurantPro".
+Multi-tenant SaaS POS & billing platform. One pnpm + Turborepo monorepo holds the API, the web app being rebuilt, the marketing site and the shared packages. Designed for restaurants but generalized to support any business type (salons, gyms, clinics); launch is restaurant-only (restaurant, cafe, bar, food truck), and the backend keeps every vertical. The product is **Luna**, made by **Ocopus Labs**, presented as "Luna by Ocopus Labs" (`BRAND.endorsed`). The brand (name, company, logo files, colours, URLs, emails) lives in `packages/brand` (`BRAND`); the domain isn't chosen yet, so its URLs and emails are `example.in` placeholders, overridden per deploy by env. Older docs say "RestaurantPro" or use "ocopus" as the product name. Internal names stay ocopus for good (company-scoped, never shown to customers): the `@ocopus/*` package scope, `ocopus-guards`, `ocopus-shell-*` caches, `ocopus:*` storage keys, the `ocopus-labs/*` repos; `brand-guard` lets them through.
 
 | Path | What |
 |---|---|

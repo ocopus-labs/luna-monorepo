@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { PRODUCT_NAME } from '../../lib/branding/brand';
 
 @Injectable()
 export class MailConfigService {
@@ -20,6 +21,11 @@ export class MailConfigService {
     );
   }
 
+  /** Support address in email footers: SUPPORT_EMAIL, else MAIL_FROM. */
+  get supportEmail(): string {
+    return this.configService.get<string>('SUPPORT_EMAIL') || this.from;
+  }
+
   get appUrl(): string {
     return this.configService.get<string>(
       'FRONTEND_URL',
@@ -27,8 +33,19 @@ export class MailConfigService {
     );
   }
 
+  /**
+   * The Luna mark in email headers: EMAIL_MARK_URL, else the PNG the web app
+   * serves at `/brand/email-mark.png` on FRONTEND_URL's first origin.
+   */
+  get markUrl(): string {
+    const explicit = this.configService.get<string>('EMAIL_MARK_URL');
+    if (explicit) return explicit;
+    const origin = this.appUrl.split(',')[0].trim().replace(/\/+$/, '');
+    return `${origin}/brand/email-mark.png`;
+  }
+
   get appName(): string {
-    return this.configService.get<string>('APP_NAME', 'POS Platform');
+    return this.configService.get<string>('APP_NAME', PRODUCT_NAME);
   }
 
   /**

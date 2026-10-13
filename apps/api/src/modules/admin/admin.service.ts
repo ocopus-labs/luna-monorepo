@@ -77,6 +77,7 @@ import {
   sortOrderBy,
   type OffsetResult,
 } from 'src/lib/admin-list';
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 
 const MAX_PAGE_LIMIT = 100;
 
@@ -2301,7 +2302,7 @@ export class AdminService {
   // ==================== PLATFORM SETTINGS ====================
 
   private readonly DEFAULT_SETTINGS: Record<string, string> = {
-    'platform.name': 'RestaurantPro',
+    'platform.name': PRODUCT_NAME,
     'platform.support_email': '',
     'platform.maintenance_mode': 'false',
     'platform.registration_enabled': 'true',

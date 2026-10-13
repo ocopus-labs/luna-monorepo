@@ -1,9 +1,11 @@
 import { BRAND } from './config';
 
-/** Fill the brand placeholders the legal markdown uses ({name}, {supportEmail}). */
+/** Fill the brand placeholders the legal markdown uses ({name}, {endorsed}, {company}, {supportEmail}). */
 export function brandText(html: string): string {
   return html
     .replaceAll('{name}', BRAND.name)
+    .replaceAll('{endorsed}', BRAND.endorsed)
+    .replaceAll('{company}', BRAND.company)
     .replaceAll('{supportEmail}', `<a href="mailto:${BRAND.supportEmail}">${BRAND.supportEmail}</a>`);
 }
 

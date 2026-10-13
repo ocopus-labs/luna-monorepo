@@ -1,10 +1,36 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { BRAND, BRANDS, GUARDED_BRAND_NAMES, resolveBrand, salesEmailOf } from '../src/index';
 
 describe('brand token', () => {
-  it('ships the neutral placeholder until a name is chosen', () => {
-    expect(BRAND).toBe(BRANDS.placeholder);
+  it('ships Luna by Ocopus Labs', () => {
+    expect(BRAND).toBe(BRANDS.luna);
+    expect(BRAND.name).toBe('Luna');
+    expect(BRAND.company).toBe('Ocopus Labs');
+    expect(BRAND.endorsed).toBe('Luna by Ocopus Labs');
+    expect(resolveBrand({ PUBLIC_SITE_URL: 'https://x.in' }).endorsed).toBe('Luna by Ocopus Labs');
+  });
+
+  it('ships the logo files and the palette', () => {
+    expect(BRAND.wordmark).toBe('wordmark.svg');
+    for (const f of [BRAND.mark, BRAND.wordmark!, 'favicon.svg', 'app-icon.svg', 'app-icon-maskable.svg']) {
+      const svg = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../assets', f), 'utf8');
+      expect(svg, f).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" viewBox="0 0 [\d.]+ [\d.]+"/);
+      // Mark and word only: no tagline, no live text.
+      expect(svg, f).not.toMatch(/<text|BILLING/i);
+    }
+    expect(BRAND.colors?.lime.hex).toBe('#C9F36A');
+  });
+
+  it('keeps the placeholder domain until one is chosen', () => {
+    // TODO(domain): update when the domain is registered.
     expect(BRAND.domain).toBe('example.in');
+  });
+
+  it('has no shortlist presets left', () => {
+    expect(Object.keys(BRANDS).sort()).toEqual(['luna', 'placeholder']);
   });
 
   it('keeps every preset internally consistent', () => {
@@ -28,8 +54,9 @@ describe('brand token', () => {
   });
 
   it('picks a preset with PUBLIC_BRAND and rejects unknown ones', () => {
-    expect(resolveBrand({ PUBLIC_BRAND: 'orvia' }).name).toBe(BRANDS.orvia.name);
-    expect(salesEmailOf(resolveBrand({ PUBLIC_BRAND: 'menova' }))).toBe(BRANDS.menova.salesEmail);
+    expect(resolveBrand({ PUBLIC_BRAND: 'placeholder' }).name).toBe(BRANDS.placeholder.name);
+    expect(resolveBrand({ PUBLIC_BRAND: 'luna' }).company).toBe('Ocopus Labs');
+    expect(salesEmailOf(resolveBrand({ PUBLIC_BRAND: 'luna' }))).toBe(BRANDS.luna.supportEmail);
     expect(() => resolveBrand({ PUBLIC_BRAND: 'nope' })).toThrow(/PUBLIC_BRAND/);
   });
 
@@ -41,7 +68,23 @@ describe('brand token', () => {
 
   it('guards the old names and every non-placeholder preset', () => {
     const lower = GUARDED_BRAND_NAMES.map((n) => n.toLowerCase());
-    expect(lower).toEqual(expect.arrayContaining(['ocopus', 'restaurantpro', 'orvia', 'menova']));
+    expect(lower).toEqual(expect.arrayContaining(['ocopus', 'restaurantpro', 'orvia', 'menova', 'luna']));
     expect(lower).not.toContain(BRANDS.placeholder.name.toLowerCase());
+  });
+});
+
+describe('API mirror', () => {
+  // The API is CommonJS and keeps its own copy of the name and company
+  // (apps/api/src/lib/branding/brand.ts). Fail when the two drift.
+  it('apps/api brand.ts names the same product and company', () => {
+    const file = join(dirname(fileURLToPath(import.meta.url)), '../../../apps/api/src/lib/branding/brand.ts');
+    const src = readFileSync(file, 'utf8');
+    expect(src).toContain(`export const PRODUCT_NAME = '${BRAND.name}';`);
+    expect(src).toContain(`export const COMPANY_NAME = '${BRAND.company}';`);
+  });
+
+  it('the web app stylesheet carries the same brand colours', () => {
+    const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../apps/web/src/app.css'), 'utf8');
+    for (const [k, c] of Object.entries(BRAND.colors!)) expect(css).toContain(`--brand-${k}: ${c.oklch};`);
   });
 });

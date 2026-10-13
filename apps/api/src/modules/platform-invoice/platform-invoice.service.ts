@@ -41,6 +41,7 @@ import {
   sortOrderBy,
 } from 'src/lib/admin-list';
 import { isCiphertextEnvelope } from 'src/lib/crypto/field-encryption';
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 import { PrismaService } from '../prisma/prisma.service';
 import {
   EINVOICE_PROVIDER,
@@ -401,7 +402,7 @@ export class PlatformInvoiceService implements OnModuleInit {
     const supplyFrom = hint.supplyFrom ?? row?.currentPeriodStart ?? null;
     const supplyTo = hint.supplyTo ?? row?.currentPeriodEnd ?? null;
     const description = [
-      `${cfg.seller.tradeName} ${plan?.displayName ?? 'subscription'} plan`,
+      `${PRODUCT_NAME} ${plan?.displayName ?? 'subscription'} plan`,
       interval === 'year' ? 'yearly' : 'monthly',
       supplyFrom && supplyTo ? supplyPeriodLabel(supplyFrom, supplyTo) : null,
     ]

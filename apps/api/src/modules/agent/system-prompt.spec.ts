@@ -198,11 +198,12 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('Never narrate the machinery');
   });
 
-  it('does not name a restaurant-only product to a non-restaurant business', () => {
+  it('names the product as Luna, never an old working name', () => {
     // The platform is being generalised past restaurants; a salon's assistant
     // introducing itself as part of "RestaurantPro" reads as the wrong product.
-    expect(buildSystemPrompt({ ...ctx, businessType: 'salon' })).not.toContain(
-      'RestaurantPro',
-    );
+    const prompt = buildSystemPrompt({ ...ctx, businessType: 'salon' });
+    expect(prompt).toContain('built into Luna,');
+    expect(prompt).not.toContain('RestaurantPro');
+    expect(prompt).not.toMatch(/ocopus/i);
   });
 });

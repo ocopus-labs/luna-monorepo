@@ -8,7 +8,7 @@
 <Story
   name="Authenticator key"
   args={{
-    value: 'otpauth://totp/Ocopus:asha%40example.in?secret=JBSWY3DPEHPK3PXP&issuer=Ocopus',
+    value: 'otpauth://totp/Luna:asha%40example.in?secret=JBSWY3DPEHPK3PXP&issuer=Luna',
     label: 'QR code for your authenticator app',
   }}
 />

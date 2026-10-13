@@ -2,7 +2,7 @@
   "name": "@ocopus/brand",
   "version": "0.0.0",
   "private": true,
-  "description": "The product's brand as one swappable token: name, wordmark, logomark, domain, URLs and contact emails. Source-only; the marketing site reads it today, the web app adopts it later.",
+  "description": "The brand (Luna, by Ocopus Labs) as one swappable token: name, company, wordmark, logomark, domain, URLs and contact emails. Source-only; the marketing site and the web app read it.",
   "license": "UNLICENSED",
   "type": "module",
   "sideEffects": false,
@@ -20,11 +20,14 @@
   "scripts": {
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "guard": "node scripts/brand-guard.mjs"
+    "guard": "node scripts/brand-guard.mjs",
+    "assets": "node scripts/build-assets.mjs"
   },
   "devDependencies": {
     "@ocopus/config": "workspace:*",
     "@types/node": "^24.19.1",
+    "opentype.js": "^2.0.0",
+    "sharp": "^0.35.5",
     "typescript": "^6.0.3",
     "vitest": "^5.0.3"
   }

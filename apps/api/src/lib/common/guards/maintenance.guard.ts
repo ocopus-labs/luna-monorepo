@@ -13,6 +13,7 @@ import {
   MaintenanceService,
   type MaintenanceState,
 } from 'src/modules/maintenance/maintenance.service';
+import { PRODUCT_NAME } from '../../branding/brand';
 
 /**
  * Paths that keep working during maintenance. Matched on the URL path only
@@ -51,7 +52,8 @@ export function maintenanceError(state: MaintenanceState) {
   return {
     code: 'MAINTENANCE' as const,
     message:
-      state.message || 'Ocopus is down for maintenance. We’ll be back shortly.',
+      state.message ||
+      `${PRODUCT_NAME} is down for maintenance. We’ll be back shortly.`,
     details: {
       maintenance: true,
       until: state.until ? state.until.toISOString() : null,

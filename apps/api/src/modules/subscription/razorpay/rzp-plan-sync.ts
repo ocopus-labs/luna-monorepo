@@ -9,6 +9,7 @@ import {
   rzpPlanMatches,
   type RzpInterval,
 } from 'src/lib/billing';
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 import type { BillingGatewayV2, GatewayPlanV2 } from '../billing-gateway';
 
 /**
@@ -254,7 +255,7 @@ export async function syncRzpPlans(
         interval,
         amountPaise,
         currency: want.currency,
-        name: `ocopus ${plan.displayName} plan, ${interval === 'year' ? 'yearly' : 'monthly'}`,
+        name: `${PRODUCT_NAME} ${plan.displayName} plan, ${interval === 'year' ? 'yearly' : 'monthly'}`,
         description: `${plan.displayName} (v${plan.version}), incl. ${billingConfig().gstRatePercent}% GST`,
         notes: {
           plan_slug: plan.slug,

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
+import type { Brand } from '@ocopus/brand';
 import * as opentype from 'opentype.js';
 import type { Font } from 'opentype.js';
 
@@ -46,4 +48,34 @@ export function wordmark(name: string, size = 100): Wordmark {
     width: Math.ceil(box.x2 - box.x1 + 2 * pad),
     height: Math.ceil(box.y2 - box.y1 + 2 * pad),
   };
+}
+
+/** A wordmark ready to inline: the inner SVG markup and its box. */
+export interface InlineWordmark {
+  readonly svg: string;
+  readonly width: number;
+  readonly height: number;
+}
+
+/** The inner markup and viewBox size of a brand SVG asset. */
+export function brandAsset(file: string): InlineWordmark {
+  const require = createRequire(import.meta.url);
+  const src = readFileSync(require.resolve(`@ocopus/brand/assets/${file}`), 'utf8');
+  const box = /viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(src);
+  if (!box) throw new Error(`${file}: no viewBox`);
+  return {
+    svg: src.replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, ''),
+    width: Number(box[1]),
+    height: Number(box[2]),
+  };
+}
+
+/**
+ * The brand's outlined wordmark (`packages/brand/assets/<brand.wordmark>`,
+ * `currentColor`) when it has one; otherwise the name set in the site face.
+ */
+export function brandWordmark(brand: Brand): InlineWordmark {
+  if (brand.wordmark) return brandAsset(brand.wordmark);
+  const w = wordmark(brand.name);
+  return { svg: `<path d="${w.d}" fill="currentColor"/>`, width: w.width, height: w.height };
 }

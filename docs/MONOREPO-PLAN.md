@@ -49,7 +49,7 @@ ocopus/
 - **Marketing:** `marketing-landing/` (local, 3 commits) is merged in under `apps/marketing/` with its history.
 - **Old frontend (decided: archive only):** archive `ocopus-labs/frontend` read-only on GitHub. The `docs/frontend/current/` docs cite its paths as `ocopus-labs/frontend@b6504fd:<path>`. There's no snapshot in the monorepo.
 - **Product scope (decided):** launch is restaurant-only (restaurant, cafe, bar, food truck). The backend keeps every vertical. The web app hides the deferred ones through the launch config in `packages/domain`. A future vertical can be a separate `apps/<vertical>-web` sharing the same packages, which keeps verticals "minimal and separate" while sharing the core.
-- **Product name:** a coined brand, pending a choice from the shortlist (Orvia / Menova) and a trademark and domain check. It only affects `apps/web`, `apps/marketing` and the PWA manifest. The repo is `ocopus`.
+- **Product name (decided 2026-10-13):** the product is **Luna**, made by **Ocopus Labs** (the company). It lives in `packages/brand` (`BRAND = BRANDS.luna`, with `name` and `company`); the web app, the marketing site and the PWA manifest read it, and the API mirrors it in `apps/api/src/lib/branding/brand.ts`. The shortlist candidates (Orvia / Menova) are dropped and stay guarded. The domain is still open: the brand's URLs and emails are `example.in` placeholders (`TODO(domain)`), overridden per deploy by env. The repo is `ocopus`; the `@ocopus/*` scope and other company-scoped internal identifiers stay.
 - **Ordering:** the fix branch is merged into `dev` (PR in the backend repo) before the move, so the monorepo starts from reviewed code.
 
 ## 4. Phases

@@ -1,6 +1,6 @@
 # ocopus
 
-Monorepo for the multi-tenant POS and billing platform (pnpm workspaces + Turborepo). It started as a restaurant POS and is generalised for other business types (salons, gyms, clinics); launch is restaurant-only.
+Monorepo for **Luna**, the multi-tenant POS and billing platform made by Ocopus Labs (pnpm workspaces + Turborepo). It started as a restaurant POS and is generalised for other business types (salons, gyms, clinics); launch is restaurant-only.
 
 | Path | What |
 |---|---|

@@ -61,8 +61,28 @@ const declarations = (t: ToneTokens) =>
     .map(([k, v]) => `--${k}:${v}`)
     .join(';');
 
+/**
+ * The tones with the brand's accent override (`BRAND.accent`) applied: its
+ * `light` value on the light tone, `dark` on the ink band.
+ */
+export function tonesWith(accent?: { light: string; dark: string }): Readonly<Record<Tone, ToneTokens>> {
+  if (!accent) return TONES;
+  return {
+    light: { ...light, accent: accent.light, 'accent-text': accent.light },
+    dark: { ...dark, accent: accent.dark, 'accent-text': accent.dark },
+  };
+}
+
+/** The brand's own palette (`BRAND.colors`), for the logo tile: the same in both tones. */
+export type BrandPalette = Readonly<Record<'ink' | 'lime' | 'chalk' | 'slate', { readonly oklch: string }>>;
+
 /** The `<style>` the layout inlines: `:root` is light, `[data-tone=dark]` switches. */
-export function tokensCss(accent?: { light: string; dark: string }): string {
-  const l = accent ? { ...light, accent: accent.light, 'accent-text': accent.light } : light;
-  return `:root{${declarations(l)};color-scheme:light}[data-tone="dark"]{${declarations(dark)};color-scheme:dark}`;
+export function tokensCss(accent?: { light: string; dark: string }, colors?: BrandPalette): string {
+  const t = tonesWith(accent);
+  const brand = colors
+    ? Object.entries(colors)
+        .map(([k, v]) => `;--brand-${k}:${v.oklch}`)
+        .join('')
+    : ';--brand-ink:var(--fg);--brand-lime:var(--bg)';
+  return `:root{${declarations(t.light)}${brand};color-scheme:light}[data-tone="dark"]{${declarations(t.dark)};color-scheme:dark}`;
 }

@@ -5,7 +5,7 @@ tools: Read, Write, Edit, Grep, Glob, Bash
 model: inherit
 ---
 
-You scaffold new backend feature modules for the RestaurantPro NestJS API, matching
+You scaffold new backend feature modules for the Luna NestJS API, matching
 the conventions already in `apps/api/src/modules/` exactly. The goal is a module that
 looks like it was always there.
 

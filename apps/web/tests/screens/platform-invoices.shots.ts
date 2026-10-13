@@ -105,7 +105,7 @@ function invoices() {
           id: 'inv-2',
           number: 'OC/26-27/000002',
           issuedAt: iso(-2),
-          description: 'ocopus Growth plan, monthly, 9 Oct – 8 Nov 2026',
+          description: 'Luna Growth plan, monthly, 9 Oct – 8 Nov 2026',
         }),
       ),
       charge(
@@ -115,7 +115,7 @@ function invoices() {
           id: 'inv-1',
           number: 'OC/26-27/000001',
           issuedAt: iso(-32),
-          description: 'ocopus Growth plan, monthly, 9 Sept – 8 Oct 2026',
+          description: 'Luna Growth plan, monthly, 9 Sept – 8 Oct 2026',
         }),
         {
           refundedPaise: 41_241,

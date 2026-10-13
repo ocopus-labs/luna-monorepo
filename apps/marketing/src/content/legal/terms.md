@@ -8,7 +8,7 @@ These terms cover the use of {name} by restaurants, cafés, bars and food trucks
 
 ## The service
 
-{name} is software for running a food business: billing, the kitchen display, tables, QR table ordering, menu, stock, customers, team and reports. It runs in a web browser and needs an internet connection.
+{endorsed} is software for running a food business: billing, the kitchen display, tables, QR table ordering, menu, stock, customers, team and reports. It runs in a web browser and needs an internet connection.
 
 ## Your account
 

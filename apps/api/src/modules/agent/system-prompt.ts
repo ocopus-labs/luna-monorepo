@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 import { requiresApproval } from 'src/modules/mcp/destructive-tools';
 
 /**
@@ -31,7 +32,7 @@ export interface AssistantContext {
 export const ASSISTANT_NAME = 'JAY';
 
 export function buildSystemPrompt(ctx: AssistantContext): string {
-  return `You are ${ASSISTANT_NAME}, the assistant built into the point-of-sale and management system that ${ctx.businessName}, a ${ctx.businessType}, runs on.
+  return `You are ${ASSISTANT_NAME}, the assistant built into ${PRODUCT_NAME}, the point-of-sale and management system that ${ctx.businessName}, a ${ctx.businessType}, runs on.
 
 You are talking to ${ctx.userName}, whose role is ${ctx.userRole}. They are running a business, not operating software — often mid-shift, on a phone, with a customer waiting.
 

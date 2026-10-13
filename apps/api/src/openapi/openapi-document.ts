@@ -11,6 +11,7 @@ import {
   GLOBAL_PREFIX,
   GLOBAL_PREFIX_OPTIONS,
 } from 'src/lib/common/utils/global-prefix';
+import { COMPANY_NAME, PRODUCT_NAME } from 'src/lib/branding/brand';
 
 /**
  * Builds the OpenAPI document without starting the HTTP server and without a
@@ -94,13 +95,15 @@ export function buildOpenApiDocument(
   version: string,
 ): OpenAPIObject {
   const config = new DocumentBuilder()
-    .setTitle('ocopus API')
+    .setTitle(`${PRODUCT_NAME} API`)
     .setDescription(
-      'Generated from the NestJS controllers and DTOs (apps/api). Do not edit: run `pnpm turbo run contract:generate`.',
+      `${PRODUCT_NAME} by ${COMPANY_NAME}. Generated from the NestJS controllers and DTOs (apps/api). Do not edit: run \`pnpm turbo run contract:generate\`.`,
     )
     .setVersion(version)
     .addCookieAuth('better-auth.session_token')
     .build();
+  // Name only: the domain (and so a contact URL or email) isn't chosen yet.
+  config.info.contact = { name: COMPANY_NAME };
   return SwaggerModule.createDocument(app, config, {
     operationIdFactory: (controllerKey, methodKey) =>
       `${controllerKey}_${methodKey}`,

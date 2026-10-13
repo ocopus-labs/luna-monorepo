@@ -2,6 +2,7 @@
  * Authentication and Transactional Email Templates
  */
 
+import { PRODUCT_NAME } from '../../../lib/branding/brand';
 import { baseTemplate, TemplateConfig } from './base.template';
 
 /**
@@ -18,6 +19,7 @@ export function welcomeEmailTemplate(
   data: WelcomeEmailData,
   config?: Partial<TemplateConfig>,
 ): { html: string; text: string; subject: string } {
+  const appName = config?.appName || PRODUCT_NAME;
   const content = `
     <div class="section text-center">
       <div style="margin-bottom: 16px;">
@@ -26,14 +28,14 @@ export function welcomeEmailTemplate(
         </span>
       </div>
       <h2 style="font-size: 24px; font-weight: 600; color: #111827; margin-bottom: 8px;">
-        Welcome to POS Platform!
+        Welcome to ${appName}!
       </h2>
       <p class="text-muted">Hi ${data.userName}, we're excited to have you on board.</p>
     </div>
 
     <div class="card card-accent">
       <p style="color: #374151; font-size: 15px;">
-        Your account has been created successfully. You're now ready to start managing your business with our powerful POS platform.
+        Your account has been created successfully. You're now ready to start running your business with ${appName}.
       </p>
     </div>
 
@@ -90,17 +92,17 @@ export function welcomeEmailTemplate(
   const html = baseTemplate(
     content,
     {
-      preheader: `Welcome to POS Platform, ${data.userName}! Let's get started.`,
+      preheader: `Welcome to ${appName}, ${data.userName}! Let's get started.`,
     },
     config,
   );
 
   const text = `
-Welcome to POS Platform!
+Welcome to ${appName}!
 
 Hi ${data.userName}, we're excited to have you on board.
 
-Your account has been created successfully. You're now ready to start managing your business with our powerful POS platform.
+Your account has been created successfully. You're now ready to start running your business with ${appName}.
 
 Get Started:
 1. Create your first business
@@ -115,7 +117,7 @@ Need help getting started? Check out our documentation or contact support.
   return {
     html,
     text,
-    subject: `Welcome to POS Platform, ${data.userName}!`,
+    subject: `Welcome to ${appName}, ${data.userName}!`,
   };
 }
 

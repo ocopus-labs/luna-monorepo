@@ -10,6 +10,26 @@
 @source '../../../packages/ui/src';
 
 /*
+ * Luna's own colours (packages/brand LUNA_COLORS), the same in both themes
+ * and every palette: for the Luna logo (`$lib/shell/Brand.svelte`) and
+ * Luna's chrome only, never a business's workspace (that is the palette in
+ * @ocopus/ui). Lime is a fill behind Ink text or on Ink (14.1:1), never text
+ * on white or Chalk (1.3:1). `packages/brand/test` checks these match.
+ */
+:root {
+  --brand-ink: oklch(0.203 0.005 248.1);
+  --brand-lime: oklch(0.907 0.17 124);
+  --brand-chalk: oklch(0.969 0.007 106.5);
+  --brand-slate: oklch(0.587 0.012 248);
+}
+@theme inline {
+  --color-brand-ink: var(--brand-ink);
+  --color-brand-lime: var(--brand-lime);
+  --color-brand-chalk: var(--brand-chalk);
+  --color-brand-slate: var(--brand-slate);
+}
+
+/*
  * Reserve the scrollbar's width on every page (classic scrollbars on
  * Windows and Linux), so moving between a long and a short page never shifts
  * the inset frame or the content column sideways. The reserved strip shows

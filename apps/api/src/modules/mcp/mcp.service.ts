@@ -10,6 +10,7 @@ import { McpSessionStore } from './mcp-session-store';
 import { FixedWindowRateLimiter } from './rate-limiter';
 import { registerAllTools } from './tools';
 import { registerAllResources } from './resources';
+import { PRODUCT_NAME } from 'src/lib/branding/brand';
 
 const SESSION_TIMEOUT_MS = 30 * 60 * 1000; // 30 minutes
 /**
@@ -199,7 +200,7 @@ export class McpService implements OnModuleDestroy {
   }): McpServer {
     const server = new McpServer(
       {
-        name: 'POS Platform MCP Server',
+        name: `${PRODUCT_NAME} MCP Server`,
         version: '1.0.0',
       },
       {

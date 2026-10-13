@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { BRAND } from '@ocopus/brand';
   import { formatMoney } from '@ocopus/client-core';
   import { Alert } from '@ocopus/ui';
   import { publicEnv } from '$lib/env';
@@ -43,6 +44,8 @@
       </div>
     </main>
     <p class="text-xs text-muted-foreground">
+      <span>{appName} by {BRAND.company}</span>
+      <span aria-hidden="true" class="mx-1.5">·</span>
       <a href="/terms" class="rounded-sm hover:text-foreground hover:underline">Terms</a>
       <span aria-hidden="true" class="mx-1.5">·</span>
       <a href="/privacy" class="rounded-sm hover:text-foreground hover:underline">Privacy</a>

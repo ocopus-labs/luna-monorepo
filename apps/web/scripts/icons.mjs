@@ -1,77 +1,50 @@
 #!/usr/bin/env node
 /**
- * The PWA icon set (pwa-brief §4.2, PWA-02), rendered with sharp from the
- * placeholder brand mark in `src/lib/shell/Brand.svelte` (a ring on the
- * primary fill) and the ledger palette's tokens. No new artwork: when the
- * brand is chosen, change the mark here and in `Brand.svelte`, then run
+ * The PWA icon set and favicons (pwa-brief §4.2, PWA-02), from the Luna logo
+ * files in `packages/brand/assets` (made by its `build-assets.mjs`). After
+ * changing the logo, run
  *
+ *   pnpm --filter @ocopus/brand assets
  *   pnpm --filter web exec node scripts/icons.mjs
  *
- * and commit `static/icons/`. Shortcut icons use the Solar glyphs the nav
- * already shows for POS, Orders and the kitchen display.
+ * and commit `static/`. Shortcut icons use the Solar glyphs the nav already
+ * shows for POS, Orders and the kitchen display, in Lime on the Ink tile.
  *
- * - any 192/512: the rounded-square mark on a transparent canvas.
- * - maskable 192/512: full-bleed primary, the ring inside the 40 % safe circle.
- * - monochrome 96/512: the ring alone, white on transparent (alpha is the mask).
- * - apple-touch 180: opaque, full-bleed primary (iOS ignores maskable).
- * - shortcut 96 ×3: the glyph on the primary rounded square.
+ * - favicon.svg / favicon.ico: the Ink mark on the Lime tile.
+ * - any 192/512: the Lime mark on the Ink rounded tile (the app icon).
+ * - maskable 192/512: full-bleed Ink, the mark inside the 80 % safe circle.
+ * - monochrome 96/512: the mark alone, white on transparent (alpha is the mask).
+ * - apple-touch 180: opaque, full-bleed Ink (iOS ignores maskable).
+ * - shortcut 96 ×3: the glyph on the Ink rounded square.
+ * - brand/email-mark.png: the email header mark (the app icon, 96 px).
  */
-import { mkdirSync, readFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import sharp from 'sharp';
-import { readPalettes } from './manifest-colors.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const OUT = join(here, '../static/icons');
+const STATIC = join(here, '../static');
+const OUT = join(STATIC, 'icons');
+const BRAND = join(here, '../../../packages/brand/assets');
 const GLYPHS = join(here, '../../../packages/ui/src/icons/glyphs.generated.ts');
 
-const { primary, 'primary-foreground': onPrimary } = readPalettes().ledger.light;
+/** The logo sheet's Ink and Lime (packages/brand LUNA_COLORS). */
+const INK = '#151719';
+const LIME = '#C9F36A';
 
-/** The mark's ring, centred at (cx, cy) with outer radius r (Brand.svelte proportions). */
-function ring(cx, cy, r, color) {
-  // Brand.svelte: r 5.25 with a 2.5 stroke in a 24 box → outer 6.5, inner 4.
-  const stroke = (2.5 / 6.5) * r;
-  const mid = r - stroke / 2;
-  return `<circle cx="${cx}" cy="${cy}" r="${mid}" fill="none" stroke="${color}" stroke-width="${stroke}"/>`;
-}
-
-const svg = (size, body) =>
-  Buffer.from(
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">${body}</svg>`,
-  );
-
-/** The mark as in the app: rounded square (rx 7/24) with the ring (outer 6.5/24). */
-function anyIcon(size) {
-  const pad = size * 0.0625;
-  const box = size - pad * 2;
-  return svg(
-    size,
-    `<rect x="${pad}" y="${pad}" width="${box}" height="${box}" rx="${(box * 7) / 24}" fill="${primary}"/>` +
-      ring(size / 2, size / 2, (box * 6.5) / 24, onPrimary),
-  );
-}
-
-/** Full bleed; the ring's diameter is 44 % of the canvas, well inside the 80 % safe circle. */
-function maskable(size) {
-  return svg(
-    size,
-    `<rect width="${size}" height="${size}" fill="${primary}"/>` +
-      ring(size / 2, size / 2, size * 0.22, onPrimary),
-  );
-}
-
-function monochrome(size) {
-  return svg(size, ring(size / 2, size / 2, size * 0.3, '#ffffff'));
-}
-
-function appleTouch(size) {
-  return svg(
-    size,
-    `<rect width="${size}" height="${size}" fill="${primary}"/>` +
-      ring(size / 2, size / 2, size * 0.25, onPrimary),
-  );
-}
+const COPY = [
+  ['png/icon-192.png', 'icons/icon-192.png'],
+  ['png/icon-512.png', 'icons/icon-512.png'],
+  ['png/maskable-192.png', 'icons/maskable-192.png'],
+  ['png/maskable-512.png', 'icons/maskable-512.png'],
+  ['png/monochrome-96.png', 'icons/monochrome-96.png'],
+  ['png/monochrome-512.png', 'icons/monochrome-512.png'],
+  ['png/apple-touch-icon-180.png', 'icons/apple-touch-icon-180.png'],
+  ['png/favicon.ico', 'favicon.ico'],
+  ['favicon.svg', 'favicon.svg'],
+  ['png/email-mark.png', 'brand/email-mark.png'],
+];
 
 const glyphSource = readFileSync(GLYPHS, 'utf8');
 const glyphs = JSON.parse(
@@ -81,7 +54,7 @@ const glyphs = JSON.parse(
     .replace(/;\s*$/, ''),
 );
 
-/** A Solar glyph (linear, `currentColor` strokes) centred on the primary rounded square. */
+/** A Solar glyph (linear, `currentColor` strokes) in Lime, centred on the Ink rounded square. */
 function shortcut(size, glyphName) {
   const glyph = glyphs[glyphName];
   if (!glyph)
@@ -89,32 +62,25 @@ function shortcut(size, glyphName) {
   const inner = size * 0.5;
   const offset = (size - inner) / 2;
   const scale = inner / 24;
-  return svg(
-    size,
-    `<rect width="${size}" height="${size}" rx="${size * 0.22}" fill="${primary}"/>` +
-      `<g transform="translate(${offset} ${offset}) scale(${scale})" color="${onPrimary}" style="color:${onPrimary}">${glyph.body}</g>`,
+  return Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${size} ${size}">` +
+      `<rect width="${size}" height="${size}" rx="${size * 0.22}" fill="${INK}"/>` +
+      `<g transform="translate(${offset} ${offset}) scale(${scale})" color="${LIME}" style="color:${LIME}">${glyph.body}</g></svg>`,
   );
 }
 
-const ICONS = [
-  ['icon-192.png', anyIcon(192)],
-  ['icon-512.png', anyIcon(512)],
-  ['maskable-192.png', maskable(192)],
-  ['maskable-512.png', maskable(512)],
-  ['monochrome-96.png', monochrome(96)],
-  ['monochrome-512.png', monochrome(512)],
-  ['apple-touch-icon-180.png', appleTouch(180)],
-  ['shortcut-pos-96.png', shortcut(96, 'card-linear')],
-  ['shortcut-orders-96.png', shortcut(96, 'clipboard-list-linear')],
-  ['shortcut-kds-96.png', shortcut(96, 'chef-hat-linear')],
+const SHORTCUTS = [
+  ['shortcut-pos-96.png', 'card-linear'],
+  ['shortcut-orders-96.png', 'clipboard-list-linear'],
+  ['shortcut-kds-96.png', 'chef-hat-linear'],
 ];
 
 mkdirSync(OUT, { recursive: true });
-/** Opaque by design: no transparent pixels in a maskable or Apple icon. */
-const OPAQUE = /^(maskable|apple-touch)/;
-for (const [name, source] of ICONS) {
-  let image = sharp(source, { density: 72 });
-  if (OPAQUE.test(name)) image = image.flatten({ background: primary }).removeAlpha();
-  await image.png({ compressionLevel: 9 }).toFile(join(OUT, name));
+mkdirSync(join(STATIC, 'brand'), { recursive: true });
+for (const [from, to] of COPY) copyFileSync(join(BRAND, from), join(STATIC, to));
+for (const [name, glyph] of SHORTCUTS) {
+  await sharp(shortcut(96, glyph), { density: 72 })
+    .png({ compressionLevel: 9 })
+    .toFile(join(OUT, name));
 }
-console.log(`icons: ${ICONS.length} files written to static/icons`);
+console.log(`icons: ${COPY.length + SHORTCUTS.length} files written to static/`);

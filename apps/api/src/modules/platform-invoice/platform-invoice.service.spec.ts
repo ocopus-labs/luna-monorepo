@@ -219,7 +219,7 @@ describe('issueInvoiceForPayment (BE-INV-06)', () => {
       paymentMethod: 'upi',
     });
     expect(inv!.description).toBe(
-      'ocopus Growth plan, monthly, 12 Oct – 11 Nov 2026',
+      'Luna Growth plan, monthly, 12 Oct – 11 Nov 2026',
     );
     expect(t.platformInvoice).toHaveLength(1);
   });

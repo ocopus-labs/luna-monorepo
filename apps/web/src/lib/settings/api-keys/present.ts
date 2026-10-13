@@ -200,7 +200,7 @@ export function mcpSnippet(
   client: McpClient,
   url: string,
   key = KEY_PLACEHOLDER,
-  name = 'ocopus',
+  name = 'luna',
 ): string {
   const auth = `Bearer ${key}`;
   if (client === 'claude') {
@@ -233,7 +233,7 @@ export function mcpServerName(slug: string): string {
     .toLowerCase()
     .replace(/[^a-z0-9-]/g, '-')
     .replace(/-+/g, '-');
-  return clean.replace(/^-|-$/g, '') || 'ocopus';
+  return clean.replace(/^-|-$/g, '') || 'luna';
 }
 
 // ── Refusals (BE-KEY-03, §5.13) ─────────────────────────────────────────
