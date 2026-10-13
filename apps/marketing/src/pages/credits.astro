@@ -1,0 +1,42 @@
+---
+import Base from '../layouts/Base.astro';
+import { BRAND } from '../lib/config';
+
+// The attribution the licences ask for (THIRD_PARTY_NOTICES.md), the same
+// list as the app's /credits.
+const rows = [
+  {
+    term: 'Icons',
+    html: '<a class="link" href="https://www.figma.com/community/file/1166831539721848736">Solar</a> by 480 Design, used under <a class="link" href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.',
+  },
+  { term: 'Typeface', html: 'Inter by Rasmus Andersson, under the SIL Open Font License 1.1.' },
+  { term: 'Wordmark', html: 'Drawn from Comfortaa by Johan Aakerlund, under the SIL Open Font License 1.1.' },
+];
+---
+
+<Base
+  title={`Credits · ${BRAND.name}`}
+  description={`The icons and typefaces ${BRAND.name} uses, and their licences.`}
+  og="credits"
+  crumbs={[
+    { name: 'Home', path: '/' },
+    { name: 'Credits', path: '/credits' },
+  ]}
+>
+  <section aria-labelledby="credits-title">
+    <div class="wrap py-14 md:py-20">
+      <h1 id="credits-title" class="h1">Credits</h1>
+      <p class="lede mt-6 max-w-2xl">The work of other people that {BRAND.name} is built with.</p>
+      <dl class="mt-12 max-w-3xl border-t border-rule">
+        {
+          rows.map((r) => (
+            <div class="grid gap-1 border-b border-rule py-6 md:grid-cols-[12rem_1fr] md:gap-8">
+              <dt class="font-medium">{r.term}</dt>
+              <dd class="muted" set:html={r.html} />
+            </div>
+          ))
+        }
+      </dl>
+    </div>
+  </section>
+</Base>

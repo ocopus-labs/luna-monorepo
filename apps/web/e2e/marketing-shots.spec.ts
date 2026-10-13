@@ -20,11 +20,15 @@ import { addExpense, istKey, seedCategories } from '../tests/e2e/expense-fixture
  * API (plus the same test-only back-dating writes the e2e fixtures use), then
  * every frame the marketing site reads, at DPR 2, as `<name>.png`.
  *
- * Run by hand, against your own API and web server (the web server needs the
- * placeholder brand: PUBLIC_APP_NAME="Product name"):
+ * Run by hand, against your own API and a fresh build of the web app, on the
+ * TEST database (pos_test, never the dev DB). The app reads the live brand
+ * (`BRAND` from @ocopus/brand), so leave PUBLIC_APP_NAME unset:
  *
- *   MARKETING_SHOTS=1 E2E_BASE_URL=http://localhost:5175 E2E_API_URL=http://localhost:3002 \
+ *   MARKETING_SHOTS=1 E2E_BASE_URL=http://localhost:5241 E2E_API_URL=http://localhost:3071 \
  *     E2E_DATABASE_URL=… pnpm --filter web exec playwright test --project marketing-shots
+ *
+ * The seed stays in the database (seed.json in the output dir names its
+ * business and users); delete it once the shots are encoded.
  *
  * Output: MARKETING_SHOTS_OUT (default D:/ocopus/tmp-inv/mkt-shots-raw). Then
  * `node scripts/encode-shots.mjs <out>` from apps/marketing. SHOTS=a,b limits

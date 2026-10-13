@@ -38,7 +38,7 @@ const shots = manifest as Record<string, unknown>;
 
 /** Every URL path the build produces from this content and the fixed pages. */
 const PATHS = new Set<string>([
-  '/', '/pricing', '/contact', '/privacy', '/terms', '/features', '/for', '/compare', '/guides', '/glossary', '/faq',
+  '/', '/pricing', '/contact', '/privacy', '/terms', '/credits', '/features', '/for', '/compare', '/guides', '/glossary', '/faq',
   ...features.map((e) => `/features/${e.id}`),
   ...guides.map((e) => `/guides/${e.id}`),
   ...compare.map((e) => `/compare/${e.id}`),

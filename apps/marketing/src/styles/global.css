@@ -910,7 +910,11 @@
 }
 
 @layer components {
+  /* Linked or not, every column head sits on the same 2.25 rem line. */
   .footer-head {
+    display: flex;
+    min-height: 2.25rem;
+    align-items: center;
     font-size: 0.875rem;
     font-weight: 500;
     color: var(--fg-muted);
