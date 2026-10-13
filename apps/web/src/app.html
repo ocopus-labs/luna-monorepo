@@ -23,6 +23,16 @@
       (function () {
         try {
           var root = document.documentElement;
+          // The Android app (NAT-03): Capacitor pads the page by the system
+          // bars and colours them, so the page must not also draw under
+          // them. Without viewport-fit=cover its SystemBars plugin keeps the
+          // padding on every WebView version (the web layouts only handle
+          // the bottom inset). Capacitor's bridge script runs before this.
+          var cap = window.Capacitor;
+          if (cap && cap.isNativePlatform && cap.isNativePlatform()) {
+            var vp = document.querySelector('meta[name=viewport]');
+            if (vp) vp.setAttribute('content', 'width=device-width, initial-scale=1');
+          }
           // The SPA build (TAURI-02) has no server to fill the palette in:
           // the placeholder is still there, so use this device's last
           // business palette ("ocopus:palette"), else the default.

@@ -52,6 +52,8 @@ export const SPA_ROUTES = join(WEB_ROOT, 'src', '.spa-routes');
 export const EXCLUDED_DIRS = [
   '(public)',
   '(store)',
+  // Android App Links statement (NAT-03): served by the web host, not the app.
+  '.well-known',
   'launch',
   'manifest.webmanifest',
   'offline.html',

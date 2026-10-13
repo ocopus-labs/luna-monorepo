@@ -65,6 +65,38 @@ export const serverEnvSchema = z.object({
    * browser proxy.
    */
   API_ORIGIN: optionalUrl.default(''),
+  /**
+   * Android App Links (native-apps-brief §4.3, NAT-03): the staff app's
+   * applicationId, served in `/.well-known/assetlinks.json` so links on this
+   * domain open the app. Empty: an empty statement list (no app claimed).
+   * Not confirmed yet (NAT-01 / D-N19); it must match
+   * `apps/mobile/app-identity.properties`.
+   */
+  ANDROID_APP_LINKS_PACKAGE: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$/.test(v), {
+      message: 'must be an Android applicationId like com.example.app, or empty',
+    })
+    .default(''),
+  /**
+   * SHA-256 fingerprints of the certificates that sign the app, comma-
+   * separated (`AA:BB:…`, 32 bytes each): the Play App Signing key from Play
+   * Console, plus the upload or debug key to test sideloaded builds.
+   */
+  ANDROID_APP_LINKS_SHA256: z
+    .string()
+    .trim()
+    .transform((v) =>
+      v
+        .split(',')
+        .map((f) => f.trim().toUpperCase())
+        .filter(Boolean),
+    )
+    .refine((list) => list.every((f) => /^([0-9A-F]{2}:){31}[0-9A-F]{2}$/.test(f)), {
+      message: 'must be comma-separated SHA-256 fingerprints like AA:BB:…:FF (32 bytes)',
+    })
+    .default([]),
 });
 
 export type PublicEnv = z.infer<typeof publicEnvSchema>;
