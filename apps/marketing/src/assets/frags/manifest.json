@@ -1,0 +1,42 @@
+{
+  "kds-ticket": {
+    "width": 310,
+    "height": 290,
+    "from": "kds-queue"
+  },
+  "upi-qr": {
+    "width": 390,
+    "height": 420,
+    "from": "pos-payment-upi"
+  },
+  "gst-payable": {
+    "width": 396,
+    "height": 132,
+    "from": "gst-month"
+  },
+  "now-panel": {
+    "width": 398,
+    "height": 516,
+    "from": "dashboard-owner"
+  },
+  "inventory-variance": {
+    "width": 760,
+    "height": 258,
+    "from": "inventory-count"
+  },
+  "customer-card": {
+    "width": 594,
+    "height": 520,
+    "from": "customer-profile"
+  },
+  "team-rota": {
+    "width": 880,
+    "height": 362,
+    "from": "team-schedule"
+  },
+  "drawer-close": {
+    "width": 594,
+    "height": 252,
+    "from": "drawer-close"
+  }
+}

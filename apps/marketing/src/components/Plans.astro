@@ -88,12 +88,18 @@ const iv = `interval-${mode}`;
         const m = c.plan ? priceView(c.plan, 'monthly') : undefined;
         const paid = !!y?.perMonth;
         return (
-          <article class="plan" data-plan={c.slug} data-popular={c.slug === paidSlug ? '' : undefined} aria-labelledby={`plan-${mode}-${c.slug}`}>
+          <article
+            class="plan"
+            data-plan={c.slug}
+            data-popular={c.slug === paidSlug ? '' : undefined}
+            data-tone={c.slug === paidSlug ? 'dark' : undefined}
+            aria-labelledby={`plan-${mode}-${c.slug}`}
+          >
             <Heading id={`plan-${mode}-${c.slug}`} class="h3" tabindex="-1">
               {c.name}
               {c.slug === paidSlug && (
                 <span class="popular">
-                  <span class="sr-only">, </span>Popular
+                  <span class="sr-only">, </span>Most popular
                 </span>
               )}
             </Heading>
@@ -135,7 +141,7 @@ const iv = `interval-${mode}`;
             <div class="mt-auto">
               <a
                 href={ctaHref(placementFor(c.slug), c.slug)}
-                class={c.slug === paidSlug ? 'cta' : 'quiet'}
+                class={c.slug === paidSlug ? 'cta plan-cta' : 'btn-ghost plan-cta'}
                 data-cta={placementFor(c.slug)}
                 data-plan={c.slug}
                 aria-describedby={`plan-${mode}-${c.slug}`}

@@ -31,25 +31,25 @@ export interface ToneTokens {
 }
 
 const light: ToneTokens = {
-  bg: 'oklch(1 0 0)', // #fff
-  'bg-2': 'oklch(0.982 0.003 85)', // warm near-white band
-  fg: 'oklch(0.185 0.004 85)', // near-black ink
-  'fg-muted': 'oklch(0.53 0.003 60)', // ≈ #6e6d6c
-  rule: 'oklch(0.928 0.006 264)', // ≈ #e5e7eb
-  cta: 'oklch(0.185 0.004 85)',
+  bg: 'oklch(0.969 0.007 106.5)', // Chalk #F5F5F0: the v2 canvas
+  'bg-2': 'oklch(1 0 0)', // white: cards, frames and plan cards on Chalk
+  fg: 'oklch(0.203 0.005 248.1)', // Ink #151719
+  'fg-muted': 'oklch(0.46 0.006 248)', // a darker Slate: Slate itself is 3.8:1 on Chalk
+  rule: 'oklch(0.9 0.007 106)', // hairlines on Chalk
+  cta: 'oklch(0.203 0.005 248.1)',
   'on-cta': 'oklch(1 0 0)',
   accent: 'oklch(0.47 0.115 130)', // the app's primary-ink (lime-olive)
   'accent-text': 'oklch(0.47 0.115 130)',
 };
 
 const dark: ToneTokens = {
-  bg: 'oklch(0.185 0.004 85)',
-  'bg-2': 'oklch(0.23 0.004 85)',
+  bg: 'oklch(0.203 0.005 248.1)', // Ink
+  'bg-2': 'oklch(0.25 0.006 248)',
   fg: 'oklch(0.985 0.002 85)',
   'fg-muted': 'oklch(0.76 0.004 85)',
-  rule: 'oklch(0.32 0.004 85)',
+  rule: 'oklch(0.33 0.006 248)',
   cta: 'oklch(1 0 0)',
-  'on-cta': 'oklch(0.185 0.004 85)',
+  'on-cta': 'oklch(0.203 0.005 248.1)',
   accent: 'oklch(0.907 0.17 124)', // the brand lime
   'accent-text': 'oklch(0.907 0.17 124)',
 };

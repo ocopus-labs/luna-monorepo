@@ -49,6 +49,8 @@ test.describe('accessibility (axe, WCAG 2.2 AA)', () => {
       await page.goto(route);
       // Reveal every section so axe sees the final colours, not a fade.
       await page.evaluate(() => document.querySelectorAll('.reveal').forEach((el) => el.classList.add('is-in')));
+      // Let the 180 ms fade and the hero fragments' entrance finish first.
+      await page.waitForTimeout(1200);
       const v = await axe(page);
       expect(v.map((x) => `${x.id}: ${x.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
     });

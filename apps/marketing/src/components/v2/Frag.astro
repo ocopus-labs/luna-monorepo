@@ -1,0 +1,29 @@
+---
+import manifest from '../../assets/frags/manifest.json';
+
+/**
+ * A real UI fragment (marketing-v2-brief §5.1): a crop of an app screenshot
+ * (scripts/crop-fragments.mjs), on a white card with a hairline and one soft
+ * shadow. Never redrawn. Pass an empty `alt` when the copy beside it already
+ * says what the fragment shows.
+ */
+type FragId = keyof typeof manifest;
+interface Props {
+  id: FragId;
+  alt: string;
+  /** Rendered width in CSS px at the largest breakpoint. */
+  width: number;
+  class?: string;
+  eager?: boolean;
+}
+const { id, alt, width, class: cls = '', eager = false } = Astro.props;
+const m = manifest[id];
+const height = Math.round((m.height / m.width) * width);
+---
+
+<div class:list={['frag', cls]} style={`--w:${width}px`}>
+  <picture>
+    <source type="image/avif" srcset={`/frags/${id}.avif`} />
+    <img src={`/frags/${id}.webp`} width={width} height={height} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+  </picture>
+</div>

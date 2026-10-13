@@ -9,8 +9,10 @@ interface Props {
   sizes?: string;
   /** The hero image: eager, high priority. */
   priority?: boolean;
+  /** Show only the top of the screenshot, at this aspect ratio (w / h). */
+  crop?: number;
 }
-const { name, alt, caption, frame = 'browser', sizes = '(min-width: 64rem) 50vw, 92vw', priority = false } = Astro.props;
+const { name, alt, caption, frame = 'browser', sizes = '(min-width: 64rem) 50vw, 92vw', priority = false, crop } = Astro.props;
 const entry = shot(name);
 const largest = entry ? Math.max(...entry.widths) : 0;
 ---
@@ -21,7 +23,7 @@ const largest = entry ? Math.max(...entry.widths) : 0;
     {frame === 'browser' && <div class="frame-bar" aria-hidden="true"><span /><span /><span /></div>}
     {
       entry ? (
-        <picture>
+        <picture class:list={[crop && 'shot-crop']} style={crop ? `aspect-ratio:${crop}` : undefined}>
           <source type="image/avif" srcset={srcset(name, entry, 'avif')} sizes={sizes} />
           <img
             src={`/shots/${name}-${largest}.webp`}
