@@ -36,7 +36,7 @@
           }
         }
         function add(name, chrome, ok, why) {
-          rows.push({ name: name, chrome: chrome, ok: !!ok, why: why || '' });
+          rows.push({ name: name, chrome: chrome, ok: ok === null ? null : !!ok, why: why || '' });
         }
         // JavaScript syntax (what a build.target lowers, or doesn't)
         add('Module scripts (type=module)', 61, 'noModule' in document.createElement('script'), 'SvelteKit only ships ES modules');

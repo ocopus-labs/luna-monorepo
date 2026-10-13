@@ -26,6 +26,7 @@ class MainActivity : BridgeActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         SpikeState.mark("activity.onCreate")
+        if (SpikeState.firstActivityMs < 0) SpikeState.firstActivityMs = SpikeState.sinceProcessStartMs()
         logPushOpen(intent)
         registerPlugin(SpikePlugin::class.java)
         registerPlugin(SpikePrintPlugin::class.java)

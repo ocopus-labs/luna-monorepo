@@ -63,11 +63,13 @@
       });
       var startRows = Object.keys(groups).map(function (k) {
         var g = groups[k];
-        var fcp = g.map(function (s) { return s.fcpFromProcessMs; }).filter(function (v) { return v !== null; });
-        var ready = g.map(function (s) { return s.readyFromProcessMs; }).filter(function (v) { return v !== null; });
+        // cold: from process start; warm (process already up): from navigation
+        var cold = k.indexOf('cold') === 0;
+        var fcp = g.map(function (s) { return cold ? s.fcpFromProcessMs : s.fcpMs; }).filter(function (v) { return v !== null; });
+        var ready = g.map(function (s) { return cold ? s.readyFromProcessMs : s.readyMs; }).filter(function (v) { return v !== null; });
         var med = median(fcp);
         var good = med !== null && med < 3000;
-        return [k, '<span class="' + (k.indexOf('cold') === 0 ? cls(good) : '') + '">FCP median ' + esc(med) + ' ms</span>, app ready median ' + esc(median(ready)) + ' ms (n=' + g.length + ')', true];
+        return [k, '<span class="' + (k.indexOf('cold') === 0 ? cls(good) : '') + '">' + (k.indexOf('cold') === 0 ? 'process→FCP' : 'nav→FCP') + ' median ' + esc(med) + ' ms</span>, app ready median ' + esc(median(ready)) + ' ms (n=' + g.length + ')', true];
       });
       rows('starts', startRows.length ? startRows : [['–', 'no start-up records yet']]);
       // boot

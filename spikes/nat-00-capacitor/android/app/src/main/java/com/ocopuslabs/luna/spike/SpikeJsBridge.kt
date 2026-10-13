@@ -32,6 +32,9 @@ class SpikeJsBridge(activity: Activity, webView: WebView) {
     fun takeColdStart(): Boolean {
         synchronized(SpikeState) {
             if (SpikeState.mode == SpikeState.MODE_LAUNCHER || SpikeState.coldStartTaken || !SpikeState.firstTargetLoad) return false
+            // A process started earlier by something else (an FCM message, a
+            // broadcast) and only later shown isn't a user cold start.
+            if (SpikeState.firstActivityMs > 3000) return false
             SpikeState.coldStartTaken = true
             return true
         }

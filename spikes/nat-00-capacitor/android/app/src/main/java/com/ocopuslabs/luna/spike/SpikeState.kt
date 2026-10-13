@@ -32,6 +32,8 @@ object SpikeState {
     /** The first app page of this process (not the launcher) is a cold start. */
     @Volatile var firstTargetLoad = true
     @Volatile var configs = 0
+    /** ms from process start to the first MainActivity.onCreate (-1 = not yet). */
+    @Volatile var firstActivityMs = -1L
 
     private val marks = JSONArray()
 
