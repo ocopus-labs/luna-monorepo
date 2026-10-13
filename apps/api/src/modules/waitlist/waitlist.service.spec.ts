@@ -387,7 +387,7 @@ describe('WaitlistService — public tracker (BE-PUB-09)', () => {
     const { service } = trackerSetup(row);
     const res = await service.trackPosition('tok', NOW);
     expect(res.business.timezone).toBe('Asia/Dubai');
-    expect(res.business.palette).toBe('ledger');
+    expect(res.business.palette).toBe('luna');
   });
 
   it('404s an unknown token with a code', async () => {

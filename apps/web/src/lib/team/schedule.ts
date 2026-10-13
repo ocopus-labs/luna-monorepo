@@ -128,11 +128,11 @@ export const toneBar = (color: string | null | undefined): string => {
 };
 
 export const TONE_NAMES: Record<ShiftTemplateTone, string> = {
-  'chart-1': 'Teal',
+  'chart-1': 'Lime',
   'chart-2': 'Amber',
   'chart-3': 'Blue',
   'chart-4': 'Pink',
-  'chart-5': 'Green',
+  'chart-5': 'Teal',
   'chart-6': 'Coral',
 };
 

@@ -1435,10 +1435,11 @@ export const zBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string().optional(),
     palette: z.enum([
+        'luna',
         'ledger',
         'graphite',
         'stone'
-    ]).default('ledger'),
+    ]).default('luna'),
     paymentMethods: z.array(z.string()).optional(),
     serviceCharge: z.number().nullish(),
     tax: zBusinessTaxFlagsDto.optional(),
@@ -2171,6 +2172,7 @@ export const zCreateBusinessSettingsDto = z.object({
     businessHours: z.record(z.string(), z.unknown()).optional(),
     currency: z.string(),
     palette: z.enum([
+        'luna',
         'ledger',
         'graphite',
         'stone'
@@ -2849,6 +2851,7 @@ export const zDisplayQueueDto = z.object({
     businessName: z.string(),
     orders: z.array(zDisplayQueueOrderDto),
     palette: z.enum([
+        'luna',
         'ledger',
         'graphite',
         'stone'
@@ -8278,6 +8281,7 @@ export const zUpdateBusinessSettingsDto = z.object({
     display: zDisplaySettingsDto.optional(),
     expectedVersions: zExpectedSettingsVersionsDto.optional(),
     palette: z.enum([
+        'luna',
         'ledger',
         'graphite',
         'stone'
@@ -9154,6 +9158,7 @@ export const zWaitlistTrackBusinessDto = z.object({
     logo: z.string().nullable(),
     name: z.string(),
     palette: z.enum([
+        'luna',
         'ledger',
         'graphite',
         'stone'

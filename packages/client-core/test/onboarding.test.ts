@@ -312,10 +312,10 @@ describe('auth form rules and codes (PRD 01)', () => {
 });
 
 describe('business palette (FND-FR-120)', () => {
-  it('reads settings.palette from a business record, defaulting to ledger', async () => {
+  it('reads settings.palette from a business record, defaulting to luna', async () => {
     const { parseBusinessRecord } = await import('../src');
     const base = { id: 'b1', name: 'A', slug: 'a', type: 'cafe' };
     expect(parseBusinessRecord({ ...base, settings: { palette: 'stone' } }).palette).toBe('stone');
-    expect(parseBusinessRecord({ ...base, settings: {} }).palette).toBe('ledger');
+    expect(parseBusinessRecord({ ...base, settings: {} }).palette).toBe('luna');
   });
 });

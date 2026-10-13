@@ -73,7 +73,7 @@ import {
   resolveBusinessMembership,
 } from 'src/lib/common';
 
-/** The business with `settings.palette` filled in (default `ledger`). */
+/** The business with `settings.palette` filled in (default `luna`). */
 export function withPalette<T extends { settings: unknown }>(business: T): T {
   const settings = (business.settings ?? {}) as Record<string, unknown>;
   return {

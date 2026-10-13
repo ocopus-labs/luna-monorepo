@@ -1,4 +1,5 @@
 import { ApiError, fetchTrackedOrder, trackingExpiredOf } from '@ocopus/client-core';
+import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
 import { adoptPalette, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 
@@ -20,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
       missing: false,
       expired: null,
       unavailable: false,
-      palette: adoptPalette(event.locals, order.business?.palette ?? 'ledger'),
+      palette: adoptPalette(event.locals, order.business?.palette ?? DEFAULT_BUSINESS_PALETTE),
     };
   } catch (err) {
     redirectOnMaintenance(err, event);

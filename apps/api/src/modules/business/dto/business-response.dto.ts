@@ -8,6 +8,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 import {
   BUSINESS_PALETTES,
+  DEFAULT_BUSINESS_PALETTE,
   type BusinessPalette,
   type FeatureTier,
 } from '@ocopus/domain';
@@ -26,8 +27,8 @@ export class BusinessTaxFlagsDto {
  * the blob carries others (payment methods, hours, tax config) as well.
  */
 export class BusinessSettingsDto {
-  /** Web app colour palette; `ledger` when the owner hasn't chosen one. */
-  @ApiProperty({ enum: BUSINESS_PALETTES, default: 'ledger' })
+  /** Web app colour palette; `luna` when the owner hasn't chosen one. */
+  @ApiProperty({ enum: BUSINESS_PALETTES, default: DEFAULT_BUSINESS_PALETTE })
   palette: BusinessPalette;
   /** Tax settings; only these two fields are typed here. */
   tax?: BusinessTaxFlagsDto;

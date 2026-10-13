@@ -270,7 +270,7 @@
                   </button>
                 {/each}
                 {#if now != null && now >= start && now <= end}
-                  <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-primary" style:left="{x(now) - 1}px"></span>
+                  <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-primary-ink" style:left="{x(now) - 1}px"></span>
                 {/if}
               </div>
             </div>

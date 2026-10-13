@@ -144,10 +144,10 @@
   {#if status === 'occupied' && turn != null}
     <span
       aria-hidden="true"
-      class="absolute inset-x-3 bottom-2 h-[3px] overflow-hidden rounded-full bg-primary/15"
+      class="absolute inset-x-3 bottom-2 h-[3px] overflow-hidden rounded-full bg-primary-ink/15"
     >
       <span
-        class={cn('block h-full rounded-full', warn ? 'bg-warning' : 'bg-primary')}
+        class={cn('block h-full rounded-full', warn ? 'bg-warning' : 'bg-primary-ink')}
         style:width="{Math.min(1, Math.max(0, turn)) * 100}%"
       ></span>
     </span>

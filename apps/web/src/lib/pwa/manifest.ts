@@ -1,3 +1,4 @@
+import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
 import { PALETTE_HEX } from './colors.generated';
 
 /**
@@ -53,8 +54,8 @@ export const SHORTCUTS = [
 ] as const;
 
 /** Title-bar and splash colour: the default palette's light page background. */
-export const THEME_LIGHT = PALETTE_HEX.ledger.light.background;
-export const THEME_DARK = PALETTE_HEX.ledger.dark.background;
+export const THEME_LIGHT = PALETTE_HEX[DEFAULT_BUSINESS_PALETTE].light.background;
+export const THEME_DARK = PALETTE_HEX[DEFAULT_BUSINESS_PALETTE].dark.background;
 
 export function buildManifest(appName: string) {
   return {
@@ -81,6 +82,8 @@ export function buildManifest(appName: string) {
 
 /** Background colour for a palette and mode, for the runtime theme-color meta. */
 export function themeColorFor(palette: string | undefined, dark: boolean): string {
-  const set = PALETTE_HEX[(palette ?? 'ledger') as keyof typeof PALETTE_HEX] ?? PALETTE_HEX.ledger;
+  const set =
+    PALETTE_HEX[(palette ?? DEFAULT_BUSINESS_PALETTE) as keyof typeof PALETTE_HEX] ??
+    PALETTE_HEX[DEFAULT_BUSINESS_PALETTE];
   return dark ? set.dark.background : set.light.background;
 }

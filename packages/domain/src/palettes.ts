@@ -2,9 +2,9 @@
  * Colour palettes the web app offers; chosen per business by an owner and
  * stored as `settings.palette`. Unset means `DEFAULT_BUSINESS_PALETTE`.
  */
-export const BUSINESS_PALETTES = ['ledger', 'graphite', 'stone'] as const;
+export const BUSINESS_PALETTES = ['luna', 'ledger', 'graphite', 'stone'] as const;
 export type BusinessPalette = (typeof BUSINESS_PALETTES)[number];
-export const DEFAULT_BUSINESS_PALETTE: BusinessPalette = 'ledger';
+export const DEFAULT_BUSINESS_PALETTE: BusinessPalette = 'luna';
 
 export function isBusinessPalette(value: unknown): value is BusinessPalette {
   return (

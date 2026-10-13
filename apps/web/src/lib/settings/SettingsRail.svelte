@@ -34,7 +34,7 @@
       </p>
       <div class="flex gap-1" aria-hidden="true">
         {#each essentials as e (e.id)}
-          <span class={cn('h-1 flex-1 rounded-full', e.ready ? 'bg-primary' : 'bg-border')}></span>
+          <span class={cn('h-1 flex-1 rounded-full', e.ready ? 'bg-primary-ink' : 'bg-border')}></span>
         {/each}
       </div>
     </div>

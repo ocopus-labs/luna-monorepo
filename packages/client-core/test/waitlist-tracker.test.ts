@@ -39,7 +39,7 @@ describe('waitlist tracker (brief §5.2)', () => {
       notifiedAt: null,
       seatedAt: null,
     });
-    expect(t.business.palette).toBe('ledger');
+    expect(t.business.palette).toBe('luna');
     expect(t.business.timezone).toBe('Asia/Kolkata');
     expect(JSON.stringify(t)).not.toContain('Ravi');
   });

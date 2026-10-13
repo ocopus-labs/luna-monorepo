@@ -181,10 +181,10 @@ describe('GET /business — caller role per business (BE-34)', () => {
     });
 
     const list = await service.getUserBusinesses('u-1');
-    // settings.palette defaults to ledger on every row.
+    // settings.palette defaults to luna on every row.
     expect(
       list.map((b) => (b.settings as { palette: string }).palette),
-    ).toEqual(['ledger', 'ledger']);
+    ).toEqual(['luna', 'luna']);
     expect(list.map((b) => [b.id, b.role, b.franchiseAccess])).toEqual([
       ['a', 'restaurant_owner', false],
       ['b', 'staff', false],
@@ -329,7 +329,7 @@ describe('BusinessController.getContext — response and 403 codes', () => {
       franchiseAccess: false,
       impersonation: null,
     });
-    expect(res.business.settings.palette).toBe('ledger');
+    expect(res.business.settings.palette).toBe('luna');
     expect(res.effectivePermissions).toEqual(
       getRolePermissions('restaurant_owner'),
     );

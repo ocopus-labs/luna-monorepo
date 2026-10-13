@@ -11334,11 +11334,11 @@ export interface components {
             };
             currency?: string;
             /**
-             * @description Web app colour palette; `ledger` when the owner hasn't chosen one.
-             * @default ledger
+             * @description Web app colour palette; `luna` when the owner hasn't chosen one.
+             * @default luna
              * @enum {string}
              */
-            palette: "ledger" | "graphite" | "stone";
+            palette: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders (`cash`, `card`, `upi`, `digital`). */
             paymentMethods?: string[];
             /** @description Service charge percent; absent or 0 = none. */
@@ -12106,10 +12106,10 @@ export interface components {
             currency: string;
             /**
              * @description Web app colour palette for this business (owners only; a manager sending
-             *     it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+             *     it gets 403 ROLE_REQUIRED). Unset reads as `luna`.
              * @enum {string}
              */
-            palette?: "ledger" | "graphite" | "stone";
+            palette?: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
             paymentMethods?: string[];
             /**
@@ -13121,7 +13121,7 @@ export interface components {
             businessName: string;
             orders: components["schemas"]["DisplayQueueOrderDto"][];
             /** @enum {string} */
-            palette: "ledger" | "graphite" | "stone";
+            palette: "luna" | "ledger" | "graphite" | "stone";
             /** @description Minutes a ready order stays on the public board (1–30, default 5). */
             readyWindowMinutes: number;
             /** @description Server clock (ISO), so a screen can correct its own clock skew. */
@@ -18207,7 +18207,7 @@ export interface components {
             /** @description `a•••@gmail.com`, or '' when the customer has no email any more. */
             emailMasked: string;
             logoUrl: string | null;
-            /** @description The business's web palette (ledger | graphite | stone), to paint the page. */
+            /** @description The business's web palette (luna | ledger | graphite | stone), to paint the page. */
             palette: string;
             /** @description subscribed | unsubscribed */
             state: string;
@@ -18313,10 +18313,10 @@ export interface components {
             expectedVersions?: components["schemas"]["ExpectedSettingsVersionsDto"];
             /**
              * @description Web app colour palette for this business (owners only; a manager sending
-             *     it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+             *     it gets 403 ROLE_REQUIRED). Unset reads as `luna`.
              * @enum {string}
              */
-            palette?: "ledger" | "graphite" | "stone";
+            palette?: "luna" | "ledger" | "graphite" | "stone";
             /** @description POS tenders from the one vocabulary (`cash`, `card`, `upi`, `digital`); at least one. */
             paymentMethods?: ("upi" | "card" | "cash" | "digital")[];
             /**
@@ -19228,7 +19228,7 @@ export interface components {
             logo: string | null;
             name: string;
             /** @enum {string} */
-            palette: "ledger" | "graphite" | "stone";
+            palette: "luna" | "ledger" | "graphite" | "stone";
             slug: string;
             /** @description IANA zone for clock times; Asia/Kolkata when the stored zone is UTC or empty (D19). */
             timezone: string;

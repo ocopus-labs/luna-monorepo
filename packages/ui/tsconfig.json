@@ -3,5 +3,5 @@
   "compilerOptions": {
     "types": ["@testing-library/jest-dom/vitest"]
   },
-  "include": ["src", "test", ".storybook", "vite.config.ts", "svelte.config.js", "eslint.config.js"]
+  "include": ["src", "test", "scripts/check-contrast.ts", ".storybook", "vite.config.ts", "svelte.config.js", "eslint.config.js"]
 }

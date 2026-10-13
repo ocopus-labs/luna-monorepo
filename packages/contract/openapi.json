@@ -6670,9 +6670,10 @@
             "type": "string"
           },
           "palette": {
-            "default": "ledger",
-            "description": "Web app colour palette; `ledger` when the owner hasn't chosen one.",
+            "default": "luna",
+            "description": "Web app colour palette; `luna` when the owner hasn't chosen one.",
             "enum": [
+              "luna",
               "ledger",
               "graphite",
               "stone"
@@ -9300,8 +9301,9 @@
             "type": "string"
           },
           "palette": {
-            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `luna`.",
             "enum": [
+              "luna",
               "ledger",
               "graphite",
               "stone"
@@ -12561,6 +12563,7 @@
           },
           "palette": {
             "enum": [
+              "luna",
               "ledger",
               "graphite",
               "stone"
@@ -30014,7 +30017,7 @@
             "type": "string"
           },
           "palette": {
-            "description": "The business's web palette (ledger | graphite | stone), to paint the page.",
+            "description": "The business's web palette (luna | ledger | graphite | stone), to paint the page.",
             "type": "string"
           },
           "state": {
@@ -30354,8 +30357,9 @@
             "description": "Optimistic concurrency per section this save touches (BE-SET-02)."
           },
           "palette": {
-            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `ledger`.",
+            "description": "Web app colour palette for this business (owners only; a manager sending\nit gets 403 ROLE_REQUIRED). Unset reads as `luna`.",
             "enum": [
+              "luna",
               "ledger",
               "graphite",
               "stone"
@@ -33033,6 +33037,7 @@
           },
           "palette": {
             "enum": [
+              "luna",
               "ledger",
               "graphite",
               "stone"

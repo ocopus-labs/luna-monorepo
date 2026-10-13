@@ -58,7 +58,7 @@
             ? 'bg-warning'
             : tone === 'destructive'
               ? 'bg-destructive'
-              : 'bg-primary',
+              : 'bg-primary-ink',
     )}
     style="width: {pct}%"
   ></div>

@@ -59,7 +59,7 @@ describe('call number', () => {
     // An old API: defaults for the board fields (BE-PUB-02).
     expect(q).toMatchObject({
       timezone: 'Asia/Kolkata',
-      palette: 'ledger',
+      palette: 'luna',
       readyWindowMinutes: 5,
       serverTime: null,
     });
