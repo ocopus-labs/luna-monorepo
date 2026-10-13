@@ -6,7 +6,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
-  import { canDecidePendingOrder } from '@ocopus/domain';
+  import { canDecidePendingOrder } from '@ocopus/domain/browser';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
   import { approvalsQuery, getWorkspace, refreshLive } from '$lib/orders/workspace';
   import StateNotice from '$lib/section/StateNotice.svelte';

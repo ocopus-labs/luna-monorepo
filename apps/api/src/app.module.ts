@@ -56,6 +56,7 @@ import { QrModule } from './modules/qr';
 import { OnboardingModule } from './modules/onboarding';
 import { CustomerOrderModule } from './modules/customer-order';
 import { ServiceRequestModule } from './modules/service-request';
+import { DeviceModule } from './modules/device';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
@@ -81,6 +82,7 @@ import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
+import { CapabilitiesModule } from './modules/capabilities';
 
 @Module({
   imports: [
@@ -141,6 +143,7 @@ import { MediaModule } from './modules/media';
     MailModule,
     AuthModule,
     BusinessModule,
+    CapabilitiesModule,
     MenuModule,
     OrderModule,
     PaymentModule,
@@ -165,6 +168,7 @@ import { MediaModule } from './modules/media';
     OnboardingModule,
     CustomerOrderModule,
     ServiceRequestModule,
+    DeviceModule,
     FranchiseModule,
     ReservationModule,
     QueuesModule,

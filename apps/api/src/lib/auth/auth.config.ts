@@ -25,6 +25,11 @@ import DodoPayments from 'dodopayments';
 import { DISABLED_AUTH_PATHS } from './disabled-auth-paths';
 import { maskEmail } from '../common/utils/pii-mask';
 import { staffSessionCache, withSessionCache } from './session-cache';
+import {
+  createDeviceSessionBinder,
+  deviceBearer,
+  trustedOriginsFor,
+} from './device-bearer';
 
 // Initialize Dodo Payments client
 const dodoPaymentsClient = process.env.DODO_PAYMENTS_API_KEY
@@ -44,6 +49,7 @@ export const createAuthConfig = (
   }
 
   const baseURL = process.env.AUTH_BASE_URL || 'http://localhost:3000';
+  const bindDeviceSession = createDeviceSessionBinder(prisma);
 
   const auth = betterAuth({
     baseURL,
@@ -52,7 +58,9 @@ export const createAuthConfig = (
     // revocation, cache invalidation and audit (R2-L2); see the list's doc.
     disabledPaths: DISABLED_AUTH_PATHS,
     secret: process.env.BETTER_AUTH_SECRET,
-    trustedOrigins: [baseURL, ...frontendOrigins()],
+    // The web origins always; the native app origins only on requests a
+    // registered device signed (TAURI-03, device-bearer.ts).
+    trustedOrigins: trustedOriginsFor([baseURL, ...frontendOrigins()]),
 
     // Cast to better-auth's own `database` option type. `prismaAdapter` is
     // typed via `@better-auth/prisma-adapter`'s *nested* copy of
@@ -84,6 +92,17 @@ export const createAuthConfig = (
 
     // Send welcome email when a new user is created
     databaseHooks: {
+      // A session signed in on a registered device is bound to it
+      // (`session.deviceId`); a browser sign-in is untouched (TAURI-03).
+      session: {
+        create: {
+          before: async (session, ctx) =>
+            bindDeviceSession(
+              session as { userId: string; impersonatedBy?: string | null },
+              ctx as { headers?: Headers; request?: Request } | null,
+            ),
+        },
+      },
       user: {
         create: {
           after: async (user) => {
@@ -105,6 +124,13 @@ export const createAuthConfig = (
 
     plugins: [
       openAPI(),
+      // Bearer tokens for registered devices only (BE-TAURI-02).
+      deviceBearer((token) =>
+        prisma.session.findUnique({
+          where: { token },
+          select: { deviceId: true },
+        }),
+      ),
       // Email OTP Plugin
       emailOTP({
         async sendVerificationOTP({ email, otp, type }) {
@@ -222,6 +248,10 @@ export const createAuthConfig = (
     session: {
       expiresIn: 60 * 60 * 24 * 7, // 7 days
       updateAge: 60 * 60 * 24, // Update every 1 day
+      additionalFields: {
+        // TAURI-03: set only by the device binder, never from client input.
+        deviceId: { type: 'string', required: false, input: false },
+      },
     },
 
     // Account linking

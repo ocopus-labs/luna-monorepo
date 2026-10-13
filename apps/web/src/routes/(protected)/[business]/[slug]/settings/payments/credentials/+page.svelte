@@ -5,7 +5,7 @@
     settingsKeys,
     toPresentedError,
   } from '@ocopus/client-core';
-  import { BUSINESS_GATEWAYS } from '@ocopus/domain';
+  import { BUSINESS_GATEWAYS } from '@ocopus/domain/browser';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { Alert } from '@ocopus/ui';
   import { browser } from '$app/environment';

@@ -6,7 +6,7 @@
     verifyMySummaryNumber,
     type AccountSummarySubscription,
   } from '@ocopus/client-core';
-  import { DAILY_SUMMARY_NOTICE_TEXT } from '@ocopus/domain';
+  import { DAILY_SUMMARY_NOTICE_TEXT } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Icon, Input, OtpInput, toast } from '@ocopus/ui';
   import { untrack } from 'svelte';
   import { browserStaffClient } from '$lib/session/staff';

@@ -43,7 +43,12 @@ export default defineConfig({
       alias: {
         // The domain package's dist is one bundled file, so the islands would
         // carry all of it (roles, permissions…). Its source is per-module and
-        // side-effect free, so only what a demo uses ships.
+        // side-effect free, so only what a demo uses ships. The browser entry
+        // (no capability manifest, TAURI-01) is listed first: an alias key
+        // also matches its subpaths.
+        '@ocopus/domain/browser': fileURLToPath(
+          new URL('../../packages/domain/src/browser.ts', import.meta.url),
+        ),
         '@ocopus/domain': fileURLToPath(new URL('../../packages/domain/src/index.ts', import.meta.url)),
       },
     },

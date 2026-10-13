@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { PLAN_SLUG_TIERS } from '@ocopus/domain';
+  import { PLAN_SLUG_TIERS } from '@ocopus/domain/browser';
   import {
     STORAGE_KEYS,
     browserStorage,

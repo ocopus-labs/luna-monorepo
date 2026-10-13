@@ -1,5 +1,5 @@
 import type { Schema } from '@ocopus/contract';
-import { kitchenOverrideOf, requiresKitchenOf } from '@ocopus/domain';
+import { kitchenOverrideOf, requiresKitchenOf } from '@ocopus/domain/browser';
 import type {
   CategoryDraft,
   FoodType,

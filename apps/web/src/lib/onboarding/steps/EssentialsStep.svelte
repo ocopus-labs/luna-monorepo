@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { INDIAN_STATES, LAUNCH_CONFIG, findCountry } from '@ocopus/domain';
+  import { INDIAN_STATES, LAUNCH_CONFIG, findCountry } from '@ocopus/domain/browser';
   import {
     ApiError,
     STORAGE_KEYS,

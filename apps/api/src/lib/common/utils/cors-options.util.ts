@@ -1,5 +1,10 @@
 import type { CorsOptions } from '@nestjs/common/interfaces/external/cors-options.interface';
-import { frontendOrigins, marketingOrigins } from './frontend-url.util';
+import { DEVICE_HEADERS } from '@ocopus/domain';
+import {
+  frontendOrigins,
+  marketingOrigins,
+  nativeAppOrigins,
+} from './frontend-url.util';
 
 /**
  * Routes a marketing origin may call cross-origin (MKT-OPS-1): the public
@@ -15,7 +20,38 @@ export interface CorsRequestLike {
   /** Express `originalUrl` (path + query) or the raw `url`. */
   originalUrl?: string;
   url?: string;
-  headers: { origin?: string | string[] };
+  headers: {
+    origin?: string | string[];
+    'access-control-request-headers'?: string | string[];
+    [name: string]: string | string[] | undefined;
+  };
+}
+
+/** Headers a device-signed request may send (TAURI-03). */
+const DEVICE_ALLOWED_HEADERS = [
+  'authorization',
+  'content-type',
+  'idempotency-key',
+  ...Object.values(DEVICE_HEADERS),
+];
+/** Response headers a native app must read. */
+const DEVICE_EXPOSED_HEADERS = ['set-auth-token', 'x-ocopus-device-id'];
+
+/**
+ * Whether a request (or its preflight) is device-signed: it carries, or
+ * announces, `x-ocopus-device-sig`. The middleware verifies the signature
+ * itself; CORS only decides whether the browser may read the answer.
+ */
+function isDeviceRequest(req: CorsRequestLike): boolean {
+  const first = (v: string | string[] | undefined) =>
+    Array.isArray(v) ? v.join(',') : (v ?? '');
+  if (first(req.headers[DEVICE_HEADERS.signature])) return true;
+  if ((req.method ?? '').toUpperCase() !== 'OPTIONS') return false;
+  return first(req.headers['access-control-request-headers'])
+    .toLowerCase()
+    .split(',')
+    .map((h) => h.trim())
+    .includes(DEVICE_HEADERS.signature);
 }
 
 /**
@@ -32,6 +68,19 @@ export function corsOptionsFor(req: CorsRequestLike): CorsOptions {
   if (!origin) return { origin: false };
   if (frontendOrigins().includes(origin)) {
     return { origin, credentials: true };
+  }
+  // Native app shells (TAURI-03): uncredentialed, device-signed requests
+  // only, so the origin can never carry a cookie session.
+  if (nativeAppOrigins().includes(origin)) {
+    return isDeviceRequest(req)
+      ? {
+          origin,
+          credentials: false,
+          allowedHeaders: DEVICE_ALLOWED_HEADERS,
+          exposedHeaders: DEVICE_EXPOSED_HEADERS,
+          maxAge: 600,
+        }
+      : { origin: false };
   }
   if (!marketingOrigins().includes(origin)) return { origin: false };
 
@@ -54,4 +103,36 @@ export function corsOptionsDelegate(
   callback: (err: Error | null, options: CorsOptions) => void,
 ): void {
   callback(null, corsOptionsFor(req));
+}
+
+/** Socket.IO's extra web origin: `vite preview` of the old frontend. */
+const SOCKET_EXTRA_WEB_ORIGINS = ['http://localhost:4173'];
+
+/**
+ * Socket.IO (polling transport) CORS per handshake. Web origins:
+ * credentialed, as before. Native app origins (`NATIVE_APP_ORIGINS`):
+ * uncredentialed, so no cookie rides along; such a socket authenticates only
+ * by `auth.token` plus the device signature (socket-session.util.ts).
+ */
+export function socketCorsOptionsFor(req: {
+  headers: { origin?: string | string[] };
+}): CorsOptions {
+  const raw = req.headers.origin;
+  const origin = Array.isArray(raw) ? raw[0] : raw;
+  if (!origin) return { origin: false };
+  if ([...frontendOrigins(), ...SOCKET_EXTRA_WEB_ORIGINS].includes(origin)) {
+    return { origin, credentials: true };
+  }
+  if (nativeAppOrigins().includes(origin)) {
+    return { origin, credentials: false };
+  }
+  return { origin: false };
+}
+
+/** `socketCorsOptionsFor` in the delegate shape the `cors` package takes. */
+export function socketCorsDelegate(
+  req: { headers: { origin?: string | string[] } },
+  callback: (err: Error | null, options: CorsOptions) => void,
+): void {
+  callback(null, socketCorsOptionsFor(req));
 }

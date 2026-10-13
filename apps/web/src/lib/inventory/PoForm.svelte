@@ -21,7 +21,7 @@
     type PurchaseOrder,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { PURCHASE_ORDER_NOTES_MAX } from '@ocopus/domain';
+  import { PURCHASE_ORDER_NOTES_MAX } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

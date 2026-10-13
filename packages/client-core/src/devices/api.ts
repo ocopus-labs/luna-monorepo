@@ -1,0 +1,121 @@
+import { unwrap, type Schema } from '@ocopus/contract';
+import type { DeviceMode } from '@ocopus/domain/browser';
+import type { PolicyClient } from '../http/clients';
+
+/**
+ * Settings › Devices (TAURI-03, tauri-offline-brief §5.1 BE-TAURI-03): the
+ * desktop and mobile app installs paired to a business. MANAGER+ only (the
+ * API refuses everyone else). Shapes come straight from the contract.
+ */
+
+export type DeviceRow = Schema<'DeviceDto'>;
+export type DeviceList = Schema<'DeviceListResponseDto'>;
+export type PairingCode = Schema<'PairingCodeResponseDto'>;
+export type PairingCodeStatus = Schema<'PairingCodeStatusResponseDto'>;
+export type DevicePatch = Schema<'UpdateDeviceDto'>;
+
+export const devicesKeys = {
+  list: (businessId: string) => ['biz', businessId, 'devices'] as const,
+  pairing: (businessId: string, codeId: string) =>
+    ['biz', businessId, 'devices', 'pairing', codeId] as const,
+};
+
+export async function fetchDevices(client: PolicyClient, businessId: string): Promise<DeviceList> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/devices', {
+      params: { path: { businessId } },
+    }),
+  );
+}
+
+/** A 10-minute, single-use code; 429 `PAIRING_CODE_LIMIT` with 5 waiting. */
+export async function createPairingCode(
+  client: PolicyClient,
+  businessId: string,
+  input: { mode: DeviceMode; name?: string },
+): Promise<PairingCode> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/devices/pair', {
+      params: { path: { businessId } },
+      body: input,
+    }),
+  );
+}
+
+export async function fetchPairingStatus(
+  client: PolicyClient,
+  businessId: string,
+  codeId: string,
+): Promise<PairingCodeStatus> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/devices/pair/{codeId}', {
+      params: { path: { businessId, codeId } },
+    }),
+  );
+}
+
+export async function updateDevice(
+  client: PolicyClient,
+  businessId: string,
+  deviceId: string,
+  patch: DevicePatch,
+): Promise<DeviceRow> {
+  return unwrap(
+    client.api.PATCH('/api/v1/business/{businessId}/devices/{deviceId}', {
+      params: { path: { businessId, deviceId } },
+      body: patch,
+    }),
+  );
+}
+
+/** Signs everyone out of it and drops its live connection; `wipe` also clears its data. */
+export async function revokeDevice(
+  client: PolicyClient,
+  businessId: string,
+  deviceId: string,
+  wipe: boolean,
+): Promise<DeviceRow> {
+  return unwrap(
+    client.api.DELETE('/api/v1/business/{businessId}/devices/{deviceId}', {
+      params: { path: { businessId, deviceId }, query: { wipe } },
+    }),
+  );
+}
+
+// ── Presentation ─────────────────────────────────────────────────────────
+
+/** A device counts as online when it was seen in the last 5 minutes. */
+export const DEVICE_ONLINE_MS = 5 * 60_000;
+
+export type DeviceState = 'online' | 'idle' | 'never' | 'revoked';
+
+export function deviceState(d: DeviceRow, now: number = Date.now()): DeviceState {
+  if (d.revokedAt) return 'revoked';
+  if (!d.lastSeenAt) return 'never';
+  return now - new Date(d.lastSeenAt).getTime() <= DEVICE_ONLINE_MS ? 'online' : 'idle';
+}
+
+/** "Just now", "12 min ago", "3 h ago", "Yesterday", "4 days ago". */
+export function relativeSeen(iso: string | null, now: number = Date.now()): string {
+  if (!iso) return 'Never';
+  const diff = Math.max(0, now - new Date(iso).getTime());
+  const min = Math.floor(diff / 60_000);
+  if (min < 1) return 'Just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `${h} h ago`;
+  const days = Math.floor(h / 24);
+  return days === 1 ? 'Yesterday' : `${days} days ago`;
+}
+
+/** Seconds left on a pairing code (0 once expired). */
+export function secondsLeft(expiresAt: string, now: number = Date.now()): number {
+  return Math.max(0, Math.ceil((new Date(expiresAt).getTime() - now) / 1000));
+}
+
+/** `9:05` */
+export function formatCountdown(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${String(s).padStart(2, '0')}`;
+}

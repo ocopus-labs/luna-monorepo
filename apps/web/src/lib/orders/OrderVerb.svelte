@@ -1,6 +1,6 @@
 <script lang="ts">
   import { setOrderStatus, type OrderView, type PolicyClient } from '@ocopus/client-core';
-  import { nextOrderVerb, type SettableOrderStatus } from '@ocopus/domain';
+  import { nextOrderVerb, type SettableOrderStatus } from '@ocopus/domain/browser';
   import { Button, ConfirmDialog, toast } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { classifyWrite } from './errors';

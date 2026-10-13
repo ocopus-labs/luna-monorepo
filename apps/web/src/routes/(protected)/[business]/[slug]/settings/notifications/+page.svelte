@@ -17,7 +17,7 @@
     DAILY_SUMMARY_SECTIONS,
     DAILY_SUMMARY_SECTION_INFO,
     type DailySummarySection,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

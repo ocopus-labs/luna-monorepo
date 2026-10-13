@@ -1637,8 +1637,61 @@ Table session {
   userAgent String
   userId String [not null]
   impersonatedBy String [note: 'Better Auth admin plugin: the admin impersonating on this session.']
+  deviceId String [note: 'TAURI-03: the registered device this session was signed in on (null for
+a browser cookie session). A bearer token is honoured only with a valid
+signature from this device; revoking the device deletes the session.
+SQL-only FK to `devices` (ON DELETE CASCADE).']
   user users [not null]
   stepUp platform_step_ups
+}
+
+Table devices {
+  id String [pk]
+  restaurantId String [note: 'The business a shared device is paired to; null for a personal device.']
+  userId String [note: 'The owner of a personal device; null for a shared device.']
+  kind String [not null, note: '`shared` | `personal` (`DEVICE_KINDS` in @ocopus/domain).']
+  mode String [note: '`counter` | `captain` | `kitchen` for shared devices; null for personal.']
+  name String [not null]
+  platform String [not null, note: '`windows` | `macos` | `linux` | `android` | `ios`.']
+  publicKey String [not null, note: 'base64 SPKI DER.']
+  keyAlgorithm String [not null, note: '`ed25519` | `p256`.']
+  appVersion String
+  seriesCode String [note: 'Per-device invoice series (phase 4, §3.7); assigned later, never reused.']
+  isHub Boolean [not null, default: false, note: 'The outlet\'s LAN hub (phase 5, BE-LAN-01).']
+  lastSeenAt DateTime
+  registeredBy String [not null, note: 'Who created the pairing code (shared) or the owner (personal).']
+  revokedAt DateTime
+  revokedBy String
+  wipeRequestedAt DateTime [note: 'Set with a revoke that asks the device to wipe its local data.']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (restaurantId, seriesCode) [unique]
+  }
+
+  Note: 'TAURI-03 (tauri-offline-brief §5.1/§5.2, native-apps-brief §7.1): a
+registered desktop or mobile app install. `shared` devices are paired to
+one business by a MANAGER+; `personal` devices enrol on their owner\'s
+sign-in and belong to the user. Holds no PII. Never deleted: revoked.
+Tenant (`restaurant_id`) and owner (`user_id`) FKs are SQL-only (listed in
+prisma/schema-drift-allowlist.sql) so the shared models stay untouched.'
+}
+
+Table device_pairing_codes {
+  id String [pk]
+  codeHash String [unique, not null]
+  restaurantId String [not null]
+  createdBy String [not null]
+  mode String [not null, note: 'The mode the device opens as (`DEVICE_MODES`).']
+  name String [note: 'The name the manager gave it, if any; otherwise the device\'s own.']
+  expiresAt DateTime [not null]
+  usedAt DateTime
+  deviceId String [note: 'The device that used it.']
+  createdAt DateTime [default: `now()`, not null]
+
+  Note: 'TAURI-03: a short-lived, single-use pairing code (10 minutes). Only the
+SHA-256 of the code is stored. SQL-only tenant FK.'
 }
 
 Table two_factor {

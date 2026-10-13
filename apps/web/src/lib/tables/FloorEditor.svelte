@@ -30,7 +30,7 @@
     type AlignMode,
     type FloorFixtureKind,
     type Placed,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Button,
     ConfirmDialog,

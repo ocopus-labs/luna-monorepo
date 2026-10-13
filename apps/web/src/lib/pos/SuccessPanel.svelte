@@ -15,7 +15,7 @@
   import { money } from './money';
   import { printElement } from './print';
   import ReceiptDocument from './ReceiptDocument.svelte';
-  import { aggregatorPayee } from '@ocopus/domain';
+  import { aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
 
   /**

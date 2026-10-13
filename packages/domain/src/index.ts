@@ -34,3 +34,8 @@ export * from './invoice-number';
 export * from './aggregators';
 export * from './service-requests';
 export * from './daily-summary';
+export * from './devices';
+export * from './nav-capabilities';
+export * from './onboarding-capabilities';
+export * from './ui-capabilities';
+export * from './ui-capability-set';

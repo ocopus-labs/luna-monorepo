@@ -36,7 +36,7 @@
     type SavedReport,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { ACCOUNTING_PROVIDERS } from '@ocopus/domain';
+  import { ACCOUNTING_PROVIDERS } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,

@@ -9,7 +9,7 @@ import {
   type FloorAreaView,
   type TableView,
 } from '@ocopus/client-core';
-import { isTableOut, lateMinutes, statusLabel, TABLE_STATUS_META } from '@ocopus/domain';
+import { isTableOut, lateMinutes, statusLabel, TABLE_STATUS_META } from '@ocopus/domain/browser';
 import type { CanvasArea, CanvasTable, CanvasTone } from '@ocopus/ui';
 import { money } from '$lib/pos/money';
 

@@ -2024,12 +2024,83 @@ model Session {
   userId         String
   /// Better Auth admin plugin: the admin impersonating on this session.
   impersonatedBy String?
+  /// TAURI-03: the registered device this session was signed in on (null for
+  /// a browser cookie session). A bearer token is honoured only with a valid
+  /// signature from this device; revoking the device deletes the session.
+  /// SQL-only FK to `devices` (ON DELETE CASCADE).
+  deviceId       String?
   user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   stepUp         PlatformStepUp?
 
   @@index([userId])
   @@index([expiresAt])
+  @@index([deviceId])
   @@map("session")
+}
+
+/// TAURI-03 (tauri-offline-brief §5.1/§5.2, native-apps-brief §7.1): a
+/// registered desktop or mobile app install. `shared` devices are paired to
+/// one business by a MANAGER+; `personal` devices enrol on their owner's
+/// sign-in and belong to the user. Holds no PII. Never deleted: revoked.
+/// Tenant (`restaurant_id`) and owner (`user_id`) FKs are SQL-only (listed in
+/// prisma/schema-drift-allowlist.sql) so the shared models stay untouched.
+model Device {
+  id              String    @id @default(uuid())
+  /// The business a shared device is paired to; null for a personal device.
+  restaurantId    String?   @map("restaurant_id")
+  /// The owner of a personal device; null for a shared device.
+  userId          String?   @map("user_id")
+  /// `shared` | `personal` (`DEVICE_KINDS` in @ocopus/domain).
+  kind            String
+  /// `counter` | `captain` | `kitchen` for shared devices; null for personal.
+  mode            String?
+  name            String
+  /// `windows` | `macos` | `linux` | `android` | `ios`.
+  platform        String
+  /// base64 SPKI DER.
+  publicKey       String    @map("public_key")
+  /// `ed25519` | `p256`.
+  keyAlgorithm    String    @map("key_algorithm")
+  appVersion      String?   @map("app_version")
+  /// Per-device invoice series (phase 4, §3.7); assigned later, never reused.
+  seriesCode      String?   @map("series_code") @db.Char(2)
+  /// The outlet's LAN hub (phase 5, BE-LAN-01).
+  isHub           Boolean   @default(false) @map("is_hub")
+  lastSeenAt      DateTime? @map("last_seen_at")
+  /// Who created the pairing code (shared) or the owner (personal).
+  registeredBy    String    @map("registered_by")
+  revokedAt       DateTime? @map("revoked_at")
+  revokedBy       String?   @map("revoked_by")
+  /// Set with a revoke that asks the device to wipe its local data.
+  wipeRequestedAt DateTime? @map("wipe_requested_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  @@unique([restaurantId, seriesCode])
+  @@index([restaurantId, revokedAt])
+  @@index([userId, revokedAt])
+  @@map("devices")
+}
+
+/// TAURI-03: a short-lived, single-use pairing code (10 minutes). Only the
+/// SHA-256 of the code is stored. SQL-only tenant FK.
+model DevicePairingCode {
+  id           String    @id @default(uuid())
+  codeHash     String    @unique @map("code_hash")
+  restaurantId String    @map("restaurant_id")
+  createdBy    String    @map("created_by")
+  /// The mode the device opens as (`DEVICE_MODES`).
+  mode         String
+  /// The name the manager gave it, if any; otherwise the device's own.
+  name         String?
+  expiresAt    DateTime  @map("expires_at")
+  usedAt       DateTime? @map("used_at")
+  /// The device that used it.
+  deviceId     String?   @map("device_id")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  @@index([restaurantId, expiresAt])
+  @@map("device_pairing_codes")
 }
 
 model TwoFactor {

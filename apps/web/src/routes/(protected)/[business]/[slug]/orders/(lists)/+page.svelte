@@ -10,7 +10,7 @@
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
   import { ErrorState, Icon, Skeleton, StatStrip, type Stat } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import { canDecidePendingOrder } from '@ocopus/domain';
+  import { canDecidePendingOrder } from '@ocopus/domain/browser';
   import ApprovalRow from '$lib/orders/ApprovalRow.svelte';
   import OpenOrderRow from '$lib/orders/OpenOrderRow.svelte';
   import { activeQuery, approvalsQuery, getWorkspace, openOrders, refreshLive } from '$lib/orders/workspace';

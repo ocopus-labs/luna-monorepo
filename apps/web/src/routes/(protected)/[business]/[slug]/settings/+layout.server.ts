@@ -12,7 +12,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { settings: null };
-  const access = settingsAccess(data.context);
+  const access = settingsAccess(data.context, data.capabilities);
   const any = RAIL_ITEMS.some((i) => access.sections[i.id].read);
   if (!any && Object.values(access.sections).every((s) => s.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });

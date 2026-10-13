@@ -5,7 +5,7 @@ import {
   formatDateKey,
   formatDuration,
 } from '@ocopus/client-core';
-import { TEAM_STATUS_META, USER_ROLES } from '@ocopus/domain';
+import { TEAM_STATUS_META, USER_ROLES } from '@ocopus/domain/browser';
 import type { BadgeTone } from '@ocopus/ui';
 
 /** Role display names in the team's words (team-brief §12). Raw keys never show. */

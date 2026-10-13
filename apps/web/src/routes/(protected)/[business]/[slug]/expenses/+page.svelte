@@ -13,7 +13,7 @@
     type ExpenseListFilters,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { EXPENSE_STATUSES, type ExpenseStatus } from '@ocopus/domain';
+  import { EXPENSE_STATUSES, type ExpenseStatus } from '@ocopus/domain/browser';
   import {
     Button,
     DateStepper,

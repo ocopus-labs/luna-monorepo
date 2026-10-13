@@ -14,7 +14,7 @@
     STOCK_COUNT_TYPES,
     type InventoryCategory,
     type StockCountType,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

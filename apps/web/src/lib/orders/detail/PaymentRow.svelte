@@ -8,7 +8,7 @@
     type RefundState,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { PAYMENT_STATUS_META, REFUND_STATUS_META, statusLabel } from '@ocopus/domain';
+  import { PAYMENT_STATUS_META, REFUND_STATUS_META, statusLabel } from '@ocopus/domain/browser';
   import { Button, DropdownMenu, Icon, IconButton, Skeleton, cn } from '@ocopus/ui';
   import { money } from '$lib/pos/money';
   import { tenderLabel } from '$lib/pos/tenders';

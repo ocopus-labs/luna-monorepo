@@ -27,7 +27,7 @@
     Skeleton,
     toast,
   } from '@ocopus/ui';
-  import { SEGMENT_RULE_LIMITS } from '@ocopus/domain';
+  import { SEGMENT_RULE_LIMITS } from '@ocopus/domain/browser';
   import type { CampaignsAccess, CampaignsPage } from './access';
 
   /**

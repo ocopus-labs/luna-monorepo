@@ -8,7 +8,7 @@
     toPresentedError,
     type SettingsBusiness,
   } from '@ocopus/client-core';
-  import { INDIAN_PINCODE_PATTERN, INDIAN_STATES, getBusinessTypeConfig } from '@ocopus/domain';
+  import { INDIAN_PINCODE_PATTERN, INDIAN_STATES, getBusinessTypeConfig } from '@ocopus/domain/browser';
   import {
     Button,
     Combobox,

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import { menuTemplatesFor } from '@ocopus/domain';
+  import { menuTemplatesFor } from '@ocopus/domain/browser';
   import {
     createMenuCategory,
     createMenuItem,

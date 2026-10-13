@@ -696,6 +696,22 @@ export function featureGranted(
 }
 
 /**
+ * Every registry feature the plan grants, by slug: the tier, plus the Free
+ * picks among the enabled features (`featureGranted`, the rule the API's
+ * FeatureAccessGuard applies). This is `CapabilityContext.planFeatures`, so
+ * the web's business context and the API's capability endpoint build the
+ * same context from the same tier.
+ */
+export function planFeaturesForTier(
+  tier: FeatureTier,
+  enabledFeatures: readonly string[] = [],
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const f of FEATURE_REGISTRY) out[f.slug] = featureGranted(tier, f.slug, enabledFeatures);
+  return out;
+}
+
+/**
  * `SubscriptionPlan.slug` → tier. A plan version (`pro-v2`, D22) or a
  * retired row (`pro-v1`) has its family's tier. An unknown slug is FREE
  * (fail closed), the same rule `BusinessService.getBusinessTier` applies.

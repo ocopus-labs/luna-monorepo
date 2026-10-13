@@ -8,7 +8,7 @@ import {
   type GuestCalls,
   type GuestTableAuth,
 } from '@ocopus/client-core';
-import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain';
+import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain/browser';
 import { storeClient } from './customer.svelte';
 
 /**

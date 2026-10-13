@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite dev",
-    "build": "vite build && node scripts/precache-report.mjs",
+    "build": "vite build && node scripts/check-client-bundle.mjs && node scripts/precache-report.mjs",
     "preview": "vite preview",
     "start": "node server.js",
     "typecheck": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",

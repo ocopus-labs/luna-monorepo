@@ -38,7 +38,7 @@
     lateByMinutes,
     nextOrderVerb,
     type OrderPaymentStatus,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     ActivityList,
     Badge,

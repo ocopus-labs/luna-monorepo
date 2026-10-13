@@ -3,7 +3,7 @@ import {
   isLiveServiceRequest,
   type ServiceRequestSocketPayload,
   type ServiceRequestType,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 
 /**

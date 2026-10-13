@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { ASSISTANT_DISCLOSURE_IS_DRAFT, assistantDisclosure } from '@ocopus/domain';
+  import { ASSISTANT_DISCLOSURE_IS_DRAFT, assistantDisclosure } from '@ocopus/domain/browser';
   import { Button, Checkbox, Field } from '@ocopus/ui';
 
   /**

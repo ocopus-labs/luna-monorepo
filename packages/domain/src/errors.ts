@@ -32,6 +32,7 @@ export type ErrorArea =
   | 'customer'
   | 'assistant'
   | 'notifications'
+  | 'devices'
   | 'socket';
 
 export interface ErrorCodeInfo {
@@ -2038,6 +2039,61 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'customer',
     description: 'The unsubscribe link is malformed or its signature does not verify.',
+  },
+
+  // ── Devices (TAURI-03: pairing, device-bound bearer sessions) ────────
+  DEVICE_SIGNATURE_INVALID: {
+    httpStatus: 401,
+    area: 'devices',
+    description:
+      'The device headers are missing, malformed, too old (more than 5 minutes off the server clock) or the signature does not verify against the registered key.',
+  },
+  DEVICE_REVOKED: {
+    httpStatus: 401,
+    area: 'devices',
+    description:
+      'The device was removed in Settings › Devices. `details.wipe` says whether to wipe local data (after syncing). Sign-in on it is refused until it is paired again.',
+  },
+  DEVICE_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'devices',
+    description: 'No such device in this business (or among your own devices).',
+  },
+  DEVICE_KEY_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      'The public key is not a base64 SPKI key of the stated algorithm (`ed25519` or `p256`).',
+  },
+  DEVICE_LIMIT_REACHED: {
+    httpStatus: 409,
+    area: 'devices',
+    description:
+      'The business has the most devices it can register (50), or you have 10 personal devices. Remove one first.',
+  },
+  DEVICE_BUSINESS_MISMATCH: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'A shared device only reaches the business it was paired to. Sign in on the web or on your own phone for other businesses.',
+  },
+  DEVICE_SIGN_IN_FORBIDDEN: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'This account cannot sign in on this device: not a member of the business it is paired to, a support session, or the device belongs to someone else.',
+  },
+  PAIRING_CODE_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      'The pairing code is wrong, expired or already used (deliberately one answer for all three). Ask a manager for a new code.',
+  },
+  PAIRING_CODE_LIMIT: {
+    httpStatus: 429,
+    area: 'devices',
+    description:
+      'The business already has 5 pairing codes waiting. Use one or wait for them to expire (10 minutes).',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

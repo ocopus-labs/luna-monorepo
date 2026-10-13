@@ -5,7 +5,7 @@
     type ReservationView,
     type WaitlistEntryView,
   } from '@ocopus/client-core';
-  import { lateMinutes, waitTone } from '@ocopus/domain';
+  import { lateMinutes, waitTone } from '@ocopus/domain/browser';
   import { Button, ErrorState, Icon, IconButton, SegmentedControl, Skeleton, cn } from '@ocopus/ui';
 
   /**

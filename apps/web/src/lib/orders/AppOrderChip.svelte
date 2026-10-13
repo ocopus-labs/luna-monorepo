@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import { AGGREGATOR_CHANNEL_INFO, type AggregatorChannel } from '@ocopus/domain';
+  import { AGGREGATOR_CHANNEL_INFO, type AggregatorChannel } from '@ocopus/domain/browser';
 
   /**
    * The categorical accent of each app (D-AG-7: names in text, `chart-*`
@@ -18,7 +18,7 @@
 </script>
 
 <script lang="ts">
-  import { aggregatorChannelLabel } from '@ocopus/domain';
+  import { aggregatorChannelLabel } from '@ocopus/domain/browser';
   import { cn } from '@ocopus/ui';
 
   /**

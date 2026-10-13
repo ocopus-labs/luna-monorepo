@@ -1,18 +1,22 @@
 import {
   NAV_ITEMS,
   bottomNavItems,
-  resolveNav,
-  type CapabilityContext,
+  navCapabilityId,
+  resolveNavFrom,
+  uiCapabilities,
   type ResolvedNavGroup,
   type ResolvedNavItem,
-} from '@ocopus/domain';
+  type UiCapabilitySet,
+} from '@ocopus/domain/browser';
 import type { BusinessContext } from '@ocopus/client-core';
 import { activeHref, tenantBase } from '$lib/tenant/paths';
 
 /**
  * The tenant shell's nav, built once from the business context and the
- * generated capability map (PRD 00 §4.3). Sidebar, bottom nav and the More
- * sheet all read this, so they can't disagree (`FND-FR-14`).
+ * caller's evaluated capability set (`GET /business/:id/capabilities`,
+ * PRD 00 §4.3, TAURI-01). Sidebar, bottom nav and the More sheet all read
+ * this, so they can't disagree (`FND-FR-14`). Browser-safe: the SPA and the
+ * native shells build the same nav from the same set.
  */
 
 export interface ShellNavItem extends ResolvedNavItem {
@@ -29,22 +33,17 @@ export interface ShellNav {
   readonly bottom: readonly ShellNavItem[];
 }
 
-export function capabilityContext(ctx: BusinessContext): CapabilityContext {
-  return {
-    role: ctx.role,
-    businessType: ctx.business.type,
-    businessStatus: ctx.business.status,
-    enabledFeatures: ctx.business.enabledFeatures,
-    planFeatures: ctx.subscription?.planFeatures ?? null,
-    graceActive: ctx.graceActive,
-  };
-}
-
-export function buildShellNav(ctx: BusinessContext): ShellNav {
+export function buildShellNav(ctx: BusinessContext, set: UiCapabilitySet): ShellNav {
+  const caps = uiCapabilities(set);
   const base = tenantBase(ctx.business.type, ctx.business.slug);
   // GST exists only for a GST-registered business (finance-brief §2.1).
   const items = NAV_ITEMS.filter((item) => item.id !== 'gst' || ctx.business.gst);
-  const resolved = resolveNav(capabilityContext(ctx), items);
+  const resolved = resolveNavFrom(
+    (item) => caps.result(navCapabilityId(item)),
+    ctx.role,
+    ctx.business.type,
+    items,
+  );
   const withHref = (item: ResolvedNavItem): ShellNavItem => ({
     ...item,
     href: `${base}${item.path}`,

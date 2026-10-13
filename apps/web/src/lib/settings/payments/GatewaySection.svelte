@@ -16,7 +16,7 @@
     BUSINESS_GATEWAY_LABELS,
     GATEWAY_WEBHOOK_EVENTS,
     type BusinessGateway,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,

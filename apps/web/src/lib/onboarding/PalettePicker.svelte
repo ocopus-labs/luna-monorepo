@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain/browser';
   import {
     toPresentedError,
     updateBusinessPalette,

@@ -18,7 +18,7 @@
     ORDER_STATUSES,
     ORDER_STATUS_META,
     POLL_INTERVALS,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,

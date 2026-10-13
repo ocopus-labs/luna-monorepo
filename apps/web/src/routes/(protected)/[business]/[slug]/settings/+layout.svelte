@@ -105,6 +105,8 @@
       body:
         current.id === 'api-keys'
           ? 'API keys are managed by the owner and managers.'
+          : current.id === 'devices'
+            ? 'Devices are paired and removed by the owner and managers.'
           : "Your role in this business doesn't include this section. Ask an owner if you need access.",
       href: `${ws.base}${groups[0]?.items[0]?.path ?? ''}`,
       action: 'Open settings',

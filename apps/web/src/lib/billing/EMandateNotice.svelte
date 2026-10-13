@@ -1,5 +1,9 @@
 <script lang="ts">
-  import { E_MANDATE_COPY, YEARLY_BILLING_ENABLED, needsMandateApproval } from '@ocopus/domain';
+  import {
+    E_MANDATE_COPY,
+    YEARLY_BILLING_ENABLED,
+    needsMandateApproval,
+  } from '@ocopus/domain/browser';
   import { Alert } from '@ocopus/ui';
 
   /**

@@ -19,7 +19,7 @@
     suspendMember,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, ConfirmDialog, Field, Textarea, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { teamErrorMessage } from './errors';

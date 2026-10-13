@@ -12,7 +12,7 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { INDIAN_STATES } from '@ocopus/domain';
+  import { INDIAN_STATES } from '@ocopus/domain/browser';
   import { Alert, Button, ErrorState, Field, Input, Select, Skeleton, toast } from '@ocopus/ui';
 
   /**

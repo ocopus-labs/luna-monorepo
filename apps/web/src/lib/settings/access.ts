@@ -1,4 +1,4 @@
-import type { CapabilityReason } from '@ocopus/domain';
+import type { CapabilityReason } from '@ocopus/domain/browser';
 import type { IconName } from '@ocopus/ui';
 
 /**
@@ -22,6 +22,7 @@ export type SettingsSectionId =
   | 'order-board'
   | 'loyalty'
   | 'inventory'
+  | 'devices'
   | 'features'
   | 'api-keys'
   | 'assistant-usage'
@@ -196,6 +197,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         icon: 'inventory',
         description: 'Stock from sales, sold out by stock',
       },
+      {
+        id: 'devices',
+        label: 'Devices',
+        path: '/devices',
+        icon: 'device-tablet',
+        description: 'Tills, kitchen screens and waiter phones',
+      },
     ],
   },
   {
@@ -265,4 +273,4 @@ export const MANAGERS_PLUS = 'Only owners and managers can change this.';
 export const FEATURES_OWNERS = 'Only owners can turn features on or off.';
 
 /** Plan tiers as people read them (the domain's labels, all five tiers). */
-export { TIER_LABELS } from '@ocopus/domain';
+export { TIER_LABELS } from '@ocopus/domain/browser';

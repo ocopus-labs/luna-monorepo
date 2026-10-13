@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { payments: null };
-  return { payments: paymentsAccess(data.context) };
+  return { payments: paymentsAccess(data.capabilities) };
 };

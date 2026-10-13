@@ -9,7 +9,7 @@
     type Supplier,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { GSTIN_PATTERN, SUPPLIER_LIMITS } from '@ocopus/domain';
+  import { GSTIN_PATTERN, SUPPLIER_LIMITS } from '@ocopus/domain/browser';
   import { Alert, Button, Checkbox, Dialog, Field, Input, Textarea, toast } from '@ocopus/ui';
   import { CATEGORY_OPTIONS } from './format';
 

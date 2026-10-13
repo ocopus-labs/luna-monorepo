@@ -10,7 +10,7 @@
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
   import { untrack } from 'svelte';
-  import { DAILY_SUMMARY_NOTICE_TEXT, DAILY_SUMMARY_NOTICE_VERSION } from '@ocopus/domain';
+  import { DAILY_SUMMARY_NOTICE_TEXT, DAILY_SUMMARY_NOTICE_VERSION } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

@@ -1,0 +1,360 @@
+<script lang="ts">
+  import {
+    devicesKeys,
+    fetchDevices,
+    formatDate,
+    revokeDevice,
+    toPresentedError,
+    type DeviceRow,
+  } from '@ocopus/client-core';
+  import { createQuery } from '@ocopus/client-core/svelte';
+  import {
+    Alert,
+    Button,
+    Checkbox,
+    ConfirmDialog,
+    DropdownMenu,
+    EmptyState,
+    Field,
+    Icon,
+    IconButton,
+    Skeleton,
+    StatusBadge,
+    Table,
+    toast,
+  } from '@ocopus/ui';
+  import PageHeader from '$lib/account/PageHeader.svelte';
+  import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import SectionError from '$lib/settings/SectionError.svelte';
+  import { settingsWorkspace } from '$lib/settings/context.svelte';
+  import { publicEnv } from '$lib/env';
+  import PairDeviceDialog from '$lib/settings/devices/PairDeviceDialog.svelte';
+  import EditDeviceDialog from '$lib/settings/devices/EditDeviceDialog.svelte';
+  import {
+    deviceIcon,
+    deviceSummary,
+    revokedText,
+    seenText,
+    signedInText,
+  } from '$lib/settings/devices/present';
+
+  /**
+   * Settings › Devices (TAURI-03, tauri-offline-brief §5.1): the tills,
+   * kitchen screens and waiter phones running the app for this business.
+   * MANAGER+ only (the section is hidden otherwise and the API refuses).
+   * Pair with a 10-minute code, rename or change what it opens as, and
+   * remove: everyone on it is signed out and its live connection drops.
+   */
+  const ws = settingsWorkspace();
+  const env = publicEnv();
+  const canManage = $derived(ws.access.sections.devices.write);
+
+  const devices = createQuery(() => ({
+    queryKey: devicesKeys.list(ws.businessId),
+    queryFn: () => fetchDevices(ws.client, ws.businessId),
+    staleTime: 0,
+    // "Online" is a heartbeat within 5 minutes; keep the dots honest.
+    refetchInterval: 30_000,
+  }));
+
+  let now = $state(Date.now());
+  $effect(() => {
+    const t = setInterval(() => (now = Date.now()), 30_000);
+    return () => clearInterval(t);
+  });
+
+  const list = $derived(devices.data);
+  const active = $derived((list?.devices ?? []).filter((d) => !d.revokedAt));
+  const removed = $derived((list?.devices ?? []).filter((d) => !!d.revokedAt));
+  const atCap = $derived(!!list && list.activeCount >= list.limit);
+  const date = (iso: string) => formatDate(iso, { timeZone: ws.timezone });
+  const refresh = () =>
+    ws.queryClient.invalidateQueries({ queryKey: devicesKeys.list(ws.businessId) });
+
+  let pairOpen = $state(false);
+  let editing = $state<DeviceRow | null>(null);
+
+  let removing = $state<DeviceRow | null>(null);
+  let removeOpen = $state(false);
+  let wipe = $state(false);
+  let busy = $state(false);
+  let removeError = $state<string | null>(null);
+
+  function askRemove(d: DeviceRow) {
+    removing = d;
+    wipe = false;
+    removeError = null;
+    removeOpen = true;
+  }
+
+  async function remove() {
+    if (!removing) return;
+    busy = true;
+    removeError = null;
+    try {
+      await revokeDevice(ws.client, ws.businessId, removing.id, wipe);
+      removeOpen = false;
+      toast.success(`Removed ${removing.name}`);
+      await refresh();
+    } catch (error) {
+      removeError = toPresentedError(error).message;
+    } finally {
+      busy = false;
+    }
+  }
+</script>
+
+<svelte:head><title>Devices · Settings · {env.PUBLIC_APP_NAME}</title></svelte:head>
+
+<PageHeader
+  title="Devices"
+  lead="Tills, kitchen screens and waiter phones running the app for {ws.name}. Pair a device once; after that, your team signs in on it with their own accounts."
+>
+  {#snippet actions()}
+    {#if canManage && list}
+      <Button onclick={() => (pairOpen = true)} disabled={atCap} data-testid="pair-device">
+        <Icon name="plus" size={16} />Pair a device
+      </Button>
+    {/if}
+  {/snippet}
+</PageHeader>
+
+{#if atCap}
+  <div class="pb-6">
+    <Alert tone="info" title="Device limit reached">
+      {ws.name} has {list?.activeCount} of {list?.limit} devices. Remove one to pair another.
+    </Alert>
+  </div>
+{/if}
+
+{#if devices.isError}
+  <SectionError
+    what="devices"
+    message={toPresentedError(devices.error).message}
+    onRetry={() => devices.refetch()}
+    retrying={devices.isFetching}
+  />
+{:else if !list}
+  <SettingsBlock id="paired-devices" title="Paired devices" stacked>
+    <div class="flex flex-col divide-y border-y" aria-busy="true">
+      <span class="sr-only">Loading devices…</span>
+      {#each [0, 1, 2] as i (i)}
+        <div class="flex items-center gap-4 py-4" aria-hidden="true">
+          <Skeleton class="size-10 rounded-lg" />
+          <div class="flex flex-1 flex-col gap-2">
+            <Skeleton class="h-4 w-36" /><Skeleton class="h-3.5 w-52 max-w-full" />
+          </div>
+          <Skeleton class="hidden h-6 w-20 rounded-full md:block" />
+          <Skeleton class="hidden h-4 w-28 md:block" />
+          <Skeleton class="size-9 rounded-lg" />
+        </div>
+      {/each}
+    </div>
+  </SettingsBlock>
+{:else}
+  <SettingsBlock
+    id="paired-devices"
+    title="Paired devices"
+    stacked
+    description={active.length
+      ? `${list.activeCount} of ${list.limit}. Online means it checked in within the last 5 minutes.`
+      : undefined}
+  >
+    {#if active.length === 0}
+      <EmptyState
+        level={3}
+        align="start"
+        icon="device-tablet"
+        title="No devices yet"
+        description="Pair the billing counter, a kitchen screen or a waiter’s phone. You’ll get a code to enter in the app on that device."
+        class="py-6"
+      >
+        {#snippet actions()}
+          {#if canManage}
+            <Button onclick={() => (pairOpen = true)}>Pair a device</Button>
+          {/if}
+        {/snippet}
+      </EmptyState>
+    {:else}
+      <div class="hidden md:block" data-testid="device-table">
+        <Table.Root label="Paired devices">
+          <Table.Header>
+            <Table.Row>
+              <Table.Head>Device</Table.Head>
+              <Table.Head>Status</Table.Head>
+              <Table.Head>Signed in</Table.Head>
+              <Table.Head>Paired</Table.Head>
+              <Table.Head class="w-12"><span class="sr-only">Actions</span></Table.Head>
+            </Table.Row>
+          </Table.Header>
+          <Table.Body>
+            {#each active as d (d.id)}
+              {@const seen = seenText(d, now)}
+              <Table.Row>
+                <Table.Cell class="py-3">
+                  <div class="flex min-w-0 items-center gap-3">
+                    <span
+                      class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+                    >
+                      <Icon name={deviceIcon(d)} size={20} />
+                    </span>
+                    <div class="flex min-w-0 flex-col gap-0.5">
+                      <span class="truncate font-medium text-foreground">{d.name}</span>
+                      <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
+                    </div>
+                  </div>
+                </Table.Cell>
+                <Table.Cell class="py-3">
+                  <StatusBadge tone={seen.tone} label={seen.text} />
+                </Table.Cell>
+                <Table.Cell class="py-3 text-sm text-foreground">
+                  <span class={d.signedIn ? '' : 'text-muted-foreground'}>{signedInText(d)}</span>
+                </Table.Cell>
+                <Table.Cell class="py-3 text-sm text-muted-foreground">
+                  <span class="flex flex-col gap-0.5">
+                    <span>{date(d.createdAt)}</span>
+                    {#if d.registeredBy?.name}<span class="text-xs">by {d.registeredBy.name}</span
+                      >{/if}
+                  </span>
+                </Table.Cell>
+                <Table.Cell class="py-2">
+                  {#if canManage}{@render rowMenu(d)}{/if}
+                </Table.Cell>
+              </Table.Row>
+            {/each}
+          </Table.Body>
+        </Table.Root>
+      </div>
+
+      <ul class="flex flex-col divide-y border-y md:hidden" data-testid="device-list">
+        {#each active as d (d.id)}
+          {@const seen = seenText(d, now)}
+          <li class="flex items-start gap-3 py-4">
+            <span
+              class="flex size-10 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground"
+            >
+              <Icon name={deviceIcon(d)} size={20} />
+            </span>
+            <div class="flex min-w-0 flex-1 flex-col gap-1">
+              <span class="truncate text-sm font-medium text-foreground">{d.name}</span>
+              <span class="truncate text-xs text-muted-foreground">{deviceSummary(d)}</span>
+              <div class="flex flex-wrap items-center gap-x-2 gap-y-1 pt-1">
+                <StatusBadge tone={seen.tone} label={seen.text} />
+                <span class="text-xs text-muted-foreground">{signedInText(d)}</span>
+              </div>
+            </div>
+            {#if canManage}{@render rowMenu(d)}{/if}
+          </li>
+        {/each}
+      </ul>
+    {/if}
+
+    <details class="group text-sm">
+      <summary
+        class="flex min-h-11 cursor-pointer list-none items-center gap-2 font-medium text-foreground [&::-webkit-details-marker]:hidden"
+      >
+        <Icon
+          name="chevron-right"
+          size={16}
+          class="transition-transform group-open:rotate-90 motion-reduce:transition-none"
+        />
+        How pairing works
+      </summary>
+      <ol
+        class="ml-6 flex list-decimal flex-col gap-1.5 pb-2 text-muted-foreground marker:text-muted-foreground"
+      >
+        <li>Install the app on the device and open it.</li>
+        <li>
+          Here, choose <span class="text-foreground">Pair a device</span> and pick what it’s for.
+        </li>
+        <li>
+          Enter the 8-character code on the device, or scan it. Codes work once, for 10 minutes.
+        </li>
+        <li>
+          Staff then sign in on it with their own accounts. A paired device only reaches {ws.name}.
+        </li>
+      </ol>
+      <p class="ml-6 pb-2 text-muted-foreground">
+        Removing a device signs everyone out of it and stops it receiving orders straight away.
+        Personal phones that people sign in on are managed from their own account.
+      </p>
+    </details>
+  </SettingsBlock>
+
+  {#if removed.length}
+    <SettingsBlock
+      id="removed-devices"
+      title="Removed"
+      stacked
+      description="Devices removed in the last 30 days. Pair one again with a new code to use it."
+    >
+      <ul class="flex flex-col divide-y border-y" data-testid="removed-device-list">
+        {#each removed as d (d.id)}
+          <li class="flex items-center gap-3 py-3.5">
+            <span
+              class="flex size-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground"
+            >
+              <Icon name={deviceIcon(d)} size={20} />
+            </span>
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <span class="truncate text-sm font-medium text-muted-foreground">{d.name}</span>
+              <span class="text-xs text-muted-foreground">{revokedText(d, now)}</span>
+            </div>
+          </li>
+        {/each}
+      </ul>
+    </SettingsBlock>
+  {/if}
+{/if}
+
+{#snippet rowMenu(d: DeviceRow)}
+  <DropdownMenu.Root>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <IconButton {...props} icon="more" size="sm" variant="ghost" label="Actions for {d.name}" />
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <DropdownMenu.Content align="end">
+      <DropdownMenu.Item onSelect={() => (editing = d)}
+        ><Icon name="edit" size={16} />Edit</DropdownMenu.Item
+      >
+      <DropdownMenu.Separator />
+      <DropdownMenu.Item onSelect={() => askRemove(d)} class="text-destructive"
+        ><Icon name="trash" size={16} />Remove</DropdownMenu.Item
+      >
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>
+{/snippet}
+
+<PairDeviceDialog bind:open={pairOpen} {ws} onPaired={() => void refresh()} />
+
+<EditDeviceDialog
+  bind:target={editing}
+  {ws}
+  onSaved={(d) => {
+    toast.success(`Saved ${d.name}`);
+    void refresh();
+  }}
+/>
+
+<ConfirmDialog
+  bind:open={removeOpen}
+  title={removing ? `Remove ${removing.name}?` : 'Remove device?'}
+  description="Everyone signed in on it is signed out and it stops receiving orders right away. To use it again, pair it with a new code."
+  confirmLabel="Remove device"
+  tone="destructive"
+  {busy}
+  onConfirm={remove}
+>
+  <Field.Root orientation="horizontal" class="items-start">
+    <Checkbox bind:checked={wipe} class="mt-0.5" />
+    <div class="flex flex-col gap-0.5">
+      <Field.Label>Also erase its saved data</Field.Label>
+      <Field.Description>
+        For a lost or sold device. It deletes the menu and orders kept on the device, after sending
+        anything not yet synced.
+      </Field.Description>
+    </div>
+  </Field.Root>
+  {#if removeError}<Alert tone="destructive">{removeError}</Alert>{/if}
+</ConfirmDialog>

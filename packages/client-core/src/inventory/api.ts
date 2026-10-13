@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { InventoryKind } from '@ocopus/domain';
+import type { InventoryKind } from '@ocopus/domain/browser';
 import type { QueryClient } from '@tanstack/query-core';
 import type { PolicyClient } from '../http/clients';
 

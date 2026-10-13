@@ -13,9 +13,11 @@ import { Logger, Optional } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
 import {
-  frontendOrigins,
+  socketCorsDelegate,
   currentSocketUser,
+  deviceRoom,
   getSocketUser,
+  socketDevice,
   isBusinessBlocked,
   loadBusinessStatus,
   resolveBusinessMembership,
@@ -41,6 +43,8 @@ import {
   type TableUpdatedPayload,
 } from '@ocopus/domain';
 import {
+  DEVICE_REVOKED_EVENT,
+  DeviceRevokedEvent,
   FLOOR_UPDATED_EVENT,
   FloorUpdatedEvent,
   TABLE_UPDATED_EVENT,
@@ -196,10 +200,7 @@ const wsError = (code: string, message: string): WsErrorAck => ({
  * Anonymous connections are therefore allowed, but can only join display rooms.
  */
 @WebSocketGateway({
-  cors: {
-    origin: [...frontendOrigins(), 'http://localhost:4173'],
-    credentials: true,
-  },
+  cors: socketCorsDelegate,
   namespace: '/orders',
 })
 export class OrderGateway
@@ -254,9 +255,19 @@ export class OrderGateway
 
   async handleConnection(client: Socket) {
     const user = await this.userOf(client);
+    // A native app socket joins its device's room, so revoking the device
+    // drops it at once (TAURI-03).
+    const device = socketDevice(client);
+    if (device) await client.join(deviceRoom(device.id));
     this.logger.debug(
       `Client connected: ${client.id} (${user ? `user ${user.id}` : 'anonymous'})`,
     );
+  }
+
+  /** A revoked device loses every socket, on every instance (TAURI-03). */
+  @OnEvent(DEVICE_REVOKED_EVENT)
+  handleDeviceRevoked(event: DeviceRevokedEvent) {
+    this.server?.in(deviceRoom(event.deviceId)).disconnectSockets(true);
   }
 
   /** Staff session for this socket — resolved once, awaited by every handler. */
@@ -281,6 +292,13 @@ export class OrderGateway
     const user = await currentSocketUser(client, this.betterAuth.api);
     if (!user) {
       return wsError('UNAUTHENTICATED', 'Sign in to subscribe to orders.');
+    }
+    const device = socketDevice(client);
+    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+      return wsError(
+        'DEVICE_BUSINESS_MISMATCH',
+        'This device only reaches the business it was paired to.',
+      );
     }
 
     const membership = await resolveBusinessMembership(

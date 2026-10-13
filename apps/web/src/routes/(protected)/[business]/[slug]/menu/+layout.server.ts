@@ -12,11 +12,11 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { catalog: null, inventory: null };
-  const access = catalogAccess(data.context);
+  const access = catalogAccess(data.capabilities);
   if (!access.read && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }
   // Recipes, food cost and stock states exist only with `inventory` on (D24).
-  const stock = inventoryAccess(data.context);
+  const stock = inventoryAccess(data.context, data.capabilities);
   return { catalog: access, inventory: stock.read ? stock : null };
 };
