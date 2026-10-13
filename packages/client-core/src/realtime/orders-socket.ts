@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client';
 import { createSocketManager, type SocketLike, type SocketManager } from './socket-manager';
+import { staffSocketAuthOptions } from './socket-auth';
 
 /**
  * The `/orders` namespace (00 §9.1). The browser connects to the API origin
@@ -16,7 +17,8 @@ export function ordersSocketManager(apiBase: string): SocketManager {
     manager = createSocketManager({
       create: () =>
         io(`${origin}/orders`, {
-          withCredentials: true,
+          // The session cookie, or the SPA build's bearer handshake (TAURI-02).
+          ...staffSocketAuthOptions(),
           autoConnect: false,
           transports: ['websocket', 'polling'],
           reconnectionDelayMax: 10_000,

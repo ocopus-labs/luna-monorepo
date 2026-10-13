@@ -225,6 +225,33 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * The SPA build's device-bound bearer session token (TAURI-02 over the
+   * TAURI-03 bearer path), only when the SPA isn't same-origin with the API
+   * and so can't use the session cookie. A credential: cleared on sign-out,
+   * and useless without this device's signing key. Interim only: the native
+   * shells keep it in the OS keystore instead (TAURI-04, NAT-03), behind the
+   * same `SessionTokenStore` interface. Never written by the web (cookie) build.
+   */
+  nativeSessionToken: {
+    name: 'native-session-token',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'logout',
+  },
+  /**
+   * The SPA build's registered device id (TAURI-03 personal enrolment): the
+   * id it signs requests with. Not a secret (the private key never leaves the
+   * key store); kept across sign-out so the device isn't enrolled twice.
+   */
+  nativeDeviceId: {
+    name: 'native-device-id',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',

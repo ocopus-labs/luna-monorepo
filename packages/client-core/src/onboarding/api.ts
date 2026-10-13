@@ -1,6 +1,6 @@
 import { unwrap, type paths, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
-import type { BusinessPalette } from '@ocopus/domain/browser';
+import type { BusinessPalette, SetupCapabilities } from '@ocopus/domain/browser';
 import {
   parseBusinessFeatures,
   parseBusinessRecord,
@@ -86,7 +86,9 @@ export async function fetchBusiness(
   client: PolicyClient,
   id: string,
 ): Promise<{ business: BusinessRecord; role: string }> {
-  const raw = await unwrap(client.api.GET('/api/v1/business/{businessId}', { params: { path: { businessId: id } } }));
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}', { params: { path: { businessId: id } } }),
+  );
   const role =
     raw && typeof raw === 'object' && typeof (raw as { userRole?: unknown }).userRole === 'string'
       ? (raw as { userRole: string }).userRole
@@ -296,9 +298,7 @@ export async function fetchTaxRegimes(
   businessId: string,
 ): Promise<TaxRegimeInfo[]> {
   return parseTaxRegimes(
-    await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/tax/regimes', biz(businessId)),
-    ),
+    await unwrap(client.api.GET('/api/v1/business/{businessId}/tax/regimes', biz(businessId))),
   );
 }
 
@@ -387,4 +387,20 @@ export async function updateBusinessPalette(
   palette: BusinessPalette,
 ): Promise<BusinessRecord> {
   return updateBusinessSettings(client, id, { palette });
+}
+
+// ── What the caller may save in the wizard (PRD 02 ONB-FR-12) ─────────────
+
+/**
+ * Which setup steps the caller may save in a business still being set up,
+ * evaluated on the API (`GET /business/:id/capabilities/setup`, TAURI-02), so
+ * no client needs the capability manifest.
+ */
+export async function fetchSetupCapabilities(
+  client: PolicyClient,
+  businessId: string,
+): Promise<SetupCapabilities> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/capabilities/setup', biz(businessId)),
+  );
 }
