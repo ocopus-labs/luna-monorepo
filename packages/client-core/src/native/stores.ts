@@ -15,10 +15,12 @@ import {
  * - `SessionTokenStore`: the Better Auth session token. Browser storage for
  *   now (`webSessionTokenStore`); the Tauri and Capacitor shells replace it
  *   with the OS keystore (Windows Credential Manager, Android Keystore, iOS
- *   Keychain) exposed through a native command. TODO(TAURI-04, NAT-03).
+ *   Keychain) exposed through a native bridge: `keystoreStores()` in
+ *   `keystore-stores.ts` (NAT-03 on Android; TAURI-04 can reuse the bridge).
  * - `DeviceKeyStore`: the device's signing key. In a browser a non-extractable
  *   WebCrypto P-256 key kept in IndexedDB (`indexedDbDeviceKeyStore`); the
- *   shells keep an Ed25519 / Secure Enclave key natively. TODO(TAURI-04, NAT-03).
+ *   shells keep the key natively (Android Keystore P-256, StrongBox when
+ *   present; NAT-03) behind the same bridge.
  * - `DeviceIdStore`: the registered device id (not a secret).
  *
  * The web (cookie) build never constructs any of these: FND-FR-104 (no tokens
@@ -103,8 +105,9 @@ export function memoryDeviceKeyStore(
 /**
  * The bearer token in `localStorage` under the registry's
  * `nativeSessionToken` key (cleared by `clearUserStorage` on sign-out).
- * Interim: TODO(TAURI-04, NAT-03) the native shells inject a keystore-backed
- * `SessionTokenStore` instead.
+ * Only for an SPA running in a plain browser (a static host, or the Tauri
+ * app until TAURI-04 ships its bridge). The Capacitor app injects
+ * `keystoreSessionTokenStore` instead (NAT-03).
  */
 export function webSessionTokenStore(areas: StorageAreas): SessionTokenStore {
   return {
@@ -190,7 +193,8 @@ async function openDeviceDb(factory: IDBFactory): Promise<IDBDatabase> {
 /**
  * The device key in IndexedDB as a structured-cloned `CryptoKeyPair` (the
  * private half stays non-extractable). Device scope: kept across sign-out,
- * like the device id. TODO(TAURI-04, NAT-03): native key storage.
+ * like the device id. The Capacitor app uses `keystoreDeviceKeyStore`
+ * (NAT-03); the Tauri app will too once TAURI-04 implements the bridge.
  */
 export function indexedDbDeviceKeyStore(
   factory: IDBFactory = globalThis.indexedDB,

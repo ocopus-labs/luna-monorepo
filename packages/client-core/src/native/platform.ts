@@ -50,3 +50,39 @@ export function detectDevicePlatform(userAgent: string): DevicePlatform {
   if (/mac os x|macintosh/.test(ua)) return 'macos';
   return 'linux';
 }
+
+/**
+ * Which shell this page runs in (native-apps-brief §4.1 "runtime platform
+ * module"), detected at runtime so one SPA artefact serves a plain browser,
+ * the Tauri desktop app and the Capacitor phone app. Components ask this (or
+ * a capability derived from it), never the user agent.
+ *
+ * - `capacitor-android` / `capacitor-ios`: Capacitor's native bridge injects
+ *   `window.Capacitor` before any page script runs; `isNativePlatform()` is
+ *   false for Capacitor's own web fallback, which counts as `web`.
+ * - `tauri`: Tauri 2 injects `window.__TAURI_INTERNALS__`.
+ * - `web`: everything else (the hosted app, the PWA, a static host).
+ */
+export type ClientRuntime = 'web' | 'tauri' | 'capacitor-android' | 'capacitor-ios';
+
+interface CapacitorGlobal {
+  isNativePlatform?: () => boolean;
+  getPlatform?: () => string;
+}
+
+export function detectRuntime(scope: unknown = globalThis): ClientRuntime {
+  const g = (scope ?? {}) as { Capacitor?: CapacitorGlobal; __TAURI_INTERNALS__?: unknown };
+  const cap = g.Capacitor;
+  if (cap && typeof cap.isNativePlatform === 'function' && cap.isNativePlatform()) {
+    const platform = typeof cap.getPlatform === 'function' ? cap.getPlatform() : '';
+    if (platform === 'android') return 'capacitor-android';
+    if (platform === 'ios') return 'capacitor-ios';
+  }
+  if (g.__TAURI_INTERNALS__) return 'tauri';
+  return 'web';
+}
+
+/** Whether `runtime` is one of the Capacitor phone/tablet apps. */
+export function isCapacitorRuntime(runtime: ClientRuntime): boolean {
+  return runtime === 'capacitor-android' || runtime === 'capacitor-ios';
+}

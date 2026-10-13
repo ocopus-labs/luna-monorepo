@@ -164,6 +164,7 @@ export * from './realtime/orders-socket';
 export * from './realtime/waitlist-socket';
 export * from './realtime/socket-auth';
 export * from './native/stores';
+export * from './native/keystore-stores';
 export * from './native/bearer-transport';
 export * from './native/platform';
 export * from './tables/model';
