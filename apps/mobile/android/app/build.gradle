@@ -16,6 +16,13 @@ def appLinkHost = (findProperty('appLinkHost') ?: System.getenv('MOBILE_APP_LINK
 if (!appId || !appName || !appLinkHost) {
     throw new GradleException('apps/mobile/app-identity.properties must set appId, appName and appLinkHost')
 }
+// Local push testing only (NAT-02): `--app-id-suffix=.spike` builds the app
+// under a package that already has a Firebase app (scripts/google-services.cjs).
+// Never set for a store or sideload build.
+def appIdSuffix = (findProperty('appIdSuffix') ?: System.getenv('MOBILE_APP_ID_SUFFIX') ?: '').toString()
+if (appIdSuffix && !(appIdSuffix ==~ /^\.[a-z][a-z0-9_]*$/)) {
+    throw new GradleException("appIdSuffix must look like .spike (got ${appIdSuffix})")
+}
 
 // versionName is apps/mobile/package.json "version" (x.y.z), so the app, the
 // `x-ocopus-client: android/<version>` header and the store listing agree.
@@ -33,6 +40,9 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId appId
+        if (appIdSuffix) {
+            applicationIdSuffix appIdSuffix
+        }
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode appVersionCode

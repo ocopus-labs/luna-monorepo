@@ -48,6 +48,21 @@
 
         </activity>
 
+        <!-- Push (NAT-02): the status-bar icon and the fallback channel for an
+             FCM notification message that names none. The server always sets
+             one of the channels the app creates at first run
+             (ANDROID_NOTIFICATION_CHANNELS: orders, approvals, summaries,
+             stock, device). -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_luna" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/colorPrimary" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="device" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -69,7 +84,10 @@
         </intent>
     </queries>
 
-    <!-- Permissions. Push (POST_NOTIFICATIONS, NAT-02), Bluetooth printing
-         (NAT-05) and kiosk/boot (NAT-06) add theirs in those items. -->
+    <!-- Permissions. Bluetooth printing (NAT-05) and kiosk/boot (NAT-06) add
+         theirs in those items. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Push (NAT-02): Android 13+ asks for it at runtime, at a useful
+         moment in the app (never on first launch). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

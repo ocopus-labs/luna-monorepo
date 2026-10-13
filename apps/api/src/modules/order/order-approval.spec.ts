@@ -223,6 +223,18 @@ describe('BE-29 approval policy', () => {
     expect(order().timestamps.confirmedAt).toBeDefined();
   });
 
+  it('records who accepted it (PUSH-05: "Order ready" goes to the acceptor)', async () => {
+    const { service, order } = setup();
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);
+    expect(order().acceptedById).toBe('u-1');
+  });
+
+  it('a reject records no acceptor', async () => {
+    const { service, order } = setup();
+    await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'Kitchen closed', MANAGER);
+    expect(order().acceptedById).toBeUndefined();
+  });
+
   it('a second accept gets 409 ORDER_ALREADY_DECIDED', async () => {
     const { service } = setup();
     await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER);

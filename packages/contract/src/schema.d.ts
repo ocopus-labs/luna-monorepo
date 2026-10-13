@@ -6747,6 +6747,25 @@ export interface paths {
         patch: operations["PurchaseOrderController_markSent"];
         trace?: never;
     };
+    "/api/v1/business/{businessId}/push/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** `events` lists only events this role can receive and whose feature is on. */
+        get: operations["PushBusinessController_get"];
+        /** Create or update. Events this role can't receive: 400 `PUSH_EVENT_NOT_ALLOWED`. */
+        put: operations["PushBusinessController_put"];
+        post?: never;
+        /** Turn this business off on this device. */
+        delete: operations["PushBusinessController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/qr/payment": {
         parameters: {
             query?: never;
@@ -9290,6 +9309,80 @@ export interface paths {
         get: operations["UnsubscribeController_view"];
         put?: never;
         post: operations["UnsubscribeController_unsubscribe"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Whether push works on this server, per channel, and the VAPID key. */
+        get: operations["PushController_config"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscriptions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["PushController_list"];
+        /**
+         * Register or refresh this device. Upsert by address; an address another
+         *     user had moves to the caller (their business rows are dropped). Max 10
+         *     per user (the least recently reached is evicted). A native subscription
+         *     is linked to the TAURI-03 device that signed the request.
+         */
+        put: operations["PushController_upsert"];
+        post?: never;
+        /** Sign-out when the client has the endpoint or token but lost the id. */
+        delete: operations["PushController_removeByAddress"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push/subscriptions/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** "Remove device", and the first step of sign-out. */
+        delete: operations["PushController_remove"];
+        options?: never;
+        head?: never;
+        patch: operations["PushController_rename"];
+        trace?: never;
+    };
+    "/api/v1/push/subscriptions/{id}/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "Test alert. Alerts are working on this device." No business data. */
+        post: operations["PushController_test"];
         delete?: never;
         options?: never;
         head?: never;
@@ -16986,6 +17079,71 @@ export interface components {
             /** @enum {string} */
             verdict: "within" | "short_open" | "short_closed" | "over";
         };
+        PushBusinessPrefsDto: {
+            businessId: string;
+            enabled: boolean;
+            /** @description Only events this role can receive and whose feature is on. */
+            events: components["schemas"]["PushEventPrefDto"][];
+            quietEnd: string | null;
+            quietStart: string | null;
+            subscriptionId: string;
+            /** @description The business timezone quiet hours are in. */
+            timezone: string;
+        };
+        PushChannelsDto: {
+            apns: boolean;
+            fcm: boolean;
+            webpush: boolean;
+        };
+        PushConfigResponseDto: {
+            channels: components["schemas"]["PushChannelsDto"];
+            /** @description False: no channel can deliver; clients hide push entirely. */
+            enabled: boolean;
+            /** @description The VAPID public key for `pushManager.subscribe`, or null without Web Push. */
+            vapidPublicKey: string | null;
+        };
+        PushDeviceDto: {
+            appVersion: string | null;
+            /** @enum {string|null} */
+            browser?: "chrome" | "edge" | "firefox" | "safari" | "samsung" | "other" | null;
+            /** @description Businesses this device gets alerts from. */
+            businessIds: string[];
+            /** @enum {string} */
+            channel: "webpush" | "fcm" | "apns";
+            /** Format: date-time */
+            createdAt: string;
+            /** @description The TAURI-03 device it runs on (native), else null. */
+            deviceId: string | null;
+            deviceLabel: string;
+            /** @description Disabled after repeated failures (server misconfiguration); re-register to retry. */
+            disabled: boolean;
+            failureCount: number;
+            id: string;
+            /** Format: date-time */
+            lastSuccessAt: string | null;
+            /** @enum {string} */
+            platform: "android" | "ios" | "ipados" | "macos" | "windows" | "linux" | "chromeos" | "other";
+            standalone: boolean;
+        };
+        PushEventPrefDto: {
+            default: boolean;
+            description: string;
+            enabled: boolean;
+            /** @description E1–E9. */
+            id: string;
+            /** @enum {string} */
+            key: "qr_waiting" | "manager_approval" | "order_ready" | "count_variance" | "low_stock" | "waiter_call" | "daily_summary" | "approval_request" | "device_attention";
+            label: string;
+        };
+        PushKeysDto: {
+            /** @description The 16-byte auth secret, base64url. Encrypted at rest. */
+            auth: string;
+            /** @description The browser's P-256 public key, base64url (65 bytes → 87 chars). */
+            p256dh: string;
+        };
+        PushTestResponseDto: {
+            queued: boolean;
+        };
         QuantityInputDto: {
             qty: number;
             unit: string;
@@ -17340,6 +17498,13 @@ export interface components {
         };
         RemoveDeviceTokenDto: {
             token: string;
+        };
+        RemovePushAddressDto: {
+            endpoint?: string;
+            token?: string;
+        };
+        RenamePushSubscriptionDto: {
+            deviceLabel: string;
         };
         RenderCampaignDto: {
             body: string;
@@ -19568,6 +19733,25 @@ export interface components {
             /** @description null clears it (a draft may have no supplier). */
             supplierId?: string | null;
         };
+        UpdatePushBusinessPrefsDto: {
+            /** @description Alerts from this business on this device. */
+            enabled: boolean;
+            /**
+             * @description Per-event toggles, keyed by `PUSH_EVENT_KEYS`. A missing key keeps the
+             *     role default. Unknown keys, or events this role can't receive here,
+             *     answer 400 `PUSH_EVENT_NOT_ALLOWED`.
+             * @example {
+             *       "order_ready": false,
+             *       "qr_waiting": true
+             *     }
+             */
+            events: {
+                [key: string]: boolean;
+            };
+            quietEnd?: string | null;
+            /** @description "22:00" in the business timezone; null with quietEnd = off. */
+            quietStart?: string | null;
+        };
         UpdateReservationDto: {
             /** Format: email */
             customerEmail?: string;
@@ -19791,6 +19975,41 @@ export interface components {
             /** @description HTTPS URL of the stored image; save it (e.g. Better Auth `update-user` `image`). */
             url: string;
             width?: number;
+        };
+        UpsertPushSubscriptionDto: {
+            /** @description Native only: the installed app's version ("1.4.0"). */
+            appVersion?: string;
+            /**
+             * @description webpush only.
+             * @enum {string}
+             */
+            browser?: "chrome" | "edge" | "firefox" | "safari" | "samsung" | "other";
+            /** @enum {string} */
+            channel: "webpush" | "fcm" | "apns";
+            /**
+             * Format: uuid
+             * @description The TAURI-03 device id this app runs on. Informational: the server links
+             *     the subscription to the device that **signed** the request, and ignores a
+             *     value that doesn't match it.
+             */
+            deviceId?: string;
+            /** @description "Pixel 8 · Chrome", "Luna on Pixel Tablet". */
+            deviceLabel: string;
+            /**
+             * Format: uri
+             * @description webpush: the push service URL (allow-listed hosts only).
+             */
+            endpoint?: string;
+            /** @description webpush only: `PushSubscription.expirationTime` (unix ms), usually null. */
+            expirationTime?: number | null;
+            /** @description webpush only. */
+            keys?: components["schemas"]["PushKeysDto"];
+            /** @enum {string} */
+            platform: "android" | "ios" | "ipados" | "macos" | "windows" | "linux" | "chromeos" | "other";
+            /** @description webpush: running as an installed app (display-mode standalone). */
+            standalone?: boolean;
+            /** @description fcm: the FCM registration token; apns: the APNs device token (hex). */
+            token?: string;
         };
         UsedInResponseDto: {
             items: components["schemas"]["UsedInRowDto"][];
@@ -31530,6 +31749,74 @@ export interface operations {
             };
         };
     };
+    PushBusinessController_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushBusinessPrefsDto"];
+                };
+            };
+        };
+    };
+    PushBusinessController_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdatePushBusinessPrefsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushBusinessPrefsDto"];
+                };
+            };
+        };
+    };
+    PushBusinessController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     QrController_generatePaymentQr: {
         parameters: {
             query?: never;
@@ -35608,6 +35895,153 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["UnsubscribeResultDto"];
+                };
+            };
+        };
+    };
+    PushController_config: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushConfigResponseDto"];
+                };
+            };
+        };
+    };
+    PushController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDeviceDto"][];
+                };
+            };
+        };
+    };
+    PushController_upsert: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpsertPushSubscriptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDeviceDto"];
+                };
+            };
+        };
+    };
+    PushController_removeByAddress: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RemovePushAddressDto"];
+            };
+        };
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PushController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    PushController_rename: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RenamePushSubscriptionDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushDeviceDto"];
+                };
+            };
+        };
+    };
+    PushController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PushTestResponseDto"];
                 };
             };
         };

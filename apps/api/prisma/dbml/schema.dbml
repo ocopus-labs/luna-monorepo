@@ -850,6 +850,8 @@ invoice number is assigned), the GST invoice date. Null until then.']
   tableNumber String
   staffId String
   staffName String
+  acceptedById String [note: 'PUSH-05: who accepted a `pending_approval` (QR/online) order, so
+"Order ready" (E3) reaches them. SQL-only FK to users (drift allowlist).']
   orderSource String [not null, default: 'pos']
   orderType String [not null]
   orderChannel String
@@ -2626,6 +2628,58 @@ Table device_tokens {
   }
 }
 
+Table push_subscriptions {
+  id String [pk]
+  userId String [not null]
+  channel String [not null, default: 'webpush', note: '`webpush` | `fcm` | `apns` (`PUSH_CHANNELS`).']
+  addressHash String [unique, not null]
+  endpoint String [note: 'webpush: encryptField(endpoint).']
+  p256dh String [note: 'webpush: the public key (base64url).']
+  auth String [note: 'webpush: encryptField(auth secret).']
+  tokenCiphertext String [note: 'fcm/apns: encryptField(token).']
+  appVersion String [note: 'Native only: "1.4.0".']
+  deviceId String [note: 'Native only: the TAURI-03 device the app runs on.']
+  expirationTime DateTime
+  deviceLabel String [not null]
+  platform String [not null, note: '`PUSH_PLATFORMS`.']
+  browser String [note: 'webpush only (`PUSH_BROWSERS`).']
+  standalone Boolean [not null, default: false]
+  lastSuccessAt DateTime
+  lastFailureAt DateTime
+  failureCount Int [not null, default: 0]
+  disabledAt DateTime [note: 'Set after 5 consecutive non-prune failures (misconfiguration alarm).']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  businesses push_subscription_businesses [not null]
+
+  Note: 'PUSH-01′ (pwa-brief §6.4 + native-apps-brief §6.2): one push address.
+`webpush` = a browser profile (endpoint + keys), `fcm` / `apns` = a native
+app install (token). Secrets are `encryptField` ciphertext (D-B12):
+`endpoint`, `auth`, `tokenCiphertext`; never returned or logged. Lookup
+and uniqueness by `addressHash` (hex SHA-256 of the endpoint or token).
+User and device FKs are SQL-only (schema-drift-allowlist.sql).'
+}
+
+Table push_subscription_businesses {
+  subscriptionId String [not null]
+  restaurantId String [not null]
+  enabled Boolean [not null, default: true]
+  events Json [not null, default: '{}']
+  quietStart String [note: '"22:00" in the business timezone; null = off (paired with quietEnd).']
+  quietEnd String
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  subscription push_subscriptions [not null]
+
+  indexes {
+    (subscriptionId, restaurantId) [pk]
+  }
+
+  Note: 'Per-business alert preferences for one push subscription. Tenant-scoped
+by `restaurantId` (SQL-only FK). `events` keys are `PUSH_EVENT_KEYS`; a
+missing key means the role default.'
+}
+
 Table notification_logs {
   id String [pk]
   restaurantId String [not null]
@@ -3536,6 +3590,8 @@ Ref: ai_allowance_ledger.restaurantId > restaurants.id [delete: Cascade]
 Ref: device_tokens.userId > users.id [delete: Cascade]
 
 Ref: device_tokens.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: push_subscription_businesses.subscriptionId > push_subscriptions.id [delete: Cascade]
 
 Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]
 

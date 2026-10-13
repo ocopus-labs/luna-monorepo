@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
@@ -227,6 +229,7 @@ export class CustomerOrderService {
     private readonly taxService: TaxService,
     @Optional() private readonly orderService?: OrderService,
     @Optional() private readonly stockGate?: StockAvailabilityService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   async getOrderingSettings(
@@ -851,6 +854,8 @@ export class CustomerOrderService {
 
     // Emit WebSocket event — POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
+    // Push E1/E2 to whoever can accept it (after commit; never throws).
+    emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
 
     return {
       order: {

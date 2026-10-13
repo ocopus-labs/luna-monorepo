@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { assertQrOrderPayable } from './qr-order-guard';
@@ -131,6 +133,7 @@ export class OnlineOrderService {
     private readonly couponService: CouponService,
     private readonly razorpaySettlement: RazorpaySettlementService,
     @Optional() private readonly stockGate?: StockAvailabilityService,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   // ==================== Helpers ====================
@@ -1030,6 +1033,10 @@ export class OnlineOrderService {
 
     // Emit WebSocket event so POS sees the order immediately
     this.orderGateway.emitOrderCreated(restaurant.id, order);
+    // Push E2 (an online order needs a manager); after commit, never throws.
+    if (order.status === 'pending_approval') {
+      emitOrderAwaitingApproval(this.events, restaurant.id, order.id);
+    }
 
     return {
       order: {

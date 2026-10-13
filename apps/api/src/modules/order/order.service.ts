@@ -3354,6 +3354,8 @@ export class OrderService {
             ...(dto.status === 'completed' && {
               actualCompletionTime: new Date(),
             }),
+            // PUSH-05: the acceptor gets "Order ready" (E3) for a QR order.
+            ...(opts?.decision === 'accept' && { acceptedById: staffId }),
           },
         });
         if (written.count !== 1) {

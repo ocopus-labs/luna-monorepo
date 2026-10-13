@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
+  import { detectRuntime, disposeAgentStores, releaseBusiness } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import ApprovalAlerts from '$lib/orders/ApprovalAlerts.svelte';
   import ServiceCallAlerts from '$lib/service-calls/ServiceCallAlerts.svelte';
@@ -11,6 +11,7 @@
   import { afterNavigate } from '$app/navigation';
   import { IS_SPA } from '$lib/platform';
   import { rememberWorkspaceAfterNavigation, seedRememberedWorkspace } from '$lib/pwa/remember';
+  import { isAlertMoment } from '$lib/native/push-routing';
   import type { LayoutProps } from './$types';
 
   let { data, children }: LayoutProps = $props();
@@ -38,6 +39,21 @@
     const path = navigation.to.url.pathname;
     if (navigation.type === 'enter') seedRememberedWorkspace(path);
     else rememberWorkspaceAfterNavigation(path);
+  });
+
+  // The Android app (NAT-02): keep this device registered for alerts from
+  // the business on screen; ask for permission only on a screen where order
+  // alerts obviously matter (never on first launch). A lazy chunk, never
+  // loaded in a browser.
+  afterNavigate((navigation) => {
+    if (!IS_SPA || data.outcome !== 'ok' || !navigation.to) return;
+    if (detectRuntime() !== 'capacitor-android') return;
+    const ctx = {
+      userId: data.user.id,
+      businessId: data.context.business.id,
+      prompt: isAlertMoment(navigation.to.url.pathname),
+    };
+    void import('$lib/native/push').then((push) => push.syncNativePush(ctx)).catch(() => undefined);
   });
 </script>
 

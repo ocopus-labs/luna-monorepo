@@ -39,6 +39,28 @@ class MainActivity : BridgeActivity() {
             return
         }
         super.load()
+        deliverLaunchNotification()
+    }
+
+    /**
+     * Push (NAT-02): a notification tapped while the app was killed launches
+     * this activity with the FCM extras, but Capacitor only routes taps that
+     * arrive through onNewIntent. Hand the launch intent to the plugins the
+     * same way; the push plugin retains the `pushNotificationActionPerformed`
+     * event until the web layer's listener takes it, and the app opens the
+     * notification's screen. A tap while the task exists (even with the
+     * process dead) arrives through onNewIntent, which Capacitor routes.
+     */
+    private fun deliverLaunchNotification() {
+        val launch = intent ?: return
+        val messageId = launch.getStringExtra("google.message_id") ?: return
+        // After the process dies, Android recreates the activity from the
+        // task's original intent: never replay a tap that was already handled
+        // (a later tap arrives through onNewIntent instead).
+        val prefs = getSharedPreferences("ocopus_push", MODE_PRIVATE)
+        if (prefs.getString("last_launch_message", null) == messageId) return
+        prefs.edit().putString("last_launch_message", messageId).apply()
+        bridge?.onNewIntent(launch)
     }
 
     override fun onResume() {

@@ -1030,6 +1030,9 @@ model Order {
   tableNumber             String?                @map("table_number")
   staffId                 String?                @map("staff_id")
   staffName               String?                @map("staff_name")
+  /// PUSH-05: who accepted a `pending_approval` (QR/online) order, so
+  /// "Order ready" (E3) reaches them. SQL-only FK to users (drift allowlist).
+  acceptedById            String?                @map("accepted_by_id")
   orderSource             String                 @default("pos") @map("order_source")
   orderType               String                 @map("order_type")
   orderChannel            String?                @map("order_channel") // dine_in, takeaway, delivery, online
@@ -3394,6 +3397,73 @@ model DeviceToken {
   @@index([restaurantId])
   @@index([userId])
   @@map("device_tokens")
+}
+
+/// PUSH-01′ (pwa-brief §6.4 + native-apps-brief §6.2): one push address.
+/// `webpush` = a browser profile (endpoint + keys), `fcm` / `apns` = a native
+/// app install (token). Secrets are `encryptField` ciphertext (D-B12):
+/// `endpoint`, `auth`, `tokenCiphertext`; never returned or logged. Lookup
+/// and uniqueness by `addressHash` (hex SHA-256 of `<channel>:<endpoint|token>`).
+/// User and device FKs are SQL-only (schema-drift-allowlist.sql).
+model PushSubscription {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  /// `webpush` | `fcm` | `apns` (`PUSH_CHANNELS`).
+  channel         String    @default("webpush")
+  addressHash     String    @unique @map("address_hash")
+  /// webpush: encryptField(endpoint).
+  endpoint        String?
+  /// webpush: the public key (base64url).
+  p256dh          String?
+  /// webpush: encryptField(auth secret).
+  auth            String?
+  /// fcm/apns: encryptField(token).
+  tokenCiphertext String?   @map("token_ciphertext")
+  /// Native only: "1.4.0".
+  appVersion      String?   @map("app_version")
+  /// Native only: the TAURI-03 device the app runs on.
+  deviceId        String?   @map("device_id")
+  expirationTime  DateTime? @map("expiration_time")
+  deviceLabel     String    @map("device_label")
+  /// `PUSH_PLATFORMS`.
+  platform        String
+  /// webpush only (`PUSH_BROWSERS`).
+  browser         String?
+  standalone      Boolean   @default(false)
+  lastSuccessAt   DateTime? @map("last_success_at")
+  lastFailureAt   DateTime? @map("last_failure_at")
+  failureCount    Int       @default(0) @map("failure_count")
+  /// Set after 5 consecutive non-prune failures (misconfiguration alarm).
+  disabledAt      DateTime? @map("disabled_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  businesses PushSubscriptionBusiness[]
+
+  @@index([userId])
+  @@index([deviceId])
+  @@map("push_subscriptions")
+}
+
+/// Per-business alert preferences for one push subscription. Tenant-scoped
+/// by `restaurantId` (SQL-only FK). `events` keys are `PUSH_EVENT_KEYS`; a
+/// missing key means the role default.
+model PushSubscriptionBusiness {
+  subscriptionId String   @map("subscription_id")
+  restaurantId   String   @map("restaurant_id")
+  enabled        Boolean  @default(true)
+  events         Json     @default("{}")
+  /// "22:00" in the business timezone; null = off (paired with quietEnd).
+  quietStart     String?  @map("quiet_start")
+  quietEnd       String?  @map("quiet_end")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  subscription PushSubscription @relation(fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@id([subscriptionId, restaurantId])
+  @@index([restaurantId])
+  @@map("push_subscription_businesses")
 }
 
 model NotificationLog {

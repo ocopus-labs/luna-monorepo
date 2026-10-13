@@ -1,0 +1,197 @@
+import {
+  PushNotifications,
+  type ActionPerformed,
+  type PushNotificationSchema,
+  type Token,
+} from '@capacitor/push-notifications';
+import {
+  browserStorage,
+  createNativePushRegistration,
+  deletePushSubscription,
+  fetchPushConfig,
+  storageNativePushStore,
+  storagePromptMemory,
+  updatePushBusinessPrefs,
+  upsertPushSubscription,
+  type NativePushContext,
+  type NativePushPlatform,
+  type NativePushRegistration,
+  type NativePushStatus,
+  type PushPermission,
+} from '@ocopus/client-core';
+import { ANDROID_NOTIFICATION_CHANNELS } from '@ocopus/domain/browser';
+import { toast } from '@ocopus/ui';
+import { goto } from '$app/navigation';
+import { publicEnv } from '$lib/env';
+import { browserStaffClient } from '$lib/session/staff';
+import { appInfo } from './capacitor';
+import { foregroundPushAction, pushTapPath } from './push-routing';
+
+/**
+ * Native push in the Android app (NAT-02, native-apps-brief §6.6). Loaded
+ * with a dynamic `import()` only inside the app, like `capacitor.ts`, so the
+ * web build never ships `@capacitor/push-notifications`.
+ *
+ * - Android notification channels are created at first run with the ids the
+ *   server targets (`ANDROID_NOTIFICATION_CHANNELS`).
+ * - Registration is client-core's state machine (`createNativePushRegistration`)
+ *   over the plugin and the push endpoints: permission at a useful moment,
+ *   token, `PUT /push/subscriptions`, the business turned on with role
+ *   defaults; re-registered on token / app version / user change and daily;
+ *   deleted on sign-out.
+ * - A tap opens the notification's in-app path (checked by `pushTapPath`);
+ *   the layouts then confirm the session and business membership.
+ * - In the foreground Android shows nothing, so the app shows a toast with
+ *   "Open" (skipped where the open screen already announces it).
+ */
+
+let registration: NativePushRegistration | null = null;
+let lastContext: NativePushContext | null = null;
+let currentBusinessId: string | null = null;
+let started = false;
+
+/** One `PushNotifications.register()` round trip resolves with the token event. */
+let tokenWaiters: { resolve: (t: string) => void; reject: (e: Error) => void }[] = [];
+
+function mapPermission(state: string): PushPermission {
+  if (state === 'granted') return 'granted';
+  if (state === 'denied') return 'denied';
+  return 'prompt';
+}
+
+const platform: NativePushPlatform = {
+  checkPermission: async () => mapPermission((await PushNotifications.checkPermissions()).receive),
+  requestPermission: async () =>
+    mapPermission((await PushNotifications.requestPermissions()).receive),
+  getToken: () =>
+    new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => reject(new Error('push registration timed out')), 20_000);
+      tokenWaiters.push({
+        resolve: (t) => {
+          clearTimeout(timer);
+          resolve(t);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
+      PushNotifications.register().catch((e: unknown) => {
+        clearTimeout(timer);
+        reject(e instanceof Error ? e : new Error(String(e)));
+      });
+    }),
+};
+
+function nativeRegistration(): NativePushRegistration {
+  if (registration) return registration;
+  const areas = browserStorage();
+  const client = browserStaffClient();
+  registration = createNativePushRegistration({
+    channel: 'fcm',
+    platform,
+    backend: {
+      config: () => fetchPushConfig(client),
+      register: (input) => upsertPushSubscription(client, input),
+      // Role defaults: the server fills in what each event defaults to.
+      enableBusiness: async (businessId, subscriptionId) => {
+        await updatePushBusinessPrefs(client, businessId, subscriptionId, {
+          enabled: true,
+          events: {},
+        });
+      },
+      unregister: (id) => deletePushSubscription(client, id),
+    },
+    store: storageNativePushStore(areas),
+    prompts: storagePromptMemory(areas),
+    devicePlatform: 'android',
+    deviceLabel: async () => `${publicEnv().PUBLIC_APP_NAME} on ${(await appInfo()).model}`,
+    appVersion: async () => (await appInfo()).version,
+  });
+  return registration;
+}
+
+function openPath(path: string | null): void {
+  void goto(path ?? '/dashboard');
+}
+
+function onReceived(notification: PushNotificationSchema): void {
+  const action = foregroundPushAction(notification, currentBusinessId);
+  if (action.kind !== 'toast') return;
+  toast.info(action.title, {
+    description: action.body || undefined,
+    duration: 8000,
+    ...(action.path && {
+      action: { label: 'Open', onClick: () => openPath(action.path) },
+    }),
+  });
+}
+
+let lastTapped = '';
+
+function onTapped(action: ActionPerformed): void {
+  // A cold-start tap can reach us twice (the launch intent and Capacitor's
+  // own replay of it); open it once.
+  const id = action.notification.id || JSON.stringify(action.notification.data ?? {});
+  if (id === lastTapped) return;
+  lastTapped = id;
+  openPath(pushTapPath(action.notification.data));
+}
+
+/**
+ * Channels and listeners, once per page load (from `startCapacitorShell`).
+ * Listeners go first so a tap that launched the app is delivered.
+ */
+export async function startNativePush(): Promise<void> {
+  if (started) return;
+  started = true;
+  await PushNotifications.addListener('pushNotificationActionPerformed', onTapped);
+  await PushNotifications.addListener('pushNotificationReceived', onReceived);
+  await PushNotifications.addListener('registration', (token: Token) => {
+    const waiters = tokenWaiters;
+    tokenWaiters = [];
+    if (waiters.length) {
+      for (const w of waiters) w.resolve(token.value);
+    } else if (lastContext) {
+      // The OS rotated the token on its own.
+      void nativeRegistration().tokenChanged(token.value, lastContext);
+    }
+  });
+  await PushNotifications.addListener('registrationError', (err) => {
+    const waiters = tokenWaiters;
+    tokenWaiters = [];
+    for (const w of waiters) w.reject(new Error(err.error));
+  });
+  for (const channel of ANDROID_NOTIFICATION_CHANNELS) {
+    await PushNotifications.createChannel({
+      id: channel.id,
+      name: channel.name,
+      description: channel.description,
+      importance: channel.importance,
+      // The copy never carries money or customer data (native-apps-brief §6.4).
+      visibility: 1,
+      vibration: channel.importance >= 4,
+      lights: channel.importance >= 4,
+    }).catch(() => undefined);
+  }
+}
+
+/**
+ * Keep this device registered for the signed-in user and the business on
+ * screen (start, sign-in, business change, app resume). `prompt` asks for
+ * permission if this device never asked (a useful moment, not first launch).
+ */
+export async function syncNativePush(ctx: NativePushContext): Promise<NativePushStatus> {
+  lastContext = { userId: ctx.userId, businessId: ctx.businessId ?? null };
+  currentBusinessId = ctx.businessId ?? null;
+  await startNativePush();
+  return nativeRegistration().sync(ctx);
+}
+
+/** Sign-out step 2b (pwa-brief §6.9): delete the server subscription, then forget it. */
+export async function nativePushSignOut(): Promise<void> {
+  lastContext = null;
+  currentBusinessId = null;
+  await nativeRegistration().signOut();
+  await PushNotifications.removeAllDeliveredNotifications().catch(() => undefined);
+}

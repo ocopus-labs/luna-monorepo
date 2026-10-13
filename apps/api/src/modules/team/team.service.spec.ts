@@ -157,6 +157,9 @@ const makeService = (
       deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       findFirst: jest.fn().mockResolvedValue(null),
     },
+    pushSubscriptionBusiness: {
+      deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+    },
     teamInvitation: {
       count: jest.fn().mockResolvedValue(0),
       updateMany: jest.fn().mockResolvedValue({ count: 0 }),
@@ -639,6 +642,10 @@ describe('BE-TEAM-11: removal keeps history', () => {
     });
     expect(prisma.managerPin.deleteMany).toHaveBeenCalledWith({
       where: { restaurantId: 'b-1', businessUserId: 'bu-s' },
+    });
+    // Their alerts from this business stop on every device (pwa-brief §6.4).
+    expect(prisma.pushSubscriptionBusiness.deleteMany).toHaveBeenCalledWith({
+      where: { restaurantId: 'b-1', subscription: { userId: expect.any(String) } },
     });
     const removed = audit.create.mock.calls.find(
       (c: unknown[]) => c[2] === 'REMOVE_MEMBER',

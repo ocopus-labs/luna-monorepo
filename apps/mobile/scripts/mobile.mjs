@@ -10,7 +10,14 @@
  *   test   the plugin's JVM unit tests (Gradle testDebugUnitTest).
  *
  * Flags: --release (build), --app-link-host=<host> (App Links host for this
- * build; also MOBILE_APP_LINK_HOST), --skip-sync (build/test on the last sync).
+ * build; also MOBILE_APP_LINK_HOST), --skip-sync (build/test on the last sync),
+ * --app-id-suffix=<.suffix> (local push testing only; also MOBILE_APP_ID_SUFFIX).
+ *
+ * Push (NAT-02): `sync` copies google-services.json from GOOGLE_SERVICES_JSON
+ * (a path; on this repo's Windows dev machine it defaults to
+ * tmp-inv/firebase/google-services.json at the D:/ocopus root when that exists) into
+ * android/app/ (gitignored) and checks it has a client for the package being
+ * built. Without one the app builds with push off.
  *
  * Needs Node 24 + pnpm 10, JDK 21 (Android Studio's bundled JBR is used when
  * JAVA_HOME isn't 21+) and the Android SDK with platform 36 (ANDROID_HOME,
@@ -23,6 +30,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   statSync,
   writeFileSync,
 } from 'node:fs';
@@ -31,8 +39,10 @@ import { homedir, platform } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import identityModule from './identity.cjs';
+import googleServicesModule from './google-services.cjs';
 
 const { readIdentity } = identityModule;
+const { assertGoogleServicesFor, parseAppIdSuffix } = googleServicesModule;
 const require = createRequire(import.meta.url);
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const android = join(root, 'android');
@@ -44,7 +54,11 @@ const flags = new Set(rest.filter((a) => !a.includes('=')));
 for (const arg of rest) {
   const [k, v] = arg.split('=');
   if (k === '--app-link-host' && v) process.env.MOBILE_APP_LINK_HOST = v;
+  if (k === '--app-id-suffix' && v) process.env.MOBILE_APP_ID_SUFFIX = v;
 }
+
+/** Where this repo's local dev keeps the (gitignored) Firebase file. */
+const LOCAL_GOOGLE_SERVICES = 'D:\\ocopus\\tmp-inv\\firebase\\google-services.json';
 
 function step(msg) {
   console.log(`\n==> ${msg}`);
@@ -123,9 +137,32 @@ function checkSpa() {
     throw new Error(`${spaDir} has no _app/env.js: not a SvelteKit SPA build?`);
 }
 
+/**
+ * Copy google-services.json into android/app/ (NAT-02), or remove a stale
+ * one so push is cleanly off. Never printed: it holds the Firebase API key.
+ */
+function googleServices(appId) {
+  const suffix = parseAppIdSuffix(process.env.MOBILE_APP_ID_SUFFIX);
+  const packageName = `${appId}${suffix}`;
+  const dest = join(android, 'app', 'google-services.json');
+  const explicit = process.env.GOOGLE_SERVICES_JSON?.trim();
+  const src = explicit || (isWindows && existsSync(LOCAL_GOOGLE_SERVICES) ? LOCAL_GOOGLE_SERVICES : '');
+  if (!src) {
+    if (existsSync(dest)) rmSync(dest);
+    console.warn(`No GOOGLE_SERVICES_JSON: building ${packageName} with push off.`);
+    return;
+  }
+  if (!existsSync(src)) throw new Error(`GOOGLE_SERVICES_JSON points at a missing file: ${src}`);
+  const { projectId } = assertGoogleServicesFor(readFileSync(src, 'utf8'), packageName, appId);
+  copyFileSync(src, dest);
+  console.log(`Push: google-services.json for ${packageName} (Firebase project ${projectId}).`);
+  if (suffix) console.warn(`App id suffix ${suffix}: a local test build. Never ship it.`);
+}
+
 function sync() {
   checkSpa();
   const identity = readIdentity();
+  googleServices(identity.appId);
   step(`cap sync android (${identity.appId}, App Links host ${identity.appLinkHost})`);
   const cli = join(dirname(require.resolve('@capacitor/cli/package.json')), 'bin', 'capacitor');
   run(process.execPath, [cli, 'sync', 'android'], root);
@@ -184,7 +221,7 @@ try {
     }
     default:
       console.error(
-        'usage: node scripts/mobile.mjs <sync|build|test> [--release] [--app-link-host=<host>] [--skip-sync]',
+        'usage: node scripts/mobile.mjs <sync|build|test> [--release] [--app-link-host=<host>] [--app-id-suffix=<.suffix>] [--skip-sync]',
       );
       process.exit(2);
   }

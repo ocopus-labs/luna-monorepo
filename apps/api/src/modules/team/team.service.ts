@@ -735,6 +735,11 @@ export class TeamService {
       await tx.managerPin.deleteMany({
         where: { restaurantId, businessUserId: existing.id },
       });
+      // Their alerts from this business stop on every device (pwa-brief
+      // §6.4); the fan-out re-checks membership at send time as well.
+      await tx.pushSubscriptionBusiness.deleteMany({
+        where: { restaurantId, subscription: { userId: existing.userId } },
+      });
       const cancelledInvitations = await this.cancelInvitationsSentBy(
         tx,
         restaurantId,

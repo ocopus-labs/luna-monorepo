@@ -5,7 +5,10 @@ import {
   HttpStatus,
   Injectable,
   Logger,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitDailySummaryReady } from 'src/lib/events/push.events';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
@@ -106,6 +109,7 @@ export class DailySummarySenderService {
     private readonly whatsapp: WhatsappProvider,
     private readonly mail: MailService,
     @InjectQueue(WHATSAPP_SEND_QUEUE) private readonly queue: Queue,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   static dashboardPath(b: Pick<SummaryBusiness, 'type' | 'slug'>): string {
@@ -199,6 +203,9 @@ export class DailySummarySenderService {
     }
 
     const message = await this.render(b, day, now);
+    // E7 push: "Yesterday's summary is ready" to owners, no figures. The
+    // fan-out's job id makes repeated scheduler runs for the day a no-op.
+    if (message) emitDailySummaryReady(this.events, b.id, day);
     const whatsappAllowed = featureGranted(b.tier, 'daily-summary');
     const emailUsers = new Set(
       recipients.filter((r) => r.channel === 'email').map((r) => r.userId),

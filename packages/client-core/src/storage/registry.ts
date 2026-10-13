@@ -252,6 +252,27 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * The native app's push registration (NAT-02): the server subscription id,
+   * the signed-in user, the SHA-256 of the OS push token (never the token),
+   * the app version and when it last registered. Cleared on sign-out, after
+   * the subscription is deleted server-side (pwa-brief §6.9).
+   */
+  nativePushState: {
+    name: 'native-push-state',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'logout',
+  },
+  /** Whether this device already showed the OS notification prompt (ask once). */
+  nativePushPrompted: {
+    name: 'native-push-prompted',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** The last signed-in user id, for the identity-switch purge (FND-FR-77). */
   lastUser: {
     name: 'last-user',

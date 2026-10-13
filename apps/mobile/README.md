@@ -48,7 +48,13 @@ Only debug builds allow cleartext http, and only to `localhost`, `127.0.0.1` and
 |---|---|
 | Keystore token, P-256 device key (StrongBox when present), device id, biometric gate, WebView floor, bar colours | `packages/capacitor-device` (`@ocopus/capacitor-device`, Kotlin) |
 | Store interfaces over the plugin (`keystoreStores`, `deferredBridge`), runtime detection | `packages/client-core/src/native` |
-| Injection, back button, App Links, status bar, 426 screen | `apps/web/src/lib/native`, `apps/web/src/lib/session/transport.ts` |
+| Injection, back button, App Links, status bar, 426 screen, push wiring | `apps/web/src/lib/native`, `apps/web/src/lib/session/transport.ts` |
 | WebView < 111 screen (before the bridge starts) | `android/app/src/main/java/com/ocopuslabs/mobile/MainActivity.kt` |
 
-Push (NAT-02), printing (NAT-05), device modes (NAT-04) and kiosk (NAT-06) aren't here yet. They hook into `apps/web/src/lib/native/capacitor.ts` and add their own plugins and permissions.
+## Push (NAT-02)
+
+- `@capacitor/push-notifications` with FCM. The app creates the Android notification channels (`orders`, `approvals`, `summaries`, `stock`, `device`) at first run and registers its token with the API through client-core's state machine. It asks for permission only on the orders, POS, tables or dashboard screens, never on first launch. Taps open the notification's screen (killed app included); in the foreground it shows an in-app toast.
+- `google-services.json` is never committed. `mobile:sync` copies it from `GOOGLE_SERVICES_JSON` (a path; on the Windows dev machine `tmp-inv/firebase/google-services.json` under `D:/ocopus` when it exists) and fails with the fix when it has no client for the package being built. Without one the app builds with push off.
+- `--app-id-suffix=.spike` (or `MOBILE_APP_ID_SUFFIX`) builds under `<appId>.spike` for local push tests while the Firebase project only knows the NAT-00 spike's package. Never ship it. Details: `docs/native/NAT-02-push.md`.
+
+Printing (NAT-05), device modes (NAT-04) and kiosk (NAT-06) aren't here yet. They hook into `apps/web/src/lib/native/capacitor.ts` and add their own plugins and permissions.
