@@ -61,7 +61,9 @@ for (const scheme of dark ? ['light', 'dark'] : ['light']) {
           window.scrollTo(0, y);
           await new Promise((r) => setTimeout(r, 60));
         }
-        await Promise.all([...document.images].map((i) => (i.complete ? i.decode().catch(() => {}) : new Promise((r) => (i.onload = i.onerror = r)))));
+        // A lazy image inside a hidden block (display: none) never loads: cap the wait.
+        const settle = (i) => (i.complete ? i.decode().catch(() => {}) : new Promise((r) => (i.onload = i.onerror = r)));
+        await Promise.race([Promise.all([...document.images].map(settle)), new Promise((r) => setTimeout(r, 4000))]);
         window.scrollTo(0, 0);
       });
       await page.waitForTimeout(300);

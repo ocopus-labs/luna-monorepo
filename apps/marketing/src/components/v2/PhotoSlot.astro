@@ -1,0 +1,50 @@
+---
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * A photograph slot (marketing-v2-brief §7). Until the owner drops the image
+ * in as public/photos/<id>-{800,1600}.{avif,webp} (scripts/encode-photos.mjs), the slot renders at its
+ * final aspect ratio with a quiet neutral fill and the alt text, so layout,
+ * overlay contrast and crops are already right. No CSS-faked imagery.
+ *
+ * `ratio` is the desktop aspect (w / h); `ratioSm` the one under 48 rem
+ * (art-directed crop of the same photograph).
+ */
+interface Props {
+  id: string;
+  alt: string;
+  ratio: number;
+  ratioSm?: number;
+  class?: string;
+  /** The slot sits under overlaid text: darken the bottom for contrast. */
+  scrim?: boolean;
+  sizes?: string;
+  /** object-position of the photograph: desktop crop, then the phone crop. */
+  pos?: string;
+  posSm?: string;
+}
+const { id, alt, ratio, ratioSm = ratio, class: cls = '', scrim = false, sizes = '100vw', pos = 'center', posSm = pos } = Astro.props;
+const widths = [800, 1600];
+const has = existsSync(join(process.cwd(), 'public', 'photos', `${id}-1600.webp`));
+const set = (ext: string) => widths.map((w) => `/photos/${id}-${w}.${ext} ${w}w`).join(', ');
+---
+
+<div class:list={['photo', scrim && 'photo-scrim', cls]} style={`--r:${ratio};--r-sm:${ratioSm};--pos:${pos};--pos-sm:${posSm}`} data-photo={id}>
+  {
+    has ? (
+      <picture>
+        <source type="image/avif" srcset={set('avif')} sizes={sizes} />
+        <img src={`/photos/${id}-1600.webp`} srcset={set('webp')} sizes={sizes} alt={alt} loading="lazy" decoding="async" />
+      </picture>
+    ) : (
+      <div class="photo-empty" role="img" aria-label={alt}>
+        <span class="photo-note" aria-hidden="true">
+          <b>Photo to come · {id}</b>
+          <span>{alt}</span>
+        </span>
+      </div>
+    )
+  }
+  <slot />
+</div>

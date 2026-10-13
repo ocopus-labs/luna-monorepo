@@ -80,6 +80,12 @@ export const CAPABILITY_CLAIMS: readonly CapabilityClaim[] = [
   { id: 'multi-outlet', label: 'Several outlets', shippedIn: ['(protected)/business/setup', `${T}/dashboard`], line: 'One account for several outlets, a switcher between them, and your other outlets’ sales today on the dashboard.' },
   { id: 'attendance', label: 'Attendance', shippedIn: [`${T}/team/attendance`], line: 'Clock in and out, with shifts a manager can correct.' },
   { id: 'purchasing', label: 'Purchasing', shippedIn: [`${T}/inventory/purchase-orders`, `${T}/inventory/suppliers`, `${T}/inventory/wastage`], line: 'Suppliers, purchase orders, receiving and wastage with reasons.' },
+  {
+    id: 'daily-summary',
+    label: 'Daily summary',
+    shippedIn: [`${T}/settings/notifications`, '(protected)/dashboard/notifications'],
+    line: 'Each morning, yesterday’s sales, orders and stock on WhatsApp or by email, at the time you set.',
+  },
   { id: 'credit-notes', label: 'Credit notes', shippedIn: [`${T}/gst`], line: 'Every refund issues a credit note against the original invoice.' },
 ];
 

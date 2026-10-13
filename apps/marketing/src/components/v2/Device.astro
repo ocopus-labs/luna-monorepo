@@ -1,0 +1,41 @@
+---
+import { shot } from '../../lib/shots';
+
+/**
+ * A phone frame around a real phone screenshot (390 px masters, brief §5.3):
+ * an Ink bezel and a rounded screen. No notch art, reflections or tilt.
+ */
+interface Props {
+  name: string;
+  alt: string;
+  class?: string;
+  /** Show only the top of the screen, at this aspect ratio (w / h). */
+  crop?: number;
+}
+const { name, alt, class: cls = '', crop } = Astro.props;
+const entry = shot(name);
+---
+
+<figure class:list={['device', cls]}>
+  <div class="device-screen" style={crop ? `aspect-ratio:${crop}` : undefined}>
+    {
+      entry ? (
+        <picture>
+          <source type="image/avif" srcset={`/shots/${name}-390.avif 390w, /shots/${name}-780.avif 780w`} sizes="18rem" />
+          <img
+            src={`/shots/${name}-780.webp`}
+            srcset={`/shots/${name}-390.webp 390w, /shots/${name}-780.webp 780w`}
+            sizes="18rem"
+            width={entry.width}
+            height={entry.height}
+            alt={alt}
+            loading="lazy"
+            decoding="async"
+          />
+        </picture>
+      ) : (
+        <div class="shot-missing" role="img" aria-label={alt}>Screenshot to come</div>
+      )
+    }
+  </div>
+</figure>
