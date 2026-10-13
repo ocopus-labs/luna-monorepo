@@ -1,6 +1,6 @@
 <script lang="ts">
   import { useNow } from '@ocopus/client-core/svelte';
-  import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain';
+  import { SERVICE_REQUEST_COPY, type ServiceRequestType } from '@ocopus/domain/browser';
   import { Button, Icon, cn, type IconName } from '@ocopus/ui';
   import type { GuestCallsState } from './guest-calls.svelte';
   import { money } from './customer.svelte';

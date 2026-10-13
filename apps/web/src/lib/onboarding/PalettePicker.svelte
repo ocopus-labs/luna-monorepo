@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain';
+  import type { BusinessPalette } from '@ocopus/domain/browser';
   import {
     toPresentedError,
     updateBusinessPalette,
@@ -7,6 +7,8 @@
   } from '@ocopus/client-core';
   import { Field, RadioGroup } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
+  import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
+  import { PALETTE_OPTIONS as options } from '$lib/settings/palettes';
 
   /**
    * The business's palette (owner setting; ONB-FR-32). Each option is a
@@ -24,13 +26,6 @@
   let value = $state<string>(business.palette);
   let saving = $state(false);
   let error = $state<string | null>(null);
-
-  const LABELS: Record<BusinessPalette, { label: string; description: string }> = {
-    ledger: { label: 'Ledger', description: 'Deep green on soft green-grey' },
-    graphite: { label: 'Graphite', description: 'Ink blue on cool grey' },
-    stone: { label: 'Stone', description: 'Near-black on warm stone' },
-  };
-  const options = BUSINESS_PALETTES.map((p) => ({ value: p, ...LABELS[p] }));
 
   async function choose(next: string) {
     const palette = next as BusinessPalette;
@@ -53,17 +48,7 @@
   <Field.Label>Palette</Field.Label>
   <RadioGroup variant="card" columns={2} {options} bind:value onValueChange={choose}>
     {#snippet trailing(option)}
-      <span
-        data-palette={option.value}
-        class="flex h-9 w-16 shrink-0 overflow-hidden rounded-md border bg-canvas"
-        aria-hidden="true"
-      >
-        <span class="w-1/2 bg-accent-panel"></span>
-        <span class="flex w-1/2 flex-col justify-center gap-1 bg-background px-1.5">
-          <span class="h-1 w-full rounded-full bg-primary"></span>
-          <span class="h-1 w-2/3 rounded-full bg-muted-foreground/40"></span>
-        </span>
-      </span>
+      <PaletteSwatch palette={option.value} />
     {/snippet}
   </RadioGroup>
   {#if error}

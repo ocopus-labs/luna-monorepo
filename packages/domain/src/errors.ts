@@ -31,6 +31,8 @@ export type ErrorArea =
   | 'inventory'
   | 'customer'
   | 'assistant'
+  | 'notifications'
+  | 'devices'
   | 'socket';
 
 export interface ErrorCodeInfo {
@@ -1030,6 +1032,90 @@ export const ERROR_CODES = {
     area: 'tables',
     description: 'No such call at this business (or, on the guest route, at this table from this device).',
   },
+  // The owner's daily summary on WhatsApp / email (restroiq-gaps-brief §1, WA-03..WA-06).
+  RECIPIENT_ROLE_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      'The member is not an owner, manager or accountant (or is no longer an active member), so they cannot receive the daily summary. STAFF never receive money figures.',
+  },
+  RECIPIENT_LIMIT_REACHED: {
+    httpStatus: 409,
+    area: 'notifications',
+    description:
+      "The plan's recipient cap (Free 2 by email, Starter 2, Growth 5, Pro 10) or the 5 waiting-for-code limit is reached. `details` = {limit, kind: plan|pending, tier}.",
+  },
+  RECIPIENT_EXISTS: {
+    httpStatus: 409,
+    area: 'notifications',
+    description: "That number (or that member's email) already receives the daily summary for this business.",
+  },
+  RECIPIENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'notifications',
+    description: 'No such summary recipient at this business (or, on the account route, for this user).',
+  },
+  RECIPIENT_PHONE_INVALID: {
+    httpStatus: 400,
+    area: 'notifications',
+    description: 'The WhatsApp number is not a valid phone number (with country code, +91 by default).',
+  },
+  RECIPIENT_CODE_INVALID: {
+    httpStatus: 400,
+    area: 'notifications',
+    description: 'The 6-digit code is wrong. `details.attemptsLeft` says how many tries remain (5 in all).',
+  },
+  RECIPIENT_CODE_EXPIRED: {
+    httpStatus: 400,
+    area: 'notifications',
+    description:
+      'The code is older than 10 minutes, was tried 5 times, or none was sent. Send a new code.',
+  },
+  RECIPIENT_VERIFY_SELF_ONLY: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      'A WhatsApp number is verified only by the member it is filed under, signed in as themselves (Account › Notifications). Whoever added them cannot enter or resend the code.',
+  },
+  RECIPIENT_RESEND_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Three codes were sent to this number in the last hour. `retryAfter` (seconds) is in the body.',
+  },
+  RECIPIENT_STOPPED: {
+    httpStatus: 409,
+    area: 'notifications',
+    description:
+      'The recipient stopped the summaries (STOP on WhatsApp or Stop in their account). Remove and add them again to send a new code.',
+  },
+  WHATSAPP_UNAVAILABLE: {
+    httpStatus: 503,
+    area: 'notifications',
+    description:
+      'WhatsApp sending is not set up on this server yet (WA-01). Email recipients still work.',
+  },
+  WHATSAPP_SEND_FAILED: {
+    httpStatus: 502,
+    area: 'notifications',
+    description:
+      'WhatsApp refused or failed the message (`details.reason`: invalid_recipient, rate_limited, template, auth, transient). Nothing was charged to the business.',
+  },
+  DAILY_SUMMARY_NO_RECIPIENT: {
+    httpStatus: 409,
+    area: 'notifications',
+    description: "'Send me a test' needs you to be an active recipient of this business's summary first.",
+  },
+  DAILY_SUMMARY_TEST_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Three test summaries were sent today. `retryAfter` (seconds) is in the body.',
+  },
+  // WA-09: the Twilio WhatsApp receipt path is retired; receipts go by email until phase B.
+  RECEIPT_CHANNEL_UNAVAILABLE: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'Receipts on WhatsApp are not available yet; send the receipt by email.',
+  },
   // `PREPAYMENT_PENDING` is retired with BE-OO-30 (qr-ordering-simple-brief
   // BE-QR-01): a table-QR order is paid at the end, and payment never gates
   // an accept.
@@ -1953,6 +2039,61 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'customer',
     description: 'The unsubscribe link is malformed or its signature does not verify.',
+  },
+
+  // ── Devices (TAURI-03: pairing, device-bound bearer sessions) ────────
+  DEVICE_SIGNATURE_INVALID: {
+    httpStatus: 401,
+    area: 'devices',
+    description:
+      'The device headers are missing, malformed, too old (more than 5 minutes off the server clock) or the signature does not verify against the registered key.',
+  },
+  DEVICE_REVOKED: {
+    httpStatus: 401,
+    area: 'devices',
+    description:
+      'The device was removed in Settings › Devices. `details.wipe` says whether to wipe local data (after syncing). Sign-in on it is refused until it is paired again.',
+  },
+  DEVICE_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'devices',
+    description: 'No such device in this business (or among your own devices).',
+  },
+  DEVICE_KEY_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      'The public key is not a base64 SPKI key of the stated algorithm (`ed25519` or `p256`).',
+  },
+  DEVICE_LIMIT_REACHED: {
+    httpStatus: 409,
+    area: 'devices',
+    description:
+      'The business has the most devices it can register (50), or you have 10 personal devices. Remove one first.',
+  },
+  DEVICE_BUSINESS_MISMATCH: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'A shared device only reaches the business it was paired to. Sign in on the web or on your own phone for other businesses.',
+  },
+  DEVICE_SIGN_IN_FORBIDDEN: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'This account cannot sign in on this device: not a member of the business it is paired to, a support session, or the device belongs to someone else.',
+  },
+  PAIRING_CODE_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      'The pairing code is wrong, expired or already used (deliberately one answer for all three). Ask a manager for a new code.',
+  },
+  PAIRING_CODE_LIMIT: {
+    httpStatus: 429,
+    area: 'devices',
+    description:
+      'The business already has 5 pairing codes waiting. Use one or wait for them to expire (10 minutes).',
   },
 
   // ── Socket acks only ─────────────────────────────────────────────────

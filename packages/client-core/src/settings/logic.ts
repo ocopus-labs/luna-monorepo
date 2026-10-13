@@ -11,7 +11,7 @@ import {
   invoicePrefixNeedsChange,
   type BusinessGateway,
   type InvoiceNumberFormat,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { PaymentsReadinessView, TaxSettingsView } from './model';
 
 /**

@@ -11,7 +11,7 @@
     type CurrentClock,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, Button, Field, Icon, Popover, Skeleton, Textarea, cn, toast } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
   import type { ClockAccess } from './access';
@@ -223,9 +223,9 @@
             >
               <span class="relative flex size-2.5 shrink-0" aria-hidden="true">
                 <span
-                  class="absolute inset-0 rounded-full bg-primary opacity-40 motion-safe:animate-ping"
+                  class="absolute inset-0 rounded-full bg-primary-ink opacity-40 motion-safe:animate-ping"
                 ></span>
-                <span class="relative size-2.5 rounded-full bg-primary"></span>
+                <span class="relative size-2.5 rounded-full bg-primary-ink"></span>
               </span>
               <span data-rail-text class="text-foreground">
                 <span class={cn(variant === 'bar' && 'max-sm:hidden')}>On shift ·&nbsp;</span

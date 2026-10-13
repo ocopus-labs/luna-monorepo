@@ -3,9 +3,9 @@ import {
   isCiphertextEnvelope,
   type ConsentSource,
   type ConsentState,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
-export { isCiphertextEnvelope, maskEmailAddress, maskPhoneLast4 } from '@ocopus/domain';
+export { isCiphertextEnvelope, maskEmailAddress, maskPhoneLast4 } from '@ocopus/domain/browser';
 
 /**
  * How a contact value renders (CRM-FR-40): a value that still looks like the

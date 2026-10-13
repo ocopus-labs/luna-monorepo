@@ -5,7 +5,7 @@
     type ExpenseRow,
     type PolicyClient,
   } from '@ocopus/client-core';
-  import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain';
+  import { EXPENSE_REJECT_REASON_MAX_LENGTH } from '@ocopus/domain/browser';
   import { Alert, ConfirmDialog, Field, Textarea } from '@ocopus/ui';
   import { money } from '../format';
 

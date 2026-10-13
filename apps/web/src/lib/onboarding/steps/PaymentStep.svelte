@@ -11,7 +11,7 @@
     suggestedGstRate,
     suggestedRegimeFor,
     type PaymentTender,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     fetchTaxRegimes,
     fetchTaxSettings,

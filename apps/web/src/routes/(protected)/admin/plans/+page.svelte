@@ -7,7 +7,7 @@
   } from '@ocopus/client-core';
   import { createQuery, sectionState } from '@ocopus/client-core/svelte';
   import { Badge, Button, EmptyState, ErrorState, Icon, StatusBadge, Table } from '@ocopus/ui';
-  import { TIER_LABELS, planSlugToTier } from '@ocopus/domain';
+  import { TIER_LABELS, planSlugToTier } from '@ocopus/domain/browser';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import TableSkeleton from '$lib/admin/TableSkeleton.svelte';
   import UpdatedStamp from '$lib/admin/list/UpdatedStamp.svelte';

@@ -5,7 +5,7 @@ import {
   type OrderView,
   type PolicyClient,
 } from '@ocopus/client-core';
-import { POLL_INTERVALS } from '@ocopus/domain';
+import { POLL_INTERVALS } from '@ocopus/domain/browser';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { getContext, setContext } from 'svelte';
 import type { RoomState } from '@ocopus/client-core';

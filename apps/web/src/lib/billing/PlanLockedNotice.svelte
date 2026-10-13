@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { TIER_LABELS, getFeatureBySlug, getFeatureLabel } from '@ocopus/domain';
+  import { TIER_LABELS, getFeatureBySlug, getFeatureLabel } from '@ocopus/domain/browser';
   import { Button, Icon } from '@ocopus/ui';
   import StateNotice from '$lib/section/StateNotice.svelte';
 

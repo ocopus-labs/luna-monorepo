@@ -7,7 +7,11 @@
  * server quote.
  */
 
-import { isCheckoutMethodAccepted, orderCallNumber } from '@ocopus/domain';
+import {
+  DEFAULT_BUSINESS_PALETTE,
+  isCheckoutMethodAccepted,
+  orderCallNumber,
+} from '@ocopus/domain/browser';
 
 type Json = Record<string, unknown>;
 
@@ -215,7 +219,7 @@ export function parseStoreConfig(raw: unknown): StoreConfig {
       description: str(b.description),
       currency: str(b.currency, 'INR'),
       timezone: str(b.timezone, 'Asia/Kolkata'),
-      palette: str(b.palette, 'ledger'),
+      palette: str(b.palette, DEFAULT_BUSINESS_PALETTE),
     },
     store: {
       isOpen: s.isOpen !== false,
@@ -318,7 +322,7 @@ export function parseTableInfo(raw: unknown): TableInfo {
       description: str(b.description),
       currency: str(b.currency, 'INR'),
       timezone: 'Asia/Kolkata',
-      palette: str(b.palette, 'ledger'),
+      palette: str(b.palette, DEFAULT_BUSINESS_PALETTE),
     },
     upi: bool(pm.upi),
     dodo: bool(pm.dodo),
@@ -587,7 +591,7 @@ export function parseTrackedOrder(raw: unknown): TrackedOrder {
           name: str(b.name),
           slug: str(b.slug),
           logo: strOrNull(b.logo),
-          palette: str(b.palette, 'ledger'),
+          palette: str(b.palette, DEFAULT_BUSINESS_PALETTE),
           timezone: str(b.timezone) || 'Asia/Kolkata',
           hasPublicBoard: bool(b.hasPublicBoard),
         }

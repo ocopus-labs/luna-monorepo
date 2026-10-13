@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { WEEKDAYS } from '@ocopus/domain';
+  import { WEEKDAYS } from '@ocopus/domain/browser';
   import {
     fromWeekHours,
     toPresentedError,

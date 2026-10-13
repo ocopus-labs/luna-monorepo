@@ -1,5 +1,5 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import type { CapabilityReason, OrderType } from '@ocopus/domain';
+import type { CapabilityReason, OrderType } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
 /**

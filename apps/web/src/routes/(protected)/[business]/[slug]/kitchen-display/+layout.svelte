@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { getFeatureLabel } from '@ocopus/domain';
+  import { getFeatureLabel } from '@ocopus/domain/browser';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import PlanLockedNotice from '$lib/billing/PlanLockedNotice.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';

@@ -22,7 +22,7 @@
     PAYMENT_STATUSES,
     type OrderPaymentMethod,
     type PaymentRowStatus,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,

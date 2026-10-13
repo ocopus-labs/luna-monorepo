@@ -1,7 +1,7 @@
 <script lang="ts">
   import { decideLeave, leaveDayCount, type LeaveRequest } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { isOwnerRole, LEAVE_STATUSES, type LeaveStatus } from '@ocopus/domain';
+  import { isOwnerRole, LEAVE_STATUSES, type LeaveStatus } from '@ocopus/domain/browser';
   import {
     Avatar,
     Button,

@@ -1,8 +1,11 @@
 /**
  * Marketing tokens (marketing-brief §3.0 reference lock: sunday / Shopify POS
  * monochrome). White canvas, near-black ink, mid-grey muted text, light
- * hairlines. The primary CTA is a near-black pill. Ledger green (the app's
- * primary) is only for links, focus, the eyebrow and the Popular marker.
+ * hairlines. The primary CTA is a near-black pill. The accent follows the
+ * app's default palette: on white it is the lime-olive `primary-ink` (the brand
+ * lime itself is ~1.3:1 on white, so it can't be text or a focus ring), on
+ * the ink band it is the lime. It is only for links, focus, the eyebrow and
+ * the Popular marker.
  * `dark` is the one ink band (the final CTA). `test/contrast.test.ts` checks
  * every pair against WCAG 2.2 AA.
  */
@@ -35,8 +38,8 @@ const light: ToneTokens = {
   rule: 'oklch(0.928 0.006 264)', // ≈ #e5e7eb
   cta: 'oklch(0.185 0.004 85)',
   'on-cta': 'oklch(1 0 0)',
-  accent: 'oklch(0.42 0.09 158)', // Ledger green
-  'accent-text': 'oklch(0.42 0.09 158)',
+  accent: 'oklch(0.47 0.115 130)', // the app's primary-ink (lime-olive)
+  'accent-text': 'oklch(0.47 0.115 130)',
 };
 
 const dark: ToneTokens = {
@@ -47,8 +50,8 @@ const dark: ToneTokens = {
   rule: 'oklch(0.32 0.004 85)',
   cta: 'oklch(1 0 0)',
   'on-cta': 'oklch(0.185 0.004 85)',
-  accent: 'oklch(0.78 0.11 156)',
-  'accent-text': 'oklch(0.8 0.11 156)',
+  accent: 'oklch(0.907 0.17 124)', // the brand lime
+  'accent-text': 'oklch(0.907 0.17 124)',
 };
 
 export const TONES: Readonly<Record<Tone, ToneTokens>> = { light, dark };

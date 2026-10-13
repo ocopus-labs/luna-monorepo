@@ -185,7 +185,7 @@ The first build used the "Service Ticket" concept (§H.1–H.5 below): a day arc
 | Canvas | `#fff`. A secondary band surface is a very subtle warm near-white from the same neutral scale (not "paper"). |
 | Ink | Near-black text; muted text ≈ `#6e6d6c`; hairlines ≈ `#e5e7eb`. |
 | Primary CTA | A filled near-black pill (`border-radius: 9999px`) with white text, **Start free trial**. The secondary is a text link ("Sign in", "See pricing"). |
-| Accent | Ledger green, the app's primary. Used **only** for links, focus rings, the small eyebrow label and the pricing "Popular" marker. Never a large fill, never decoration. |
+| Accent | The app's accent: Luna lime-olive `primary-ink` on white, the lime on the ink band (Ledger green until 2026-10-13). Used **only** for links, focus rings, the small eyebrow label and the pricing "Popular" marker. Never a large fill, never decoration. |
 | Type | One family, **Inter** (OFL, has ₹), weights 400/500, tabular numerals for prices. No mono, serif or script. Headlines at weight 500 and normal width: −0.03em tracking at 56–64 px, −0.02em at 36–48 px. |
 
 **Borrowed 1 (7shifts): the screenshots carry each section.** Each sits in a quiet frame: a 1 px hairline border, a 12–16 px radius and a subtle neutral backdrop. Only a thin browser bezel; no glow, tilt, 3D or floating badges. Feature sections are two columns, text and image alternating sides: an eyebrow, an H2 of 36–40 px, 2–3 lines of body copy and an optional text link.
@@ -321,7 +321,7 @@ Budget: three faces ≤ 95 KB woff2 total; display and text preloaded; mono load
 | `ink` | `oklch(0.2 0.02 160)` | `oklch(0.97 0.01 85)` | Text |
 | `ink-muted` | `oklch(0.45 0.015 160)` | `oklch(0.72 0.01 85)` | Secondary text (≥ 4.5:1 on its canvas, checked) |
 | `rule` | `oklch(0.86 0.012 85)` | `oklch(0.3 0.01 160)` | Hairlines |
-| `accent` | Ledger green `oklch(0.40 0.085 158)` | `oklch(0.66 0.135 156)` | CTA, links, focus; matches the app |
+| `accent` | Luna `primary-ink` `oklch(0.47 0.115 130)` | Lime `oklch(0.907 0.17 124)` | CTA, links, focus; matches the app |
 | `heat` | `oklch(0.72 0.16 60)` (saffron) | `oklch(0.78 0.15 65)` | **Only** time pressure: the late ticket, the "rush" clock, the hero's printing LED. Never a CTA. |
 | `chili` | `oklch(0.55 0.19 28)` | `oklch(0.68 0.17 28)` | **Only** the "late" state in D2, the destructive mirror of the app |
 

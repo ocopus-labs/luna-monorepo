@@ -118,10 +118,10 @@ export const BRANDS = {
     appUrl: 'https://app.example.in',
     tagline: TAGLINE,
     supportEmail: 'support@example.in',
-    // From Lime. Lime itself fails as text on white (1.3:1), so the light
-    // accent is Lime's hue darkened (#546f00, 5.8:1 on white); on dark grounds
-    // Lime itself is the accent (≥ 13:1 on the marketing ink band).
-    accent: { light: 'oklch(0.5 0.13 124)', dark: LUNA_COLORS.lime.oklch },
+    // From Lime, the same values as the Luna palette's `--primary-ink` in
+    // @ocopus/ui: Lime itself fails as text on white (1.3:1), so on light
+    // grounds it is the darkened lime-olive; on dark grounds Lime itself.
+    accent: { light: 'oklch(0.47 0.115 130)', dark: LUNA_COLORS.lime.oklch },
     colors: LUNA_COLORS,
   }),
 } satisfies Record<string, Brand>;

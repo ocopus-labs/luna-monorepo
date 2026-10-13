@@ -16,7 +16,11 @@
   } from '@ocopus/client-core';
   import { toSectionState } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { INVENTORY_KIND_LABELS, INVENTORY_KINDS, type InventoryKind } from '@ocopus/domain';
+  import {
+    INVENTORY_KIND_LABELS,
+    INVENTORY_KINDS,
+    type InventoryKind,
+  } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,

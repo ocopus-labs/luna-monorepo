@@ -46,6 +46,8 @@ const EXPECTED_TIER: Record<string, FeatureTier> = {
   loyalty: 'GROWTH',
   delivery: 'GROWTH',
   'full-analytics': 'GROWTH',
+  'daily-summary': 'STARTER',
+  'daily-summary-email': 'FREE',
   campaigns: 'PRO',
   'ai-assistant': 'PRO',
   api: 'ENTERPRISE',

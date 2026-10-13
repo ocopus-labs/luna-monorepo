@@ -1,4 +1,4 @@
-export type { SetupCapabilities } from '@ocopus/domain';
+export type { SetupCapabilities } from '@ocopus/domain/browser';
 
 export type SetupMode =
   { kind: 'new' } | { kind: 'franchise'; franchise: { id: string; name: string; slug: string } };

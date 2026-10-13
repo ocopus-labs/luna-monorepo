@@ -116,6 +116,7 @@
         "DATABASE_URL",
         "REDIS_URL",
         "FRONTEND_URL",
+        "NATIVE_APP_ORIGINS",
         "COOKIE_DOMAIN",
         "TRUST_PROXY",
         "TRUST_CF_CONNECTING_IP",

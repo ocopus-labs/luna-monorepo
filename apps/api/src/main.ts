@@ -13,8 +13,10 @@ import { CUSTOMER_AUTH_INSTANCE } from './modules/customer-auth';
 import { corsOptionsDelegate } from './lib/common/utils';
 import {
   createCustomerAuthRequestMiddleware,
+  createDeviceAuthMiddleware,
   createImpersonationAuthMiddleware,
 } from './lib/auth';
+import { DeviceService } from './modules/device';
 import {
   clientIpHeaderMiddleware,
   setSocketTrustProxy,
@@ -197,6 +199,11 @@ async function bootstrap() {
   });
   app.enableCors(corsOptionsDelegate);
 
+  // Registered devices (TAURI-03): verify a device-signed request before
+  // Better Auth or any route sees it, and strip forged internal stamps from
+  // every request. Browser requests carry no device headers and pass as is.
+  app.use(createDeviceAuthMiddleware(app.get(DeviceService)));
+
   // Mount Better Auth handler directly at Express level
   // NestJS middleware forRoutes('/api/auth') doesn't match sub-paths in path-to-regexp v8+
   const betterAuthService = app.get(BetterAuthService);
@@ -236,6 +243,24 @@ async function bootstrap() {
   // (and fails it) instead of skipping the capture.
   app.use(
     '/webhook/rzp-billing',
+    bodyParser.raw({ type: '*/*', limit: '1mb' }),
+    (
+      req: { body?: unknown; rawBody?: string },
+      _res: unknown,
+      next: () => void,
+    ) => {
+      if (Buffer.isBuffer(req.body)) {
+        req.rawBody = req.body.toString('utf8');
+        req.body = {};
+      }
+      next();
+    },
+  );
+
+  // Meta WhatsApp webhook (WA-04): the raw body for X-Hub-Signature-256,
+  // 1 MB cap, any content type (a wrong one still fails the signature).
+  app.use(
+    '/webhook/whatsapp',
     bodyParser.raw({ type: '*/*', limit: '1mb' }),
     (
       req: { body?: unknown; rawBody?: string },

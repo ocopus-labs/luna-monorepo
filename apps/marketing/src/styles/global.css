@@ -2,7 +2,7 @@
 
 /*
  * "Product-led, calm" (marketing-brief §3.0 reference lock). White canvas,
- * near-black ink, a near-black pill CTA, Ledger green only for links, focus,
+ * near-black ink, a near-black pill CTA, the app accent only for links, focus,
  * the eyebrow and "Popular", one face (Inter 400/500). Tone tokens come
  * from src/styles/tokens.ts; `@theme inline` makes the utilities read them at
  * the element, so the one `data-tone="dark"` band just works.

@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { decryptField } from 'src/lib/crypto';
 
 @Injectable()
 export class DataExportService {
@@ -111,6 +112,40 @@ export class DataExportService {
       orderBy: { sentAt: 'desc' },
     });
 
+    // Daily summary recipients (restroiq-gaps-brief §1.7): their own number
+    // or email, the opt-in record and the delivery history.
+    const recipients = await this.prisma.notificationRecipient.findMany({
+      where: { userId },
+      select: {
+        channel: true,
+        addressEnc: true,
+        status: true,
+        verifiedAt: true,
+        optInAt: true,
+        noticeVersion: true,
+        stoppedAt: true,
+        stoppedVia: true,
+        createdAt: true,
+        restaurant: { select: { id: true, name: true } },
+        deliveries: {
+          select: {
+            businessDay: true,
+            kind: true,
+            channel: true,
+            status: true,
+            sentAt: true,
+          },
+          orderBy: { createdAt: 'desc' },
+          take: 400,
+        },
+      },
+      take: 100,
+    });
+    const dailySummaryRecipients = recipients.map(({ addressEnc, ...r }) => ({
+      ...r,
+      address: decryptField(addressEnc),
+    }));
+
     this.logger.log(`Generated data export for user ${userId}`);
 
     return {
@@ -118,6 +153,7 @@ export class DataExportService {
       profile: user,
       businessMemberships: memberships,
       teamInvitations,
+      dailySummaryRecipients,
       orders: { count: orders.length, records: orders },
       payments: { count: payments.length, records: payments },
       loyalty,

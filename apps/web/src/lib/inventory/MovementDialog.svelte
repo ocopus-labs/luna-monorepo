@@ -16,7 +16,7 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { ADJUST_REASONS, WASTE_REASONS } from '@ocopus/domain';
+  import { ADJUST_REASONS, WASTE_REASONS } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, MoneyInput, Select, Textarea, toast } from '@ocopus/ui';
   import QtyUnitField from './QtyUnitField.svelte';
   import { reasonLabel, type MovementKind } from './format';

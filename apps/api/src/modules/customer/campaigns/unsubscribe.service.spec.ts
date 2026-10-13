@@ -98,7 +98,7 @@ describe('UnsubscribeService', () => {
       businessName: 'Cafe Uno',
       logoUrl: null,
       accent: null,
-      palette: 'ledger',
+      palette: 'luna',
       emailMasked: 'a•••@gmail.com',
       state: 'subscribed',
       channel: 'email',

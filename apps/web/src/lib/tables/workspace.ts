@@ -8,7 +8,7 @@ import {
   tablesKeys,
   type PolicyClient,
 } from '@ocopus/client-core';
-import { TABLES_POLL } from '@ocopus/domain';
+import { TABLES_POLL } from '@ocopus/domain/browser';
 import type { QueryClient } from '@tanstack/svelte-query';
 import { getContext, setContext } from 'svelte';
 import type { LiveHandle } from './live.svelte';

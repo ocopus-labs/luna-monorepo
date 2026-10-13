@@ -240,6 +240,30 @@ export const FEATURE_REGISTRY: FeatureDefinition[] = [
     planOnly: true,
   },
   {
+    // The owner's daily summary on WhatsApp (restroiq-gaps-brief §1, WA-07,
+    // D-WA-2). Plan-only: STARTER and up send it on WhatsApp.
+    slug: 'daily-summary',
+    labels: { default: 'Daily summary on WhatsApp' },
+    description: "Yesterday's sales, orders and stock on WhatsApp every morning",
+    icon: 'MessageCircle',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'STARTER',
+    planOnly: true,
+  },
+  {
+    // The same summary by email, on every plan (D-WA-2): Free gets this one.
+    // Gates the Settings › Notifications routes; WhatsApp needs `daily-summary`.
+    slug: 'daily-summary-email',
+    labels: { default: 'Daily summary by email' },
+    description: "Yesterday's sales, orders and stock by email every morning",
+    icon: 'Mail',
+    routes: [],
+    sidebarGroup: 'management',
+    minimumTier: 'FREE',
+    planOnly: true,
+  },
+  {
     slug: 'delivery',
     labels: { default: 'Delivery' },
     description: 'Delivery order management and dispatch',
@@ -669,6 +693,22 @@ export function featureGranted(
     !!enabledFeatures &&
     grantedFreePicks(enabledFeatures).includes(slug)
   );
+}
+
+/**
+ * Every registry feature the plan grants, by slug: the tier, plus the Free
+ * picks among the enabled features (`featureGranted`, the rule the API's
+ * FeatureAccessGuard applies). This is `CapabilityContext.planFeatures`, so
+ * the web's business context and the API's capability endpoint build the
+ * same context from the same tier.
+ */
+export function planFeaturesForTier(
+  tier: FeatureTier,
+  enabledFeatures: readonly string[] = [],
+): Record<string, boolean> {
+  const out: Record<string, boolean> = {};
+  for (const f of FEATURE_REGISTRY) out[f.slug] = featureGranted(tier, f.slug, enabledFeatures);
+  return out;
 }
 
 /**

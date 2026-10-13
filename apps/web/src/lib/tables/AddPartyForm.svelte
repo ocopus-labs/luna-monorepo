@@ -1,6 +1,6 @@
 <script lang="ts">
   import { addToWaitlist } from '@ocopus/client-core';
-  import { TABLE_LIMITS } from '@ocopus/domain';
+  import { TABLE_LIMITS } from '@ocopus/domain/browser';
   import { Button, Field, Input, OptionGroup, QuantityStepper, cn, toast } from '@ocopus/ui';
   import { writeMessage } from './errors';
   import type { TablesWorkspace } from './workspace';

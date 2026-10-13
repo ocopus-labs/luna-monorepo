@@ -12,9 +12,13 @@
  * dark mode is the `.dark` class on <html>. Components never use palette
  * greys or hex colours (the `ocopus-guards --tokens` lint fails on them).
  *
- * The brand is unnamed. Three palettes are available (Ledger, Graphite,
- * Stone) through `data-palette` on <html>; changing the brand means changing
- * these values only. Radii are small and shadows nearly absent: the UI
+ * The product is Luna. Four palettes are available through `data-palette` on
+ * <html>: Luna (the default, from the brand's Ink, Lime, Chalk and Slate),
+ * Ledger, Graphite and Stone. Changing a palette means changing these values
+ * only. `primary` is a fill; `primary-ink` is the same accent as a text, icon,
+ * border or ring colour (see the `--text-color-primary` mapping in
+ * `@theme`). `node scripts/check-contrast.ts` (also a unit test) checks every
+ * pair against WCAG AA. Radii are small and shadows nearly absent: the UI
  * groups with whitespace and hairlines, not boxes.
  */
 
@@ -48,45 +52,46 @@
   color-scheme: light;
   --radius: 0.5rem;
 
-  /* Default palette: ledger (theme-options.md). */
-  --canvas: oklch(0.94 0.002 160);
-  --background: oklch(0.985 0.004 160);
-  --foreground: oklch(0.205 0.006 160);
-  --card: oklch(0.995 0.004 160);
-  --card-foreground: oklch(0.205 0.006 160);
-  --popover: oklch(0.995 0.004 160);
-  --popover-foreground: oklch(0.205 0.006 160);
-  --muted: oklch(0.958 0.006 160);
-  --muted-foreground: oklch(0.5 0.006 160);
-  --accent: oklch(0.95 0.03 158);
-  --accent-foreground: oklch(0.32 0.068 158);
-  --border: oklch(0.912 0.006 160);
-  --input: oklch(0.655 0.006 160);
-  --ring: oklch(0.44 0.085 158);
-  --primary: oklch(0.4 0.085 158);
-  --primary-foreground: oklch(0.995 0.004 160);
-  --secondary: oklch(0.958 0.006 160);
-  --secondary-foreground: oklch(0.205 0.006 160);
-  --accent-panel: oklch(0.4 0.085 158);
-  --accent-panel-foreground: oklch(0.995 0.004 160);
-  --accent-panel-raised: oklch(0.995 0.004 160);
-  --sidebar: oklch(0.972 0.004 160);
-  --sidebar-foreground: oklch(0.205 0.006 160);
-  --sidebar-border: oklch(0.912 0.006 160);
-  --sidebar-accent: oklch(0.94 0.006 160);
-  --sidebar-accent-foreground: oklch(0.172 0.006 160);
+  /* Default palette: luna (theme-options.md). Same values as [data-palette='luna']. */
+  --canvas: oklch(0.945 0.006 106);
+  --background: oklch(0.983 0.003 106);
+  --foreground: oklch(0.203 0.005 248);
+  --card: oklch(0.997 0.002 106);
+  --card-foreground: oklch(0.203 0.005 248);
+  --popover: oklch(0.997 0.002 106);
+  --popover-foreground: oklch(0.203 0.005 248);
+  --muted: oklch(0.957 0.005 106);
+  --muted-foreground: oklch(0.49 0.011 248);
+  --accent: oklch(0.955 0.055 122);
+  --accent-foreground: oklch(0.37 0.08 128);
+  --border: oklch(0.907 0.006 106);
+  --input: oklch(0.64 0.01 248);
+  --ring: oklch(0.5 0.12 130);
+  --primary: oklch(0.907 0.17 124);
+  --primary-foreground: oklch(0.203 0.005 248);
+  --primary-ink: oklch(0.47 0.115 130);
+  --secondary: oklch(0.957 0.005 106);
+  --secondary-foreground: oklch(0.203 0.005 248);
+  --accent-panel: oklch(0.203 0.005 248);
+  --accent-panel-foreground: oklch(0.969 0.007 106);
+  --accent-panel-raised: oklch(0.997 0.002 106);
+  --sidebar: oklch(0.968 0.005 106);
+  --sidebar-foreground: oklch(0.203 0.005 248);
+  --sidebar-border: oklch(0.907 0.006 106);
+  --sidebar-accent: oklch(0.935 0.006 106);
+  --sidebar-accent-foreground: oklch(0.17 0.005 248);
   --destructive: oklch(0.53 0.17 27);
   --destructive-foreground: oklch(0.985 0.008 27);
   --destructive-soft: oklch(0.962 0.022 27);
   --destructive-soft-foreground: oklch(0.45 0.14 27);
-  --success: oklch(0.5 0.11 155);
-  --success-foreground: oklch(0.985 0.008 155);
-  --success-soft: oklch(0.962 0.025 155);
-  --success-soft-foreground: oklch(0.4 0.085 155);
-  --warning: oklch(0.78 0.13 78);
-  --warning-foreground: oklch(0.28 0.05 60);
-  --warning-soft: oklch(0.968 0.04 85);
-  --warning-soft-foreground: oklch(0.45 0.095 65);
+  --success: oklch(0.5 0.095 172);
+  --success-foreground: oklch(0.985 0.008 172);
+  --success-soft: oklch(0.962 0.022 172);
+  --success-soft-foreground: oklch(0.4 0.075 172);
+  --warning: oklch(0.77 0.14 68);
+  --warning-foreground: oklch(0.27 0.05 58);
+  --warning-soft: oklch(0.966 0.035 78);
+  --warning-soft-foreground: oklch(0.45 0.1 58);
   --info: oklch(0.5 0.12 252);
   --info-foreground: oklch(0.985 0.008 252);
   --info-soft: oklch(0.962 0.02 252);
@@ -96,7 +101,7 @@
    * Machine-read marks (QR codes) keep dark-on-light in both themes and every
    * palette: scanners read inverted codes poorly. Not for anything else.
    */
-  --scan-ink: oklch(0.18 0.004 160);
+  --scan-ink: oklch(0.18 0.005 248);
   --scan-paper: oklch(1 0 0);
 
   /*
@@ -104,86 +109,187 @@
    * near-black wash that DIMS the page in both themes. Not `foreground/40`,
    * which is light in dark mode and brightened the page. Not palette-tinted.
    */
-  --scrim: oklch(0.15 0.005 160 / 0.45);
+  --scrim: oklch(0.15 0.005 248 / 0.45);
 
-  /* Colour-blind-safe categorical order (Okabe–Ito inspired), tuned for both themes. */
-  --chart-1: oklch(0.48 0.09 182);
-  --chart-2: oklch(0.68 0.15 60);
-  --chart-3: oklch(0.55 0.14 250);
-  --chart-4: oklch(0.62 0.17 330);
-  --chart-5: oklch(0.72 0.13 150);
-  --chart-6: oklch(0.6 0.16 30);
-  --chart-7: oklch(0.8 0.13 95);
-  --chart-8: oklch(0.45 0.05 255);
+  /*
+   * Categorical series, shared by every palette: lime, amber, blue, pink,
+   * teal, coral, violet, slate (names in apps/web team/schedule.ts). Okabe–Ito
+   * inspired and checked by scripts/check-contrast.ts: each series is 3:1
+   * against the page, and chart-1..5 stay apart under simulated protanopia,
+   * deuteranopia and tritanopia. Light mode uses a deeper lime than the brand
+   * fill so a lone series still reads on white.
+   */
+  --chart-1: oklch(0.63 0.165 131);
+  --chart-2: oklch(0.56 0.15 58);
+  --chart-3: oklch(0.46 0.15 258);
+  --chart-4: oklch(0.52 0.19 350);
+  --chart-5: oklch(0.64 0.09 200);
+  --chart-6: oklch(0.62 0.18 32);
+  --chart-7: oklch(0.6 0.15 300);
+  --chart-8: oklch(0.4 0.02 250);
 }
 
 .dark {
   color-scheme: dark;
 
-  --canvas: oklch(0.118 0.008 160);
-  --background: oklch(0.155 0.008 160);
-  --foreground: oklch(0.985 0.005 160);
-  --card: oklch(0.172 0.008 160);
-  --card-foreground: oklch(0.985 0.005 160);
-  --popover: oklch(0.205 0.008 160);
-  --popover-foreground: oklch(0.985 0.005 160);
-  --muted: oklch(0.205 0.008 160);
-  --muted-foreground: oklch(0.68 0.008 160);
-  --accent: oklch(0.29 0.05 158);
-  --accent-foreground: oklch(0.9 0.068 156);
-  --border: oklch(0.235 0.008 160);
-  --input: oklch(0.485 0.008 160);
-  --ring: oklch(0.66 0.135 156);
-  --primary: oklch(0.66 0.135 156);
-  --primary-foreground: oklch(0.18 0.054 156);
-  --accent-panel: oklch(0.3 0.06 158);
-  --accent-panel-foreground: oklch(0.965 0.02 158);
-  --accent-panel-raised: oklch(0.37 0.045 158);
-  --secondary: oklch(0.235 0.008 160);
-  --secondary-foreground: oklch(0.985 0.005 160);
-  --sidebar: oklch(0.155 0.008 160);
-  --sidebar-foreground: oklch(0.985 0.005 160);
-  --sidebar-border: oklch(0.235 0.008 160);
-  --sidebar-accent: oklch(0.235 0.008 160);
-  --sidebar-accent-foreground: oklch(0.995 0.005 160);
+  --canvas: oklch(0.163 0.005 248);
+  --background: oklch(0.203 0.005 248);
+  --foreground: oklch(0.969 0.007 106);
+  --card: oklch(0.222 0.006 248);
+  --card-foreground: oklch(0.969 0.007 106);
+  --popover: oklch(0.25 0.006 248);
+  --popover-foreground: oklch(0.969 0.007 106);
+  --muted: oklch(0.25 0.006 248);
+  --muted-foreground: oklch(0.72 0.01 248);
+  --accent: oklch(0.3 0.045 126);
+  --accent-foreground: oklch(0.92 0.12 124);
+  --border: oklch(0.285 0.006 248);
+  --input: oklch(0.54 0.01 248);
+  --ring: oklch(0.907 0.17 124);
+  --primary: oklch(0.907 0.17 124);
+  --primary-foreground: oklch(0.203 0.005 248);
+  --primary-ink: oklch(0.907 0.17 124);
+  --secondary: oklch(0.285 0.006 248);
+  --secondary-foreground: oklch(0.969 0.007 106);
+  --accent-panel: oklch(0.255 0.007 248);
+  --accent-panel-foreground: oklch(0.969 0.007 106);
+  --accent-panel-raised: oklch(0.31 0.007 248);
+  --sidebar: oklch(0.203 0.005 248);
+  --sidebar-foreground: oklch(0.969 0.007 106);
+  --sidebar-border: oklch(0.285 0.006 248);
+  --sidebar-accent: oklch(0.285 0.006 248);
+  --sidebar-accent-foreground: oklch(0.99 0.004 106);
   --destructive: oklch(0.68 0.15 25);
   --destructive-foreground: oklch(0.18 0.03 25);
-  --destructive-soft: oklch(0.29 0.06 25);
+  --destructive-soft: oklch(0.3 0.06 25);
   --destructive-soft-foreground: oklch(0.86 0.07 25);
-  --success: oklch(0.74 0.12 155);
-  --success-foreground: oklch(0.18 0.03 155);
-  --success-soft: oklch(0.29 0.045 155);
-  --success-soft-foreground: oklch(0.86 0.08 155);
-  --warning: oklch(0.8 0.12 78);
-  --warning-foreground: oklch(0.22 0.05 60);
-  --warning-soft: oklch(0.3 0.05 75);
-  --warning-soft-foreground: oklch(0.88 0.09 85);
+  --success: oklch(0.74 0.105 172);
+  --success-foreground: oklch(0.18 0.03 172);
+  --success-soft: oklch(0.3 0.045 172);
+  --success-soft-foreground: oklch(0.86 0.07 172);
+  --warning: oklch(0.8 0.13 68);
+  --warning-foreground: oklch(0.22 0.05 58);
+  --warning-soft: oklch(0.31 0.05 70);
+  --warning-soft-foreground: oklch(0.88 0.09 80);
   --info: oklch(0.72 0.11 252);
   --info-foreground: oklch(0.18 0.03 252);
-  --info-soft: oklch(0.29 0.05 255);
+  --info-soft: oklch(0.3 0.05 255);
   --info-soft-foreground: oklch(0.86 0.06 252);
 
   /* Darker and denser: the page is already dark, so it needs more to recede. */
-  --scrim: oklch(0.05 0.004 160 / 0.6);
+  --scrim: oklch(0.06 0.004 248 / 0.6);
 
-  --chart-1: oklch(0.74 0.1 182);
-  --chart-2: oklch(0.78 0.14 65);
-  --chart-3: oklch(0.72 0.12 250);
-  --chart-4: oklch(0.74 0.14 330);
-  --chart-5: oklch(0.8 0.13 150);
-  --chart-6: oklch(0.72 0.15 30);
-  --chart-7: oklch(0.86 0.12 95);
-  --chart-8: oklch(0.7 0.04 255);
+  --chart-1: oklch(0.907 0.17 124);
+  --chart-2: oklch(0.74 0.14 62);
+  --chart-3: oklch(0.7 0.13 258);
+  --chart-4: oklch(0.62 0.16 350);
+  --chart-5: oklch(0.82 0.1 200);
+  --chart-6: oklch(0.68 0.16 28);
+  --chart-7: oklch(0.6 0.13 300);
+  --chart-8: oklch(0.6 0.02 250);
 }
 
 /*
  * Palettes (docs/frontend/design/theme-options.md). The business owner picks
  * one; the server sets `data-palette` on <html>. Any element can carry
  * `data-palette` too, to preview a palette inside a page (the swatches). Each palette is a
- * neutral ramp with a faint tint, one accent, and the shared, desaturated
- * status colours. Generated and contrast-checked (WCAG AA) by the script
- * described in that note.
+ * neutral ramp with a faint tint, one accent, and desaturated status colours.
+ * Luna keeps its greens off the lime (success is a teal-green, warning a
+ * warmer amber); the other three share the original set. Contrast-checked
+ * (WCAG AA) by `scripts/check-contrast.ts`.
  */
+:root[data-palette='luna'],
+[data-palette='luna'] {
+  --canvas: oklch(0.945 0.006 106);
+  --background: oklch(0.983 0.003 106);
+  --foreground: oklch(0.203 0.005 248);
+  --card: oklch(0.997 0.002 106);
+  --card-foreground: oklch(0.203 0.005 248);
+  --popover: oklch(0.997 0.002 106);
+  --popover-foreground: oklch(0.203 0.005 248);
+  --muted: oklch(0.957 0.005 106);
+  --muted-foreground: oklch(0.49 0.011 248);
+  --accent: oklch(0.955 0.055 122);
+  --accent-foreground: oklch(0.37 0.08 128);
+  --border: oklch(0.907 0.006 106);
+  --input: oklch(0.64 0.01 248);
+  --ring: oklch(0.5 0.12 130);
+  --primary: oklch(0.907 0.17 124);
+  --primary-foreground: oklch(0.203 0.005 248);
+  --primary-ink: oklch(0.47 0.115 130);
+  --secondary: oklch(0.957 0.005 106);
+  --secondary-foreground: oklch(0.203 0.005 248);
+  --accent-panel: oklch(0.203 0.005 248);
+  --accent-panel-foreground: oklch(0.969 0.007 106);
+  --accent-panel-raised: oklch(0.997 0.002 106);
+  --sidebar: oklch(0.968 0.005 106);
+  --sidebar-foreground: oklch(0.203 0.005 248);
+  --sidebar-border: oklch(0.907 0.006 106);
+  --sidebar-accent: oklch(0.935 0.006 106);
+  --sidebar-accent-foreground: oklch(0.17 0.005 248);
+  --destructive: oklch(0.53 0.17 27);
+  --destructive-foreground: oklch(0.985 0.008 27);
+  --destructive-soft: oklch(0.962 0.022 27);
+  --destructive-soft-foreground: oklch(0.45 0.14 27);
+  --success: oklch(0.5 0.095 172);
+  --success-foreground: oklch(0.985 0.008 172);
+  --success-soft: oklch(0.962 0.022 172);
+  --success-soft-foreground: oklch(0.4 0.075 172);
+  --warning: oklch(0.77 0.14 68);
+  --warning-foreground: oklch(0.27 0.05 58);
+  --warning-soft: oklch(0.966 0.035 78);
+  --warning-soft-foreground: oklch(0.45 0.1 58);
+  --info: oklch(0.5 0.12 252);
+  --info-foreground: oklch(0.985 0.008 252);
+  --info-soft: oklch(0.962 0.02 252);
+  --info-soft-foreground: oklch(0.42 0.11 255);
+}
+:root[data-palette='luna'].dark,
+.dark [data-palette='luna'] {
+  --canvas: oklch(0.163 0.005 248);
+  --background: oklch(0.203 0.005 248);
+  --foreground: oklch(0.969 0.007 106);
+  --card: oklch(0.222 0.006 248);
+  --card-foreground: oklch(0.969 0.007 106);
+  --popover: oklch(0.25 0.006 248);
+  --popover-foreground: oklch(0.969 0.007 106);
+  --muted: oklch(0.25 0.006 248);
+  --muted-foreground: oklch(0.72 0.01 248);
+  --accent: oklch(0.3 0.045 126);
+  --accent-foreground: oklch(0.92 0.12 124);
+  --border: oklch(0.285 0.006 248);
+  --input: oklch(0.54 0.01 248);
+  --ring: oklch(0.907 0.17 124);
+  --primary: oklch(0.907 0.17 124);
+  --primary-foreground: oklch(0.203 0.005 248);
+  --primary-ink: oklch(0.907 0.17 124);
+  --secondary: oklch(0.285 0.006 248);
+  --secondary-foreground: oklch(0.969 0.007 106);
+  --accent-panel: oklch(0.255 0.007 248);
+  --accent-panel-foreground: oklch(0.969 0.007 106);
+  --accent-panel-raised: oklch(0.31 0.007 248);
+  --sidebar: oklch(0.203 0.005 248);
+  --sidebar-foreground: oklch(0.969 0.007 106);
+  --sidebar-border: oklch(0.285 0.006 248);
+  --sidebar-accent: oklch(0.285 0.006 248);
+  --sidebar-accent-foreground: oklch(0.99 0.004 106);
+  --destructive: oklch(0.68 0.15 25);
+  --destructive-foreground: oklch(0.18 0.03 25);
+  --destructive-soft: oklch(0.3 0.06 25);
+  --destructive-soft-foreground: oklch(0.86 0.07 25);
+  --success: oklch(0.74 0.105 172);
+  --success-foreground: oklch(0.18 0.03 172);
+  --success-soft: oklch(0.3 0.045 172);
+  --success-soft-foreground: oklch(0.86 0.07 172);
+  --warning: oklch(0.8 0.13 68);
+  --warning-foreground: oklch(0.22 0.05 58);
+  --warning-soft: oklch(0.31 0.05 70);
+  --warning-soft-foreground: oklch(0.88 0.09 80);
+  --info: oklch(0.72 0.11 252);
+  --info-foreground: oklch(0.18 0.03 252);
+  --info-soft: oklch(0.3 0.05 255);
+  --info-soft-foreground: oklch(0.86 0.06 252);
+}
 :root[data-palette='ledger'],
 [data-palette='ledger'] {
   --canvas: oklch(0.94 0.002 160);
@@ -201,6 +307,7 @@
   --input: oklch(0.655 0.006 160);
   --ring: oklch(0.44 0.085 158);
   --primary: oklch(0.4 0.085 158);
+  --primary-ink: oklch(0.4 0.085 158);
   --primary-foreground: oklch(0.995 0.004 160);
   --secondary: oklch(0.958 0.006 160);
   --secondary-foreground: oklch(0.205 0.006 160);
@@ -243,9 +350,10 @@
   --accent: oklch(0.29 0.05 158);
   --accent-foreground: oklch(0.9 0.068 156);
   --border: oklch(0.235 0.008 160);
-  --input: oklch(0.485 0.008 160);
+  --input: oklch(0.49 0.008 160);
   --ring: oklch(0.66 0.135 156);
   --primary: oklch(0.66 0.135 156);
+  --primary-ink: oklch(0.66 0.135 156);
   --primary-foreground: oklch(0.18 0.054 156);
   --accent-panel: oklch(0.3 0.06 158);
   --accent-panel-foreground: oklch(0.965 0.02 158);
@@ -291,6 +399,7 @@
   --input: oklch(0.655 0.006 260);
   --ring: oklch(0.51 0.13 262);
   --primary: oklch(0.47 0.13 262);
+  --primary-ink: oklch(0.47 0.13 262);
   --primary-foreground: oklch(0.995 0.004 260);
   --secondary: oklch(0.958 0.006 260);
   --secondary-foreground: oklch(0.205 0.006 260);
@@ -333,9 +442,10 @@
   --accent: oklch(0.29 0.045 262);
   --accent-foreground: oklch(0.9 0.055 262);
   --border: oklch(0.235 0.009 260);
-  --input: oklch(0.485 0.009 260);
+  --input: oklch(0.49 0.009 260);
   --ring: oklch(0.74 0.11 262);
   --primary: oklch(0.74 0.11 262);
+  --primary-ink: oklch(0.74 0.11 262);
   --primary-foreground: oklch(0.18 0.044 262);
   --accent-panel: oklch(0.3 0.07 262);
   --accent-panel-foreground: oklch(0.965 0.02 262);
@@ -381,6 +491,7 @@
   --input: oklch(0.655 0.004 70);
   --ring: oklch(0.45 0.004 70);
   --primary: oklch(0.22 0.004 70);
+  --primary-ink: oklch(0.22 0.004 70);
   --primary-foreground: oklch(0.995 0.002 70);
   --secondary: oklch(0.958 0.004 70);
   --secondary-foreground: oklch(0.205 0.004 70);
@@ -423,9 +534,10 @@
   --accent: oklch(0.3 0.004 70);
   --accent-foreground: oklch(0.9 0.002 70);
   --border: oklch(0.235 0.004 70);
-  --input: oklch(0.485 0.004 70);
+  --input: oklch(0.49 0.004 70);
   --ring: oklch(0.95 0.004 70);
   --primary: oklch(0.95 0.004 70);
+  --primary-ink: oklch(0.95 0.004 70);
   --primary-foreground: oklch(0.172 0.004 70);
   --accent-panel: oklch(0.27 0.004 70);
   --accent-panel-foreground: oklch(0.965 0.002 70);
@@ -478,6 +590,30 @@
   --color-ring: var(--ring);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-ink: var(--primary-ink);
+
+  /*
+   * `primary` is a FILL (buttons, the selected chip, the progress bar), worn
+   * with `primary-foreground`. Luna's fill is a light lime, ~1.3:1 on a light
+   * page, so it can't be a text, icon, border or ring colour there. Tailwind
+   * resolves each colour utility through its own namespace first
+   * (`--text-color-*`, `--border-color-*`, …) and only then `--color-*`, so
+   * these send every mark-type `*-primary` utility (and its `/opacity`
+   * forms) to `--primary-ink`: a dark lime-olive on light surfaces, the lime
+   * itself on dark ones, and equal to `--primary` in the older palettes.
+   * `bg-primary`, SVG `fill-primary` (a shape's surface: the brand tile, a
+   * seated chair) and the `*-primary-foreground` utilities stay the fill.
+   * A label-less indicator fill (progress, switch track, tab underline, a
+   * status dot) uses `bg-primary-ink`.
+   */
+  --text-color-primary: var(--primary-ink);
+  --border-color-primary: var(--primary-ink);
+  --ring-color-primary: var(--primary-ink);
+  --outline-color-primary: var(--primary-ink);
+  --stroke-primary: var(--primary-ink);
+  --text-decoration-color-primary: var(--primary-ink);
+  --caret-color-primary: var(--primary-ink);
+  --accent-color-primary: var(--primary-ink);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-destructive: var(--destructive);
@@ -646,7 +782,7 @@
     box-shadow: 0 0 0 0 transparent;
   }
   40% {
-    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary) 55%, transparent);
+    box-shadow: 0 0 0 4px color-mix(in oklab, var(--color-primary-ink) 55%, transparent);
   }
 }
 /* The 3 s undo window on "Complete" drains left to right. */

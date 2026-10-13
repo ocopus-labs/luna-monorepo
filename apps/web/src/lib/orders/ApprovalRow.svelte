@@ -1,6 +1,6 @@
 <script lang="ts">
   import { acceptOrder, rejectOrder, type OrderView, type PolicyClient } from '@ocopus/client-core';
-  import { APPROVAL_THRESHOLDS } from '@ocopus/domain';
+  import { APPROVAL_THRESHOLDS } from '@ocopus/domain/browser';
   import { Badge, Button, Checkbox, ConfirmDialog, Field, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { money } from '$lib/pos/money';

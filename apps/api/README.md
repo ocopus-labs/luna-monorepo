@@ -148,7 +148,13 @@ Restaurants' customer payments use only the business's own Stripe or Razorpay cr
 | `TWILIO_ACCOUNT_SID` | No | SMS notifications (optional) |
 | `TWILIO_AUTH_TOKEN` | No | |
 | `TWILIO_FROM_NUMBER` | No | |
-| `TWILIO_WHATSAPP_NUMBER` | No | For WhatsApp receipt delivery |
+| `WHATSAPP_PHONE_NUMBER_ID` | No | Meta WhatsApp Cloud API sender (owner daily summary). With `WHATSAPP_ACCESS_TOKEN` it turns WhatsApp on; absent = off (email only) |
+| `WHATSAPP_ACCESS_TOKEN` | No | System-user token with `whatsapp_business_messaging` |
+| `WHATSAPP_APP_SECRET` | No | Verifies `X-Hub-Signature-256` on `POST /webhook/whatsapp` (statuses, STOP) |
+| `WHATSAPP_VERIFY_TOKEN` | No | Echoed in Meta's `GET /webhook/whatsapp` subscribe challenge |
+| `WHATSAPP_GRAPH_VERSION` | No | Default `v23.0` |
+| `WHATSAPP_PROVIDER` | No | `meta` / `fake` (dev, e2e; refused in production) / `off` |
+| `WHATSAPP_DASHBOARD_URL` | No | Origin for the "Open dashboard" links (default `FRONTEND_URL`) |
 | `FIREBASE_PROJECT_ID` | No | Push notifications (optional) |
 | `FIREBASE_PRIVATE_KEY` | No | (escape `\n` as `\\n` in env file) |
 | `FIREBASE_CLIENT_EMAIL` | No | |

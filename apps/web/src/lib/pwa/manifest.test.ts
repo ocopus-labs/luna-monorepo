@@ -32,7 +32,7 @@ describe('staff manifest (pwa-brief §4.2)', () => {
     expect(m.start_url).toBe('/launch?source=pwa');
     expect(m.scope).toBe('/');
     expect(m.display).toBe('standalone');
-    expect(m.theme_color).toBe(PALETTE_HEX.ledger.light.background);
+    expect(m.theme_color).toBe(PALETTE_HEX.luna.light.background);
     expect(m.background_color).toMatch(/^#[0-9a-f]{6}$/);
   });
 
@@ -61,17 +61,17 @@ describe('staff manifest (pwa-brief §4.2)', () => {
   it('keeps the app.html theme-color metas in step with the token script', () => {
     const html = readFileSync(fileURLToPath(new URL('../../app.html', import.meta.url)), 'utf8');
     expect(html).toContain(
-      `media="(prefers-color-scheme: light)" content="${PALETTE_HEX.ledger.light.background}"`,
+      `media="(prefers-color-scheme: light)" content="${PALETTE_HEX.luna.light.background}"`,
     );
     expect(html).toContain(
-      `media="(prefers-color-scheme: dark)" content="${PALETTE_HEX.ledger.dark.background}"`,
+      `media="(prefers-color-scheme: dark)" content="${PALETTE_HEX.luna.dark.background}"`,
     );
   });
 
   it('colours the title bar from the active palette and mode', () => {
     expect(themeColorFor('graphite', true)).toBe(PALETTE_HEX.graphite.dark.background);
-    expect(themeColorFor('nope', false)).toBe(PALETTE_HEX.ledger.light.background);
-    expect(themeColorFor(undefined, false)).toBe(PALETTE_HEX.ledger.light.background);
+    expect(themeColorFor('nope', false)).toBe(PALETTE_HEX.luna.light.background);
+    expect(themeColorFor(undefined, false)).toBe(PALETTE_HEX.luna.light.background);
   });
 });
 
@@ -85,6 +85,6 @@ describe('/offline.html (pwa-brief §4.7, §5.5)', () => {
     expect(html).not.toMatch(/\s(src|href)=/);
     expect(html.match(/<script>/g)?.length).toBe(1);
     expect(html).toContain("addEventListener('online'");
-    expect(html).toContain(PALETTE_HEX.ledger.dark.background);
+    expect(html).toContain(PALETTE_HEX.luna.dark.background);
   });
 });

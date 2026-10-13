@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { OrderView } from '@ocopus/client-core';
-  import { deriveReadiness } from '@ocopus/domain';
+  import { deriveReadiness } from '@ocopus/domain/browser';
   import { StatusBadge, cn } from '@ocopus/ui';
   import { orderStatus } from './format';
 

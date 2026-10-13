@@ -22,7 +22,7 @@
     ORDER_PAYMENT_METHODS,
     PAYMENT_STATUSES,
     type AccountingProviderId,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,

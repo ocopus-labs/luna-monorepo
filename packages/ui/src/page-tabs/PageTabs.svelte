@@ -43,7 +43,7 @@
             'text-muted-foreground transition-colors hover:text-foreground',
             'focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring',
             'after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:rounded-full after:bg-transparent',
-            tab.current && 'text-foreground after:bg-primary',
+            tab.current && 'text-foreground after:bg-primary-ink',
           )}
         >
           {tab.label}

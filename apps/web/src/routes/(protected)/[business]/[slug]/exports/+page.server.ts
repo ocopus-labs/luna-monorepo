@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { exports: null };
-  return { exports: exportsAccess(data.context) };
+  return { exports: exportsAccess(data.context, data.capabilities) };
 };

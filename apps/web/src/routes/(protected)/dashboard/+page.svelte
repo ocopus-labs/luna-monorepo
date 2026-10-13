@@ -5,8 +5,8 @@
     ONBOARDING_STEP_IDS,
     ONBOARDING_STEP_LABELS,
     type BusinessType,
-  } from '@ocopus/domain';
-  import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
+  import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
   import { resumeSummary } from '@ocopus/client-core';
   import { Badge, Button, ErrorState, Progress } from '@ocopus/ui';
   import { invalidate } from '$app/navigation';

@@ -9,7 +9,7 @@
     toPresentedError,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { CONSENT_TYPES, type ConsentType } from '@ocopus/domain';
+  import { CONSENT_TYPES, type ConsentType } from '@ocopus/domain/browser';
   import { Badge, Button, ErrorState, Field, Skeleton, Switch, toast } from '@ocopus/ui';
   import ConfirmDialog from '$lib/account/ConfirmDialog.svelte';
   import { CONSENT_VERSION, browserStaffClient } from '$lib/session/staff';

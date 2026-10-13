@@ -7,7 +7,7 @@
     TEAM_TEXT_MAX,
     type AssignableRole,
     type UserRole,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

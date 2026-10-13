@@ -1,0 +1,684 @@
+import {
+  BadRequestException,
+  ConflictException,
+  HttpException,
+  HttpStatus,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+  Optional,
+  UnauthorizedException,
+} from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { createHash, randomInt } from 'crypto';
+import type { Device, Prisma } from '@prisma/client';
+import {
+  DEVICE_LIMITS,
+  PAIRING_CODE_ALPHABET,
+  PAIRING_CODE_LENGTH,
+  devicePairingPayload,
+  formatPairingCode,
+  normalizePairingCode,
+  type DeviceKind,
+  type DeviceMode,
+  type DevicePlatform,
+} from '@ocopus/domain';
+import { PrismaService } from 'src/modules/prisma/prisma.service';
+import {
+  canonicalPublicKey,
+  parseDevicePublicKey,
+  timestampFresh,
+  verifyDeviceSignature,
+  type DeviceAuthRecord,
+  type DeviceAuthResolver,
+  type RequestDevice,
+} from 'src/lib/auth/device-auth';
+import { writePlatformAudit } from 'src/lib/billing';
+import { isBusinessBlocked, isUniqueViolation } from 'src/lib/common';
+import { setSocketDeviceResolver } from 'src/lib/common/utils/socket-session.util';
+import { DEVICE_REVOKED_EVENT, DeviceRevokedEvent } from 'src/lib/events';
+import type {
+  CreatePairingCodeDto,
+  DeviceDto,
+  DeviceHeartbeatResponseDto,
+  DeviceListResponseDto,
+  PairingCodeResponseDto,
+  PairingCodeStatusResponseDto,
+  PersonalDeviceListResponseDto,
+  RegisterDeviceDto,
+  RegisterDeviceResponseDto,
+  UpdateDeviceDto,
+} from './dto';
+
+/** Who did it, from where (audit rows). */
+export interface DeviceAuditContext {
+  ipAddress?: string | null;
+  userAgent?: string | null;
+}
+
+const DAY_MS = 24 * 60 * 60_000;
+
+export const hashPairingCode = (code: string) =>
+  createHash('sha256').update(`ocopus-pairing:${code}`).digest('hex');
+
+export function generatePairingCode(): string {
+  let out = '';
+  for (let i = 0; i < PAIRING_CODE_LENGTH; i++) {
+    out += PAIRING_CODE_ALPHABET[randomInt(PAIRING_CODE_ALPHABET.length)];
+  }
+  return out;
+}
+
+const iso = (d: Date | null | undefined) => (d ? d.toISOString() : null);
+
+const PAIRING_INVALID = () =>
+  new BadRequestException({
+    code: 'PAIRING_CODE_INVALID',
+    message:
+      'That code is wrong, expired or already used. Ask a manager for a new one.',
+  });
+
+const DEVICE_NOT_FOUND = () =>
+  new NotFoundException({
+    code: 'DEVICE_NOT_FOUND',
+    message: 'No such device.',
+  });
+
+/**
+ * The device registry (TAURI-03, tauri-offline-brief §5.1 BE-TAURI-03,
+ * native-apps-brief §7.1).
+ *
+ * - **Pairing.** A MANAGER+ creates a code (10 minutes, single use, at most 5
+ *   waiting per business; only its SHA-256 is stored). The device redeems it
+ *   with its public key and a signature over the code, which registers it as
+ *   a `shared` device of that business, in the mode the manager chose.
+ * - **Management.** MANAGER+ list, rename, change the mode and revoke. Every
+ *   query is scoped by `restaurantId`. Revoking ends every session on the
+ *   device in the same transaction, then drops its sockets
+ *   (`DEVICE_REVOKED_EVENT`); its next request gets 401 `DEVICE_REVOKED`
+ *   (with `wipe` when asked).
+ * - **Personal devices** (a person's own phone) enrol at sign-in
+ *   (`device-bearer.ts`); their owner lists and removes them here.
+ *
+ * Pair, rename/mode change and revoke are audited (`audit_logs`; personal
+ * devices in the platform audit, since they belong to no business).
+ */
+@Injectable()
+export class DeviceService implements DeviceAuthResolver, OnModuleInit {
+  private readonly logger = new Logger(DeviceService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly events?: EventEmitter2,
+  ) {}
+
+  onModuleInit() {
+    // Sockets authenticate native apps through the same registry.
+    setSocketDeviceResolver(this);
+  }
+
+  // ── Auth (middleware + sockets) ────────────────────────────────────────
+
+  /** By id, any business: the id is the identity (the signature proves it). */
+  findDevice(id: string): Promise<DeviceAuthRecord | null> {
+    return this.prisma.device.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        restaurantId: true,
+        userId: true,
+        kind: true,
+        mode: true,
+        publicKey: true,
+        keyAlgorithm: true,
+        revokedAt: true,
+        wipeRequestedAt: true,
+      },
+    });
+  }
+
+  // ── Pairing ────────────────────────────────────────────────────────────
+
+  async createPairingCode(
+    businessId: string,
+    userId: string,
+    dto: CreatePairingCodeDto,
+    ctx: DeviceAuditContext = {},
+  ): Promise<PairingCodeResponseDto> {
+    const now = new Date();
+    const waiting = await this.prisma.devicePairingCode.count({
+      where: { restaurantId: businessId, usedAt: null, expiresAt: { gt: now } },
+    });
+    if (waiting >= DEVICE_LIMITS.maxActivePairingCodes) {
+      throw new HttpException(
+        {
+          code: 'PAIRING_CODE_LIMIT',
+          message: `${DEVICE_LIMITS.maxActivePairingCodes} pairing codes are already waiting. Use one or wait 10 minutes.`,
+        },
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    await this.assertBelowCap(this.prisma, businessId);
+
+    const expiresAt = new Date(
+      now.getTime() + DEVICE_LIMITS.pairingCodeTtlMinutes * 60_000,
+    );
+    for (let attempt = 0; ; attempt++) {
+      const code = generatePairingCode();
+      try {
+        const row = await this.prisma.$transaction(async (tx) => {
+          const created = await tx.devicePairingCode.create({
+            data: {
+              codeHash: hashPairingCode(code),
+              restaurantId: businessId,
+              createdBy: userId,
+              mode: dto.mode,
+              name: dto.name ?? null,
+              expiresAt,
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId,
+              userId,
+              action: 'device.pairing_code_created',
+              resource: 'device',
+              resourceId: null,
+              details: {
+                pairingCodeId: created.id,
+                mode: dto.mode,
+                name: dto.name ?? null,
+              },
+              ipAddress: ctx.ipAddress ?? undefined,
+              userAgent: ctx.userAgent ?? undefined,
+            },
+          });
+          return created;
+        });
+        const formatted = formatPairingCode(code);
+        return {
+          id: row.id,
+          code: formatted,
+          qrValue: formatted,
+          mode: row.mode as DeviceMode,
+          name: row.name,
+          expiresAt: row.expiresAt.toISOString(),
+        };
+      } catch (err) {
+        // A 40-bit collision with a live code: draw again.
+        if (attempt < 2 && isUniqueViolation(err)) continue;
+        throw err;
+      }
+    }
+  }
+
+  async pairingStatus(
+    businessId: string,
+    codeId: string,
+  ): Promise<PairingCodeStatusResponseDto> {
+    const row = await this.prisma.devicePairingCode.findFirst({
+      where: { id: codeId, restaurantId: businessId },
+    });
+    if (!row) throw PAIRING_INVALID();
+    let device: DeviceDto | null = null;
+    if (row.deviceId) {
+      const d = await this.prisma.device.findFirst({
+        where: { id: row.deviceId, restaurantId: businessId },
+      });
+      if (d) [device] = await this.present([d]);
+    }
+    return {
+      id: row.id,
+      status: row.usedAt
+        ? 'used'
+        : row.expiresAt <= new Date()
+          ? 'expired'
+          : 'pending',
+      expiresAt: row.expiresAt.toISOString(),
+      device,
+    };
+  }
+
+  /**
+   * Redeem a pairing code. Public: the code plus a signature by the key being
+   * registered are the credential. Wrong, expired and used codes all get one
+   * answer. The code is consumed by a conditional update, so two devices
+   * racing one code can't both register.
+   */
+  async register(
+    dto: RegisterDeviceDto,
+    ctx: DeviceAuditContext = {},
+    now: Date = new Date(),
+  ): Promise<RegisterDeviceResponseDto> {
+    const code = normalizePairingCode(dto.code);
+    if (!code) throw PAIRING_INVALID();
+    const key = parseDevicePublicKey(dto.keyAlgorithm, dto.publicKey);
+    if (!key) {
+      throw new BadRequestException({
+        code: 'DEVICE_KEY_INVALID',
+        message: 'The public key is not a valid key of that algorithm.',
+      });
+    }
+    if (
+      !timestampFresh(dto.timestamp, now.getTime()) ||
+      !verifyDeviceSignature(
+        key,
+        dto.keyAlgorithm,
+        devicePairingPayload({
+          code,
+          timestamp: dto.timestamp,
+          publicKey: dto.publicKey,
+        }),
+        dto.signature,
+      )
+    ) {
+      throw new UnauthorizedException({
+        code: 'DEVICE_SIGNATURE_INVALID',
+        message:
+          'The device signature does not match. Check the device clock and try again.',
+      });
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const consumed = await tx.devicePairingCode.updateMany({
+        where: {
+          codeHash: hashPairingCode(code),
+          usedAt: null,
+          expiresAt: { gt: now },
+        },
+        data: { usedAt: now },
+      });
+      if (consumed.count !== 1) throw PAIRING_INVALID();
+      const pairing = await tx.devicePairingCode.findUnique({
+        where: { codeHash: hashPairingCode(code) },
+      });
+      if (!pairing) throw PAIRING_INVALID();
+      const business = await tx.restaurant.findUnique({
+        where: { id: pairing.restaurantId },
+        select: { id: true, name: true, slug: true, type: true, status: true },
+      });
+      // A suspended or deleted business can't take new devices; same answer.
+      if (!business || isBusinessBlocked(business.status))
+        throw PAIRING_INVALID();
+      await this.assertBelowCap(tx, business.id);
+
+      const device = await tx.device.create({
+        data: {
+          kind: 'shared',
+          restaurantId: business.id,
+          userId: null,
+          mode: pairing.mode,
+          name: pairing.name ?? dto.name ?? defaultSharedName(pairing.mode),
+          platform: dto.platform,
+          publicKey: canonicalPublicKey(key),
+          keyAlgorithm: dto.keyAlgorithm,
+          appVersion: dto.appVersion ?? null,
+          registeredBy: pairing.createdBy,
+          lastSeenAt: now,
+        },
+      });
+      await tx.devicePairingCode.update({
+        where: { id: pairing.id },
+        data: { deviceId: device.id },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: business.id,
+          userId: pairing.createdBy,
+          action: 'device.paired',
+          resource: 'device',
+          resourceId: device.id,
+          details: {
+            pairingCodeId: pairing.id,
+            name: device.name,
+            mode: device.mode,
+            platform: device.platform,
+            appVersion: device.appVersion,
+          },
+          ipAddress: ctx.ipAddress ?? undefined,
+          userAgent: ctx.userAgent ?? undefined,
+        },
+      });
+      return { device, business };
+    });
+
+    const [device] = await this.present([result.device]);
+    return {
+      device,
+      business: {
+        id: result.business.id,
+        name: result.business.name,
+        slug: result.business.slug,
+        type: result.business.type,
+      },
+    };
+  }
+
+  // ── Business management (MANAGER+) ─────────────────────────────────────
+
+  async list(
+    businessId: string,
+    now: Date = new Date(),
+  ): Promise<DeviceListResponseDto> {
+    const since = new Date(
+      now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
+    );
+    const rows = await this.prisma.device.findMany({
+      where: {
+        restaurantId: businessId,
+        kind: 'shared',
+        OR: [{ revokedAt: null }, { revokedAt: { gte: since } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+    const devices = await this.present(rows, now);
+    devices.sort((a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt));
+    return {
+      devices,
+      activeCount: devices.filter((d) => !d.revokedAt).length,
+      limit: DEVICE_LIMITS.maxSharedDevicesPerBusiness,
+    };
+  }
+
+  async update(
+    businessId: string,
+    deviceId: string,
+    userId: string,
+    dto: UpdateDeviceDto,
+    ctx: DeviceAuditContext = {},
+  ): Promise<DeviceDto> {
+    const device = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.device.findFirst({
+        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+      });
+      if (!before) throw DEVICE_NOT_FOUND();
+      if (before.revokedAt) {
+        throw new ConflictException({
+          code: 'DEVICE_REVOKED',
+          message: 'This device was removed. Pair it again to use it.',
+        });
+      }
+      const data: Prisma.DeviceUpdateInput = {};
+      if (dto.name !== undefined && dto.name !== before.name)
+        data.name = dto.name;
+      if (dto.mode !== undefined && dto.mode !== before.mode)
+        data.mode = dto.mode;
+      if (Object.keys(data).length === 0) return before;
+      const updated = await tx.device.update({
+        where: { id: before.id },
+        data,
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId: businessId,
+          userId,
+          action:
+            data.name !== undefined ? 'device.renamed' : 'device.mode_changed',
+          resource: 'device',
+          resourceId: before.id,
+          details: {
+            before: { name: before.name, mode: before.mode },
+            after: { name: updated.name, mode: updated.mode },
+          },
+          ipAddress: ctx.ipAddress ?? undefined,
+          userAgent: ctx.userAgent ?? undefined,
+        },
+      });
+      return updated;
+    });
+    const [out] = await this.present([device]);
+    return out;
+  }
+
+  /**
+   * Revoke: the device row is kept (history, its invoice series later) but
+   * every session on it is deleted in the same transaction, and its sockets
+   * are dropped right after. Idempotent on an already revoked device
+   * (a later `wipe` still sets the wipe flag).
+   */
+  async revoke(
+    businessId: string,
+    deviceId: string,
+    userId: string,
+    wipe: boolean,
+    ctx: DeviceAuditContext = {},
+    now: Date = new Date(),
+  ): Promise<DeviceDto> {
+    const device = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.device.findFirst({
+        where: { id: deviceId, restaurantId: businessId, kind: 'shared' },
+      });
+      if (!before) throw DEVICE_NOT_FOUND();
+      return this.revokeRow(
+        tx,
+        before,
+        userId,
+        wipe,
+        now,
+        async (sessionsEnded) => {
+          await tx.auditLog.create({
+            data: {
+              restaurantId: businessId,
+              userId,
+              action: 'device.revoked',
+              resource: 'device',
+              resourceId: before.id,
+              details: {
+                name: before.name,
+                mode: before.mode,
+                platform: before.platform,
+                wipe,
+                sessionsEnded,
+                alreadyRevoked: !!before.revokedAt,
+              },
+              ipAddress: ctx.ipAddress ?? undefined,
+              userAgent: ctx.userAgent ?? undefined,
+            },
+          });
+        },
+      );
+    });
+    this.dropSockets(device.id, businessId);
+    const [out] = await this.present([device]);
+    return out;
+  }
+
+  private async revokeRow(
+    tx: Prisma.TransactionClient,
+    before: Device,
+    userId: string,
+    wipe: boolean,
+    now: Date,
+    audit: (sessionsEnded: number) => Promise<void>,
+  ): Promise<Device> {
+    const data: Prisma.DeviceUpdateInput = {};
+    if (!before.revokedAt) {
+      data.revokedAt = now;
+      data.revokedBy = userId;
+    }
+    if (wipe && !before.wipeRequestedAt) data.wipeRequestedAt = now;
+    const device =
+      Object.keys(data).length > 0
+        ? await tx.device.update({ where: { id: before.id }, data })
+        : before;
+    const ended = await tx.session.deleteMany({
+      where: { deviceId: before.id },
+    });
+    if (Object.keys(data).length > 0 || ended.count > 0)
+      await audit(ended.count);
+    return device;
+  }
+
+  private dropSockets(deviceId: string, businessId: string | null) {
+    try {
+      this.events?.emit(
+        DEVICE_REVOKED_EVENT,
+        new DeviceRevokedEvent(deviceId, businessId),
+      );
+    } catch (err) {
+      this.logger.error(
+        `Couldn't drop sockets of revoked device ${deviceId}: ${(err as Error).message}`,
+      );
+    }
+  }
+
+  // ── The device itself ──────────────────────────────────────────────────
+
+  async heartbeat(
+    device: RequestDevice,
+    appVersion: string | undefined,
+    now: Date = new Date(),
+  ): Promise<DeviceHeartbeatResponseDto> {
+    const row = await this.prisma.device.update({
+      where: { id: device.id },
+      data: { lastSeenAt: now, ...(appVersion ? { appVersion } : {}) },
+    });
+    return {
+      id: row.id,
+      name: row.name,
+      kind: row.kind as DeviceKind,
+      mode: (row.mode as DeviceMode | null) ?? null,
+      businessId: row.restaurantId,
+      serverTime: now.toISOString(),
+    };
+  }
+
+  // ── Personal devices (their owner) ─────────────────────────────────────
+
+  async listPersonal(
+    userId: string,
+    now: Date = new Date(),
+  ): Promise<PersonalDeviceListResponseDto> {
+    const since = new Date(
+      now.getTime() - DEVICE_LIMITS.revokedListedDays * DAY_MS,
+    );
+    const rows = await this.prisma.device.findMany({
+      where: {
+        userId,
+        kind: 'personal',
+        OR: [{ revokedAt: null }, { revokedAt: { gte: since } }],
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+    });
+    const devices = await this.present(rows, now);
+    devices.sort((a, b) => Number(!!a.revokedAt) - Number(!!b.revokedAt));
+    return { devices, limit: DEVICE_LIMITS.maxPersonalDevicesPerUser };
+  }
+
+  async revokePersonal(
+    userId: string,
+    deviceId: string,
+    ctx: DeviceAuditContext = {},
+    now: Date = new Date(),
+  ): Promise<DeviceDto> {
+    const device = await this.prisma.$transaction(async (tx) => {
+      const before = await tx.device.findFirst({
+        where: { id: deviceId, userId, kind: 'personal' },
+      });
+      if (!before) throw DEVICE_NOT_FOUND();
+      return this.revokeRow(
+        tx,
+        before,
+        userId,
+        false,
+        now,
+        async (sessionsEnded) => {
+          await writePlatformAudit(tx, {
+            actorUserId: userId,
+            action: 'device.revoked',
+            targetType: 'device',
+            targetId: before.id,
+            after: { platform: before.platform, sessionsEnded },
+            ip: ctx.ipAddress ?? null,
+            userAgent: ctx.userAgent ?? null,
+          });
+        },
+      );
+    });
+    this.dropSockets(device.id, null);
+    const [out] = await this.present([device]);
+    return out;
+  }
+
+  // ── Helpers ────────────────────────────────────────────────────────────
+
+  private async assertBelowCap(
+    db: Pick<Prisma.TransactionClient, 'device'>,
+    businessId: string,
+  ) {
+    const live = await db.device.count({
+      where: { restaurantId: businessId, kind: 'shared', revokedAt: null },
+    });
+    if (live >= DEVICE_LIMITS.maxSharedDevicesPerBusiness) {
+      throw new ConflictException({
+        code: 'DEVICE_LIMIT_REACHED',
+        message: `This business has ${DEVICE_LIMITS.maxSharedDevicesPerBusiness} devices. Remove one before pairing another.`,
+      });
+    }
+  }
+
+  /** Rows → DTOs, with who paired/revoked them and who is signed in. */
+  private async present(
+    rows: Device[],
+    now: Date = new Date(),
+  ): Promise<DeviceDto[]> {
+    if (rows.length === 0) return [];
+    const ids = rows.map((r) => r.id);
+    // Sessions are found through devices already scoped to the tenant.
+    const sessions = await this.prisma.session.findMany({
+      where: { deviceId: { in: ids }, expiresAt: { gt: now } },
+      select: { deviceId: true, userId: true, updatedAt: true },
+      orderBy: { updatedAt: 'desc' },
+    });
+    const userIds = new Set<string>();
+    for (const r of rows) {
+      userIds.add(r.registeredBy);
+      if (r.revokedBy) userIds.add(r.revokedBy);
+    }
+    for (const s of sessions) userIds.add(s.userId);
+    const users = await this.prisma.user.findMany({
+      where: { id: { in: [...userIds] } },
+      select: { id: true, name: true },
+    });
+    const nameOf = new Map(users.map((u) => [u.id, u.name ?? null]));
+    const person = (id: string | null) =>
+      id && nameOf.has(id) ? { id, name: nameOf.get(id) ?? null } : null;
+
+    return rows.map((r) => {
+      const mine = sessions.filter((s) => s.deviceId === r.id);
+      const latest = mine[0];
+      return {
+        id: r.id,
+        name: r.name,
+        kind: r.kind as DeviceKind,
+        mode: (r.mode as DeviceMode | null) ?? null,
+        platform: r.platform as DevicePlatform,
+        appVersion: r.appVersion,
+        lastSeenAt: iso(r.lastSeenAt),
+        createdAt: r.createdAt.toISOString(),
+        registeredBy: person(r.registeredBy),
+        revokedAt: iso(r.revokedAt),
+        revokedBy: person(r.revokedBy),
+        wipeRequested: !!r.wipeRequestedAt,
+        activeSessions: r.revokedAt ? 0 : mine.length,
+        signedIn:
+          latest && !r.revokedAt
+            ? {
+                userId: latest.userId,
+                name: nameOf.get(latest.userId) ?? null,
+                lastActiveAt: latest.updatedAt.toISOString(),
+              }
+            : null,
+      };
+    });
+  }
+}
+
+function defaultSharedName(mode: string): string {
+  if (mode === 'kitchen') return 'Kitchen screen';
+  if (mode === 'captain') return 'Waiter phone';
+  return 'Counter';
+}

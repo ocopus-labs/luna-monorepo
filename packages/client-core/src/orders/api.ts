@@ -3,7 +3,7 @@ import type {
   OrderItemCancelReason,
   SettableOrderItemStatus,
   SettableOrderStatus,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { dateKey, zonedDayStart } from '../format/date';
 import type { PolicyClient } from '../http/clients';
 import { toApiAmount } from '../pos/cart';

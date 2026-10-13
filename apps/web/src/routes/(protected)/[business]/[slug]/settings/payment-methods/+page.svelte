@@ -7,7 +7,7 @@
     type SettingsBusiness,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { PAYMENT_TENDERS, PAYMENT_TENDER_LABELS, type PaymentTender } from '@ocopus/domain';
+  import { PAYMENT_TENDERS, PAYMENT_TENDER_LABELS, type PaymentTender } from '@ocopus/domain/browser';
   import { Field, Icon, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';

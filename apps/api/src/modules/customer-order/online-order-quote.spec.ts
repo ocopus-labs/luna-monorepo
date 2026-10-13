@@ -587,7 +587,7 @@ describe('BE-OO-16/17: storefront brand and sold-out items', () => {
     );
     const plain = harness();
     expect((await plain.online.getOnlineConfig('cafe')).business.palette).toBe(
-      'ledger',
+      'luna',
     );
   });
 

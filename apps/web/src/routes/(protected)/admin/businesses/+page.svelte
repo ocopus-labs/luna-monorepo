@@ -11,7 +11,7 @@
     type AdminBusinessQuery,
   } from '@ocopus/client-core';
   import { createQuery, sectionState, useQueryClient } from '@ocopus/client-core/svelte';
-  import { BUSINESS_STATUSES, BUSINESS_TYPES } from '@ocopus/domain';
+  import { BUSINESS_STATUSES, BUSINESS_TYPES } from '@ocopus/domain/browser';
   import {
     Button,
     Checkbox,

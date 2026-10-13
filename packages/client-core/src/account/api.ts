@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { ConsentType } from '@ocopus/domain';
+import type { ConsentType } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { parseEffectiveConsent, parseFranchises } from '../onboarding/model';
 import {

@@ -8,7 +8,7 @@
     getFeatureLabel,
     getFeatureTypeConfig,
     isDeferredFeature,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     fetchFeatures,
     setFeature,

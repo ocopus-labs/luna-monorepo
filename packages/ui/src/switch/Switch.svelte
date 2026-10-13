@@ -36,7 +36,7 @@
     'peer relative inline-flex h-6 w-10 shrink-0 cursor-pointer items-center rounded-full border-2 border-transparent',
     'transition-colors duration-150 after:absolute after:-inset-2.5',
     'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring',
-    'data-[state=checked]:bg-primary data-[state=unchecked]:bg-input',
+    'data-[state=checked]:bg-primary-ink data-[state=unchecked]:bg-input',
     'disabled:cursor-not-allowed disabled:opacity-50',
     className as string,
   )}

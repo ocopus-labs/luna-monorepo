@@ -12,7 +12,7 @@ import {
   resolveBusinessPalette,
   type BusinessPalette,
   type FeatureTier,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /** Server onboarding state (`OnboardingStateDto`). */
 export type OnboardingState = Schema<'OnboardingStateDto'>;
@@ -60,7 +60,7 @@ export interface BusinessRecord {
    * return it (before BE-05); `null` = not decided; `0` is a decision.
    */
   readonly serviceCharge: number | null | undefined;
-  /** The owner's palette (`settings.palette`); `ledger` when unset. */
+  /** The owner's palette (`settings.palette`); `luna` when unset. */
   readonly palette: BusinessPalette;
   readonly onboardingCompletedAt: string | null;
   readonly createdAt: string | null;

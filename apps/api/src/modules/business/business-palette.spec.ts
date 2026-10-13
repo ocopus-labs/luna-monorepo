@@ -38,18 +38,21 @@ const invalidProps = async (
   ).map((e) => e.property);
 
 describe('palette DTO validation', () => {
-  it.each(['ledger', 'graphite', 'stone'])('accepts %s', async (palette) => {
-    expect(await invalidProps(UpdateBusinessSettingsDto, { palette })).toEqual(
-      [],
-    );
-    expect(
-      await invalidProps(CreateBusinessSettingsDto, {
-        timezone: 'Asia/Kolkata',
-        currency: 'INR',
-        palette,
-      }),
-    ).toEqual([]);
-  });
+  it.each(['luna', 'ledger', 'graphite', 'stone'])(
+    'accepts %s',
+    async (palette) => {
+      expect(
+        await invalidProps(UpdateBusinessSettingsDto, { palette }),
+      ).toEqual([]);
+      expect(
+        await invalidProps(CreateBusinessSettingsDto, {
+          timezone: 'Asia/Kolkata',
+          currency: 'INR',
+          palette,
+        }),
+      ).toEqual([]);
+    },
+  );
 
   it.each([['neon'], [''], [1]])('rejects %p', async (palette) => {
     expect(await invalidProps(UpdateBusinessSettingsDto, { palette })).toEqual([
@@ -119,16 +122,16 @@ describe('PATCH /business/:businessId/settings palette role rule', () => {
 });
 
 describe('withPalette (list and context responses)', () => {
-  it('defaults an unset or unknown palette to ledger, keeping other settings', () => {
+  it('defaults an unset or unknown palette to luna, keeping other settings', () => {
     expect(withPalette({ settings: { taxRate: '5' } }).settings).toEqual({
       taxRate: '5',
-      palette: 'ledger',
+      palette: 'luna',
     });
     expect(withPalette({ settings: { palette: 'neon' } }).settings).toEqual({
-      palette: 'ledger',
+      palette: 'luna',
     });
     expect(withPalette({ settings: null }).settings).toEqual({
-      palette: 'ledger',
+      palette: 'luna',
     });
   });
 

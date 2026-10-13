@@ -1,4 +1,4 @@
-import type { CapabilityReason } from '@ocopus/domain';
+import type { CapabilityReason } from '@ocopus/domain/browser';
 import type { CustomerLoyaltyAccess } from '$lib/loyalty/access';
 import { tenantBase } from '$lib/tenant/paths';
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildApiKeyCatalogue } from '@ocopus/domain';
+import { buildApiKeyCatalogue } from '@ocopus/domain/browser';
 import { ApiError, type ApiKeyRow } from '@ocopus/client-core';
 import {
   KEY_PLACEHOLDER,

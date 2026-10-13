@@ -1,5 +1,5 @@
 import { formatDate, formatDateTime, formatMoney } from '@ocopus/client-core';
-import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain';
+import { BUSINESS_TYPE_CONFIG, type BusinessType } from '@ocopus/domain/browser';
 
 /** "11 Oct, 2:30 pm" for an expected end (maintenance, support sessions). */
 export const formatUntil = (iso: string | Date) => formatDateTime(iso);

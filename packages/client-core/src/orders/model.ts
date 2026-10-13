@@ -1,10 +1,11 @@
 import {
+  DEFAULT_BUSINESS_PALETTE,
   isAggregatorChannel,
   isOpenSelfReport,
   orderCallNumber,
   type AggregatorChannel,
   type OrderTaxRegime,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
 import { dailyOf } from '../pos/till';
 
@@ -496,7 +497,7 @@ export function parseDisplayQueue(raw: unknown): DisplayQueue {
     businessName: s(r.businessName),
     businessLogo: sn(r.businessLogo),
     timezone: s(r.timezone) || 'Asia/Kolkata',
-    palette: s(r.palette) || 'ledger',
+    palette: s(r.palette) || DEFAULT_BUSINESS_PALETTE,
     readyWindowMinutes:
       typeof window === 'number' && Number.isFinite(window) && window > 0 ? window : 5,
     serverTime: sn(r.serverTime),

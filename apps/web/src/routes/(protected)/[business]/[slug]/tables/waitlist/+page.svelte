@@ -11,7 +11,7 @@
     type WaitlistEntryView,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { TABLE_THRESHOLDS, waitTone, waitlistActions } from '@ocopus/domain';
+  import { TABLE_THRESHOLDS, waitTone, waitlistActions } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,
@@ -242,7 +242,7 @@
           <li
             data-entry={e.id}
             tabindex="-1"
-            class={cn('relative flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-4 outline-none focus-visible:bg-muted/50 sm:flex-nowrap', i === 0 && 'before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary')}
+            class={cn('relative flex flex-wrap items-center gap-x-4 gap-y-2 py-3 pl-4 outline-none focus-visible:bg-muted/50 sm:flex-nowrap', i === 0 && 'before:absolute before:inset-y-2 before:left-0 before:w-[3px] before:rounded-full before:bg-primary-ink')}
             onfocus={() => (focusIndex = i)}
           >
             <span class="w-8 shrink-0 text-[0.9375rem] font-semibold text-muted-foreground tabular-nums">#{e.position}</span>

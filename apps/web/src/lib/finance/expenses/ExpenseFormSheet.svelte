@@ -14,7 +14,7 @@
     EXPENSE_PAYMENT_METHODS,
     RECURRING_FREQUENCIES,
     expensePendingApprover,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

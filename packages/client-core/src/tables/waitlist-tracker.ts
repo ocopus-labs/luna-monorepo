@@ -1,5 +1,5 @@
 import { unwrap } from '@ocopus/contract';
-import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette, type BusinessPalette } from '@ocopus/domain';
+import { DEFAULT_BUSINESS_PALETTE, isBusinessPalette, type BusinessPalette } from '@ocopus/domain/browser';
 import { formatUserTime } from '../format/date';
 import type { PolicyClient } from '../http/clients';
 

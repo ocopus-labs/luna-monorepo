@@ -1,6 +1,6 @@
 import { unwrap, type paths, type Schema } from '@ocopus/contract';
 import type { PolicyClient } from '../http/clients';
-import type { BusinessPalette } from '@ocopus/domain';
+import type { BusinessPalette } from '@ocopus/domain/browser';
 import {
   parseBusinessFeatures,
   parseBusinessRecord,
