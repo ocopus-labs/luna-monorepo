@@ -310,8 +310,21 @@ export class DailySummarySenderService {
       return this.skip(d.restaurantId, d.id, 'stopped');
     // The hard rule: money figures only to MANAGER+ / ACCOUNTANT, checked now.
     const role = await this.roleOf(r.restaurantId, r.userId);
-    if (!canReceiveDailySummary(role))
+    if (!canReceiveDailySummary(role)) {
+      // Left the business (or banned): the entry stops for good. Demoted:
+      // skipped, so a later promotion picks it up again.
+      if (role === null) {
+        await this.prisma.notificationRecipient.updateMany({
+          where: { id: r.id, restaurantId: d.restaurantId, status: 'active' },
+          data: {
+            status: 'stopped',
+            stoppedAt: new Date(),
+            stoppedVia: 'left',
+          },
+        });
+      }
       return this.skip(d.restaurantId, d.id, 'role');
+    }
 
     let fallback: string | null = null;
     if (r.channel === 'whatsapp') {

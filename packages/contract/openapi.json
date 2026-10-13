@@ -321,6 +321,7 @@
           },
           "status": {
             "enum": [
+              "invited",
               "pending",
               "active",
               "stopped"
@@ -689,6 +690,19 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "AddMySummaryNumberDto": {
+        "properties": {
+          "address": {
+            "description": "With country code (+91 when left out).",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
         ],
         "type": "object"
       },
@@ -19654,6 +19668,7 @@
           },
           "status": {
             "enum": [
+              "invited",
               "pending",
               "active",
               "stopped"
@@ -33950,6 +33965,77 @@
         ]
       }
     },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/number": {
+      "post": {
+        "operationId": "AccountDailySummaryController_addNumber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMySummaryNumberDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The member adds their own WhatsApp number (an `invited` row, or a new\none); a code goes to it. Only this session can confirm it.",
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/resend": {
+      "post": {
+        "operationId": "AccountDailySummaryController_resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
     "/api/v1/account/notifications/daily-summaries/{recipientId}/stop": {
       "post": {
         "operationId": "AccountDailySummaryController_stop",
@@ -33963,6 +34049,46 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/verify": {
+      "post": {
+        "operationId": "AccountDailySummaryController_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyNotificationRecipientDto"
+              }
+            }
+          },
+          "required": true
+        },
         "responses": {
           "200": {
             "content": {

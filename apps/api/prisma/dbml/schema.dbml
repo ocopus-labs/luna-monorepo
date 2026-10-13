@@ -2595,10 +2595,11 @@ Table notification_recipients {
   restaurantId String [not null]
   userId String [not null, note: 'The member it belongs to; their role is checked at send time.']
   channel String [not null, note: 'whatsapp | email']
-  addressEnc String [not null, note: 'E.164 or email, `encryptField`.']
-  addressHash String [not null, note: 'HMAC-SHA256 of the normalised address (`notificationAddressHash`).']
+  addressEnc String [note: 'E.164 or email, `encryptField`. Null while `invited` (the member adds their own number).']
+  addressHash String [note: 'HMAC-SHA256 of the normalised address (`notificationAddressHash`).']
   addressLast4 String [not null, default: '', note: 'The last four digits (WhatsApp) for the masked list; \'\' for email.']
-  status String [not null, default: 'pending', note: 'pending | active | stopped']
+  status String [not null, default: 'pending', note: 'invited (an admin asked; the member adds and verifies their own number)
+| pending (code sent) | active | stopped']
   verifiedAt DateTime
   optInAt DateTime
   noticeVersion String

@@ -76,6 +76,10 @@
   let codeError = $state<string | null>(null);
 
   const member = $derived(members.data?.find((m) => m.userId === userId) ?? null);
+  // Someone else's WhatsApp: they add and confirm their own number, signed
+  // in as themselves. Only your own number is entered here.
+  const forOther = $derived(channel === 'whatsapp' && !!member && !member.isSelf);
+  const firstName = $derived(member?.name.split(/\s+/)[0] ?? 'them');
   const options = $derived(
     (members.data ?? []).map((m) => ({
       value: m.userId,
@@ -86,7 +90,7 @@
   const errors = $derived({
     member: !userId ? 'Choose who gets the summary.' : '',
     phone:
-      channel === 'whatsapp' && !looksLikePhone(phone)
+      channel === 'whatsapp' && !forOther && !looksLikePhone(phone)
         ? 'Enter their WhatsApp number with the country code.'
         : '',
   });
@@ -121,13 +125,19 @@
       const created = await addSummaryRecipient(ws.client, ws.businessId, {
         userId,
         channel,
-        ...(channel === 'whatsapp' && {
-          address: withDefaultCountryCode(phone),
-          noticeVersion: DAILY_SUMMARY_NOTICE_VERSION,
-        }),
+        ...(channel === 'whatsapp' &&
+          !forOther && {
+            address: withDefaultCountryCode(phone),
+            noticeVersion: DAILY_SUMMARY_NOTICE_VERSION,
+          }),
       });
       onChanged();
-      if (created.status === 'pending') {
+      if (created.status === 'invited') {
+        toast.success(`We’ve asked ${firstName} to add their number`, {
+          description: 'They confirm it with a code in their own account.',
+        });
+        open = false;
+      } else if (created.status === 'pending') {
         pending = created;
         step = 'code';
         code = '';
@@ -203,9 +213,15 @@
       {:else if !members.data}
         <div class="flex flex-col gap-5" aria-busy="true">
           <span class="sr-only">Loading…</span>
-          <div class="flex flex-col gap-2"><Skeleton class="h-4 w-20" /><Skeleton class="h-11 w-full" /></div>
-          <div class="flex flex-col gap-2"><Skeleton class="h-4 w-24" /><Skeleton class="h-10 w-56" /></div>
-          <div class="flex flex-col gap-2"><Skeleton class="h-4 w-32" /><Skeleton class="h-11 w-full" /></div>
+          <div class="flex flex-col gap-2">
+            <Skeleton class="h-4 w-20" /><Skeleton class="h-11 w-full" />
+          </div>
+          <div class="flex flex-col gap-2">
+            <Skeleton class="h-4 w-24" /><Skeleton class="h-10 w-56" />
+          </div>
+          <div class="flex flex-col gap-2">
+            <Skeleton class="h-4 w-32" /><Skeleton class="h-11 w-full" />
+          </div>
         </div>
       {:else}
         <form class="flex flex-col gap-6" novalidate onsubmit={submitDetails}>
@@ -243,7 +259,16 @@
             {/if}
           </Field.Root>
 
-          {#if channel === 'whatsapp'}
+          {#if forOther}
+            <p class="flex items-start gap-2.5 text-sm text-muted-foreground" data-invite-notice>
+              <Icon name="info" size={20} class="mt-px shrink-0" />
+              <span>
+                We’ll ask {member?.name} to add their WhatsApp number in their account, by email and in
+                the app. Only they can enter the code, so the summary only reaches a number they confirmed
+                themselves.
+              </span>
+            </p>
+          {:else if channel === 'whatsapp'}
             <Field.Root invalid={!!shown.phone} required>
               <Field.Label>WhatsApp number</Field.Label>
               <Input
@@ -257,7 +282,9 @@
               {#if shown.phone}
                 <Field.Error message={shown.phone} />
               {:else}
-                <Field.Description>With the country code. We assume +91 without one.</Field.Description>
+                <Field.Description
+                  >With the country code. We assume +91 without one.</Field.Description
+                >
               {/if}
             </Field.Root>
             <p class="flex items-start gap-2.5 text-sm text-muted-foreground" data-notice>
@@ -278,7 +305,11 @@
           <Dialog.Footer>
             <Button variant="outline" onclick={() => (open = false)}>Cancel</Button>
             <Button type="submit" loading={busy}>
-              {channel === 'whatsapp' ? 'Send code' : 'Add recipient'}
+              {forOther
+                ? `Ask ${firstName}`
+                : channel === 'whatsapp'
+                  ? 'Send code'
+                  : 'Add recipient'}
             </Button>
           </Dialog.Footer>
         </form>
@@ -300,12 +331,17 @@
       >
         <Field.Root invalid={!!codeError}>
           <Field.Label>Code</Field.Label>
-          <OtpInput bind:value={code} autofocus onComplete={(v) => void verify(v)} disabled={busy} />
+          <OtpInput
+            bind:value={code}
+            autofocus
+            onComplete={(v) => void verify(v)}
+            disabled={busy}
+          />
           {#if codeError}
             <Field.Error message={codeError} />
           {:else}
             <Field.Description>
-              {pending.name} reads it from WhatsApp. Verifying records their opt-in.
+              From your WhatsApp. Confirming records your opt-in.
             </Field.Description>
           {/if}
         </Field.Root>

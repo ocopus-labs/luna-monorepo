@@ -238,6 +238,14 @@ export class AccountSummarySubscriptionDto {
   timeZone: string;
 }
 
+/** Account › Notifications: the member's own WhatsApp number. */
+export class AddMySummaryNumberDto {
+  /** With country code (+91 when left out). */
+  @IsString()
+  @MaxLength(32)
+  address: string;
+}
+
 export class AccountSummarySubscriptionsResponseDto {
   subscriptions: AccountSummarySubscriptionDto[];
 }

@@ -20,6 +20,7 @@
   import { clockLabel } from '$lib/settings/notifications/present';
   import { browserStaffClient } from '$lib/session/staff';
   import SettingsSection from './SettingsSection.svelte';
+  import SummaryNumberDialog from './SummaryNumberDialog.svelte';
 
   /**
    * Account › Notifications › "Daily summaries you receive"
@@ -36,11 +37,24 @@
   }));
 
   let stopping = $state<AccountSummarySubscription | null>(null);
+  let numberFor = $state<AccountSummarySubscription | null>(null);
+  let numberOpen = $state(false);
+
+  function openNumber(s: AccountSummarySubscription) {
+    numberFor = s;
+    numberOpen = true;
+  }
+  function replace(next: AccountSummarySubscription) {
+    queryClient.setQueryData<AccountSummarySubscription[]>(dailySummaryKeys.mine(), (rows) =>
+      rows?.map((r) => (r.recipientId === next.recipientId ? next : r)),
+    );
+  }
   let busy = $state(false);
 
   function statusOf(s: AccountSummarySubscription) {
     if (s.status === 'stopped') return { tone: 'neutral' as const, label: 'Stopped' };
-    if (s.status === 'pending') return { tone: 'warning' as const, label: 'Waiting for code' };
+    if (s.status === 'invited') return { tone: 'info' as const, label: 'Add your number' };
+    if (s.status === 'pending') return { tone: 'warning' as const, label: 'Waiting for your code' };
     if (!s.summaryEnabled) return { tone: 'neutral' as const, label: 'Off for this business' };
     return { tone: 'success' as const, label: 'Active' };
   }
@@ -95,27 +109,39 @@
     <ul class="flex flex-col divide-y border-y" data-summaries>
       {#each mine.data as s (s.recipientId)}
         {@const st = statusOf(s)}
-        <li class="flex items-start gap-3 py-4">
-          <Icon
-            name={s.channel === 'whatsapp' ? 'messages' : 'mail'}
-            size={20}
-            class="mt-0.5 shrink-0 text-muted-foreground"
-          />
-          <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-            <p class="truncate text-sm font-medium text-foreground">{s.businessName}</p>
-            <p class="text-sm text-muted-foreground tabular-nums">
-              {s.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · {s.maskedAddress}
-              {#if s.status === 'active' && s.summaryEnabled}
-                · {clockLabel(s.sendAt)} {timeZoneLabel(s.timeZone)}
-              {/if}
-            </p>
-            <StatusBadge tone={st.tone} label={st.label} class="mt-1.5 self-start" />
+        <li class="flex flex-col gap-3 py-4 sm:flex-row sm:items-start">
+          <div class="flex min-w-0 flex-1 items-start gap-3">
+            <Icon
+              name={s.channel === 'whatsapp' ? 'messages' : 'mail'}
+              size={20}
+              class="mt-0.5 shrink-0 text-muted-foreground"
+            />
+            <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+              <p class="truncate text-sm font-medium text-foreground">{s.businessName}</p>
+              <p class="text-sm text-muted-foreground tabular-nums">
+                {s.channel === 'whatsapp' ? 'WhatsApp' : 'Email'}
+                {#if s.maskedAddress}· {s.maskedAddress}{:else}· add your number to start{/if}
+                {#if s.status === 'active' && s.summaryEnabled}
+                  · {clockLabel(s.sendAt)} {timeZoneLabel(s.timeZone)}
+                {/if}
+              </p>
+              <StatusBadge tone={st.tone} label={st.label} class="mt-1.5 self-start" />
+            </div>
           </div>
-          {#if s.status !== 'stopped'}
-            <Button variant="outline" size="sm" onclick={() => (stopping = s)}>
-              <Icon name="stop" size={16} />Stop
-            </Button>
-          {/if}
+          <div class="flex shrink-0 flex-wrap gap-2 pl-8 sm:justify-end sm:pl-0">
+            {#if s.channel === 'whatsapp' && s.status === 'invited'}
+              <Button size="sm" onclick={() => openNumber(s)}>
+                <Icon name="phone" size={16} />Add number
+              </Button>
+            {:else if s.channel === 'whatsapp' && s.status === 'pending'}
+              <Button size="sm" onclick={() => openNumber(s)}>Enter code</Button>
+            {/if}
+            {#if s.status !== 'stopped'}
+              <Button variant="outline" size="sm" onclick={() => (stopping = s)}>
+                <Icon name="stop" size={16} />{s.status === 'invited' ? 'No thanks' : 'Stop'}
+              </Button>
+            {/if}
+          </div>
         </li>
       {/each}
     </ul>
@@ -134,3 +160,5 @@
   onConfirm={confirmStop}
   onCancel={() => (stopping = null)}
 />
+
+<SummaryNumberDialog bind:open={numberOpen} subscription={numberFor} onChanged={replace} />

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { Cron } from '@nestjs/schedule';
 import { Prisma } from '@prisma/client';
-import { dailySummarySettingsOf } from '@ocopus/domain';
+import { DAILY_SUMMARY_LIMITS, dailySummarySettingsOf } from '@ocopus/domain';
 import { CronLock } from 'src/lib/locks';
 import {
   formatDateOnlyInTz,
@@ -61,6 +61,33 @@ export class DailySummaryScheduler {
     }
     if (queued > 0) this.logger.log(`daily summary: ${queued} queued`);
     return queued;
+  }
+
+  /**
+   * Retention (daily, 03:30 server time): a recipient of a member who left
+   * the business more than 30 days ago is deleted (their number with it;
+   * deliveries cascade), and WhatsApp webhook events older than 90 days go.
+   */
+  @Cron('0 30 3 * * *')
+  @CronLock('notifications:daily-summary-retention', { ttlMs: 10 * 60_000 })
+  async sweep(): Promise<{ recipients: number; events: number }> {
+    const recipients = await this.prisma.$executeRaw(Prisma.sql`
+      DELETE FROM notification_recipients nr
+      USING business_users bu
+      WHERE bu.restaurant_id = nr.restaurant_id
+        AND bu.user_id = nr.user_id
+        AND bu.status = 'removed'
+        AND bu.removed_at < now() - make_interval(days => ${DAILY_SUMMARY_LIMITS.leftRetentionDays})`);
+    const events = await this.prisma.$executeRaw(Prisma.sql`
+      DELETE FROM webhook_events
+      WHERE provider = 'whatsapp'
+        AND created_at < now() - make_interval(days => ${DAILY_SUMMARY_LIMITS.webhookRetentionDays})`);
+    if (recipients + events > 0) {
+      this.logger.log(
+        `daily summary retention: ${recipients} recipients, ${events} webhook events deleted`,
+      );
+    }
+    return { recipients, events };
   }
 
   /** One business: due now? then queue yesterday's summary. */

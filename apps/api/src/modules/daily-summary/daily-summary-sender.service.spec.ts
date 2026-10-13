@@ -102,7 +102,10 @@ function setup(
       count: jest.fn().mockResolvedValue(0),
       create: jest.fn().mockResolvedValue({}),
     },
-    notificationRecipient: { findMany: jest.fn().mockResolvedValue([]) },
+    notificationRecipient: {
+      findMany: jest.fn().mockResolvedValue([]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     user: {
       findUnique: jest.fn().mockResolvedValue({ email: 'ravi@example.com' }),
     },
@@ -188,17 +191,23 @@ describe('DailySummarySenderService.deliver (role re-check at send)', () => {
       where: { id: 'del-1', restaurantId: 'biz-1', status: 'queued' },
       data: { status: 'skipped', error: 'role' },
     });
+    // Demoted, not gone: the entry stays, so a promotion picks it up again.
+    expect(prisma.notificationRecipient.updateMany).not.toHaveBeenCalled();
   });
 
-  it('skips a removed (or banned) member', async () => {
+  it('stops the entry of a member who left (or was banned): nothing is sent', async () => {
     membership.mockResolvedValue(null);
-    const { service, whatsapp, mail } = setup();
+    const { service, whatsapp, mail, prisma } = setup();
     await expect(service.deliver(job)).resolves.toEqual({
       status: 'skipped',
       reason: 'role',
     });
     expect(whatsapp.sendTemplate).not.toHaveBeenCalled();
     expect(mail.sendDailySummary).not.toHaveBeenCalled();
+    expect(prisma.notificationRecipient.updateMany).toHaveBeenCalledWith({
+      where: { id: 'rec-1', restaurantId: 'biz-1', status: 'active' },
+      data: expect.objectContaining({ status: 'stopped', stoppedVia: 'left' }),
+    });
   });
 
   it('sends to the accountant (D-WA-3)', async () => {

@@ -110,7 +110,13 @@ test('daily summary screens', async ({ browser }) => {
         quantity: 1 + (n % 3),
       });
       await orderStatus(main, s.orderId, 'completed').catch(() => {});
-      await retimeOrder(s.orderId, istInstant(offset, `${String(h).padStart(2, '0')}:${String((k * 13) % 60).padStart(2, '0')}`));
+      await retimeOrder(
+        s.orderId,
+        istInstant(
+          offset,
+          `${String(h).padStart(2, '0')}:${String((k * 13) % 60).padStart(2, '0')}`,
+        ),
+      );
       n++;
     }
   }
@@ -157,12 +163,42 @@ test('daily summary screens', async ({ browser }) => {
   });
   // Stock below par now.
   for (const body of [
-    { name: 'Paneer', category: 'dairy', displayUnit: 'kg', unitCost: 380, parLevel: 3, openingStock: { qty: 0.4, unit: 'kg' } },
-    { name: 'Milk', category: 'dairy', displayUnit: 'l', unitCost: 64, parLevel: 10, openingStock: { qty: 2, unit: 'l' } },
-    { name: 'Takeaway cups', category: 'packaging', displayUnit: 'piece', unitCost: 3, parLevel: 200, openingStock: { qty: 40, unit: 'piece' } },
-    { name: 'Coriander', category: 'vegetables', displayUnit: 'kg', unitCost: 80, parLevel: 1, openingStock: { qty: 0.2, unit: 'kg' } },
+    {
+      name: 'Paneer',
+      category: 'dairy',
+      displayUnit: 'kg',
+      unitCost: 380,
+      parLevel: 3,
+      openingStock: { qty: 0.4, unit: 'kg' },
+    },
+    {
+      name: 'Milk',
+      category: 'dairy',
+      displayUnit: 'l',
+      unitCost: 64,
+      parLevel: 10,
+      openingStock: { qty: 2, unit: 'l' },
+    },
+    {
+      name: 'Takeaway cups',
+      category: 'packaging',
+      displayUnit: 'piece',
+      unitCost: 3,
+      parLevel: 200,
+      openingStock: { qty: 40, unit: 'piece' },
+    },
+    {
+      name: 'Coriander',
+      category: 'vegetables',
+      displayUnit: 'kg',
+      unitCost: 80,
+      parLevel: 1,
+      openingStock: { qty: 0.2, unit: 'kg' },
+    },
   ]) {
-    await main.call('POST', `${biz}/inventory`, body).catch((e) => console.warn('stock', String(e)));
+    await main
+      .call('POST', `${biz}/inventory`, body)
+      .catch((e) => console.warn('stock', String(e)));
   }
 
   // ── A Free business: email only ──────────────────────────────────────
@@ -227,7 +263,9 @@ test('daily summary screens', async ({ browser }) => {
               break;
             } catch (error) {
               if (attempt >= 1) {
-                throw new Error(`${state.name} @ ${width} ${theme}: ${String(error)}`, { cause: error });
+                throw new Error(`${state.name} @ ${width} ${theme}: ${String(error)}`, {
+                  cause: error,
+                });
               }
               await page.keyboard.press('Escape').catch(() => {});
               await page.waitForTimeout(3000);
@@ -247,18 +285,23 @@ test('daily summary screens', async ({ browser }) => {
   // 01: nobody yet, summary off.
   await shoot([{ name: '01-empty', who: main, path: settingsPath(main), fullPage: true }]);
 
-  // Recipients: the owner on WhatsApp (verified), Ravi by email, Meera waiting.
+  // Recipients: the owner on WhatsApp (verified from their own session),
+  // Ravi by email, Meera asked to add her own number (invited).
   const ownerId = (
     await main.call<{ members: { userId: string; isSelf: boolean }[] }>(
       'GET',
       `${biz}/notifications/recipients/members`,
     )
   ).members.find((m) => m.isSelf)!.userId;
-  const mine = await main.call<{ recipient: { id: string } }>('POST', `${biz}/notifications/recipients`, {
-    userId: ownerId,
-    channel: 'whatsapp',
-    address: OWNER_PHONE,
-  });
+  const mine = await main.call<{ recipient: { id: string } }>(
+    'POST',
+    `${biz}/notifications/recipients`,
+    {
+      userId: ownerId,
+      channel: 'whatsapp',
+      address: OWNER_PHONE,
+    },
+  );
   await main.call('POST', `${biz}/notifications/recipients/${mine.recipient.id}/verify`, {
     code: codeFor('3210'),
   });
@@ -269,8 +312,14 @@ test('daily summary screens', async ({ browser }) => {
   await main.call('POST', `${biz}/notifications/recipients`, {
     userId: accountant.userId,
     channel: 'whatsapp',
-    address: ACCOUNTANT_PHONE,
   });
+  // Meera, signed in as herself (Account › Notifications).
+  const meera: Owner = {
+    email: accountant.email,
+    name: accountant.name,
+    call: accountant.call,
+    business: main.business,
+  };
   await main.call('PUT', `${biz}/notifications/daily-summary`, {
     enabled: true,
     sendAt: '09:00',
@@ -305,21 +354,46 @@ test('daily summary screens', async ({ browser }) => {
       who: main,
       path: settingsPath(main),
       act: async (p) => {
-        await p.getByRole('button', { name: 'Add recipient' }).filter({ visible: true }).first().click();
+        await p
+          .getByRole('button', { name: 'Add recipient' })
+          .filter({ visible: true })
+          .first()
+          .click();
         const d = dialog(p);
         await d.getByRole('button', { name: 'Show options' }).click();
         await p.getByRole('option', { name: /Ravi Menon/ }).click();
-        await d.getByLabel('WhatsApp number').fill('+91 98220 55418');
-        await d.getByRole('button', { name: 'Send code' }).waitFor();
+        // Someone else's WhatsApp: no number field, an ask instead.
+        await d.locator('[data-invite-notice]').waitFor();
+        await d.getByRole('button', { name: 'Ask Ravi' }).waitFor();
+      },
+    },
+    // Meera's own account: invited, then adding her number and the code step.
+    { name: '04a-member-invited', who: meera, path: '/dashboard/notifications', fullPage: true },
+    {
+      name: '04b-member-number',
+      who: meera,
+      path: '/dashboard/notifications',
+      act: async (p) => {
+        const add = p.getByRole('button', { name: 'Add number' });
+        if (!(await add.isVisible())) return;
+        await add.click();
+        await dialog(p).getByLabel('WhatsApp number').fill(ACCOUNTANT_PHONE);
       },
     },
     {
-      name: '04-code-step',
-      who: main,
-      path: settingsPath(main),
+      name: '04c-member-code-step',
+      who: meera,
+      path: '/dashboard/notifications',
       act: async (p) => {
-        await p.getByRole('button', { name: /Actions for Meera Iyer/ }).click();
-        await p.getByRole('menuitem', { name: 'Enter code' }).click();
+        const add = p.getByRole('button', { name: 'Add number' });
+        if (await add.isVisible()) {
+          await add.click();
+          const d = dialog(p);
+          await d.getByLabel('WhatsApp number').fill(ACCOUNTANT_PHONE);
+          await d.getByRole('button', { name: 'Send code' }).click();
+        } else {
+          await p.getByRole('button', { name: 'Enter code' }).click();
+        }
         const d = dialog(p);
         await d.getByText('Enter the code').waitFor();
         await d.getByRole('textbox').first().pressSequentially('48', { delay: 40 });
@@ -359,9 +433,10 @@ test('daily summary screens', async ({ browser }) => {
         if (tests >= 3) {
           // Out of tests for today: reset the counter in the test database.
           await db((c) =>
-            c.query(`delete from daily_summary_deliveries where restaurant_id = $1 and kind = 'test'`, [
-              main.business.id,
-            ]),
+            c.query(
+              `delete from daily_summary_deliveries where restaurant_id = $1 and kind = 'test'`,
+              [main.business.id],
+            ),
           );
           tests = 0;
         }
@@ -383,14 +458,23 @@ test('daily summary screens', async ({ browser }) => {
     userId: freeOwnerId,
     channel: 'email',
   });
-  await shoot([{ name: '08-plan-locked-free', who: free, path: settingsPath(free), fullPage: true }]);
-
-  // 09: Account › Notifications for the owner (WhatsApp, active) and Meera (waiting).
   await shoot([
-    { name: '09-account-notifications', who: main, path: '/dashboard/notifications', fullPage: true },
+    { name: '08-plan-locked-free', who: free, path: settingsPath(free), fullPage: true },
+  ]);
+
+  // 09: Account › Notifications for the owner (WhatsApp, active).
+  await shoot([
+    {
+      name: '09-account-notifications',
+      who: main,
+      path: '/dashboard/notifications',
+      fullPage: true,
+    },
   ]);
 
   // 10: Ravi demoted to staff: his row says nothing is sent (the server skips him).
   await main.call('PATCH', `${biz}/team/${manager.id}/role`, { role: 'staff' });
-  await shoot([{ name: '10-demoted-skipped', who: main, path: settingsPath(main), fullPage: true }]);
+  await shoot([
+    { name: '10-demoted-skipped', who: main, path: settingsPath(main), fullPage: true },
+  ]);
 });

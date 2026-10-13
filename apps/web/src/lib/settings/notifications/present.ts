@@ -8,7 +8,7 @@ import type { BadgeTone } from '@ocopus/ui';
  */
 
 type Recipient = {
-  status: 'pending' | 'active' | 'stopped';
+  status: 'invited' | 'pending' | 'active' | 'stopped';
   channel: 'whatsapp' | 'email';
   roleAllowed: boolean;
   role: string | null;
@@ -37,6 +37,7 @@ export interface RecipientStatus {
 /** The badge in words (§1.8): Waiting for code · Active · Stopped · Failed last time. */
 export function recipientStatus(r: Recipient): RecipientStatus {
   if (r.status === 'stopped') return { label: 'Stopped', tone: 'neutral' };
+  if (r.status === 'invited') return { label: 'Invited', tone: 'info' };
   if (r.status === 'pending') return { label: 'Waiting for code', tone: 'warning' };
   if (!r.roleAllowed) return { label: 'Skipped: role', tone: 'warning' };
   const last = r.lastDelivery;
@@ -50,6 +51,9 @@ export function recipientStatus(r: Recipient): RecipientStatus {
 /** A line under the row explaining a non-obvious state, or null. */
 export function recipientNote(r: Recipient, whatsappOnPlan: boolean): string | null {
   if (r.status === 'stopped') return 'They stopped the summaries. Add the number again to restart.';
+  if (r.status === 'invited') {
+    return 'They add and confirm their own number in Account › Notifications.';
+  }
   if (r.status === 'active' && !r.roleAllowed) {
     return r.role
       ? `Now ${roleLabel(r.role).toLowerCase()}, so nothing is sent: sales figures go to owners, managers and the accountant only.`

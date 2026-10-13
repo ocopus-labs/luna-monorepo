@@ -3362,13 +3362,14 @@ model NotificationRecipient {
   userId              String    @map("user_id")
   /// whatsapp | email
   channel             String
-  /// E.164 or email, `encryptField`.
-  addressEnc          String    @map("address_enc")
+  /// E.164 or email, `encryptField`. Null while `invited` (the member adds their own number).
+  addressEnc          String?   @map("address_enc")
   /// HMAC-SHA256 of the normalised address (`notificationAddressHash`).
-  addressHash         String    @map("address_hash")
+  addressHash         String?   @map("address_hash")
   /// The last four digits (WhatsApp) for the masked list; '' for email.
   addressLast4        String    @default("") @map("address_last4")
-  /// pending | active | stopped
+  /// invited (an admin asked; the member adds and verifies their own number)
+  /// | pending (code sent) | active | stopped
   status              String    @default("pending")
   verifiedAt          DateTime? @map("verified_at")
   optInAt             DateTime? @map("opt_in_at")

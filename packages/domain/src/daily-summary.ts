@@ -91,10 +91,13 @@ export const NOTIFICATION_CHANNELS = ['whatsapp', 'email'] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /**
- * `pending` (code sent, not verified) → `active` → `stopped` (STOP on
- * WhatsApp, or Stop in Account › Notifications). Removing deletes the row.
+ * `invited` (an owner or manager asked a member; the member adds their own
+ * number) → `pending` (code sent to the member's number) → `active` →
+ * `stopped` (STOP on WhatsApp, Stop in Account › Notifications, or the
+ * member left). A WhatsApp number is only ever verified from its member's
+ * own session. Removing deletes the row.
  */
-export const NOTIFICATION_RECIPIENT_STATUSES = ['pending', 'active', 'stopped'] as const;
+export const NOTIFICATION_RECIPIENT_STATUSES = ['invited', 'pending', 'active', 'stopped'] as const;
 export type NotificationRecipientStatus = (typeof NOTIFICATION_RECIPIENT_STATUSES)[number];
 
 export const DAILY_SUMMARY_DELIVERY_STATUSES = [
@@ -139,6 +142,10 @@ export const DAILY_SUMMARY_RECIPIENT_CAPS: Readonly<Record<FeatureTier, number>>
 export const DAILY_SUMMARY_LIMITS = {
   /** Recipients waiting for their code, per business. */
   pendingMax: 5,
+  /** A recipient of a member who left is deleted this long after they left. */
+  leftRetentionDays: 30,
+  /** WhatsApp webhook events are kept this long. */
+  webhookRetentionDays: 90,
   /** A verification code is good for this long… */
   codeTtlMs: 10 * 60_000,
   /** …and this many wrong tries. */

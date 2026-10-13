@@ -100,6 +100,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The member adds their own WhatsApp number (an `invited` row, or a new
+         *     one); a code goes to it. Only this session can confirm it.
+         */
+        post: operations["AccountDailySummaryController_addNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountDailySummaryController_resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/notifications/daily-summaries/{recipientId}/stop": {
         parameters: {
             query?: never;
@@ -110,6 +146,22 @@ export interface paths {
         get?: never;
         put?: never;
         post: operations["AccountDailySummaryController_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountDailySummaryController_verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9685,7 +9737,7 @@ export interface components {
             /** @description `HH:mm` and zone it arrives at. */
             sendAt: string;
             /** @enum {string} */
-            status: "pending" | "active" | "stopped";
+            status: "invited" | "pending" | "active" | "stopped";
             /** @description The business has the summary switched on. */
             summaryEnabled: boolean;
             timeZone: string;
@@ -9789,6 +9841,10 @@ export interface components {
         AddMaintenanceLogDto: {
             action: string;
             notes?: string;
+        };
+        AddMySummaryNumberDto: {
+            /** @description With country code (+91 when left out). */
+            address: string;
         };
         AddToWaitlistDto: {
             /** @description Guest name, trimmed (required). */
@@ -15321,7 +15377,7 @@ export interface components {
             /** @description The role still allows receiving money figures (checked again at send time). */
             roleAllowed: boolean;
             /** @enum {string} */
-            status: "pending" | "active" | "stopped";
+            status: "invited" | "pending" | "active" | "stopped";
             stoppedAt: string | null;
             userId: string;
             verifiedAt: string | null;
@@ -19750,6 +19806,52 @@ export interface operations {
             };
         };
     };
+    AccountDailySummaryController_addNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMySummaryNumberDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
     AccountDailySummaryController_stop: {
         parameters: {
             query?: never;
@@ -19760,6 +19862,31 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyNotificationRecipientDto"];
+            };
+        };
         responses: {
             200: {
                 headers: {

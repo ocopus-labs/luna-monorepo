@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 695,
+  "routeCount": 698,
   "routes": [
     {
       "method": "GET",
@@ -144,6 +144,53 @@
     },
     {
       "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/number",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/number",
+      "controller": "AccountDailySummaryController",
+      "handler": "addNumber",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 5,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/resend",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/resend",
+      "controller": "AccountDailySummaryController",
+      "handler": "resend",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
       "path": "/api/v1/account/notifications/daily-summaries/:recipientId/stop",
       "routePath": "/account/notifications/daily-summaries/:recipientId/stop",
       "controller": "AccountDailySummaryController",
@@ -160,6 +207,32 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/verify",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/verify",
+      "controller": "AccountDailySummaryController",
+      "handler": "verify",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },

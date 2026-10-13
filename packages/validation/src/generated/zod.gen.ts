@@ -19,6 +19,7 @@ export const zAccountSummarySubscriptionDto = z.object({
     recipientId: z.string(),
     sendAt: z.string(),
     status: z.enum([
+        'invited',
         'pending',
         'active',
         'stopped'
@@ -113,6 +114,10 @@ export const zAddFavoriteDto = z.object({
 export const zAddMaintenanceLogDto = z.object({
     action: z.string().max(200),
     notes: z.string().max(500).optional()
+});
+
+export const zAddMySummaryNumberDto = z.object({
+    address: z.string().max(32)
 });
 
 export const zAddToWaitlistDto = z.object({
@@ -7725,6 +7730,7 @@ export const zNotificationRecipientViewDto = z.object({
     role: z.string().nullable(),
     roleAllowed: z.boolean(),
     status: z.enum([
+        'invited',
         'pending',
         'active',
         'stopped'
@@ -9421,11 +9427,33 @@ export const zAccountControllerGetImpersonationResponse = zImpersonationStatusRe
 
 export const zAccountDailySummaryControllerListResponse = zAccountSummarySubscriptionsResponseDto;
 
+export const zAccountDailySummaryControllerAddNumberBody = zAddMySummaryNumberDto;
+
+export const zAccountDailySummaryControllerAddNumberPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerAddNumberResponse = zAccountSummarySubscriptionDto;
+
+export const zAccountDailySummaryControllerResendPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerResendResponse = zAccountSummarySubscriptionDto;
+
 export const zAccountDailySummaryControllerStopPath = z.object({
     recipientId: z.string()
 });
 
 export const zAccountDailySummaryControllerStopResponse = zAccountSummarySubscriptionDto;
+
+export const zAccountDailySummaryControllerVerifyBody = zVerifyNotificationRecipientDto;
+
+export const zAccountDailySummaryControllerVerifyPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerVerifyResponse = zAccountSummarySubscriptionDto;
 
 export const zAccountControllerGetOutletsTodayResponse = zOutletsTodayResponseDto;
 

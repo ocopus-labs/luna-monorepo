@@ -1070,6 +1070,12 @@ export const ERROR_CODES = {
     description:
       'The code is older than 10 minutes, was tried 5 times, or none was sent. Send a new code.',
   },
+  RECIPIENT_VERIFY_SELF_ONLY: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      'A WhatsApp number is verified only by the member it is filed under, signed in as themselves (Account › Notifications). Whoever added them cannot enter or resend the code.',
+  },
   RECIPIENT_RESEND_LIMIT: {
     httpStatus: 429,
     area: 'rate-limit',

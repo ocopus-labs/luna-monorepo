@@ -96,7 +96,8 @@
       editable: () => ws.access.sections.notifications.write && !!settings.data?.canEdit,
       validate: (d) => {
         const e: Record<string, string> = {};
-        if (!isQuarterHour(d.sendAt)) e.sendAt = 'Pick a time on the quarter hour, like 9:00 or 9:15.';
+        if (!isQuarterHour(d.sendAt))
+          e.sendAt = 'Pick a time on the quarter hour, like 9:00 or 9:15.';
         if (d.enabled && d.sections.length === 0) e.sections = 'Include at least one line.';
         return e;
       },
@@ -232,10 +233,7 @@
   >
     {#snippet aside()}
       {#if s}
-        <StatusBadge
-          tone={s.enabled ? 'success' : 'neutral'}
-          label={s.enabled ? 'On' : 'Off'}
-        />
+        <StatusBadge tone={s.enabled ? 'success' : 'neutral'} label={s.enabled ? 'On' : 'Off'} />
       {/if}
     {/snippet}
     {#if !form.loaded || !form.draft || !s}
@@ -277,7 +275,9 @@
                 >WhatsApp summaries are on Starter and up. You get this summary by email.</span
               >
               {#if ws.access.isOwner && ws.access.sections.billing.read}
-                <Button variant="link" size="sm" href="{ws.base}/billing" class="px-1">See plans</Button>
+                <Button variant="link" size="sm" href="{ws.base}/billing" class="px-1"
+                  >See plans</Button
+                >
               {/if}
             </p>
           {:else if !whatsappAvailable}
@@ -295,7 +295,8 @@
               <Field.Error message={errors.sendAt} />
             {:else}
               <Field.Description>
-                {clockLabel(d.sendAt)} {zone}, the business’s clock. It covers the day before.
+                {clockLabel(d.sendAt)}
+                {zone}, the business’s clock. It covers the day before.
               </Field.Description>
             {/if}
           </Field.Root>
@@ -323,7 +324,9 @@
                       {DAILY_SUMMARY_SECTION_INFO[section].label}
                     </Field.Label>
                     <Field.Description class="text-xs">
-                      {locked ? 'Needs Inventory (Growth)' : DAILY_SUMMARY_SECTION_INFO[section].description}
+                      {locked
+                        ? 'Needs Inventory (Growth)'
+                        : DAILY_SUMMARY_SECTION_INFO[section].description}
                     </Field.Description>
                   </div>
                 </Field.Root>
@@ -342,7 +345,9 @@
           <Icon name="send" size={16} />Send me a test
         </Button>
         {#if !mine && recipients.data}
-          <span class="text-sm text-muted-foreground">Add yourself as a recipient to send a test.</span>
+          <span class="text-sm text-muted-foreground"
+            >Add yourself as a recipient to send a test.</span
+          >
         {/if}
       </div>
       {#if ro}<ReadOnlyNote text={MANAGERS_PLUS} />{/if}
@@ -416,13 +421,18 @@
                 <span class="text-muted-foreground">· {roleLabel(r.role)}</span>
               </p>
               <p class="text-sm text-muted-foreground tabular-nums">
-                {r.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · {r.maskedAddress}
+                {r.channel === 'whatsapp' ? 'WhatsApp' : 'Email'} · {r.maskedAddress ||
+                  'no number yet'}
               </p>
               {#if note}<p class="mt-1 text-xs text-muted-foreground">{note}</p>{/if}
               {#if r.addedBy && r.status !== 'stopped'}
                 <p class="text-xs text-muted-foreground">Added by {r.addedBy}</p>
               {/if}
-              <StatusBadge tone={status.tone} label={status.label} class="mt-1.5 self-start sm:hidden" />
+              <StatusBadge
+                tone={status.tone}
+                label={status.label}
+                class="mt-1.5 self-start sm:hidden"
+              />
             </div>
             <div class="flex shrink-0 items-center gap-1">
               <StatusBadge tone={status.tone} label={status.label} class="hidden sm:inline-flex" />
@@ -439,7 +449,7 @@
                     {/snippet}
                   </DropdownMenu.Trigger>
                   <DropdownMenu.Content align="end">
-                    {#if r.status === 'pending'}
+                    {#if r.status === 'pending' && r.isSelf}
                       <DropdownMenu.Item onSelect={() => enterCode(r)}
                         ><Icon name="edit" size={16} />Enter code</DropdownMenu.Item
                       >

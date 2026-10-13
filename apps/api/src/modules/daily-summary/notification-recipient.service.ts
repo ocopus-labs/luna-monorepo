@@ -28,6 +28,8 @@ import {
   type NotificationRecipientStatus,
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
+import { MailService } from 'src/modules/mail/mail.service';
+import { resolveEntitlement } from 'src/lib/billing';
 import { decryptField, encryptField } from 'src/lib/crypto';
 import { maskEmail } from 'src/lib/common/utils/pii-mask';
 import { resolveBusinessMembership } from 'src/lib/common/utils/business-membership.util';
@@ -37,6 +39,7 @@ import {
   normalizeRecipientEmail,
   normalizeWhatsappNumber,
   notificationAddressHash,
+  readWhatsappConfig,
 } from 'src/lib/whatsapp';
 import type {
   AccountSummarySubscriptionDto,
@@ -105,6 +108,7 @@ export class NotificationRecipientService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsapp: WhatsappProvider,
+    private readonly mail: MailService,
   ) {}
 
   // ── Reads ─────────────────────────────────────────────────────────────
@@ -130,8 +134,7 @@ export class NotificationRecipientService {
       recipients: rows.map((r) =>
         this.view(r, roles.get(r.userId) ?? null, actor.userId, adders),
       ),
-      used: rows.filter((r) => r.status === 'active' || r.status === 'pending')
-        .length,
+      used: rows.filter((r) => r.status !== 'stopped').length,
       cap:
         DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ??
         DAILY_SUMMARY_RECIPIENT_CAPS.FREE,
@@ -192,6 +195,16 @@ export class NotificationRecipientService {
       select: { email: true },
     });
     if (!user) throw new NotFoundException('Member not found');
+
+    // Someone else's WhatsApp: ask them. Only the member, signed in as
+    // themselves, adds and verifies their own number (Account ›
+    // Notifications), so a number can't be filed under a member who never
+    // saw the code.
+    if (dto.channel === 'whatsapp' && dto.userId !== actor.userId) {
+      this.assertWhatsappPlan(actor.tier);
+      this.assertWhatsappAvailable();
+      return this.invite(restaurantId, dto.userId, user.email, actor);
+    }
 
     let address: string;
     if (dto.channel === 'whatsapp') {
@@ -266,7 +279,10 @@ export class NotificationRecipientService {
         }
         const [used, pending] = await Promise.all([
           tx.notificationRecipient.count({
-            where: { restaurantId, status: { in: ['active', 'pending'] } },
+            where: {
+              restaurantId,
+              status: { in: ['invited', 'pending', 'active'] },
+            },
           }),
           tx.notificationRecipient.count({
             where: { restaurantId, status: 'pending' },
@@ -393,6 +409,7 @@ export class NotificationRecipientService {
       where: { id: recipientId, restaurantId },
     });
     if (!r) throw this.notFound();
+    if (r.userId !== actor.userId) throw this.selfOnly();
     if (r.status === 'active')
       return this.viewById(restaurantId, r.id, actor.userId);
     if (r.status === 'stopped') throw this.stopped();
@@ -489,6 +506,7 @@ export class NotificationRecipientService {
       where: { id: recipientId, restaurantId },
     });
     if (!r) throw this.notFound();
+    if (r.userId !== actor.userId) throw this.selfOnly();
     if (r.status === 'stopped') throw this.stopped();
     if (r.channel !== 'whatsapp' || r.status !== 'pending') {
       throw new ConflictException({
@@ -589,7 +607,10 @@ export class NotificationRecipientService {
 
   async listMine(userId: string): Promise<AccountSummarySubscriptionDto[]> {
     const rows = await this.prisma.notificationRecipient.findMany({
-      where: { userId, status: { in: ['active', 'pending', 'stopped'] } },
+      where: {
+        userId,
+        status: { in: ['invited', 'pending', 'active', 'stopped'] },
+      },
       include: {
         restaurant: {
           select: {
@@ -613,10 +634,12 @@ export class NotificationRecipientService {
           businessId: r.restaurant.id,
           businessName: r.restaurant.name,
           channel: r.channel as NotificationChannel,
-          maskedAddress: maskRecipientAddress(
-            r.channel as NotificationChannel,
-            decryptField(r.addressEnc),
-          ),
+          maskedAddress: r.addressEnc
+            ? maskRecipientAddress(
+                r.channel as NotificationChannel,
+                decryptField(r.addressEnc),
+              )
+            : '',
           status: r.status as NotificationRecipientStatus,
           summaryEnabled: s.enabled,
           sendAt: s.sendAt,
@@ -740,7 +763,9 @@ export class NotificationRecipientService {
       role,
       roleAllowed: canReceiveDailySummary(role),
       channel,
-      maskedAddress: maskRecipientAddress(channel, decryptField(r.addressEnc)),
+      maskedAddress: r.addressEnc
+        ? maskRecipientAddress(channel, decryptField(r.addressEnc))
+        : '',
       status: r.status as NotificationRecipientStatus,
       codeExpiresAt:
         r.status === 'pending'
@@ -798,6 +823,262 @@ export class NotificationRecipientService {
           ? "WhatsApp couldn't deliver to that number. Check it's on WhatsApp and try again."
           : "WhatsApp didn't take the message. Try again in a few minutes.",
     });
+  }
+
+  private assertWhatsappPlan(tier: FeatureTier): void {
+    if (!featureGranted(tier, 'daily-summary')) {
+      throw new ForbiddenException({
+        code: 'FEATURE_NOT_IN_PLAN',
+        feature: 'daily-summary',
+        requiredTier: 'STARTER',
+        details: { feature: 'daily-summary', requiredTier: 'STARTER' },
+        message:
+          'WhatsApp summaries are on Starter and up. Add an email recipient instead.',
+      });
+    }
+  }
+
+  private selfOnly(): ForbiddenException {
+    return new ForbiddenException({
+      code: 'RECIPIENT_VERIFY_SELF_ONLY',
+      message:
+        'Only they can confirm their number, from Account › Notifications when signed in as themselves.',
+    });
+  }
+
+  /**
+   * Ask a member to receive the summary on WhatsApp: an `invited` row with
+   * no number, an email prompt, and a row in their Account › Notifications.
+   */
+  private async invite(
+    restaurantId: string,
+    userId: string,
+    email: string,
+    actor: RecipientActor,
+  ): Promise<NotificationRecipientViewDto> {
+    const cap =
+      DAILY_SUMMARY_RECIPIENT_CAPS[actor.tier] ??
+      DAILY_SUMMARY_RECIPIENT_CAPS.FREE;
+    const { id, businessName } = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRawUnsafe(
+        'SELECT id FROM "restaurants" WHERE id = $1 FOR UPDATE',
+        restaurantId,
+      );
+      const existing = await tx.notificationRecipient.findFirst({
+        where: {
+          restaurantId,
+          userId,
+          channel: 'whatsapp',
+          status: { in: ['invited', 'pending', 'active'] },
+        },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new ConflictException({
+          code: 'RECIPIENT_EXISTS',
+          message:
+            'They already get, or were asked to get, the summary on WhatsApp.',
+        });
+      }
+      const used = await tx.notificationRecipient.count({
+        where: {
+          restaurantId,
+          status: { in: ['invited', 'pending', 'active'] },
+        },
+      });
+      if (used >= cap) {
+        throw new ConflictException({
+          code: 'RECIPIENT_LIMIT_REACHED',
+          details: { limit: cap, kind: 'plan', tier: actor.tier },
+          message: `This plan includes ${cap} summary recipient${cap === 1 ? '' : 's'}. Remove one to add another.`,
+        });
+      }
+      const row = await tx.notificationRecipient.create({
+        data: {
+          restaurantId,
+          userId,
+          channel: 'whatsapp',
+          status: 'invited',
+          createdById: actor.userId,
+        },
+        select: { id: true, restaurant: { select: { name: true } } },
+      });
+      await tx.auditLog.create({
+        data: {
+          restaurantId,
+          userId: actor.userId,
+          action: 'notifications.recipient_invited',
+          resource: 'notification_recipient',
+          resourceId: row.id,
+          // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion -- Prisma JSON input
+          details: { channel: 'whatsapp', memberId: userId } as object,
+          ipAddress: actor.ipAddress,
+          userAgent: actor.userAgent,
+        },
+      });
+      return { id: row.id, businessName: row.restaurant.name };
+    });
+    const origin = readWhatsappConfig().dashboardUrl;
+    await this.mail
+      .sendNotification(email, {
+        userName: '',
+        title: `Get ${businessName}'s daily summary on WhatsApp`,
+        message: `You were asked to receive ${businessName}'s daily summary on WhatsApp: yesterday's sales, orders and stock each morning. Add your number and confirm it with the code we send you. Only you can do this, signed in to your account.`,
+        actionUrl: `${origin}/dashboard/notifications`,
+        actionText: 'Add my number',
+        type: 'info',
+      })
+      .catch((err: unknown) =>
+        this.logger.warn(
+          `Summary invite email not sent: ${err instanceof Error ? err.message.split('\n')[0] : 'unknown'}`,
+        ),
+      );
+    return this.viewById(restaurantId, id, actor.userId);
+  }
+
+  /** Account: the member adds (or changes) their own number and gets a code. */
+  async addMyNumber(
+    userId: string,
+    recipientId: string,
+    input: string | undefined,
+  ): Promise<AccountSummarySubscriptionDto> {
+    const r = await this.prisma.notificationRecipient.findFirst({
+      where: { id: recipientId, userId, channel: 'whatsapp' },
+    });
+    if (!r) throw this.notFound();
+    if (r.status === 'active') {
+      throw new ConflictException({
+        code: 'RECIPIENT_EXISTS',
+        message:
+          'Your number is already confirmed. Stop it first to change it.',
+      });
+    }
+    const { tier } = await resolveEntitlement(this.prisma, r.restaurantId);
+    this.assertWhatsappPlan(tier);
+    this.assertWhatsappAvailable();
+    const membership = await resolveBusinessMembership(
+      this.prisma,
+      userId,
+      r.restaurantId,
+    );
+    if (!membership || !canReceiveDailySummary(membership.role)) {
+      throw new ForbiddenException({
+        code: 'RECIPIENT_ROLE_NOT_ALLOWED',
+        message:
+          'Your role in this business no longer receives the daily summary.',
+      });
+    }
+    const e164 = normalizeWhatsappNumber(input);
+    if (!e164) {
+      throw new BadRequestException({
+        code: 'RECIPIENT_PHONE_INVALID',
+        message: 'Enter a valid WhatsApp number with its country code.',
+      });
+    }
+    const hash = notificationAddressHash('whatsapp', e164);
+    const now = new Date();
+    const code = newCode();
+    await this.prisma.$transaction(async (tx) => {
+      const clash = await tx.notificationRecipient.findFirst({
+        where: {
+          restaurantId: r.restaurantId,
+          channel: 'whatsapp',
+          addressHash: hash,
+          NOT: { id: r.id },
+        },
+        select: { id: true, status: true },
+      });
+      if (clash && clash.status !== 'stopped') {
+        throw new ConflictException({
+          code: 'RECIPIENT_EXISTS',
+          message:
+            'That number already gets the daily summary for this business.',
+        });
+      }
+      if (clash) {
+        await tx.notificationRecipient.deleteMany({
+          where: { id: clash.id, restaurantId: r.restaurantId },
+        });
+      }
+      await tx.notificationRecipient.updateMany({
+        where: { id: r.id, userId },
+        data: {
+          addressEnc: encryptField(e164),
+          addressHash: hash,
+          addressLast4: e164.replace(/\D/g, '').slice(-4),
+          status: 'pending',
+          stoppedAt: null,
+          stoppedVia: null,
+          codeHash: codeHash(r.id, code),
+          codeExpiresAt: new Date(
+            now.getTime() + DAILY_SUMMARY_LIMITS.codeTtlMs,
+          ),
+          codeAttempts: 0,
+          codeSends: 1,
+          codeWindowStartedAt: now,
+        },
+      });
+    });
+    const sent = await this.sendCode(e164, code);
+    if (!sent.ok) {
+      await this.prisma.notificationRecipient.updateMany({
+        where: { id: r.id, userId },
+        data: {
+          status: 'invited',
+          addressEnc: null,
+          addressHash: null,
+          addressLast4: '',
+          codeHash: null,
+          codeExpiresAt: null,
+        },
+      });
+      throw this.sendFailed(sent.reason);
+    }
+    return this.mine(userId, r.id);
+  }
+
+  /** Account: the member enters the code from their own session. */
+  async verifyMine(
+    userId: string,
+    recipientId: string,
+    code: string,
+  ): Promise<AccountSummarySubscriptionDto> {
+    const r = await this.prisma.notificationRecipient.findFirst({
+      where: { id: recipientId, userId },
+      select: { id: true, restaurantId: true },
+    });
+    if (!r) throw this.notFound();
+    await this.verify(r.restaurantId, r.id, code, {
+      userId,
+      role: null,
+      tier: 'FREE',
+    });
+    return this.mine(userId, r.id);
+  }
+
+  async resendMine(
+    userId: string,
+    recipientId: string,
+  ): Promise<AccountSummarySubscriptionDto> {
+    const r = await this.prisma.notificationRecipient.findFirst({
+      where: { id: recipientId, userId },
+      select: { id: true, restaurantId: true },
+    });
+    if (!r) throw this.notFound();
+    const { tier } = await resolveEntitlement(this.prisma, r.restaurantId);
+    await this.resend(r.restaurantId, r.id, { userId, role: null, tier });
+    return this.mine(userId, r.id);
+  }
+
+  private async mine(
+    userId: string,
+    recipientId: string,
+  ): Promise<AccountSummarySubscriptionDto> {
+    const row = (await this.listMine(userId)).find(
+      (m) => m.recipientId === recipientId,
+    );
+    if (!row) throw this.notFound();
+    return row;
   }
 
   private notFound(): NotFoundException {

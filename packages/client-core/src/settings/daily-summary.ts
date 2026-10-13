@@ -174,3 +174,42 @@ export function stopMySummarySubscription(
     }),
   );
 }
+
+/** Account: the member adds their own WhatsApp number; a code goes to it. */
+export function addMySummaryNumber(
+  client: PolicyClient,
+  recipientId: string,
+  address: string,
+): Promise<AccountSummarySubscription> {
+  return unwrap(
+    client.api.POST('/api/v1/account/notifications/daily-summaries/{recipientId}/number', {
+      params: { path: { recipientId } },
+      body: { address },
+    }),
+  );
+}
+
+/** Account: the member confirms the code from their own session. */
+export function verifyMySummaryNumber(
+  client: PolicyClient,
+  recipientId: string,
+  code: string,
+): Promise<AccountSummarySubscription> {
+  return unwrap(
+    client.api.POST('/api/v1/account/notifications/daily-summaries/{recipientId}/verify', {
+      params: { path: { recipientId } },
+      body: { code },
+    }),
+  );
+}
+
+export function resendMySummaryCode(
+  client: PolicyClient,
+  recipientId: string,
+): Promise<AccountSummarySubscription> {
+  return unwrap(
+    client.api.POST('/api/v1/account/notifications/daily-summaries/{recipientId}/resend', {
+      params: { path: { recipientId } },
+    }),
+  );
+}
