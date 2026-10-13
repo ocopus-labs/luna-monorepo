@@ -825,6 +825,11 @@
         "reason": null,
         "write": true
       },
+      "devices": {
+        "read": true,
+        "reason": null,
+        "write": true
+      },
       "features": {
         "read": true,
         "reason": null,

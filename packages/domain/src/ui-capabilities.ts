@@ -327,6 +327,9 @@ export const UI_CAPABILITIES = {
   /** MANAGER+: the read route admits every member, so the write route is the gate. */
   'settings.inventory': op('inventory/settings', 'PUT'),
   'settings.onlineApps': op('settings/aggregators', 'PUT'),
+  /** TAURI-03: paired app installs, MANAGER+. */
+  'settings.devices.read': op('devices'),
+  'settings.devices.write': op('devices/pair', 'POST'),
   'settings.features.read': op('features'),
   'settings.features.write': op('features/enable', 'POST'),
   'settings.apiKeys.read': op('api-keys'),

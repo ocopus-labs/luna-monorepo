@@ -49,3 +49,10 @@ export * from './impersonation-policy';
 export * from './session-cookie';
 export * from './step-up';
 export * from './impersonation-auth.middleware';
+export * from './device-auth';
+export {
+  deviceBearer,
+  createDeviceSessionBinder,
+  trustedOriginsFor,
+  DEVICE_ID_RESPONSE_HEADER,
+} from './device-bearer';

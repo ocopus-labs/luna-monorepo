@@ -21,6 +21,7 @@ export type SettingsSectionId =
   | 'order-board'
   | 'loyalty'
   | 'inventory'
+  | 'devices'
   | 'features'
   | 'api-keys'
   | 'assistant-usage'
@@ -187,6 +188,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/inventory',
         icon: 'inventory',
         description: 'Stock from sales, sold out by stock',
+      },
+      {
+        id: 'devices',
+        label: 'Devices',
+        path: '/devices',
+        icon: 'device-tablet',
+        description: 'Tills, kitchen screens and waiter phones',
       },
     ],
   },

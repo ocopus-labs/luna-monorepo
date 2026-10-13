@@ -45,6 +45,10 @@ const CUSTOMER_PLUGINS = {
 };
 
 const STAFF_TABLES = getAuthTables({
+  // Same as auth.config.ts: the device a session was signed in on (TAURI-03).
+  session: {
+    additionalFields: { deviceId: { type: 'string', required: false } },
+  },
   plugins: Object.values(STAFF_PLUGINS).map((p) => p()),
 } as never);
 const CUSTOMER_TABLES = getAuthTables({

@@ -60,6 +60,8 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     inventory: section('settings.inventory'),
     // AG-05: Swiggy/Zomato. Every member reads it (the POS sheet); MANAGER+ edits.
     'online-apps': section('settings.onlineApps'),
+    // TAURI-03: paired app installs. MANAGER+ reads and manages them.
+    devices: section('settings.devices.read', 'settings.devices.write'),
     features: section('settings.features.read', 'settings.features.write'),
     'api-keys': apiKeys,
     // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);
