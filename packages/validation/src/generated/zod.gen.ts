@@ -8289,6 +8289,24 @@ export const zAnalyticsTrendResponseDto = z.object({
     total: zSalesFiguresDto
 });
 
+export const zUiCapabilitiesResponseDto = z.object({
+    allowed: z.array(z.string()),
+    denied: z.record(z.string(), z.enum([
+        'permission',
+        'feature_disabled',
+        'feature_unavailable_for_type',
+        'plan',
+        'grace_readonly',
+        'business_blocked',
+        'unbacked',
+        'deferred'
+    ])),
+    grace: z.boolean(),
+    role: z.string(),
+    tier: z.string(),
+    version: z.string()
+});
+
 export const zUnsubscribeResultDto = z.object({
     alreadyUnsubscribed: z.boolean(),
     businessName: z.string(),
@@ -10855,6 +10873,12 @@ export const zCampaignControllerUnschedulePath = z.object({
 });
 
 export const zCampaignControllerUnscheduleResponse = zCampaignDetailResponseDto;
+
+export const zCapabilitiesControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zCapabilitiesControllerGetResponse = zUiCapabilitiesResponseDto;
 
 export const zCashDrawerControllerCloseDrawerBody = zCloseDrawerDto;
 

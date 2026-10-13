@@ -4,7 +4,7 @@ import {
   getDefaultFeatures,
   isOnboardingStepId,
   type OnboardingStepId,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { OnboardingState } from './model';
 
 /**

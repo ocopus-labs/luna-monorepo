@@ -1,5 +1,5 @@
 import type { BusinessContext } from '@ocopus/client-core';
-import type { CapabilityReason } from '@ocopus/domain';
+import type { CapabilityReason } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
 /** What the caller may do in Orders (PRD 04 §2), from `$lib/server/orders-access`, as plain flags. */

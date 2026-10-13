@@ -1,4 +1,4 @@
-import { LAUNCH_CONFIG } from '@ocopus/domain';
+import { LAUNCH_CONFIG } from '@ocopus/domain/browser';
 
 /**
  * Date and time formatting (PRD 00 `FND-FR-83`): tenant times render in the

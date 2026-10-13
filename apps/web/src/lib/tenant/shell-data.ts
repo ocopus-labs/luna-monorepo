@@ -1,5 +1,5 @@
 import { billingBanner, type BillingBanner, type BusinessContext } from '@ocopus/client-core';
-import { OWNER_ROLES, getRoleDisplayName, type UserRole } from '@ocopus/domain';
+import { OWNER_ROLES, getRoleDisplayName, type UserRole } from '@ocopus/domain/browser';
 import { tenantBase } from './paths';
 
 /**

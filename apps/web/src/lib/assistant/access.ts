@@ -1,4 +1,4 @@
-import type { CapabilityReason } from '@ocopus/domain';
+import type { CapabilityReason } from '@ocopus/domain/browser';
 
 /** The assistant gate, as plain data from the server (PRD 15 AI-FR-01). */
 export interface AssistantAccess {

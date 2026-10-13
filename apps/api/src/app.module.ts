@@ -81,6 +81,7 @@ import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
+import { CapabilitiesModule } from './modules/capabilities';
 
 @Module({
   imports: [
@@ -133,6 +134,7 @@ import { MediaModule } from './modules/media';
     MailModule,
     AuthModule,
     BusinessModule,
+    CapabilitiesModule,
     MenuModule,
     OrderModule,
     PaymentModule,

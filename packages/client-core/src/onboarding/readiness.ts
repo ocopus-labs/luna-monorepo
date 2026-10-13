@@ -1,4 +1,4 @@
-import { WALL_CLOCK_TIME_PATTERN, WEEKDAYS, type Weekday } from '@ocopus/domain';
+import { WALL_CLOCK_TIME_PATTERN, WEEKDAYS, type Weekday } from '@ocopus/domain/browser';
 import type { DayHours, PaymentCredential } from './model';
 
 /**

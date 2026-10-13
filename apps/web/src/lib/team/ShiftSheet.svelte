@@ -22,7 +22,7 @@
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
   import { untrack } from 'svelte';
-  import { SHIFT_BREAK_MAX, TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { SHIFT_BREAK_MAX, TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

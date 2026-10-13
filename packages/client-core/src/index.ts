@@ -93,6 +93,11 @@ export {
   type ContextFailure,
   type SubscriptionView,
 } from './business/context';
+export {
+  fetchUiCapabilities,
+  parseUiCapabilities,
+  type UiCapabilitiesResponse,
+} from './business/capabilities';
 export { ApiError } from '@ocopus/contract';
 export {
   AUTH_ERROR_HANDLERS,

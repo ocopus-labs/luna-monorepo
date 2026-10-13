@@ -7,7 +7,7 @@
     type ShiftTemplate,
   } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { BULK_SHIFT_MAX } from '@ocopus/domain';
+  import { BULK_SHIFT_MAX } from '@ocopus/domain/browser';
   import { Alert, Avatar, Button, Checkbox, Dialog, Field, Select, cn } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
   import { dayHeader, refreshSchedule, toneBar } from './schedule';

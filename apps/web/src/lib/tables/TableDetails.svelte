@@ -15,7 +15,7 @@
     isTableOut,
     statusLabel,
     statusTone,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Button,
     DropdownMenu,

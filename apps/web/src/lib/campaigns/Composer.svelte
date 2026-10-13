@@ -39,7 +39,7 @@
     type RadioOption,
   } from '@ocopus/ui';
   import { goto } from '$app/navigation';
-  import { CAMPAIGN_BODY_MAX, CAMPAIGN_SUBJECT_MAX } from '@ocopus/domain';
+  import { CAMPAIGN_BODY_MAX, CAMPAIGN_SUBJECT_MAX } from '@ocopus/domain/browser';
   import AudienceBreakdown from './AudienceBreakdown.svelte';
   import EmailPreview from './EmailPreview.svelte';
   import type { CampaignsAccess, CampaignsPage } from './access';

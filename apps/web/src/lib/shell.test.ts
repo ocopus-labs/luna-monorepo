@@ -2,8 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { parseBusinessContext } from '@ocopus/client-core';
 import { validateEnv } from './env-schema';
 import { NAV_ICON_NAMES } from './nav/icons';
-import { activeNavHref, buildShellNav } from './nav/tenant-nav';
-import { NAV_ITEMS } from '@ocopus/domain';
+import { activeNavHref, buildShellNav as buildNav } from './nav/tenant-nav';
+import { capabilitySetFor } from '$lib/testing/capability-set';
+import { NAV_ITEMS } from '@ocopus/domain/browser';
 import { activeHref, canonicalTenantUrl, tenantBase } from './tenant/paths';
 import { planBadge, planBanner } from './tenant/shell-data';
 
@@ -87,6 +88,8 @@ describe('tenant URLs (§3.1)', () => {
     expect(tenantBase('restaurant', 'spice route')).toBe('/restaurant/spice%20route');
   });
 });
+
+const buildShellNav = (c: ReturnType<typeof context>) => buildNav(c, capabilitySetFor(c));
 
 describe('shell nav from the capability map (FND-FR-14, -118)', () => {
   it('builds hrefs and the STAFF bottom slots', () => {

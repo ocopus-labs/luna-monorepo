@@ -1,4 +1,4 @@
-import { DEFAULT_SECTION, TABLE_THRESHOLDS } from '@ocopus/domain';
+import { DEFAULT_SECTION, TABLE_THRESHOLDS } from '@ocopus/domain/browser';
 import { zonedDayStart } from '../format/date';
 import { minorFromApi } from '../pos/model';
 

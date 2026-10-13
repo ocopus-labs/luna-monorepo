@@ -18,7 +18,7 @@
     type PurchaseOrderLine,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { RECEIVE_OVER_REASONS, RECEIVE_SHORT_REASONS } from '@ocopus/domain';
+  import { RECEIVE_OVER_REASONS, RECEIVE_SHORT_REASONS } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

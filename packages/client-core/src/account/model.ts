@@ -7,7 +7,7 @@ import {
   type FeatureTier,
   type UserDateFormat,
   type UserTimeFormat,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /**
  * The signed-in user's own data (PRD 01 §5.5–5.7, PRD 18 §5.6), read from

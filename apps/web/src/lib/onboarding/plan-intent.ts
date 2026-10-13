@@ -1,4 +1,4 @@
-import { planSlugToTier } from '@ocopus/domain';
+import { planSlugToTier } from '@ocopus/domain/browser';
 
 /**
  * The plan picked on the pricing page (`?plan=` on `/register`, AUTH-FR-10,

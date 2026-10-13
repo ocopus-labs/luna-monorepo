@@ -10,7 +10,7 @@
     type PolicyClient,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { EXPENSE_CATEGORY_COLORS } from '@ocopus/domain';
+  import { EXPENSE_CATEGORY_COLORS } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { ApiError, dateKey, fetchOrderByNumber, formatDateKey, timeZoneLabel } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { getFeatureLabel } from '@ocopus/domain';
+  import { getFeatureLabel } from '@ocopus/domain/browser';
   import { ConnectionIndicator, Icon, Input, PageTabs, cn } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';

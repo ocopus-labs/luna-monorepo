@@ -9,7 +9,7 @@
     type OnDutyEntry,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { getRolePermissions, type UserRole } from '@ocopus/domain';
+  import { getRolePermissions, type UserRole } from '@ocopus/domain/browser';
   import {
     Alert,
     Avatar,

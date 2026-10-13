@@ -1,5 +1,5 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
-import { BULK_SHIFT_MAX, type LeaveStatus } from '@ocopus/domain';
+import { BULK_SHIFT_MAX, type LeaveStatus } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 
 /**

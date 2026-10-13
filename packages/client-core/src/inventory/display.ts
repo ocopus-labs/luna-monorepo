@@ -1,4 +1,4 @@
-import type { BaseUnit } from '@ocopus/domain';
+import type { BaseUnit } from '@ocopus/domain/browser';
 import { formatMoney } from '../format/money';
 import { formatQuantity, unitFactorMilli, unitLabel } from './quantity';
 

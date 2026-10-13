@@ -1,54 +1,45 @@
 import type { BusinessContext } from '@ocopus/client-core';
 import {
-  businessRootRoute,
-  businessRoute,
-  can,
   OWNER_ROLES,
-  type CapabilityReason,
-  type RouteRef,
-} from '@ocopus/domain';
-import { capabilityContext } from '$lib/nav/tenant-nav';
+  uiCapabilities,
+  type AreaCapabilityId,
+  type UiCapabilitySet,
+} from '@ocopus/domain/browser';
 import type { SectionAccess, SettingsAccess, SettingsSectionId } from '$lib/settings/access';
 
 /**
- * Settings capabilities (PRD 16 §2, SET-FR-01/03), evaluated on the server
- * against the generated capability map so every flag matches the API's own
- * guards (`@BusinessRoles`, `@RequireBusinessFeature`, plan, grace). A section
- * is listed when its read route allows the caller; its form is editable when
- * its write route does.
+ * Settings capabilities (PRD 16 §2, SET-FR-01/03), read from the caller's
+ * evaluated capability set (`settings.*`), so every flag matches the API's
+ * own guards (`@BusinessRoles`, `@RequireBusinessFeature`, plan, grace). A
+ * section is listed when its read route allows the caller; its form is
+ * editable when its write route does.
  */
-const b = businessRoute;
-
-export function settingsAccess(context: BusinessContext): SettingsAccess {
-  const ctx = capabilityContext(context);
-  const check = (route: RouteRef, features: string[] = []) =>
-    can(ctx, { route, features, write: route.method !== 'GET' });
-  const section = (read: RouteRef, write: RouteRef, features: string[] = []): SectionAccess => {
-    const r = check(read, features);
-    return {
-      read: r.allowed,
-      reason: r.allowed ? null : (r.reason as CapabilityReason),
-      write: r.allowed && check(write, features).allowed,
-    };
+export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): SettingsAccess {
+  const caps = uiCapabilities(set);
+  const allowed = caps.allowed;
+  const section = (read: AreaCapabilityId, write: AreaCapabilityId = read): SectionAccess => {
+    const r = caps.result(read);
+    return r.allowed
+      ? { read: true, reason: null, write: allowed(write) }
+      : { read: false, reason: r.reason, write: false };
   };
   const isOwner = (OWNER_ROLES as readonly string[]).includes(context.role);
-  const settingsWrite = b('settings', 'PATCH');
 
-  const general = section(settingsWrite, settingsWrite);
+  const general = section('settings.general');
   // The palette is owners only (ROLE_REQUIRED for managers), on the same route.
   const appearance: SectionAccess =
     general.read && isOwner
       ? { read: true, reason: null, write: true }
       : { read: false, reason: general.read ? 'role' : general.reason, write: false };
 
-  const kitchen = section(b('kitchen-stations'), b('kitchen-stations', 'POST'));
-  const kitchenWriteCheck = check(b('kitchen-stations', 'POST'));
-  const loyaltyWriteCheck = check(b('loyalty/settings', 'PUT'));
+  const kitchen = section('settings.kitchen.read', 'settings.kitchen.write');
+  const kitchenWriteCheck = caps.result('settings.kitchen.write');
+  const loyaltyWriteCheck = caps.result('settings.loyalty.write');
   const graceReadOnly =
     (kitchen.read && !kitchenWriteCheck.allowed && kitchenWriteCheck.reason === 'grace_readonly') ||
     (!loyaltyWriteCheck.allowed && loyaltyWriteCheck.reason === 'grace_readonly');
 
-  const apiKeys = section(b('api-keys'), b('api-keys', 'POST'));
+  const apiKeys = section('settings.apiKeys.read', 'settings.apiKeys.write');
   const apiPlan = context.subscription?.planFeatures?.api === true;
 
   const sections: Record<SettingsSectionId, SectionAccess> = {
@@ -56,52 +47,52 @@ export function settingsAccess(context: BusinessContext): SettingsAccess {
     appearance,
     hours: general,
     'payment-methods': general,
-    credentials: section(b('payment-credentials'), b('payment-credentials/:provider', 'PUT')),
-    payments: section(b('qr/settings'), b('qr/settings', 'PUT')),
-    tax: section(b('tax/settings'), b('tax/settings', 'PUT')),
-    'online-ordering': section(b('online-ordering/settings'), b('online-ordering/settings', 'PUT')),
+    credentials: section('settings.credentials.read', 'settings.credentials.write'),
+    payments: section('settings.payments.read', 'settings.payments.write'),
+    tax: section('settings.tax.read', 'settings.tax.write'),
+    'online-ordering': section('settings.onlineOrdering.read', 'settings.onlineOrdering.write'),
     'kitchen-stations': kitchen,
     // The public order board (BE-PUB-01): settings.display through the same
     // PATCH, MANAGER+; on every plan, not tied to the kds feature (D3).
     'order-board': general,
-    loyalty: section(b('loyalty/settings'), b('loyalty/settings', 'PUT')),
+    loyalty: section('settings.loyalty.read', 'settings.loyalty.write'),
     // MANAGER+ only (the read route admits every member; the write route is the gate).
-    inventory: section(b('inventory/settings', 'PUT'), b('inventory/settings', 'PUT')),
+    inventory: section('settings.inventory'),
     // AG-05: Swiggy/Zomato. Every member reads it (the POS sheet); MANAGER+ edits.
-    'online-apps': section(b('settings/aggregators', 'PUT'), b('settings/aggregators', 'PUT')),
+    'online-apps': section('settings.onlineApps'),
     // TAURI-03: paired app installs. MANAGER+ reads and manages them.
-    devices: section(b('devices'), b('devices/pair', 'POST')),
-    features: section(b('features'), b('features/enable', 'POST')),
+    devices: section('settings.devices.read', 'settings.devices.write'),
+    features: section('settings.features.read', 'settings.features.write'),
     'api-keys': apiKeys,
     // Every assistant role reads its own usage (AGENT_ROLES, `ai-assistant`);
     // owners also the whole business (brief §5.10). Nothing to write.
-    'assistant-usage': section(b('agent/usage'), b('agent/usage')),
+    'assistant-usage': section('settings.assistantUsage'),
     // Owners and managers read the plan; only owners change it (platform-admin §8).
-    billing: section(b('billing/subscription'), b('billing/checkout', 'POST')),
+    billing: section('settings.billing.read', 'settings.billing.write'),
   };
 
-  const qr = section(b('ordering/settings'), b('ordering/settings', 'PUT'), ['qr-ordering']);
+  const qr = section('settings.qrOrdering.read', 'settings.qrOrdering.write');
 
   return {
     role: context.role,
     isOwner,
     sections,
-    identityWrite: check(businessRootRoute('PATCH')).allowed,
-    logoWrite: check(b('logo', 'PATCH')).allowed,
+    identityWrite: allowed('settings.identity'),
+    logoWrite: allowed('settings.logo'),
     defaultsWrite: general.write,
-    credentialsVerify: check(b('payment-credentials/:provider/verify', 'POST')).allowed,
-    credentialsDelete: check(b('payment-credentials/:provider', 'DELETE')).allowed,
+    credentialsVerify: allowed('settings.credentials.verify'),
+    credentialsDelete: allowed('settings.credentials.delete'),
     qrOrdering: qr,
-    typeChange: check(b('features/preview-type-change', 'POST')).allowed,
+    typeChange: allowed('settings.typeChange'),
     apiKeysCreate: apiKeys.write && apiPlan,
     apiKeysPlan: apiPlan,
     graceReadOnly,
-    readiness: check(b('payment-credentials/readiness')).allowed,
+    readiness: allowed('settings.readiness'),
     taxRead: sections.tax.read,
     // Our GST invoices (BE-INV-09): owners and the accountant, read-only.
-    billingInvoices: check(b('billing/invoices')).allowed,
+    billingInvoices: allowed('settings.billing.invoices'),
     // PUT is refused for an inactive business (no @AllowInactiveBusiness).
-    billingDetailsWrite: check(b('billing/billing-details', 'PUT')).allowed,
+    billingDetailsWrite: allowed('settings.billing.details'),
     enabledFeatures: context.business.enabledFeatures,
   };
 }

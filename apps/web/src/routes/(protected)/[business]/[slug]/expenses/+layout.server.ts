@@ -5,5 +5,5 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { expenses: null };
-  return { expenses: expensesAccess(data.context) };
+  return { expenses: expensesAccess(data.capabilities) };
 };

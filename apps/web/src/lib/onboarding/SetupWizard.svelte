@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Icon } from '@ocopus/ui';
-  import type { OnboardingStepId } from '@ocopus/domain';
+  import type { OnboardingStepId } from '@ocopus/domain/browser';
   import {
     STORAGE_KEYS,
     browserStorage,

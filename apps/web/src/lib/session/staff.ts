@@ -1,5 +1,5 @@
 import type { QueryClient } from '@tanstack/svelte-query';
-import { CONSENT_TYPES } from '@ocopus/domain';
+import { CONSENT_TYPES } from '@ocopus/domain/browser';
 import {
   STORAGE_KEYS,
   adoptUser,

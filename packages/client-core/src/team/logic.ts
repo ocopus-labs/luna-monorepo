@@ -1,4 +1,4 @@
-import { getEffectivePermissions, getRolePermissions, type UserRole } from '@ocopus/domain';
+import { getEffectivePermissions, getRolePermissions, type UserRole } from '@ocopus/domain/browser';
 import { zonedDayStart } from '../format/date';
 
 /**

@@ -7,7 +7,7 @@
     type ReservationView,
     type TableView,
   } from '@ocopus/client-core';
-  import { RESERVATION_DURATIONS, TABLE_LIMITS } from '@ocopus/domain';
+  import { RESERVATION_DURATIONS, TABLE_LIMITS } from '@ocopus/domain/browser';
   import {
     Button,
     Checkbox,

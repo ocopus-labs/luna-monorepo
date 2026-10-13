@@ -1,4 +1,4 @@
-import { orderCallNumber } from '@ocopus/domain';
+import { orderCallNumber } from '@ocopus/domain/browser';
 import {
   STORAGE_KEYS,
   businessScoped,

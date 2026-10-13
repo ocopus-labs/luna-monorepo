@@ -3,7 +3,7 @@ import {
   SERVICE_REQUEST_COPY,
   SERVICE_REQUEST_LIMITS,
   type ServiceRequestType,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { IconName } from '@ocopus/ui';
 
 /** What the caller may do with guest calls, worked out on the server. */

@@ -20,7 +20,7 @@
     type ShiftInput,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { getRoleRank, isOwnerRole } from '@ocopus/domain';
+  import { getRoleRank, isOwnerRole } from '@ocopus/domain/browser';
   import {
     Avatar,
     Button,

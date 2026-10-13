@@ -14,7 +14,7 @@
 </script>
 
 <script lang="ts">
-  import { FIXTURE_LABELS, type FloorFixtureKind } from '@ocopus/domain';
+  import { FIXTURE_LABELS, type FloorFixtureKind } from '@ocopus/domain/browser';
 
   /**
    * A room fixture drawn as a quiet architectural shape (tables-brief §4.2):

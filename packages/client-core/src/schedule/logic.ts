@@ -1,4 +1,4 @@
-import { BULK_SHIFT_MAX } from '@ocopus/domain';
+import { BULK_SHIFT_MAX } from '@ocopus/domain/browser';
 import { shiftDayKey } from '../team/logic';
 import type { LeaveRequest, RosterEntry, RosterShift, ShiftInput, ShiftTemplate } from './api';
 

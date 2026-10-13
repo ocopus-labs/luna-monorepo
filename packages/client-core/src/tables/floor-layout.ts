@@ -4,7 +4,7 @@ import {
   DEFAULT_FLOOR_AREA_NAME,
   type FloorFixtureKind,
   type TableSeatLayout,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { parseTable, type TableView } from './model';
 
 /**

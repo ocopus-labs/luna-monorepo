@@ -8,7 +8,7 @@
     type DeviceRow,
     type PairingCode,
   } from '@ocopus/client-core';
-  import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain';
+  import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain/browser';
   import {
     Alert,
     Button,

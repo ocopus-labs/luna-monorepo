@@ -1,5 +1,9 @@
 import type { OrderAuditEntry, OrderView } from '@ocopus/client-core';
-import { ITEM_STATUS_META, ORDER_ITEM_CANCEL_REASON_LABELS, statusLabel } from '@ocopus/domain';
+import {
+  ITEM_STATUS_META,
+  ORDER_ITEM_CANCEL_REASON_LABELS,
+  statusLabel,
+} from '@ocopus/domain/browser';
 import { orderStatus } from './format';
 
 /**

@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { TeamInvitationStatus } from '@ocopus/domain';
+import type { TeamInvitationStatus } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import type { PermissionsSavePayload } from './logic';
 

@@ -1,5 +1,5 @@
 import type { IconName } from '@ocopus/ui';
-import type { CapabilityReason } from '@ocopus/domain';
+import type { CapabilityReason } from '@ocopus/domain/browser';
 
 /**
  * Every blocked, refused and failure state of the assistant (assistant brief

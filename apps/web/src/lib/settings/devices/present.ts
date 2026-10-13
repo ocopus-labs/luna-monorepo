@@ -5,7 +5,7 @@ import {
   DEVICE_PLATFORM_LABELS,
   type DeviceMode,
   type DevicePlatform,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { deviceState, relativeSeen, type DeviceRow } from '@ocopus/client-core';
 import type { IconName } from '@ocopus/ui';
 

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { USER_ROLES } from '@ocopus/domain';
+import { USER_ROLES } from '@ocopus/domain/browser';
 import type { BusinessContext } from '@ocopus/client-core';
 import { codeForReason, composerNotice, stateForCode } from './states';
 import { suggestionsFor } from './suggestions';
 import { conversationMarkdown, exportFilename } from './export';
 import { assistantAccess } from '$lib/server/assistant-access';
+import { capabilitySetFor } from '$lib/testing/capability-set';
 
 const owner = { canManage: true, tenant: '/restaurant/masala', businessName: 'Masala Junction' };
 const staff = { ...owner, canManage: false };
@@ -77,9 +78,7 @@ describe('assistant states by code (assistant brief §5.8, AI-FR-03)', () => {
     expect(composerNotice('RATE_LIMITED', { retryInSeconds: 12 })?.line).toBe(
       'Too many messages at once. Try again in 12 s',
     );
-    expect(composerNotice('QUOTA_EXCEEDED', {})?.reason).toBe(
-      'The assistant allowance is used up',
-    );
+    expect(composerNotice('QUOTA_EXCEEDED', {})?.reason).toBe('The assistant allowance is used up');
     expect(composerNotice('TURN_TOO_LARGE', {})?.line).toMatch(/narrower range/);
     expect(composerNotice('UNKNOWN', {})).toBeNull();
   });
@@ -176,19 +175,21 @@ function context(
   } as unknown as BusinessContext;
 }
 
+const gate = (c: BusinessContext) => assistantAccess(c, capabilitySetFor(c));
+
 describe('assistant gate from the capability map (AI-FR-01)', () => {
   it('ACCOUNTANT is refused by role, so no agent call is ever made', () => {
-    const access = assistantAccess(context(USER_ROLES.ACCOUNTANT, ['ai-assistant']));
+    const access = gate(context(USER_ROLES.ACCOUNTANT, ['ai-assistant']));
     expect(access.allowed).toBe(false);
     expect(access.reason).toBe('role');
   });
   it('STAFF with the feature on is allowed and cannot manage', () => {
-    const access = assistantAccess(context(USER_ROLES.STAFF, ['ai-assistant']));
+    const access = gate(context(USER_ROLES.STAFF, ['ai-assistant']));
     expect(access.allowed).toBe(true);
     expect(access.canManage).toBe(false);
   });
   it('feature off is its own reason', () => {
-    const access = assistantAccess(context(USER_ROLES.RESTAURANT_OWNER, []));
+    const access = gate(context(USER_ROLES.RESTAURANT_OWNER, []));
     expect(access.allowed).toBe(false);
     expect(access.canManage).toBe(true);
     expect(access.reason).not.toBe('role');

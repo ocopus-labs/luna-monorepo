@@ -1,7 +1,7 @@
 <script lang="ts">
   import { useNow } from '@ocopus/client-core/svelte';
   import { Alert, Button, Field, Icon, Input, Sheet, cn, type IconName } from '@ocopus/ui';
-  import type { ServiceRequestType } from '@ocopus/domain';
+  import type { ServiceRequestType } from '@ocopus/domain/browser';
   import { GUEST_CALL_OPTIONS, type GuestCallsState } from './guest-calls.svelte';
 
   /**

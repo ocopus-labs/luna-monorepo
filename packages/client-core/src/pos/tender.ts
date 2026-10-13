@@ -1,4 +1,4 @@
-import type { OrderPaymentMethod } from '@ocopus/domain';
+import type { OrderPaymentMethod } from '@ocopus/domain/browser';
 import { currencyMinorDigits } from '../format/money';
 
 /**

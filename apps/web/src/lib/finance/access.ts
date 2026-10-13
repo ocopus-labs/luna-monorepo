@@ -1,4 +1,4 @@
-import { defaultFinancialYearStart, type CapabilityReason } from '@ocopus/domain';
+import { defaultFinancialYearStart, type CapabilityReason } from '@ocopus/domain/browser';
 import { tenantBase } from '$lib/tenant/paths';
 
 /** Payments (finance-brief §3, §5.1), as plain flags from `$lib/server/finance-access`. */

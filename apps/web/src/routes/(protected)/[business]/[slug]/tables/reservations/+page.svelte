@@ -31,7 +31,7 @@
     statusLabel,
     statusTone,
     type ReservationAction,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Button,
     ConfirmDialog,

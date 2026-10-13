@@ -1,0 +1,51 @@
+/**
+ * `@ocopus/domain/browser`: everything a client bundle may ship (TAURI-01,
+ * tauri-offline-brief §3.2). It is the main entry minus the capability
+ * manifest (`generated/capabilities.json`) and the code that evaluates it
+ * (`can()`, the route table, `resolveNav`, `setupCapabilities`, the UI
+ * capability map). Clients read the evaluated set from
+ * `GET /business/:businessId/capabilities` instead (`uiCapabilities`).
+ *
+ * Types from the server-only modules are re-exported as types only, so
+ * nothing from them reaches a bundle. `test/browser-entry.test.ts` keeps
+ * this file's import graph off the manifest.
+ */
+export * from './roles';
+export * from './business-types';
+export * from './feature-registry';
+export * from './resource-labels';
+export * from './orders';
+export * from './order-flow';
+export * from './table-flow';
+export * from './floor-plan';
+export * from './payments';
+export * from './statuses';
+export * from './misc';
+export * from './mcp-scopes';
+export * from './launch-config';
+export * from './errors';
+export * from './nav';
+export * from './onboarding';
+export * from './palettes';
+export * from './preferences';
+export * from './tables';
+export * from './floor-geometry';
+export * from './settings';
+export * from './team';
+export * from './finance';
+export * from './inventory';
+export * from './customers';
+export * from './campaigns';
+export * from './billing';
+export * from './display';
+export * from './assistant';
+export * from './api-keys';
+export * from './invoice-number';
+export * from './aggregators';
+export * from './service-requests';
+export * from './devices';
+export * from './ui-capability-set';
+export type * from './capabilities';
+export type * from './can';
+export type * from './nav-capabilities';
+export type * from './ui-capabilities';

@@ -11,7 +11,7 @@
     type WaitlistEntryView,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { TABLE_THRESHOLDS, waitTone, waitlistActions } from '@ocopus/domain';
+  import { TABLE_THRESHOLDS, waitTone, waitlistActions } from '@ocopus/domain/browser';
   import {
     Badge,
     Button,

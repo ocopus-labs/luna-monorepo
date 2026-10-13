@@ -1,7 +1,7 @@
 <script lang="ts">
   import { formatDayKey, leaveDayCount, requestLeave } from '@ocopus/client-core';
   import { useQueryClient } from '@ocopus/client-core/svelte';
-  import { LEAVE_TYPE_SUGGESTIONS, TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { LEAVE_TYPE_SUGGESTIONS, TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, Button, Field, Input, Sheet, Textarea, toast } from '@ocopus/ui';
   import { teamErrorMessage } from './errors';
   import { refreshSchedule } from './schedule';

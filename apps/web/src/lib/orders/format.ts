@@ -14,7 +14,7 @@ import {
   ORDER_STATUS_META,
   statusLabel,
   statusTone,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { ORDER_TYPE_LABELS } from '$lib/pos/access';
 
 /** The number staff call out: the day's "27" (BE-ORD-11), or "C2D4" for older orders. */

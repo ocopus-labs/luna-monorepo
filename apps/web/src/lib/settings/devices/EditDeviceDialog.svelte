@@ -1,6 +1,6 @@
 <script lang="ts">
   import { toPresentedError, updateDevice, type DeviceRow } from '@ocopus/client-core';
-  import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain';
+  import { DEVICE_LIMITS, type DeviceMode } from '@ocopus/domain/browser';
   import { Alert, Button, Dialog, Field, Input, RadioGroup } from '@ocopus/ui';
   import type { SettingsWorkspace } from '$lib/settings/context.svelte';
   import { MODE_OPTIONS } from './present';
