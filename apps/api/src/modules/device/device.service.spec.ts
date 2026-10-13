@@ -72,6 +72,7 @@ function setup() {
       deleteMany: jest.fn(async () => ({ count: 2 })),
       findMany: jest.fn(async () => []),
     },
+    pushSubscription: { deleteMany: jest.fn(async () => ({ count: 1 })) },
     user: { findMany: jest.fn(async () => []) },
     auditLog: { create: jest.fn() },
     platformAuditLog: { create: jest.fn() },
@@ -335,6 +336,10 @@ describe('revoke', () => {
       data: { revokedAt: NOW, revokedBy: 'mgr', wipeRequestedAt: NOW },
     });
     expect(prisma.session.deleteMany).toHaveBeenCalledWith({
+      where: { deviceId: 'dev-1' },
+    });
+    // NAT-02 review M3: its push subscriptions go in the same transaction.
+    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
       where: { deviceId: 'dev-1' },
     });
     expect(prisma.auditLog.create.mock.calls[0][0].data).toMatchObject({

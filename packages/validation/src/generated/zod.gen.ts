@@ -6177,6 +6177,92 @@ export const zPurchaseOrderResponseDto = z.object({
     purchaseOrder: zPurchaseOrderDto
 });
 
+export const zPushChannelsDto = z.object({
+    apns: z.boolean(),
+    fcm: z.boolean(),
+    webpush: z.boolean()
+});
+
+export const zPushConfigResponseDto = z.object({
+    channels: zPushChannelsDto,
+    enabled: z.boolean(),
+    vapidPublicKey: z.string().nullable()
+});
+
+export const zPushDeviceDto = z.object({
+    appVersion: z.string().nullable(),
+    browser: z.enum([
+        'chrome',
+        'edge',
+        'firefox',
+        'safari',
+        'samsung',
+        'other'
+    ]).optional(),
+    businessIds: z.array(z.string()),
+    channel: z.enum([
+        'webpush',
+        'fcm',
+        'apns'
+    ]),
+    createdAt: z.iso.datetime(),
+    deviceId: z.string().nullable(),
+    deviceLabel: z.string(),
+    disabled: z.boolean(),
+    failureCount: z.number(),
+    id: z.string(),
+    lastSuccessAt: z.iso.datetime().nullable(),
+    platform: z.enum([
+        'android',
+        'ios',
+        'ipados',
+        'macos',
+        'windows',
+        'linux',
+        'chromeos',
+        'other'
+    ]),
+    standalone: z.boolean()
+});
+
+export const zPushEventPrefDto = z.object({
+    default: z.boolean(),
+    description: z.string(),
+    enabled: z.boolean(),
+    id: z.string(),
+    key: z.enum([
+        'qr_waiting',
+        'manager_approval',
+        'order_ready',
+        'count_variance',
+        'low_stock',
+        'waiter_call',
+        'daily_summary',
+        'approval_request',
+        'device_attention'
+    ]),
+    label: z.string()
+});
+
+export const zPushBusinessPrefsDto = z.object({
+    businessId: z.string(),
+    enabled: z.boolean(),
+    events: z.array(zPushEventPrefDto),
+    quietEnd: z.string().nullable(),
+    quietStart: z.string().nullable(),
+    subscriptionId: z.string(),
+    timezone: z.string()
+});
+
+export const zPushKeysDto = z.object({
+    auth: z.string().min(16).max(32),
+    p256dh: z.string().min(80).max(100)
+});
+
+export const zPushTestResponseDto = z.object({
+    queued: z.boolean()
+});
+
 export const zQuantityInputDto = z.object({
     qty: z.number().gte(0).lte(100000000),
     unit: z.string()
@@ -6634,6 +6720,15 @@ export const zRejectOrderResponseDto = z.object({
 
 export const zRemoveDeviceTokenDto = z.object({
     token: z.string()
+});
+
+export const zRemovePushAddressDto = z.object({
+    endpoint: z.string().max(1024).optional(),
+    token: z.string().max(4096).optional()
+});
+
+export const zRenamePushSubscriptionDto = z.object({
+    deviceLabel: z.string().min(1)
 });
 
 export const zRenderCampaignDto = z.object({
@@ -9077,6 +9172,13 @@ export const zUpdatePurchaseOrderDto = z.object({
     supplierId: z.string().nullish()
 });
 
+export const zUpdatePushBusinessPrefsDto = z.object({
+    enabled: z.boolean(),
+    events: z.record(z.string(), z.boolean()),
+    quietEnd: z.string().nullish(),
+    quietStart: z.string().nullish()
+});
+
 export const zUpdateReservationDto = z.object({
     customerEmail: z.email().max(254).optional(),
     customerName: z.string().max(120).optional(),
@@ -9269,6 +9371,40 @@ export const zUploadedImageResponseDto = z.object({
     height: z.number().optional(),
     url: z.string(),
     width: z.number().optional()
+});
+
+export const zUpsertPushSubscriptionDto = z.object({
+    appVersion: z.string().regex(/^[0-9A-Za-z.+() -]{1,32}$/).optional(),
+    browser: z.enum([
+        'chrome',
+        'edge',
+        'firefox',
+        'safari',
+        'samsung',
+        'other'
+    ]).optional(),
+    channel: z.enum([
+        'webpush',
+        'fcm',
+        'apns'
+    ]),
+    deviceId: z.uuid().optional(),
+    deviceLabel: z.string().min(1),
+    endpoint: z.url().max(1024).optional(),
+    expirationTime: z.number().nullish(),
+    keys: zPushKeysDto.optional(),
+    platform: z.enum([
+        'android',
+        'ios',
+        'ipados',
+        'macos',
+        'windows',
+        'linux',
+        'chromeos',
+        'other'
+    ]),
+    standalone: z.boolean().optional(),
+    token: z.string().min(32).max(4096).optional()
 });
 
 export const zUsedInRowDto = z.object({
@@ -13576,6 +13712,29 @@ export const zPurchaseOrderControllerMarkSentPath = z.object({
 
 export const zPurchaseOrderControllerMarkSentResponse = zPurchaseOrderResponseDto;
 
+export const zPushBusinessControllerRemovePath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPushBusinessControllerRemoveResponse = z.void();
+
+export const zPushBusinessControllerGetPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPushBusinessControllerGetResponse = zPushBusinessPrefsDto;
+
+export const zPushBusinessControllerPutBody = zUpdatePushBusinessPrefsDto;
+
+export const zPushBusinessControllerPutPath = z.object({
+    businessId: z.string(),
+    id: z.string()
+});
+
+export const zPushBusinessControllerPutResponse = zPushBusinessPrefsDto;
+
 export const zQrControllerGeneratePaymentQrBody = zGeneratePaymentQrDto;
 
 export const zQrControllerGeneratePaymentQrPath = z.object({
@@ -14756,6 +14915,38 @@ export const zUnsubscribeControllerUnsubscribePath = z.object({
 });
 
 export const zUnsubscribeControllerUnsubscribeResponse = zUnsubscribeResultDto;
+
+export const zPushControllerConfigResponse = zPushConfigResponseDto;
+
+export const zPushControllerRemoveByAddressBody = zRemovePushAddressDto;
+
+export const zPushControllerRemoveByAddressResponse = z.void();
+
+export const zPushControllerListResponse = z.array(zPushDeviceDto);
+
+export const zPushControllerUpsertBody = zUpsertPushSubscriptionDto;
+
+export const zPushControllerUpsertResponse = zPushDeviceDto;
+
+export const zPushControllerRemovePath = z.object({
+    id: z.string()
+});
+
+export const zPushControllerRemoveResponse = z.void();
+
+export const zPushControllerRenameBody = zRenamePushSubscriptionDto;
+
+export const zPushControllerRenamePath = z.object({
+    id: z.string()
+});
+
+export const zPushControllerRenameResponse = zPushDeviceDto;
+
+export const zPushControllerTestPath = z.object({
+    id: z.string()
+});
+
+export const zPushControllerTestResponse = zPushTestResponseDto;
 
 export const zSubscriptionControllerBusinessesResponse = zAccountBillingResponseDto;
 

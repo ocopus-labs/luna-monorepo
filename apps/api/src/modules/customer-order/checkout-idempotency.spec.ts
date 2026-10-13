@@ -155,6 +155,7 @@ function world(
         ),
       ),
   };
+  const events = { emit: jest.fn() };
   const online = new OnlineOrderService(
     store.client,
     gateway as never,
@@ -168,6 +169,8 @@ function world(
     none,
     none,
     none,
+    undefined,
+    events as never,
   );
   const qr = new CustomerOrderService(
     store.client,
@@ -176,8 +179,11 @@ function world(
     usage as never,
     none,
     tax as never,
+    undefined,
+    undefined,
+    events as never,
   );
-  return { store, insertOrder, usage, gateway, online, qr, credentials };
+  return { store, insertOrder, usage, gateway, online, qr, credentials, events };
 }
 
 const onlineBody = (quantity = 1) =>
@@ -594,6 +600,18 @@ describe('tracking token column (indexed guest lookup)', () => {
   const uuid =
     /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 
+  it('QR place asks for an E1 push to whoever can accept it (order.awaiting_approval)', async () => {
+    const { qr, events } = world();
+    const placed = await qr.placeCustomerOrder('shop', qrBody());
+    expect(events.emit).toHaveBeenCalledWith(
+      'order.awaiting_approval',
+      expect.objectContaining({ orderId: placed.order.id }),
+    );
+    // Ids only: the push path never receives the cart, customer or total.
+    const payload = events.emit.mock.calls.find((c) => c[0] === 'order.awaiting_approval')?.[1];
+    expect(Object.keys(payload).sort()).toEqual(['businessId', 'orderId']);
+  });
+
   it('QR place writes the token to the column and keeps the JSON copy', async () => {
     const { store, qr } = world();
     const placed = await qr.placeCustomerOrder('shop', qrBody());
@@ -635,5 +653,59 @@ describe('tracking token column (indexed guest lookup)', () => {
     const onlineRetry = await online.checkout('shop', onlineBody());
     expect(qrRetry.trackingToken).toBe(qrFirst.trackingToken);
     expect(onlineRetry.trackingToken).toBe(onlineFirst.trackingToken);
+  });
+});
+
+describe('push: order.awaiting_approval (NAT-02 review)', () => {
+  const awaiting = (events: { emit: jest.Mock }) =>
+    events.emit.mock.calls.filter((c) => c[0] === 'order.awaiting_approval');
+
+  it('online placement emits it once with exactly {businessId, orderId}', async () => {
+    const { online, events } = world();
+    const placed = await online.checkout('shop', onlineBody());
+    const calls = awaiting(events);
+    expect(calls).toHaveLength(1);
+    expect(Object.keys(calls[0][1]).sort()).toEqual(['businessId', 'orderId']);
+    expect(calls[0][1].orderId).toBe(placed.order.id);
+  });
+
+  it('a replayed checkout (early key) emits no second event, QR and online', async () => {
+    const a = world();
+    await a.online.checkout('shop', onlineBody());
+    await a.online.checkout('shop', onlineBody());
+    expect(awaiting(a.events)).toHaveLength(1);
+    const b = world();
+    await b.qr.placeCustomerOrder('shop', qrBody());
+    await b.qr.placeCustomerOrder('shop', qrBody());
+    expect(awaiting(b.events)).toHaveLength(1);
+  });
+
+  it('a lost race (P2002 → the winner) emits nothing for the loser, QR and online', async () => {
+    const a = world();
+    await a.online.checkout('shop', onlineBody());
+    const b = world();
+    b.store.beforeNextCreate(() => b.insertOrder({ ...a.store.orders[0] }));
+    await b.online.checkout('shop', onlineBody());
+    expect(awaiting(b.events)).toHaveLength(0);
+
+    const c = world();
+    await c.qr.placeCustomerOrder('shop', qrBody());
+    const d = world();
+    d.store.beforeNextCreate(() => d.insertOrder({ ...c.store.orders[0] }));
+    await d.qr.placeCustomerOrder('shop', qrBody());
+    expect(awaiting(d.events)).toHaveLength(0);
+  });
+
+  it('a throwing emit still returns the placed order', async () => {
+    const { qr, online, events } = world();
+    events.emit.mockImplementation(() => {
+      throw new Error('listener blew up');
+    });
+    await expect(qr.placeCustomerOrder('shop', qrBody())).resolves.toMatchObject({
+      order: expect.objectContaining({ status: 'pending_approval' }),
+    });
+    await expect(online.checkout('shop', onlineBody())).resolves.toMatchObject({
+      order: expect.anything(),
+    });
   });
 });

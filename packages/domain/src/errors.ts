@@ -1055,6 +1055,36 @@ export const ERROR_CODES = {
     area: 'notifications',
     description: 'No such summary recipient at this business (or, on the account route, for this user).',
   },
+  // Push notifications (pwa-brief §6.5, native-apps-brief §6.2).
+  PUSH_ENDPOINT_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: 'notifications',
+    description:
+      'The Web Push endpoint is not on a known push service (FCM, Mozilla, Windows, Apple). The allow-list guards against server-side request forgery.',
+  },
+  PUSH_EVENT_NOT_ALLOWED: {
+    httpStatus: 400,
+    area: 'notifications',
+    description:
+      "An alert key that doesn't exist, isn't offered yet, or that the caller's role can't receive here (STAFF never get stock variance or the daily summary). `details.events` lists them.",
+  },
+  PUSH_SUBSCRIPTION_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'notifications',
+    description: "No such alert subscription for the signed-in user (another user's id answers the same).",
+  },
+  PUSH_DEVICE_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      "The subscription's app runs on a shared device paired to another business (or a revoked one), so it can't take this business's alerts.",
+  },
+  PUSH_CHANNEL_UNAVAILABLE: {
+    httpStatus: 503,
+    area: 'notifications',
+    description:
+      'The server has no credentials for this push channel (VAPID, FCM service account or APNs key), so it would never deliver. Clients hide push when `GET /push/config` says so.',
+  },
   RECIPIENT_PHONE_INVALID: {
     httpStatus: 400,
     area: 'notifications',

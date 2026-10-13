@@ -35,3 +35,12 @@ ALTER TABLE "devices" DROP CONSTRAINT "devices_restaurant_id_fkey";
 ALTER TABLE "devices" DROP CONSTRAINT "devices_user_id_fkey";
 
 ALTER TABLE "session" DROP CONSTRAINT "session_deviceId_fkey";
+
+-- Push subscriptions (push_subscriptions, PUSH-01′/NAT-02): user and tenant
+-- FKs with no Prisma relation fields, so User and Restaurant carry no
+-- back-relations; and who accepted an order.
+ALTER TABLE "orders" DROP CONSTRAINT "orders_accepted_by_id_fkey";
+
+ALTER TABLE "push_subscription_businesses" DROP CONSTRAINT "push_subscription_businesses_restaurant_id_fkey";
+
+ALTER TABLE "push_subscriptions" DROP CONSTRAINT "push_subscriptions_user_id_fkey";

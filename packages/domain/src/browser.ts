@@ -45,6 +45,7 @@ export * from './aggregators';
 export * from './service-requests';
 export * from './daily-summary';
 export * from './devices';
+export * from './push';
 export * from './ui-capability-set';
 export type * from './capabilities';
 export type * from './can';

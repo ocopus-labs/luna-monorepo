@@ -1,3 +1,5 @@
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitServiceRequestCreated } from 'src/lib/events/push.events';
 import {
   BadRequestException,
   ConflictException,
@@ -173,6 +175,7 @@ export class ServiceRequestService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly gateway?: OrderGateway,
+    @Optional() private readonly events?: EventEmitter2,
   ) {}
 
   // ── Guest ────────────────────────────────────────────────────────────────
@@ -478,6 +481,8 @@ export class ServiceRequestService {
       [row],
       SERVICE_REQUEST_SOCKET_EVENTS.requested,
     );
+    // Push E6 to the floor staff on shift (never throws).
+    emitServiceRequestCreated(this.events, restaurantId, row.id);
     return { request: this.guestView(row, deviceHash), deduplicated: false };
   }
 

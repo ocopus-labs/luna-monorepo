@@ -65,6 +65,7 @@ import { KitchenStationModule } from './modules/kitchen-station';
 import { ManagerApprovalModule } from './modules/manager-approval';
 import { HealthModule } from './modules/health';
 import { NotificationModule } from './modules/notification';
+import { PushModule } from './modules/push';
 import { CouponModule } from './modules/coupon';
 import { ReviewModule } from './modules/review';
 import { ReceiptDeliveryModule } from './modules/receipt';
@@ -177,6 +178,7 @@ import { CapabilitiesModule } from './modules/capabilities';
     ManagerApprovalModule,
     HealthModule,
     NotificationModule,
+    PushModule,
     CouponModule,
     ReviewModule,
     ReceiptDeliveryModule,

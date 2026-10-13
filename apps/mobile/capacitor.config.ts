@@ -39,6 +39,12 @@ const config: CapacitorConfig = {
       // as --safe-area-inset-* (the web shell already uses env(safe-area-*)).
       insetsHandling: 'css',
     },
+    PushNotifications: {
+      // NAT-02: in the foreground the app shows its own toast (apps/web
+      // $lib/native/push.ts), so the OS banner stays off (iOS; Android never
+      // shows one for a foreground FCM message).
+      presentationOptions: [],
+    },
   },
 };
 

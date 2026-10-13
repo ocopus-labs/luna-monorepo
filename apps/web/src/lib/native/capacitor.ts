@@ -25,8 +25,12 @@ import {
  * - App Links (`appUrlOpen` and the link the app was launched with);
  * - status/navigation bar colours that follow the page's theme.
  *
- * Push (NAT-02), printing (NAT-05) and device modes / kiosk (NAT-04, NAT-06)
- * hook in here later; nothing for them yet.
+ * - push (NAT-02): notification channels and the tap / foreground listeners
+ *   (`./push`, its own lazy chunk), started before the launch URL is read so
+ *   a tap that launched the app is delivered.
+ *
+ * Printing (NAT-05) and device modes / kiosk (NAT-04, NAT-06) hook in here
+ * later.
  */
 
 /**
@@ -138,6 +142,8 @@ export async function startCapacitorShell(): Promise<void> {
     else if (action === 'history-back') history.back();
     else void App.exitApp();
   });
+
+  await import('./push').then((push) => push.startNativePush()).catch(() => undefined);
 
   await App.addListener('appUrlOpen', ({ url }) => void openLink(url));
   const launch = await App.getLaunchUrl().catch(() => undefined);

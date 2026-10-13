@@ -3354,6 +3354,12 @@ export class OrderService {
             ...(dto.status === 'completed' && {
               actualCompletionTime: new Date(),
             }),
+            // PUSH-05: the acceptor gets "Order ready" (E3) for a QR order.
+            // Keyed on the transition, so accept, PATCH …/status and the MCP
+            // tool all record it; a public cancel has no staff actor.
+            ...(existing.status === 'pending_approval' &&
+              dto.status === 'active' &&
+              auditUserId && { acceptedById: auditUserId }),
           },
         });
         if (written.count !== 1) {
