@@ -760,6 +760,11 @@
         "reason": null,
         "write": true
       },
+      "notifications": {
+        "read": true,
+        "reason": null,
+        "write": false
+      },
       "payment-methods": {
         "read": true,
         "reason": null,

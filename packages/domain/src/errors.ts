@@ -31,6 +31,7 @@ export type ErrorArea =
   | 'inventory'
   | 'customer'
   | 'assistant'
+  | 'notifications'
   | 'devices'
   | 'socket';
 
@@ -1030,6 +1031,90 @@ export const ERROR_CODES = {
     httpStatus: 404,
     area: 'tables',
     description: 'No such call at this business (or, on the guest route, at this table from this device).',
+  },
+  // The owner's daily summary on WhatsApp / email (restroiq-gaps-brief §1, WA-03..WA-06).
+  RECIPIENT_ROLE_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      'The member is not an owner, manager or accountant (or is no longer an active member), so they cannot receive the daily summary. STAFF never receive money figures.',
+  },
+  RECIPIENT_LIMIT_REACHED: {
+    httpStatus: 409,
+    area: 'notifications',
+    description:
+      "The plan's recipient cap (Free 2 by email, Starter 2, Growth 5, Pro 10) or the 5 waiting-for-code limit is reached. `details` = {limit, kind: plan|pending, tier}.",
+  },
+  RECIPIENT_EXISTS: {
+    httpStatus: 409,
+    area: 'notifications',
+    description: "That number (or that member's email) already receives the daily summary for this business.",
+  },
+  RECIPIENT_NOT_FOUND: {
+    httpStatus: 404,
+    area: 'notifications',
+    description: 'No such summary recipient at this business (or, on the account route, for this user).',
+  },
+  RECIPIENT_PHONE_INVALID: {
+    httpStatus: 400,
+    area: 'notifications',
+    description: 'The WhatsApp number is not a valid phone number (with country code, +91 by default).',
+  },
+  RECIPIENT_CODE_INVALID: {
+    httpStatus: 400,
+    area: 'notifications',
+    description: 'The 6-digit code is wrong. `details.attemptsLeft` says how many tries remain (5 in all).',
+  },
+  RECIPIENT_CODE_EXPIRED: {
+    httpStatus: 400,
+    area: 'notifications',
+    description:
+      'The code is older than 10 minutes, was tried 5 times, or none was sent. Send a new code.',
+  },
+  RECIPIENT_VERIFY_SELF_ONLY: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      'A WhatsApp number is verified only by the member it is filed under, signed in as themselves (Account › Notifications). Whoever added them cannot enter or resend the code.',
+  },
+  RECIPIENT_RESEND_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Three codes were sent to this number in the last hour. `retryAfter` (seconds) is in the body.',
+  },
+  RECIPIENT_STOPPED: {
+    httpStatus: 409,
+    area: 'notifications',
+    description:
+      'The recipient stopped the summaries (STOP on WhatsApp or Stop in their account). Remove and add them again to send a new code.',
+  },
+  WHATSAPP_UNAVAILABLE: {
+    httpStatus: 503,
+    area: 'notifications',
+    description:
+      'WhatsApp sending is not set up on this server yet (WA-01). Email recipients still work.',
+  },
+  WHATSAPP_SEND_FAILED: {
+    httpStatus: 502,
+    area: 'notifications',
+    description:
+      'WhatsApp refused or failed the message (`details.reason`: invalid_recipient, rate_limited, template, auth, transient). Nothing was charged to the business.',
+  },
+  DAILY_SUMMARY_NO_RECIPIENT: {
+    httpStatus: 409,
+    area: 'notifications',
+    description: "'Send me a test' needs you to be an active recipient of this business's summary first.",
+  },
+  DAILY_SUMMARY_TEST_LIMIT: {
+    httpStatus: 429,
+    area: 'rate-limit',
+    description: 'Three test summaries were sent today. `retryAfter` (seconds) is in the body.',
+  },
+  // WA-09: the Twilio WhatsApp receipt path is retired; receipts go by email until phase B.
+  RECEIPT_CHANNEL_UNAVAILABLE: {
+    httpStatus: 400,
+    area: 'orders',
+    description: 'Receipts on WhatsApp are not available yet; send the receipt by email.',
   },
   // `PREPAYMENT_PENDING` is retired with BE-OO-30 (qr-ordering-simple-brief
   // BE-QR-01): a table-QR order is paid at the end, and payment never gates

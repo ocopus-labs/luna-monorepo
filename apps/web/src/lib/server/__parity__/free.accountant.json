@@ -467,6 +467,11 @@
         "reason": "role",
         "write": false
       },
+      "notifications": {
+        "read": false,
+        "reason": "role",
+        "write": false
+      },
       "payment-methods": {
         "read": false,
         "reason": "role",

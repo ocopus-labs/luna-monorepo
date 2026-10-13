@@ -327,6 +327,9 @@ export const UI_CAPABILITIES = {
   /** MANAGER+: the read route admits every member, so the write route is the gate. */
   'settings.inventory': op('inventory/settings', 'PUT'),
   'settings.onlineApps': op('settings/aggregators', 'PUT'),
+  // The owner's daily summary (restroiq-gaps-brief §1.8): MANAGER+ only.
+  'settings.notifications.read': op('notifications/daily-summary'),
+  'settings.notifications.write': op('notifications/daily-summary', 'PUT'),
   /** TAURI-03: paired app installs, MANAGER+. */
   'settings.devices.read': op('devices'),
   'settings.devices.write': op('devices/pair', 'POST'),

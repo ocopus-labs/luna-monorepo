@@ -465,6 +465,7 @@ describe('plans v2: tier feature lists from the registry', () => {
         'Coupons',
         'Reservations and waitlist',
         'Expenses, with the GST return',
+        'Daily summary on WhatsApp',
         'Staff scheduling',
       ],
     });

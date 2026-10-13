@@ -11,6 +11,7 @@ export type SettingsSectionId =
   | 'general'
   | 'appearance'
   | 'hours'
+  | 'notifications'
   | 'payment-methods'
   | 'credentials'
   | 'payments'
@@ -106,6 +107,13 @@ export const SETTINGS_RAIL: readonly RailGroup[] = [
         path: '/hours',
         icon: 'time',
         description: 'When you take orders',
+      },
+      {
+        id: 'notifications',
+        label: 'Notifications',
+        path: '/notifications',
+        icon: 'notifications',
+        description: 'The daily summary and who gets it',
       },
     ],
   },

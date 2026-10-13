@@ -38,6 +38,10 @@ import {
   billingNoticeTemplate,
   type BillingNoticeData,
 } from './templates/billing-notice.template';
+import {
+  dailySummaryEmailTemplate,
+  type DailySummaryEmailData,
+} from './templates/daily-summary.template';
 
 /**
  * Thrown while Resend reports its daily/monthly quota exhausted (and on the
@@ -445,6 +449,32 @@ export class MailService implements OnModuleInit {
    * `send`, so `MAIL_DELIVERY=off` suppresses it; `suppressed` in the result
    * lets the notice job record that without resending later.
    */
+  /** The owner's daily summary as rendered email (preview and send, WA-06). */
+  renderDailySummary(data: DailySummaryEmailData): {
+    subject: string;
+    html: string;
+    text: string;
+  } {
+    return dailySummaryEmailTemplate(data, this.templateConfig);
+  }
+
+  /** Send the daily summary; `idempotencyKey` is the delivery row id. */
+  async sendDailySummary(
+    email: string,
+    data: DailySummaryEmailData,
+    idempotencyKey?: string,
+  ): Promise<SendEmailResponse> {
+    const template = this.renderDailySummary(data);
+    return this.send({
+      to: email,
+      subject: template.subject,
+      html: template.html,
+      text: template.text,
+      fromName: data.businessName,
+      idempotencyKey,
+    });
+  }
+
   async sendBillingNotice(
     email: string,
     data: BillingNoticeData,

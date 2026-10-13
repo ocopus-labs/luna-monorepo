@@ -17,6 +17,7 @@
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsSection from '$lib/account/SettingsSection.svelte';
   import DeviceAppSection from '$lib/pwa/DeviceAppSection.svelte';
+  import DailySummarySubscriptions from '$lib/account/DailySummarySubscriptions.svelte';
   import { publicEnv } from '$lib/env';
   import { CONSENT_VERSION, browserStaffClient } from '$lib/session/staff';
   import type { PageProps } from './$types';
@@ -287,3 +288,9 @@
     >
   </div>
 </form>
+
+<!-- The owner's daily summary (restroiq-gaps-brief §1.8): Stop per business,
+     acted on at once (outside the Save form). -->
+<div class="flex flex-col pt-6">
+  <DailySummarySubscriptions />
+</div>

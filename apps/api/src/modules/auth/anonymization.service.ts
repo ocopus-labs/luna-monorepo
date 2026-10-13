@@ -110,6 +110,10 @@ export class AnonymizationService {
         await eraseCustomerPii(tx, { restaurantIds: businessIds }, null);
       }
 
+      // 3b. Daily summary recipients (their phone or email, R7): deleted, so
+      // nothing more is sent (deliveries cascade).
+      await tx.notificationRecipient.deleteMany({ where: { userId } });
+
       // 4. Delete auth artifacts
       await tx.session.deleteMany({ where: { userId } });
       await tx.account.deleteMany({ where: { userId } });

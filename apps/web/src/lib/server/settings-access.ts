@@ -46,6 +46,9 @@ export function settingsAccess(context: BusinessContext, set: UiCapabilitySet): 
     general,
     appearance,
     hours: general,
+    // The owner's daily summary (restroiq-gaps-brief §1.8): MANAGER+ only,
+    // since it carries sales; STAFF never see it (the API 403s them too).
+    notifications: section('settings.notifications.read', 'settings.notifications.write'),
     'payment-methods': general,
     credentials: section('settings.credentials.read', 'settings.credentials.write'),
     payments: section('settings.payments.read', 'settings.payments.write'),

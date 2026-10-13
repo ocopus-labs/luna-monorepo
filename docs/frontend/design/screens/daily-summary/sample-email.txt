@@ -1,0 +1,16 @@
+Subject: Apla Adda · Mon 12 Oct: net sales ₹9,810
+
+Apla Adda: Mon 12 Oct
+
+Net sales: ₹9,810 (↑ 33% vs last Mon)
+Orders: 28 · Avg ₹350.36 · Cancelled 1
+Top items: Veg thali ×18, Sweet lassi ×13, Paneer tikka ×12
+Payments: Cash ₹5,960 · UPI ₹1,650 · Card ₹1,080
+Via apps: ₹1,120 from 2 orders (in net sales)
+Cash drawer: Short ₹220 (closed by Ravi 11:42 pm)
+Low stock: Paneer, Coriander +2 more
+
+Figures are for the business day, net of refunds.
+Open dashboard: http://localhost:5194/restaurant/apla-adda-1/dashboard
+
+Stop these emails: http://localhost:5194/dashboard/notifications

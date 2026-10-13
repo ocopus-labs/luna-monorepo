@@ -359,6 +359,11 @@
         "reason": "business_blocked",
         "write": false
       },
+      "notifications": {
+        "read": false,
+        "reason": "business_blocked",
+        "write": false
+      },
       "payment-methods": {
         "read": false,
         "reason": "business_blocked",

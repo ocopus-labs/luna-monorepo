@@ -175,6 +175,7 @@ export * from './storefront/api';
 export * from './storefront/tracker';
 export * from './settings/model';
 export * from './settings/api';
+export * from './settings/daily-summary';
 export * from './settings/logic';
 export * from './devices/api';
 export * from './team/api';

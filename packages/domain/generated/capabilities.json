@@ -8,12 +8,13 @@
     "webhook/stripe",
     "webhook/stripe/{*path}",
     "webhook/rzp-billing",
+    "webhook/whatsapp",
     "health",
     "health/{*path}",
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 691,
+  "routeCount": 708,
   "routes": [
     {
       "method": "GET",
@@ -159,6 +160,121 @@
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/account/notifications/daily-summaries",
+      "routePath": "/account/notifications/daily-summaries",
+      "controller": "AccountDailySummaryController",
+      "handler": "list",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/number",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/number",
+      "controller": "AccountDailySummaryController",
+      "handler": "addNumber",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 5,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/resend",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/resend",
+      "controller": "AccountDailySummaryController",
+      "handler": "resend",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/stop",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/stop",
+      "controller": "AccountDailySummaryController",
+      "handler": "stop",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/account/notifications/daily-summaries/:recipientId/verify",
+      "routePath": "/account/notifications/daily-summaries/:recipientId/verify",
+      "controller": "AccountDailySummaryController",
+      "handler": "verify",
+      "file": "src/modules/daily-summary/account-daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
       "skipThrottle": false,
       "cacheTtlSeconds": null
     },
@@ -10094,6 +10210,127 @@
       "cacheTtlSeconds": null
     },
     {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/notifications/daily-summary",
+      "routePath": "/business/:businessId/notifications/daily-summary",
+      "controller": "DailySummaryController",
+      "handler": "getSettings",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "PUT",
+      "path": "/api/v1/business/:businessId/notifications/daily-summary",
+      "routePath": "/business/:businessId/notifications/daily-summary",
+      "controller": "DailySummaryController",
+      "handler": "updateSettings",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/notifications/daily-summary/preview",
+      "routePath": "/business/:businessId/notifications/daily-summary/preview",
+      "controller": "DailySummaryController",
+      "handler": "preview",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/notifications/daily-summary/test",
+      "routePath": "/business/:businessId/notifications/daily-summary/test",
+      "controller": "DailySummaryController",
+      "handler": "test",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 5,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
       "method": "DELETE",
       "path": "/api/v1/business/:businessId/notifications/device-token",
       "routePath": "/business/:businessId/notifications/device-token",
@@ -10166,6 +10403,190 @@
       "platformRoles": null,
       "permissions": null,
       "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/notifications/recipients",
+      "routePath": "/business/:businessId/notifications/recipients",
+      "controller": "DailySummaryController",
+      "handler": "list",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/notifications/recipients",
+      "routePath": "/business/:businessId/notifications/recipients",
+      "controller": "DailySummaryController",
+      "handler": "create",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/v1/business/:businessId/notifications/recipients/:recipientId",
+      "routePath": "/business/:businessId/notifications/recipients/:recipientId",
+      "controller": "DailySummaryController",
+      "handler": "remove",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/notifications/recipients/:recipientId/resend",
+      "routePath": "/business/:businessId/notifications/recipients/:recipientId/resend",
+      "controller": "DailySummaryController",
+      "handler": "resend",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/notifications/recipients/:recipientId/verify",
+      "routePath": "/business/:businessId/notifications/recipients/:recipientId/verify",
+      "controller": "DailySummaryController",
+      "handler": "verify",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "default": {
+          "limit": 10,
+          "ttl": 60000
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/notifications/recipients/members",
+      "routePath": "/business/:businessId/notifications/recipients/members",
+      "controller": "DailySummaryController",
+      "handler": "members",
+      "file": "src/modules/daily-summary/daily-summary.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [
+        "daily-summary",
+        "daily-summary-email"
+      ],
       "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
@@ -17834,6 +18255,48 @@
       "controller": "StripeWebhookController",
       "handler": "handleBusinessWebhook",
       "file": "src/modules/payment/stripe/stripe-webhook.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": true,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/webhook/whatsapp",
+      "routePath": "/webhook/whatsapp",
+      "controller": "WhatsappWebhookController",
+      "handler": "challenge",
+      "file": "src/modules/daily-summary/whatsapp-webhook.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": true,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/webhook/whatsapp",
+      "routePath": "/webhook/whatsapp",
+      "controller": "WhatsappWebhookController",
+      "handler": "receive",
+      "file": "src/modules/daily-summary/whatsapp-webhook.controller.ts",
       "mounted": true,
       "public": true,
       "optionalAuth": false,

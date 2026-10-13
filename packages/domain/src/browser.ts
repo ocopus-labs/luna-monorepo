@@ -43,6 +43,7 @@ export * from './api-keys';
 export * from './invoice-number';
 export * from './aggregators';
 export * from './service-requests';
+export * from './daily-summary';
 export * from './devices';
 export * from './ui-capability-set';
 export type * from './capabilities';

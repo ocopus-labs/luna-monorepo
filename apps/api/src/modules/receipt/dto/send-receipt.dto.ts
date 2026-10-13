@@ -14,7 +14,10 @@ export class SendReceiptDto {
   @IsIn(RECEIPT_CHANNELS)
   channel: ReceiptChannel;
 
-  /** An email address (`email`) or a phone number with country code (`whatsapp`). */
+  /**
+   * The email address. `whatsapp` is refused with 400
+   * `RECEIPT_CHANNEL_UNAVAILABLE` until template receipts ship (WA-09/10).
+   */
   @IsString()
   @IsNotEmpty()
   @MaxLength(320)

@@ -117,6 +117,90 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/account/notifications/daily-summaries": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["AccountDailySummaryController_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/number": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The member adds their own WhatsApp number (an `invited` row, or a new
+         *     one); a code goes to it. Only this session can confirm it.
+         */
+        post: operations["AccountDailySummaryController_addNumber"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountDailySummaryController_resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountDailySummaryController_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AccountDailySummaryController_verify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/account/outlets/today": {
         parameters: {
             query?: never;
@@ -5344,6 +5428,56 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/notifications/daily-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailySummaryController_getSettings"];
+        put: operations["DailySummaryController_updateSettings"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/daily-summary/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The message for a day exactly as it would be sent (default yesterday). */
+        get: operations["DailySummaryController_preview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/daily-summary/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Yesterday's summary to the caller's own recipient, now. 3 a day. */
+        post: operations["DailySummaryController_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/notifications/device-token": {
         parameters: {
             query?: never;
@@ -5370,6 +5504,87 @@ export interface paths {
         get: operations["NotificationController_getHistory"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/recipients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DailySummaryController_list"];
+        put?: never;
+        post: operations["DailySummaryController_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/recipients/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Members who may receive it: MANAGER and above, and ACCOUNTANT. */
+        get: operations["DailySummaryController_members"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["DailySummaryController_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}/resend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DailySummaryController_resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["DailySummaryController_verify"];
         delete?: never;
         options?: never;
         head?: never;
@@ -9591,6 +9806,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/webhook/whatsapp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["WhatsappWebhookController_challenge"];
+        put?: never;
+        post: operations["WhatsappWebhookController_receive"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -9667,6 +9898,24 @@ export interface components {
             details: components["schemas"]["DeletionBlockersDto"];
             message: string[];
             statusCode: number;
+        };
+        AccountSummarySubscriptionDto: {
+            businessId: string;
+            businessName: string;
+            /** @enum {string} */
+            channel: "whatsapp" | "email";
+            maskedAddress: string;
+            recipientId: string;
+            /** @description `HH:mm` and zone it arrives at. */
+            sendAt: string;
+            /** @enum {string} */
+            status: "invited" | "pending" | "active" | "stopped";
+            /** @description The business has the summary switched on. */
+            summaryEnabled: boolean;
+            timeZone: string;
+        };
+        AccountSummarySubscriptionsResponseDto: {
+            subscriptions: components["schemas"]["AccountSummarySubscriptionDto"][];
         };
         AccountTotalsDto: {
             avgOrderValue: components["schemas"]["MetricValueDto"];
@@ -9764,6 +10013,10 @@ export interface components {
         AddMaintenanceLogDto: {
             action: string;
             notes?: string;
+        };
+        AddMySummaryNumberDto: {
+            /** @description With country code (+91 when left out). */
+            address: string;
         };
         AddToWaitlistDto: {
             /** @description Guest name, trimmed (required). */
@@ -12582,6 +12835,19 @@ export interface components {
             required?: boolean;
             sortOrder?: number;
         };
+        CreateNotificationRecipientDto: {
+            /**
+             * @description WhatsApp: the number, with country code (+91 when left out). Email:
+             *     ignored; the member's account email is used.
+             */
+            address?: string;
+            /** @enum {string} */
+            channel: "whatsapp" | "email";
+            /** @description The notice the adder was shown (`DAILY_SUMMARY_NOTICE_VERSION`). */
+            noticeVersion?: string;
+            /** @description A member of the business (MANAGER and above, or ACCOUNTANT). */
+            userId: string;
+        };
         CreateOrderDto: {
             /**
              * @description AG-02: the app, required with `orderSource: 'aggregator'`.
@@ -13254,6 +13520,65 @@ export interface components {
             netSales: number;
             refunds: number;
         };
+        DailySummaryChannelAccessDto: {
+            /** @description This server can send WhatsApp (WA-01 done, env set). */
+            available: boolean;
+            /** @description The plan includes WhatsApp summaries (`daily-summary`, Starter and up). */
+            planIncludes: boolean;
+        };
+        DailySummaryPreviewLineDto: {
+            key: string;
+            label: string;
+            value: string;
+        };
+        DailySummaryPreviewResponseDto: {
+            /** @description The "Open dashboard" button label. */
+            buttonLabel: string;
+            /** @description `YYYY-MM-DD`. */
+            day: string;
+            /** @description `Sat 11 Oct`. */
+            dayLabel: string;
+            /** @description The rendered email HTML (shown in a sandboxed frame). */
+            emailHtml: string;
+            emailSubject: string;
+            /** @description The email's plain-text body. */
+            emailText: string;
+            /**
+             * @description summary | quiet | closed (closed: nothing would be sent).
+             * @enum {string}
+             */
+            kind: "summary" | "quiet" | "closed";
+            lines: components["schemas"]["DailySummaryPreviewLineDto"][];
+            /** @description The WhatsApp message exactly as it would arrive (empty when closed). */
+            whatsappText: string;
+        };
+        DailySummarySettingsResponseDto: {
+            /** @description MANAGER and above may change it. */
+            canEdit: boolean;
+            enabled: boolean;
+            /** @description Low stock needs Inventory on (Growth). */
+            lowStockAvailable: boolean;
+            /** @description Active plus waiting recipients the plan allows. */
+            recipientCap: number;
+            sections: ("sales" | "orders" | "top_items" | "payments" | "cash" | "low_stock")[];
+            sendAt: string;
+            /** @description The business's plan tier. */
+            tier: string;
+            /** @description The business clock the send time is on (IANA). */
+            timeZone: string;
+            /** @description `settings.versions.notifications`. */
+            version: number;
+            whatsapp: components["schemas"]["DailySummaryChannelAccessDto"];
+        };
+        DailySummaryTestResponseDto: {
+            /** @enum {string} */
+            channel: "whatsapp" | "email";
+            /** @description `YYYY-MM-DD` of the summary sent. */
+            day: string;
+            maskedAddress: string;
+            /** @description Tests left today (3 a day). */
+            remainingToday: number;
+        };
         DataExportResponseDto: {
             /** @description The export document; save it as JSON. */
             data: {
@@ -13534,6 +13859,17 @@ export interface components {
         };
         DuplicatePairsResponseDto: {
             pairs: components["schemas"]["DuplicatePairDto"][];
+        };
+        EligibleRecipientMemberDto: {
+            isSelf: boolean;
+            /** @description Masked account email (`r•••@example.com`). */
+            maskedEmail: string;
+            name: string;
+            role: string;
+            userId: string;
+        };
+        EligibleRecipientMembersResponseDto: {
+            members: components["schemas"]["EligibleRecipientMemberDto"][];
         };
         EndTableSessionDto: {
             notes?: string;
@@ -15257,6 +15593,43 @@ export interface components {
             menuItemId: string | null;
             name: string;
             sales: string;
+        };
+        NotificationRecipientResponseDto: {
+            recipient: components["schemas"]["NotificationRecipientViewDto"];
+        };
+        NotificationRecipientViewDto: {
+            /**
+             * @description Who added it when that wasn't the member themselves (`you` for the
+             *     caller), else null. Shown so a number filed under someone is visible.
+             */
+            addedBy: string | null;
+            /** @enum {string} */
+            channel: "whatsapp" | "email";
+            /** @description When the current code expires (pending only). */
+            codeExpiresAt: string | null;
+            id: string;
+            /** @description It's the caller's own. */
+            isSelf: boolean;
+            lastDelivery: components["schemas"]["SummaryDeliveryViewDto"] | null;
+            /** @description `+91 98•••• 3210` or `r•••@example.com`. */
+            maskedAddress: string;
+            /** @description The member's name (or their masked email when they have none). */
+            name: string;
+            /** @description The member's current role, or null when no longer a member. */
+            role: string | null;
+            /** @description The role still allows receiving money figures (checked again at send time). */
+            roleAllowed: boolean;
+            /** @enum {string} */
+            status: "invited" | "pending" | "active" | "stopped";
+            stoppedAt: string | null;
+            userId: string;
+            verifiedAt: string | null;
+        };
+        NotificationRecipientsResponseDto: {
+            cap: number;
+            recipients: components["schemas"]["NotificationRecipientViewDto"][];
+            /** @description Active plus waiting, against `cap`. */
+            used: number;
         };
         OnDutyEntryDto: {
             businessUserId: string | null;
@@ -17594,7 +17967,10 @@ export interface components {
         SendReceiptDto: {
             /** @enum {string} */
             channel: "email" | "whatsapp";
-            /** @description An email address (`email`) or a phone number with country code (`whatsapp`). */
+            /**
+             * @description The email address. `whatsapp` is refused with 400
+             *     `RECEIPT_CHANNEL_UNAVAILABLE` until template receipts ship (WA-09/10).
+             */
             recipient: string;
         };
         ServiceRequestSpamResponseDto: {
@@ -18042,6 +18418,17 @@ export interface components {
             days: number;
             /** @description Slug of the plan the trial runs on; always one of `plans[].slug`. */
             planSlug: string;
+        };
+        SummaryDeliveryViewDto: {
+            at: string;
+            /** @description `YYYY-MM-DD`. */
+            businessDay: string;
+            /** @enum {string} */
+            channel: "whatsapp" | "email";
+            /** @description A skip reason or a failure category; never a provider message. */
+            reason: string | null;
+            /** @enum {string} */
+            status: "queued" | "sent" | "delivered" | "read" | "failed" | "skipped";
         };
         SupplierDto: {
             address: string | null;
@@ -18713,6 +19100,14 @@ export interface components {
             status?: string;
             tags?: string[];
             taxId?: string;
+        };
+        UpdateDailySummarySettingsDto: {
+            enabled: boolean;
+            /** @description The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved). */
+            expectedVersion?: number;
+            sections: ("sales" | "orders" | "top_items" | "payments" | "cash" | "low_stock")[];
+            /** @description `HH:mm` on the business clock, in 15-minute steps. */
+            sendAt: string;
         };
         UpdateDeliveryStatusDto: {
             status: string;
@@ -19542,6 +19937,9 @@ export interface components {
             ossRegistered?: boolean;
             reverseChargeApplicable?: boolean;
         };
+        VerifyNotificationRecipientDto: {
+            code: string;
+        };
         WaitlistTrackBusinessDto: {
             logo: string | null;
             name: string;
@@ -19743,6 +20141,117 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImpersonationStatusResponseDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionsResponseDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_addNumber: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddMySummaryNumberDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
+                };
+            };
+        };
+    };
+    AccountDailySummaryController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyNotificationRecipientDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AccountSummarySubscriptionDto"];
                 };
             };
         };
@@ -28856,6 +29365,97 @@ export interface operations {
             };
         };
     };
+    DailySummaryController_getSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummarySettingsResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_updateSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateDailySummarySettingsDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummarySettingsResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_preview: {
+        parameters: {
+            query?: {
+                /** @description `YYYY-MM-DD`, a closed business day within the last 92 days; default yesterday. */
+                day?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummaryPreviewResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_test: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummaryTestResponseDto"];
+                };
+            };
+        };
+    };
     NotificationController_registerDeviceToken: {
         parameters: {
             query?: never;
@@ -28921,6 +29521,141 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    DailySummaryController_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRecipientsResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateNotificationRecipientDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRecipientResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_members: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EligibleRecipientMembersResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DailySummaryController_resend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRecipientResponseDto"];
+                };
+            };
+        };
+    };
+    DailySummaryController_verify: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+                recipientId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerifyNotificationRecipientDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationRecipientResponseDto"];
+                };
             };
         };
     };
@@ -35704,6 +36439,42 @@ export interface operations {
             path: {
                 businessId: string;
             };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    WhatsappWebhookController_challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": string;
+                };
+            };
+        };
+    };
+    WhatsappWebhookController_receive: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
             cookie?: never;
         };
         requestBody?: never;
