@@ -100,12 +100,14 @@
         <span
           class={cn(
             'mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border bg-card shadow-xs transition-colors',
-            checked ? 'border-primary' : 'border-input',
+            // Checked is a primary fill with a primary-foreground dot, like the
+            // checkbox: a lone lime dot on a light card would not read.
+            checked ? 'border-primary bg-primary' : 'border-input',
             invalid && !checked && 'border-destructive',
           )}
           aria-hidden="true"
         >
-          {#if checked}<span class="size-2.5 rounded-full bg-primary"></span>{/if}
+          {#if checked}<span class="size-2 rounded-full bg-primary-foreground"></span>{/if}
         </span>
         <span class="flex min-w-0 flex-1 flex-col gap-0.5">
           <span class="text-sm leading-5 font-medium text-foreground">{option.label}</span>

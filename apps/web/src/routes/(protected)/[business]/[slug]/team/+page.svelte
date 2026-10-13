@@ -362,7 +362,7 @@
       {#if access.onDuty}
         {#if d}
           <span class="inline-flex items-center gap-1.5 font-medium text-primary tabular-nums">
-            <span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>On duty since {clockTime(d.clockInAt, tz)}
+            <span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>On duty since {clockTime(d.clockInAt, tz)}
           </span>
         {:else if m.status === 'active'}
           <span class="text-muted-foreground">Off</span>

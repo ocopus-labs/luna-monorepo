@@ -68,7 +68,7 @@
       value={cup}
       onChange={(v) => (cup = v)}
       options={[
-        { value: 's', label: 'Teal', swatch: 'bg-chart-1' },
+        { value: 's', label: 'Lime', swatch: 'bg-chart-1' },
         { value: 'm', label: 'Amber', swatch: 'bg-chart-2' },
         { value: 'l', label: 'Blue', swatch: 'bg-chart-3' },
       ]}

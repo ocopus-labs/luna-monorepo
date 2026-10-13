@@ -137,7 +137,7 @@
       canItemStatus && canMoveItem(line.status, 'served', order.status) && line.status === 'ready'}
     <li class={cn('relative', isSel && 'bg-muted/50')}>
       {#if isSel}<span
-          class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary"
+          class="absolute inset-y-0 left-0 w-[3px] rounded-r bg-primary-ink"
           aria-hidden="true"
         ></span>{/if}
       <div class="flex items-start gap-3 py-3 pr-1 pl-3">

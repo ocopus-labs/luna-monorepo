@@ -48,7 +48,7 @@
           <span
             class={cn(
               'absolute top-10 -bottom-1.5 left-[1.4375rem] w-px',
-              step.state === 'done' ? 'bg-primary/40' : 'bg-border',
+              step.state === 'done' ? 'bg-primary-ink/40' : 'bg-border',
             )}
             aria-hidden="true"
           ></span>

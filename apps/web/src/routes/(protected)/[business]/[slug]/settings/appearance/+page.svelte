@@ -1,9 +1,11 @@
 <script lang="ts">
   import { saveBusinessSettings, settingsKeys, toPresentedError } from '@ocopus/client-core';
-  import { BUSINESS_PALETTES, type BusinessPalette } from '@ocopus/domain/browser';
+  import type { BusinessPalette } from '@ocopus/domain/browser';
   import { Field, RadioGroup } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';
+  import PaletteSwatch from '$lib/settings/PaletteSwatch.svelte';
+  import { PALETTE_OPTIONS as options } from '$lib/settings/palettes';
   import { publicEnv } from '$lib/env';
   import ConflictAlert from '$lib/settings/ConflictAlert.svelte';
   import { businessQuery, settingsWorkspace } from '$lib/settings/context.svelte';
@@ -19,13 +21,6 @@
   const ws = settingsWorkspace();
   const env = publicEnv();
   const business = businessQuery(ws);
-
-  const LABELS: Record<BusinessPalette, { label: string; description: string }> = {
-    ledger: { label: 'Ledger', description: 'Deep green on soft green-grey' },
-    graphite: { label: 'Graphite', description: 'Ink blue on cool grey' },
-    stone: { label: 'Stone', description: 'Near-black on warm stone' },
-  };
-  const options = BUSINESS_PALETTES.map((p) => ({ value: p, ...LABELS[p] }));
 
   interface Look {
     palette: string;
@@ -94,17 +89,7 @@
           bind:value={() => draft.palette, (v) => (look.draft = { palette: v })}
         >
           {#snippet trailing(option)}
-            <span
-              data-palette={option.value}
-              class="flex h-9 w-16 shrink-0 overflow-hidden rounded-md border bg-canvas"
-              aria-hidden="true"
-            >
-              <span class="w-1/2 bg-accent-panel"></span>
-              <span class="flex w-1/2 flex-col justify-center gap-1 bg-background px-1.5">
-                <span class="h-1 w-full rounded-full bg-primary"></span>
-                <span class="h-1 w-2/3 rounded-full bg-muted-foreground/40"></span>
-              </span>
-            </span>
+            <PaletteSwatch palette={option.value} />
           {/snippet}
         </RadioGroup>
         <Field.Description>

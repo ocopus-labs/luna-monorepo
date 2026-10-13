@@ -195,7 +195,7 @@
             </span>
             <span class="flex flex-1 flex-wrap items-center gap-2 text-[0.875rem] tabular-nums">
               {#if open}
-                <span class="inline-flex items-center gap-1.5 font-medium text-primary"><span class="size-2 rounded-full bg-primary" aria-hidden="true"></span>On duty · {formatDuration(worked(s))}</span>
+                <span class="inline-flex items-center gap-1.5 font-medium text-primary"><span class="size-2 rounded-full bg-primary-ink" aria-hidden="true"></span>On duty · {formatDuration(worked(s))}</span>
               {:else}
                 <span class="font-medium text-foreground">{formatDuration(s.durationMins)}</span>
               {/if}

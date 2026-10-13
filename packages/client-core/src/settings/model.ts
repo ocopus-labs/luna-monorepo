@@ -1,5 +1,6 @@
 import type { Schema } from '@ocopus/contract';
 import {
+  DEFAULT_BUSINESS_PALETTE,
   FEATURE_TIERS,
   type FeatureTier,
   buildApiKeyCatalogue,
@@ -123,7 +124,7 @@ export function parseSettingsBusiness(raw: unknown): SettingsBusiness {
       : null,
     paymentMethods: Array.isArray(s.paymentMethods) ? strings(s.paymentMethods) : null,
     serviceCharge: typeof sc === 'number' && Number.isFinite(sc) ? sc : null,
-    palette: str(s.palette, 'ledger'),
+    palette: str(s.palette, DEFAULT_BUSINESS_PALETTE),
     display: resolveDisplaySettings(s),
     versions: parseSectionVersions(s),
   };

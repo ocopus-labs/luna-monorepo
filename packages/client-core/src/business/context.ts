@@ -35,7 +35,7 @@ export interface BusinessSummary {
    */
   readonly role?: string;
   readonly franchiseAccess?: boolean;
-  /** The owner's palette choice (`settings.palette`); `ledger` when unset. */
+  /** The owner's palette choice (`settings.palette`); `luna` when unset. */
   readonly palette?: BusinessPalette;
   /** Extras are read-only until this instant after a downgrade (grace). */
   readonly featureGraceExpiresAt?: string | null;

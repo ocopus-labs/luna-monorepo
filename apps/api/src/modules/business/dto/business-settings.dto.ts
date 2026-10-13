@@ -127,7 +127,7 @@ export class UpdateBusinessSettingsDto {
 
   /**
    * Web app colour palette for this business (owners only; a manager sending
-   * it gets 403 ROLE_REQUIRED). Unset reads as `ledger`.
+   * it gets 403 ROLE_REQUIRED). Unset reads as `luna`.
    */
   @IsOptional()
   @IsIn(BUSINESS_PALETTES)

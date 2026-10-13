@@ -207,7 +207,7 @@ export class UnsubscribeViewDto {
   logoUrl: string | null;
   /** Business brand accent (hex), to tint the page. */
   accent: string | null;
-  /** The business's web palette (ledger | graphite | stone), to paint the page. */
+  /** The business's web palette (luna | ledger | graphite | stone), to paint the page. */
   palette: string;
   /** `a•••@gmail.com`, or '' when the customer has no email any more. */
   emailMasked: string;

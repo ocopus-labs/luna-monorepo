@@ -844,7 +844,7 @@
                         onclick={() => undo(o.id)}
                       >
                         <span
-                          class="absolute inset-x-0 bottom-0 h-1 origin-left animate-drain bg-primary"
+                          class="absolute inset-x-0 bottom-0 h-1 origin-left animate-drain bg-primary-ink"
                           aria-hidden="true"
                         ></span>
                         Completing · Undo ({left})

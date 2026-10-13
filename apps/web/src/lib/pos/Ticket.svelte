@@ -539,7 +539,7 @@
           >
             {#if isSelected}<span
                 aria-hidden="true"
-                class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary"
+                class="absolute inset-y-2 left-0 w-[3px] rounded-r-full bg-primary-ink"
               ></span>{/if}
             <Button
               variant="ghost"

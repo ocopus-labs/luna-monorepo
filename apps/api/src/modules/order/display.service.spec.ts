@@ -266,7 +266,7 @@ describe('DisplayService — response shape (BE-PUB-02, brief §7.1)', () => {
     expect(q).toMatchObject({
       timezone: 'Asia/Dubai',
       readyWindowMinutes: 5,
-      palette: 'ledger',
+      palette: 'luna',
     });
   });
 });

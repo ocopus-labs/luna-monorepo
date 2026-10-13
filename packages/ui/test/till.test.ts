@@ -99,12 +99,12 @@ describe('till primitives', () => {
         value: 'chart-1',
         onChange,
         options: [
-          { value: 'chart-1', label: 'Teal', swatch: 'bg-chart-1' },
+          { value: 'chart-1', label: 'Lime', swatch: 'bg-chart-1' },
           { value: 'chart-3', label: 'Blue', swatch: 'bg-chart-3' },
         ],
       },
     });
-    expect(screen.getByRole('radio', { name: 'Teal' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'Lime' })).toHaveAttribute('aria-checked', 'true');
     await userEvent.click(screen.getByRole('radio', { name: 'Blue' }));
     expect(onChange).toHaveBeenCalledWith('chart-3');
     await expectAccessible();

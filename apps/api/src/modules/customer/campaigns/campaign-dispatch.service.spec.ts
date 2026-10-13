@@ -370,7 +370,7 @@ describe('CampaignDispatchService', () => {
       fromName: 'Cafe Uno',
       accent: null,
       logoUrl: null,
-      palette: 'ledger',
+      palette: 'luna',
     };
     await expect(
       w.service.dispatchOne(

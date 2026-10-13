@@ -51,7 +51,7 @@ One family: **Inter Variable**, self-hosted through `@fontsource-variable/inter`
 
 ## 5. Colour (tokens only)
 
-The palette is **Ledger** (warm neutral ramp in OKLCH, deep green accent), chosen from three options in [theme-options.md](theme-options.md); Graphite and Stone stay switchable with `data-palette`. Every text pair is ≥ 4.5:1 and every control boundary ≥ 3:1 in both modes (checked programmatically).
+The palette is **Luna** (Ink, Lime, Chalk and Slate from the brand; until 2026-10-13 it was **Ledger**, warm neutral ramp with a deep green accent), from the four options in [theme-options.md](theme-options.md); Ledger, Graphite and Stone stay switchable with `data-palette`. Every text pair is ≥ 4.5:1 and every control boundary ≥ 3:1 in both modes (checked programmatically).
 
 
 | Role | Token | Notes |

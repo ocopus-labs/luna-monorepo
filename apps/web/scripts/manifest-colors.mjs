@@ -27,6 +27,8 @@ export const TOKENS = [
   'border',
   'primary',
   'primary-foreground',
+  'primary-ink',
+  'ring',
 ];
 
 /** oklch(L C H) → `#rrggbb` (sRGB, gamut-clipped). */
@@ -64,7 +66,7 @@ function tokensOf(block) {
   return out;
 }
 
-/** `{ ledger: { light: {...}, dark: {...} }, graphite: …, stone: … }` */
+/** `{ luna: { light: {...}, dark: {...} }, ledger: …, graphite: …, stone: … }` */
 export function readPalettes(css = readFileSync(STYLES, 'utf8')) {
   const palettes = {};
   const re = /:root\[data-palette='([a-z]+)'\](\.dark)?,[^{]*\{([^}]*)\}/g;
@@ -72,8 +74,8 @@ export function readPalettes(css = readFileSync(STYLES, 'utf8')) {
     palettes[name] ??= {};
     palettes[name][dark ? 'dark' : 'light'] = tokensOf(body);
   }
-  if (!palettes.ledger?.light || !palettes.ledger?.dark) {
-    throw new Error('The ledger palette (light and dark) was not found in styles.css');
+  if (!palettes.luna?.light || !palettes.luna?.dark) {
+    throw new Error('The luna palette (the default; light and dark) was not found in styles.css');
   }
   return palettes;
 }

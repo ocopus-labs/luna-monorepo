@@ -44,7 +44,7 @@
         <span
           class={cn(
             'relative mt-1.5 size-2 shrink-0 rounded-full',
-            entry.emphasis ? 'bg-primary' : 'bg-muted-foreground/60',
+            entry.emphasis ? 'bg-primary-ink' : 'bg-muted-foreground/60',
           )}
           aria-hidden="true"
         ></span>
