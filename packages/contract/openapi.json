@@ -28071,6 +28071,22 @@
         ],
         "type": "object"
       },
+      "SetOwnDeviceModeDto": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
+        ],
+        "type": "object"
+      },
       "SetStaffCommissionDto": {
         "properties": {
           "commissionType": {
@@ -60165,6 +60181,47 @@
           }
         },
         "summary": "\"I'm alive\": last seen and app version. A removed device gets 401\n`DEVICE_REVOKED` (with `details.wipe`) from the middleware instead.",
+        "tags": [
+          "DevicePublic"
+        ]
+      }
+    },
+    "/api/v1/devices/{deviceId}/mode": {
+      "put": {
+        "operationId": "DevicePublicController_setOwnMode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetOwnDeviceModeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceHeartbeatResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "What this shared device opens as (NAT-04): the app's own device settings\nand the mode step right after pairing, before anyone has signed in. The\ndevice's signature is the credential, like the heartbeat. A mode only\npicks the start screen and the nav order; what anyone may do on the\ndevice still comes from their own role, so no session is needed.\nAudited. A personal device has no server mode (404 `DEVICE_NOT_FOUND`).",
         "tags": [
           "DevicePublic"
         ]

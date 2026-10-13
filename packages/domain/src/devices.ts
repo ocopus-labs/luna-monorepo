@@ -25,10 +25,44 @@ export type DevicePlatform = (typeof DEVICE_PLATFORMS)[number];
 
 /**
  * What a shared device opens as (native-apps-brief §2.1), chosen at pairing
- * and changeable by a manager. Personal devices have no mode.
+ * and changeable by a manager in Settings › Devices or on the device itself
+ * (NAT-04). Personal devices have no server mode: see {@link APP_MODES}.
  */
 export const DEVICE_MODES = ['counter', 'captain', 'kitchen'] as const;
 export type DeviceMode = (typeof DEVICE_MODES)[number];
+
+/**
+ * What the staff app opens as on this device (native-apps-brief §2.1,
+ * NAT-04): the shared modes plus Owner home, which only a person's own phone
+ * offers (a shared device never shows figures). Kept on the device for a
+ * personal phone; on the device row for a shared one. A mode is an entry
+ * point and a nav order only: it never grants anything the role doesn't.
+ */
+export const APP_MODES = [...DEVICE_MODES, 'owner'] as const;
+export type AppMode = (typeof APP_MODES)[number];
+
+export function isAppMode(v: unknown): v is AppMode {
+  return typeof v === 'string' && (APP_MODES as readonly string[]).includes(v);
+}
+
+export function isDeviceMode(v: unknown): v is DeviceMode {
+  return typeof v === 'string' && (DEVICE_MODES as readonly string[]).includes(v);
+}
+
+/** What the app calls each mode (the device row's labels say "Waiter phone"). */
+export const APP_MODE_LABELS: Record<AppMode, string> = {
+  counter: 'Counter POS',
+  captain: 'Captain',
+  kitchen: 'Kitchen display',
+  owner: 'Owner home',
+};
+
+export const APP_MODE_DESCRIPTIONS: Record<AppMode, string> = {
+  counter: 'Opens the till, for the billing counter.',
+  captain: 'Opens the floor: pick a table, take the order, send it to the kitchen.',
+  kitchen: 'Opens the kitchen display in large type and keeps the screen on.',
+  owner: 'Opens a short home for owners and managers, with a way into the dashboard.',
+};
 
 /**
  * Key algorithms a device may register: Ed25519 (Tauri, Android Keystore) or

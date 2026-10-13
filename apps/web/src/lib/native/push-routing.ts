@@ -33,8 +33,7 @@ export function pushTapPath(data: unknown): string | null {
 const ANNOUNCED_IN_APP = new Set(['qr_waiting', 'manager_approval', 'waiter_call']);
 
 export type ForegroundPushAction =
-  | { kind: 'none' }
-  | { kind: 'toast'; title: string; body: string; path: string | null };
+  { kind: 'none' } | { kind: 'toast'; title: string; body: string; path: string | null };
 
 /**
  * A push that arrives while the app is open (D-B8 for native): Android shows
@@ -68,9 +67,10 @@ export function foregroundPushAction(
 
 /**
  * "A useful moment" to ask for notification permission (native-apps-brief
- * §6.6): never on first launch, only once the person is on a screen where
- * order alerts obviously matter. Until the captain flow and Owner home exist
- * (NAT-04), that's the orders, POS and tables screens and the dashboard.
+ * §6.6) when the device has no mode yet: never on first launch, only once
+ * the person is on a screen where order alerts obviously matter (orders,
+ * POS, tables, the dashboard). With a mode (NAT-04) the moment is the
+ * mode's own: `promptOnNavigation` in `$lib/device/mode`.
  */
 export function isAlertMoment(pathname: string): boolean {
   const segments = pathname.split('/').filter(Boolean);

@@ -4,7 +4,10 @@ import {
   DEVICE_ENROLL_ID,
   DEVICE_HEADERS,
   DEVICE_SOCKET_SIGNING,
+  devicePairingPayload,
   deviceSigningPayload,
+  normalizePairingCode,
+  type DeviceKeyAlgorithm,
   type DevicePlatform,
 } from '@ocopus/domain/browser';
 import type { DeviceIdStore, DeviceKey, DeviceKeyStore, SessionTokenStore } from './stores';
@@ -82,6 +85,16 @@ export interface SocketDeviceAuth {
   signature: string;
 }
 
+/** What `POST /devices/register` needs besides the code (TAURI-03, NAT-04). */
+export interface PairingProof {
+  /** The normalised code (`ABCDEFGH`). */
+  code: string;
+  publicKey: string;
+  keyAlgorithm: DeviceKeyAlgorithm;
+  timestamp: string;
+  signature: string;
+}
+
 export interface BearerTransport {
   /** A `fetch` that signs, authenticates and reads back session headers. */
   wrap(fetchImpl: typeof fetch): typeof fetch;
@@ -93,6 +106,19 @@ export interface BearerTransport {
   hasSession(): Promise<boolean>;
   /** Drop the session token (sign-out, or the API said the session is gone). */
   forgetSession(): Promise<void>;
+  /** The registered device id, or null before enrolment / pairing. */
+  deviceId(): Promise<string | null>;
+  /**
+   * Sign a pairing code with this device's key (`devicePairingPayload`), for
+   * `POST /devices/register`. Null when the code can't be a code.
+   */
+  pairingProof(code: string): Promise<PairingProof | null>;
+  /**
+   * Become the shared device the API just registered: keep its id and drop
+   * any session token (a session is bound to the device it was made on, so
+   * an earlier personal session can't carry over). Staff then sign in.
+   */
+  adoptPairedDevice(deviceId: string): Promise<void>;
 }
 
 const DEVICE_ERROR_CODES = new Set(['DEVICE_REVOKED', 'DEVICE_SIGNATURE_INVALID']);
@@ -213,6 +239,27 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     },
     async forgetSession() {
       await tokens.clear();
+    },
+    deviceId: () => deviceIds.get(),
+    async pairingProof(raw) {
+      const code = normalizePairingCode(raw);
+      if (!code) return null;
+      const signer = await key();
+      const timestamp = String(now());
+      const signature = await signer.sign(
+        devicePairingPayload({ code, timestamp, publicKey: signer.publicKey }),
+      );
+      return {
+        code,
+        publicKey: signer.publicKey,
+        keyAlgorithm: signer.algorithm,
+        timestamp,
+        signature,
+      };
+    },
+    async adoptPairedDevice(deviceId) {
+      await tokens.clear();
+      await deviceIds.set(deviceId);
     },
   };
 }

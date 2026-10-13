@@ -7399,6 +7399,14 @@ export const zSetOrderCouponDto = z.object({
     expectedUpdatedAt: z.string().optional()
 });
 
+export const zSetOwnDeviceModeDto = z.object({
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ])
+});
+
 export const zSetStaffCommissionDto = z.object({
     commissionType: z.enum(['flat', 'percentage']).optional(),
     commissionValue: z.number().gte(0).nullish()
@@ -14609,6 +14617,14 @@ export const zDevicePublicControllerHeartbeatPath = z.object({
 });
 
 export const zDevicePublicControllerHeartbeatResponse = zDeviceHeartbeatResponseDto;
+
+export const zDevicePublicControllerSetOwnModeBody = zSetOwnDeviceModeDto;
+
+export const zDevicePublicControllerSetOwnModePath = z.object({
+    deviceId: z.string()
+});
+
+export const zDevicePublicControllerSetOwnModeResponse = zDeviceHeartbeatResponseDto;
 
 export const zDisplayControllerGetDisplayQueuePath = z.object({
     slug: z.string()

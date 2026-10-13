@@ -101,6 +101,16 @@ export class UpdateDeviceDto {
   mode?: DeviceMode;
 }
 
+/**
+ * A shared device changing what it opens as, from its own device settings
+ * (NAT-04). Signed by the device; only ever about itself.
+ */
+export class SetOwnDeviceModeDto {
+  @ApiProperty({ enum: DEVICE_MODES })
+  @IsIn(DEVICE_MODES)
+  mode: DeviceMode;
+}
+
 /** `DELETE …/devices/:id?wipe=true` also asks the device to wipe its data. */
 export class RevokeDeviceQueryDto {
   @IsOptional()

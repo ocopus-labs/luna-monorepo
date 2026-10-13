@@ -29,8 +29,8 @@ import {
  *   (`./push`, its own lazy chunk), started before the launch URL is read so
  *   a tap that launched the app is delivered.
  *
- * Printing (NAT-05) and device modes / kiosk (NAT-04, NAT-06) hook in here
- * later.
+ * Printing (NAT-05) and kiosk (NAT-06) hook in here later. Device modes
+ * (NAT-04) live in `$lib/device`: they need no native code.
  */
 
 /**
@@ -90,7 +90,6 @@ function closeTopOverlay(): void {
 async function openLink(url: string): Promise<void> {
   const action = resolveDeepLink(url);
   if (action.kind === 'navigate') await goto(action.path);
-  else if (action.kind === 'browser') await OcopusDevice.openInBrowser({ url: action.url });
 }
 
 let barsKey = '';

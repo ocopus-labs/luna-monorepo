@@ -58,6 +58,7 @@ function setup() {
         deviceRow({ id: 'dev-new', ...data }),
       ),
       update: jest.fn(async ({ data }) => deviceRow(data)),
+      updateMany: jest.fn(async () => ({ count: 1 })),
     },
     devicePairingCode: {
       count: jest.fn(async () => 0),
@@ -400,5 +401,94 @@ describe('personal devices', () => {
         }),
       }),
     );
+  });
+});
+
+describe('a shared device setting its own mode (NAT-04)', () => {
+  const self = {
+    id: 'dev-1',
+    restaurantId: BIZ,
+    userId: null,
+    kind: 'shared' as const,
+    mode: 'counter',
+  };
+
+  it('changes only its own row in its own business, and audits it as the device', async () => {
+    const { prisma, service } = setup();
+    prisma.device.findFirst.mockResolvedValue(deviceRow());
+    const out = await service.setOwnMode(self, 'captain', {}, NOW);
+    expect(prisma.device.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'dev-1',
+        restaurantId: BIZ,
+        kind: 'shared',
+        revokedAt: null,
+      },
+    });
+    expect(prisma.device.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: 'dev-1',
+        restaurantId: BIZ,
+        kind: 'shared',
+        revokedAt: null,
+      },
+      data: { mode: 'captain', lastSeenAt: NOW },
+    });
+    expect(prisma.auditLog.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        restaurantId: BIZ,
+        userId: null,
+        action: 'device.mode_changed',
+        resourceId: 'dev-1',
+        details: {
+          by: 'device',
+          before: { mode: 'counter' },
+          after: { mode: 'captain' },
+        },
+      }),
+    });
+    expect(out).toEqual(
+      expect.objectContaining({
+        id: 'dev-1',
+        mode: 'captain',
+        businessId: BIZ,
+      }),
+    );
+  });
+
+  it('does not audit a no-op', async () => {
+    const { prisma, service } = setup();
+    prisma.device.findFirst.mockResolvedValue(deviceRow());
+    await service.setOwnMode(self, 'counter', {}, NOW);
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
+  });
+
+  it('404s a personal device and a row it cannot see (revoked, moved)', async () => {
+    const { prisma, service } = setup();
+    await expect(
+      service.setOwnMode(
+        { ...self, kind: 'personal', restaurantId: null, userId: 'u1' },
+        'captain',
+        {},
+        NOW,
+      ),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_NOT_FOUND' } });
+    expect(prisma.device.findFirst).not.toHaveBeenCalled();
+    prisma.device.findFirst.mockResolvedValue(null);
+    await expect(
+      service.setOwnMode(self, 'captain', {}, NOW),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_NOT_FOUND' } });
+    expect(prisma.device.update).not.toHaveBeenCalled();
+    expect(prisma.device.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('loses to a revoke that lands between the read and the write', async () => {
+    const { prisma, service } = setup();
+    prisma.device.findFirst.mockResolvedValue(deviceRow());
+    prisma.device.updateMany.mockResolvedValue({ count: 0 });
+    await expect(
+      service.setOwnMode(self, 'captain', {}, NOW),
+    ).rejects.toMatchObject({ response: { code: 'DEVICE_NOT_FOUND' } });
+    expect(prisma.auditLog.create).not.toHaveBeenCalled();
   });
 });
