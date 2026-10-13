@@ -136,11 +136,16 @@ test('a manager turns alerts on, a real QR order arrives as a push, and the clic
   const [worker] = context.serviceWorkers();
   expect(worker).toBeTruthy();
   await worker!.evaluate(async () => {
-    const sw = self as unknown as ServiceWorkerGlobalScope;
+    // Service-worker globals, typed here (the test tsconfig has the DOM lib only).
+    const sw = self as unknown as {
+      registration: { getNotifications(): Promise<{ title: string }[]> };
+      dispatchEvent(event: Event): boolean;
+      NotificationEvent: new (type: string, init: { notification: unknown }) => Event;
+    };
     const [n] = (await sw.registration.getNotifications()).filter((x) =>
       x.title.startsWith('QR order'),
     );
-    sw.dispatchEvent(new NotificationEvent('notificationclick', { notification: n! }));
+    sw.dispatchEvent(new sw.NotificationEvent('notificationclick', { notification: n! }));
   });
   await page.waitForURL(
     (url) =>

@@ -91,9 +91,12 @@ async function shot(page: Page, name: string, v: View): Promise<void> {
   // A full-page capture paints sticky and fixed layers mid-page: for the
   // picture only, the email form's sticky Save bar sits in flow and toasts
   // are hidden.
-  await page.addStyleTag({
-    content:
-      'form > div.sticky { position: static !important; } [aria-label="Notifications"][role="region"] { display: none !important; }',
+  await page.addStyleTag({ content: 'form > div.sticky { position: static !important; }' });
+  // Fixed layers (the phone bottom nav, toasts) would be painted mid-page.
+  await page.evaluate(() => {
+    for (const el of Array.from(document.querySelectorAll<HTMLElement>('body *'))) {
+      if (getComputedStyle(el).position === 'fixed') el.style.visibility = 'hidden';
+    }
   });
   await page.waitForTimeout(200);
   await page.screenshot({ path: `${DIR}${name}-${v.width}-${v.theme}.png`, fullPage: true });
