@@ -1753,6 +1753,9 @@ export class AdminService {
         },
       });
       const deleted = await tx.session.deleteMany({ where: { userId } });
+      // Their devices stop getting business alerts at once (the push fan-out
+      // also refuses banned users); an unbanned user's apps register again.
+      await tx.pushSubscription.deleteMany({ where: { userId } });
       await this.audit(tx, ctx, {
         action: 'admin.user.ban',
         targetType: 'user',

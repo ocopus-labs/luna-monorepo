@@ -229,6 +229,20 @@ describe('BE-29 approval policy', () => {
     expect(order().acceptedById).toBe('u-1');
   });
 
+  it('accepting through the generic PATCH …/status records the acceptor too', async () => {
+    const { service, order } = setup();
+    await service.updateOrderStatus('r-1', 'o-1', 'u-7', { status: 'active' } as never, MANAGER);
+    expect(order().status).toBe('active');
+    expect(order().acceptedById).toBe('u-7');
+  });
+
+  it('a lost race (decided by someone else under the lock) leaves no acceptor', async () => {
+    const { db, service, order } = setup();
+    db.onLock('orders', () => Object.assign(order(), { status: 'cancelled' }));
+    await service.acceptQrOrder('r-1', 'o-1', 'u-1', MANAGER).catch(() => undefined);
+    expect(order().acceptedById).toBeUndefined();
+  });
+
   it('a reject records no acceptor', async () => {
     const { service, order } = setup();
     await service.rejectQrOrder('r-1', 'o-1', 'u-1', 'Kitchen closed', MANAGER);

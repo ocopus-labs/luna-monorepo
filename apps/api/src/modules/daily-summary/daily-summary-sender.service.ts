@@ -8,7 +8,10 @@ import {
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { emitDailySummaryReady } from 'src/lib/events/push.events';
+import {
+  dailySummaryPushKey,
+  emitDailySummaryReady,
+} from 'src/lib/events/push.events';
 import { InjectQueue } from '@nestjs/bullmq';
 import type { Queue } from 'bullmq';
 import { randomUUID } from 'crypto';
@@ -186,26 +189,17 @@ export class DailySummarySenderService {
       },
       select: { id: true, userId: true, channel: true },
     });
-    if (recipients.length === 0) return result;
+    if (recipients.length === 0) {
+      // No WhatsApp/email recipient left for the day: owners with push on
+      // still get E7 when the summary renders (native-apps-brief §6.5).
+      return this.pushOnlySummary(b, day, settings, now, result);
+    }
 
-    if (!(await this.data.isDayRolledUp(b, day, now))) {
-      const sendAt = wallClockStringToUtc(
-        shiftDay(day, 1),
-        settings.sendAt,
-        b.timeZone,
-      );
-      if (
-        now.getTime() <
-        sendAt.getTime() + DAILY_SUMMARY_LIMITS.lateRollupGraceMs
-      ) {
-        return { ...result, deferred: true };
-      }
+    if (await this.waitForRollup(b, day, settings, now)) {
+      return { ...result, deferred: true };
     }
 
     const message = await this.render(b, day, now);
-    // E7 push: "Yesterday's summary is ready" to owners, no figures. The
-    // fan-out's job id makes repeated scheduler runs for the day a no-op.
-    if (message) emitDailySummaryReady(this.events, b.id, day);
     const whatsappAllowed = featureGranted(b.tier, 'daily-summary');
     const emailUsers = new Set(
       recipients.filter((r) => r.channel === 'email').map((r) => r.userId),
@@ -276,6 +270,61 @@ export class DailySummarySenderService {
     }
     if (!whatsappAllowed) await this.pausedNoticeOnce(b);
     else await this.clearPausedNotice(b);
+    // E7 push ("Yesterday's summary is ready", no figures), after this run's
+    // delivery rows exist. The fan-out dedupes per business day, so a later
+    // run for the same day can't send it twice.
+    if (message) emitDailySummaryReady(this.events, b.id, day);
+    return result;
+  }
+
+  /** True while the closed day isn't rolled up and the grace hasn't run out. */
+  private async waitForRollup(
+    b: SummaryBusiness,
+    day: string,
+    settings: ReturnType<typeof dailySummarySettingsOf>,
+    now: Date,
+  ): Promise<boolean> {
+    if (await this.data.isDayRolledUp(b, day, now)) return false;
+    const sendAt = wallClockStringToUtc(
+      shiftDay(day, 1),
+      settings.sendAt,
+      b.timeZone,
+    );
+    return (
+      now.getTime() < sendAt.getTime() + DAILY_SUMMARY_LIMITS.lateRollupGraceMs
+    );
+  }
+
+  /**
+   * E7 for a business without (remaining) summary recipients: only when a
+   * device has this business's alerts on and the day's push hasn't gone
+   * yet, so the scheduler's repeated runs don't re-render the day.
+   */
+  private async pushOnlySummary(
+    b: SummaryBusiness,
+    day: string,
+    settings: ReturnType<typeof dailySummarySettingsOf>,
+    now: Date,
+    result: EnqueueResult,
+  ): Promise<EnqueueResult> {
+    const devices = await this.prisma.pushSubscriptionBusiness.count({
+      where: { restaurantId: b.id, enabled: true },
+    });
+    if (devices === 0) return result;
+    const sent = await this.prisma.notificationLog.findFirst({
+      where: {
+        restaurantId: b.id,
+        type: 'push',
+        metadata: { path: ['dedupe'], equals: dailySummaryPushKey(b.id, day) },
+      },
+      select: { id: true },
+    });
+    if (sent) return result;
+    if (await this.waitForRollup(b, day, settings, now)) {
+      return { ...result, deferred: true };
+    }
+    const message = await this.render(b, day, now);
+    if (message) emitDailySummaryReady(this.events, b.id, day);
     return result;
   }
 

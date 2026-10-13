@@ -372,6 +372,53 @@ describe('PushService business prefs', () => {
     ).rejects.toBeInstanceOf(NotFoundException);
   });
 
+  it('M2: a shared till paired to another business refuses this business; its own business is fine', async () => {
+    const { prisma, svc, sub } = await withSub();
+    prisma.rows.get(sub.id).device = {
+      kind: 'shared',
+      restaurantId: 'biz-X',
+      revokedAt: null,
+    };
+    await expect(
+      svc.putPrefs(staff, sub.id, { enabled: true, events: {} }),
+    ).rejects.toMatchObject({
+      response: { code: 'PUSH_DEVICE_NOT_ALLOWED' },
+    });
+    expect(prisma.pushSubscriptionBusiness.upsert).not.toHaveBeenCalled();
+    prisma.rows.get(sub.id).device = {
+      kind: 'shared',
+      restaurantId: 'biz-A',
+      revokedAt: null,
+    };
+    await expect(
+      svc.putPrefs(staff, sub.id, { enabled: true, events: {} }),
+    ).resolves.toMatchObject({
+      businessId: 'biz-A',
+    });
+  });
+
+  it('M3: a revoked device takes no prefs; a personal phone takes any business', async () => {
+    const { prisma, svc, sub } = await withSub();
+    prisma.rows.get(sub.id).device = {
+      kind: 'personal',
+      restaurantId: null,
+      revokedAt: new Date(),
+    };
+    await expect(
+      svc.putPrefs(staff, sub.id, { enabled: true, events: {} }),
+    ).rejects.toMatchObject({
+      response: { code: 'PUSH_DEVICE_NOT_ALLOWED' },
+    });
+    prisma.rows.get(sub.id).device = {
+      kind: 'personal',
+      restaurantId: null,
+      revokedAt: null,
+    };
+    await expect(
+      svc.putPrefs(staff, sub.id, { enabled: true, events: {} }),
+    ).resolves.toBeDefined();
+  });
+
   it('quiet hours need both ends', async () => {
     const { svc, sub } = await withSub();
     await expect(

@@ -55,6 +55,11 @@ export function readyActorOf(order: unknown): string | null {
   return null;
 }
 
+function acceptedByOf(order: unknown): string | null {
+  const by = (order as { acceptedById?: unknown } | null)?.acceptedById;
+  return typeof by === 'string' ? by : null;
+}
+
 /**
  * Domain events → `push-fanout` jobs (pwa-brief §6.1, native-apps-brief §6.3).
  * Runs after commit and **never throws**: push is a nudge, and a queue
@@ -161,7 +166,14 @@ export class PushEventsListener {
             event: 'order_ready',
             businessId: event.businessId,
             orderId: event.orderId,
-            actorUserId: readyActorOf(event.order),
+            // Accepting an order of only ready-to-serve lines makes it
+            // `ready` at once (performedBy: system): that's the acceptor's
+            // own action, so they aren't told (review L2).
+            actorUserId:
+              readyActorOf(event.order) ??
+              (event.previousStatus === 'pending_approval'
+                ? acceptedByOf(event.order)
+                : null),
           },
           pushJobId('e3', event.orderId, Date.now()),
         );

@@ -10,6 +10,8 @@ import {
 import type Redis from 'ioredis';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { decryptField, isCiphertextEnvelope } from 'src/lib/crypto';
+import { isUserBanned } from 'src/lib/common/utils/business-membership.util';
+import { dailySummaryPushKey } from 'src/lib/events/push.events';
 import { PRODUCT_NAME } from 'src/lib/branding/brand';
 import { primaryFrontendUrl } from 'src/lib/common/utils/frontend-url.util';
 import {
@@ -73,6 +75,26 @@ export class PushMetrics {
   get(key: string): number {
     return this.counts.get(key) ?? 0;
   }
+}
+
+/**
+ * Subscriptions that may show this business's alerts: a browser (no
+ * device), or an app on a live device that is personal or paired to this
+ * very business. A shared till paired to business X never shows business
+ * Y's alerts, even when a member of both signs in on it (review M2/M3).
+ */
+export function deviceAllowedFor(businessId: string) {
+  return {
+    OR: [
+      { deviceId: null },
+      {
+        device: {
+          revokedAt: null,
+          OR: [{ kind: 'personal' }, { restaurantId: businessId }],
+        },
+      },
+    ],
+  };
 }
 
 /** Shift-bound events for STAFF (D-B5). */
@@ -185,18 +207,50 @@ export class PushDispatchService implements OnModuleDestroy {
     };
     const tz = business.timezone || 'UTC';
 
+    // E7 goes once per business day, whatever re-emits it (scheduler runs,
+    // the push-only path): a durable marker in notification_logs plus a
+    // Redis first-hit, which outlive the queue's removeOnComplete window.
+    const dedupe =
+      job.event === 'daily_summary' && job.businessDay
+        ? dailySummaryPushKey(business.id, job.businessDay)
+        : null;
+    if (dedupe) {
+      const sent = await this.prisma.notificationLog.findFirst({
+        where: {
+          restaurantId: business.id,
+          type: 'push',
+          metadata: { path: ['dedupe'], equals: dedupe },
+        },
+        select: { id: true },
+      });
+      const first = await this.counters.incrBy(dedupe, 1, 2 * DAY_MS);
+      if (sent || (first !== null && first > 1)) {
+        return { status: 'skipped', reason: 'already_sent', queued: 0 };
+      }
+    }
+
     const loaded = await this.loadContext(job, ref, tz, now);
     if (!loaded) return { status: 'skipped', reason: 'stale', queued: 0 };
     const { ctx, order } = loaded;
 
-    const members = await this.prisma.businessUser.findMany({
+    const memberRows = await this.prisma.businessUser.findMany({
       where: {
         restaurantId: business.id,
         status: 'active',
         role: { in: [...info.roles] },
       },
-      select: { userId: true, role: true, permissions: true },
+      select: {
+        userId: true,
+        role: true,
+        permissions: true,
+        user: { select: { banned: true, banExpires: true } },
+      },
     });
+    // A platform ban leaves memberships alone; it must still stop alerts
+    // (the same rule as BusinessAccessGuard, banExpires included).
+    const members = memberRows
+      .filter((m) => !isUserBanned(m.user, now))
+      .map(({ userId, role, permissions }) => ({ userId, role, permissions }));
     if (!members.length)
       return { status: 'skipped', reason: 'no_members', queued: 0 };
 
@@ -210,7 +264,8 @@ export class PushDispatchService implements OnModuleDestroy {
             (c) => channels[c],
           ),
         },
-        businesses: { some: { restaurantId: business.id } },
+        businesses: { some: { restaurantId: business.id, enabled: true } },
+        ...deviceAllowedFor(business.id),
       },
       select: {
         id: true,
@@ -381,6 +436,7 @@ export class PushDispatchService implements OnModuleDestroy {
             byChannel,
             capSummaries: summaries,
             capDropped: dropped,
+            ...(dedupe && { dedupe }),
           },
         },
       })
@@ -581,11 +637,37 @@ export class PushDispatchService implements OnModuleDestroy {
     job: PushSendJob,
     attempt: { made: number; max: number },
   ): Promise<SendOutcome['kind'] | 'skipped'> {
+    // Re-check access at send time (the fan-out may be seconds old): the
+    // subscription is still this user's and enabled, its device isn't revoked
+    // (or paired to another business), the business is still on there, and
+    // the user is still an active, non-banned member.
     const sub = await this.prisma.pushSubscription.findFirst({
-      where: { id: job.subscriptionId, userId: job.userId },
+      where: {
+        id: job.subscriptionId,
+        userId: job.userId,
+        disabledAt: null,
+        ...(job.businessId
+          ? {
+              ...deviceAllowedFor(job.businessId),
+              businesses: {
+                some: { restaurantId: job.businessId, enabled: true },
+              },
+            }
+          : { OR: [{ deviceId: null }, { device: { revokedAt: null } }] }),
+      },
     });
-    // Gone, transferred to another user since the fan-out, or disabled.
-    if (!sub || sub.disabledAt) return 'skipped';
+    if (!sub) return 'skipped';
+    if (job.businessId) {
+      const member = await this.prisma.businessUser.findFirst({
+        where: {
+          restaurantId: job.businessId,
+          userId: job.userId,
+          status: 'active',
+        },
+        select: { user: { select: { banned: true, banExpires: true } } },
+      });
+      if (!member || isUserBanned(member.user)) return 'skipped';
+    }
     const channel = sub.channel as PushChannel;
     const sender = this.push.sender(channel);
     if (!sender.enabled) return 'skipped';

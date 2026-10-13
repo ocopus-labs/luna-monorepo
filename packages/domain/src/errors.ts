@@ -1073,6 +1073,12 @@ export const ERROR_CODES = {
     area: 'notifications',
     description: "No such alert subscription for the signed-in user (another user's id answers the same).",
   },
+  PUSH_DEVICE_NOT_ALLOWED: {
+    httpStatus: 403,
+    area: 'notifications',
+    description:
+      "The subscription's app runs on a shared device paired to another business (or a revoked one), so it can't take this business's alerts.",
+  },
   PUSH_CHANNEL_UNAVAILABLE: {
     httpStatus: 503,
     area: 'notifications',

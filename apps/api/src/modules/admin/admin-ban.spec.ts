@@ -65,6 +65,7 @@ const makeService = (
       update: jest.fn().mockResolvedValue({}),
     },
     session: { deleteMany: jest.fn().mockResolvedValue({ count: 3 }) },
+    pushSubscription: { deleteMany: jest.fn().mockResolvedValue({ count: 1 }) },
     businessUser: {
       findMany: jest.fn().mockResolvedValue([{ restaurantId: 'b-1' }]),
       updateMany: jest.fn(),
@@ -115,6 +116,10 @@ describe('AdminService.adminBanUser (H1)', () => {
       where: { userId: 'u-1' },
     });
     expect(result.sessionsRevoked).toBe(3);
+    // Push (NAT-02 review H1): the banned user's devices stop getting alerts.
+    expect(prisma.pushSubscription.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1' },
+    });
     expect(store.has(accessCacheKeys.membership('u-1', 'b-1'))).toBe(false);
     expect(prisma.platformAuditLog.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

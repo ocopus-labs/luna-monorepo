@@ -655,3 +655,57 @@ describe('tracking token column (indexed guest lookup)', () => {
     expect(onlineRetry.trackingToken).toBe(onlineFirst.trackingToken);
   });
 });
+
+describe('push: order.awaiting_approval (NAT-02 review)', () => {
+  const awaiting = (events: { emit: jest.Mock }) =>
+    events.emit.mock.calls.filter((c) => c[0] === 'order.awaiting_approval');
+
+  it('online placement emits it once with exactly {businessId, orderId}', async () => {
+    const { online, events } = world();
+    const placed = await online.checkout('shop', onlineBody());
+    const calls = awaiting(events);
+    expect(calls).toHaveLength(1);
+    expect(Object.keys(calls[0][1]).sort()).toEqual(['businessId', 'orderId']);
+    expect(calls[0][1].orderId).toBe(placed.order.id);
+  });
+
+  it('a replayed checkout (early key) emits no second event, QR and online', async () => {
+    const a = world();
+    await a.online.checkout('shop', onlineBody());
+    await a.online.checkout('shop', onlineBody());
+    expect(awaiting(a.events)).toHaveLength(1);
+    const b = world();
+    await b.qr.placeCustomerOrder('shop', qrBody());
+    await b.qr.placeCustomerOrder('shop', qrBody());
+    expect(awaiting(b.events)).toHaveLength(1);
+  });
+
+  it('a lost race (P2002 → the winner) emits nothing for the loser, QR and online', async () => {
+    const a = world();
+    await a.online.checkout('shop', onlineBody());
+    const b = world();
+    b.store.beforeNextCreate(() => b.insertOrder({ ...a.store.orders[0] }));
+    await b.online.checkout('shop', onlineBody());
+    expect(awaiting(b.events)).toHaveLength(0);
+
+    const c = world();
+    await c.qr.placeCustomerOrder('shop', qrBody());
+    const d = world();
+    d.store.beforeNextCreate(() => d.insertOrder({ ...c.store.orders[0] }));
+    await d.qr.placeCustomerOrder('shop', qrBody());
+    expect(awaiting(d.events)).toHaveLength(0);
+  });
+
+  it('a throwing emit still returns the placed order', async () => {
+    const { qr, online, events } = world();
+    events.emit.mockImplementation(() => {
+      throw new Error('listener blew up');
+    });
+    await expect(qr.placeCustomerOrder('shop', qrBody())).resolves.toMatchObject({
+      order: expect.objectContaining({ status: 'pending_approval' }),
+    });
+    await expect(online.checkout('shop', onlineBody())).resolves.toMatchObject({
+      order: expect.anything(),
+    });
+  });
+});

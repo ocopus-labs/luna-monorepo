@@ -87,6 +87,14 @@ export class DailySummaryReadyEvent {
   ) {}
 }
 
+/** The once-per-business-day key for E7 (fan-out dedupe, kept in `notification_logs.metadata.dedupe`). */
+export function dailySummaryPushKey(
+  businessId: string,
+  businessDay: string,
+): string {
+  return `e7:${businessId}:${businessDay}`;
+}
+
 export function emitDailySummaryReady(
   emitter: Emitter | undefined,
   businessId: string,

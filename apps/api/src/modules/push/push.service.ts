@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   Logger,
   NotFoundException,
@@ -261,6 +262,35 @@ export class PushService {
     return row;
   }
 
+  /**
+   * A shared till belongs to the business it is paired to: a member of two
+   * businesses signing in on business X's counter can't turn business Y's
+   * alerts on there (review M2). A revoked device takes no prefs either.
+   */
+  private async assertDeviceMayShow(
+    scope: PushBusinessScope,
+    subscriptionId: string,
+  ): Promise<void> {
+    const row = await this.prisma.pushSubscription.findFirst({
+      where: { id: subscriptionId, userId: scope.userId },
+      select: {
+        device: { select: { kind: true, restaurantId: true, revokedAt: true } },
+      },
+    });
+    const device = row?.device;
+    if (!device) return;
+    if (
+      device.revokedAt ||
+      (device.kind === 'shared' && device.restaurantId !== scope.businessId)
+    ) {
+      throw new ForbiddenException({
+        code: 'PUSH_DEVICE_NOT_ALLOWED',
+        message:
+          'This device is paired to another business, so it can’t show this business’s alerts.',
+      });
+    }
+  }
+
   async rename(
     userId: string,
     id: string,
@@ -399,6 +429,7 @@ export class PushService {
     dto: UpdatePushBusinessPrefsDto,
   ): Promise<PushBusinessPrefsDto> {
     await this.own(scope.userId, subscriptionId);
+    await this.assertDeviceMayShow(scope, subscriptionId);
     const offered = new Set(
       PushService.offeredEvents(scope.role, scope.enabledFeatures),
     );

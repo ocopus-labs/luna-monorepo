@@ -2079,6 +2079,9 @@ model Device {
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
+  /// NAT-02: the app's push subscriptions (deleted with a revoke).
+  pushSubscriptions PushSubscription[]
+
   @@unique([restaurantId, seriesCode])
   @@index([restaurantId, revokedAt])
   @@index([userId, revokedAt])
@@ -3404,7 +3407,8 @@ model DeviceToken {
 /// app install (token). Secrets are `encryptField` ciphertext (D-B12):
 /// `endpoint`, `auth`, `tokenCiphertext`; never returned or logged. Lookup
 /// and uniqueness by `addressHash` (hex SHA-256 of `<channel>:<endpoint|token>`).
-/// User and device FKs are SQL-only (schema-drift-allowlist.sql).
+/// The user FK is SQL-only (schema-drift-allowlist.sql); the device one is a
+/// relation (a shared device's business decides which alerts it may show).
 model PushSubscription {
   id              String    @id @default(uuid())
   userId          String    @map("user_id")
@@ -3439,6 +3443,7 @@ model PushSubscription {
   updatedAt       DateTime  @updatedAt @map("updated_at")
 
   businesses PushSubscriptionBusiness[]
+  device     Device?                    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([deviceId])

@@ -19,7 +19,8 @@ import {
  *
  * Role rules worth stating:
  * - E7 (daily summary) never reaches STAFF or ACCOUNTANT, whatever their
- *   toggles say; a MANAGER only with finance read (`canSeeRevenue`).
+ *   toggles say. A MANAGER qualifies by role (`canSeeRevenue` is role-only,
+ *   with no per-member finance permission yet) and must opt in.
  * - E1 reaches exactly the members who may accept that order
  *   (`canDecidePendingOrder`, the accept guard's own predicate).
  * - E3 reaches only the order's waiter (the acceptor for a QR order).

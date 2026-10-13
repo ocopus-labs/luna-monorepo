@@ -506,6 +506,9 @@ export class DeviceService implements DeviceAuthResolver, OnModuleInit {
     const ended = await tx.session.deleteMany({
       where: { deviceId: before.id },
     });
+    // Its push subscriptions go in the same transaction (NAT-02): a revoked
+    // till must not keep showing a business's alerts.
+    await tx.pushSubscription.deleteMany({ where: { deviceId: before.id } });
     if (Object.keys(data).length > 0 || ended.count > 0)
       await audit(ended.count);
     return device;

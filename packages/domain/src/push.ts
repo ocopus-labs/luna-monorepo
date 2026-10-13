@@ -209,8 +209,10 @@ export const PUSH_EVENTS: Readonly<Record<PushEventKey, PushEventInfo>> = {
     id: 'E7',
     label: "Yesterday's summary",
     description: 'When the summary of the last business day is ready. Figures stay in the app.',
-    // Never STAFF or ACCOUNTANT (native-apps-brief §6.3); MANAGER only with
-    // finance read (`canSeeRevenue`), checked again by the resolver.
+    // Never STAFF or ACCOUNTANT (native-apps-brief §6.3). Managers are in
+    // because their role sees revenue (`canSeeRevenue` is role-based; there
+    // is no per-member finance permission yet); they must opt in (owners
+    // only are on by default). The resolver checks the roles again.
     roles: MANAGERS_UP,
     defaultOn: true,
     defaultOnFor: OWNERS,

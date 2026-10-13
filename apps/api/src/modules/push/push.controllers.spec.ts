@@ -203,6 +203,28 @@ describe('PushEventsListener', () => {
     );
   });
 
+  it('L2: accepting an order that goes straight to ready never tells the acceptor', async () => {
+    const { l, fanout } = harness();
+    await l.onStatusChanged({
+      businessId: 'biz',
+      orderId: 'o1',
+      previousStatus: 'pending_approval',
+      newStatus: 'ready',
+      order: {
+        acceptedById: 'waiter-1',
+        auditTrail: [
+          { action: 'order.status_active', performedBy: 'waiter-1' },
+          { action: 'order.auto_status_ready', performedBy: 'system' },
+        ],
+      },
+    });
+    expect(fanout.add).toHaveBeenCalledWith(
+      'order_ready',
+      expect.objectContaining({ actorUserId: 'waiter-1' }),
+      expect.anything(),
+    );
+  });
+
   it('never throws, and does nothing while push is off', async () => {
     const { l, fanout } = harness(undefined, false);
     await l.onAwaitingApproval({ businessId: 'biz', orderId: 'o1' });

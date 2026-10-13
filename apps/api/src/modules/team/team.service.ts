@@ -736,7 +736,8 @@ export class TeamService {
         where: { restaurantId, businessUserId: existing.id },
       });
       // Their alerts from this business stop on every device (pwa-brief
-      // §6.4); the fan-out re-checks membership at send time as well.
+      // §6.4). Independently, the fan-out resolves recipients from live
+      // membership and delivery re-checks it per device before sending.
       await tx.pushSubscriptionBusiness.deleteMany({
         where: { restaurantId, subscription: { userId: existing.userId } },
       });

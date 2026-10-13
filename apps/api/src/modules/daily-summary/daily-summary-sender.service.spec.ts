@@ -110,6 +110,8 @@ function setup(
       findUnique: jest.fn().mockResolvedValue({ email: 'ravi@example.com' }),
     },
     $executeRaw: jest.fn().mockResolvedValue(1),
+    pushSubscriptionBusiness: { count: jest.fn().mockResolvedValue(0) },
+    notificationLog: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const whatsapp = {
     name: 'fake',
@@ -123,6 +125,7 @@ function setup(
     sendDailySummary: jest.fn().mockResolvedValue({ success: true }),
   };
   const queue = { add: jest.fn().mockResolvedValue({}) };
+  const events = { emit: jest.fn() };
   const data = {
     figures: jest.fn().mockResolvedValue(figures),
     isDayRolledUp: jest.fn().mockResolvedValue(true),
@@ -133,8 +136,9 @@ function setup(
     whatsapp as never,
     mail as never,
     queue as never,
+    events as never,
   );
-  return { service, prisma, whatsapp, mail, queue, data };
+  return { service, prisma, whatsapp, mail, queue, data, events };
 }
 
 const job: DailySummaryJobData = {
@@ -465,5 +469,86 @@ describe('DailySummarySenderService.enqueueBusiness', () => {
       ['rec-w', 'skipped', 'plan'],
       ['rec-e', 'queued', null],
     ]);
+  });
+});
+
+describe('DailySummarySenderService: the E7 push event (NAT-02 review L3)', () => {
+  const now = new Date('2026-10-12T04:00:00Z'); // 09:30 in Kolkata
+  const e7 = (events: { emit: jest.Mock }) =>
+    events.emit.mock.calls.filter((c) => c[0] === 'daily_summary.ready');
+  const queued = (prisma: any) =>
+    prisma.dailySummaryDelivery.findMany.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.id.in.map((id: string) => ({ id, recipientId: 'rec-1', status: 'queued' }))),
+    );
+
+  it('emits once, after the delivery rows are written', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const { service, prisma, events } = setup();
+    prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    queued(prisma);
+    await service.enqueueBusiness(business, '2026-10-11', now);
+    expect(e7(events)).toEqual([['daily_summary.ready', { businessId: 'biz-1', businessDay: '2026-10-11' }]]);
+    const emitted = events.emit.mock.invocationCallOrder[0];
+    expect(prisma.dailySummaryDelivery.createMany.mock.invocationCallOrder[0]).toBeLessThan(emitted);
+  });
+
+  it('not while deferred for a late rollup', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const { service, prisma, data, events } = setup();
+    prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    data.isDayRolledUp.mockResolvedValue(false);
+    await service.enqueueBusiness(business, '2026-10-11', new Date('2026-10-12T03:45:00Z'));
+    expect(e7(events)).toHaveLength(0);
+  });
+
+  it('not on a closed day, and not while the summary is off', async () => {
+    membership.mockResolvedValue({ role: 'manager' });
+    const closed = setup();
+    closed.prisma.notificationRecipient.findMany.mockResolvedValue([{ id: 'rec-1', userId: 'user-1', channel: 'whatsapp' }]);
+    queued(closed.prisma);
+    closed.data.figures.mockResolvedValue({
+      ...figures,
+      closedDay: true,
+      sales: { netSales: 0, bills: 0, refunds: 0, averageBill: null, otherCurrencyRows: 0 },
+      orders: { placed: 0, cancelled: 0 },
+    });
+    await closed.service.enqueueBusiness(business, '2026-10-11', now);
+    expect(e7(closed.events)).toHaveLength(0);
+    const off = setup();
+    await off.service.enqueueBusiness(
+      { ...business, settings: { notifications: { dailySummary: { enabled: false } } } },
+      '2026-10-11',
+      now,
+    );
+    expect(e7(off.events)).toHaveLength(0);
+  });
+
+  it('without summary recipients: emits when a device has push on, not when nothing would receive it', async () => {
+    const none = setup();
+    await none.service.enqueueBusiness(business, '2026-10-11', now);
+    expect(e7(none.events)).toHaveLength(0);
+    expect(none.data.figures).not.toHaveBeenCalled();
+
+    const push = setup();
+    push.prisma.pushSubscriptionBusiness.count.mockResolvedValue(2);
+    await push.service.enqueueBusiness(business, '2026-10-11', now);
+    expect(e7(push.events)).toHaveLength(1);
+    expect(push.prisma.pushSubscriptionBusiness.count).toHaveBeenCalledWith({
+      where: { restaurantId: 'biz-1', enabled: true },
+    });
+  });
+
+  it('without summary recipients: not again once the day’s push went (no re-render either)', async () => {
+    const { service, prisma, data, events } = setup();
+    prisma.pushSubscriptionBusiness.count.mockResolvedValue(2);
+    prisma.notificationLog.findFirst.mockResolvedValue({ id: 'log-1' });
+    await service.enqueueBusiness(business, '2026-10-11', now);
+    expect(e7(events)).toHaveLength(0);
+    expect(data.figures).not.toHaveBeenCalled();
+    expect(prisma.notificationLog.findFirst.mock.calls[0][0].where).toMatchObject({
+      restaurantId: 'biz-1',
+      type: 'push',
+      metadata: { path: ['dedupe'], equals: 'e7:biz-1:2026-10-11' },
+    });
   });
 });
