@@ -1,4 +1,4 @@
-import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
+import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
 import { PALETTE_HEX } from './colors.generated';
 
 /**

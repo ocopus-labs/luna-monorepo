@@ -17,7 +17,7 @@
     isCouponErrorCode,
     isLoyaltyErrorCode,
   } from '@ocopus/client-core';
-  import type { OrderPriority, OrderType } from '@ocopus/domain';
+  import type { OrderPriority, OrderType } from '@ocopus/domain/browser';
   import {
     Button,
     DropdownMenu,
@@ -36,7 +36,7 @@
   } from '@ocopus/ui';
   import ReadyToServeMark from '$lib/orders/ReadyToServeMark.svelte';
   import type { Snippet } from 'svelte';
-  import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain';
+  import { AGGREGATOR_CHANNEL_INFO, aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
   import { ORDER_TYPE_LABELS } from './access';
   import { money, type QuoteView } from './money';

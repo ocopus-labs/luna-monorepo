@@ -1,5 +1,5 @@
 import { unwrap, type paths, type Schema } from '@ocopus/contract';
-import type { ApiKeyCatalogue } from '@ocopus/domain';
+import type { ApiKeyCatalogue } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import {
   parseApiKeyActivity,

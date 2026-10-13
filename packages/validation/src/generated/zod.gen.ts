@@ -11,6 +11,27 @@ export const zAccountMigrationNoticeDto = z.object({
     primaryBusinessName: z.string()
 });
 
+export const zAccountSummarySubscriptionDto = z.object({
+    businessId: z.string(),
+    businessName: z.string(),
+    channel: z.enum(['whatsapp', 'email']),
+    maskedAddress: z.string(),
+    recipientId: z.string(),
+    sendAt: z.string(),
+    status: z.enum([
+        'invited',
+        'pending',
+        'active',
+        'stopped'
+    ]),
+    summaryEnabled: z.boolean(),
+    timeZone: z.string()
+});
+
+export const zAccountSummarySubscriptionsResponseDto = z.object({
+    subscriptions: z.array(zAccountSummarySubscriptionDto)
+});
+
 export const zAccountTrialDto = z.object({
     available: z.boolean(),
     businessId: z.string().nullable(),
@@ -93,6 +114,10 @@ export const zAddFavoriteDto = z.object({
 export const zAddMaintenanceLogDto = z.object({
     action: z.string().max(200),
     notes: z.string().max(500).optional()
+});
+
+export const zAddMySummaryNumberDto = z.object({
+    address: z.string().max(32)
 });
 
 export const zAddToWaitlistDto = z.object({
@@ -2337,8 +2362,8 @@ export const zCreateFloorFixtureDto = z.object({
     height: z.number().optional(),
     kind: z.enum([
         'label',
-        'zone',
         'window',
+        'zone',
         'wall',
         'door',
         'bar_counter',
@@ -2381,6 +2406,22 @@ export const zCreateLeaveRequestDto = z.object({
     reason: z.string().max(500).optional(),
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     type: z.string().max(50)
+});
+
+export const zCreateNotificationRecipientDto = z.object({
+    address: z.string().max(32).optional(),
+    channel: z.enum(['whatsapp', 'email']),
+    noticeVersion: z.string().max(64).optional(),
+    userId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/)
+});
+
+export const zCreatePairingCodeDto = z.object({
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]),
+    name: z.string().min(1).optional()
 });
 
 export const zCreatePaymentCheckoutDto = z.object({
@@ -2776,6 +2817,60 @@ export const zDailySalesRowDto = z.object({
     refunds: z.number()
 });
 
+export const zDailySummaryChannelAccessDto = z.object({
+    available: z.boolean(),
+    planIncludes: z.boolean()
+});
+
+export const zDailySummaryPreviewLineDto = z.object({
+    key: z.string(),
+    label: z.string(),
+    value: z.string()
+});
+
+export const zDailySummaryPreviewResponseDto = z.object({
+    buttonLabel: z.string(),
+    day: z.string(),
+    dayLabel: z.string(),
+    emailHtml: z.string(),
+    emailSubject: z.string(),
+    emailText: z.string(),
+    kind: z.enum([
+        'summary',
+        'quiet',
+        'closed'
+    ]),
+    lines: z.array(zDailySummaryPreviewLineDto),
+    whatsappText: z.string()
+});
+
+export const zDailySummarySettingsResponseDto = z.object({
+    canEdit: z.boolean(),
+    enabled: z.boolean(),
+    lowStockAvailable: z.boolean(),
+    recipientCap: z.number(),
+    sections: z.array(z.enum([
+        'sales',
+        'orders',
+        'top_items',
+        'payments',
+        'cash',
+        'low_stock'
+    ])),
+    sendAt: z.string(),
+    tier: z.string(),
+    timeZone: z.string(),
+    version: z.number(),
+    whatsapp: zDailySummaryChannelAccessDto
+});
+
+export const zDailySummaryTestResponseDto = z.object({
+    channel: z.enum(['whatsapp', 'email']),
+    day: z.string(),
+    maskedAddress: z.string(),
+    remainingToday: z.number()
+});
+
 export const zDataExportResponseDto = z.object({
     data: z.record(z.string(), z.unknown()),
     message: z.string()
@@ -2824,6 +2919,67 @@ export const zCustomerPlaceOrderDto = z.object({
     tableNumber: z.string().max(20),
     tablePin: z.string().regex(/^\d{4}$/).optional(),
     tableToken: z.string().max(64).optional()
+});
+
+export const zDeviceHeartbeatDto = z.object({
+    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional()
+});
+
+export const zDeviceHeartbeatResponseDto = z.object({
+    businessId: z.string().nullable(),
+    id: z.string(),
+    kind: z.enum(['shared', 'personal']),
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]),
+    name: z.string(),
+    serverTime: z.string()
+});
+
+export const zDevicePersonDto = z.object({
+    id: z.string(),
+    name: z.string().nullable()
+});
+
+export const zDeviceSignedInDto = z.object({
+    lastActiveAt: z.string(),
+    name: z.string().nullable(),
+    userId: z.string()
+});
+
+export const zDeviceDto = z.object({
+    activeSessions: z.number(),
+    appVersion: z.string().nullable(),
+    createdAt: z.string(),
+    id: z.string(),
+    kind: z.enum(['shared', 'personal']),
+    lastSeenAt: z.string().nullable(),
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]),
+    name: z.string(),
+    platform: z.enum([
+        'windows',
+        'macos',
+        'linux',
+        'android',
+        'ios'
+    ]),
+    registeredBy: zDevicePersonDto.nullable(),
+    revokedAt: z.string().nullable(),
+    revokedBy: zDevicePersonDto.nullable(),
+    signedIn: zDeviceSignedInDto.nullable(),
+    wipeRequested: z.boolean()
+});
+
+export const zDeviceListResponseDto = z.object({
+    activeCount: z.number(),
+    devices: z.array(zDeviceDto),
+    limit: z.number()
 });
 
 export const zDiscountDto = z.object({
@@ -2989,6 +3145,18 @@ export const zDuplicatePairDto = z.object({
 
 export const zDuplicatePairsResponseDto = z.object({
     pairs: z.array(zDuplicatePairDto)
+});
+
+export const zEligibleRecipientMemberDto = z.object({
+    isSelf: z.boolean(),
+    maskedEmail: z.string(),
+    name: z.string(),
+    role: z.string(),
+    userId: z.string()
+});
+
+export const zEligibleRecipientMembersResponseDto = z.object({
+    members: z.array(zEligibleRecipientMemberDto)
 });
 
 export const zEndTableSessionDto = z.object({
@@ -3240,8 +3408,8 @@ export const zFloorFixtureResponseDto = z.object({
     id: z.string(),
     kind: z.enum([
         'label',
-        'zone',
         'window',
+        'zone',
         'wall',
         'door',
         'bar_counter',
@@ -3321,8 +3489,8 @@ export const zFloorLayoutFixtureDto = z.object({
     id: z.string().optional(),
     kind: z.enum([
         'label',
-        'zone',
         'window',
+        'zone',
         'wall',
         'door',
         'bar_counter',
@@ -5388,6 +5556,30 @@ export const zAnalyticsOverviewResponseDto = z.object({
     topItems: zOverviewItemsDto
 });
 
+export const zPairingCodeResponseDto = z.object({
+    code: z.string(),
+    expiresAt: z.string(),
+    id: z.string(),
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]),
+    name: z.string().nullable(),
+    qrValue: z.string()
+});
+
+export const zPairingCodeStatusResponseDto = z.object({
+    device: zDeviceDto.nullable(),
+    expiresAt: z.string(),
+    id: z.string(),
+    status: z.enum([
+        'pending',
+        'used',
+        'expired'
+    ])
+});
+
 export const zPaymentActorDto = z.object({
     id: z.string(),
     name: z.string().nullable()
@@ -5629,6 +5821,11 @@ export const zPaymentSummaryResponseDto = z.object({
 export const zPeakHourPointDto = z.object({
     hour: z.string(),
     orders: z.number()
+});
+
+export const zPersonalDeviceListResponseDto = z.object({
+    devices: z.array(zDeviceDto),
+    limit: z.number()
 });
 
 export const zPhoneLookupDto = z.object({
@@ -6368,9 +6565,38 @@ export const zProcessRefundDto = z.object({
     restock: z.array(zRefundRestockLineDto).max(200).optional()
 });
 
+export const zRegisterDeviceDto = z.object({
+    appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional(),
+    code: z.string().max(16),
+    keyAlgorithm: z.enum(['ed25519', 'p256']),
+    name: z.string().optional(),
+    platform: z.enum([
+        'windows',
+        'macos',
+        'linux',
+        'android',
+        'ios'
+    ]),
+    publicKey: z.string().max(400),
+    signature: z.string().max(200),
+    timestamp: z.string().max(16)
+});
+
 export const zRegisterDeviceTokenDto = z.object({
     platform: z.string(),
     token: z.string()
+});
+
+export const zRegisteredBusinessDto = z.object({
+    id: z.string(),
+    name: z.string(),
+    slug: z.string(),
+    type: z.string()
+});
+
+export const zRegisterDeviceResponseDto = z.object({
+    business: zRegisteredBusinessDto,
+    device: zDeviceDto
 });
 
 export const zRejectExpenseDto = z.object({
@@ -7608,6 +7834,53 @@ export const zSubscriptionPlansResponseDto = z.object({
     trial: zSubscriptionPlansTrialDto.nullable()
 });
 
+export const zSummaryDeliveryViewDto = z.object({
+    at: z.string(),
+    businessDay: z.string(),
+    channel: z.enum(['whatsapp', 'email']),
+    reason: z.string().nullable(),
+    status: z.enum([
+        'queued',
+        'sent',
+        'delivered',
+        'read',
+        'failed',
+        'skipped'
+    ])
+});
+
+export const zNotificationRecipientViewDto = z.object({
+    addedBy: z.string().nullable(),
+    channel: z.enum(['whatsapp', 'email']),
+    codeExpiresAt: z.string().nullable(),
+    id: z.string(),
+    isSelf: z.boolean(),
+    lastDelivery: zSummaryDeliveryViewDto.nullable(),
+    maskedAddress: z.string(),
+    name: z.string(),
+    role: z.string().nullable(),
+    roleAllowed: z.boolean(),
+    status: z.enum([
+        'invited',
+        'pending',
+        'active',
+        'stopped'
+    ]),
+    stoppedAt: z.string().nullable(),
+    userId: z.string(),
+    verifiedAt: z.string().nullable()
+});
+
+export const zNotificationRecipientResponseDto = z.object({
+    recipient: zNotificationRecipientViewDto
+});
+
+export const zNotificationRecipientsResponseDto = z.object({
+    cap: z.number(),
+    recipients: z.array(zNotificationRecipientViewDto),
+    used: z.number()
+});
+
 export const zSupplierDto = z.object({
     address: z.string().nullable(),
     categories: z.array(z.string()),
@@ -8164,6 +8437,24 @@ export const zAnalyticsTrendResponseDto = z.object({
     total: zSalesFiguresDto
 });
 
+export const zUiCapabilitiesResponseDto = z.object({
+    allowed: z.array(z.string()),
+    denied: z.record(z.string(), z.enum([
+        'permission',
+        'feature_disabled',
+        'feature_unavailable_for_type',
+        'plan',
+        'grace_readonly',
+        'business_blocked',
+        'unbacked',
+        'deferred'
+    ])),
+    grace: z.boolean(),
+    role: z.string(),
+    tier: z.string(),
+    version: z.string()
+});
+
 export const zUnsubscribeResultDto = z.object({
     alreadyUnsubscribed: z.boolean(),
     businessName: z.string(),
@@ -8368,8 +8659,31 @@ export const zUpdateCustomerDto = z.object({
     taxId: z.string().optional()
 });
 
+export const zUpdateDailySummarySettingsDto = z.object({
+    enabled: z.boolean(),
+    expectedVersion: z.number().gte(0).optional(),
+    sections: z.array(z.enum([
+        'sales',
+        'orders',
+        'top_items',
+        'payments',
+        'cash',
+        'low_stock'
+    ])),
+    sendAt: z.string().regex(/^([01]\d|2[0-3]):(00|15|30|45)$/)
+});
+
 export const zUpdateDeliveryStatusDto = z.object({
     status: z.string()
+});
+
+export const zUpdateDeviceDto = z.object({
+    mode: z.enum([
+        'counter',
+        'captain',
+        'kitchen'
+    ]).optional(),
+    name: z.string().min(1).optional()
 });
 
 export const zUpdateDriverDto = z.object({
@@ -8460,8 +8774,8 @@ export const zUpdateFloorFixtureDto = z.object({
     height: z.number().optional(),
     kind: z.enum([
         'label',
-        'zone',
         'window',
+        'zone',
         'wall',
         'door',
         'bar_counter',
@@ -9154,6 +9468,10 @@ export const zUpdateTaxSettingsDto = z.object({
     vatConfig: zVatConfigDto.optional()
 });
 
+export const zVerifyNotificationRecipientDto = z.object({
+    code: z.string().regex(/^\d{6}$/)
+});
+
 export const zWaitlistTrackBusinessDto = z.object({
     logo: z.string().nullable(),
     name: z.string(),
@@ -9265,7 +9583,45 @@ export const zAccountControllerGetDashboardQuery = z.object({
 
 export const zAccountControllerGetDashboardResponse = zAccountDashboardResponseDto;
 
+export const zAccountDeviceControllerListResponse = zPersonalDeviceListResponseDto;
+
+export const zAccountDeviceControllerRevokePath = z.object({
+    deviceId: z.string()
+});
+
+export const zAccountDeviceControllerRevokeResponse = zDeviceDto;
+
 export const zAccountControllerGetImpersonationResponse = zImpersonationStatusResponseDto;
+
+export const zAccountDailySummaryControllerListResponse = zAccountSummarySubscriptionsResponseDto;
+
+export const zAccountDailySummaryControllerAddNumberBody = zAddMySummaryNumberDto;
+
+export const zAccountDailySummaryControllerAddNumberPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerAddNumberResponse = zAccountSummarySubscriptionDto;
+
+export const zAccountDailySummaryControllerResendPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerResendResponse = zAccountSummarySubscriptionDto;
+
+export const zAccountDailySummaryControllerStopPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerStopResponse = zAccountSummarySubscriptionDto;
+
+export const zAccountDailySummaryControllerVerifyBody = zVerifyNotificationRecipientDto;
+
+export const zAccountDailySummaryControllerVerifyPath = z.object({
+    recipientId: z.string()
+});
+
+export const zAccountDailySummaryControllerVerifyResponse = zAccountSummarySubscriptionDto;
 
 export const zAccountControllerGetOutletsTodayResponse = zOutletsTodayResponseDto;
 
@@ -9430,8 +9786,8 @@ export const zAdminMetricsControllerDriftsQuery = z.object({
         'missing_at_dodo'
     ]).optional(),
     sortBy: z.enum([
-        'firstSeenAt',
         'lastSeenAt',
+        'firstSeenAt',
         'resolvedAt'
     ]).optional(),
     page: z.number().gte(1).optional(),
@@ -10716,6 +11072,12 @@ export const zCampaignControllerUnschedulePath = z.object({
 
 export const zCampaignControllerUnscheduleResponse = zCampaignDetailResponseDto;
 
+export const zCapabilitiesControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zCapabilitiesControllerGetResponse = zUiCapabilitiesResponseDto;
+
 export const zCashDrawerControllerCloseDrawerBody = zCloseDrawerDto;
 
 export const zCashDrawerControllerCloseDrawerPath = z.object({
@@ -11115,6 +11477,47 @@ export const zDeliveryControllerUpdateDeliveryStatusPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zDeviceControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zDeviceControllerListResponse = zDeviceListResponseDto;
+
+export const zDeviceControllerCreatePairingCodeBody = zCreatePairingCodeDto;
+
+export const zDeviceControllerCreatePairingCodePath = z.object({
+    businessId: z.string()
+});
+
+export const zDeviceControllerCreatePairingCodeResponse = zPairingCodeResponseDto;
+
+export const zDeviceControllerPairingStatusPath = z.object({
+    businessId: z.string(),
+    codeId: z.string()
+});
+
+export const zDeviceControllerPairingStatusResponse = zPairingCodeStatusResponseDto;
+
+export const zDeviceControllerRevokePath = z.object({
+    businessId: z.string(),
+    deviceId: z.string()
+});
+
+export const zDeviceControllerRevokeQuery = z.object({
+    wipe: z.boolean().optional()
+});
+
+export const zDeviceControllerRevokeResponse = zDeviceDto;
+
+export const zDeviceControllerUpdateBody = zUpdateDeviceDto;
+
+export const zDeviceControllerUpdatePath = z.object({
+    businessId: z.string(),
+    deviceId: z.string()
+});
+
+export const zDeviceControllerUpdateResponse = zDeviceDto;
 
 export const zExpenseControllerFindAllPath = z.object({
     businessId: z.string()
@@ -12376,6 +12779,36 @@ export const zMenuControllerSeedTemplatePath = z.object({
 
 export const zMenuControllerSeedTemplateResponse = zMenuSeedResponseDto;
 
+export const zDailySummaryControllerGetSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerGetSettingsResponse = zDailySummarySettingsResponseDto;
+
+export const zDailySummaryControllerUpdateSettingsBody = zUpdateDailySummarySettingsDto;
+
+export const zDailySummaryControllerUpdateSettingsPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerUpdateSettingsResponse = zDailySummarySettingsResponseDto;
+
+export const zDailySummaryControllerPreviewPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerPreviewQuery = z.object({
+    day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+});
+
+export const zDailySummaryControllerPreviewResponse = zDailySummaryPreviewResponseDto;
+
+export const zDailySummaryControllerTestPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerTestResponse = zDailySummaryTestResponseDto;
+
 export const zNotificationControllerRemoveDeviceTokenBody = zRemoveDeviceTokenDto;
 
 export const zNotificationControllerRegisterDeviceTokenBody = zRegisterDeviceTokenDto;
@@ -12394,6 +12827,49 @@ export const zNotificationControllerGetHistoryQuery = z.object({
     limit: z.string(),
     offset: z.string()
 });
+
+export const zDailySummaryControllerListPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerListResponse = zNotificationRecipientsResponseDto;
+
+export const zDailySummaryControllerCreateBody = zCreateNotificationRecipientDto;
+
+export const zDailySummaryControllerCreatePath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerCreateResponse = zNotificationRecipientResponseDto;
+
+export const zDailySummaryControllerMembersPath = z.object({
+    businessId: z.string()
+});
+
+export const zDailySummaryControllerMembersResponse = zEligibleRecipientMembersResponseDto;
+
+export const zDailySummaryControllerRemovePath = z.object({
+    businessId: z.string(),
+    recipientId: z.string()
+});
+
+export const zDailySummaryControllerRemoveResponse = z.void();
+
+export const zDailySummaryControllerResendPath = z.object({
+    businessId: z.string(),
+    recipientId: z.string()
+});
+
+export const zDailySummaryControllerResendResponse = zNotificationRecipientResponseDto;
+
+export const zDailySummaryControllerVerifyBody = zVerifyNotificationRecipientDto;
+
+export const zDailySummaryControllerVerifyPath = z.object({
+    businessId: z.string(),
+    recipientId: z.string()
+});
+
+export const zDailySummaryControllerVerifyResponse = zNotificationRecipientResponseDto;
 
 export const zOnboardingControllerGetStatusPath = z.object({
     businessId: z.string()
@@ -13944,6 +14420,18 @@ export const zDeliveryTrackingControllerTrackDeliveryPath = z.object({
     token: z.string()
 });
 
+export const zDevicePublicControllerRegisterBody = zRegisterDeviceDto;
+
+export const zDevicePublicControllerRegisterResponse = zRegisterDeviceResponseDto;
+
+export const zDevicePublicControllerHeartbeatBody = zDeviceHeartbeatDto;
+
+export const zDevicePublicControllerHeartbeatPath = z.object({
+    deviceId: z.string()
+});
+
+export const zDevicePublicControllerHeartbeatResponse = zDeviceHeartbeatResponseDto;
+
 export const zDisplayControllerGetDisplayQueuePath = z.object({
     slug: z.string()
 });
@@ -14377,3 +14865,5 @@ export const zStripeWebhookControllerHandleBusinessWebhookHeaders = z.object({
 export const zStripeWebhookControllerHandleBusinessWebhookPath = z.object({
     businessId: z.string()
 });
+
+export const zWhatsappWebhookControllerChallengeResponse = z.string();

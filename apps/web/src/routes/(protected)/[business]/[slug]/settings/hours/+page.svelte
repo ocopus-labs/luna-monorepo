@@ -10,7 +10,7 @@
     type SettingsBusiness,
     type WeekHours,
   } from '@ocopus/client-core';
-  import { WEEKDAYS, type Weekday } from '@ocopus/domain';
+  import { WEEKDAYS, type Weekday } from '@ocopus/domain/browser';
   import { Alert, Button, Field, Icon, Switch, TimeInput } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import SettingsBlock from '$lib/settings/SettingsBlock.svelte';

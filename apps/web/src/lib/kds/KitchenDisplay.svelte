@@ -42,7 +42,7 @@
     previousItemStep,
     priorityWeight,
     statusLabel,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Button,
     ConnectionIndicator,

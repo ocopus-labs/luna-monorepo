@@ -1,5 +1,5 @@
 import createClient, { type Client, type ClientOptions } from 'openapi-fetch';
-import { isErrorCode, type ErrorCode } from '@ocopus/domain';
+import { isErrorCode, type ErrorCode } from '@ocopus/domain/browser';
 import type { paths } from './schema';
 
 /**

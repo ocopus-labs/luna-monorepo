@@ -1,4 +1,4 @@
-import { BUSINESS_PALETTES, DEFAULT_BUSINESS_PALETTE, type BusinessPalette } from '@ocopus/domain';
+import { BUSINESS_PALETTES, DEFAULT_BUSINESS_PALETTE, type BusinessPalette } from '@ocopus/domain/browser';
 
 /**
  * The palette choices, in `BUSINESS_PALETTES` order (Luna first), for the

@@ -1,10 +1,10 @@
-import { businessRoute, can, getResourceLabel } from '@ocopus/domain';
-import { capabilityContext } from '$lib/nav/tenant-nav';
+import { getResourceLabel, uiCapabilities } from '@ocopus/domain/browser';
 import type { PageServerLoad } from './$types';
 
 /**
- * What the business home may show (analytics-brief §4, §6.1), from the
- * capability map on the server so the manifest never reaches the browser.
+ * What the business home may show (analytics-brief §4, §6.1), read from the
+ * caller's evaluated capability set (`home.*`), so the manifest never
+ * reaches a client.
  *
  *  - `home` (operational, every member) is always read;
  *  - `money` gates `analytics/overview`: STAFF never request it (ANL-FR-38),
@@ -14,32 +14,30 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { home: null };
-  const ctx = capabilityContext(data.context);
-  const allowed = (path: string, method: 'GET' | 'POST' = 'GET', features?: string[]) =>
-    can(ctx, { route: businessRoute(path, method), ...(features ? { features } : {}) }).allowed;
+  const { allowed } = uiCapabilities(data.capabilities);
   const type = data.context.business.type;
   return {
     home: {
-      money: allowed('analytics/overview'),
-      setup: allowed('onboarding'),
-      newOrder: allowed('orders', 'POST', ['pos']),
-      assistant: allowed('agent/sessions', 'GET', ['ai-assistant']),
+      money: allowed('home.money'),
+      setup: allowed('home.setup'),
+      newOrder: allowed('home.newOrder'),
+      assistant: allowed('home.assistant'),
       reports: {
-        gst: allowed('tax/gst-summary'),
-        exports: allowed('accounting/exports'),
+        gst: allowed('gst.summary'),
+        exports: allowed('exports.accounting'),
       },
       links: {
-        orders: allowed('orders'),
-        kitchen: allowed('orders/active', 'GET', ['kds']),
-        tables: allowed('tables', 'GET', ['tables']),
-        drawer: allowed('cash-drawer/current'),
-        openDrawer: allowed('cash-drawer/open', 'POST'),
-        approvals: allowed('expenses/pending', 'GET', ['expenses']),
-        inventory: allowed('inventory', 'GET', ['inventory']),
-        reservations: allowed('reservations', 'GET', ['reservations']),
-        team: allowed('team', 'GET', ['team']),
-        qr: allowed('tables', 'GET', ['qr-ordering']),
-        menu: allowed('menu/items', 'POST'),
+        orders: allowed('home.orders'),
+        kitchen: allowed('home.kitchen'),
+        tables: allowed('home.tables'),
+        drawer: allowed('home.drawer'),
+        openDrawer: allowed('home.openDrawer'),
+        approvals: allowed('home.approvals'),
+        inventory: allowed('home.inventory'),
+        reservations: allowed('home.reservations'),
+        team: allowed('home.team'),
+        qr: allowed('home.qr'),
+        menu: allowed('home.menu'),
       },
       labels: {
         orders: getResourceLabel(type, 'operations'),

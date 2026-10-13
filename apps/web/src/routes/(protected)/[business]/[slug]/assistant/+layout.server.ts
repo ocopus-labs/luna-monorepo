@@ -10,6 +10,6 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { assistant: null, shellFlush: false };
-  const access = assistantAccess(data.context);
+  const access = assistantAccess(data.context, data.capabilities);
   return { assistant: access, shellFlush: access.allowed };
 };

@@ -15,7 +15,7 @@
     toSectionState,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain';
+  import { STOCK_COUNT_STATUS_LABELS, STOCK_COUNT_TYPE_LABELS } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,

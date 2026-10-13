@@ -8,7 +8,7 @@
     type AgentSettings,
   } from '@ocopus/client-core';
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { assistantDisclosure } from '@ocopus/domain';
+  import { assistantDisclosure } from '@ocopus/domain/browser';
   import { Alert, Button, Checkbox, Field, Icon, Input, Skeleton, Switch, toast } from '@ocopus/ui';
   import SectionError from './SectionError.svelte';
   import SettingsBlock from './SettingsBlock.svelte';

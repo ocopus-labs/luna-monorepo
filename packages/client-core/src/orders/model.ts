@@ -5,7 +5,7 @@ import {
   orderCallNumber,
   type AggregatorChannel,
   type OrderTaxRegime,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import { minorFromApi, orderOptionNames, parsePricing, type PosPricing } from '../pos/model';
 import { dailyOf } from '../pos/till';
 

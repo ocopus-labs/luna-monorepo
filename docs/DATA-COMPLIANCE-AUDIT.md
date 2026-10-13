@@ -114,6 +114,17 @@ These are the compliance controls already in place — they form a foundation to
 | Multi-tenant isolation | Triple-guard chain (Auth → Roles → BusinessAccess) | Good |
 | Error sanitization | `AllExceptionsFilter` strips stack traces from responses | Good |
 
+### Daily summary recipients (2026-10, restroiq-gaps-brief §1)
+
+| Control | Implementation | Status |
+|---------|---------------|--------|
+| Staff/owner phone and email at rest | `notification_recipients.address_enc` (`encryptField`) + keyed HMAC `address_hash` (BLIND_INDEX_KEY, own prefix; rotating the key orphans the hashes) | Good |
+| Opt-in record | WhatsApp: 6-digit code (keyed hash only), `opt_in_at` + `notice_version` at verify; email: the member's account email, Stop in Account › Notifications (an admin can't override it) | Good (wording: CA/legal, D-WA-9) |
+| Opt-out | WhatsApp STOP/UNSUBSCRIBE webhook (every business), Account › Notifications Stop | Good |
+| Erasure / export | `anonymizeUser` deletes the user's recipients (deliveries cascade); the data export lists them with the opt-in record and delivery history | Good |
+| Customer data | None in the summary (aggregates, item and stock names, the drawer closer's first name) | Good |
+| Retention | Rows of a member who left stay until removed; `webhook_events` keeps keyed sender hashes | Gap: no sweep yet |
+
 ### Legal Pages
 
 | Page | Route | Last Updated |

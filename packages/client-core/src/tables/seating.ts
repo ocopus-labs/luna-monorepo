@@ -1,4 +1,4 @@
-import { isTableOut } from '@ocopus/domain';
+import { isTableOut } from '@ocopus/domain/browser';
 import type { TableView } from './model';
 
 /**

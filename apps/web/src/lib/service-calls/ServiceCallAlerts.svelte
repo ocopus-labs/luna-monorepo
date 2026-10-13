@@ -20,7 +20,7 @@
   import {
     SERVICE_REQUEST_SOCKET_EVENTS,
     type ServiceRequestSocketPayload,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { Button, Icon, IconButton, cn, toast } from '@ocopus/ui';
   import { SvelteMap } from 'svelte/reactivity';
   import { browser } from '$app/environment';

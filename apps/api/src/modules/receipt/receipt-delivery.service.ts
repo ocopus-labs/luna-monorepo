@@ -11,8 +11,7 @@ import {
   PdfService,
   InvoicePdfData,
 } from 'src/lib/common/services/pdf.service';
-import { WhatsappProvider } from './whatsapp/whatsapp.provider';
-import { maskEmail, maskPhone } from 'src/lib/common/utils/pii-mask';
+import { maskEmail } from 'src/lib/common/utils/pii-mask';
 
 @Injectable()
 export class ReceiptDeliveryService {
@@ -22,11 +21,15 @@ export class ReceiptDeliveryService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     private readonly pdfService: PdfService,
-    private readonly whatsappProvider: WhatsappProvider,
   ) {}
 
   /**
-   * Send a receipt for an order via the specified channel (email or whatsapp).
+   * Send a receipt for an order by email.
+   *
+   * WhatsApp receipts are retired with the Twilio provider (WA-09): its
+   * free-form messages only deliver inside a 24 h window the customer opened,
+   * so a business-initiated receipt mostly failed. Phase B brings them back on
+   * an approved `bill_v1` template (restroiq-gaps-brief §1.9, WA-10).
    */
   async sendReceipt(
     businessId: string,
@@ -35,10 +38,15 @@ export class ReceiptDeliveryService {
     recipient: string,
     createdBy: string,
   ) {
-    if (!['email', 'whatsapp'].includes(channel)) {
-      throw new BadRequestException(
-        'Invalid channel. Must be "email" or "whatsapp".',
-      );
+    if (channel === 'whatsapp') {
+      throw new BadRequestException({
+        code: 'RECEIPT_CHANNEL_UNAVAILABLE',
+        message:
+          'Receipts on WhatsApp are not available yet. Send the receipt by email.',
+      });
+    }
+    if (channel !== 'email') {
+      throw new BadRequestException('Invalid channel. Must be "email".');
     }
 
     // Fetch order with items and payment
@@ -138,11 +146,7 @@ export class ReceiptDeliveryService {
     let deliveryError: string | null = null;
 
     try {
-      if (channel === 'email') {
-        await this.sendViaEmail(recipient, invoiceData, pdfBuffer);
-      } else {
-        await this.sendViaWhatsapp(recipient, invoiceData);
-      }
+      await this.sendViaEmail(recipient, invoiceData, pdfBuffer);
     } catch (error) {
       deliveryStatus = 'failed';
       deliveryError =
@@ -212,30 +216,6 @@ export class ReceiptDeliveryService {
 
     this.logger.log(
       `Receipt email sent to ${maskEmail(to)} for invoice ${data.invoiceNumber}`,
-    );
-  }
-
-  /**
-   * Send receipt via WhatsApp.
-   */
-  private async sendViaWhatsapp(to: string, data: InvoicePdfData) {
-    const body =
-      `Receipt from ${data.businessName}\n` +
-      `Invoice: ${data.invoiceNumber}\n` +
-      `Date: ${data.date.toLocaleDateString()}\n` +
-      `Items: ${data.items.length}\n` +
-      `Total: ${data.total.toFixed(2)}\n` +
-      `Paid: ${data.amountPaid.toFixed(2)} via ${data.paymentMethod}\n` +
-      `\nThank you for your purchase!`;
-
-    const result = await this.whatsappProvider.sendMessage(to, body);
-
-    if (!result.success) {
-      throw new Error(result.error || 'WhatsApp delivery failed');
-    }
-
-    this.logger.log(
-      `Receipt WhatsApp sent to ${maskPhone(to)} for invoice ${data.invoiceNumber}`,
     );
   }
 

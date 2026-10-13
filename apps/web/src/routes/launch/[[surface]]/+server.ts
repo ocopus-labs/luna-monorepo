@@ -3,6 +3,7 @@ import {
   ApiError,
   DEVICE_COOKIES,
   fetchBusinessContext,
+  fetchUiCapabilities,
   fetchBusinesses,
   loginUrl,
   type StaffSession,
@@ -64,9 +65,10 @@ export const GET: RequestHandler = async (event) => {
   let target: string;
   try {
     const context = await fetchBusinessContext(api.staff, business.slug);
+    const capabilities = await fetchUiCapabilities(api.staff, context.business.id);
     target = launchTarget(
       surface,
-      launchAccess(context),
+      launchAccess(context, capabilities),
       parseLastSurface(cookies.get(DEVICE_COOKIES.lastSurface.name)),
     );
   } catch {

@@ -1,5 +1,5 @@
 <script lang="ts" module>
-  import type { TableSeatLayout } from '@ocopus/domain';
+  import type { TableSeatLayout } from '@ocopus/domain/browser';
   import type { IconName } from '../icons/registry';
 
   /** free · seated · booked · paying (bill due) · attention (overdue / late) · out. */
@@ -47,7 +47,7 @@
 </script>
 
 <script lang="ts">
-  import { CHAIR, chairPositions } from '@ocopus/domain';
+  import { CHAIR, chairPositions } from '@ocopus/domain/browser';
   import { cn } from '../utils';
   import SvgGlyph from './SvgGlyph.svelte';
 

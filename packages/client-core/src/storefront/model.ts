@@ -7,7 +7,11 @@
  * server quote.
  */
 
-import { DEFAULT_BUSINESS_PALETTE, isCheckoutMethodAccepted, orderCallNumber } from '@ocopus/domain';
+import {
+  DEFAULT_BUSINESS_PALETTE,
+  isCheckoutMethodAccepted,
+  orderCallNumber,
+} from '@ocopus/domain/browser';
 
 type Json = Record<string, unknown>;
 

@@ -14,7 +14,7 @@
     TOLERANCE_GROUP_LABELS,
     TOLERANCE_GROUPS,
     type ToleranceGroup,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import { Alert, Field, Input, MoneyInput, Select, Switch } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
   import { publicEnv } from '$lib/env';

@@ -15,7 +15,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async (event) => {
   const data = await event.parent();
   if (data.outcome !== 'ok') return { pos: null, tenders: [], stock: false };
-  const access = posAccess(data.context);
+  const access = posAccess(data.context, data.capabilities);
   if (!access.sell && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }
@@ -26,7 +26,7 @@ export const load: LayoutServerLoad = async (event) => {
     pos: access,
     tenders: access.pay ? tendersFromSettings(settings?.paymentMethods ?? null) : [],
     // Stock states on tiles, only with the `inventory` feature on (D24).
-    stock: access.sell && inventoryEnabled(data.context),
+    stock: access.sell && inventoryEnabled(data.capabilities),
     // The till takes the whole plane (no page padding, rail from xl).
     shellFocus: access.sell,
   };

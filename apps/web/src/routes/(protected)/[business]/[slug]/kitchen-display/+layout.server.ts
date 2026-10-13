@@ -10,7 +10,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { kds: null, shellFocus: false };
-  const access = kdsAccess(data.context);
+  const access = kdsAccess(data.capabilities);
   if (!access.view && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }

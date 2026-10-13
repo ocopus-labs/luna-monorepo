@@ -5,5 +5,5 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ parent }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { gst: null };
-  return { gst: gstAccess(data.context) };
+  return { gst: gstAccess(data.context, data.capabilities) };
 };

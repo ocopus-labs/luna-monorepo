@@ -26,7 +26,7 @@
     getFeatureBySlug,
     getFeatureLabel,
     getFeatureTypeConfig,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Alert,
     Badge,

@@ -11,7 +11,7 @@
     type CurrentClock,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { TEAM_TEXT_MAX } from '@ocopus/domain';
+  import { TEAM_TEXT_MAX } from '@ocopus/domain/browser';
   import { Alert, Button, Field, Icon, Popover, Skeleton, Textarea, cn, toast } from '@ocopus/ui';
   import { browserStaffClient } from '$lib/session/staff';
   import type { ClockAccess } from './access';

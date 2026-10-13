@@ -12,7 +12,7 @@ import type { LayoutServerLoad } from './$types';
 export const load: LayoutServerLoad = async ({ parent, url }) => {
   const data = await parent();
   if (data.outcome !== 'ok') return { tables: null, shellFocus: false };
-  const access = tablesAccess(data.context);
+  const access = tablesAccess(data.context, data.capabilities);
   if (!access.read && (access.reason === 'deferred' || access.reason === 'unbacked')) {
     error(404, { message: "This page doesn't exist.", kind: 'not-found' });
   }

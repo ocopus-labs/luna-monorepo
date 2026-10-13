@@ -2,9 +2,9 @@ import {
   isAggregatorChannel,
   type AggregatorChannel,
   type OrderTaxRegime,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { Schema } from '@ocopus/contract';
-import { canAddItems } from '@ocopus/domain';
+import { canAddItems } from '@ocopus/domain/browser';
 import { toMinorUnits } from '../format/money';
 import { dailyOf } from './till';
 import {

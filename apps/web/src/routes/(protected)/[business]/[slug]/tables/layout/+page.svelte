@@ -31,7 +31,7 @@
     type TablesSort,
   } from '@ocopus/client-core';
   import { createQuery, useNow, useQueryClient } from '@ocopus/client-core/svelte';
-  import { nextTableNumber } from '@ocopus/domain';
+  import { nextTableNumber } from '@ocopus/domain/browser';
   import {
     Button,
     ConfirmDialog,

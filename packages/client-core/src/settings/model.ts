@@ -18,7 +18,7 @@ import {
   type OnlinePaymentMethod,
   type PaymentsReadinessStatus,
   type SettingsSection,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /**
  * Tenant settings (PRD 16): what each section reads, with its save version

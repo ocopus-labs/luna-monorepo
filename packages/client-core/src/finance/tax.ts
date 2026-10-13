@@ -1,5 +1,5 @@
 import { unwrap, type Schema } from '@ocopus/contract';
-import type { AccountingProviderId } from '@ocopus/domain';
+import type { AccountingProviderId } from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 import { addDays, monthEnd, monthStart, type Period } from './period';
 

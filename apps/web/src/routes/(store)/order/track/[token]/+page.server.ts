@@ -1,5 +1,5 @@
 import { ApiError, fetchTrackedOrder, trackingExpiredOf } from '@ocopus/client-core';
-import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain';
+import { DEFAULT_BUSINESS_PALETTE } from '@ocopus/domain/browser';
 import { adoptPalette, redirectOnMaintenance, serverStoreClient } from '$lib/server/store';
 import type { PageServerLoad } from './$types';
 

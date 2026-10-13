@@ -11,10 +11,14 @@ import {
 import { Server, Socket } from 'socket.io';
 import { Logger, Optional } from '@nestjs/common';
 import { AuthService as BetterAuthService } from '@thallesp/nestjs-better-auth';
+import { OnEvent } from '@nestjs/event-emitter';
+import { DEVICE_REVOKED_EVENT, DeviceRevokedEvent } from 'src/lib/events';
 import {
-  frontendOrigins,
+  socketCorsDelegate,
   currentSocketUser,
+  deviceRoom,
   getSocketUser,
+  socketDevice,
   isBusinessBlocked,
   loadBusinessStatus,
   resolveBusinessMembership,
@@ -40,10 +44,7 @@ const wsError = (code: string, message: string) => ({
  * `/waitlist/track/<token>` page polls HTTP and never connects here.
  */
 @WebSocketGateway({
-  cors: {
-    origin: [...frontendOrigins(), 'http://localhost:4173'],
-    credentials: true,
-  },
+  cors: socketCorsDelegate,
   namespace: '/waitlist',
 })
 export class WaitlistGateway
@@ -83,7 +84,15 @@ export class WaitlistGateway
       client.disconnect(true);
       return;
     }
+    const device = socketDevice(client);
+    if (device) await client.join(deviceRoom(device.id));
     this.logger.debug(`Client connected: ${client.id} (user ${user.id})`);
+  }
+
+  /** A revoked device loses every socket, on every instance (TAURI-03). */
+  @OnEvent(DEVICE_REVOKED_EVENT)
+  handleDeviceRevoked(event: DeviceRevokedEvent) {
+    this.server?.in(deviceRoom(event.deviceId)).disconnectSockets(true);
   }
 
   /** Staff session for this socket — resolved once, awaited by every handler. */
@@ -110,6 +119,13 @@ export class WaitlistGateway
       return wsError(
         'UNAUTHENTICATED',
         'Sign in to subscribe to the waitlist.',
+      );
+    }
+    const device = socketDevice(client);
+    if (device?.kind === 'shared' && device.restaurantId !== businessId) {
+      return wsError(
+        'DEVICE_BUSINESS_MISMATCH',
+        'This device only reaches the business it was paired to.',
       );
     }
 

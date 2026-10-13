@@ -15,7 +15,7 @@
     previousItemStep,
     type OrderItemCancelReason,
     type SettableOrderItemStatus,
-  } from '@ocopus/domain';
+  } from '@ocopus/domain/browser';
   import {
     Button,
     ConfirmDialog,

@@ -2,9 +2,11 @@ import { error, redirect } from '@sveltejs/kit';
 import {
   USER_ROLES,
   mapFranchiseRoleToBusinessRole,
-  setupCapabilities,
   type SetupCapabilities,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
+// Server-only: the setup wizard (outside a tenant) still evaluates its few
+// controls here. TAURI-02 moves it behind the API with the rest.
+import { setupCapabilities } from '@ocopus/domain';
 import {
   ApiError,
   fetchBusiness,

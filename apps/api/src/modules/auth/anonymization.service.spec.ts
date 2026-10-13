@@ -204,6 +204,9 @@ describe('DataRetentionService — deletion sweep', () => {
       verification: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       webhookEvent: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
       qrBlock: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      notificationRecipient: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       teamInvitation: {
         deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
@@ -278,6 +281,9 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
           .mockResolvedValue({ id: 'u-1', email: 'Priya@X.test' }),
         update: jest.fn().mockResolvedValue({}),
       },
+      notificationRecipient: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       restaurant: { findMany: jest.fn().mockResolvedValue([]) },
       customer: { updateMany: jest.fn() },
@@ -291,6 +297,11 @@ describe('AnonymizationService.anonymizeUser — team invitations', () => {
     const service = new AnonymizationService(prisma as never);
 
     await service.anonymizeUser('u-1');
+
+    // Their daily summary recipients go too: nothing more is sent (R7).
+    expect(tx.notificationRecipient.deleteMany).toHaveBeenCalledWith({
+      where: { userId: 'u-1' },
+    });
 
     const calls = tx.teamInvitation.updateMany.mock.calls as unknown as [
       { where: Record<string, unknown>; data: Record<string, unknown> },
@@ -329,6 +340,9 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
           .fn()
           .mockResolvedValue({ id: 'u-1', email: 'o@x.test' }),
         update: jest.fn().mockResolvedValue({}),
+      },
+      notificationRecipient: {
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       teamInvitation: { updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
       restaurant: {
@@ -377,8 +391,12 @@ describe('AnonymizationService.anonymizeUser — owner customers (BE-CUS-13)', (
     expect(erases).toHaveLength(1);
     const q = erases[0];
     // Consent is withdrawn and points zeroed for the same businesses first.
-    expect(all.some((x: Prisma.Sql) => x.text.includes('"customer_consents"'))).toBe(true);
-    expect(all.some((x: Prisma.Sql) => x.text.includes('"loyalty_accounts"'))).toBe(true);
+    expect(
+      all.some((x: Prisma.Sql) => x.text.includes('"customer_consents"')),
+    ).toBe(true);
+    expect(
+      all.some((x: Prisma.Sql) => x.text.includes('"loyalty_accounts"')),
+    ).toBe(true);
     expect(q.text).toContain(`"phone" = 'REDACTED-' || md5("id")`);
     expect(q.text).toMatch(/WHERE "restaurant_id" IN \(\$\d+,\$\d+\)/);
     expect(q.values).toEqual(expect.arrayContaining(['r-1', 'r-2']));

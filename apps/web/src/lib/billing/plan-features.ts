@@ -9,7 +9,7 @@ import {
   getFeatureLabel,
   getFeatureTypeConfig,
   type FeatureTier,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 
 /**
  * What each plan tier adds, in words, generated from the domain feature

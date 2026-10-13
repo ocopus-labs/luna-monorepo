@@ -1,5 +1,5 @@
 import * as z from 'zod';
-import { PERMISSIONS } from '@ocopus/domain';
+import { PERMISSIONS } from '@ocopus/domain/browser';
 import { zUpdateMemberPermissionsDto } from '../generated/zod.gen';
 
 /** Every permission string the API knows (`PERMISSIONS` in @ocopus/domain). */

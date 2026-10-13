@@ -56,6 +56,7 @@ import { QrModule } from './modules/qr';
 import { OnboardingModule } from './modules/onboarding';
 import { CustomerOrderModule } from './modules/customer-order';
 import { ServiceRequestModule } from './modules/service-request';
+import { DeviceModule } from './modules/device';
 import { FranchiseModule } from './modules/franchise';
 import { ReservationModule } from './modules/reservation';
 import { QueuesModule } from './lib/queues';
@@ -75,11 +76,13 @@ import { DeliveryModule } from './modules/delivery';
 import { WaitlistModule } from './modules/waitlist';
 import { PurchaseOrderModule } from './modules/purchase-order';
 import { AggregatorModule } from './modules/aggregator';
+import { DailySummaryModule } from './modules/daily-summary';
 import { AccountingModule } from './modules/accounting';
 import { PaymentCredentialsModule } from './modules/payment-credentials';
 import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
+import { CapabilitiesModule } from './modules/capabilities';
 
 @Module({
   imports: [
@@ -114,9 +117,14 @@ import { MediaModule } from './modules/media';
       inject: [ConfigService],
       useFactory: (config: ConfigService) => {
         const redisUrl = config.get<string>('REDIS_URL');
+        // BULLMQ_PREFIX (optional, default BullMQ's `bull`): lets a second
+        // local API share one Redis without its workers taking the first
+        // one's jobs (agents' test APIs on pos_test).
+        const prefix = config.get<string>('BULLMQ_PREFIX')?.trim() || undefined;
         if (redisUrl) {
           const url = new URL(redisUrl);
           return {
+            ...(prefix && { prefix }),
             connection: {
               host: url.hostname,
               port: parseInt(url.port || '6379'),
@@ -124,7 +132,10 @@ import { MediaModule } from './modules/media';
             },
           };
         }
-        return { connection: { host: 'localhost', port: 6379 } };
+        return {
+          ...(prefix && { prefix }),
+          connection: { host: 'localhost', port: 6379 },
+        };
       },
     }),
     ScheduleModule.forRoot(),
@@ -132,6 +143,7 @@ import { MediaModule } from './modules/media';
     MailModule,
     AuthModule,
     BusinessModule,
+    CapabilitiesModule,
     MenuModule,
     OrderModule,
     PaymentModule,
@@ -156,6 +168,7 @@ import { MediaModule } from './modules/media';
     OnboardingModule,
     CustomerOrderModule,
     ServiceRequestModule,
+    DeviceModule,
     FranchiseModule,
     ReservationModule,
     QueuesModule,
@@ -175,6 +188,7 @@ import { MediaModule } from './modules/media';
     WaitlistModule,
     PurchaseOrderModule,
     AggregatorModule,
+    DailySummaryModule,
     AccountingModule,
     PaymentCredentialsModule,
     CustomerAuthModule,

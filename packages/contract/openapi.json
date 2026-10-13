@@ -294,6 +294,75 @@
         ],
         "type": "object"
       },
+      "AccountSummarySubscriptionDto": {
+        "properties": {
+          "businessId": {
+            "type": "string"
+          },
+          "businessName": {
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "whatsapp",
+              "email"
+            ],
+            "type": "string"
+          },
+          "maskedAddress": {
+            "type": "string"
+          },
+          "recipientId": {
+            "type": "string"
+          },
+          "sendAt": {
+            "description": "`HH:mm` and zone it arrives at.",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "invited",
+              "pending",
+              "active",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "summaryEnabled": {
+            "description": "The business has the summary switched on.",
+            "type": "boolean"
+          },
+          "timeZone": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "status",
+          "recipientId",
+          "businessId",
+          "businessName",
+          "maskedAddress",
+          "summaryEnabled",
+          "sendAt",
+          "timeZone"
+        ],
+        "type": "object"
+      },
+      "AccountSummarySubscriptionsResponseDto": {
+        "properties": {
+          "subscriptions": {
+            "items": {
+              "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "subscriptions"
+        ],
+        "type": "object"
+      },
       "AccountTotalsDto": {
         "properties": {
           "avgOrderValue": {
@@ -621,6 +690,19 @@
         },
         "required": [
           "action"
+        ],
+        "type": "object"
+      },
+      "AddMySummaryNumberDto": {
+        "properties": {
+          "address": {
+            "description": "With country code (+91 when left out).",
+            "maxLength": 32,
+            "type": "string"
+          }
+        },
+        "required": [
+          "address"
         ],
         "type": "object"
       },
@@ -9782,8 +9864,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -10282,6 +10364,37 @@
         ],
         "type": "object"
       },
+      "CreateNotificationRecipientDto": {
+        "properties": {
+          "address": {
+            "description": "WhatsApp: the number, with country code (+91 when left out). Email:\nignored; the member's account email is used.",
+            "maxLength": 32,
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "whatsapp",
+              "email"
+            ],
+            "type": "string"
+          },
+          "noticeVersion": {
+            "description": "The notice the adder was shown (`DAILY_SUMMARY_NOTICE_VERSION`).",
+            "maxLength": 64,
+            "type": "string"
+          },
+          "userId": {
+            "description": "A member of the business (MANAGER and above, or ACCOUNTANT).",
+            "pattern": "^[A-Za-z0-9_-]{1,64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "userId"
+        ],
+        "type": "object"
+      },
       "CreateOrderDto": {
         "properties": {
           "channel": {
@@ -10419,6 +10532,28 @@
         "required": [
           "message",
           "order"
+        ],
+        "type": "object"
+      },
+      "CreatePairingCodeDto": {
+        "properties": {
+          "mode": {
+            "description": "What the device opens as.",
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "Optional name (\"Counter 2\"); otherwise the device names itself.",
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode"
         ],
         "type": "object"
       },
@@ -12410,6 +12545,193 @@
         ],
         "type": "object"
       },
+      "DailySummaryChannelAccessDto": {
+        "properties": {
+          "available": {
+            "description": "This server can send WhatsApp (WA-01 done, env set).",
+            "type": "boolean"
+          },
+          "planIncludes": {
+            "description": "The plan includes WhatsApp summaries (`daily-summary`, Starter and up).",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "planIncludes",
+          "available"
+        ],
+        "type": "object"
+      },
+      "DailySummaryPreviewLineDto": {
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "value"
+        ],
+        "type": "object"
+      },
+      "DailySummaryPreviewResponseDto": {
+        "properties": {
+          "buttonLabel": {
+            "description": "The \"Open dashboard\" button label.",
+            "type": "string"
+          },
+          "day": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "dayLabel": {
+            "description": "`Sat 11 Oct`.",
+            "type": "string"
+          },
+          "emailHtml": {
+            "description": "The rendered email HTML (shown in a sandboxed frame).",
+            "type": "string"
+          },
+          "emailSubject": {
+            "type": "string"
+          },
+          "emailText": {
+            "description": "The email's plain-text body.",
+            "type": "string"
+          },
+          "kind": {
+            "description": "summary | quiet | closed (closed: nothing would be sent).",
+            "enum": [
+              "summary",
+              "quiet",
+              "closed"
+            ],
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/DailySummaryPreviewLineDto"
+            },
+            "type": "array"
+          },
+          "whatsappText": {
+            "description": "The WhatsApp message exactly as it would arrive (empty when closed).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "day",
+          "dayLabel",
+          "whatsappText",
+          "buttonLabel",
+          "lines",
+          "emailSubject",
+          "emailText",
+          "emailHtml"
+        ],
+        "type": "object"
+      },
+      "DailySummarySettingsResponseDto": {
+        "properties": {
+          "canEdit": {
+            "description": "MANAGER and above may change it.",
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "lowStockAvailable": {
+            "description": "Low stock needs Inventory on (Growth).",
+            "type": "boolean"
+          },
+          "recipientCap": {
+            "description": "Active plus waiting recipients the plan allows.",
+            "type": "number"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "sales",
+                "orders",
+                "top_items",
+                "payments",
+                "cash",
+                "low_stock"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sendAt": {
+            "type": "string"
+          },
+          "tier": {
+            "description": "The business's plan tier.",
+            "type": "string"
+          },
+          "timeZone": {
+            "description": "The business clock the send time is on (IANA).",
+            "type": "string"
+          },
+          "version": {
+            "description": "`settings.versions.notifications`.",
+            "type": "number"
+          },
+          "whatsapp": {
+            "$ref": "#/components/schemas/DailySummaryChannelAccessDto"
+          }
+        },
+        "required": [
+          "sections",
+          "enabled",
+          "sendAt",
+          "version",
+          "timeZone",
+          "whatsapp",
+          "lowStockAvailable",
+          "recipientCap",
+          "tier",
+          "canEdit"
+        ],
+        "type": "object"
+      },
+      "DailySummaryTestResponseDto": {
+        "properties": {
+          "channel": {
+            "enum": [
+              "whatsapp",
+              "email"
+            ],
+            "type": "string"
+          },
+          "day": {
+            "description": "`YYYY-MM-DD` of the summary sent.",
+            "type": "string"
+          },
+          "maskedAddress": {
+            "type": "string"
+          },
+          "remainingToday": {
+            "description": "Tests left today (3 a day).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "channel",
+          "maskedAddress",
+          "day",
+          "remainingToday"
+        ],
+        "type": "object"
+      },
       "DataExportResponseDto": {
         "properties": {
           "data": {
@@ -12515,6 +12837,230 @@
         "required": [
           "lat",
           "lng"
+        ],
+        "type": "object"
+      },
+      "DeviceDto": {
+        "properties": {
+          "activeSessions": {
+            "description": "Live sessions on it.",
+            "type": "number"
+          },
+          "appVersion": {
+            "nullable": true,
+            "type": "string"
+          },
+          "createdAt": {
+            "description": "ISO time it was paired.",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "shared",
+              "personal"
+            ],
+            "type": "string"
+          },
+          "lastSeenAt": {
+            "description": "ISO time of the last heartbeat or sign-in; null if never.",
+            "nullable": true,
+            "type": "string"
+          },
+          "mode": {
+            "description": "What it opens as; null for a personal device.",
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "android",
+              "ios"
+            ],
+            "type": "string"
+          },
+          "registeredBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DevicePersonDto"
+              }
+            ],
+            "description": "Who made the pairing code; null when that user is gone.",
+            "nullable": true,
+            "type": "object"
+          },
+          "revokedAt": {
+            "description": "ISO time it was revoked; null while active.",
+            "nullable": true,
+            "type": "string"
+          },
+          "revokedBy": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DevicePersonDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "signedIn": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceSignedInDto"
+              }
+            ],
+            "description": "The most recently active person signed in on it, if any.",
+            "nullable": true,
+            "type": "object"
+          },
+          "wipeRequested": {
+            "description": "A revoke that also asked it to wipe its local data.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "platform",
+          "id",
+          "name",
+          "appVersion",
+          "lastSeenAt",
+          "createdAt",
+          "registeredBy",
+          "revokedAt",
+          "revokedBy",
+          "wipeRequested",
+          "activeSessions",
+          "signedIn"
+        ],
+        "type": "object"
+      },
+      "DeviceHeartbeatDto": {
+        "properties": {
+          "appVersion": {
+            "pattern": "^[0-9A-Za-z.+-]{1,32}$",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "DeviceHeartbeatResponseDto": {
+        "properties": {
+          "businessId": {
+            "description": "The paired business (shared devices); null for personal.",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "shared",
+              "personal"
+            ],
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "nullable": true,
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "serverTime": {
+            "description": "Server time (ISO) so the app can track its clock skew.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "kind",
+          "mode",
+          "id",
+          "name",
+          "businessId",
+          "serverTime"
+        ],
+        "type": "object"
+      },
+      "DeviceListResponseDto": {
+        "properties": {
+          "activeCount": {
+            "description": "Active devices / the cap (50).",
+            "type": "number"
+          },
+          "devices": {
+            "description": "Active first (newest first), then revoked in the last 30 days.",
+            "items": {
+              "$ref": "#/components/schemas/DeviceDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "devices",
+          "activeCount",
+          "limit"
+        ],
+        "type": "object"
+      },
+      "DevicePersonDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "description": "Display name; null for a user without one.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name"
+        ],
+        "type": "object"
+      },
+      "DeviceSignedInDto": {
+        "properties": {
+          "lastActiveAt": {
+            "description": "ISO time the session was last refreshed.",
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "lastActiveAt"
         ],
         "type": "object"
       },
@@ -13166,6 +13712,48 @@
         },
         "required": [
           "pairs"
+        ],
+        "type": "object"
+      },
+      "EligibleRecipientMemberDto": {
+        "properties": {
+          "isSelf": {
+            "type": "boolean"
+          },
+          "maskedEmail": {
+            "description": "Masked account email (`r•••@example.com`).",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "role",
+          "maskedEmail",
+          "isSelf"
+        ],
+        "type": "object"
+      },
+      "EligibleRecipientMembersResponseDto": {
+        "properties": {
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/EligibleRecipientMemberDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "members"
         ],
         "type": "object"
       },
@@ -14132,8 +14720,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -14228,8 +14816,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -19264,6 +19852,131 @@
         ],
         "type": "object"
       },
+      "NotificationRecipientResponseDto": {
+        "properties": {
+          "recipient": {
+            "$ref": "#/components/schemas/NotificationRecipientViewDto"
+          }
+        },
+        "required": [
+          "recipient"
+        ],
+        "type": "object"
+      },
+      "NotificationRecipientViewDto": {
+        "properties": {
+          "addedBy": {
+            "description": "Who added it when that wasn't the member themselves (`you` for the\ncaller), else null. Shown so a number filed under someone is visible.",
+            "nullable": true,
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "whatsapp",
+              "email"
+            ],
+            "type": "string"
+          },
+          "codeExpiresAt": {
+            "description": "When the current code expires (pending only).",
+            "nullable": true,
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "isSelf": {
+            "description": "It's the caller's own.",
+            "type": "boolean"
+          },
+          "lastDelivery": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SummaryDeliveryViewDto"
+              }
+            ],
+            "nullable": true,
+            "type": "object"
+          },
+          "maskedAddress": {
+            "description": "`+91 98•••• 3210` or `r•••@example.com`.",
+            "type": "string"
+          },
+          "name": {
+            "description": "The member's name (or their masked email when they have none).",
+            "type": "string"
+          },
+          "role": {
+            "description": "The member's current role, or null when no longer a member.",
+            "nullable": true,
+            "type": "string"
+          },
+          "roleAllowed": {
+            "description": "The role still allows receiving money figures (checked again at send time).",
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "invited",
+              "pending",
+              "active",
+              "stopped"
+            ],
+            "type": "string"
+          },
+          "stoppedAt": {
+            "nullable": true,
+            "type": "string"
+          },
+          "userId": {
+            "type": "string"
+          },
+          "verifiedAt": {
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "channel",
+          "status",
+          "id",
+          "userId",
+          "name",
+          "role",
+          "roleAllowed",
+          "maskedAddress",
+          "codeExpiresAt",
+          "verifiedAt",
+          "stoppedAt",
+          "lastDelivery",
+          "isSelf",
+          "addedBy"
+        ],
+        "type": "object"
+      },
+      "NotificationRecipientsResponseDto": {
+        "properties": {
+          "cap": {
+            "type": "number"
+          },
+          "recipients": {
+            "items": {
+              "$ref": "#/components/schemas/NotificationRecipientViewDto"
+            },
+            "type": "array"
+          },
+          "used": {
+            "description": "Active plus waiting, against `cap`.",
+            "type": "number"
+          }
+        },
+        "required": [
+          "recipients",
+          "used",
+          "cap"
+        ],
+        "type": "object"
+      },
       "OnDutyEntryDto": {
         "properties": {
           "businessUserId": {
@@ -21675,6 +22388,81 @@
         ],
         "type": "object"
       },
+      "PairingCodeResponseDto": {
+        "properties": {
+          "code": {
+            "description": "`ABCD-EFGH`. Shown once; only its hash is stored.",
+            "type": "string"
+          },
+          "expiresAt": {
+            "description": "ISO time it stops working (10 minutes).",
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "nullable": true,
+            "type": "string"
+          },
+          "qrValue": {
+            "description": "What the QR encodes (the code itself; the app's scanner reads it).",
+            "type": "string"
+          }
+        },
+        "required": [
+          "mode",
+          "id",
+          "code",
+          "qrValue",
+          "name",
+          "expiresAt"
+        ],
+        "type": "object"
+      },
+      "PairingCodeStatusResponseDto": {
+        "properties": {
+          "device": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DeviceDto"
+              }
+            ],
+            "description": "The device that used it, once used.",
+            "nullable": true,
+            "type": "object"
+          },
+          "expiresAt": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "used",
+              "expired"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "id",
+          "expiresAt",
+          "device"
+        ],
+        "type": "object"
+      },
       "PaymentActorDto": {
         "properties": {
           "id": {
@@ -22364,6 +23152,24 @@
         "required": [
           "hour",
           "orders"
+        ],
+        "type": "object"
+      },
+      "PersonalDeviceListResponseDto": {
+        "properties": {
+          "devices": {
+            "items": {
+              "$ref": "#/components/schemas/DeviceDto"
+            },
+            "type": "array"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "devices",
+          "limit"
         ],
         "type": "object"
       },
@@ -24322,6 +25128,79 @@
         ],
         "type": "object"
       },
+      "RegisterDeviceDto": {
+        "properties": {
+          "appVersion": {
+            "pattern": "^[0-9A-Za-z.+-]{1,32}$",
+            "type": "string"
+          },
+          "code": {
+            "description": "`ABCD-EFGH` or `ABCDEFGH`, any case.",
+            "maxLength": 16,
+            "type": "string"
+          },
+          "keyAlgorithm": {
+            "enum": [
+              "ed25519",
+              "p256"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "description": "The device's own name, used when the manager gave none.",
+            "type": "string"
+          },
+          "platform": {
+            "enum": [
+              "windows",
+              "macos",
+              "linux",
+              "android",
+              "ios"
+            ],
+            "type": "string"
+          },
+          "publicKey": {
+            "description": "base64 SPKI DER.",
+            "maxLength": 400,
+            "type": "string"
+          },
+          "signature": {
+            "description": "base64url signature of `devicePairingPayload({code, timestamp, publicKey})`.",
+            "maxLength": 200,
+            "type": "string"
+          },
+          "timestamp": {
+            "description": "Unix ms the signature was made at (±5 minutes).",
+            "maxLength": 16,
+            "type": "string"
+          }
+        },
+        "required": [
+          "keyAlgorithm",
+          "platform",
+          "code",
+          "publicKey",
+          "timestamp",
+          "signature"
+        ],
+        "type": "object"
+      },
+      "RegisterDeviceResponseDto": {
+        "properties": {
+          "business": {
+            "$ref": "#/components/schemas/RegisteredBusinessDto"
+          },
+          "device": {
+            "$ref": "#/components/schemas/DeviceDto"
+          }
+        },
+        "required": [
+          "device",
+          "business"
+        ],
+        "type": "object"
+      },
       "RegisterDeviceTokenDto": {
         "properties": {
           "platform": {
@@ -24334,6 +25213,29 @@
         "required": [
           "token",
           "platform"
+        ],
+        "type": "object"
+      },
+      "RegisteredBusinessDto": {
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "slug",
+          "type"
         ],
         "type": "object"
       },
@@ -26770,7 +27672,7 @@
             "type": "string"
           },
           "recipient": {
-            "description": "An email address (`email`) or a phone number with country code (`whatsapp`).",
+            "description": "The email address. `whatsapp` is refused with 400\n`RECEIPT_CHANNEL_UNAVAILABLE` until template receipts ship (WA-09/10).",
             "maxLength": 320,
             "type": "string"
           }
@@ -28325,6 +29227,48 @@
         "required": [
           "days",
           "planSlug"
+        ],
+        "type": "object"
+      },
+      "SummaryDeliveryViewDto": {
+        "properties": {
+          "at": {
+            "type": "string"
+          },
+          "businessDay": {
+            "description": "`YYYY-MM-DD`.",
+            "type": "string"
+          },
+          "channel": {
+            "enum": [
+              "whatsapp",
+              "email"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "description": "A skip reason or a failure category; never a provider message.",
+            "nullable": true,
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "queued",
+              "sent",
+              "delivered",
+              "read",
+              "failed",
+              "skipped"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "channel",
+          "businessDay",
+          "reason",
+          "at"
         ],
         "type": "object"
       },
@@ -29971,6 +30915,59 @@
         ],
         "type": "object"
       },
+      "UiCapabilitiesResponseDto": {
+        "properties": {
+          "allowed": {
+            "description": "Every UI capability id the caller may use.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "denied": {
+            "additionalProperties": {
+              "enum": [
+                "permission",
+                "feature_disabled",
+                "feature_unavailable_for_type",
+                "plan",
+                "grace_readonly",
+                "business_blocked",
+                "unbacked",
+                "deferred"
+              ],
+              "type": "string"
+            },
+            "description": "Denied ids the UI explains, with the reason. A plain role refusal is\nomitted: an id in neither list is denied for the caller's role.",
+            "type": "object"
+          },
+          "grace": {
+            "description": "Feature grace is open: extras the plan dropped are read-only.",
+            "type": "boolean"
+          },
+          "role": {
+            "description": "The caller's business role the set was evaluated for.",
+            "type": "string"
+          },
+          "tier": {
+            "description": "The business's resolved plan tier (`FREE`, `STARTER`, `GROWTH`, `PRO`, `ENTERPRISE`).",
+            "type": "string"
+          },
+          "version": {
+            "description": "`<manifestHash>:<contextHash>`; also the `ETag`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "denied",
+          "version",
+          "role",
+          "tier",
+          "grace",
+          "allowed"
+        ],
+        "type": "object"
+      },
       "UnsubscribeResultDto": {
         "properties": {
           "alreadyUnsubscribed": {
@@ -30639,6 +31636,43 @@
         },
         "type": "object"
       },
+      "UpdateDailySummarySettingsDto": {
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "expectedVersion": {
+            "description": "The section version the form loaded (409 `SETTINGS_CONFLICT` if it moved).",
+            "minimum": 0,
+            "type": "number"
+          },
+          "sections": {
+            "items": {
+              "enum": [
+                "sales",
+                "orders",
+                "top_items",
+                "payments",
+                "cash",
+                "low_stock"
+              ],
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "sendAt": {
+            "description": "`HH:mm` on the business clock, in 15-minute steps.",
+            "pattern": "^([01]\\d|2[0-3]):(00|15|30|45)$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sections",
+          "enabled",
+          "sendAt"
+        ],
+        "type": "object"
+      },
       "UpdateDeliveryStatusDto": {
         "properties": {
           "status": {
@@ -30648,6 +31682,23 @@
         "required": [
           "status"
         ],
+        "type": "object"
+      },
+      "UpdateDeviceDto": {
+        "properties": {
+          "mode": {
+            "enum": [
+              "counter",
+              "captain",
+              "kitchen"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        },
         "type": "object"
       },
       "UpdateDriverDto": {
@@ -30887,8 +31938,8 @@
           "kind": {
             "enum": [
               "label",
-              "zone",
               "window",
+              "zone",
               "wall",
               "door",
               "bar_counter",
@@ -33026,6 +34077,18 @@
         },
         "type": "object"
       },
+      "VerifyNotificationRecipientDto": {
+        "properties": {
+          "code": {
+            "pattern": "^\\d{6}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "type": "object"
+      },
       "WaitlistTrackBusinessDto": {
         "properties": {
           "logo": {
@@ -33370,6 +34433,58 @@
         ]
       }
     },
+    "/api/v1/account/devices": {
+      "get": {
+        "operationId": "AccountDeviceController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonalDeviceListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDevice"
+        ]
+      }
+    },
+    "/api/v1/account/devices/{deviceId}": {
+      "delete": {
+        "operationId": "AccountDeviceController_revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Remove one: signs it out everywhere and drops its live connection.",
+        "tags": [
+          "AccountDevice"
+        ]
+      }
+    },
     "/api/v1/account/impersonation": {
       "get": {
         "operationId": "AccountController_getImpersonation",
@@ -33388,6 +34503,168 @@
         },
         "tags": [
           "Account"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries": {
+      "get": {
+        "operationId": "AccountDailySummaryController_list",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/number": {
+      "post": {
+        "operationId": "AccountDailySummaryController_addNumber",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddMySummaryNumberDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The member adds their own WhatsApp number (an `invited` row, or a new\none); a code goes to it. Only this session can confirm it.",
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/resend": {
+      "post": {
+        "operationId": "AccountDailySummaryController_resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/stop": {
+      "post": {
+        "operationId": "AccountDailySummaryController_stop",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
+        ]
+      }
+    },
+    "/api/v1/account/notifications/daily-summaries/{recipientId}/verify": {
+      "post": {
+        "operationId": "AccountDailySummaryController_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyNotificationRecipientDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountSummarySubscriptionDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "AccountDailySummary"
         ]
       }
     },
@@ -34364,8 +35641,8 @@
             "required": false,
             "schema": {
               "enum": [
-                "firstSeenAt",
                 "lastSeenAt",
+                "firstSeenAt",
                 "resolvedAt"
               ],
               "type": "string"
@@ -41464,6 +42741,37 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/capabilities": {
+      "get": {
+        "operationId": "CapabilitiesController_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UiCapabilitiesResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The evaluated set. Per user, so never stored by a shared or service-worker\ncache (`private, no-store`); a client that keeps it (the native apps'\nlocal store) revalidates with `If-None-Match` and gets a 304 while the\nrules and its context are unchanged. A suspended or deleted business\nstill answers, with every business surface `business_blocked`.",
+        "tags": [
+          "Capabilities"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/cash-drawer/close": {
       "post": {
         "operationId": "CashDrawerController_closeDrawer",
@@ -43420,6 +44728,211 @@
         },
         "tags": [
           "Delivery"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices": {
+      "get": {
+        "operationId": "DeviceController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceListResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Paired devices: active first, then revoked in the last 30 days.",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/pair": {
+      "post": {
+        "operationId": "DeviceController_createPairingCode",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePairingCodeDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCodeResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "A pairing code (10 minutes, single use; 429 `PAIRING_CODE_LIMIT` with 5\nwaiting). The code is in this response only.",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/pair/{codeId}": {
+      "get": {
+        "operationId": "DeviceController_pairingStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "codeId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PairingCodeStatusResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Whether the code was used yet (the pair dialog polls it).",
+        "tags": [
+          "Device"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/devices/{deviceId}": {
+      "delete": {
+        "operationId": "DeviceController_revoke",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "wipe",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Revoke: everyone on it is signed out and its live connection drops at\nonce; `?wipe=true` also asks it to delete its local data (after syncing).",
+        "tags": [
+          "Device"
+        ]
+      },
+      "patch": {
+        "operationId": "DeviceController_update",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeviceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Rename, or change what it opens as.",
+        "tags": [
+          "Device"
         ]
       }
     },
@@ -49537,6 +51050,146 @@
         ]
       }
     },
+    "/api/v1/business/{businessId}/notifications/daily-summary": {
+      "get": {
+        "operationId": "DailySummaryController_getSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummarySettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      },
+      "put": {
+        "operationId": "DailySummaryController_updateSettings",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDailySummarySettingsDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummarySettingsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/daily-summary/preview": {
+      "get": {
+        "operationId": "DailySummaryController_preview",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "`YYYY-MM-DD`, a closed business day within the last 92 days; default yesterday.",
+            "in": "query",
+            "name": "day",
+            "required": false,
+            "schema": {
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummaryPreviewResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "The message for a day exactly as it would be sent (default yesterday).",
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/daily-summary/test": {
+      "post": {
+        "operationId": "DailySummaryController_test",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummaryTestResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Yesterday's summary to the caller's own recipient, now. 3 a day.",
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
     "/api/v1/business/{businessId}/notifications/device-token": {
       "delete": {
         "operationId": "NotificationController_removeDeviceToken",
@@ -49644,6 +51297,222 @@
         },
         "tags": [
           "Notification"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/recipients": {
+      "get": {
+        "operationId": "DailySummaryController_list",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRecipientsResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      },
+      "post": {
+        "operationId": "DailySummaryController_create",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateNotificationRecipientDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRecipientResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/recipients/members": {
+      "get": {
+        "operationId": "DailySummaryController_members",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EligibleRecipientMembersResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Members who may receive it: MANAGER and above, and ACCOUNTANT.",
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}": {
+      "delete": {
+        "operationId": "DailySummaryController_remove",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}/resend": {
+      "post": {
+        "operationId": "DailySummaryController_resend",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRecipientResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/notifications/recipients/{recipientId}/verify": {
+      "post": {
+        "operationId": "DailySummaryController_verify",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "recipientId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerifyNotificationRecipientDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotificationRecipientResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "DailySummary"
         ]
       }
     },
@@ -57636,6 +59505,79 @@
         ]
       }
     },
+    "/api/v1/devices/register": {
+      "post": {
+        "operationId": "DevicePublicController_register",
+        "parameters": [],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterDeviceDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegisterDeviceResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "Pair this device with a code from Settings › Devices. 400\n`PAIRING_CODE_INVALID` for a wrong, expired or used code (one answer).\nTight per-address limit: the code space is 31^8, codes live 10 minutes.",
+        "tags": [
+          "DevicePublic"
+        ]
+      }
+    },
+    "/api/v1/devices/{deviceId}/heartbeat": {
+      "post": {
+        "operationId": "DevicePublicController_heartbeat",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "deviceId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeviceHeartbeatDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceHeartbeatResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"I'm alive\": last seen and app version. A removed device gets 401\n`DEVICE_REVOKED` (with `details.wipe`) from the middleware instead.",
+        "tags": [
+          "DevicePublic"
+        ]
+      }
+    },
     "/api/v1/display/{slug}/queue": {
       "get": {
         "operationId": "DisplayController_getDisplayQueue",
@@ -60465,6 +62407,39 @@
         "summary": "Per-business webhook endpoint — uses business-specific credentials.\nThere is no platform endpoint: businesses collect on their own Stripe\naccounts (BE-RZP-20, ORD-15), so there is no platform secret to verify\nwith. Each business configures their Stripe webhook to point at this URL\n(e.g. https://api.example.com/webhook/stripe/<businessId>) so the\ncorrect webhook secret is loaded for signature verification.",
         "tags": [
           "StripeWebhook"
+        ]
+      }
+    },
+    "/webhook/whatsapp": {
+      "get": {
+        "operationId": "WhatsappWebhookController_challenge",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "WhatsappWebhook"
+        ]
+      },
+      "post": {
+        "operationId": "WhatsappWebhookController_receive",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "tags": [
+          "WhatsappWebhook"
         ]
       }
     }

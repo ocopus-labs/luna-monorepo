@@ -101,7 +101,7 @@
     sending = true;
     try {
       await sendReceipt(client, businessId, orderId, channel, recipient.trim());
-      toast.success(channel === 'whatsapp' ? 'Receipt sent on WhatsApp' : 'Receipt emailed');
+      toast.success('Receipt emailed');
       channel = null;
       recipient = '';
     } catch (e) {
@@ -130,15 +130,10 @@
       class="items-start text-left"
     />
   {:else}
-    <div class="grid grid-cols-3 gap-2">
+    <!-- WhatsApp receipts are back with the bill_v1 template (WA-09/10). -->
+    <div class={canSend ? 'grid grid-cols-2 gap-2' : 'grid gap-2'}>
       <Button variant="outline" size="touch" onclick={print}><Icon name="printer" />Print</Button>
       {#if canSend}
-        <Button
-          variant="outline"
-          size="touch"
-          aria-expanded={channel === 'whatsapp'}
-          onclick={() => choose('whatsapp')}><Icon name="chat" />WhatsApp</Button
-        >
         <Button
           variant="outline"
           size="touch"

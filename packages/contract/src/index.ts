@@ -7,7 +7,7 @@ export {
   type ApiClient,
   type ApiClientOptions,
 } from './client';
-export type { ErrorCode } from '@ocopus/domain';
+export type { ErrorCode } from '@ocopus/domain/browser';
 
 import type { components } from './schema';
 

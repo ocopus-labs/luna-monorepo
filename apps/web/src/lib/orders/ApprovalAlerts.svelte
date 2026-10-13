@@ -7,7 +7,7 @@
     writeFlag,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
-  import { APPROVAL_REMINDER_MS, POLL_INTERVALS } from '@ocopus/domain';
+  import { APPROVAL_REMINDER_MS, POLL_INTERVALS } from '@ocopus/domain/browser';
   import { toast } from '@ocopus/ui';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';

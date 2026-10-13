@@ -1,15 +1,14 @@
 import { ApiError, unwrap, type Schema } from '@ocopus/contract';
 import {
   LAUNCH_CONFIG,
-  FEATURE_REGISTRY,
   FEATURE_TIERS,
-  featureGranted,
   financialYearStartFor,
+  planFeaturesForTier,
   planSlugToTier,
   resolveBusinessPalette,
   type BusinessPalette,
   type FeatureTier,
-} from '@ocopus/domain';
+} from '@ocopus/domain/browser';
 import type { PolicyClient } from '../http/clients';
 
 /**
@@ -134,15 +133,14 @@ function toView(b: BusinessDto | BusinessListItemDto): BusinessView {
 /**
  * Every registry feature the plan grants, by slug (`can()`'s plan check):
  * the tier, plus the Free picks among the enabled features (`featureGranted`,
- * the rule the API's FeatureAccessGuard applies).
+ * the rule the API's FeatureAccessGuard applies). The API's capability
+ * endpoint builds its context with the same `planFeaturesForTier`.
  */
 export function featuresForTier(
   tier: FeatureTier,
   enabledFeatures: readonly string[] = [],
 ): Record<string, boolean> {
-  const out: Record<string, boolean> = {};
-  for (const f of FEATURE_REGISTRY) out[f.slug] = featureGranted(tier, f.slug, enabledFeatures);
-  return out;
+  return planFeaturesForTier(tier, enabledFeatures);
 }
 
 function toSubscription(

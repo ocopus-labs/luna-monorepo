@@ -106,6 +106,8 @@ Table restaurants {
   appointments appointments [not null]
   staffCommissions staff_commissions [not null]
   resources resources [not null]
+  summaryRecipients notification_recipients [not null]
+  summaryDeliveries daily_summary_deliveries [not null]
 }
 
 Table users {
@@ -153,6 +155,7 @@ Table users {
   agentFeedback agent_feedback [not null]
   agentUsageDaily agent_usage_daily [not null]
   agentConsents agent_consents [not null]
+  summaryRecipients notification_recipients [not null]
 }
 
 Table consent_records {
@@ -1634,8 +1637,61 @@ Table session {
   userAgent String
   userId String [not null]
   impersonatedBy String [note: 'Better Auth admin plugin: the admin impersonating on this session.']
+  deviceId String [note: 'TAURI-03: the registered device this session was signed in on (null for
+a browser cookie session). A bearer token is honoured only with a valid
+signature from this device; revoking the device deletes the session.
+SQL-only FK to `devices` (ON DELETE CASCADE).']
   user users [not null]
   stepUp platform_step_ups
+}
+
+Table devices {
+  id String [pk]
+  restaurantId String [note: 'The business a shared device is paired to; null for a personal device.']
+  userId String [note: 'The owner of a personal device; null for a shared device.']
+  kind String [not null, note: '`shared` | `personal` (`DEVICE_KINDS` in @ocopus/domain).']
+  mode String [note: '`counter` | `captain` | `kitchen` for shared devices; null for personal.']
+  name String [not null]
+  platform String [not null, note: '`windows` | `macos` | `linux` | `android` | `ios`.']
+  publicKey String [not null, note: 'base64 SPKI DER.']
+  keyAlgorithm String [not null, note: '`ed25519` | `p256`.']
+  appVersion String
+  seriesCode String [note: 'Per-device invoice series (phase 4, §3.7); assigned later, never reused.']
+  isHub Boolean [not null, default: false, note: 'The outlet\'s LAN hub (phase 5, BE-LAN-01).']
+  lastSeenAt DateTime
+  registeredBy String [not null, note: 'Who created the pairing code (shared) or the owner (personal).']
+  revokedAt DateTime
+  revokedBy String
+  wipeRequestedAt DateTime [note: 'Set with a revoke that asks the device to wipe its local data.']
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+
+  indexes {
+    (restaurantId, seriesCode) [unique]
+  }
+
+  Note: 'TAURI-03 (tauri-offline-brief §5.1/§5.2, native-apps-brief §7.1): a
+registered desktop or mobile app install. `shared` devices are paired to
+one business by a MANAGER+; `personal` devices enrol on their owner\'s
+sign-in and belong to the user. Holds no PII. Never deleted: revoked.
+Tenant (`restaurant_id`) and owner (`user_id`) FKs are SQL-only (listed in
+prisma/schema-drift-allowlist.sql) so the shared models stay untouched.'
+}
+
+Table device_pairing_codes {
+  id String [pk]
+  codeHash String [unique, not null]
+  restaurantId String [not null]
+  createdBy String [not null]
+  mode String [not null, note: 'The mode the device opens as (`DEVICE_MODES`).']
+  name String [note: 'The name the manager gave it, if any; otherwise the device\'s own.']
+  expiresAt DateTime [not null]
+  usedAt DateTime
+  deviceId String [note: 'The device that used it.']
+  createdAt DateTime [default: `now()`, not null]
+
+  Note: 'TAURI-03: a short-lived, single-use pairing code (10 minutes). Only the
+SHA-256 of the code is stored. SQL-only tenant FK.'
 }
 
 Table two_factor {
@@ -2587,6 +2643,68 @@ Table notification_logs {
   restaurant restaurants [not null]
 }
 
+Table notification_recipients {
+  id String [pk]
+  restaurantId String [not null]
+  userId String [not null, note: 'The member it belongs to; their role is checked at send time.']
+  channel String [not null, note: 'whatsapp | email']
+  addressEnc String [note: 'E.164 or email, `encryptField`. Null while `invited` (the member adds their own number).']
+  addressHash String [note: 'HMAC-SHA256 of the normalised address (`notificationAddressHash`).']
+  addressLast4 String [not null, default: '', note: 'The last four digits (WhatsApp) for the masked list; \'\' for email.']
+  status String [not null, default: 'pending', note: 'invited (an admin asked; the member adds and verifies their own number)
+| pending (code sent) | active | stopped']
+  verifiedAt DateTime
+  optInAt DateTime
+  noticeVersion String
+  stoppedAt DateTime
+  stoppedVia String [note: 'stop_keyword (WhatsApp STOP) | account (Account › Notifications)']
+  codeHash String [note: 'SHA-256 of the pending 6-digit code (with the recipient id); null once verified.']
+  codeExpiresAt DateTime
+  codeAttempts Int [not null, default: 0]
+  codeSends Int [not null, default: 0, note: 'Codes sent in the hour starting `codeWindowStartedAt` (3 an hour).']
+  codeWindowStartedAt DateTime
+  createdById String [not null]
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  user users [not null]
+  deliveries daily_summary_deliveries [not null]
+
+  indexes {
+    (restaurantId, channel, addressHash) [unique]
+  }
+
+  Note: 'A recipient of the owner\'s daily summary (restroiq-gaps-brief §1.7,
+WA-03): a member of the business, on WhatsApp or email. The address is
+staff/owner contact data (our own users, not the `Customer` domain) and is
+still encrypted at rest (`encryptField`); `address_hash` is a keyed HMAC of
+the normalised address for STOP lookups and dedupe, never a plain hash.
+The member\'s role is re-checked every time a summary is sent.'
+}
+
+Table daily_summary_deliveries {
+  id String [pk]
+  restaurantId String [not null]
+  recipientId String [not null]
+  businessDay DateTime [not null]
+  kind String [not null, default: 'scheduled', note: 'scheduled | test']
+  dedupeKey String [unique, not null, note: '`ds:<recipientId>:<YYYY-MM-DD>` (scheduled) or `test:<recipientId>:<uuid>`.']
+  channel String [not null, note: 'whatsapp | email: how it actually went (a WhatsApp failure falls back to email).']
+  status String [not null, default: 'queued', note: 'queued | sent | delivered | read | failed | skipped']
+  providerMessageId String
+  error String [note: 'A skip reason (`DAILY_SUMMARY_SKIP_REASONS`) or a provider error category.']
+  sentAt DateTime
+  createdAt DateTime [default: `now()`, not null]
+  updatedAt DateTime [not null]
+  restaurant restaurants [not null]
+  recipient notification_recipients [not null]
+
+  Note: 'One daily summary per recipient per business day (WA-03/06): the
+idempotency key and the delivery status. `kind = test` rows are the
+"Send me a test" sends (3 a day), keyed apart so they never take the
+scheduled slot.'
+}
+
 Table receipt_deliveries {
   id String [pk]
   restaurantId String [not null]
@@ -3420,6 +3538,14 @@ Ref: device_tokens.userId > users.id [delete: Cascade]
 Ref: device_tokens.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: notification_logs.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: notification_recipients.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: notification_recipients.userId > users.id [delete: Cascade]
+
+Ref: daily_summary_deliveries.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: daily_summary_deliveries.recipientId > notification_recipients.id [delete: Cascade]
 
 Ref: receipt_deliveries.orderId > orders.id [delete: Cascade]
 

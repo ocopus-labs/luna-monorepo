@@ -44,6 +44,26 @@ export function marketingOrigins(): string[] {
 }
 
 /**
+ * The native app shells' origins (`NATIVE_APP_ORIGINS`, comma-separated; none
+ * by default): Tauri (`https://tauri.localhost`, `http://tauri.localhost`,
+ * `tauri://localhost`) and Capacitor (`https://localhost` on Android,
+ * `capacitor://localhost` on iOS). An explicit allow-list: wildcards are
+ * dropped, never honoured.
+ *
+ * These origins get uncredentialed CORS, Better Auth trusted-origin status
+ * and the Socket.IO allow-list **only on requests a registered device signed**
+ * (TAURI-03, native-apps-brief §4.2). They never become cookie-trusted
+ * origins and don't pass `isFrontendUrl`. An origin also listed in
+ * `FRONTEND_URL` is dropped here, so it keeps exactly the web rules.
+ */
+export function nativeAppOrigins(): string[] {
+  const web = new Set(frontendOrigins());
+  return originList(process.env.NATIVE_APP_ORIGINS ?? '').filter(
+    (origin) => !origin.includes('*') && origin !== 'null' && !web.has(origin),
+  );
+}
+
+/**
  * The canonical frontend URL — the first configured origin, without a trailing
  * slash. Use this for anything interpolated into a link (emails, QR codes,
  * payment return URLs), never `process.env.FRONTEND_URL` directly.

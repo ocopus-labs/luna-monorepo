@@ -6,7 +6,7 @@
  * are not.
  */
 
-import { FEATURE_TIERS, type FeatureTier } from '@ocopus/domain';
+import { FEATURE_TIERS, type FeatureTier } from '@ocopus/domain/browser';
 
 export type { FeatureTier };
 
