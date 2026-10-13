@@ -49,8 +49,7 @@ There is no Apple key yet. `ApnsSender` (ES256 provider token, HTTP/2 via `node:
 
 ## Open
 
-- Web Push UI and service worker (PUSH-06..08). The VAPID sender and `webpush` registration are in.
+- ~~Web Push UI and service worker (PUSH-06..08).~~ Shipped: the worker's `push`/`notificationclick`/`pushsubscriptionchange` handlers (`apps/web/src/lib/pwa/push-handler.ts`), the page bridge (`push-bridge.ts`), the browser store (`push.svelte.ts`, `web-push.ts`) and Account › Notifications › This device (`DeviceAppSection.svelte`, `DevicePushBusiness.svelte`), which also shows the Android app's FCM subscription. `PUT /push/subscriptions` takes `previousEndpoint` so a rotated endpoint or VAPID key moves the same row and keeps its business prefs. Real-Chrome e2e: `apps/web/tests/pwa/push.spec.ts` (needs Google Chrome; Chrome refuses push in Playwright's off-the-record contexts, so it uses persistent profiles).
 - PUSH-10: remove `FirebasePushProvider`, `firebase-admin`, `DeviceToken` and the MCP `send-push` tool's path (a TODO in `notification.module.ts`).
-- Settings › Notifications (per-business toggles, quiet hours) in the app: PUSH-08 reads the same API.
 - The permission prompt's "useful moment" is the orders, POS, tables and dashboard screens until NAT-04's captain flow and Owner home exist.
 - Counters (`push_sent`/`push_pruned`/`push_failed` per channel) are in-process only; exporting them is the admin monitoring pass.

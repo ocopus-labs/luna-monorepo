@@ -32,13 +32,14 @@
   if (browser) countStaffSession();
 
   /**
-   * Re-register this browser's alerts when they're on here for this user
-   * (a rotated key or endpoint, the daily re-PUT; pwa-brief §6.7). Nothing
-   * is loaded, asked or requested for anyone who never turned them on.
+   * Re-register this browser's alerts when they're on here (a rotated key
+   * or endpoint, the daily re-PUT; pwa-brief §6.7). Nothing is loaded,
+   * asked or requested when alerts were never turned on in this browser.
    */
   function resyncPush() {
     const state = readStored<WebPushState>(browserStorage(), STORAGE_KEYS.webPushState);
-    if (!state || state.userId !== userId) return;
+    // Another account's leftover registration is stopped by `start()` too.
+    if (!state) return;
     void import('./web-push').then(({ webPush }) => webPush().start(userId));
   }
 

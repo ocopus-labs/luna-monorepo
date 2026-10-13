@@ -72,7 +72,13 @@ function makePrisma() {
         rows.set(where.id, row);
         return row;
       }),
-      updateMany: jest.fn(async () => ({ count: 1 })),
+      updateMany: jest.fn(async ({ where, data }: any) => {
+        const row = rows.get(where.id);
+        if (!row || (where.userId && row.userId !== where.userId))
+          return { count: 0 };
+        rows.set(where.id, { ...row, ...data });
+        return { count: 1 };
+      }),
       deleteMany: jest.fn(async ({ where }: any) => {
         let count = 0;
         for (const [id, r] of rows) {

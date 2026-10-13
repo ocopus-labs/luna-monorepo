@@ -254,7 +254,9 @@ export async function handleSubscriptionChange(
   if (windows.length) {
     for (const w of windows) {
       try {
-        w.postMessage({ type: 'push-subscription-change', previousEndpoint });
+        // The page re-registers from its own stored endpoint; the old one
+        // (a capability URL) isn't passed around.
+        w.postMessage({ type: 'push-subscription-change' });
       } catch {
         /* gone */
       }

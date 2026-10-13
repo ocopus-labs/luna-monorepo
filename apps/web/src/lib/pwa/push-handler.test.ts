@@ -186,7 +186,7 @@ describe('pushsubscriptionchange', () => {
     );
     expect(result).toBe('page');
     expect(page.messages).toEqual([
-      { type: 'push-subscription-change', previousEndpoint: oldSub.endpoint },
+      { type: 'push-subscription-change' },
     ]);
     expect(put).not.toHaveBeenCalled();
   });

@@ -218,11 +218,11 @@ export class PushService {
               where: { id: previous.id, userId },
             });
           } else {
-            await tx.pushSubscription.update({
-              where: { id: previous.id },
+            const { count } = await tx.pushSubscription.updateMany({
+              where: { id: previous.id, userId },
               data: { addressHash },
             });
-            existing = previous;
+            if (count === 1) existing = previous;
           }
         }
       }

@@ -204,12 +204,12 @@
             <p class="text-sm font-medium text-foreground">App on this device</p>
             <p class="text-sm text-pretty text-muted-foreground">
               {#if pwa.installed}
-                Installed. You're using it now.
+                Installed. You’re using it now.
               {:else if action}
                 Open the POS, orders and kitchen display like an app, full screen, from your home
                 screen.
               {:else}
-                This browser can't install apps. Chrome, Edge or Safari can.
+                This browser can’t install apps. Chrome, Edge or Safari can.
               {/if}
             </p>
           </div>
@@ -249,7 +249,8 @@
           <div class="flex min-w-0 grow basis-64 items-start gap-3">
             <Icon name="bell" class="mt-0.5 shrink-0 text-muted-foreground" />
             {#if alerts.status === 'loading'}
-              <div class="flex min-w-0 flex-1 flex-col gap-2" aria-label="Loading">
+              <div class="flex min-w-0 flex-1 flex-col gap-2" role="status">
+                <span class="sr-only">Loading</span>
                 <Skeleton class="h-4 w-44" /><Skeleton class="h-4 w-72 max-w-full" />
               </div>
             {:else if alerts.status === 'unsupported'}
@@ -331,7 +332,8 @@
           retrying={businesses.isFetching}
         />
       {:else if !businesses.data}
-        <div class="flex flex-col divide-y border-y" aria-busy="true" aria-label="Loading">
+        <div class="flex flex-col divide-y border-y" aria-busy="true" role="status">
+          <span class="sr-only">Loading your businesses</span>
           {#each [0, 1] as i (i)}
             <div class="flex flex-col gap-3 py-4">
               <div class="flex items-center gap-3">
@@ -352,15 +354,17 @@
           You’re not a member of an active business yet.
         </p>
       {:else}
-        <div class="flex flex-col divide-y border-y">
+        <ul class="flex flex-col divide-y border-y">
           {#each ordered as business (business.id)}
-            <DevicePushBusiness
-              {business}
-              subscriptionId={alerts.subscriptionId}
-              onChanged={refreshDevices}
-            />
+            <li>
+              <DevicePushBusiness
+                {business}
+                subscriptionId={alerts.subscriptionId}
+                onChanged={refreshDevices}
+              />
+            </li>
           {/each}
-        </div>
+        </ul>
       {/if}
     </div>
   {/if}

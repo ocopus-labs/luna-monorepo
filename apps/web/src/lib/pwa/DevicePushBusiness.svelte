@@ -184,6 +184,7 @@
                 value={prefs.data.quietStart ?? ''}
                 onchange={(e) => setQuietTime('quietStart', e.currentTarget.value)}
               />
+              <Field.Description class="sr-only">Times are in {zone}.</Field.Description>
             </Field.Root>
             <Field.Root>
               <Field.Label>To</Field.Label>
@@ -191,6 +192,7 @@
                 value={prefs.data.quietEnd ?? ''}
                 onchange={(e) => setQuietTime('quietEnd', e.currentTarget.value)}
               />
+              <Field.Description class="sr-only">Times are in {zone}.</Field.Description>
             </Field.Root>
           </div>
           <p class="-mt-2 text-sm text-pretty text-muted-foreground">

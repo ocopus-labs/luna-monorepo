@@ -177,6 +177,13 @@ export class WebPush {
     const permission = browser.permission();
     const state = store.get();
     const mine = state && state.userId === userId ? state : null;
+    // Another account's registration left behind (its session ended without
+    // sign-out): stop it here, so this person never sees that account's
+    // alerts. The push service then answers 410 and the server prunes it.
+    if (state && !mine) {
+      const manager = await browser.pushManager();
+      await this.#forget((await manager?.getSubscription()) ?? null);
+    }
     if (permission === 'denied') return 'denied';
     if (permission !== 'granted' || !mine) {
       this.device = null;

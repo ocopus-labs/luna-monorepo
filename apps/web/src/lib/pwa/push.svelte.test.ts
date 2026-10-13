@@ -295,10 +295,13 @@ describe('start-up re-registration (§6.7)', () => {
     expect(h.calls).not.toContain('upsert');
   });
 
-  it("another user's registration on this browser is not theirs to resume", async () => {
+  it("another user's leftover registration is stopped, never resumed", async () => {
     const { h } = await subscribed();
+    const sub = h.browserSub.value!;
     expect(await createWebPush(h.deps).start('u2')).toBe('default');
     expect(h.calls).toEqual([]);
+    expect(sub.unsubscribed).toBe(true);
+    expect(h.state.value).toBeNull();
   });
 });
 

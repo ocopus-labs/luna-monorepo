@@ -102,7 +102,7 @@ test('Account › Notifications › This device: the App row installs', async ({
   const section = page.getByRole('region', { name: 'This device' });
   await expect(section).toBeVisible();
   const row = page.getByTestId('device-app-row');
-  await expect(row).toContainText("This browser can't install apps");
+  await expect(row).toContainText("This browser can’t install apps");
   await offerInstall(page);
   await row.getByRole('button', { name: 'Install' }).click();
   await expect(toasts(page).getByText('Installed')).toBeVisible();
