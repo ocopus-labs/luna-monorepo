@@ -36,3 +36,19 @@ export function setThemeMode(mode: ThemeMode): void {
 export function toggleTheme(): void {
   setThemeMode(document.documentElement.classList.contains('dark') ? 'light' : 'dark');
 }
+
+/**
+ * The SPA build's boot palette (TAURI-02): no server paints `<html
+ * data-palette>` there, so the last business palette this device showed is
+ * kept under `ocopus:palette` (a device key, like the theme) and applied by
+ * the `app.html` bootstrap before first paint. The web build never reads it.
+ */
+export const PALETTE_KEY = 'ocopus:palette';
+
+export function rememberBootPalette(palette: string): void {
+  try {
+    if (localStorage.getItem(PALETTE_KEY) !== palette) localStorage.setItem(PALETTE_KEY, palette);
+  } catch {
+    // Storage blocked: the SPA boots in the default palette.
+  }
+}

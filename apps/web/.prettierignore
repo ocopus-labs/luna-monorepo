@@ -1,2 +1,4 @@
 build
 .svelte-kit
+build-spa
+src/.spa-routes

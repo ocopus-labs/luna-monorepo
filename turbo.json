@@ -50,6 +50,26 @@
       "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!.env*", ".env.example"],
       "outputs": ["build/**", ".svelte-kit/output/**"]
     },
+    "build:spa": {
+      "dependsOn": ["^build"],
+      "outputs": []
+    },
+    "web#build:spa": {
+      "dependsOn": ["^build"],
+      "inputs": ["$TURBO_DEFAULT$", "!**/*.test.ts", "!.env*", ".env.example"],
+      "outputs": ["build-spa/**"],
+      "env": [
+        "PUBLIC_API_BASE",
+        "PUBLIC_APP_NAME",
+        "PUBLIC_SUPPORT_EMAIL",
+        "PUBLIC_BACKEND_URL",
+        "PUBLIC_MARKETING_URL",
+        "PUBLIC_MAP_TILE_URL",
+        "PUBLIC_MAP_TILE_ATTRIBUTION",
+        "PUBLIC_DISTRIBUTION"
+      ],
+      "passThroughEnv": ["GIT_SHA", "KIT_OUT_DIR"]
+    },
     "marketing#build": {
       "dependsOn": ["^build"],
       "inputs": ["$TURBO_DEFAULT$", "!e2e/**", "!test/**", "!.env*"],

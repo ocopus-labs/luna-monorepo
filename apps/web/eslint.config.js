@@ -27,7 +27,7 @@ const MANIFEST_OFF_CLIENT = [
 export default [
   ...config,
   // Versioned builds for the PWA update tests (tests/pwa/build-versions.mjs).
-  { ignores: ['.pwa-builds/**'] },
+  { ignores: ['.pwa-builds/**', 'src/.spa-routes/**', 'build-spa/**'] },
   {
     files: ['src/**/*.{ts,svelte}'],
     rules: {
