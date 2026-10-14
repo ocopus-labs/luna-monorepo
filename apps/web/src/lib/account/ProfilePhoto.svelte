@@ -6,6 +6,7 @@
     validateImageFile,
   } from '@ocopus/client-core';
   import { Avatar, Button, FileButton, Icon, toast } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { invalidate } from '$app/navigation';
   import { browserStaffAuth, browserStaffClient } from '$lib/session/staff';
 
@@ -53,7 +54,7 @@
 </script>
 
 <div class="flex items-center gap-4">
-  <Avatar {name} src={image} size="xl" />
+  <Avatar {name} src={cloudImage(image, 'avatar')} size="xl" />
   <div class="flex flex-col gap-2">
     <div class="flex flex-wrap gap-2">
       <FileButton

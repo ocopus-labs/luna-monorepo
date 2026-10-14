@@ -5,6 +5,7 @@
     Icon,
     Checkbox,
     Field,
+    Img,
     QuantityStepper,
     RadioGroup,
     Sheet,
@@ -23,6 +24,7 @@
     type StoreCartLine,
   } from '@ocopus/client-core';
   import VegMark from '$lib/catalog/VegMark.svelte';
+  import { cloudImage } from '$lib/media/image';
   import { menuMoney as money } from './customer.svelte';
 
   /**
@@ -93,9 +95,9 @@
       <div bind:this={body} class="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {#if item.image}
           <div class="flex justify-center rounded-t-[inherit] bg-muted px-6 pt-8 pb-6">
-            <img
-              src={item.image}
-              alt=""
+            <Img
+              image={cloudImage(item.image, 'hero')}
+              loading="eager"
               class="aspect-square w-[min(17rem,68vw)] rounded-full bg-background object-cover shadow-md"
             />
           </div>

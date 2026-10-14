@@ -54,6 +54,7 @@
     type CanvasPatch,
     type CanvasTable,
   } from '@ocopus/ui';
+  import { floorImageHref } from '$lib/media/image';
   import { ApiError } from '@ocopus/client-core';
   import { untrack } from 'svelte';
   import { canvasAreaOf } from './format';
@@ -665,6 +666,7 @@
     <!-- Canvas -->
     <div class="relative min-h-0 min-w-0 flex-1 bg-muted/30">
       <FloorCanvas
+        imageHref={floorImageHref}
         area={canvasArea}
         tables={canvasTables}
         fixtures={canvasFixtures}

@@ -6,3 +6,4 @@ export * from './inventory.events';
 export * from './device.events';
 export * from './push.events';
 export * from './manager-approval.events';
+export * from './catalog.events';

@@ -32,6 +32,7 @@
     ErrorState,
     Icon,
     IconButton,
+    Img,
     NumberBoard,
     Skeleton,
     SoundGate,
@@ -41,6 +42,7 @@
   import { untrack } from 'svelte';
   import { MediaQuery, SvelteSet } from 'svelte/reactivity';
   import { browser } from '$app/environment';
+  import { cloudImage } from '$lib/media/image';
   import { useKioskReload, useWakeLock } from '$lib/display/kiosk.svelte';
   import { useFullscreenAvailable } from '$lib/pwa/fullscreen.svelte';
   import { boardClient } from '$lib/display/public-client';
@@ -430,9 +432,9 @@
   >
     <div class={cn('flex min-w-0 items-center', phoneLayout ? 'gap-3' : 'gap-4')}>
       {#if data?.businessLogo}
-        <img
-          src={data.businessLogo}
-          alt=""
+        <Img
+          image={cloudImage(data.businessLogo, 'logo')}
+          loading="eager"
           class={cn(
             'shrink-0 object-cover',
             phoneLayout

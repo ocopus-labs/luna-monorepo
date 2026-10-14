@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 732,
+  "routeCount": 733,
   "routes": [
     {
       "method": "GET",
@@ -14538,6 +14538,27 @@
         "inventory"
       ],
       "plan": "inventory",
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/business/:businessId/sync-state",
+      "routePath": "/business/:businessId/sync-state",
+      "controller": "SyncStateController",
+      "handler": "get",
+      "file": "src/modules/sync-state/sync-state.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
       "allowInactiveBusiness": false,
       "allowGraceWrites": false,
       "throttle": null,

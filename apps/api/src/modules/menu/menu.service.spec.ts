@@ -70,12 +70,18 @@ const baseBlob = (): MenuData =>
  */
 const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
   const db: {
-    row: { id: string; restaurantId: string; categories: MenuData };
+    row: {
+      id: string;
+      restaurantId: string;
+      categories: MenuData;
+      revision: number;
+    };
   } = {
     row: {
       id: 'menu-1',
       restaurantId: 'r-1',
       categories: baseBlob(),
+      revision: 5,
     },
   };
 
@@ -87,10 +93,23 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
       })),
       update: jest
         .fn()
-        .mockImplementation(({ data }: { data: { categories: MenuData } }) => {
-          db.row = { ...db.row, categories: structuredClone(data.categories) };
-          return db.row;
-        }),
+        .mockImplementation(
+          ({
+            data,
+          }: {
+            data: {
+              categories: MenuData;
+              revision?: { increment: number };
+            };
+          }) => {
+            db.row = {
+              ...db.row,
+              categories: structuredClone(data.categories),
+              revision: db.row.revision + (data.revision?.increment ?? 0),
+            };
+            return db.row;
+          },
+        ),
     },
   };
 
@@ -119,7 +138,7 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
     auditLogService as any,
     eventEmitter as any,
   );
-  return { service, prisma, tx, db };
+  return { service, prisma, tx, db, eventEmitter };
 };
 
 describe('MenuService.saveMenuData merge (CAT-01)', () => {
@@ -280,5 +299,76 @@ describe('MenuService: stable modifier option ids (BE-04)', () => {
       price: 25,
     });
     expect(edited.modifiers!.addOns![0].id).toBe(cheeseId);
+  });
+});
+
+describe('MenuService: catalog revision + catalog:changed (BE-READ-02)', () => {
+  const changed = (emit: jest.Mock) =>
+    emit.mock.calls.filter((c: unknown[]) => c[0] === 'catalog.changed');
+
+  it('bumps the revision inside the write transaction', async () => {
+    const { service, tx, db } = makeService();
+    await service.toggleItemAvailability('r-1', 'item-1', 'u-1');
+    expect(tx.menuItem.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ revision: { increment: 1 } }),
+      }),
+    );
+    expect(db.row.revision).toBe(6);
+  });
+
+  it('signals after commit with the new revision and the scopes written', async () => {
+    const { service, eventEmitter } = makeService();
+    await service.updateItem('r-1', 'item-1', { price: 12 } as never, 'u-1');
+    await service.createCategory('r-1', { name: 'Drinks' }, 'u-1');
+    await service.createModifierGroup(
+      'r-1',
+      { name: 'Size', options: [{ name: 'Large', price: 2 }] },
+      'u-1',
+    );
+    await service.deleteGroup('r-1', 'grp-1', 'u-1');
+    const events = changed(eventEmitter.emit).map((c: unknown[]) => c[1]);
+    expect(events).toEqual([
+      expect.objectContaining({
+        businessId: 'r-1',
+        revision: 6,
+        scopes: ['items'],
+      }),
+      expect.objectContaining({ revision: 7, scopes: ['categories'] }),
+      expect.objectContaining({ revision: 8, scopes: ['modifiers'] }),
+      expect.objectContaining({ revision: 9, scopes: ['layout'] }),
+    ]);
+  });
+
+  it('a write that fails inside the transaction signals nothing', async () => {
+    const { service, tx, eventEmitter } = makeService();
+    tx.menuItem.findUnique.mockImplementationOnce(() => null);
+    await expect(
+      service.toggleItemAvailability('r-1', 'item-1', 'u-1'),
+    ).rejects.toThrow('Menu not found');
+    expect(changed(eventEmitter.emit)).toHaveLength(0);
+  });
+
+  it('getMenu reports the revision', async () => {
+    const { service } = makeService();
+    await expect(service.getMenu('r-1')).resolves.toMatchObject({
+      revision: 5,
+    });
+  });
+
+  it('favorites are not catalog writes: no revision, no signal', async () => {
+    const { service, eventEmitter, tx } = makeService();
+    const prisma = (service as unknown as { prisma: Record<string, unknown> })
+      .prisma;
+    prisma.staffFavorite = {
+      upsert: jest.fn().mockResolvedValue({}),
+      create: jest.fn().mockResolvedValue({}),
+      findUnique: jest.fn().mockResolvedValue(null),
+      findMany: jest.fn().mockResolvedValue([]),
+      deleteMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
+    await service.removeFavorite('r-1', 'u-1', 'item-1').catch(() => undefined);
+    expect(tx.menuItem.update).not.toHaveBeenCalled();
+    expect(changed(eventEmitter.emit)).toHaveLength(0);
   });
 });

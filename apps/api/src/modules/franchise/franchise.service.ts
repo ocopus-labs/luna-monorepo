@@ -33,6 +33,9 @@ import { BusinessService } from 'src/modules/business';
 import type { CreateBusinessDto } from 'src/modules/business';
 import { SubscriptionService } from 'src/modules/subscription';
 import { CloudinaryService } from 'src/lib/common/upload';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { CATALOG_CHANGE_SCOPES } from '@ocopus/domain';
+import { emitCatalogChanged } from 'src/lib/events/catalog.events';
 
 /**
  * Franchise-level roles, as stored on `FranchiseUser.role`.
@@ -62,6 +65,9 @@ export class FranchiseService {
     @Optional()
     @Inject(CACHE_MANAGER)
     private readonly cacheManager?: Cache,
+    // Optional for the same reason; relays `catalog:changed` (BE-READ-02).
+    @Optional()
+    private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /** Throws unless `userId` is the franchise's founding owner (`ownerId`). */
@@ -886,11 +892,23 @@ export class FranchiseService {
       targets.map((business) =>
         this.prisma.menuItem.updateMany({
           where: { restaurantId: business.id },
-          data: { categories: menuTemplate },
+          // BE-READ-02: a sync is a catalog write like any other.
+          data: { categories: menuTemplate, revision: { increment: 1 } },
         }),
       ),
     );
     const synced = targets.length;
+    if (synced > 0) {
+      const revisions = await this.prisma.menuItem.findMany({
+        where: { restaurantId: { in: targets.map((t) => t.id) } },
+        select: { restaurantId: true, revision: true },
+      });
+      for (const r of revisions) {
+        emitCatalogChanged(this.eventEmitter, r.restaurantId, r.revision, [
+          ...CATALOG_CHANGE_SCOPES,
+        ]);
+      }
+    }
 
     this.logger.log(
       `Menu synced to ${synced} location(s) for franchise ${franchiseId}`,

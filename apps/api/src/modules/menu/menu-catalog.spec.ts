@@ -118,6 +118,7 @@ function makeService(seed: MenuData = blob()) {
       })),
       update: jest.fn(({ data }: { data: { categories: MenuData } }) => {
         db.categories = structuredClone(data.categories);
+        return { restaurantId: BIZ, revision: 1 };
       }),
     },
   };

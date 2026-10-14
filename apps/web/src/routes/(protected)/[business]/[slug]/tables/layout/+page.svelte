@@ -55,6 +55,7 @@
     cn,
     toast,
   } from '@ocopus/ui';
+  import { floorImageHref } from '$lib/media/image';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import TableMoveSheet from '$lib/orders/detail/TableMoveSheet.svelte';
@@ -840,6 +841,7 @@
       {:else if view === 'plan'}
         <div class="absolute inset-0">
           <FloorCanvas
+        imageHref={floorImageHref}
             area={planArea}
             tables={planTables}
             fixtures={planFixtures}

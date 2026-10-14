@@ -1,6 +1,16 @@
 <script lang="ts">
   import { createQuery } from '@ocopus/client-core/svelte';
-  import { Button, ErrorState, Icon, QrCode, SegmentedControl, Select, Skeleton } from '@ocopus/ui';
+  import {
+    Button,
+    ErrorState,
+    Icon,
+    Img,
+    QrCode,
+    SegmentedControl,
+    Select,
+    Skeleton,
+  } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { getTablesWorkspace, tablesQuery } from '$lib/tables/workspace';
@@ -75,7 +85,11 @@
             {#if layout === 'tent'}
               <article class="cut flex flex-col items-center justify-center gap-[4mm] p-[8mm] text-center">
                 {#if t.businessLogo}
-                  <img src={t.businessLogo} alt="" class="size-[16mm] rounded-[3mm] object-cover" />
+                  <Img
+                    image={cloudImage(t.businessLogo, 'print')}
+                    loading="eager"
+                    class="size-[16mm] rounded-[3mm] object-cover"
+                  />
                 {/if}
                 <p class="text-[11pt] font-medium">{t.businessName}</p>
                 <p class="text-[20pt] leading-tight font-semibold">Scan to order</p>

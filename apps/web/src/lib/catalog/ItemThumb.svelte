@@ -1,9 +1,11 @@
 <script lang="ts">
-  import { cn } from '@ocopus/ui';
+  import { cn, Img } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
 
   /**
-   * An item's photo at list size, or its initial on a quiet tile when there is
-   * none (or it fails to load). Decorative: the row's name says what it is.
+   * An item's photo at list size (the `thumb` preset, read-layer-brief
+   * §7.2), or its initial on a quiet tile when there is none (or it fails to
+   * load). Decorative: the row's name says what it is.
    */
   interface Props {
     name: string;
@@ -12,7 +14,7 @@
   }
 
   let { name, src, class: className }: Props = $props();
-  let failed = $state(false);
+  const image = $derived(cloudImage(src, 'thumb'));
   const initial = $derived(name.trim().charAt(0).toUpperCase() || '·');
 </script>
 
@@ -23,15 +25,7 @@
   )}
   aria-hidden="true"
 >
-  {#if src && !failed}
-    <img
-      {src}
-      alt=""
-      class="size-full object-cover"
-      loading="lazy"
-      onerror={() => (failed = true)}
-    />
-  {:else}
-    {initial}
-  {/if}
+  <Img {image} class="size-full object-cover">
+    {#snippet fallback()}{initial}{/snippet}
+  </Img>
 </span>

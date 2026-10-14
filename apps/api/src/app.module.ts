@@ -85,6 +85,7 @@ import { CustomerAuthModule } from './modules/customer-auth';
 import { AccountModule } from './modules/account';
 import { MediaModule } from './modules/media';
 import { CapabilitiesModule } from './modules/capabilities';
+import { SyncStateModule } from './modules/sync-state';
 
 @Module({
   imports: [
@@ -146,6 +147,7 @@ import { CapabilitiesModule } from './modules/capabilities';
     AuthModule,
     BusinessModule,
     CapabilitiesModule,
+    SyncStateModule,
     MenuModule,
     OrderModule,
     PaymentModule,

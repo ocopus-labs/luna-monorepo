@@ -43,6 +43,7 @@
     StatusBadge,
     type Figure,
   } from '@ocopus/ui';
+  import { cloudImageSrc } from '$lib/media/image';
   import {
     BarList,
     ComparisonBars,
@@ -270,7 +271,7 @@
         value: i.quantity,
         display: `${i.quantity} sold`,
         hint: m(i.value),
-        image: i.image ?? null,
+        image: cloudImageSrc(i.image, 'thumb'),
         tone: 1,
       }));
     }
@@ -279,7 +280,7 @@
       label: i.name,
       value: i.quantity,
       display: `${i.quantity} sold`,
-      image: i.image ?? null,
+      image: cloudImageSrc(i.image, 'thumb'),
       tone: 1,
     }));
   });

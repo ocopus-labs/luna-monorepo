@@ -70,6 +70,7 @@ import {
   UserSession,
 } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
+import { withoutMenuCost, withoutMenuItemCost } from '@ocopus/domain';
 
 /**
  * The catalog: categories, items, modifier groups, quick groups, POS layout.
@@ -98,10 +99,18 @@ export class MenuController {
 
   // ==================== MENU (POS / storefront reads) ====================
 
+  /**
+   * Every member reads this (the till sells from it), and a device may keep
+   * it (read-layer-brief §3), so it never carries cost: legacy
+   * `ingredients[].costPerUnit` / `foodCost` an old stored item may still
+   * hold are dropped here for every role (BE-READ-00). Recipes and food cost
+   * have their own MANAGER+ routes. The same projection runs on every item
+   * read below.
+   */
   @Get()
   @ApiOkResponse({ type: MenuResponseDto })
   async getMenu(@Param('businessId') businessId: string) {
-    return this.menuService.getMenu(businessId);
+    return withoutMenuCost(await this.menuService.getMenu(businessId));
   }
 
   @Post('publish')
@@ -124,7 +133,7 @@ export class MenuController {
     );
     return {
       message: 'Menu published successfully',
-      menu,
+      menu: withoutMenuCost(menu),
     };
   }
 
@@ -527,7 +536,7 @@ export class MenuController {
     }
 
     const item = await this.menuService.getItemByBarcode(businessId, barcode);
-    return { item };
+    return { item: withoutMenuItemCost(item) };
   }
 
   // ==================== ITEMS ====================
@@ -539,13 +548,14 @@ export class MenuController {
     @Param('businessId') businessId: string,
     @Query() query: ListMenuItemsQueryDto,
   ) {
-    return this.menuService.getItems(businessId, query.categoryId, {
+    const list = await this.menuService.getItems(businessId, query.categoryId, {
       q: query.q,
       isAvailable: query.isAvailable,
       page: query.page,
       limit: query.limit,
       offset: query.offset,
     });
+    return withoutMenuCost(list);
   }
 
   @Post('items')
@@ -601,7 +611,7 @@ export class MenuController {
     return {
       message: `${items.length} item${items.length !== 1 ? 's' : ''} updated`,
       updatedCount: items.length,
-      items,
+      items: items.map((i) => withoutMenuItemCost(i)),
     };
   }
 
@@ -628,7 +638,7 @@ export class MenuController {
     return {
       message: `${result.updatedCount} item${result.updatedCount !== 1 ? 's' : ''} price updated successfully`,
       updatedCount: result.updatedCount,
-      items: result.items,
+      items: result.items.map((i) => withoutMenuItemCost(i)),
     };
   }
 
@@ -640,7 +650,7 @@ export class MenuController {
     @Param('itemId') itemId: string,
   ) {
     const item = await this.menuService.getItemById(businessId, itemId);
-    return { item };
+    return { item: withoutMenuItemCost(item) };
   }
 
   @Patch('items/:itemId')
@@ -721,7 +731,7 @@ export class MenuController {
     );
     return {
       message: `Item is now ${item.isAvailable ? 'available' : 'unavailable'}`,
-      item,
+      item: withoutMenuItemCost(item),
     };
   }
 

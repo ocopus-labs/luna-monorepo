@@ -50,6 +50,20 @@ export const publicEnvSchema = z.object({
     })
     .transform((v) => v || 'https://tile.openstreetmap.org/{z}/{x}/{y}.png')
     .default('https://tile.openstreetmap.org/{z}/{x}/{y}.png'),
+  /**
+   * Our Cloudinary cloud name (read-layer-brief §7.2, READ-01). Images from
+   * this cloud are delivered at the size each screen shows (thumb, tile,
+   * hero, logo presets with `f_auto,q_auto`, 1x/2x) instead of the stored
+   * original. Must match the API's `CLOUDINARY_CLOUD_NAME`. Empty: every
+   * image is shown as stored (correct, just heavier).
+   */
+  PUBLIC_CLOUDINARY_CLOUD_NAME: z
+    .string()
+    .trim()
+    .refine((v) => v === '' || /^[a-z0-9][a-z0-9_-]{0,63}$/i.test(v), {
+      message: 'must be a Cloudinary cloud name (letters, digits, - and _), or empty',
+    })
+    .default(''),
   /** Attribution shown on the map, required by the tile host's terms. */
   PUBLIC_MAP_TILE_ATTRIBUTION: z
     .string()

@@ -36,6 +36,7 @@
     toast,
     cn,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { MediaQuery } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -487,7 +488,7 @@
               {#each dayRows as row (row.id)}
                 {@const band = row.leave[day]}
                 <li class="flex gap-3 py-3">
-                  <Avatar name={row.name} src={row.image} size="sm" />
+                  <Avatar name={row.name} src={cloudImage(row.image, 'avatar')} size="sm" />
                   <div class="flex min-w-0 flex-1 flex-col gap-1.5">
                     <p class="flex items-baseline justify-between gap-2">
                       <span class="truncate text-[0.9375rem] font-medium text-foreground">{row.name}{#if row.mine}<span class="ml-1.5 text-[0.75rem] font-normal text-muted-foreground">You</span>{/if}</span>

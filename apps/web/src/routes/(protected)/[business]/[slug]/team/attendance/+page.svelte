@@ -26,6 +26,7 @@
     Tooltip,
     cn,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import StateNotice from '$lib/section/StateNotice.svelte';
@@ -187,7 +188,7 @@
           {@const mine = s.userId === w.page.userId}
           <li class="flex flex-wrap items-center gap-x-4 gap-y-1 py-3 sm:flex-nowrap">
             <span class="flex min-w-0 flex-1 items-center gap-3 sm:w-56 sm:flex-none">
-              <Avatar name={nameOf(s)} src={s.user?.image} size="sm" />
+              <Avatar name={nameOf(s)} src={cloudImage(s.user?.image, 'avatar')} size="sm" />
               <span class="truncate text-[0.9375rem] font-medium text-foreground">{nameOf(s)}</span>
             </span>
             <span class="text-[0.875rem] text-foreground tabular-nums sm:w-40">
@@ -258,7 +259,7 @@
               <tr>
                 <th scope="row" class="py-3 pr-4 text-left font-medium text-foreground">
                   <span class="flex items-center gap-2.5">
-                    <Avatar name={row.name} src={row.image} size="sm" />
+                    <Avatar name={row.name} src={cloudImage(row.image, 'avatar')} size="sm" />
                     <span class="truncate">{row.name}</span>
                   </span>
                 </th>

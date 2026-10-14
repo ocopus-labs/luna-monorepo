@@ -6,6 +6,8 @@
     formatPoints,
     type PosReceipt,
   } from '@ocopus/client-core';
+  import { Img } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { ORDER_TYPE_LABELS } from './access';
   import { money } from './money';
 
@@ -39,11 +41,11 @@
   <header class="flex flex-col items-center gap-0.5 text-center">
     {#if receipt.business.logo}
       <!-- Grayscale: most receipt printers are thermal, one ink. -->
-      <img
-        src={receipt.business.logo}
-        alt=""
+      <!-- The print preset (grey PNG); a failed logo is simply left out. -->
+      <Img
+        image={cloudImage(receipt.business.logo, 'print')}
+        loading="eager"
         class="mb-1.5 size-14 rounded-lg object-cover grayscale"
-        onerror={(e) => ((e.currentTarget as HTMLImageElement).hidden = true)}
       />
     {/if}
     <p class="text-base font-semibold text-foreground">{receipt.business.name}</p>

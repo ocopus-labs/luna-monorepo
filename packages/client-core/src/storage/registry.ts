@@ -430,6 +430,44 @@ export const STORAGE_KEYS = {
 
 export type StorageKeyName = keyof typeof STORAGE_KEYS;
 
+/** An IndexedDB store of the local store (`ocopus-local`, read-layer-brief §4.5). */
+export interface IdbStoreDef {
+  readonly name: string;
+  readonly storage: 'idb';
+  readonly scope: StorageScope;
+  readonly pii: false;
+  readonly clearOn: ClearOn;
+}
+
+/**
+ * IndexedDB stores (FND-FR-75 anticipates `idb`). Only `client-core/local`
+ * opens them; nothing else touches `indexedDB` (the native key store in
+ * `native/stores.ts` keeps its own database). They hold no PII: class-A data
+ * goes in through the persisted projections (`@ocopus/domain`).
+ */
+export const IDB_STORES = {
+  /**
+   * The read cache: class-A query data per user + business (namespaced
+   * `u/<user>/b/<business>/`). Wiped on sign-out, identity switch, business
+   * switch, role or capability change, and a 403 for the business (§9.2).
+   */
+  readCache: {
+    name: 'read-cache',
+    storage: 'idb',
+    scope: 'business',
+    pii: false,
+    clearOn: 'business-switch',
+  },
+  /** Per-user non-extractable value keys; deleted on sign-out (crypto-shred). */
+  deviceKeys: {
+    name: 'device-keys',
+    storage: 'idb',
+    scope: 'user',
+    pii: false,
+    clearOn: 'logout',
+  },
+} as const satisfies Record<string, IdbStoreDef>;
+
 /**
  * Device cookies (FND-FR-75), set by the web server, never by page script.
  * Both are device keys: no PII, kept across sign-out, and validated against

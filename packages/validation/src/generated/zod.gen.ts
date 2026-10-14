@@ -4580,6 +4580,7 @@ export const zMenuResponseDto = z.object({
     menuVersion: z.number(),
     modifierGroups: z.array(zCatalogModifierGroup),
     posLayout: zCatalogPosLayout.optional(),
+    revision: z.number(),
     totalCategories: z.number(),
     totalItems: z.number(),
     totalModifierGroups: z.number()
@@ -8223,6 +8224,37 @@ export const zSwapFeaturesDto = z.object({
 
 export const zSyncMenuDto = z.object({
     locationIds: z.array(z.uuid()).optional()
+});
+
+export const zSyncStateCapabilitiesDto = z.object({
+    hash: z.string()
+});
+
+export const zSyncStateClientDto = z.object({
+    minVersion: z.string().nullable()
+});
+
+export const zSyncStateFloorDto = z.object({
+    areas: z.record(z.string(), z.number())
+});
+
+export const zSyncStateMenuDto = z.object({
+    publishedVersion: z.number(),
+    revision: z.number()
+});
+
+export const zSyncStateStationsDto = z.object({
+    version: z.string()
+});
+
+export const zSyncStateResponseDto = z.object({
+    capabilities: zSyncStateCapabilitiesDto,
+    client: zSyncStateClientDto,
+    floor: zSyncStateFloorDto,
+    menu: zSyncStateMenuDto,
+    serverTime: z.string(),
+    settings: z.record(z.string(), z.number()),
+    stations: zSyncStateStationsDto
 });
 
 export const zTableCallsMuteResponseDto = z.object({
@@ -14415,6 +14447,12 @@ export const zSupplierControllerUpdatePath = z.object({
 });
 
 export const zSupplierControllerUpdateResponse = zSupplierResponseDto;
+
+export const zSyncStateControllerGetPath = z.object({
+    businessId: z.string()
+});
+
+export const zSyncStateControllerGetResponse = zSyncStateResponseDto;
 
 export const zTableControllerFindAllPath = z.object({
     businessId: z.string()

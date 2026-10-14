@@ -85,6 +85,11 @@ export interface PosTabView {
 
 export interface PosMenu {
   readonly version: MenuVersion;
+  /**
+   * Catalog revision (BE-READ-02). A `catalog:changed` event at or below it
+   * is this copy already (our own write's refetch), so it is skipped.
+   */
+  readonly revision: number;
   readonly currency: string;
   readonly items: readonly PosItem[];
   readonly byId: ReadonlyMap<string, PosItem>;
@@ -210,6 +215,7 @@ export function parsePosMenu(raw: Schema<'MenuResponseDto'> | unknown, currency:
   );
   return {
     version: typeof r.menuVersion === 'number' ? r.menuVersion : 0,
+    revision: typeof r.revision === 'number' ? r.revision : 0,
     currency,
     items,
     byId: new Map(items.map((i) => [i.id, i])),

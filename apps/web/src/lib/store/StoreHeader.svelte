@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { Icon, IconButton, Input, cn } from '@ocopus/ui';
+  import { Icon, IconButton, Img, Input, cn } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
 
   /**
    * The U01 header block: the restaurant's wordmark (or logo) big on a dark,
@@ -65,12 +66,10 @@
       {/if}
       <div class="flex min-w-0 flex-1 items-center gap-3">
         {#if logo}
-          <img
-            src={logo}
-            alt=""
+          <Img
+            image={cloudImage(logo, 'logo')}
+            loading="eager"
             class="size-10 shrink-0 rounded-xl bg-background/10 object-cover"
-            width="40"
-            height="40"
           />
         {/if}
         <svelte:element

@@ -6,10 +6,12 @@
     EmptyState,
     Icon,
     IconButton,
+    Img,
     Sheet,
     cn,
     type IconName,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { itemCount, type MenuItem, type StoreMenu } from '@ocopus/client-core';
   import BillRows from './BillRows.svelte';
   import CartLines from './CartLines.svelte';
@@ -287,23 +289,19 @@
                   class="relative flex flex-col rounded-[1.75rem] bg-muted/70 p-3 pb-4 dark:bg-muted/50"
                 >
                   <div class="flex justify-center pt-1">
-                    {#if item.image}
-                      <img
-                        src={item.image}
-                        alt=""
-                        loading="lazy"
-                        width="128"
-                        height="128"
-                        class="size-[7.5rem] rounded-full bg-background object-cover shadow-sm"
-                      />
-                    {:else}
-                      <span
-                        class="flex size-[7.5rem] items-center justify-center rounded-full bg-background text-3xl font-semibold text-muted-foreground"
-                        aria-hidden="true"
-                      >
-                        {item.name.slice(0, 1)}
-                      </span>
-                    {/if}
+                    <Img
+                      image={cloudImage(item.image, 'tile')}
+                      class="size-[7.5rem] rounded-full bg-background object-cover shadow-sm"
+                    >
+                      {#snippet fallback()}
+                        <span
+                          class="flex size-[7.5rem] items-center justify-center rounded-full bg-background text-3xl font-semibold text-muted-foreground"
+                          aria-hidden="true"
+                        >
+                          {item.name.slice(0, 1)}
+                        </span>
+                      {/snippet}
+                    </Img>
                   </div>
                   <p class="mt-3 line-clamp-2 min-h-10 text-sm leading-5 font-medium">
                     {item.name}

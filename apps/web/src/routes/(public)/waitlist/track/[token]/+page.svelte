@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { page } from '$app/state';
-  import { Alert, Button, EmptyState, ErrorState, Icon, Skeleton } from '@ocopus/ui';
+  import { Alert, Button, EmptyState, ErrorState, Icon, Img, Skeleton } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import {
     ApiError,
     fetchWaitlistTracker,
@@ -210,7 +211,11 @@
               {t.business.name}
             </p>
             {#if t.business.logo}
-              <img src={t.business.logo} alt="" class="size-9 rounded-xl object-cover" />
+              <Img
+                image={cloudImage(t.business.logo, 'logo')}
+                loading="eager"
+                class="size-9 rounded-xl object-cover"
+              />
             {/if}
           </div>
           <h1

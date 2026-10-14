@@ -199,6 +199,12 @@ export class MenuResponseDto implements MenuResponse {
   totalItems: number;
   totalModifierGroups: number;
   menuVersion: number;
+  /**
+   * Catalog revision (BE-READ-02): bumped in the same transaction as every
+   * catalog write. `catalog:changed` carries the new value; a client skips a
+   * refetch when its copy is already at or past it.
+   */
+  revision: number;
   /** ISO timestamp of the last publish. */
   lastPublished?: string;
 }

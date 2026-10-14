@@ -38,6 +38,8 @@ export * from './devices';
 export * from './native-auth';
 export * from './push';
 export * from './remote-approval';
+export * from './read-layer';
+export * from './media';
 export * from './nav-capabilities';
 export * from './onboarding-capabilities';
 export * from './ui-capabilities';

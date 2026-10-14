@@ -23,6 +23,7 @@
     cn,
     toast,
   } from '@ocopus/ui';
+  import { cloudImage } from '$lib/media/image';
   import { teamErrorMessage } from './errors';
   import {
     clockTime,
@@ -271,7 +272,7 @@
     {:else}
       <div class="flex min-h-0 flex-1 flex-col overflow-y-auto">
         <header class="flex items-start gap-4 px-6 pt-8 pb-5">
-          <Avatar name={displayName(m.user.name, m.user.email)} src={m.user.image} size="lg" />
+          <Avatar name={displayName(m.user.name, m.user.email)} src={cloudImage(m.user.image, 'avatar')} size="lg" />
           <div class="flex min-w-0 flex-col gap-0.5 pr-8">
             <Sheet.Title class="truncate text-[1.125rem] leading-7"
               >{displayName(m.user.name, m.user.email)}</Sheet.Title

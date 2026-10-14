@@ -47,6 +47,7 @@
     Table,
     type Figure,
   } from '@ocopus/ui';
+  import { cloudImageSrc } from '$lib/media/image';
   import {
     BarList,
     DeltaText,
@@ -332,7 +333,7 @@
         rank === 'quantity' ? `${(r.quantity ?? 0).toLocaleString('en-IN')} sold` : m(r.value),
       hint: rank === 'quantity' ? m(r.value) : `${(r.quantity ?? 0).toLocaleString('en-IN')} sold`,
       // Item rows carry the menu photo; category rows have no key, so no thumbnails.
-      ...(r.image !== undefined && { image: r.image }),
+      ...(r.image !== undefined && { image: cloudImageSrc(r.image, 'thumb') }),
       tone,
     }));
   const itemTotal = (d: BreakdownData) =>

@@ -86,6 +86,22 @@ export function cachesToDelete(keys: readonly string[], current: string): string
   );
 }
 
+/** Sign-out (FND-FR-76 step 6): the page asks the worker to drop runtime caches. */
+export const CLEAR_RUNTIME = 'CLEAR_RUNTIME';
+/** The worker's answer on the message port once it has (read-layer-brief finding 7). */
+export const CLEAR_RUNTIME_DONE = 'CLEAR_RUNTIME_DONE';
+
+/**
+ * Runtime caches a sign-out deletes: the read layer's image cache
+ * (`ocopus-img-v1`, READ-05) and anything else of ours that isn't the app
+ * shell. Never a shell cache: the app must still open after sign-out.
+ */
+export const RUNTIME_CACHE_PREFIX = 'ocopus-img-';
+
+export function runtimeCachesToClear(keys: readonly string[]): string[] {
+  return keys.filter((k) => k.startsWith(RUNTIME_CACHE_PREFIX));
+}
+
 /**
  * Pages the worker never answers for, even though they are in scope: guest
  * and public pages (the store, the QR menu, trackers, the order board,
