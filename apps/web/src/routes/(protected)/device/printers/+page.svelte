@@ -104,7 +104,9 @@
     if (!transport) return;
     statuses = { ...statuses, [p.id]: 'checking' };
     try {
-      statuses = { ...statuses, [p.id]: await transport.status(p.target) };
+      // Await first: the spread must read the map after the other checks landed.
+      const result = await transport.status(p.target);
+      statuses = { ...statuses, [p.id]: result };
     } catch (e) {
       statuses = {
         ...statuses,
@@ -273,12 +275,12 @@
                   {#if roles.length}
                     <p class="text-sm text-muted-foreground">Prints {roles.join(', ')}</p>
                   {/if}
-                  {#if raw && raw !== 'checking' && raw.message}
+                  {#if raw && raw !== 'checking' && !raw.online && raw.message}
                     <p class="text-sm text-pretty text-destructive">{raw.message}</p>
                   {/if}
                 </div>
               </div>
-              <div class="flex flex-wrap gap-2 pl-13 sm:pl-0">
+              <div class="flex flex-nowrap items-center gap-1 pl-13 sm:pl-0">
                 <Button
                   variant="outline"
                   size="touch"

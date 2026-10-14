@@ -365,6 +365,7 @@
           <Field.Label>Paper width</Field.Label>
           <SegmentedControl
             size="touch"
+            block
             value={String(paper)}
             onValueChange={(v) => (paper = Number(v) as PaperWidth)}
             options={[
