@@ -34,7 +34,8 @@ import {
  *   `kioskBridge()`; the rules and state live in `$lib/device/kiosk*`. The
  *   back button never leaves the app while the kiosk holds it.
  *
- * Printing (NAT-05) hooks in here later. Device modes (NAT-04) live in
+ * Printing (NAT-05) is its own lazy chunk (`./print`, through
+ * `$lib/print/device-printing.svelte`). Device modes (NAT-04) live in
  * `$lib/device`: they need no native code.
  */
 

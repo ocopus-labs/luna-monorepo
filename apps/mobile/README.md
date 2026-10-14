@@ -75,4 +75,10 @@ Shared kitchen screens and counters (not waiter phones or personal phones):
 
 Kotlin: `packages/capacitor-device` (`Kiosk.kt`, `KioskReceivers.kt`); rules and state: `apps/web/src/lib/device/kiosk.ts`, `kiosk.svelte.ts`.
 
-Printing (NAT-05) isn't here yet. It hooks into `apps/web/src/lib/native/capacitor.ts` and adds its own plugin and permissions.
+## Printing (NAT-05)
+
+- `@ocopus/capacitor-print` (`packages/capacitor-print`, Kotlin) moves ESC/POS bytes; the layout is `@ocopus/print`, shared with the API's thermal receipt (TAURI-05). Transports: LAN raw TCP 9100 (with `DLE EOT` paper/cover status), Bluetooth Classic SPP to printers paired in Android settings (secure → insecure → RFCOMM channel 1, chunked writes, socket kept 20 s), USB OTG (printer-class bulk OUT, Android's per-device prompt), the Sunmi built-in printer (`sendRAWData`, bound only when Sunmi's print service exists). iMin is detected only (TODO: its SDK isn't on Maven Central; many iMin models expose the printer over USB).
+- Permissions: `BLUETOOTH_CONNECT` (Android 12+, asked when adding a Bluetooth printer). No `BLUETOOTH_SCAN` and no location: the app never scans.
+- Setup is Account › This device › Printers (`/device/printers`): printers, receipt printer, kitchen station → KOT printer, cash drawer. Config is device storage (`device:device-printers`).
+- The till prints KOTs per station and receipts through the printers, kicks the drawer on cash, and falls back to `window.print()` for anything without a printer. The web build always uses `window.print()`.
+- Local test: `node apps/mobile/scripts/escpos-mock.mjs --port=9100` is a fake LAN printer; on the emulator add it as `10.0.2.2:9100`.
