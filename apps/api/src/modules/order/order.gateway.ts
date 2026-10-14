@@ -636,8 +636,9 @@ export class OrderGateway
   /**
    * A membership changed (BE-READ-05): `member:changed {businessId}` to the
    * member's own room, ids only. On removal or suspension their sockets also
-   * leave the business room, so no further order of that business reaches
-   * them before their client reacts.
+   * leave the business room and its member display room on this gateway
+   * (the waitlist gateway's room is left to their next join's membership
+   * check), so no further order of that business reaches them here.
    */
   @OnEvent(MEMBER_CHANGED_EVENT)
   handleMemberChanged(event: MemberChangedEvent) {
@@ -646,7 +647,10 @@ export class OrderGateway
     if (event.lostAccess) {
       this.server
         ?.in(memberRoom(event.userId))
-        .socketsLeave(`business:${event.businessId}`);
+        .socketsLeave([
+          `business:${event.businessId}`,
+          memberDisplayRoom(event.businessId),
+        ]);
     }
   }
 

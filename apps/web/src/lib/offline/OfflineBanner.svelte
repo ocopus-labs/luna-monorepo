@@ -7,10 +7,10 @@
    * The offline read-only notice (READ-08, read-layer-brief §6.3): the app
    * opened from what this device saved, with no network. It is a labelled
    * region, not a live alert (it stays on every screen while offline).
-   * `inline` sits inside a work surface (the till, the KDS) instead of above
-   * the shell.
+   * `touch` gives the work surfaces (the till, the KDS, the host view) their
+   * 48 px target.
    */
-  let { inline = false }: { inline?: boolean } = $props();
+  let { touch = false }: { touch?: boolean } = $props();
   let retrying = $state(false);
 
   const savedAt = $derived.by(() => {
@@ -42,10 +42,7 @@
   <section
     aria-label="Offline, read only"
     data-offline-banner
-    class={[
-      'flex flex-wrap items-center gap-x-4 gap-y-2 border-warning/40 bg-warning-soft text-sm text-warning-soft-foreground',
-      inline ? 'rounded-lg border px-3 py-2' : 'border-b px-4 py-2.5 sm:px-8 lg:px-12',
-    ]}
+    class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-warning/40 bg-warning-soft px-4 py-2.5 text-sm text-warning-soft-foreground sm:px-8 lg:px-12 print:hidden"
   >
     <Icon name="wifi-off" size={16} class="shrink-0" />
     <p class="min-w-0 flex-1">
@@ -53,6 +50,8 @@
       Showing what this device saved{savedAt ? ` at ${savedAt}` : ''}. Orders, payments and changes
       wait for the connection.
     </p>
-    <Button size="sm" variant="outline" loading={retrying} onclick={retry}>Try again</Button>
+    <Button size={touch ? 'touch' : 'sm'} variant="outline" loading={retrying} onclick={retry}
+      >Try again</Button
+    >
   </section>
 {/if}

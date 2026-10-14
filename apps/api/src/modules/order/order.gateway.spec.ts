@@ -748,7 +748,7 @@ describe('OrderGateway', () => {
 
       gateway.handleMemberChanged(new MemberChangedEvent('u1', 'biz-1', true));
       expect(inRoom).toHaveBeenCalledWith('user:u1');
-      expect(socketsLeave).toHaveBeenCalledWith('business:biz-1');
+      expect(socketsLeave).toHaveBeenCalledWith(['business:biz-1', 'display:biz-1']);
     });
 
     it('settings:changed carries section versions only, to its own room (BE-READ-03)', () => {

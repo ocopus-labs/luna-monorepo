@@ -1837,7 +1837,7 @@
       </div>
     </header>
     {#if readOnly}
-      <OfflineBanner />
+      <OfflineBanner touch />
     {:else if offlineLong}
       <div
         class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"

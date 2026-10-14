@@ -749,7 +749,7 @@
 
   {#if offlineMode.readOnly}
     <!-- A cold offline start (READ-08): saved tickets, nothing can change. -->
-    <OfflineBanner />
+    <OfflineBanner touch />
   {:else if !access.act}
     <p class="flex items-center gap-2 border-b bg-muted px-4 py-2 text-sm text-muted-foreground">
       <Icon name="eye" class="size-4" />View only. Your role can see tickets but not change them.

@@ -17,9 +17,11 @@ import { cloudinaryUrl, parseCloudinaryUrl } from './cloudinary';
 export const IMAGE_CACHE_NAME = 'ocopus-img-v1';
 
 /**
- * Our Cloudinary folders a staff device may keep: menu photos, logos and
- * floor plans, the same images the public storefront serves. Never
- * `avatars` (staff faces are personal data, §7.3).
+ * Our Cloudinary folders a staff device may keep: menu photos and logos (the
+ * same images the public storefront serves) and floor-plan backgrounds (the
+ * business's own room photos, shown to its staff). Never `avatars` (staff
+ * faces are personal data, §7.3). A business's photos leave with its
+ * reference sets (access lost, sign-out).
  */
 export const IMAGE_CACHE_FOLDERS = ['catalog-images', 'business-logos', 'floor-plans'] as const;
 

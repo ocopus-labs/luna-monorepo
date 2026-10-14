@@ -7,6 +7,7 @@ import {
 import type { QueryClient } from '@tanstack/svelte-query';
 import { browser } from '$app/environment';
 import { readCache, wipeBusinessLocal } from './store';
+import { forgetImageRefs } from '$lib/pwa/offline-images';
 
 /**
  * The read cache's session wiring (read-layer-brief §4.4, §5.6, §9.2): who
@@ -49,6 +50,7 @@ export function watchReadCache(queryClient: QueryClient): void {
     const userId = cache.currentUser;
     if (!userId) return;
     void wipeBusinessLocal(userId, key[1], true);
+    forgetImageRefs(userId, key[1]);
   });
 
   cache.onNotice((notice) => {

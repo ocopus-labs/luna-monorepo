@@ -71,6 +71,14 @@ export function postImageRefs(
   }
 }
 
+/**
+ * A business namespace was wiped (access lost, a 403, cleared by hand):
+ * empty its reference sets so the photos only it referenced go (§4.9).
+ */
+export function forgetImageRefs(userId: string, businessId: string): void {
+  for (const kind of ['menu', 'logo', 'floor'] as const) postImageRefs(userId, businessId, kind, []);
+}
+
 export interface PrefetchOutcome {
   readonly skip: PrefetchSkip | 'no-worker' | null;
   readonly urls: number;

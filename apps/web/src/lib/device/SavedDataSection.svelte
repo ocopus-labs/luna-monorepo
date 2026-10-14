@@ -9,7 +9,7 @@
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
   import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
-  import { photoPrefetchEnabled, postImageRefs, setPhotoPrefetch } from '$lib/pwa/offline-images';
+  import { forgetImageRefs, photoPrefetchEnabled, setPhotoPrefetch } from '$lib/pwa/offline-images';
 
   /**
    * Account › This device › Saved data (read-layer-brief §4.9, D-R14): how
@@ -87,11 +87,7 @@
         resetReadFreshness(scope.businessId);
         // Photos only this business referenced go with it (§4.9).
         const userId = readCache.currentUser;
-        if (userId) {
-          for (const kind of ['menu', 'logo', 'floor'] as const) {
-            postImageRefs(userId, scope.businessId, kind, []);
-          }
-        }
+        if (userId) forgetImageRefs(userId, scope.businessId);
       }
       toast.success('Saved data cleared', {
         description: 'It downloads again the next time those screens open.',
@@ -186,11 +182,12 @@
       </Button>
     {/if}
     {#if photosHere}
-      <Field.Root orientation="horizontal" class="flex-nowrap items-start justify-between gap-6">
+      <Field.Root
+        orientation="horizontal"
+        class="flex-nowrap items-start justify-between gap-6 border-t pt-4"
+      >
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          <Field.Label class="text-sm font-medium text-foreground"
-            >Save menu photos for offline use</Field.Label
-          >
+          <Field.Label>Save menu photos for offline use</Field.Label>
           <Field.Description
             >On this device. Photos download on Wi-Fi when the menu changes, never with Data Saver
             on.</Field.Description

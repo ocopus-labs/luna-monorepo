@@ -11,6 +11,7 @@ import { browser } from '$app/environment';
 import { invalidate } from '$app/navigation';
 import { publicEnv } from '$lib/env';
 import { readCache, wipeBusinessLocal } from '$lib/local/store';
+import { forgetImageRefs } from '$lib/pwa/offline-images';
 import { browserStaffClient } from '$lib/session/staff';
 
 /**
@@ -61,7 +62,10 @@ export function useBusinessSignals(
     // business reloads its context (a new role, or the no-access screen).
     onMemberChanged: (changedId) => {
       const userId = readCache?.currentUser;
-      if (userId) void wipeBusinessLocal(userId, changedId, true);
+      if (userId) {
+        void wipeBusinessLocal(userId, changedId, true);
+        forgetImageRefs(userId, changedId);
+      }
       if (changedId === businessId()) reloadContext();
     },
   });
