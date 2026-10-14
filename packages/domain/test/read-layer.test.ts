@@ -325,6 +325,29 @@ describe('staff table projection', () => {
     expect(JSON.stringify(t)).not.toMatch(/dataUrl|4821|hmac1/);
   });
 
+  it('reduces bookings to the floor fields: no guest phone, email or requests', () => {
+    const t = toStaffTable({
+      ...fullTable,
+      reservations: [
+        {
+          id: 'r1',
+          customerName: 'Asha',
+          customerPhone: 'enc:phone',
+          customerEmail: 'enc:email',
+          specialRequests: 'nut allergy',
+          createdBy: 'u1',
+          partySize: 2,
+          reservationTime: '19:30',
+          status: 'confirmed',
+          notes: 'window',
+        },
+      ],
+    }) as { reservations: Record<string, unknown>[] };
+    expect(t.reservations).toEqual([
+      { id: 'r1', customerName: 'Asha', partySize: 2, reservationTime: '19:30', status: 'confirmed', notes: 'window' },
+    ]);
+  });
+
   it('QR links are for MANAGER+ only', () => {
     expect(TABLE_QR_ROLES).toEqual(['super_admin', 'franchise_owner', 'restaurant_owner', 'manager']);
     expect(canReadTableQr('manager')).toBe(true);

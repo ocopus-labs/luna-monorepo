@@ -275,7 +275,8 @@ export function toPersistedTable<T>(table: T): T {
  * The fields of a table any member of the business may read from the table
  * and floor-plan routes (allow-list). Never `qrToken`; `qrCode` only through
  * {@link toStaffTable} with `withQr` (roles in {@link TABLE_QR_ROLES}).
- * `reservations` and `area` are the relations those routes include.
+ * `reservations` (reduced to {@link STAFF_TABLE_RESERVATION_FIELDS}) and
+ * `area` are the relations those routes include.
  */
 export const STAFF_TABLE_FIELDS = [
   'id',
@@ -324,6 +325,24 @@ export const STAFF_TABLE_SESSION_FIELDS = [
 ] as const;
 
 /**
+ * The fields of a booking on a table read (today's bookings on the floor):
+ * who, how many, when, status and the host's note. Never the guest's phone
+ * or email (encrypted at rest; `GET …/reservations` decrypts them for the
+ * booking screens), special requests or who created it.
+ */
+export const STAFF_TABLE_RESERVATION_FIELDS = [
+  'id',
+  'tableId',
+  'customerName',
+  'partySize',
+  'reservationDate',
+  'reservationTime',
+  'duration',
+  'status',
+  'notes',
+] as const;
+
+/**
  * Roles that may read a table's QR link on table reads: the roles that
  * generate, rotate and print codes (`…/qr/table/:id`, MANAGER+). The link
  * carries `qrToken`, the secret that lets a phone place orders on the table.
@@ -352,6 +371,9 @@ export function toStaffTable<T>(table: T, opts: { withQr?: boolean } = {}): T {
   const record = pick(source, STAFF_TABLE_FIELDS) as Record<string, unknown>;
   if (record.currentSession && typeof record.currentSession === 'object') {
     record.currentSession = pick(record.currentSession, STAFF_TABLE_SESSION_FIELDS);
+  }
+  if (Array.isArray(record.reservations)) {
+    record.reservations = record.reservations.map((r) => pick(r, STAFF_TABLE_RESERVATION_FIELDS));
   }
   if (opts.withQr && source.qrCode && typeof source.qrCode === 'object') {
     const qr = pick(source.qrCode, ['url', 'generatedAt']) as Record<string, unknown>;
