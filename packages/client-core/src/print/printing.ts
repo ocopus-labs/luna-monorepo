@@ -90,6 +90,11 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
   };
   const byId = (id: string | null): ConfiguredPrinter | null =>
     (id && config().printers.find((p) => p.id === id)) || null;
+  /** The drawer pulse: the shell's own command when it has one (Tauri), else the bytes. */
+  const pulse = async (printer: ConfiguredPrinter): Promise<void> => {
+    if (transport.openDrawer) await transport.openDrawer(printer.target);
+    else await transport.write(printer.target, drawerKick());
+  };
 
   return {
     configured: () => config().printers.length > 0,
@@ -137,7 +142,7 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     async kickDrawer() {
       const printer = byId(config().receiptPrinterId);
       if (!printer) return false;
-      await transport.write(printer.target, drawerKick());
+      await pulse(printer);
       return true;
     },
 
@@ -169,7 +174,9 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     },
 
     async testDrawer(printer) {
-      return transport.write(printer.target, drawerKick());
+      const started = Date.now();
+      await pulse(printer);
+      return { bytes: drawerKick().length, ms: Date.now() - started };
     },
   };
 }

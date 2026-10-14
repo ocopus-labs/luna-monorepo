@@ -98,6 +98,10 @@ export function backAction(input: {
   return 'history-back';
 }
 
+/** The desktop app's URL scheme (`apps/desktop` deep-link plugin). */
+export const DESKTOP_SCHEME = 'ocopus';
+const DESKTOP_LINK_HOSTS = new Set(['pair', 'invite']);
+
 export type DeepLinkAction =
   | { kind: 'navigate'; path: string }
   /** The system-browser sign-in came back (TAURI-07): `code` or `error`. */
@@ -134,6 +138,13 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
       code: url.searchParams.get('code'),
       error: url.searchParams.get('error'),
     };
+  }
+  // The desktop app's own scheme (TAURI-04): `ocopus://pair/<code>` and
+  // `ocopus://invite/<token>` open those screens; nothing else navigates.
+  if (url.protocol === `${DESKTOP_SCHEME}:`) {
+    return DESKTOP_LINK_HOSTS.has(url.host)
+      ? { kind: 'navigate', path: `/${url.host}${url.pathname}${url.search}` }
+      : { kind: 'ignore' };
   }
   if (url.protocol !== 'https:') return { kind: 'ignore' };
   return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };

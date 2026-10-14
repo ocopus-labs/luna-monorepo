@@ -77,4 +77,10 @@ describe('lockSummary', () => {
     expect(lockSummary('none', false).body).toMatch(/confirm/);
     expect(lockSummary('none', true).body).not.toMatch(/confirm/);
   });
+
+  it('describes the desktop kiosk without Android terms', () => {
+    expect(lockSummary('locked', true, true).body).toMatch(/Full screen/);
+    expect(lockSummary('locked', true, true).body).not.toMatch(/Home|Recents|Android/);
+    expect(lockSummary('none', true, true).title).toBe('Not locked');
+  });
 });

@@ -36,7 +36,7 @@ export {
   type TillPrinter,
   type TillPrinterOptions,
 } from './printing';
-export { tauriPrintTransport } from './tauri';
+export { tauriPrintTransport, type TauriInvoke } from './tauri';
 // The layout itself (TAURI-05): shared with the API's PrintService.
 export {
   CODEPAGE_MAPPINGS,

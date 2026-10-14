@@ -48,6 +48,14 @@ async function nativeFacts(): Promise<{
       appVersion: info?.version,
     };
   }
+  if (detectRuntime() === 'tauri') {
+    const info = await (await import('$lib/native/tauri')).appInfo().catch(() => null);
+    return {
+      platform: 'windows',
+      name: `${publicEnv().PUBLIC_APP_NAME} on Windows`,
+      appVersion: info?.version,
+    };
+  }
   return { platform: detectDevicePlatform(navigator.userAgent) };
 }
 

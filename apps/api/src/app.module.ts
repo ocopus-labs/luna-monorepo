@@ -44,6 +44,7 @@ import { TeamModule } from './modules/team/team.module';
 import { SubscriptionModule } from './modules/subscription/subscription.module';
 import { AdminModule } from './modules/admin/admin.module';
 import { MaintenanceModule } from './modules/maintenance/maintenance.module';
+import { DesktopModule } from './modules/desktop';
 import { AnnouncementModule } from './modules/announcement/announcement.module';
 import { CustomerModule } from './modules/customer';
 import { LoyaltyModule } from './modules/loyalty';
@@ -159,6 +160,7 @@ import { CapabilitiesModule } from './modules/capabilities';
     SubscriptionModule,
     AdminModule,
     MaintenanceModule,
+    DesktopModule,
     AnnouncementModule,
     SearchModule,
     McpModule,

@@ -29,6 +29,20 @@ describe('printer setup', () => {
     ).toEqual(['sunmi', 'lan', 'bluetooth']);
   });
 
+  it('offers printers installed in Windows first in the desktop app', () => {
+    expect(
+      offeredTransports({
+        lan: true,
+        bluetooth: false,
+        bluetoothPermission: false,
+        usb: false,
+        sunmi: false,
+        imin: false,
+        system: true,
+      }),
+    ).toEqual(['system', 'lan']);
+  });
+
   it('words a status, never by colour alone', () => {
     expect(statusView(null)).toBeNull();
     expect(statusView('checking')?.label).toBe('Checking');

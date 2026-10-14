@@ -76,6 +76,33 @@
       ],
       "passThroughEnv": ["GIT_SHA", "KIT_OUT_DIR"]
     },
+    "desktop#desktop:build": {
+      "dependsOn": ["web#build:spa"],
+      "cache": false,
+      "outputs": [],
+      "env": ["PUBLIC_API_BASE", "TAURI_UPDATER_PUBKEY", "WINDOWS_SIGN_COMMAND"],
+      "passThroughEnv": [
+        "TAURI_SIGNING_PRIVATE_KEY",
+        "TAURI_SIGNING_PRIVATE_KEY_PASSWORD",
+        "LOCALAPPDATA",
+        "APPDATA",
+        "USERPROFILE",
+        "CARGO_HOME",
+        "RUSTUP_HOME",
+        "SM_*",
+        "ESIGNER_*"
+      ]
+    },
+    "desktop#typecheck": {
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["LOCALAPPDATA", "USERPROFILE", "CARGO_HOME", "RUSTUP_HOME"]
+    },
+    "desktop#test": {
+      "cache": false,
+      "outputs": [],
+      "passThroughEnv": ["LOCALAPPDATA", "APPDATA", "USERPROFILE", "CARGO_HOME", "RUSTUP_HOME"]
+    },
     "mobile#mobile:sync": {
       "dependsOn": ["web#build:spa"],
       "cache": false,

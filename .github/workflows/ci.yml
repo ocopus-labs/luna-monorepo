@@ -85,6 +85,34 @@ jobs:
         continue-on-error: true
         run: pnpm turbo run lint --cache-dir=.turbo/cache
 
+  # The Windows desktop app (TAURI-04, apps/desktop): clippy -D warnings and
+  # the Rust unit tests (Credential Manager, CNG key, LAN/spooler printing,
+  # PIN lockout) need Windows, so they run here instead of in `check`.
+  # Signed release builds are a separate workflow (apps/desktop/README.md).
+  desktop:
+    name: Desktop (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/desktop/src-tauri
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Clippy
+        run: pnpm --filter desktop typecheck
+      - name: Tests
+        run: pnpm --filter desktop test
+
   # The migration history must build schema.prisma from nothing: `migrate
   # deploy` on an empty database, then `migrate diff` against the schema must
   # show only the DB-only objects in apps/api/prisma/schema-drift-allowlist.sql.

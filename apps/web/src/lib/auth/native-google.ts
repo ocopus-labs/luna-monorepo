@@ -3,6 +3,7 @@ import { NATIVE_OAUTH_CALLBACK_PATH, NATIVE_OAUTH_LIMITS } from '@ocopus/domain/
 import { goto } from '$app/navigation';
 import { IS_SPA } from '$lib/platform';
 import { browserStaffAuth } from '$lib/session/staff';
+import { DESKTOP_SCHEME } from '$lib/native/shell';
 import { usesBearer } from '$lib/session/transport';
 
 /**
@@ -161,10 +162,11 @@ export function createNativeSignIn(shell: NativeSignInShell) {
 
 // ── The Android app's instance ─────────────────────────────────────────
 
-/** Whether "Continue with Google" can run here: the web, or the Android app. */
+/** Whether "Continue with Google" can run here: the web, the Android app or the desktop app. */
 export function googleSignInAvailable(): boolean {
   if (!usesBearer()) return true;
-  return IS_SPA && detectRuntime() === 'capacitor-android';
+  const runtime = detectRuntime();
+  return IS_SPA && (runtime === 'capacitor-android' || runtime === 'tauri');
 }
 
 /** Whether the native flow (not the web redirect) is the one to use. */
@@ -195,9 +197,33 @@ function androidSignIn() {
   return instance;
 }
 
+const desktop = () => import('$lib/native/tauri');
+
+/**
+ * The desktop app's instance (TAURI-04): the system browser through our own
+ * `open_auth_url` command (the API's sign-in page only), back through the
+ * `ocopus://auth/callback` deep link, which the single-instance plugin hands
+ * to the running app. "Came back" is the window regaining focus.
+ */
+function desktopSignIn() {
+  instance ??= createNativeSignIn({
+    redirectUri: async () => `${DESKTOP_SCHEME}:/${NATIVE_OAUTH_CALLBACK_PATH}`,
+    openBrowser: async (url) => (await desktop()).openAuthSession(url),
+    onNextResume: async (fn) => (await desktop()).onNextResume(fn),
+    start: (input) => browserStaffAuth().nativeOAuthStart(input),
+    exchange: (input) => browserStaffAuth().nativeOAuthExchange(input),
+    pkce: () => createPkcePair(),
+  });
+  return instance;
+}
+
+function shellSignIn() {
+  return detectRuntime() === 'tauri' ? desktopSignIn() : androidSignIn();
+}
+
 /** Run the native Google sign-in; resolves with the signed-in user. */
 export function signInWithGoogleNative(): Promise<StaffUser> {
-  return androidSignIn().begin();
+  return shellSignIn().begin();
 }
 
 /** The deep-link handler's entry (`$lib/native/capacitor.ts`). */
@@ -205,7 +231,7 @@ export async function completeNativeSignIn(callback: {
   code: string | null;
   error: string | null;
 }): Promise<void> {
-  const handled = await androidSignIn().complete(callback);
+  const handled = await shellSignIn().complete(callback);
   if (handled) return;
   // Nothing was waiting (the app restarted while the browser was open): say
   // so on the sign-in page rather than dropping the user somewhere else.

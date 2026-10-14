@@ -22,11 +22,16 @@ import { apiFetch, browserApiBase, usesBearer } from '$lib/session/transport';
  * - **Saving bytes**: the browser's `<a download>` on the web and in a plain
  *   browser; in the Android app the WebView can't save a `blob:` link, so the
  *   bytes go to the device plugin (Downloads on Android 10+, the share sheet
- *   below). Tauri (TAURI-04) joins here with its own save dialog.
+ *   below). The desktop app (TAURI-04) asks where with Windows' save dialog
+ *   (its own Rust command; no file-system access is granted to the page).
  */
 
 function inAndroidApp(): boolean {
   return IS_SPA && detectRuntime() === 'capacitor-android';
+}
+
+function inDesktopApp(): boolean {
+  return IS_SPA && detectRuntime() === 'tauri';
 }
 
 function anchorDownload(href: string, filename: string): void {
@@ -45,6 +50,14 @@ export async function saveFile(blob: Blob, filename: string): Promise<void> {
     const native = await import('$lib/native/capacitor');
     const saved = await native.saveNativeFile(blob, filename);
     if (saved.location === 'downloads') toast.success(`Saved ${saved.filename} to Downloads`);
+    return;
+  }
+  if (inDesktopApp()) {
+    // WebView2 would save a blob: link silently to Downloads; the desktop
+    // app asks where, through its own save dialog (TAURI-04).
+    const native = await import('$lib/native/tauri');
+    const saved = await native.saveNativeFile(blob, filename);
+    if (saved.saved) toast.success(`Saved ${saved.filename ?? filename}`);
     return;
   }
   const url = URL.createObjectURL(blob);

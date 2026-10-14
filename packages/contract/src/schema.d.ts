@@ -8681,6 +8681,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/desktop/updates/{target}/{arch}/{version}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["DesktopUpdateController_latest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices/register": {
         parameters: {
             query?: never;
@@ -13972,6 +13988,18 @@ export interface components {
         DeliveryLocationDto: {
             lat: number;
             lng: number;
+        };
+        DesktopUpdateDto: {
+            /** @description Release notes shown before installing. */
+            notes: string;
+            /** @description RFC 3339 release time, or null. */
+            pub_date: string | null;
+            /** @description The `.sig` contents: Ed25519 (minisign) over the installer, checked by the app. */
+            signature: string;
+            /** @description https URL of the installer (NSIS `.exe`). */
+            url: string;
+            /** @description The new version, e.g. `0.2.0`. */
+            version: string;
         };
         DeviceDto: {
             /** @description Live sessions on it. */
@@ -35342,6 +35370,36 @@ export interface operations {
         requestBody?: never;
         responses: {
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    DesktopUpdateController_latest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target: string;
+                arch: string;
+                version: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DesktopUpdateDto"];
+                };
+            };
+            /** @description This install is up to date. */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };

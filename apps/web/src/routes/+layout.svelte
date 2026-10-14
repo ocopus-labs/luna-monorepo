@@ -11,6 +11,8 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import ClientTooOld from '$lib/native/ClientTooOld.svelte';
+  import { appLock, appLockAvailable } from '$lib/device/app-lock.svelte';
+  import DeviceLock from '$lib/device/DeviceLock.svelte';
   import { installApiDownloads } from '$lib/files/save';
   import { IS_SPA } from '$lib/platform';
   import { rememberBootPalette } from '$lib/shell/theme';
@@ -37,6 +39,11 @@
     if (IS_SPA && detectRuntime() === 'capacitor-android') {
       void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
     }
+    // The Windows desktop app (TAURI-04): deep links, kiosk, the PIN lock.
+    if (IS_SPA && detectRuntime() === 'tauri') {
+      void import('$lib/native/tauri').then((native) => native.startTauriShell());
+      void appLock.refresh().catch(() => undefined);
+    }
     // The SPA with the bearer session: export links are fetched and saved,
     // not followed (they'd arrive without a cookie). The web never installs it.
     if (IS_SPA) return installApiDownloads();
@@ -52,7 +59,11 @@
 </svelte:head>
 
 <QueryClientProvider client={queryClient}>
-  {@render children()}
+  {#if IS_SPA && appLock.locked && appLockAvailable()}
+    <DeviceLock />
+  {:else}
+    {@render children()}
+  {/if}
   <Toaster />
   {#if IS_SPA}<ClientTooOld />{/if}
 </QueryClientProvider>

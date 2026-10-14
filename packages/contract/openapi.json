@@ -12867,6 +12867,39 @@
         ],
         "type": "object"
       },
+      "DesktopUpdateDto": {
+        "properties": {
+          "notes": {
+            "description": "Release notes shown before installing.",
+            "type": "string"
+          },
+          "pub_date": {
+            "description": "RFC 3339 release time, or null.",
+            "nullable": true,
+            "type": "string"
+          },
+          "signature": {
+            "description": "The `.sig` contents: Ed25519 (minisign) over the installer, checked by the app.",
+            "type": "string"
+          },
+          "url": {
+            "description": "https URL of the installer (NSIS `.exe`).",
+            "type": "string"
+          },
+          "version": {
+            "description": "The new version, e.g. `0.2.0`.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "version",
+          "notes",
+          "pub_date",
+          "url",
+          "signature"
+        ],
+        "type": "object"
+      },
       "DeviceDto": {
         "properties": {
           "activeSessions": {
@@ -61151,6 +61184,55 @@
         },
         "tags": [
           "DeliveryTracking"
+        ]
+      }
+    },
+    "/api/v1/desktop/updates/{target}/{arch}/{version}": {
+      "get": {
+        "operationId": "DesktopUpdateController_latest",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "target",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "arch",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "version",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DesktopUpdateDto"
+                }
+              }
+            },
+            "description": ""
+          },
+          "204": {
+            "description": "This install is up to date."
+          }
+        },
+        "tags": [
+          "DesktopUpdate"
         ]
       }
     },
