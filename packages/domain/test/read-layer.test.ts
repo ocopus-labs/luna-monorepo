@@ -3,9 +3,12 @@ import {
   CATALOG_CHANGE_SCOPES,
   ORDER_PII_FIELDS,
   catalogScopesForSections,
+  menuForRole,
+  menuItemForRole,
   parseCatalogChanged,
   toPersistedOrder,
   toPersistedOrders,
+  toPersistedTable,
   toSocketOrder,
   withoutMenuCost,
   withoutMenuItemCost,
@@ -61,6 +64,28 @@ describe('order projections', () => {
     expect(toPersistedOrder(arr)).toBe(arr);
   });
 
+  it('the persisted projection drops guest free text and nested contact relations', () => {
+    const raw = {
+      ...order,
+      deliveryNotes: 'call 98xxxx at the gate, flat 302',
+      feedback: 'Asha says thanks',
+      delivery: { customerAddress: '12 MG Road', customerPhone: '+91980', trackingToken: 't' },
+      payments: [{ id: 'p1', customerInfo: { phone: '+91980' }, gatewayResponse: {} }],
+      receiptDeliveries: [{ recipient: 'a@example.com' }],
+      staff: { id: 's1', name: 'Ravi', email: 'ravi@example.com' },
+      notes: 'no onion',
+    };
+    const p = toPersistedOrder(raw) as Record<string, unknown>;
+    for (const f of ['deliveryNotes', 'feedback', 'delivery', 'payments', 'receiptDeliveries']) {
+      expect(p).not.toHaveProperty(f);
+    }
+    expect(p.staff).toEqual({ id: 's1', name: 'Ravi' });
+    expect(p.notes).toBe('no onion');
+    expect(JSON.stringify(p)).not.toMatch(/MG Road|example\.com|9800|gate/);
+    // The socket projection is unchanged by the persisted-only drops.
+    expect(toSocketOrder(raw)).toHaveProperty('deliveryNotes');
+  });
+
   it('projects a list', () => {
     expect(toPersistedOrders([order, order]).every((o) => !('customerInfo' in o))).toBe(true);
   });
@@ -86,6 +111,44 @@ describe('menu cost projection', () => {
     expect(menu.items[0]).toHaveProperty('foodCost');
     expect(withoutMenuItemCost(null)).toBeNull();
     expect(withoutMenuCost({ categories: [] })).toEqual({ categories: [] });
+  });
+});
+
+describe('table projection', () => {
+  it('drops reservations (guest names, phones, notes) and keeps the running bill', () => {
+    const t = {
+      id: 't1',
+      tableNumber: '4',
+      currentSession: { orderId: 'o1', currentTotal: 640 },
+      reservations: [{ id: 'r1', customerName: 'Asha', customerPhone: '+91980', notes: 'birthday' }],
+    };
+    const p = toPersistedTable(t) as Record<string, unknown>;
+    expect(p).not.toHaveProperty('reservations');
+    expect(p.currentSession).toEqual({ orderId: 'o1', currentTotal: 640 });
+    expect(toPersistedTable(null)).toBeNull();
+    const plain = { id: 't2' };
+    expect(toPersistedTable(plain)).toBe(plain);
+  });
+});
+
+describe('menu for a role (staff money rule)', () => {
+  const item = { id: 'm1', price: 500, foodCost: 90, commissionType: 'percentage', commissionValue: 10 };
+  it('staff and accountants get neither cost nor commission rules', () => {
+    for (const role of ['staff', 'accountant', null, undefined]) {
+      const out = menuItemForRole(item, role) as Record<string, unknown>;
+      expect(out).toEqual({ id: 'm1', price: 500 });
+    }
+  });
+  it('managers and owners keep commission rules, never legacy cost', () => {
+    for (const role of ['manager', 'restaurant_owner', 'franchise_owner', 'super_admin']) {
+      expect(menuItemForRole(item, role)).toEqual({
+        id: 'm1',
+        price: 500,
+        commissionType: 'percentage',
+        commissionValue: 10,
+      });
+    }
+    expect(menuForRole({ items: [item] }, 'staff')).toEqual({ items: [{ id: 'm1', price: 500 }] });
   });
 });
 

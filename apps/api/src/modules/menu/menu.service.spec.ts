@@ -91,25 +91,23 @@ const makeService = (opts: { staleSnapshot?: MenuData } = {}) => {
       findUnique: jest.fn().mockImplementation(() => ({
         categories: structuredClone(db.row.categories),
       })),
-      update: jest
-        .fn()
-        .mockImplementation(
-          ({
-            data,
-          }: {
-            data: {
-              categories: MenuData;
-              revision?: { increment: number };
-            };
-          }) => {
-            db.row = {
-              ...db.row,
-              categories: structuredClone(data.categories),
-              revision: db.row.revision + (data.revision?.increment ?? 0),
-            };
-            return db.row;
-          },
-        ),
+      update: jest.fn().mockImplementation(
+        ({
+          data,
+        }: {
+          data: {
+            categories: MenuData;
+            revision?: { increment: number };
+          };
+        }) => {
+          db.row = {
+            ...db.row,
+            categories: structuredClone(data.categories),
+            revision: db.row.revision + (data.revision?.increment ?? 0),
+          };
+          return db.row;
+        },
+      ),
     },
   };
 

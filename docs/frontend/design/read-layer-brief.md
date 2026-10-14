@@ -1066,6 +1066,58 @@ Effort: **S** ≈ 1–2 agent-days, **M** ≈ 3–5, **L** ≈ 6–10 (same scal
 
 ---
 
+## 16a. Part A as built (READ-00, READ-01, READ-01b, BE-READ-01/02; 2026-10-14)
+
+Branch `feat/read-layer-a`. What landed, what was measured, and where it differs from the design above.
+
+### Landed
+
+- **READ-00 audit.**
+  - `GET …/menu`, `GET …/menu/items`, `GET …/menu/items/:id`, the barcode lookup, publish and every item mutation response go through `menuForRole` / `withoutMenuItemCost` (`@ocopus/domain` `read-layer.ts`). Legacy `ingredients[]` (with `costPerUnit`) and `foodCost` are dropped **for every role** (no screen reads them from these routes). Staff commission rules (`commissionType`/`commissionValue`) are dropped for every role below manager. The MCP menu resource and `get-full-menu` tool use the same projection. Unit tests (controller over HTTP) and a Playwright check plant legacy cost in the stored blob on `pos_test` and assert a STAFF read has none.
+  - The public storefront menus were already allow-listed (`id`, `name`, `price`, `image`, …) and carry no cost.
+  - `ORDER_PII_FIELDS`, `SOCKET_CUSTOMER_FIELDS` and `toSocketOrder` moved to `@ocopus/domain`; the gateway imports them (behaviour unchanged). New `toPersistedOrder`: the socket projection, plus the customer reduced to `{id}` (no name); `deliveryNotes`, `feedback`, `delivery`, `payments` and `receiptDeliveries` dropped; `staff` reduced to `{id, name}`. `toPersistedTable` drops `reservations` (guest names, notes).
+  - The class registry is `client-core/src/query/classes.ts`, deny-by-default, with `test/read-classes.test.ts` walking every exported key builder. Correction to §4.2: the KDS key is `['biz', id, 'orders', 'kds', station]` (class A, `orderNoPii`); `ordersKeys.active` is the orders workspace list (QR approvals with guest contact), so it stays **B**. `tables/list` persists only through `toPersistedTable`.
+- **READ-01.** Preset table in `@ocopus/domain` `media.ts` (one canonical string per preset and DPR, snapshot-tested); `imageRef()` in `client-core/src/media/cloudinary.ts`; `PUBLIC_CLOUDINARY_CLOUD_NAME` (empty = pass-through). A new `packages/ui` primitive `Img` renders `srcset`, `width`/`height`, async decoding, `crossorigin="anonymous"` only for our cloud, and the fallback chain (transformed, then the original once, then the placeholder). Adopted in `ItemThumb`, `BusinessMark`, `ItemTile`, `Avatar`, `BarList`, the POS menu, ticket, modifier panel and receipt, the KDS header, the storefront rows, sheet and header, both trackers, unsubscribe, and the floor canvas background (`floor`, rendering only; the stored URL is what the editor saves).
+- **READ-01b / BE-READ-02.** `menu_items.revision` (migration `20261115100000_menu_revision`), bumped in the same transaction as every catalog write (`saveMenuData`, and the franchise menu push); `catalog:changed {businessId, revision, scopes}` emitted after commit, coalesced per business (at most one per 500 ms; the trailing emit carries the highest revision and the union of scopes). `GET …/menu` returns `revision`. The tenant shell holds the business room (`useBusinessSignals`) and handles `menu:published`, `catalog:changed` (skipped when the cached menu is already at that revision) and `subscription:plan_changed` (reloads `app:business-context:<slug>`, invalidates the billing reads, toasts).
+- **BE-READ-01.** `GET /business/:businessId/sync-state` (any member, `private, no-store`): `serverTime`, `menu {revision, publishedVersion}`, `settings` (section versions only), `floor.areas`, `stations.version` (count plus last update; there is no station revision column), `capabilities.hash` (the capability set version), `client.minVersion` (`CLIENT_MIN_VERSION`, null when unset). `Access-Control-Expose-Headers: date` for web and device origins. Client: `fetchSyncState`, `diffSyncState`, `clockSkewMs`.
+- **Local store (§4.5/§4.6).** `client-core/src/local/`: the `StorageAdapter` interface, the envelope (`READ_SCHEMA`, buster, expiry, codec, bytes, meta), namespacing (`u/<user>/b/<business>/@<area>`, ids URI-encoded), memory and `idb` adapters (one contract suite runs against both; an envelope upgrade drops the rows), `openLocalStore` (memory fallback) and the wipe triggers. Sign-out and support sessions wipe every user namespace and await the service worker's `CLEAR_RUNTIME_DONE` (1 s cap; finding 7 fixed); an identity switch wipes before adopting the new user; a business switch wipes the namespace being left; the tenant layout reconciles the namespace owner (role + capability hash) and wipes on a change. `IDB_STORES` in the storage registry.
+
+### Not in part A (part B)
+
+- READ-02 remainder: the AES-GCM `Cipher` and per-user key (the `device-keys` store exists and is crypto-shredded on wipe, but values are `json` today), `meta` usage accounting, quota-pressure eviction, 30-day pruning, the `persist()` request, the eviction sentinel, and the lint rule for `indexedDB`/`caches`.
+- READ-03: the per-query persister and the raw-DTO + `select` refactor of the class-A query functions (projections run on the wire DTO; `OrderView.customerName` shows why a parsed view must never be persisted), the POS/KDS restore gate, the buster from `contract:generate`, Settings › This device, the 401 lock, wiring `namespaceActionForError` (403 / blocked business → wipe) into the client's error path, and awaiting `reconcileBusinessLocal` before the first restore.
+- READ-04..07 as planned; BE-READ-03 `settings:changed`.
+
+### Measured (READ-00)
+
+`tools/read-layer/measure-payloads.mjs` reads the class-A endpoints through the API with a staff session and reports raw/gzip bytes, item counts and the cost/PII key checks, plus image bytes per preset with the delivery headers. **Run it against staging** to fill §3's size column. The numbers below are a synthetic 149-item menu on `pos_test` (a description, two sizes and an add-on per item, one image URL):
+
+| Read | Raw | Gzip | Cost keys | PII keys |
+|---|---|---|---|---|
+| `GET …/menu` (149 items) | 114.8 KB | 17.4 KB | no | no |
+| `GET …/sync-state` | 0.2 KB | 0.2 KB | no | no |
+
+Images (Cloudinary's demo account, 3 samples of an 864 × 576 JPEG, averages, `Accept: image/avif,…`): original 107 KB; `thumb` 1.7 KB (1x) / 6.5 KB (2x); `tile` 12.0 / 24.4 KB; `hero` 16.6 / 25.7 KB. That is 4–60× fewer bytes than the original, depending on preset and DPR. Delivery headers on a transformed versioned URL: `Access-Control-Allow-Origin: *`, `Cache-Control: private, no-transform, immutable, max-age=2592000`, `Vary: Accept,User-Agent,Save-Data`, `Timing-Allow-Origin: *` (as in finding 5). For our own cloud's headers, run the harness with `CLOUDINARY_CLOUD=<our cloud>`.
+
+### Cloudinary strict transformations (D-R10): steps for the account owner
+
+1. Set `PUBLIC_CLOUDINARY_CLOUD_NAME` (web, every deploy; baked into the SPA build) to the API's `CLOUDINARY_CLOUD_NAME`. Until then every image is shown as stored.
+2. `pnpm --filter @ocopus/domain build`, then `node tools/cloudinary/allow-presets.mjs` lists the 13 preset strings. With `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY` and `CLOUDINARY_API_SECRET` in the environment (never in CI), `--apply` marks each one `allowed_for_strict` through the Admin API.
+3. In the Cloudinary console: Settings › Security › **Strict transformations: enabled**.
+4. `node tools/cloudinary/allow-presets.mjs --probe <one of our versioned image URLs>`: every preset must answer 200 and `w_123` must be refused.
+5. Set a **usage alert at 70 %** of monthly credits (D-R15).
+
+If strict mode is switched on before step 2, resized photos 404; the web retries the original URL once, so photos still show (at full size) while the allow-list is fixed.
+
+### Deviations from the design
+
+- `catalog:changed` carries `scopes: [...]` instead of a single `scope`, because a coalesced emit can fold several writes.
+- Legacy cost is dropped for every role, not only for roles without `catalog:costing` (§12 allowed either). Commission rules are dropped below manager (not in the brief; the staff money rule).
+- The QR table tents keep the stored colour logo instead of the grey `print` preset (tents go to colour printers); receipts use `print`.
+- Storefront square surfaces (`MenuItemRow`, recommended items) use `hero` instead of `tile`: they render square, and `tile` is 4:3.
+
+---
+
 ## 17. Sources
 
 TanStack Query

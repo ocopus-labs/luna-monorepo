@@ -1,12 +1,7 @@
 import { ApiError } from '@ocopus/contract';
 import { createIdbAdapter } from './idb';
 import { createMemoryAdapter } from './memory';
-import {
-  jsonEntry,
-  readJsonEntry,
-  type Namespace,
-  type StorageAdapter,
-} from './store';
+import { jsonEntry, readJsonEntry, type Namespace, type StorageAdapter } from './store';
 
 /**
  * Wipe triggers (read-layer-brief §9.2) and opening the store. Every trigger

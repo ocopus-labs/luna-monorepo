@@ -12,12 +12,19 @@
  * `test/read-classes.test.ts` walks every exported key builder to prove no
  * money, PII or admin family can be persisted. Persisting itself (the
  * per-query persister, READ-03) reads this table; nothing persists yet.
+ *
+ * Projections run on the **wire DTO** (`toPersistedOrder`, `toPersistedTable`,
+ * `menuForRole` in `@ocopus/domain`): class-A query functions must return the
+ * raw response and parse in `select` (brief §4.3), because a parsed view may
+ * already have copied a guest name into a field the projection doesn't know
+ * (`OrderView.customerName`). READ-03 makes that switch before anything is
+ * written.
  */
 
 export type ReadClass = 'A' | 'B' | 'C';
 export type ReadScope = 'business' | 'user+business';
 /** A projection the persister runs before writing (brief §4.3). */
-export type ReadProjection = 'menuForRole' | 'orderNoPii';
+export type ReadProjection = 'menuForRole' | 'orderNoPii' | 'tableNoGuests';
 
 export interface ReadPolicy {
   readonly class: ReadClass;
@@ -38,20 +45,29 @@ const D = 24 * H;
  */
 export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[] = [
   // ── Class A (brief §3; D-R5 maxAge) ──
-  [['biz', '*', 'menu'], { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'menuForRole' }],
+  [
+    ['biz', '*', 'menu'],
+    { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'menuForRole' },
+  ],
   [['biz', '*', 'pos', 'favorites'], { class: 'A', maxAgeMs: 30 * D, scope: 'user+business' }],
   [['biz', '*', 'pos', 'tables'], { class: 'A', maxAgeMs: 12 * H, scope: 'business' }],
   [
     ['biz', '*', 'pos', 'open-orders'],
     { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },
   ],
+  // The KDS board per station (`KitchenDisplay`). The orders workspace list
+  // (`orders/active/*`) stays B: it holds QR approvals with guest contact.
   [
-    ['biz', '*', 'orders', 'active', '*'],
+    ['biz', '*', 'orders', 'kds', '*'],
     { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },
   ],
   [['biz', '*', 'kitchen-stations'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
   [['biz', '*', 'tables', 'floor-areas'], { class: 'A', maxAgeMs: 7 * D, scope: 'business' }],
-  [['biz', '*', 'tables', 'list'], { class: 'A', maxAgeMs: 12 * H, scope: 'business' }],
+  // Reservations (guest names, notes) are dropped before persisting (D-R6).
+  [
+    ['biz', '*', 'tables', 'list'],
+    { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'tableNoGuests' },
+  ],
   [['biz', '*', 'inventory', 'stock-states'], { class: 'A', maxAgeMs: 1 * H, scope: 'business' }],
 
   // ── Class C: money, Customer PII, admin, transcripts (brief §3, §9.6) ──

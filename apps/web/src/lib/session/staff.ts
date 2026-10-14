@@ -133,9 +133,7 @@ export async function stopDeviceAlerts(): Promise<void> {
       .catch(() => undefined);
     return;
   }
-  await import('$lib/pwa/web-push')
-    .then((push) => push.webPushSignOut())
-    .catch(() => undefined);
+  await import('$lib/pwa/web-push').then((push) => push.webPushSignOut()).catch(() => undefined);
 }
 
 export async function leaveSupportSession(

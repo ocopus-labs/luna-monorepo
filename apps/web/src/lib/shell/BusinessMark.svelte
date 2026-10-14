@@ -17,13 +17,7 @@
     class?: string;
   }
 
-  let {
-    name,
-    logo = null,
-    size = 'md',
-    palette = null,
-    class: className = '',
-  }: Props = $props();
+  let { name, logo = null, size = 'md', palette = null, class: className = '' }: Props = $props();
   // The `logo` preset (padded, never cropped; read-layer-brief §7.2).
   const image = $derived(cloudImage(logo, 'logo'));
   const box = $derived(
@@ -48,7 +42,9 @@
       data-palette={palette ?? undefined}
       class={cn(
         'flex shrink-0 items-center justify-center font-semibold',
-        palette ? 'bg-accent-panel text-accent-panel-foreground' : 'bg-primary text-primary-foreground',
+        palette
+          ? 'bg-accent-panel text-accent-panel-foreground'
+          : 'bg-primary text-primary-foreground',
         box,
         className,
       )}

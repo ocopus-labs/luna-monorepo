@@ -54,8 +54,7 @@ function cachedRevision(client: QueryClient, businessId: string): number | null 
 /** Handlers for `menu:published`, `catalog:changed` and `subscription:plan_changed`. */
 export function businessSignalHandlers(opts: BusinessSignalOptions): BusinessSignals {
   const setTimer = opts.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-  const clearTimer =
-    opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
+  const clearTimer = opts.clearTimer ?? ((h) => clearTimeout(h as ReturnType<typeof setTimeout>));
   let timer: unknown = null;
   let pending: { menu: boolean; favorites: boolean; reason: 'published' | 'changed' } | null = null;
 

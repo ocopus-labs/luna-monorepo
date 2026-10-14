@@ -73,11 +73,7 @@ export function parseCloudinaryUrl(src: string): ParsedUrl | null {
 }
 
 /** One delivery URL for a preset at one DPR (canonical string, brief §7.2). */
-export function cloudinaryUrl(
-  parsed: ParsedUrl,
-  preset: ImagePreset,
-  dpr: ImageDpr = 1,
-): string {
+export function cloudinaryUrl(parsed: ParsedUrl, preset: ImagePreset, dpr: ImageDpr = 1): string {
   return `https://${HOST}/${parsed.cloud}/image/upload/${imagePresetTransformation(preset, dpr)}/${parsed.tail}`;
 }
 

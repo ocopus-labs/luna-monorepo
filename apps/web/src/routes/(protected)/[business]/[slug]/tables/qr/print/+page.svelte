@@ -10,7 +10,6 @@
     Select,
     Skeleton,
   } from '@ocopus/ui';
-  import { cloudImage } from '$lib/media/image';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
   import { getTablesWorkspace, tablesQuery } from '$lib/tables/workspace';
@@ -85,8 +84,9 @@
             {#if layout === 'tent'}
               <article class="cut flex flex-col items-center justify-center gap-[4mm] p-[8mm] text-center">
                 {#if t.businessLogo}
+                  <!-- Tents go to colour printers: the stored logo, not the grey print preset. -->
                   <Img
-                    image={cloudImage(t.businessLogo, 'print')}
+                    image={t.businessLogo}
                     loading="eager"
                     class="size-[16mm] rounded-[3mm] object-cover"
                   />

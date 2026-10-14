@@ -45,7 +45,9 @@ describe('namespaces', () => {
   });
 
   it('requires the ids its scope needs', () => {
-    expect(() => namespaceKey({ scope: 'business', userId: 'u', area: 'rc' })).toThrow(/businessId/);
+    expect(() => namespaceKey({ scope: 'business', userId: 'u', area: 'rc' })).toThrow(
+      /businessId/,
+    );
     expect(() => namespaceKey({ scope: 'user', area: 'rc' })).toThrow(/userId/);
   });
 
@@ -64,7 +66,12 @@ describe('namespaces', () => {
 describe('envelope', () => {
   it('round-trips JSON and records schema, buster and expiry', () => {
     const e = entry({ a: 1, list: ['x'] });
-    expect(e).toMatchObject({ schema: READ_SCHEMA, buster: BUSTER, writtenAt: 1_000, expiresAt: 61_000 });
+    expect(e).toMatchObject({
+      schema: READ_SCHEMA,
+      buster: BUSTER,
+      writtenAt: 1_000,
+      expiresAt: 61_000,
+    });
     expect(readJsonEntry(e)).toEqual({ a: 1, list: ['x'] });
     expect(e.bytes).toBe(e.payload.byteLength);
   });
@@ -92,7 +99,11 @@ describe('envelope', () => {
 });
 
 /** The same contract for every adapter (brief §10.4; READ-09 adds the SQLite ones). */
-function contract(name: string, make: () => Promise<StorageAdapter>, teardown?: () => Promise<void>) {
+function contract(
+  name: string,
+  make: () => Promise<StorageAdapter>,
+  teardown?: () => Promise<void>,
+) {
   describe(`StorageAdapter contract: ${name}`, () => {
     let store: StorageAdapter;
     beforeEach(async () => {
@@ -157,12 +168,18 @@ function contract(name: string, make: () => Promise<StorageAdapter>, teardown?: 
       expect(await reconcileBusinessNamespace(store, 'userA', 'biz1', owner)).toBe('kept');
       expect(await store.get(nsA1, 'menu')).toBeDefined();
       expect(
-        await reconcileBusinessNamespace(store, 'userA', 'biz1', { role: 'manager', capabilityHash: 'h1' }),
+        await reconcileBusinessNamespace(store, 'userA', 'biz1', {
+          role: 'manager',
+          capabilityHash: 'h1',
+        }),
       ).toBe('wiped');
       expect(await store.get(nsA1, 'menu')).toBeUndefined();
       await store.set(nsA1, 'menu', entry(1));
       expect(
-        await reconcileBusinessNamespace(store, 'userA', 'biz1', { role: 'manager', capabilityHash: 'h2' }),
+        await reconcileBusinessNamespace(store, 'userA', 'biz1', {
+          role: 'manager',
+          capabilityHash: 'h2',
+        }),
       ).toBe('wiped');
       expect(await store.get(nsA1, 'menu')).toBeUndefined();
     });
@@ -238,9 +255,13 @@ describe('idb adapter specifics', () => {
 
 describe('namespace action for a failed request (§9.2)', () => {
   it('403 and blocked businesses wipe; 401 locks; others do nothing', () => {
-    expect(namespaceActionForError(new ApiError({ status: 403, message: 'x', code: 'FORBIDDEN' }))).toBe('wipe');
     expect(
-      namespaceActionForError(new ApiError({ status: 410, message: 'x', code: 'BUSINESS_DELETED' })),
+      namespaceActionForError(new ApiError({ status: 403, message: 'x', code: 'FORBIDDEN' })),
+    ).toBe('wipe');
+    expect(
+      namespaceActionForError(
+        new ApiError({ status: 410, message: 'x', code: 'BUSINESS_DELETED' }),
+      ),
     ).toBe('wipe');
     expect(namespaceActionForError(new ApiError({ status: 401, message: 'x' }))).toBe('lock');
     expect(namespaceActionForError(new ApiError({ status: 500, message: 'x' }))).toBeNull();

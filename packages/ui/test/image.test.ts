@@ -4,7 +4,8 @@ import ImgHarness from './fixtures/ImgHarness.svelte';
 import { toImageSource } from '../src/image/image-source';
 import { expectAccessible } from './axe';
 
-const TRANSFORMED = 'https://res.cloudinary.com/c/image/upload/c_fill,g_auto,h_64,w_64/f_auto,q_auto/v1/x.jpg';
+const TRANSFORMED =
+  'https://res.cloudinary.com/c/image/upload/c_fill,g_auto,h_64,w_64/f_auto,q_auto/v1/x.jpg';
 const ORIGINAL = 'https://res.cloudinary.com/c/image/upload/v1/x.jpg';
 
 describe('Img (read-layer-brief §7.2, §7.5)', () => {
@@ -43,7 +44,10 @@ describe('Img (read-layer-brief §7.2, §7.5)', () => {
   it('a failed transformed URL retries the original once, then shows the placeholder', async () => {
     const onfail = vi.fn();
     render(ImgHarness, {
-      props: { image: { src: TRANSFORMED, srcset: `${TRANSFORMED} 1x`, original: ORIGINAL }, onfail },
+      props: {
+        image: { src: TRANSFORMED, srcset: `${TRANSFORMED} 1x`, original: ORIGINAL },
+        onfail,
+      },
     });
     await fireEvent.error(screen.getByTestId('img'));
     const retry = screen.getByTestId('img');

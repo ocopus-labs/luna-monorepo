@@ -120,7 +120,9 @@ describe('SyncStateService', () => {
       _count: { _all: 0 },
       _max: { updatedAt: null },
     });
-    await expect(service.forMember('biz-1', member, now)).resolves.toMatchObject({
+    await expect(
+      service.forMember('biz-1', member, now),
+    ).resolves.toMatchObject({
       menu: { revision: 0, publishedVersion: 1 },
       floor: { areas: {} },
       stations: { version: '0-0' },

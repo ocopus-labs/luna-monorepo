@@ -158,7 +158,11 @@ export type EntryState = 'fresh' | 'expired' | 'stale-schema' | 'stale-buster';
  * Whether an entry may be shown: same schema, same buster, not past
  * `expiresAt`. A bad clock never extends an entry's life (§5.4).
  */
-export function entryState(entry: StoredEntry, buster: string, now: number = Date.now()): EntryState {
+export function entryState(
+  entry: StoredEntry,
+  buster: string,
+  now: number = Date.now(),
+): EntryState {
   if (entry.schema !== READ_SCHEMA) return 'stale-schema';
   if (entry.buster !== buster) return 'stale-buster';
   if (now >= entry.expiresAt) return 'expired';

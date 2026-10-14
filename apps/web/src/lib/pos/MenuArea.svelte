@@ -362,7 +362,6 @@
               <span
                 class={cn(
                   'flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-xl',
-                  !item.image && TILE_TONES[toneOf[item.categoryId] ?? 1],
                 )}
               >
                 <Img
@@ -370,7 +369,14 @@
                   class={cn('size-full object-cover', !item.isAvailable && 'opacity-60 grayscale')}
                 >
                   {#snippet fallback()}
-                    <Icon name={itemGlyph(item)} variant="duotone" size={24} />
+                    <span
+                      class={cn(
+                        'flex size-full items-center justify-center',
+                        TILE_TONES[toneOf[item.categoryId] ?? 1],
+                      )}
+                    >
+                      <Icon name={itemGlyph(item)} variant="duotone" size={24} />
+                    </span>
                   {/snippet}
                 </Img>
               </span>

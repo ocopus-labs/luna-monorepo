@@ -181,9 +181,8 @@ const worker: PushWorker = {
     sw.registration.showNotification(title, options as NotificationOptions),
   openWindow: (url) => sw.clients.openWindow(url),
   setAppBadge: (count) =>
-    (navigator as unknown as { setAppBadge?: (n: number) => Promise<void> }).setAppBadge?.(
-      count,
-    ) ?? Promise.resolve(),
+    (navigator as unknown as { setAppBadge?: (n: number) => Promise<void> }).setAppBadge?.(count) ??
+    Promise.resolve(),
   clearAppBadge: () =>
     (navigator as unknown as { clearAppBadge?: () => Promise<void> }).clearAppBadge?.() ??
     Promise.resolve(),

@@ -3,7 +3,6 @@ import {
   READ_SCHEMA,
   namespaceKey,
   selectorMatches,
-  type Namespace,
   type NamespaceSelector,
   type StorageAdapter,
   type StoredEntry,
@@ -83,25 +82,25 @@ export function createIdbAdapter(opts: IdbAdapterOptions = {}): StorageAdapter {
       if (db) return;
       if (typeof indexedDB === 'undefined') throw new Error('IndexedDB is unavailable');
       db = await openDB<LocalDb>(name, opts.version ?? READ_SCHEMA, {
-          upgrade(database, oldVersion) {
-            if (oldVersion > 0 && database.objectStoreNames.contains('entries')) {
-              database.deleteObjectStore('entries');
-            }
-            const entries = database.createObjectStore('entries', { keyPath: ['ns', 'key'] });
-            entries.createIndex('ns', 'ns');
-            if (!database.objectStoreNames.contains('meta')) {
-              database.createObjectStore('meta', { keyPath: 'ns' });
-            }
-            if (!database.objectStoreNames.contains('device-keys')) {
-              database.createObjectStore('device-keys', { keyPath: 'userId' });
-            }
-          },
-          blocking() {
-            // A newer tab wants to upgrade: let it.
-            db?.close();
-            db = null;
-          },
-        });
+        upgrade(database, oldVersion) {
+          if (oldVersion > 0 && database.objectStoreNames.contains('entries')) {
+            database.deleteObjectStore('entries');
+          }
+          const entries = database.createObjectStore('entries', { keyPath: ['ns', 'key'] });
+          entries.createIndex('ns', 'ns');
+          if (!database.objectStoreNames.contains('meta')) {
+            database.createObjectStore('meta', { keyPath: 'ns' });
+          }
+          if (!database.objectStoreNames.contains('device-keys')) {
+            database.createObjectStore('device-keys', { keyPath: 'userId' });
+          }
+        },
+        blocking() {
+          // A newer tab wants to upgrade: let it.
+          db?.close();
+          db = null;
+        },
+      });
     },
 
     async close() {

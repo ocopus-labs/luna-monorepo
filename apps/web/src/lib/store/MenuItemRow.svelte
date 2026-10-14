@@ -61,7 +61,7 @@
   <div class={cn('flex w-28 shrink-0 flex-col items-center', !item.image && 'justify-center')}>
     {#if item.image}
       <Img
-        image={cloudImage(item.image, 'tile')}
+        image={cloudImage(item.image, 'hero')}
         class={cn(
           'size-28 rounded-xl bg-muted object-cover',
           !item.isAvailable && 'opacity-50 grayscale',

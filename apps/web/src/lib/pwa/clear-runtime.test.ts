@@ -55,7 +55,12 @@ describe('sign-out waits for the worker (read-layer-brief finding 7)', () => {
 
 describe('runtime caches (CLEAR_RUNTIME)', () => {
   it('clears the image cache and never a shell cache', () => {
-    const keys = [shellCacheName('a'), shellCacheName('b'), `${RUNTIME_CACHE_PREFIX}v1`, 'workbox-x'];
+    const keys = [
+      shellCacheName('a'),
+      shellCacheName('b'),
+      `${RUNTIME_CACHE_PREFIX}v1`,
+      'workbox-x',
+    ];
     expect(runtimeCachesToClear(keys)).toEqual(['ocopus-img-v1']);
   });
 

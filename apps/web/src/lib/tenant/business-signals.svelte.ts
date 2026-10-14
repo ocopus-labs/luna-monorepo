@@ -38,8 +38,7 @@ export function useBusinessSignals(
   });
 
   useRoom(
-    () =>
-      browser && businessId() ? ordersSocketManager(publicEnv().PUBLIC_API_BASE ?? '') : null,
+    () => (browser && businessId() ? ordersSocketManager(publicEnv().PUBLIC_API_BASE ?? '') : null),
     () => {
       const id = businessId();
       return id ? { kind: 'business', id } : null;

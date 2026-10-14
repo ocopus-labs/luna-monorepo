@@ -198,7 +198,12 @@
             row.mine && 'border-l-3 border-l-primary pl-2.5',
           )}
         >
-          <Avatar name={row.name} src={cloudImage(row.image, 'avatar')} size="sm" class="max-[89.99rem]:hidden" />
+          <Avatar
+            name={row.name}
+            src={cloudImage(row.image, 'avatar')}
+            size="sm"
+            class="max-[89.99rem]:hidden"
+          />
           <span class="flex min-w-0 flex-col">
             <span class="truncate text-[0.875rem] leading-5 font-medium text-foreground"
               >{row.name}{#if row.mine}<span

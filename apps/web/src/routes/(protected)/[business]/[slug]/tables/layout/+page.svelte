@@ -841,7 +841,7 @@
       {:else if view === 'plan'}
         <div class="absolute inset-0">
           <FloorCanvas
-        imageHref={floorImageHref}
+            imageHref={floorImageHref}
             area={planArea}
             tables={planTables}
             fixtures={planFixtures}

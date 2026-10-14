@@ -633,12 +633,18 @@ describe('OrderGateway', () => {
       jest.useFakeTimers();
       try {
         const { gateway, to, roomEmit } = makeGateway();
-        gateway.handleCatalogChanged(new CatalogChangedEvent('biz-1', 1, ['items']));
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-1', 1, ['items']),
+        );
         gateway.handleCatalogChanged(
           new CatalogChangedEvent('biz-1', 2, ['categories']),
         );
-        gateway.handleCatalogChanged(new CatalogChangedEvent('biz-1', 3, ['items']));
-        gateway.handleCatalogChanged(new CatalogChangedEvent('biz-2', 9, ['layout']));
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-1', 3, ['items']),
+        );
+        gateway.handleCatalogChanged(
+          new CatalogChangedEvent('biz-2', 9, ['layout']),
+        );
         expect(roomEmit).toHaveBeenCalledTimes(2);
         jest.advanceTimersByTime(500);
         expect(roomEmit).toHaveBeenCalledTimes(3);

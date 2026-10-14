@@ -1,4 +1,5 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { menuForRole } from '@ocopus/domain';
 import { McpContext } from '../interfaces';
 
 export function registerMenuResource(server: McpServer, ctx: McpContext) {
@@ -10,7 +11,11 @@ export function registerMenuResource(server: McpServer, ctx: McpContext) {
         'Complete menu with all categories, items, prices, and availability',
     },
     async () => {
-      const menu = await ctx.menuService.getMenu(ctx.businessId);
+      // Never legacy cost, and commission rules only for managers (BE-READ-00).
+      const menu = menuForRole(
+        await ctx.menuService.getMenu(ctx.businessId),
+        ctx.role,
+      );
       return {
         contents: [
           {

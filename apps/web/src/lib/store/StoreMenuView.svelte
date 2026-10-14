@@ -290,7 +290,7 @@
                 >
                   <div class="flex justify-center pt-1">
                     <Img
-                      image={cloudImage(item.image, 'tile')}
+                      image={cloudImage(item.image, 'hero')}
                       class="size-[7.5rem] rounded-full bg-background object-cover shadow-sm"
                     >
                       {#snippet fallback()}

@@ -2,10 +2,7 @@
   import Img from '../../src/image/Img.svelte';
   import type { ImageInput } from '../../src/image/image-source';
 
-  let {
-    image,
-    onfail,
-  }: { image: ImageInput; onfail?: (src: string) => void } = $props();
+  let { image, onfail }: { image: ImageInput; onfail?: (src: string) => void } = $props();
 </script>
 
 <main>

@@ -560,16 +560,20 @@
                 class={cn(
                   'flex shrink-0 items-center justify-center overflow-hidden rounded-xl',
                   thumbnails ? 'size-11' : 'size-10',
-                  !v.item?.image && TILE_TONES[toneOf[v.item?.categoryId ?? ''] ?? 1],
                 )}
               >
-                <Img image={cloudImage(v.item?.image, 'thumb')} class="size-full object-cover"
-                  >{#snippet fallback()}<Icon
-                      name={glyphOf(v.item)}
-                      variant="duotone"
-                      size={20}
-                    />{/snippet}</Img
-                >
+                <Img image={cloudImage(v.item?.image, 'thumb')} class="size-full object-cover">
+                  {#snippet fallback()}
+                    <span
+                      class={cn(
+                        'flex size-full items-center justify-center',
+                        TILE_TONES[toneOf[v.item?.categoryId ?? ''] ?? 1],
+                      )}
+                    >
+                      <Icon name={glyphOf(v.item)} variant="duotone" size={20} />
+                    </span>
+                  {/snippet}
+                </Img>
               </span>
               <span class="flex min-w-0 flex-1 flex-col gap-0.5">
                 <span class="flex items-baseline justify-between gap-3">

@@ -191,9 +191,9 @@ describe('env schema (FND-FR-101)', () => {
   });
 
   it('takes an optional Cloudinary cloud name for image presets (READ-01)', () => {
-    expect(validateEnv({}, { production: false, dev: true }).publicEnv.PUBLIC_CLOUDINARY_CLOUD_NAME).toBe(
-      '',
-    );
+    expect(
+      validateEnv({}, { production: false, dev: true }).publicEnv.PUBLIC_CLOUDINARY_CLOUD_NAME,
+    ).toBe('');
     expect(
       validateEnv({ PUBLIC_CLOUDINARY_CLOUD_NAME: ' luna-prod ' }, { production: false, dev: true })
         .publicEnv.PUBLIC_CLOUDINARY_CLOUD_NAME,

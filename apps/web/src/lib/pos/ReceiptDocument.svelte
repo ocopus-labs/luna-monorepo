@@ -58,7 +58,9 @@
     <p class="pt-2 text-lg font-semibold text-foreground tabular-nums">
       Order {callNumber(receipt)}
     </p>
-    {#if receipt.appOrder}<p class="text-sm font-semibold text-foreground">{receipt.appOrder}</p>{/if}
+    {#if receipt.appOrder}<p class="text-sm font-semibold text-foreground">
+        {receipt.appOrder}
+      </p>{/if}
     <p class="text-xs text-muted-foreground">
       {receipt.invoiceNumber ? `Invoice ${receipt.invoiceNumber} · ` : ''}{receipt.orderNumber} ·
       {ORDER_TYPE_LABELS[receipt.orderType as keyof typeof ORDER_TYPE_LABELS] ??

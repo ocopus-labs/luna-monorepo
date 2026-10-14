@@ -49,7 +49,6 @@ const EXPECTED_A = [
   'posKeys.favorites',
   'posKeys.tables',
   'posKeys.openOrders',
-  'ordersKeys.active',
   'ordersKeys.stations',
   'floorKeys.areas',
   'tablesKeys.list',
@@ -141,8 +140,15 @@ describe('read classes (READ-00)', () => {
     expect(readPolicyOf(['biz', 'b', 'pos', 'open-orders'])).toMatchObject({
       projection: 'orderNoPii',
     });
-    expect(readPolicyOf(['biz', 'b', 'orders', 'active', 'all'])).toMatchObject({
+    // The KDS board (an inline key in KitchenDisplay) persists as a projection;
+    // the orders workspace list, with QR approvals and guest contact, never does.
+    expect(readPolicyOf(['biz', 'b', 'orders', 'kds', 'station-1'])).toMatchObject({
+      class: 'A',
       projection: 'orderNoPii',
+    });
+    expect(readClassOf(['biz', 'b', 'orders', 'active', 'all'])).toBe('B');
+    expect(readPolicyOf(['biz', 'b', 'tables', 'list'])).toMatchObject({
+      projection: 'tableNoGuests',
     });
     for (const [, key] of keys) {
       const p = readPolicyOf(key);

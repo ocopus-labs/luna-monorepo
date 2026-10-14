@@ -92,9 +92,16 @@ export class CatalogChangedCoalescer {
     revision: number,
     scopes: ReadonlySet<CatalogChangeScope>,
   ): void {
-    this.lastSent.set(businessId, this.timers.now());
     const ordered = CATALOG_CHANGE_SCOPES.filter((s) => scopes.has(s));
     if (!ordered.length) return;
+    const now = this.timers.now();
+    this.lastSent.set(businessId, now);
+    // Forget quiet businesses so the map doesn't grow with every tenant ever seen.
+    if (this.lastSent.size > 1000) {
+      for (const [id, at] of this.lastSent) {
+        if (now - at >= this.windowMs) this.lastSent.delete(id);
+      }
+    }
     this.send({ businessId, revision, scopes: ordered });
   }
 }

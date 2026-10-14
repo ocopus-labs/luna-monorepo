@@ -65,12 +65,19 @@ import {
 } from './dto';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   RequireBusinessFeature,
   Sanitize,
   UserSession,
 } from 'src/lib/common';
+import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
-import { withoutMenuCost, withoutMenuItemCost } from '@ocopus/domain';
+import {
+  menuForRole,
+  menuItemForRole,
+  withoutMenuCost,
+  withoutMenuItemCost,
+} from '@ocopus/domain';
 
 /**
  * The catalog: categories, items, modifier groups, quick groups, POS layout.
@@ -103,14 +110,21 @@ export class MenuController {
    * Every member reads this (the till sells from it), and a device may keep
    * it (read-layer-brief §3), so it never carries cost: legacy
    * `ingredients[].costPerUnit` / `foodCost` an old stored item may still
-   * hold are dropped here for every role (BE-READ-00). Recipes and food cost
-   * have their own MANAGER+ routes. The same projection runs on every item
-   * read below.
+   * hold are dropped for every role, and staff commission rules for every
+   * role below manager (BE-READ-00, `menuForRole`). Recipes and food cost
+   * have their own MANAGER+ routes. The same projection runs on every
+   * response below that carries items (reads and writes alike).
    */
   @Get()
   @ApiOkResponse({ type: MenuResponseDto })
-  async getMenu(@Param('businessId') businessId: string) {
-    return withoutMenuCost(await this.menuService.getMenu(businessId));
+  async getMenu(
+    @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
+  ) {
+    return menuForRole(
+      await this.menuService.getMenu(businessId),
+      member?.role,
+    );
   }
 
   @Post('publish')
@@ -530,13 +544,14 @@ export class MenuController {
   async lookupByBarcode(
     @Param('businessId') businessId: string,
     @Query('barcode') barcode: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ) {
     if (!barcode) {
       throw new BadRequestException('Barcode query parameter is required');
     }
 
     const item = await this.menuService.getItemByBarcode(businessId, barcode);
-    return { item: withoutMenuItemCost(item) };
+    return { item: menuItemForRole(item, member?.role) };
   }
 
   // ==================== ITEMS ====================
@@ -547,6 +562,7 @@ export class MenuController {
   async getItems(
     @Param('businessId') businessId: string,
     @Query() query: ListMenuItemsQueryDto,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ) {
     const list = await this.menuService.getItems(businessId, query.categoryId, {
       q: query.q,
@@ -555,7 +571,7 @@ export class MenuController {
       limit: query.limit,
       offset: query.offset,
     });
-    return withoutMenuCost(list);
+    return menuForRole(list, member?.role);
   }
 
   @Post('items')
@@ -581,7 +597,7 @@ export class MenuController {
     );
     return {
       message: 'Menu item created successfully',
-      item,
+      item: withoutMenuItemCost(item),
     };
   }
 
@@ -648,9 +664,10 @@ export class MenuController {
   async getItemById(
     @Param('businessId') businessId: string,
     @Param('itemId') itemId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
   ) {
     const item = await this.menuService.getItemById(businessId, itemId);
-    return { item: withoutMenuItemCost(item) };
+    return { item: menuItemForRole(item, member?.role) };
   }
 
   @Patch('items/:itemId')
@@ -678,7 +695,7 @@ export class MenuController {
     );
     return {
       message: 'Menu item updated successfully',
-      item,
+      item: withoutMenuItemCost(item),
     };
   }
 

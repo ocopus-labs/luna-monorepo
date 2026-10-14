@@ -85,6 +85,25 @@ export const ORDER_PII_FIELDS = [
 export const SOCKET_CUSTOMER_FIELDS = ['id', 'name'] as const;
 
 /**
+ * Order fields a device never stores on top of {@link ORDER_PII_FIELDS}: guest
+ * free text (`deliveryNotes`, `feedback`) and nested relations that carry
+ * contact or payment detail (`delivery` holds the customer's address, phone
+ * and a tracking token; `payments` gateway payloads and billing addresses;
+ * `receiptDeliveries` the recipient). The socket payload is left as it was;
+ * these only matter once something is written to disk.
+ */
+export const PERSISTED_ORDER_DROPPED_FIELDS = [
+  'deliveryNotes',
+  'feedback',
+  'delivery',
+  'payments',
+  'receiptDeliveries',
+] as const;
+
+/** The only fields of an included `staff` member a device may store ("taken by"). */
+export const PERSISTED_STAFF_FIELDS = ['id', 'name'] as const;
+
+/**
  * The only fields of an included `customer` a device may store. The name is
  * personal data too (read-layer-brief finding 4, D-R6): a persisted open
  * order or KDS ticket keeps the customer id and nothing else.
@@ -98,17 +117,17 @@ export const PERSISTED_CUSTOMER_FIELDS = ['id'] as const;
  */
 export const READ_PROJECTION_VERSION = 1;
 
+const pick = (value: unknown, fields: readonly string[]): unknown => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  const source = value as Record<string, unknown>;
+  return Object.fromEntries(fields.filter((f) => f in source).map((f) => [f, source[f]]));
+};
+
 function projectOrder<T>(order: T, customerFields: readonly string[]): T {
   if (!order || typeof order !== 'object' || Array.isArray(order)) return order;
   const copy: Record<string, unknown> = { ...(order as Record<string, unknown>) };
   for (const field of ORDER_PII_FIELDS) delete copy[field];
-  const customer = copy.customer;
-  if (customer && typeof customer === 'object') {
-    const source = customer as Record<string, unknown>;
-    copy.customer = Object.fromEntries(
-      customerFields.filter((f) => f in source).map((f) => [f, source[f]]),
-    );
-  }
+  if ('customer' in copy) copy.customer = pick(copy.customer, customerFields);
   return copy as T;
 }
 
@@ -125,12 +144,37 @@ export function toSocketOrder<T>(order: T): T {
  * projection, and the customer reduced to its id. Non-objects pass through.
  */
 export function toPersistedOrder<T>(order: T): T {
-  return projectOrder(order, PERSISTED_CUSTOMER_FIELDS);
+  const copy = projectOrder(order, PERSISTED_CUSTOMER_FIELDS);
+  if (!copy || typeof copy !== 'object' || Array.isArray(copy)) return copy;
+  const record = copy as Record<string, unknown>;
+  for (const field of PERSISTED_ORDER_DROPPED_FIELDS) delete record[field];
+  if ('staff' in record) record.staff = pick(record.staff, PERSISTED_STAFF_FIELDS);
+  return copy;
 }
 
-/** {@link toPersistedOrder} over a list, or over `{ orders: [...] }`-style envelopes. */
+/**
+ * {@link toPersistedOrder} over a list. It works on the wire DTO: the read
+ * cache persists raw responses and parses on restore (brief §4.3), because a
+ * parsed view may already have flattened a guest name into another field.
+ */
 export function toPersistedOrders<T>(orders: readonly T[]): T[] {
   return orders.map((o) => toPersistedOrder(o));
+}
+
+// ── Table projection ──────────────────────────────────────────────────────
+
+/**
+ * A table as a device may store it (`GET …/tables`): without its
+ * `reservations`, which carry guest names, phones and notes. Reservations
+ * are memory-only (brief §3, D-R6). The running bill on the session stays:
+ * every member may see it (staff money rule). Non-objects pass through.
+ */
+export function toPersistedTable<T>(table: T): T {
+  if (!table || typeof table !== 'object' || Array.isArray(table)) return table;
+  const record = table as Record<string, unknown>;
+  if (!('reservations' in record)) return table;
+  const { reservations: _dropped, ...rest } = record;
+  return rest as T;
 }
 
 // ── Menu projection ───────────────────────────────────────────────────────
@@ -159,4 +203,43 @@ export function withoutMenuCost<T>(menu: T): T {
   const record = menu as Record<string, unknown>;
   if (!Array.isArray(record.items)) return menu;
   return { ...record, items: record.items.map((i) => withoutMenuItemCost(i)) } as T;
+}
+
+/**
+ * Staff pay rules on a service row (`commissionType` / `commissionValue`):
+ * what the business pays a stylist per service. Money about staff, so only
+ * the roles that manage the catalog and the team read them from the menu.
+ */
+export const MENU_ITEM_COMMISSION_FIELDS = ['commissionType', 'commissionValue'] as const;
+
+/** Roles that may read commission rules on menu items. */
+export const MENU_COMMISSION_ROLES: readonly string[] = [
+  'super_admin',
+  'franchise_owner',
+  'restaurant_owner',
+  'manager',
+];
+
+/**
+ * A menu item as one role may read it: never legacy cost; commission rules
+ * only for {@link MENU_COMMISSION_ROLES}. The server runs this on every menu
+ * read (BE-READ-00) and the client again before persisting (`menuForRole`).
+ */
+export function menuItemForRole<T>(item: T, role: string | null | undefined): T {
+  const costFree = withoutMenuItemCost(item);
+  if (role && MENU_COMMISSION_ROLES.includes(role)) return costFree;
+  if (!costFree || typeof costFree !== 'object' || Array.isArray(costFree)) return costFree;
+  const record = costFree as Record<string, unknown>;
+  if (!MENU_ITEM_COMMISSION_FIELDS.some((f) => f in record)) return costFree;
+  const copy: Record<string, unknown> = { ...record };
+  for (const f of MENU_ITEM_COMMISSION_FIELDS) delete copy[f];
+  return copy as T;
+}
+
+/** {@link menuItemForRole} over a `{ items: [...] }` response. */
+export function menuForRole<T>(menu: T, role: string | null | undefined): T {
+  if (!menu || typeof menu !== 'object') return menu;
+  const record = menu as Record<string, unknown>;
+  if (!Array.isArray(record.items)) return menu;
+  return { ...record, items: record.items.map((i) => menuItemForRole(i, role)) } as T;
 }

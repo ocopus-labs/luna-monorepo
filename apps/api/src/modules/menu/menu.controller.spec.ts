@@ -41,6 +41,8 @@ const legacyItem = () => ({
   id: 'item-1',
   name: 'Paneer tikka',
   price: 240,
+  commissionType: 'percentage',
+  commissionValue: 12,
   foodCost: 92.5,
   ingredients: [
     {
@@ -217,6 +219,7 @@ describe('MenuController over HTTP', () => {
     it('GET /menu drops legacy ingredients and foodCost for STAFF', async () => {
       const res = await request(app.getHttpServer()).get(base).expect(200);
       expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+      // Commission rules (staff pay) go too, for every role below manager.
       expect(res.body.items).toEqual([
         { id: 'item-1', name: 'Paneer tikka', price: 240 },
         { id: 'item-2', name: 'Chai', price: 30 },
@@ -229,6 +232,9 @@ describe('MenuController over HTTP', () => {
         role = r;
         const res = await request(app.getHttpServer()).get(base).expect(200);
         expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+        expect(res.body.items[0].commissionValue).toBe(
+          r === 'accountant' ? undefined : 12,
+        );
       }
     });
 
@@ -241,6 +247,7 @@ describe('MenuController over HTTP', () => {
       ]) {
         const res = await request(server).get(path).expect(200);
         expect(JSON.stringify(res.body)).not.toMatch(COST_KEYS);
+        expect(JSON.stringify(res.body)).not.toContain('commission');
         expect(JSON.stringify(res.body)).toContain('Paneer tikka');
       }
     });
