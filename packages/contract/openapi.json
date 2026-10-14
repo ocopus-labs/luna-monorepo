@@ -8202,6 +8202,73 @@
         ],
         "type": "object"
       },
+      "ChangeFeedEntryDto": {
+        "properties": {
+          "data": {
+            "additionalProperties": true,
+            "description": "`order`, `table`, `stock` upserts only: the current row, projected for a\ndevice store (`toPersistedOrder` / `toPersistedTable` from\n`@ocopus/domain`, stock as `GET …/inventory/stock-states` sends it). At\nleast as new as `version`. Other entities: refetch that family.",
+            "type": "object"
+          },
+          "entity": {
+            "enum": [
+              "order",
+              "table",
+              "floor",
+              "menu",
+              "stock",
+              "settings",
+              "member"
+            ],
+            "type": "string"
+          },
+          "entityId": {
+            "description": "The order, table, floor area, menu record or member user id; for `stock`\n`<menuItemId>:<optionId>` (option empty = the dish); for `settings` the\nsection (`*` = a save that moved no section version).",
+            "type": "string"
+          },
+          "op": {
+            "enum": [
+              "upsert",
+              "delete"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "description": "The newest version the log recorded for it (order/table/stock: updated\nms; floor: layoutVersion; menu: revision; settings: section version).",
+            "type": "number"
+          }
+        },
+        "required": [
+          "entity",
+          "op",
+          "entityId",
+          "version"
+        ],
+        "type": "object"
+      },
+      "ChangeFeedResponseDto": {
+        "properties": {
+          "changes": {
+            "items": {
+              "$ref": "#/components/schemas/ChangeFeedEntryDto"
+            },
+            "type": "array"
+          },
+          "cursor": {
+            "description": "Pass as `since` for the next read. Opaque; ordered as a plain string.",
+            "type": "string"
+          },
+          "more": {
+            "description": "True when more changes are waiting: read again at once.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changes",
+          "cursor",
+          "more"
+        ],
+        "type": "object"
+      },
       "ChangePlanResultDto": {
         "properties": {
           "effectiveAt": {
@@ -30603,6 +30670,23 @@
         ],
         "type": "object"
       },
+      "SyncStateChangesDto": {
+        "properties": {
+          "cursor": {
+            "description": "The change feed's head (OFF-02a). Take it **before** refetching the\nfamilies (this response, then the refetch), then read\n`GET …/pos/changes?since=<cursor>`: changes committed during the refetch\nare replayed, never lost. A cursor taken after the refetch can miss them.\nOpaque; cursors order as plain strings.",
+            "type": "string"
+          },
+          "minCursor": {
+            "description": "The oldest cursor the feed still serves. A stored cursor below it is\nanswered 410 `CHANGES_CURSOR_EXPIRED`: refetch every family instead.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "cursor",
+          "minCursor"
+        ],
+        "type": "object"
+      },
       "SyncStateClientDto": {
         "properties": {
           "minVersion": {
@@ -30653,6 +30737,14 @@
           "capabilities": {
             "$ref": "#/components/schemas/SyncStateCapabilitiesDto"
           },
+          "changes": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SyncStateChangesDto"
+              }
+            ],
+            "description": "OFF-02a: where the POS change feed stands (offline-write-brief §5.5)."
+          },
           "client": {
             "$ref": "#/components/schemas/SyncStateClientDto"
           },
@@ -30684,7 +30776,8 @@
           "floor",
           "stations",
           "capabilities",
-          "client"
+          "client",
+          "changes"
         ],
         "type": "object"
       },
@@ -56421,6 +56514,58 @@
         },
         "tags": [
           "Payment"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/pos/changes": {
+      "get": {
+        "operationId": "ChangeFeedController_changes",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "description": "Rows per page, 1–500 (default 500).",
+            "in": "query",
+            "name": "limit",
+            "required": false,
+            "schema": {
+              "default": 500,
+              "maximum": 500,
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "description": "Where to continue: the `cursor` of the previous page, or\n`sync-state.changes.cursor` after a full refetch. Required; a missing or\nmalformed cursor is a 400 `CHANGES_CURSOR_INVALID`. Cursors are global\npositions, not bound to a business: a device that switches business\nmust start again from that business's `sync-state.changes.cursor`.",
+            "in": "query",
+            "name": "since",
+            "required": false,
+            "schema": {
+              "maxLength": 64,
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ChangeFeedResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "tags": [
+          "ChangeFeed"
         ]
       }
     },

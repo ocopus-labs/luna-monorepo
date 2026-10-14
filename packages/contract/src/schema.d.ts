@@ -6837,6 +6837,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/pos/changes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["ChangeFeedController_changes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/purchase-orders": {
         parameters: {
             query?: never;
@@ -12569,6 +12585,39 @@ export interface components {
             message: string;
             /** @description The station the category now routes to, or null for none. */
             stationId: string | null;
+        };
+        ChangeFeedEntryDto: {
+            /**
+             * @description `order`, `table`, `stock` upserts only: the current row, projected for a
+             *     device store (`toPersistedOrder` / `toPersistedTable` from
+             *     `@ocopus/domain`, stock as `GET …/inventory/stock-states` sends it). At
+             *     least as new as `version`. Other entities: refetch that family.
+             */
+            data?: {
+                [key: string]: unknown;
+            };
+            /** @enum {string} */
+            entity: "order" | "table" | "floor" | "menu" | "stock" | "settings" | "member";
+            /**
+             * @description The order, table, floor area, menu record or member user id; for `stock`
+             *     `<menuItemId>:<optionId>` (option empty = the dish); for `settings` the
+             *     section (`*` = a save that moved no section version).
+             */
+            entityId: string;
+            /** @enum {string} */
+            op: "upsert" | "delete";
+            /**
+             * @description The newest version the log recorded for it (order/table/stock: updated
+             *     ms; floor: layoutVersion; menu: revision; settings: section version).
+             */
+            version: number;
+        };
+        ChangeFeedResponseDto: {
+            changes: components["schemas"]["ChangeFeedEntryDto"][];
+            /** @description Pass as `since` for the next read. Opaque; ordered as a plain string. */
+            cursor: string;
+            /** @description True when more changes are waiting: read again at once. */
+            more: boolean;
         };
         ChangePlanResultDto: {
             /** Format: date-time */
@@ -19223,6 +19272,21 @@ export interface components {
             /** @description The caller's capability set version (`GET …/capabilities` ETag). */
             hash: string;
         };
+        SyncStateChangesDto: {
+            /**
+             * @description The change feed's head (OFF-02a). Take it **before** refetching the
+             *     families (this response, then the refetch), then read
+             *     `GET …/pos/changes?since=<cursor>`: changes committed during the refetch
+             *     are replayed, never lost. A cursor taken after the refetch can miss them.
+             *     Opaque; cursors order as plain strings.
+             */
+            cursor: string;
+            /**
+             * @description The oldest cursor the feed still serves. A stored cursor below it is
+             *     answered 410 `CHANGES_CURSOR_EXPIRED`: refetch every family instead.
+             */
+            minCursor: string;
+        };
         SyncStateClientDto: {
             /**
              * @description Oldest client build this API still serves (`CLIENT_MIN_VERSION`); a
@@ -19244,6 +19308,8 @@ export interface components {
         };
         SyncStateResponseDto: {
             capabilities: components["schemas"]["SyncStateCapabilitiesDto"];
+            /** @description OFF-02a: where the POS change feed stands (offline-write-brief §5.5). */
+            changes: components["schemas"]["SyncStateChangesDto"];
             client: components["schemas"]["SyncStateClientDto"];
             floor: components["schemas"]["SyncStateFloorDto"];
             menu: components["schemas"]["SyncStateMenuDto"];
@@ -32397,6 +32463,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaymentRefundListResponseDto"];
+                };
+            };
+        };
+    };
+    ChangeFeedController_changes: {
+        parameters: {
+            query?: {
+                /** @description Rows per page, 1–500 (default 500). */
+                limit?: number;
+                /**
+                 * @description Where to continue: the `cursor` of the previous page, or
+                 *     `sync-state.changes.cursor` after a full refetch. Required; a missing or
+                 *     malformed cursor is a 400 `CHANGES_CURSOR_INVALID`. Cursors are global
+                 *     positions, not bound to a business: a device that switches business
+                 *     must start again from that business's `sync-state.changes.cursor`.
+                 */
+                since?: string;
+            };
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ChangeFeedResponseDto"];
                 };
             };
         };

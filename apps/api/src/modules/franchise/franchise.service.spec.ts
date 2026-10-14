@@ -79,8 +79,15 @@ const makeService = (membership: { role: Role } | null) => {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       findMany: jest.fn().mockResolvedValue([]),
     },
-    $transaction: jest.fn().mockResolvedValue([]),
+    $executeRaw: jest.fn().mockResolvedValue(1),
+    $transaction: jest.fn(),
   };
+  // Interactive form runs the callback on the same client (the menu sync).
+  prisma.$transaction.mockImplementation((arg: unknown) =>
+    typeof arg === 'function'
+      ? (arg as (tx: unknown) => unknown)(prisma)
+      : Promise.resolve([]),
+  );
   // Location creation delegates to BusinessService; these tests exercise
   // franchise authz, not business creation, so a stub is enough.
   const businessService = { create: jest.fn() };
@@ -213,7 +220,7 @@ describe('FranchiseService.pushMenuToLocations', () => {
 
     // A mid-sync failure must not leave the franchise half-updated.
     expect(prisma.$transaction).toHaveBeenCalledTimes(1);
-    expect(prisma.$transaction.mock.calls[0][0]).toHaveLength(2);
+    expect(prisma.menuItem.updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('bumps each location menu revision and signals catalog:changed (BE-READ-02)', async () => {
@@ -222,7 +229,7 @@ describe('FranchiseService.pushMenuToLocations', () => {
     });
     prisma.restaurant.findMany.mockResolvedValue([{ id: 'b-1' }]);
     prisma.menuItem.findMany.mockResolvedValue([
-      { restaurantId: 'b-1', revision: 12 },
+      { id: 'm-1', restaurantId: 'b-1', revision: 12 },
     ]);
 
     await service.pushMenuToLocations('f-1', 'u-owner');
@@ -234,7 +241,7 @@ describe('FranchiseService.pushMenuToLocations', () => {
       }),
     );
     expect(prisma.menuItem.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { restaurantId: { in: ['b-1'] } } }),
+      expect.objectContaining({ where: { restaurantId: 'b-1' } }),
     );
     expect(eventEmitter.emit).toHaveBeenCalledWith(
       'catalog.changed',
@@ -244,6 +251,41 @@ describe('FranchiseService.pushMenuToLocations', () => {
         scopes: ['items', 'categories', 'modifiers', 'layout'],
       }),
     );
+  });
+
+  it('records the feed row and the price book row inside the sync transaction (OFF-02a)', async () => {
+    const { service, prisma } = makeService({ role: 'franchise_owner' });
+    prisma.restaurant.findMany.mockResolvedValue([{ id: 'b-1' }]);
+    prisma.menuItem.findMany.mockResolvedValue([
+      { id: 'm-1', restaurantId: 'b-1', revision: 12 },
+    ]);
+    let inTx = false;
+    prisma.$transaction.mockImplementation(async (cb: any) => {
+      inTx = true;
+      try {
+        return await cb(prisma);
+      } finally {
+        inTx = false;
+      }
+    });
+    const seen: boolean[] = [];
+    prisma.$executeRaw.mockImplementation(() => {
+      seen.push(inTx);
+      return Promise.resolve(1);
+    });
+
+    await service.pushMenuToLocations('f-1', 'u-owner');
+
+    const sql = prisma.$executeRaw.mock.calls.map((c: any[]) =>
+      (c[0] as string[]).join('?'),
+    );
+    expect(sql.some((q: string) => q.includes('"change_log"'))).toBe(true);
+    expect(sql.some((q: string) => q.includes('"menu_revisions"'))).toBe(true);
+    expect(seen).toEqual([true, true]);
+    // Tenant: both rows carry the location's own id.
+    for (const call of prisma.$executeRaw.mock.calls) {
+      expect(call).toContain('b-1');
+    }
   });
 });
 

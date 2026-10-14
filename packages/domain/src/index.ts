@@ -39,6 +39,7 @@ export * from './native-auth';
 export * from './push';
 export * from './remote-approval';
 export * from './read-layer';
+export * from './change-feed';
 export * from './media';
 export * from './client-telemetry';
 export * from './nav-capabilities';

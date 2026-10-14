@@ -52,6 +52,7 @@ import { AuditLogService } from 'src/lib/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { catalogScopesForSections } from '@ocopus/domain';
 import { emitCatalogChanged } from 'src/lib/events/catalog.events';
+import { recordChange, recordMenuRevision } from 'src/lib/sync';
 import { MENU_TEMPLATES } from './config/menu-templates';
 import { getDefaultCategories } from './config/default-categories';
 
@@ -208,14 +209,31 @@ export class MenuService {
       }
       const stored = (current.categories ?? {}) as unknown as Partial<MenuData>;
 
-      return tx.menuItem.update({
+      const next = { ...stored, ...changes };
+      const written = await tx.menuItem.update({
         where: { id: menuId },
         data: {
-          categories: { ...stored, ...changes } as object,
+          categories: next as object,
           revision: { increment: 1 },
         },
         select: { restaurantId: true, revision: true },
       });
+      // OFF-02a: the change feed row and the price book row of this
+      // revision commit with it (offline-write-brief §4.1, §5.2).
+      await recordChange(tx, {
+        restaurantId: written.restaurantId,
+        entity: 'menu',
+        entityId: menuId,
+        op: 'upsert',
+        version: written.revision,
+      });
+      await recordMenuRevision(
+        tx,
+        written.restaurantId,
+        written.revision,
+        next,
+      );
+      return written;
     });
     emitCatalogChanged(
       this.eventEmitter,

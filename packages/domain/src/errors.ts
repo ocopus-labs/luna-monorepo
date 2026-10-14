@@ -2123,6 +2123,20 @@ export const ERROR_CODES = {
     description: 'The unsubscribe link is malformed or its signature does not verify.',
   },
 
+  // ── POS change feed (OFF-02a) ────────────────────────────────────────
+  CHANGES_CURSOR_INVALID: {
+    httpStatus: 400,
+    area: 'devices',
+    description:
+      '`GET …/pos/changes` without a `since` cursor, or with one that is not a cursor this API issued. Take a fresh one from `sync-state.changes.cursor`.',
+  },
+  CHANGES_CURSOR_EXPIRED: {
+    httpStatus: 410,
+    area: 'devices',
+    description:
+      'The `since` cursor is older than the oldest kept change (7 days), so changes may be missing. Refetch every family, then continue from `sync-state.changes.cursor`.',
+  },
+
   // ── Devices (TAURI-03: pairing, device-bound bearer sessions) ────────
   DEVICE_SIGNATURE_INVALID: {
     httpStatus: 401,

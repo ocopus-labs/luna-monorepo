@@ -1893,6 +1893,28 @@ export const zCategoryRouteResponseDto = z.object({
     stationId: z.string().nullable()
 });
 
+export const zChangeFeedEntryDto = z.object({
+    data: z.record(z.string(), z.unknown()).optional(),
+    entity: z.enum([
+        'order',
+        'table',
+        'floor',
+        'menu',
+        'stock',
+        'settings',
+        'member'
+    ]),
+    entityId: z.string(),
+    op: z.enum(['upsert', 'delete']),
+    version: z.number()
+});
+
+export const zChangeFeedResponseDto = z.object({
+    changes: z.array(zChangeFeedEntryDto),
+    cursor: z.string(),
+    more: z.boolean()
+});
+
 export const zChangePlanResultDto = z.object({
     effectiveAt: z.iso.datetime().nullable(),
     status: z.enum(['changed', 'scheduled'])
@@ -8284,6 +8306,11 @@ export const zSyncStateCapabilitiesDto = z.object({
     hash: z.string()
 });
 
+export const zSyncStateChangesDto = z.object({
+    cursor: z.string(),
+    minCursor: z.string()
+});
+
 export const zSyncStateClientDto = z.object({
     minVersion: z.string().nullable()
 });
@@ -8303,6 +8330,7 @@ export const zSyncStateStationsDto = z.object({
 
 export const zSyncStateResponseDto = z.object({
     capabilities: zSyncStateCapabilitiesDto,
+    changes: zSyncStateChangesDto,
     client: zSyncStateClientDto,
     floor: zSyncStateFloorDto,
     menu: zSyncStateMenuDto,
@@ -14027,6 +14055,17 @@ export const zPaymentControllerGetRefundsQuery = z.object({
 });
 
 export const zPaymentControllerGetRefundsResponse = zPaymentRefundListResponseDto;
+
+export const zChangeFeedControllerChangesPath = z.object({
+    businessId: z.string()
+});
+
+export const zChangeFeedControllerChangesQuery = z.object({
+    limit: z.number().gte(1).lte(500).optional().default(500),
+    since: z.string().max(64).optional()
+});
+
+export const zChangeFeedControllerChangesResponse = zChangeFeedResponseDto;
 
 export const zPurchaseOrderControllerFindAllPath = z.object({
     businessId: z.string()

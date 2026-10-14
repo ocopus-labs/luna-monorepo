@@ -109,6 +109,8 @@ Table restaurants {
   resources resources [not null]
   summaryRecipients notification_recipients [not null]
   summaryDeliveries daily_summary_deliveries [not null]
+  menuRevisions menu_revisions [not null]
+  taxSettingsHistory tax_settings_history [not null]
 }
 
 Table users {
@@ -361,6 +363,62 @@ same transaction; `catalog:changed` and sync-state carry it.']
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   restaurant restaurants [not null]
+}
+
+Table change_log {
+  id BigInt [pk, increment]
+  restaurantId String [not null]
+  entity String [not null, note: 'order | table | floor | menu | stock | settings | member']
+  entityId String [not null]
+  op String [not null, note: 'upsert | delete']
+  version BigInt [not null]
+  createdAt DateTime [default: `now()`, not null]
+
+  Note: 'OFF-02a (offline-write-brief §5.2): the POS change feed. One row per
+changed order, table, floor area, dish stock state, settings section,
+membership or menu revision, written in the same transaction as the change
+(row entities by database triggers, the menu by `recordChange`). Read only
+through raw SQL ordered by (xid, id); see `lib/sync/change-log.ts`. No
+relation to Restaurant on purpose (a business delete cascades into rows
+whose triggers write here). Pruned after 7 days.'
+}
+
+Table change_log_watermark {
+  id Int [pk, default: 1]
+  rowId BigInt [not null]
+  prunedAt DateTime [default: `now()`, not null]
+
+  Note: 'The newest change_log (xid, id) the retention job deleted (one row).'
+}
+
+Table menu_revisions {
+  restaurantId String [not null]
+  revision Int [not null]
+  publishedAt DateTime [default: `now()`, not null]
+  pricing Json [not null, note: '`PriceBook` (lib/sync/price-book.ts).']
+  restaurant restaurants [not null]
+
+  indexes {
+    (restaurantId, revision) [pk]
+  }
+
+  Note: 'OFF-02a / BE-OFF-07: the menu price book. The pricing fields of every
+catalog revision, written with the `menu_items.revision` bump. 30 days;
+the current revision is always kept.'
+}
+
+Table tax_settings_history {
+  id BigInt [pk, increment]
+  restaurantId String [not null]
+  version Int [not null]
+  effectiveAt DateTime [default: `now()`, not null]
+  settings Json [not null]
+  restaurant restaurants [not null]
+
+  Note: 'OFF-02a / BE-OFF-07: the inputs of `resolveTaxSettings` over time
+(`{tax, currency, country}`), written by a trigger on every change.
+In force at t = the newest row with effective_at <= t. 30 days; the
+newest row is always kept.'
 }
 
 Table inventory_items {
@@ -3373,6 +3431,10 @@ Ref: franchise_users.franchiseId > franchises.id [delete: Cascade]
 Ref: franchise_users.userId > users.id [delete: Cascade]
 
 Ref: menu_items.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: menu_revisions.restaurantId > restaurants.id [delete: Cascade]
+
+Ref: tax_settings_history.restaurantId > restaurants.id [delete: Cascade]
 
 Ref: inventory_items.restaurantId > restaurants.id [delete: Cascade]
 

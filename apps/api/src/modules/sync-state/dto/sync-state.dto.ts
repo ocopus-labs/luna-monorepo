@@ -35,6 +35,22 @@ export class SyncStateClientDto {
   minVersion: string | null;
 }
 
+export class SyncStateChangesDto {
+  /**
+   * The change feed's head (OFF-02a). Take it **before** refetching the
+   * families (this response, then the refetch), then read
+   * `GET …/pos/changes?since=<cursor>`: changes committed during the refetch
+   * are replayed, never lost. A cursor taken after the refetch can miss them.
+   * Opaque; cursors order as plain strings.
+   */
+  cursor: string;
+  /**
+   * The oldest cursor the feed still serves. A stored cursor below it is
+   * answered 410 `CHANGES_CURSOR_EXPIRED`: refetch every family instead.
+   */
+  minCursor: string;
+}
+
 /**
  * BE-READ-01 (read-layer-brief §5.2): per-family versions, so a device back
  * from a blip refetches only what moved. Numbers and opaque strings only: no
@@ -51,4 +67,6 @@ export class SyncStateResponseDto {
   stations: SyncStateStationsDto;
   capabilities: SyncStateCapabilitiesDto;
   client: SyncStateClientDto;
+  /** OFF-02a: where the POS change feed stands (offline-write-brief §5.5). */
+  changes: SyncStateChangesDto;
 }

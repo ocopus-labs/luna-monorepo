@@ -104,6 +104,10 @@ const state = (over: Partial<SyncState> = {}): SyncState => ({
   stations: { version: '3-100' },
   capabilities: { hash: 'h1' },
   client: { minVersion: null },
+  changes: {
+    cursor: '00000000000000004242.0000000000000000000',
+    minCursor: '00000000000000000000.0000000000000000000',
+  },
   ...over,
 });
 

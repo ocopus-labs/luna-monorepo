@@ -112,6 +112,8 @@ function makeService(seed: MenuData = blob()) {
   const db = { categories: structuredClone(seed) };
   const tx = {
     $queryRawUnsafe: jest.fn().mockResolvedValue([]),
+    // OFF-02a: change_log + menu_revisions rows in the same transaction.
+    $executeRaw: jest.fn().mockResolvedValue(1),
     menuItem: {
       findUnique: jest.fn(() => ({
         categories: structuredClone(db.categories),
