@@ -4,8 +4,11 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
   UnprocessableEntityException,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -72,7 +75,10 @@ const FIFO_SCAN_LIMIT = 5000;
 export class LoyaltyService {
   private readonly logger = new Logger(LoyaltyService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   // ==================== PROGRAMME ====================
 
@@ -121,54 +127,65 @@ export class LoyaltyService {
     }
     // Read-modify-write under the business row lock, so a parallel save of
     // another settings section can't be lost (see business-settings.util).
-    return this.prisma.$transaction(async (tx) => {
-      const existingSettings = await readSettingsForUpdate(tx, businessId);
-      assertSettingsVersion(existingSettings, 'loyalty', expectedVersion);
-      const current = readLoyaltySettings(existingSettings);
+    return this.prisma
+      .$transaction(async (tx) => {
+        const existingSettings = await readSettingsForUpdate(tx, businessId);
+        assertSettingsVersion(existingSettings, 'loyalty', expectedVersion);
+        const current = readLoyaltySettings(existingSettings);
 
-      const next: LoyaltySettings = {
-        enabled: updates.enabled ?? current.enabled,
-        pointsPerUnit: updates.pointsPerUnit ?? current.pointsPerUnit,
-        redemptionRate: updates.redemptionRate ?? current.redemptionRate,
-        minimumRedemption:
-          updates.minimumRedemption ?? current.minimumRedemption,
-        pointsExpiryDays:
-          input.pointsExpiryDays !== undefined
-            ? input.pointsExpiryDays
-            : (current.pointsExpiryDays ?? null),
-        redemption: {
-          enabled: input.redemption?.enabled ?? current.redemption.enabled,
-          maxPctOfBill:
-            input.redemption?.maxPctOfBill ?? current.redemption.maxPctOfBill,
-          oncePerDay:
-            input.redemption?.oncePerDay ?? current.redemption.oncePerDay,
-        },
-      };
+        const next: LoyaltySettings = {
+          enabled: updates.enabled ?? current.enabled,
+          pointsPerUnit: updates.pointsPerUnit ?? current.pointsPerUnit,
+          redemptionRate: updates.redemptionRate ?? current.redemptionRate,
+          minimumRedemption:
+            updates.minimumRedemption ?? current.minimumRedemption,
+          pointsExpiryDays:
+            input.pointsExpiryDays !== undefined
+              ? input.pointsExpiryDays
+              : (current.pointsExpiryDays ?? null),
+          redemption: {
+            enabled: input.redemption?.enabled ?? current.redemption.enabled,
+            maxPctOfBill:
+              input.redemption?.maxPctOfBill ?? current.redemption.maxPctOfBill,
+            oncePerDay:
+              input.redemption?.oncePerDay ?? current.redemption.oncePerDay,
+          },
+        };
 
-      const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, loyalty: next },
-        ['loyalty'],
-      );
-      await tx.restaurant.update({
-        where: { id: businessId },
-        data: { settings: nextSettings as object },
+        const nextSettings = bumpSettingsVersions(
+          { ...existingSettings, loyalty: next },
+          ['loyalty'],
+        );
+        await tx.restaurant.update({
+          where: { id: businessId },
+          data: { settings: nextSettings as object },
+        });
+        // A programme always has tiers (Silver 0 / Gold 2,000 / Platinum 5,000).
+        if (next.enabled) await this.ensureTiers(tx, businessId);
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'loyalty.settings_updated',
+            resource: 'loyalty',
+            details: {
+              changes: { ...updates, redemption: input.redemption },
+            } as object,
+          },
+        });
+        return { ...next, version: settingsVersionOf(nextSettings, 'loyalty') };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.eventEmitter,
+          businessId,
+          { versions: { loyalty: saved.version } },
+          ['loyalty'],
+        );
+        return saved;
       });
-      // A programme always has tiers (Silver 0 / Gold 2,000 / Platinum 5,000).
-      if (next.enabled) await this.ensureTiers(tx, businessId);
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'loyalty.settings_updated',
-          resource: 'loyalty',
-          details: {
-            changes: { ...updates, redemption: input.redemption },
-          } as object,
-        },
-      });
-      return { ...next, version: settingsVersionOf(nextSettings, 'loyalty') };
-    });
   }
 
   /** Seed the default tiers when a business has none. Idempotent. */

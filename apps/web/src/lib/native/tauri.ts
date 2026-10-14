@@ -4,6 +4,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { KioskStatus } from '@ocopus/capacitor-device';
 import {
   tauriPrintTransport,
+  type BridgeValue,
+  type NativeStoreBridge,
   type NativeDeviceBridge,
   type NativeDeviceKeyInfo,
   type NativePrintTransport,
@@ -61,6 +63,21 @@ export function deviceBridge(): NativeDeviceBridge {
     },
     clearDeviceKey: () => invoke('device_key_clear'),
     sign: ({ payload }) => invoke<{ signature: string }>('device_sign', { payload }),
+  };
+}
+
+/**
+ * The local store (OFF-01, read-layer-brief §4.7): `ocopus-store`, SQLCipher
+ * in the app's data folder with its key in Windows Credential Manager. Only
+ * allow-listed statement ids cross; the SQL lives in Rust.
+ */
+export function storeBridge(): NativeStoreBridge {
+  return {
+    open: () => invoke('store_open'),
+    run: async (id, params) =>
+      (await invoke<{ rows: BridgeValue[][] }>('store_run', { id, params })).rows,
+    batch: (steps) => invoke('store_batch', { steps }),
+    close: () => invoke('store_close'),
   };
 }
 

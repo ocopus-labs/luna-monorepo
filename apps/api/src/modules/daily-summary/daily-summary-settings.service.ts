@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import {
   DAILY_SUMMARY_RECIPIENT_CAPS,
   DAILY_SUMMARY_SECTIONS,
@@ -42,6 +44,7 @@ export class DailySummarySettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly whatsapp: WhatsappProvider,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async get(
@@ -124,6 +127,13 @@ export class DailySummarySettingsService {
           enabledFeatures: row.enabledFeatures ?? [],
         };
       });
+    // After commit: other devices reload (BE-READ-03).
+    emitSettingsChanged(
+      this.eventEmitter,
+      restaurantId,
+      { versions: { notifications: version } },
+      ['notifications'],
+    );
     return this.view(next, version, timeZone, enabledFeatures, actor);
   }
 

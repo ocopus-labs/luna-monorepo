@@ -217,7 +217,11 @@ try {
       }
       step('Gradle: plugin unit tests');
       gradle(
-        [':ocopus-capacitor-device:testDebugUnitTest', ':ocopus-capacitor-print:testDebugUnitTest'],
+        [
+          ':ocopus-capacitor-device:testDebugUnitTest',
+          ':ocopus-capacitor-print:testDebugUnitTest',
+          ':ocopus-capacitor-store:testDebugUnitTest',
+        ],
         env,
       );
       break;

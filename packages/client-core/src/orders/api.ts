@@ -138,19 +138,34 @@ export async function fetchActiveOrders(
   businessId: string,
   options: { stationId?: string | null; kitchen?: boolean } = {},
 ): Promise<OrderView[]> {
+  const raw = await fetchActiveOrdersRaw(client, businessId, options);
+  return options.kitchen ? kdsOrdersSelect(raw) : parseOrderList(raw);
+}
+
+/**
+ * `GET …/orders/active` as sent. The KDS board caches this raw DTO (class A,
+ * persisted through `toPersistedOrder`) and parses in `select`: the parsed
+ * `OrderView` copies the guest name into `customerName`, which no projection
+ * of the wire shape would know to drop (read-layer-brief §4.3).
+ */
+export async function fetchActiveOrdersRaw(
+  client: PolicyClient,
+  businessId: string,
+  options: { stationId?: string | null; kitchen?: boolean } = {},
+): Promise<unknown> {
   const query: { stationId?: string; excludePendingApproval?: boolean } = {};
   if (options.stationId) query.stationId = options.stationId;
   if (options.kitchen) query.excludePendingApproval = true;
-  const orders = parseOrderList(
-    await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/orders/active', {
-        params: { path: path(businessId), query: query as never },
-      }),
-    ),
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/orders/active', {
+      params: { path: path(businessId), query: query as never },
+    }),
   );
-  // Belt and braces for Q53: never render an unapproved order as a ticket.
-  return options.kitchen ? orders.filter((o) => o.status !== 'pending_approval') : orders;
 }
+
+/** `select` for the KDS board: parsed, and never an unapproved order (Q53). */
+export const kdsOrdersSelect = (raw: unknown): OrderView[] =>
+  parseOrderList(raw).filter((o) => o.status !== 'pending_approval');
 
 export async function fetchOrders(
   client: PolicyClient,
@@ -272,14 +287,20 @@ export async function fetchStations(
   client: PolicyClient,
   businessId: string,
 ): Promise<KitchenStation[]> {
-  return parseStations(
-    await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/kitchen-stations', {
-        params: { path: path(businessId) },
-      }),
-    ),
+  return parseStations(await fetchStationsRaw(client, businessId));
+}
+
+/** `GET …/kitchen-stations` as sent (class A). */
+export async function fetchStationsRaw(client: PolicyClient, businessId: string): Promise<unknown> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/kitchen-stations', {
+      params: { path: path(businessId) },
+    }),
   );
 }
+
+/** `select` for {@link fetchStationsRaw}. */
+export const stationsSelect = (raw: unknown): KitchenStation[] => parseStations(raw);
 
 export async function fetchDisplayQueue(client: PolicyClient, slug: string): Promise<DisplayQueue> {
   return parseDisplayQueue(

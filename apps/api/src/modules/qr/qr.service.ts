@@ -8,7 +8,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { emitTableUpdated } from 'src/lib/events';
+import { emitSettingsChanged, emitTableUpdated } from 'src/lib/events';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -56,49 +56,60 @@ export class QrService {
   ): Promise<UpiSettings & { version: number }> {
     const { expectedVersion, ...updates } = input;
     // Read-modify-write under the business row lock (business-settings.util).
-    return this.prisma.$transaction(async (tx) => {
-      const existingSettings = await readSettingsForUpdate(tx, businessId);
-      assertSettingsVersion(existingSettings, 'upi', expectedVersion);
-      const currentUpi = {
-        ...DEFAULT_UPI_SETTINGS,
-        ...(existingSettings?.upi as Partial<UpiSettings>),
-      };
+    return this.prisma
+      .$transaction(async (tx) => {
+        const existingSettings = await readSettingsForUpdate(tx, businessId);
+        assertSettingsVersion(existingSettings, 'upi', expectedVersion);
+        const currentUpi = {
+          ...DEFAULT_UPI_SETTINGS,
+          ...(existingSettings?.upi as Partial<UpiSettings>),
+        };
 
-      const newUpi: UpiSettings = {
-        ...currentUpi,
-        ...updates,
-      };
+        const newUpi: UpiSettings = {
+          ...currentUpi,
+          ...updates,
+        };
 
-      // `version` is response-only; never store it inside the section.
-      delete (newUpi as Partial<{ version: number }>).version;
-      const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, upi: newUpi },
-        ['upi'],
-      );
-      await tx.restaurant.update({
-        where: { id: businessId },
-        data: { settings: nextSettings as object },
+        // `version` is response-only; never store it inside the section.
+        delete (newUpi as Partial<{ version: number }>).version;
+        const nextSettings = bumpSettingsVersions(
+          { ...existingSettings, upi: newUpi },
+          ['upi'],
+        );
+        await tx.restaurant.update({
+          where: { id: businessId },
+          data: { settings: nextSettings as object },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'upi.settings_updated',
+            resource: 'upi',
+            // The VPA is often `phone@bank`: record that it changed, not what.
+            details: {
+              changes: {
+                ...updates,
+                ...(updates.vpa !== undefined
+                  ? { vpa: undefined, vpaChanged: true }
+                  : {}),
+              },
+            } as object,
+          },
+        });
+        return { ...newUpi, version: settingsVersionOf(nextSettings, 'upi') };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.eventEmitter,
+          businessId,
+          { versions: { upi: saved.version } },
+          ['upi'],
+        );
+        return saved;
       });
-
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'upi.settings_updated',
-          resource: 'upi',
-          // The VPA is often `phone@bank`: record that it changed, not what.
-          details: {
-            changes: {
-              ...updates,
-              ...(updates.vpa !== undefined
-                ? { vpa: undefined, vpaChanged: true }
-                : {}),
-            },
-          } as object,
-        },
-      });
-      return { ...newUpi, version: settingsVersionOf(nextSettings, 'upi') };
-    });
   }
 
   async generatePaymentQr(

@@ -1,0 +1,39 @@
+{
+  "$comment": "The native store's named-statement allow-list (read-layer-brief §4.7, native-apps-brief §4.4, OFF-01). The only SQL the Tauri (ocopus-store, Rust) and Capacitor (@ocopus/capacitor-store, Kotlin) stores run: both compile this file in and reject any other id. The webview sends an id and typed parameters, never SQL. Param/column types: text, int, blob (base64 over the bridge). Placeholders are positional (?1..?n). Edit here only; client-core/test/native-store.test.ts runs the TS conformance suite against this exact SQL.",
+  "version": 1,
+  "migrations": [
+    "CREATE TABLE IF NOT EXISTS kv (ns TEXT NOT NULL, key TEXT NOT NULL, schema INTEGER NOT NULL, buster TEXT NOT NULL, written_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, codec TEXT NOT NULL, bytes INTEGER NOT NULL, payload BLOB NOT NULL, meta TEXT, PRIMARY KEY (ns, key)) WITHOUT ROWID"
+  ],
+  "statements": {
+    "kv.get": {
+      "sql": "SELECT schema, buster, written_at, expires_at, codec, bytes, payload, meta FROM kv WHERE ns = ?1 AND key = ?2",
+      "params": ["text", "text"],
+      "columns": ["int", "text", "int", "int", "text", "int", "blob", "text"]
+    },
+    "kv.put": {
+      "sql": "INSERT INTO kv (ns, key, schema, buster, written_at, expires_at, codec, bytes, payload, meta) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10) ON CONFLICT (ns, key) DO UPDATE SET schema = excluded.schema, buster = excluded.buster, written_at = excluded.written_at, expires_at = excluded.expires_at, codec = excluded.codec, bytes = excluded.bytes, payload = excluded.payload, meta = excluded.meta",
+      "params": ["text", "text", "int", "text", "int", "int", "text", "int", "blob", "text"],
+      "columns": []
+    },
+    "kv.del": {
+      "sql": "DELETE FROM kv WHERE ns = ?1 AND key = ?2",
+      "params": ["text", "text"],
+      "columns": []
+    },
+    "kv.keys": {
+      "sql": "SELECT key FROM kv WHERE ns = ?1 ORDER BY key",
+      "params": ["text"],
+      "columns": ["text"]
+    },
+    "kv.namespaces": {
+      "sql": "SELECT ns, COUNT(*), COALESCE(SUM(bytes), 0) FROM kv GROUP BY ns ORDER BY ns",
+      "params": [],
+      "columns": ["text", "int", "int"]
+    },
+    "kv.clear_ns": {
+      "sql": "DELETE FROM kv WHERE ns = ?1",
+      "params": ["text"],
+      "columns": []
+    }
+  }
+}

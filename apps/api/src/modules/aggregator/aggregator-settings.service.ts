@@ -1,4 +1,6 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import {
   AGGREGATOR_CHANNEL_INFO,
   aggregatorSettingsOf,
@@ -35,7 +37,10 @@ const readsRevenue = (role: string | null | undefined) =>
  */
 @Injectable()
 export class AggregatorSettingsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   async get(
     restaurantId: string,
@@ -127,6 +132,13 @@ export class AggregatorSettingsService {
         version: settingsVersionOf(saved, 'aggregators'),
       };
     });
+    // After commit: other devices reload (BE-READ-03).
+    emitSettingsChanged(
+      this.eventEmitter,
+      restaurantId,
+      { versions: { aggregators: version } },
+      ['aggregators'],
+    );
     return AggregatorSettingsService.view(next, version, actor.role);
   }
 

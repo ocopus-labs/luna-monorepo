@@ -8,6 +8,7 @@ import {
   type StoredEntry,
   type Usage,
 } from './store';
+import type { UserKeyVault } from './cipher';
 
 /** The one IndexedDB database of the local store (read-layer-brief §4.6). */
 export const LOCAL_DB_NAME = 'ocopus-local';
@@ -22,7 +23,7 @@ interface LocalDb extends DBSchema {
   /** Per-namespace bookkeeping (usage, role, last opened); filled by the read cache. */
   meta: { key: string; value: { ns: string } & Record<string, unknown> };
   /** Per-user non-extractable `CryptoKey`s for the value cipher (§4.5, part B). */
-  'device-keys': { key: string; value: { userId: string; key: unknown } };
+  'device-keys': { key: string; value: { userId: string; key: CryptoKey } };
 }
 
 /** Upper bound for a prefix key range. */
@@ -44,7 +45,12 @@ export interface IdbAdapterOptions {
  * An upgrade from an older {@link READ_SCHEMA} drops the read-cache rows
  * instead of migrating them: they are disposable (A1).
  */
-export function createIdbAdapter(opts: IdbAdapterOptions = {}): StorageAdapter {
+export interface IdbAdapter extends StorageAdapter {
+  /** The per-user value keys (`device-keys`), for the read cache's cipher. */
+  readonly keyVault: UserKeyVault;
+}
+
+export function createIdbAdapter(opts: IdbAdapterOptions = {}): IdbAdapter {
   const name = opts.name ?? LOCAL_DB_NAME;
   let db: IDBPDatabase<LocalDb> | null = null;
 
@@ -76,7 +82,20 @@ export function createIdbAdapter(opts: IdbAdapterOptions = {}): StorageAdapter {
   return {
     kind: 'idb',
     durable: false,
-    atRest: 'none',
+    // Values are sealed by the read cache's per-user AES-GCM key (§9.3).
+    atRest: 'webcrypto-values',
+
+    keyVault: {
+      async get(userId) {
+        return (await handle().get('device-keys', userId))?.key;
+      },
+      async put(userId, key) {
+        await handle().put('device-keys', { userId, key });
+      },
+      async delete(userId) {
+        await handle().delete('device-keys', userId);
+      },
+    },
 
     async open() {
       if (db) return;

@@ -26,7 +26,7 @@ import { toast } from '@ocopus/ui';
 import { publicEnv } from '$lib/env';
 import { IS_SPA } from '$lib/platform';
 import { apiFetch, bearerTransport } from './transport';
-import { wipeAllUsersLocal } from '$lib/local/store';
+import { lockLocal, wipeAllUsersLocal } from '$lib/local/store';
 import { clearServiceWorkerRuntime } from '$lib/pwa/clear-runtime';
 
 /**
@@ -49,9 +49,10 @@ export function browserStaffClient(): PolicyClient {
     baseUrl: publicEnv().PUBLIC_API_BASE,
     fetch: apiFetch(),
     onUnauthorized: () => {
-      window.location.assign(
-        loginUrl(returnToFromUrl(new URL(window.location.href)), 'session-expired'),
-      );
+      const to = loginUrl(returnToFromUrl(new URL(window.location.href)), 'session-expired');
+      // The device read cache is locked, not wiped: the same user gets an
+      // instant warm boot after signing in again (read-layer-brief §9.2).
+      void lockLocal().finally(() => window.location.assign(to));
     },
     // A 503 MAINTENANCE (FND-FR-26, D17): super admins never get one; inside
     // the console it would only be a stale state, so stay there.

@@ -8,6 +8,7 @@ export {
   type ApiClientOptions,
 } from './client';
 export type { ErrorCode } from '@ocopus/domain/browser';
+export { READ_CACHE_SCHEMA_HASH } from './read-cache-version';
 
 import type { components } from './schema';
 

@@ -4,7 +4,7 @@ A Tauri 2 shell around the TAURI-02 SPA build (`apps/web/build-spa`), the same a
 
 ## Build
 
-Needs Node 24, pnpm 10, Rust stable (MSVC) with the Visual Studio C++ build tools, and WebView2 (Windows 10 1803+ and 11 ship it).
+Needs Node 24, pnpm 10, Rust stable (MSVC) with the Visual Studio C++ build tools, WebView2 (Windows 10 1803+ and 11 ship it), and a **Windows-native Perl** (Strawberry Perl) on `PATH`: the local store's SQLCipher builds a vendored OpenSSL, whose `Configure` refuses Git Bash's MSYS perl. GitHub's Windows runners have Strawberry Perl; locally, install it or put a portable copy's `perl\bin` first on `PATH` for the build.
 
 ```sh
 # SPA (turbo builds it first), then the release app + NSIS (per-machine) and MSI installers
@@ -53,6 +53,7 @@ The API must list the app's origin: `NATIVE_APP_ORIGINS=https://tauri.localhost`
 - **Printing.** LAN targets must be private/loopback/link-local addresses (a hostname must resolve only to those, and the checked address is the one connected to), on a port ≥ 1024; installed printers must be in Windows' printer list; jobs are capped at 1 MiB; one job at a time.
 - **Browser sign-in.** `open_auth_url` opens only the compiled-in API origin. The callback is `ocopus://auth/callback`; `ocopus://` links are filtered in Rust (scheme, length) and again in `resolveDeepLink` (`pair`, `invite`, `auth/callback` only).
 - **Save dialog.** `save_file` sanitises the name (no path, no reserved names), caps at 50 MB, and writes only where the person picked.
+- **Local store (`ocopus-store`, OFF-01).** `src/store.rs`: one SQLCipher database (`<local app data>/ocopus-store/local.db`) with a random raw 256-bit key in Credential Manager (`store-key`). The page calls `store_open` / `store_run { id, params }` / `store_batch { steps }` / `store_close` with ids from the named-statement allow-list `packages/client-core/local-store/statements.json` (compiled in with `include_str!`); there is no generic SQL command, and ill-typed parameters are refused (`STORE_BAD_CALL`). It holds the device read cache (warm boot of the till and KDS; read-layer-brief §4.7) and nothing that can't be downloaded again: a key that no longer opens the file starts a fresh store.
 
 ## Kiosk, autostart, single instance
 

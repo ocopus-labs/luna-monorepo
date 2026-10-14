@@ -39,6 +39,10 @@
     "allow-kiosk-stop",
     "allow-kiosk-set-keep-awake",
     "allow-update-check",
-    "allow-update-install"
+    "allow-update-install",
+    "allow-store-open",
+    "allow-store-run",
+    "allow-store-batch",
+    "allow-store-close"
   ]
 }

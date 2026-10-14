@@ -22,11 +22,14 @@
     promotionErrorMessage,
     setContext,
     fetchFavorites,
-    fetchOpenOrders,
+    fetchOpenOrdersRaw,
     fetchPosCustomer,
-    fetchPosMenu,
+    fetchPosMenuRaw,
     fetchPosOrder,
-    fetchPosTables,
+    fetchPosTablesRaw,
+    openOrdersSelect,
+    posMenuSelect,
+    posTablesSelect,
     fetchOnlineApps,
     settingsKeys,
     flagLine,
@@ -74,6 +77,8 @@
     type TileDensitySetting,
   } from '@ocopus/client-core';
   import { createQuery, useQueryClient } from '@ocopus/client-core/svelte';
+  import { persisted } from '$lib/local/persisted';
+  import { useSavedLabel } from '$lib/local/saved-label.svelte';
   import {
     Alert,
     Button,
@@ -211,33 +216,60 @@
   const showKeys = $derived(desk.current && (!coarse.current || usedKeyboard));
 
   // ── Reads ─────────────────────────────────────────────────────────────
-  const menuQuery = createQuery(() => ({
-    queryKey: posKeys.menu(businessId),
-    queryFn: () => fetchPosMenu(client, businessId, currency),
-    staleTime: 30_000,
-  }));
-  const favoritesQuery = createQuery(() => ({
-    queryKey: posKeys.favorites(businessId),
-    queryFn: () => fetchFavorites(client, businessId),
-    staleTime: 30_000,
-  }));
+  // Class A (read-layer-brief §3): the raw wire DTO is cached and persisted
+  // on this device (projected: no guest contact or name, no cost), and the
+  // till's view is parsed in `select`. A warm boot paints from the device
+  // while the network refetches.
+  const menuQuery = createQuery(() =>
+    persisted(
+      {
+        queryKey: posKeys.menu(businessId),
+        queryFn: () => fetchPosMenuRaw(client, businessId),
+        select: posMenuSelect(currency),
+        staleTime: 30_000,
+      },
+      queryClient,
+    ),
+  );
+  const favoritesQuery = createQuery(() =>
+    persisted(
+      {
+        queryKey: posKeys.favorites(businessId),
+        queryFn: () => fetchFavorites(client, businessId),
+        staleTime: 30_000,
+      },
+      queryClient,
+    ),
+  );
 
   type Panel = 'menu' | 'modifiers' | 'payment' | 'success' | 'tables' | 'orders';
   let panel = $state<Panel>('menu');
 
-  const tablesQuery = createQuery(() => ({
-    queryKey: posKeys.tables(businessId),
-    queryFn: () => fetchPosTables(client, businessId, currency),
-    enabled: access.tables && (panel === 'tables' || register.cart.tableId !== null),
-    staleTime: 0,
-  }));
-  const openOrdersQuery = createQuery(() => ({
-    queryKey: posKeys.openOrders(businessId),
-    queryFn: () => fetchOpenOrders(client, businessId),
-    enabled: access.openOrders,
-    staleTime: 15_000,
-    refetchInterval: 60_000,
-  }));
+  const tablesQuery = createQuery(() =>
+    persisted(
+      {
+        queryKey: posKeys.tables(businessId),
+        queryFn: () => fetchPosTablesRaw(client, businessId),
+        select: posTablesSelect(currency),
+        enabled: access.tables && (panel === 'tables' || register.cart.tableId !== null),
+        staleTime: 0,
+      },
+      queryClient,
+    ),
+  );
+  const openOrdersQuery = createQuery(() =>
+    persisted(
+      {
+        queryKey: posKeys.openOrders(businessId),
+        queryFn: () => fetchOpenOrdersRaw(client, businessId),
+        select: openOrdersSelect,
+        enabled: access.openOrders,
+        staleTime: 15_000,
+        refetchInterval: 60_000,
+      },
+      queryClient,
+    ),
+  );
   const customerQuery = createQuery(() => ({
     queryKey: posKeys.customer(businessId, register.cart.customerId ?? ''),
     queryFn: () => fetchPosCustomer(client, businessId, register.cart.customerId!),
@@ -270,6 +302,24 @@
     access.sell &&
       ((appChannels === null ? !onlineAppsQuery.isError : appChannels.length > 0) ||
         (onlineAppsQuery.data?.canEdit ?? false)),
+  );
+
+  // "Offline · saved 10:42" when the till shows device data (read-layer-brief §5.5).
+  const saved = useSavedLabel(
+    () => [
+      { key: posKeys.menu(businessId), volatile: false, failed: menuQuery.isError },
+      ...(access.openOrders
+        ? [
+            {
+              key: posKeys.openOrders(businessId),
+              volatile: true,
+              failed: openOrdersQuery.isError,
+            },
+          ]
+        : []),
+    ],
+    () => online,
+    () => page.timezone,
   );
 
   const menu = $derived(menuQuery.data ?? null);
@@ -1744,21 +1794,22 @@
             variant="till"
           />
         {/if}
-        {#if desk.current || !online}
+        {#if desk.current || !online || saved.current}
+          {@const healthy = online && !saved.current}
           <span
             class={cn(
               'inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium',
-              online
+              healthy
                 ? 'bg-success-soft text-success-soft-foreground'
                 : 'bg-warning-soft text-warning-soft-foreground',
             )}
             role="status"
           >
             <span
-              class={cn('size-1.5 rounded-full', online ? 'bg-success' : 'bg-warning')}
+              class={cn('size-1.5 rounded-full', healthy ? 'bg-success' : 'bg-warning')}
               aria-hidden="true"
             ></span>
-            {online ? 'Online' : 'Offline'}
+            {saved.current?.text ?? (online ? 'Online' : 'Offline')}
           </span>
         {/if}
         {#if desk.current}
@@ -1778,6 +1829,14 @@
         <Icon name="wifi-off" size={16} class="mr-1.5 inline" />Offline. You can build the order.
         Sending and payments wait for the connection.
       </div>
+    {/if}
+    {#if saved.current?.note && !offlineLong}
+      <p
+        class="shrink-0 border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
+        role="status"
+      >
+        <Icon name="info" size={16} class="mr-1.5 inline" />{saved.current.note}
+      </p>
     {/if}
 
     <!-- One-time install hint (pwa-brief §5.1): never over an open sale. -->

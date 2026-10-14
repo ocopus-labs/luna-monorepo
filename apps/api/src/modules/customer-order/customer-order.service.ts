@@ -1,5 +1,6 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import {
@@ -266,47 +267,58 @@ export class CustomerOrderService {
     const dto = withoutLegacyOrderingKeys(sent);
     // Read-modify-write under the business row lock (business-settings.util):
     // the online-ordering screen writes the same `ordering` key.
-    return this.prisma.$transaction(async (tx) => {
-      const existingSettings = await readSettingsForUpdate(tx, businessId);
-      assertSettingsVersion(existingSettings, 'qrOrdering', expectedVersion);
-      // Only what is stored plus what was sent is written: persisting the
-      // defaults would pin them, so a later default change (BE-OO-25's
-      // `qrRequireSeated`, now off) would never reach this business.
-      // A save also drops any stored legacy prepay key (inert since BE-QR-02).
-      const storedOrdering = {
-        ...withoutLegacyOrderingKeys(
-          existingSettings?.ordering as Partial<OrderingSettings>,
-        ),
-        ...dto,
-      };
-      const newOrdering: OrderingSettings = {
-        ...DEFAULT_ORDERING_SETTINGS,
-        ...storedOrdering,
-      };
+    return this.prisma
+      .$transaction(async (tx) => {
+        const existingSettings = await readSettingsForUpdate(tx, businessId);
+        assertSettingsVersion(existingSettings, 'qrOrdering', expectedVersion);
+        // Only what is stored plus what was sent is written: persisting the
+        // defaults would pin them, so a later default change (BE-OO-25's
+        // `qrRequireSeated`, now off) would never reach this business.
+        // A save also drops any stored legacy prepay key (inert since BE-QR-02).
+        const storedOrdering = {
+          ...withoutLegacyOrderingKeys(
+            existingSettings?.ordering as Partial<OrderingSettings>,
+          ),
+          ...dto,
+        };
+        const newOrdering: OrderingSettings = {
+          ...DEFAULT_ORDERING_SETTINGS,
+          ...storedOrdering,
+        };
 
-      const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, ordering: storedOrdering },
-        ['qrOrdering'],
-      );
-      await tx.restaurant.update({
-        where: { id: businessId },
-        data: { settings: nextSettings as object },
-      });
+        const nextSettings = bumpSettingsVersions(
+          { ...existingSettings, ordering: storedOrdering },
+          ['qrOrdering'],
+        );
+        await tx.restaurant.update({
+          where: { id: businessId },
+          data: { settings: nextSettings as object },
+        });
 
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'ordering.settings_updated',
-          resource: 'ordering',
-          details: { changes: dto } as object,
-        },
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'ordering.settings_updated',
+            resource: 'ordering',
+            details: { changes: dto } as object,
+          },
+        });
+        return {
+          ...newOrdering,
+          version: settingsVersionOf(nextSettings, 'qrOrdering'),
+        };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.events,
+          businessId,
+          { versions: { qrOrdering: saved.version } },
+          ['qrOrdering'],
+        );
+        return saved;
       });
-      return {
-        ...newOrdering,
-        version: settingsVersionOf(nextSettings, 'qrOrdering'),
-      };
-    });
   }
 
   /**

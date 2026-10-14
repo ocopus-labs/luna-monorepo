@@ -14,30 +14,46 @@
     pollSeconds?: number;
     /** "Updated 12:58" for the tooltip. */
     updated?: string | null;
+    /**
+     * The screen is showing data saved on this device ("Offline · saved
+     * 10:42", read-layer-brief §5.5). Replaces the state words; the dot turns
+     * to the warning colour unless the connection is down (destructive).
+     */
+    saved?: string | null;
     compact?: boolean;
     class?: string;
   }
 
-  let { state, pollSeconds, updated = null, compact = false, class: className }: Props = $props();
+  let {
+    state,
+    pollSeconds,
+    updated = null,
+    saved = null,
+    compact = false,
+    class: className,
+  }: Props = $props();
 
   const text = $derived(
-    state === 'live'
-      ? 'Live'
-      : state === 'connecting' || state === 'idle'
-        ? 'Connecting'
-        : state === 'reconnecting'
-          ? pollSeconds
-            ? `Reconnecting · updating every ${pollSeconds} s`
-            : 'Reconnecting'
-          : state === 'offline'
-            ? 'Offline'
-            : 'Live updates off',
+    saved
+      ? saved
+      : state === 'live'
+        ? 'Live'
+        : state === 'connecting' || state === 'idle'
+          ? 'Connecting'
+          : state === 'reconnecting'
+            ? pollSeconds
+              ? `Reconnecting · updating every ${pollSeconds} s`
+              : 'Reconnecting'
+            : state === 'offline'
+              ? 'Offline'
+              : 'Live updates off',
   );
+  // Saved data on a live connection (a refetch failed) is a warning, not "Live".
   const tone = $derived(
-    state === 'live'
-      ? 'bg-success'
-      : state === 'offline' || state === 'refused'
-        ? 'bg-destructive'
+    state === 'offline' || state === 'refused'
+      ? 'bg-destructive'
+      : state === 'live' && !saved
+        ? 'bg-success'
         : 'bg-warning',
   );
 </script>
@@ -54,7 +70,7 @@
       )}
     >
       <span class="relative flex size-2" aria-hidden="true">
-        {#if state === 'live'}<span
+        {#if state === 'live' && !saved}<span
             class="absolute inline-flex size-full animate-ping rounded-full bg-success/50 motion-reduce:hidden"
           ></span>{/if}
         <span class={cn('relative inline-flex size-2 rounded-full', tone)}></span>

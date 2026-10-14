@@ -64,6 +64,40 @@ export function parseCatalogChanged(payload: unknown): CatalogChangedPayload | n
   return { businessId: p.businessId, revision: p.revision, scopes };
 }
 
+/**
+ * A versioned settings save committed (BE-READ-03): `{ businessId, versions,
+ * sections }` with the business's section versions after the save (section
+ * names and numbers only, never values). Screens reload the context; the till
+ * refetches its tender list when `paymentMethods` moved; an open settings
+ * form says someone else saved it.
+ */
+export const SETTINGS_CHANGED_SOCKET_EVENT = 'settings:changed';
+
+export interface SettingsChangedPayload {
+  readonly businessId: string;
+  /** Section → version after the save (`settings.versions`). */
+  readonly versions: Readonly<Record<string, number>>;
+  /** The sections this save moved. */
+  readonly sections: readonly string[];
+}
+
+/** Parse a `settings:changed` payload from the wire; null when it isn't one. */
+export function parseSettingsChanged(payload: unknown): SettingsChangedPayload | null {
+  if (!payload || typeof payload !== 'object') return null;
+  const p = payload as { businessId?: unknown; versions?: unknown; sections?: unknown };
+  if (typeof p.businessId !== 'string') return null;
+  const versions: Record<string, number> = {};
+  if (p.versions && typeof p.versions === 'object' && !Array.isArray(p.versions)) {
+    for (const [k, v] of Object.entries(p.versions as Record<string, unknown>)) {
+      if (typeof v === 'number' && Number.isFinite(v)) versions[k] = v;
+    }
+  }
+  const sections = Array.isArray(p.sections)
+    ? p.sections.filter((s): s is string => typeof s === 'string')
+    : [];
+  return { businessId: p.businessId, versions, sections };
+}
+
 // ── Order projections ─────────────────────────────────────────────────────
 
 /**
@@ -98,7 +132,21 @@ export const PERSISTED_ORDER_DROPPED_FIELDS = [
   'delivery',
   'payments',
   'receiptDeliveries',
+  // The audit trail repeats the guest's name, a delivery address and payment
+  // ids in its `details` (QR, online and gateway entries).
+  'auditTrail',
+  // Device and replay fingerprints no other device needs.
+  'qrDeviceHash',
+  'idempotencyKey',
+  'idempotencyHash',
 ] as const;
+
+/**
+ * The only fields of an included `table` a stored order keeps: the full row
+ * carries the QR token (`qrToken`, `qrCode`), the session PIN and its
+ * device HMACs.
+ */
+export const PERSISTED_ORDER_TABLE_FIELDS = ['id', 'tableNumber', 'displayName'] as const;
 
 /** The only fields of an included `staff` member a device may store ("taken by"). */
 export const PERSISTED_STAFF_FIELDS = ['id', 'name'] as const;
@@ -115,7 +163,7 @@ export const PERSISTED_CUSTOMER_FIELDS = ['id'] as const;
  * copy made under the old rule is dropped (part of the read-cache buster,
  * brief §4.2).
  */
-export const READ_PROJECTION_VERSION = 1;
+export const READ_PROJECTION_VERSION = 2;
 
 const pick = (value: unknown, fields: readonly string[]): unknown => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -149,6 +197,7 @@ export function toPersistedOrder<T>(order: T): T {
   const record = copy as Record<string, unknown>;
   for (const field of PERSISTED_ORDER_DROPPED_FIELDS) delete record[field];
   if ('staff' in record) record.staff = pick(record.staff, PERSISTED_STAFF_FIELDS);
+  if ('table' in record) record.table = pick(record.table, PERSISTED_ORDER_TABLE_FIELDS);
   return copy;
 }
 
@@ -164,17 +213,48 @@ export function toPersistedOrders<T>(orders: readonly T[]): T[] {
 // ── Table projection ──────────────────────────────────────────────────────
 
 /**
- * A table as a device may store it (`GET …/tables`): without its
- * `reservations`, which carry guest names, phones and notes. Reservations
- * are memory-only (brief §3, D-R6). The running bill on the session stays:
- * every member may see it (staff money rule). Non-objects pass through.
+ * The only fields of a table a device stores (allow-list). Everything else
+ * stays in memory: `reservations` (guest names, phones, notes; D-R6), the QR
+ * secret (`qrToken`, `qrCode` with the token in its URL), `maintenanceLog`.
  */
+export const PERSISTED_TABLE_FIELDS = [
+  'id',
+  'tableNumber',
+  'displayName',
+  'capacity',
+  'status',
+  'position',
+  'shape',
+  'floorAreaId',
+  'areaId',
+  'isActive',
+  'sortOrder',
+  'currentSession',
+  'updatedAt',
+] as const;
+
+/**
+ * The only fields of a table's `currentSession` a device stores: the running
+ * bill every member may see (staff money rule), never the session PIN or its
+ * device HMACs (`qrPin`, `qrPinDevices`).
+ */
+export const PERSISTED_TABLE_SESSION_FIELDS = [
+  'orderId',
+  'orderNumber',
+  'startedAt',
+  'currentTotal',
+  'itemCount',
+  'partySize',
+] as const;
+
+/** A table as a device may store it (`GET …/tables`). Non-objects pass through. */
 export function toPersistedTable<T>(table: T): T {
   if (!table || typeof table !== 'object' || Array.isArray(table)) return table;
-  const record = table as Record<string, unknown>;
-  if (!('reservations' in record)) return table;
-  const { reservations: _dropped, ...rest } = record;
-  return rest as T;
+  const record = pick(table, PERSISTED_TABLE_FIELDS) as Record<string, unknown>;
+  if (record.currentSession && typeof record.currentSession === 'object') {
+    record.currentSession = pick(record.currentSession, PERSISTED_TABLE_SESSION_FIELDS);
+  }
+  return record as T;
 }
 
 // ── Menu projection ───────────────────────────────────────────────────────

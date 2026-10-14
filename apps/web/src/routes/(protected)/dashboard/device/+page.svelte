@@ -18,6 +18,7 @@
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { detectRuntime } from '@ocopus/client-core';
   import DesktopSettings from '$lib/device/DesktopSettings.svelte';
+  import SavedDataSection from '$lib/device/SavedDataSection.svelte';
   import { publicEnv } from '$lib/env';
   import { IS_SPA } from '$lib/platform';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
@@ -283,3 +284,6 @@
     <DesktopSettings showStartup={!(shared && kioskMode && kiosk)} />
   {/if}
 {/if}
+
+<!-- The device read cache (read-layer-brief §4.9): in a browser and in the apps. -->
+<SavedDataSection />

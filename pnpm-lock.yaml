@@ -431,6 +431,9 @@ importers:
       '@ocopus/capacitor-print':
         specifier: workspace:*
         version: link:../../packages/capacitor-print
+      '@ocopus/capacitor-store':
+        specifier: workspace:*
+        version: link:../../packages/capacitor-store
     devDependencies:
       '@capacitor/cli':
         specifier: 8.5.3
@@ -480,6 +483,9 @@ importers:
       '@ocopus/capacitor-print':
         specifier: workspace:*
         version: link:../../packages/capacitor-print
+      '@ocopus/capacitor-store':
+        specifier: workspace:*
+        version: link:../../packages/capacitor-store
       '@ocopus/client-core':
         specifier: workspace:*
         version: link:../../packages/client-core
@@ -627,6 +633,21 @@ importers:
         version: 6.0.3
 
   packages/capacitor-print:
+    devDependencies:
+      '@capacitor/core':
+        specifier: 8.5.3
+        version: 8.5.3
+      '@ocopus/config':
+        specifier: workspace:*
+        version: link:../config
+      prettier:
+        specifier: ^3.9.9
+        version: 3.9.9
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
+  packages/capacitor-store:
     devDependencies:
       '@capacitor/core':
         specifier: 8.5.3
