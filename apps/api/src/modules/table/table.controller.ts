@@ -15,6 +15,7 @@ import {
   ValidationPipe,
   NotFoundException,
 } from '@nestjs/common';
+import { ApiOkResponse } from '@nestjs/swagger';
 import { Session } from '@thallesp/nestjs-better-auth';
 import { TableService } from './table.service';
 import {
@@ -25,12 +26,17 @@ import {
   EndTableSessionDto,
   AddMaintenanceLogDto,
   BulkCreateTablesDto,
+  TableEnvelopeDto,
+  TableListResponseDto,
 } from './dto';
 import {
   BusinessRoles,
+  CurrentBusinessUser,
   RequireBusinessFeature,
+  type RequestBusinessUser,
   UserSession,
 } from 'src/lib/common';
+import { presentTable, presentTables } from 'src/lib/tables';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import { TableStatus } from './interfaces';
 
@@ -50,6 +56,7 @@ export class TableController {
   )
   async create(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Body() dto: CreateTableDto,
     @Session() session: UserSession,
     @Req() req: any,
@@ -62,7 +69,7 @@ export class TableController {
 
     return {
       message: 'Table created successfully',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 
@@ -74,6 +81,7 @@ export class TableController {
   )
   async bulkCreate(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Body() body: BulkCreateTablesDto,
     @Session() session: UserSession,
   ) {
@@ -86,24 +94,26 @@ export class TableController {
 
     return {
       message: `Created ${tables.length} tables successfully`,
-      tables,
+      tables: presentTables(tables, member.role),
     };
   }
 
   // Not cached: a refetch straight after a write must see it (BE-46).
   @Get()
+  @ApiOkResponse({ type: TableListResponseDto })
   async findAll(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Query('status') status: TableStatus | undefined,
     @Session() session: UserSession,
   ) {
     if (status) {
       const tables = await this.tableService.findByStatus(businessId, status);
-      return { tables };
+      return { tables: presentTables(tables, member.role) };
     }
 
     const tables = await this.tableService.findAll(businessId);
-    return { tables };
+    return { tables: presentTables(tables, member.role) };
   }
 
   @Get('stats')
@@ -116,18 +126,22 @@ export class TableController {
   }
 
   @Get(':id')
+  @ApiOkResponse({ type: TableEnvelopeDto })
   async findById(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
     const table = await this.tableService.findByIdOrFail(businessId, id);
-    return { table };
+    return { table: presentTable(table, member.role) };
   }
 
   @Get('number/:tableNumber')
+  @ApiOkResponse({ type: TableEnvelopeDto })
   async findByTableNumber(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('tableNumber') tableNumber: string,
     @Session() session: UserSession,
   ) {
@@ -140,7 +154,7 @@ export class TableController {
       throw new NotFoundException('Table not found');
     }
 
-    return { table };
+    return { table: presentTable(table, member.role) };
   }
 
   /**
@@ -175,6 +189,7 @@ export class TableController {
   )
   async resumeQr(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Session() session: UserSession,
   ) {
@@ -183,7 +198,10 @@ export class TableController {
       id,
       session.user.id,
     );
-    return { message: 'QR ordering resumed', table };
+    return {
+      message: 'QR ordering resumed',
+      table: presentTable(table, member.role),
+    };
   }
 
   @Patch(':id')
@@ -194,6 +212,7 @@ export class TableController {
   )
   async update(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: UpdateTableDto,
     @Session() session: UserSession,
@@ -208,7 +227,7 @@ export class TableController {
 
     return {
       message: 'Table updated successfully',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 
@@ -221,6 +240,7 @@ export class TableController {
   )
   async updateStatus(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: UpdateTableStatusDto,
     @Session() session: UserSession,
@@ -235,7 +255,7 @@ export class TableController {
 
     return {
       message: 'Table status updated successfully',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 
@@ -248,6 +268,7 @@ export class TableController {
   )
   async startSession(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: StartTableSessionDto,
     @Session() session: UserSession,
@@ -262,7 +283,7 @@ export class TableController {
 
     return {
       message: 'Table session started',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 
@@ -275,6 +296,7 @@ export class TableController {
   )
   async endSession(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: EndTableSessionDto,
     @Session() session: UserSession,
@@ -287,7 +309,7 @@ export class TableController {
 
     return {
       message: 'Table session ended',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 
@@ -299,6 +321,7 @@ export class TableController {
   )
   async addMaintenanceLog(
     @Param('businessId') businessId: string,
+    @CurrentBusinessUser() member: RequestBusinessUser,
     @Param('id') id: string,
     @Body() dto: AddMaintenanceLogDto,
     @Session() session: UserSession,
@@ -313,7 +336,7 @@ export class TableController {
 
     return {
       message: 'Maintenance log added',
-      table,
+      table: presentTable(table, member.role),
     };
   }
 

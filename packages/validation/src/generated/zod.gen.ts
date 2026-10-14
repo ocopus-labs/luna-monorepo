@@ -5253,6 +5253,14 @@ export const zOrderSummaryResponseDto = z.object({
     summary: zOrderSummaryDto
 });
 
+export const zOrderTableDto = z.object({
+    capacity: z.number(),
+    displayName: z.string(),
+    id: z.string(),
+    status: z.string(),
+    tableNumber: z.string()
+});
+
 export const zOrderTaxBreakdownDto = z.object({
     componentTotals: z.record(z.string(), z.number()),
     regime: z.string(),
@@ -5344,7 +5352,7 @@ export const zOrderDetailDto = z.object({
         'preparing',
         'serving'
     ]),
-    table: z.record(z.string(), z.unknown()).nullish(),
+    table: zOrderTableDto.nullish(),
     tableId: z.string().nullish(),
     tableNumber: z.string().nullish(),
     taxRegime: z.enum(['regular', 'ecom_9_5']).optional(),
@@ -8274,6 +8282,11 @@ export const zTablePositionDto = z.object({
     y: z.number().gte(0)
 });
 
+export const zTableQrLinkDto = z.object({
+    generatedAt: z.string().optional(),
+    url: z.string()
+});
+
 export const zTableSeatLayoutDto = z.object({
     benchSides: z.array(z.enum([
         'right',
@@ -8310,6 +8323,54 @@ export const zSaveFloorLayoutDto = z.object({
     expectedVersion: z.number().gte(0),
     fixtures: z.array(zFloorLayoutFixtureDto),
     tables: z.array(zFloorLayoutTableDto)
+});
+
+export const zTableSessionResponseDto = z.object({
+    currentTotal: z.number().nullish(),
+    customerCount: z.number().optional(),
+    itemCount: z.number().optional(),
+    orderId: z.string().optional(),
+    orderNumber: z.string().optional(),
+    partySize: z.number().optional(),
+    qrSeated: z.boolean().optional(),
+    reservationId: z.string().optional(),
+    source: z.string().optional(),
+    staffId: z.string().nullish(),
+    staffName: z.string().nullish(),
+    startedAt: z.string().optional(),
+    waitlistEntryId: z.string().optional()
+});
+
+export const zTableResponseDto = z.object({
+    areaId: z.string().nullable(),
+    callsMutedUntil: z.iso.datetime().nullable(),
+    capacity: z.number(),
+    createdAt: z.iso.datetime(),
+    currentSession: zTableSessionResponseDto.nullable(),
+    dimensions: z.record(z.string(), z.unknown()).nullable(),
+    displayName: z.string(),
+    id: z.string(),
+    maintenanceLog: z.array(z.record(z.string(), z.unknown())),
+    position: z.record(z.string(), z.unknown()),
+    qrCode: zTableQrLinkDto.nullish(),
+    qrPausedAt: z.iso.datetime().nullable(),
+    reservations: z.array(z.record(z.string(), z.unknown())).optional(),
+    restaurantId: z.string(),
+    rotation: z.number(),
+    seatLayout: z.record(z.string(), z.unknown()).nullable(),
+    settings: z.record(z.string(), z.unknown()),
+    shape: z.string(),
+    status: z.string(),
+    tableNumber: z.string(),
+    updatedAt: z.iso.datetime()
+});
+
+export const zTableEnvelopeDto = z.object({
+    table: zTableResponseDto
+});
+
+export const zTableListResponseDto = z.object({
+    tables: z.array(zTableResponseDto)
 });
 
 export const zTableSettingsDto = z.object({
@@ -14458,6 +14519,8 @@ export const zTableControllerFindAllPath = z.object({
     businessId: z.string()
 });
 
+export const zTableControllerFindAllResponse = zTableListResponseDto;
+
 export const zTableControllerCreateBody = zCreateTableDto;
 
 export const zTableControllerCreatePath = z.object({
@@ -14475,6 +14538,8 @@ export const zTableControllerFindByTableNumberPath = z.object({
     tableNumber: z.string()
 });
 
+export const zTableControllerFindByTableNumberResponse = zTableEnvelopeDto;
+
 export const zTableControllerGetStatsPath = z.object({
     businessId: z.string()
 });
@@ -14488,6 +14553,8 @@ export const zTableControllerFindByIdPath = z.object({
     businessId: z.string(),
     id: z.string()
 });
+
+export const zTableControllerFindByIdResponse = zTableEnvelopeDto;
 
 export const zTableControllerUpdateBody = zUpdateTableDto;
 

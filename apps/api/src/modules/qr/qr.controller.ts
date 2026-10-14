@@ -160,8 +160,18 @@ export class QrController {
     );
   }
 
+  /**
+   * The stored code (link + image). MANAGER+, like generate and rotate: the
+   * link carries the table's QR token, which lets a phone order on the table.
+   */
   @Get('table/:tableId')
   @RequireBusinessFeature('qr-ordering')
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
   async getTableQr(
     @Param('businessId') businessId: string,
     @Param('tableId') tableId: string,

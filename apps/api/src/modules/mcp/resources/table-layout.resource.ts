@@ -1,6 +1,6 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { McpContext } from '../interfaces';
-import { redactTableQr } from 'src/lib/tables/table-qr-pin';
+import { toStaffTable } from '@ocopus/domain';
 
 export function registerTableLayoutResource(
   server: McpServer,
@@ -14,9 +14,10 @@ export function registerTableLayoutResource(
         'Table layout with positions, statuses, capacity, and active sessions',
     },
     async () => {
-      // The QR PIN stays out of agent transcripts (BE-OO-26).
+      // The QR link, the session PIN and its device HMACs stay out of agent
+      // transcripts (BE-OO-26): the staff allow-list without `withQr`.
       const tables = (await ctx.tableService.findAll(ctx.businessId)).map((t) =>
-        redactTableQr(t),
+        toStaffTable(t),
       );
       return {
         contents: [

@@ -168,7 +168,7 @@ describe('QR secrets on table reads (review follow-up)', () => {
     id: 't-1',
     currentSession: { startedAt: 'x', qrPin: '4821', qrPinDevices: ['h1'] },
   };
-  it('staff reads keep the PIN and drop the device hashes', () => {
+  it('keepPin keeps the PIN and drops the device hashes', () => {
     expect(redactTableQr(row, true).currentSession).toEqual({
       startedAt: 'x',
       qrPin: '4821',
@@ -180,12 +180,12 @@ describe('QR secrets on table reads (review follow-up)', () => {
       startedAt: 'x',
     });
   });
-  it('findById returns the redacted row', async () => {
+  it('findById drops the PIN and the device hashes (staff use …/qr-pin)', async () => {
     const { service } = world({
       ...seated(),
       currentSession: row.currentSession,
     });
     const t = await service.findById('r-1', 't-1');
-    expect(t?.currentSession).toEqual({ startedAt: 'x', qrPin: '4821' });
+    expect(t?.currentSession).toEqual({ startedAt: 'x' });
   });
 });

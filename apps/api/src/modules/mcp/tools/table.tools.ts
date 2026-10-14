@@ -1,7 +1,7 @@
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { z } from 'zod';
 import { McpContext } from '../interfaces';
-import { redactTableQr } from 'src/lib/tables/table-qr-pin';
+import { toStaffTable } from '@ocopus/domain';
 
 export function registerTableTools(server: McpServer, ctx: McpContext) {
   if (!ctx.hasScope('tables')) return;
@@ -12,9 +12,10 @@ export function registerTableTools(server: McpServer, ctx: McpContext) {
       'List all tables with their current status, capacity, and session info',
       {},
       async () => {
-        // The QR PIN stays out of agent transcripts (BE-OO-26).
+        // The QR link, the session PIN and its device HMACs stay out of agent
+        // transcripts (BE-OO-26): the staff allow-list without `withQr`.
         const result = (await ctx.tableService.findAll(ctx.businessId)).map(
-          (t) => redactTableQr(t),
+          (t) => toStaffTable(t),
         );
         await ctx.audit('table.list', 'table', null);
         return {
@@ -28,7 +29,7 @@ export function registerTableTools(server: McpServer, ctx: McpContext) {
       'Get details of a specific table including current session',
       { tableId: z.string().describe('The table UUID') },
       async ({ tableId }) => {
-        const result = redactTableQr(
+        const result = toStaffTable(
           await ctx.tableService.findByIdOrFail(ctx.businessId, tableId),
         );
         await ctx.audit('table.read', 'table', tableId);

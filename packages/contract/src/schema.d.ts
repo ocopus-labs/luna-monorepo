@@ -7012,6 +7012,10 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /**
+         * The stored code (link + image). MANAGER+, like generate and rotate: the
+         *     link carries the table's QR token, which lets a phone order on the table.
+         */
         get: operations["QrController_getTableQr"];
         put?: never;
         /**
@@ -16303,9 +16307,7 @@ export interface components {
             staffName?: string | null;
             /** @enum {string} */
             status: "active" | "cancelled" | "completed" | "ready" | "refunded" | "pending_approval" | "preparing" | "serving";
-            table?: {
-                [key: string]: unknown;
-            } | null;
+            table?: components["schemas"]["OrderTableDto"] | null;
             tableId?: string | null;
             tableNumber?: string | null;
             /**
@@ -16673,6 +16675,13 @@ export interface components {
         };
         OrderSummaryResponseDto: {
             summary: components["schemas"]["OrderSummaryDto"];
+        };
+        OrderTableDto: {
+            capacity: number;
+            displayName: string;
+            id: string;
+            status: string;
+            tableNumber: string;
         };
         OrderTaxBreakdownDto: {
             /** @description Tax per component (CGST, SGST, IGST, VAT…), keyed by component name. */
@@ -19232,6 +19241,12 @@ export interface components {
             height: number;
             width: number;
         };
+        TableEnvelopeDto: {
+            table: components["schemas"]["TableResponseDto"];
+        };
+        TableListResponseDto: {
+            tables: components["schemas"]["TableResponseDto"][];
+        };
         TablePositionDto: {
             /**
              * @description Deprecated: send `areaId` on the table instead. A name here files the
@@ -19243,12 +19258,74 @@ export interface components {
             x: number;
             y: number;
         };
+        TableQrLinkDto: {
+            generatedAt?: string;
+            url: string;
+        };
+        TableResponseDto: {
+            areaId: string | null;
+            /** Format: date-time */
+            callsMutedUntil: string | null;
+            capacity: number;
+            /** Format: date-time */
+            createdAt: string;
+            currentSession: components["schemas"]["TableSessionResponseDto"] | null;
+            dimensions: {
+                [key: string]: unknown;
+            } | null;
+            displayName: string;
+            id: string;
+            maintenanceLog: {
+                [key: string]: unknown;
+            }[];
+            position: {
+                [key: string]: unknown;
+            };
+            /** @description MANAGER+ only. */
+            qrCode?: components["schemas"]["TableQrLinkDto"] | null;
+            /** Format: date-time */
+            qrPausedAt: string | null;
+            /** @description Today's active bookings (`GET …/tables` only). */
+            reservations?: {
+                [key: string]: unknown;
+            }[];
+            restaurantId: string;
+            rotation: number;
+            seatLayout: {
+                [key: string]: unknown;
+            } | null;
+            settings: {
+                [key: string]: unknown;
+            };
+            shape: string;
+            status: string;
+            tableNumber: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
         TableSeatLayoutDto: {
             benchSides?: ("right" | "left" | "top" | "bottom")[];
             bottom: number;
             left: number;
             right: number;
             top: number;
+        };
+        TableSessionResponseDto: {
+            /** @description Live running total of the session's order; null when unresolvable. */
+            currentTotal?: number | null;
+            customerCount?: number;
+            itemCount?: number;
+            orderId?: string;
+            orderNumber?: string;
+            partySize?: number;
+            qrSeated?: boolean;
+            reservationId?: string;
+            /** @description `manual`, `order`, `reservation` or `waitlist`. */
+            source?: string;
+            staffId?: string | null;
+            staffName?: string | null;
+            startedAt?: string;
+            waitlistEntryId?: string;
         };
         TableSettingsDto: {
             defaultTurnoverTime?: number;
@@ -33928,7 +34005,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TableListResponseDto"];
+                };
             };
         };
     };
@@ -33994,7 +34073,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TableEnvelopeDto"];
+                };
             };
         };
     };
@@ -34033,7 +34114,9 @@ export interface operations {
                 headers: {
                     [name: string]: unknown;
                 };
-                content?: never;
+                content: {
+                    "application/json": components["schemas"]["TableEnvelopeDto"];
+                };
             };
         };
     };

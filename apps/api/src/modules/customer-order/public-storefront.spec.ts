@@ -1085,7 +1085,18 @@ describe('guest routes resolve the tracking token on its unique column', () => {
     expect(order.findUnique).toHaveBeenCalledTimes(1);
     expect(order.findUnique).toHaveBeenCalledWith({
       where: { trackingToken: 'tok' },
-      include: { table: true },
+      // Display columns only: never the QR token or the session PIN.
+      include: {
+        table: {
+          select: {
+            id: true,
+            tableNumber: true,
+            displayName: true,
+            capacity: true,
+            status: true,
+          },
+        },
+      },
     });
     // No tenant-wide scan, and nothing filters `customerInfo`.
     expect(order.findMany).not.toHaveBeenCalled();

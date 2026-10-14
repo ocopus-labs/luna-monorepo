@@ -3,3 +3,4 @@ export * from './table-session.util';
 export * from './floor-area-backfill';
 export * from './floor-area.util';
 export * from './table-qr-pin';
+export * from './table-projection';

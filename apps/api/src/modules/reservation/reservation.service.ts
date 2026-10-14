@@ -26,6 +26,7 @@ import {
   decryptField,
   isEncryptionEnabled,
 } from 'src/lib/crypto';
+import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
 
 const DEFAULT_DURATION = 90; // minutes
 
@@ -197,7 +198,7 @@ export class ReservationService {
         createdBy: userId,
         status: 'pending',
       },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
 
     await this.auditLogService.create(
@@ -262,7 +263,7 @@ export class ReservationService {
     const [reservations, total] = await Promise.all([
       this.prisma.reservation.findMany({
         where,
-        include: { table: true },
+        include: ORDER_TABLE_INCLUDE,
         orderBy: [
           { reservationDate: direction },
           { reservationTime: direction },
@@ -285,7 +286,7 @@ export class ReservationService {
   async findById(restaurantId: string, id: string) {
     const reservation = await this.prisma.reservation.findFirst({
       where: { id, restaurantId },
-      include: { table: true },
+      include: ORDER_TABLE_INCLUDE,
     });
 
     if (!reservation) {

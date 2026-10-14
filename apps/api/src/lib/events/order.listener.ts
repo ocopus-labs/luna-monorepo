@@ -15,6 +15,7 @@ import { PrismaService } from 'src/modules/prisma/prisma.service';
 // The file, not the `src/lib/queues` barrel, which also loads the queue
 // processors and their module graph.
 import { orderEventJobId } from 'src/lib/queues/order-event-job';
+import { ORDER_TABLE_INCLUDE } from 'src/lib/tables/table-projection';
 
 @Injectable()
 export class OrderEventListener {
@@ -46,7 +47,7 @@ export class OrderEventListener {
       if (!orderId) return;
       const order = await this.prisma.order.findFirst({
         where: { id: orderId, restaurantId: event.businessId },
-        include: { table: true },
+        include: ORDER_TABLE_INCLUDE,
       });
       if (!order) return;
       this.orderGateway.emitOrderUpdated(event.businessId, order);
