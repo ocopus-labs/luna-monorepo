@@ -1,0 +1,950 @@
+# Offline writes: outbox, conflicts, numbering, LAN hub (design brief)
+
+Status: **plan, docs only.** This PR changes no app code.
+Date: 2026-10-14.
+
+This brief is the write side of offline mode. It refines and finalises `tauri-offline-brief.md` §3.5–3.9 and §8 (OFF-02..07, LAN-01/02), and `native-apps-brief.md` NAT-12/13. It sits on the merged read layer (`read-layer-brief.md` §16a–16c). The user reviews it before any of these items are built.
+
+Markers:
+
+- **default — confirm**: a default the user must confirm or change.
+- **CA — confirm**: needs the user's chartered accountant.
+- **Legal — confirm**: needs legal input.
+- **Changes Dn**: changes a decision recorded in the Tauri brief (§9 there).
+
+Read for this brief:
+
+- `docs/frontend/design/tauri-offline-brief.md` (all), `read-layer-brief.md` (§2.3, §5, §6.3, §11, §16a–16c), `native-apps-brief.md` (§4.3, §4.4, §7.1, §9 N4).
+- `packages/client-core/src/local/*`, `src/read/*`, `local-store/statements.json`; `apps/desktop/src-tauri/src/store.rs`; `packages/capacitor-store`.
+- `apps/api/src/modules/order/order.service.ts` (`createOrder`, `addItemsToOrder`, `cancelItem`, `bulkUpdateItemStatuses`, `mergeOrders`, `withLockedOrder`, `recordKotPrint`), `order-line-pricing.ts`, `order-table-session.ts`; `payment/payment.service.ts` (`createPayment`, `assignInvoiceNumber`, self-report flow); `tax/utils/invoice-number.ts`; `packages/domain/src/invoice-number.ts`; `lib/common/utils/idempotency.util.ts`; `manager-approval/*`; `cash-drawer/cash-drawer.service.ts`; `order.gateway.ts`; `sync-state/*`; `lib/auth/device-auth.ts`, `packages/domain/src/devices.ts`; `prisma/schema.prisma` (`Device`, `InvoiceCounter`, `ManagerApproval`, `Order`).
+
+Sources are in §20, cited as `[n]`.
+
+---
+
+## 0. Summary
+
+**The model.** Devices record **commands**, not state. Each command is signed by the device at capture, stored in a durable SQLite outbox, applied to a local projection at once, and replayed later in order through one batch endpoint into the **same service methods** the online app uses. The server re-validates everything, deduplicates by command id, and answers each command with `applied`, `replayed`, `applied_with_flags`, `rejected` or `deferred`. There are no merges. The cloud (or, in phase 5, the hub's queue in front of it) is the single writer.
+
+**What this brief decides (details in the sections):**
+
+| # | Decision | Section |
+|---|---|---|
+| W1 | Command log, not state sync. One batch endpoint `POST /business/:id/sync/commands` from day one (rate limits make per-command replay after a long outage unsafe). | §3 |
+| W2 | **Client-minted UUIDv7 ids** for orders, lines and payments on the sync path. No local-to-server id rewrite. **Changes Tauri §3.5 rule 4.** | §3.4 |
+| W3 | Commands are **signed at capture** with the device key over a canonical body, and hash-chained per device. Any session on the device, or the hub, may upload them. | §3.3, §13 |
+| W4 | **Honour the captured price** when it matches a menu revision the server published (a new 30-day menu price book); otherwise re-price and flag. **Changes D15** (write-off becomes the fallback, not the rule). | §4.1 |
+| W5 | A change log written in the order/table/menu transactions, read with an xid-safe cursor; `sync-state` gains `cursor`. The monolithic POS snapshot endpoint (BE-OFF-01) is **dropped**: the read layer already persists those families. | §5 |
+| W6 | Offline grant = a **per-device** signed (Ed25519) token listing which staff may unlock offline and what they may do. Staff unlock with a **device PIN** that never leaves the device. | §6 |
+| W7 | **Numbering: no device invoice series by default.** Offline bills are provisional; the cloud numbers the tax invoice at sync in the main series. Restaurant service is a supply of services, and Rule 47 gives 30 days to issue the invoice; the grant window (≤ 5 days) sits well inside it. Device series (OFF-05b) is built **only if the CA says no**. **Changes D8/D10 (conditional).** **CA — confirm** | §7 |
+| W8 | Offline tenders: cash, standalone card terminal, and UPI recorded as `unverified`. **Not** the self-report flow. No refunds offline. | §8 |
+| W9 | Offline manager approval (OFF-07) = the manager's **own device PIN on that device**, within signed offline caps. The server-held till-PIN hash never ships to devices. **Changes D14.** | §9 |
+| W10 | LAN hub: device trust comes from the **cloud device registry** (keys already registered), not a second LAN pairing. The hub queues and fans out; it never numbers invoices. **Refines D17.** | §10 |
+| W11 | No offline writes in the browser/PWA at all. Read-layer decision A2 (merged) wins over Tauri D7. Offline writes = Tauri (Windows) and Capacitor (Android) shared devices only. **Changes D7.** | §2 |
+| W12 | Build order: OFF-02a → 02b → 02c → 03a → 03b → 04 → (CA) 05 → 06 → 07; NAT-12 after OFF-04; LAN-01 → LAN-02 → NAT-13. 12 items. | §16 |
+
+**Facts found in the code that change the earlier sketch** (§1.2 has the evidence): a table can carry several open orders, so there is no `TABLE_OCCUPIED` seat conflict; a reused payment key returns a plain 409 (no idempotent replay); a submitted `basePrice` that differs is refused, and an item marked unavailable is refused (not overridable); order line ids are server-minted; the cash drawer is one session per business, not per device; device request signatures don't cover the body; OFF-00 is built, and its compact format collides with the Tauri brief's device series format.
+
+**Timing.** Unchanged: post-launch (Tauri D1). Nothing here is pre-launch.
+
+---
+
+## 1. Starting point
+
+### 1.1 What is built and what isn't
+
+| Piece | State (2026-10-14) | Where |
+|---|---|---|
+| Device registry, pairing, device-signed requests, bearer on devices | Built (TAURI-03) | `lib/auth/device-auth.ts`, `device-bearer.ts`, `modules/device`, `Device` model (has `seriesCode char(2)`, `isHub`) |
+| `StorageAdapter`, IDB/memory/native SQL adapters, SQLCipher on Tauri and Capacitor | Built (OFF-01 KV half) | `client-core/src/local/*`, `store.rs`, `packages/capacitor-store`, `local-store/statements.json` (six `kv.*` statements) |
+| Per-family read persistence, `sync-state`, freshness, offline read boot | Built (READ-01..08) | `client-core/src/read/*`, `modules/sync-state` |
+| Offline write guard | Built: every non-GET is refused offline (`guardOfflineWrite`) | READ-08 |
+| Invoice number fix (OFF-00) | Built: legacy `INV/2026-27/0001` while it fits, compact `INV2627/000123`, notes `INV2627/C000012` | `packages/domain/src/invoice-number.ts` |
+| Manager PIN approval, remote approval with `maxAmount` cap | Built | `modules/manager-approval` |
+| Native printing (Tauri, Capacitor), shared ESC/POS encoder | Built | `packages/print`, `packages/capacitor-print`, `src-tauri/src/print` |
+| Outbox, replayer, change log, offline grant, device PIN, sync endpoint, hub | **Not built** | this brief |
+
+### 1.2 Server behaviour the replay must respect (and corrections)
+
+| # | Fact (code) | Consequence |
+|---|---|---|
+| F1 | `createOrder` answers an idempotent retry **first**, before limits and prices; fingerprint mismatch → 409 `IDEMPOTENCY_KEY_REUSED`. | `order.create` replay is exactly-once for free. The fingerprint covers the whole body, so the client must resend **byte-identical** payloads (canonical JSON stored in the outbox, never rebuilt). |
+| F2 | `createPayment` with a used key → `ConflictException('Duplicate payment…')`, no fingerprint, no replay body. | **Correction.** The outbox can't tell "already applied" from a bug. BE fix in OFF-03a: replay the stored payment like orders do. |
+| F3 | `priceSubmittedLines`: a submitted `basePrice` that differs → `ORDER_ITEM_INVALID` (`item_price_changed`); `isAvailable === false` → `item_unavailable` (not overridable); a deleted item → `item_not_found`. Stock-out (`ITEM_OUT_OF_STOCK`) is overridable with `stockOverride`. | **Correction to Tauri §3.6.** An offline replay would be refused for a price change or an 86'd item. The offline path needs its own rule (§4.1, §4.2). |
+| F4 | Order line ids are `uuidv4()` minted in `createOrder`/`addItemsToOrder`. | A KDS bump or a void captured offline can't name a line. Lines need client ids (W2). |
+| F5 | `seatOrderAtTable`: occupied by another order → `already_occupied`, order kept; only `out_of_service`/`maintenance` refuse. | **Correction.** Two devices seating one table is not a conflict; the table simply carries two orders. |
+| F6 | `mergeOrders` cancels the source order; no pointer to the target except the audit trail. | A round added offline to a since-merged order would hit "Cannot modify a non-active order". Add `mergedIntoOrderId` and redirect (§4.4). |
+| F7 | `CashDrawerService.recordTransaction` pushes into **the one open session of the business** at write time; none open → `drawerRecorded: false`. | Offline cash replayed hours later lands in the wrong session or none (§8.3). |
+| F8 | `deviceSigningPayload` = `ocopus-device-v1 / id / ts / method / path`; no body hash; 5-minute skew. | Fine for transport. It proves nothing about **when** or **what** was captured, so commands get their own capture signature (W3). |
+| F9 | Invoice number assigned **at full payment**, inside the payment transaction, from one `InvoiceCounter` per `(business, FY)` (ORD-24). | Numbering at sync is the existing path, unchanged (W7). |
+| F10 | Discounts above 20 % (`STAFF_MAX_DISCOUNT_PERCENT`) need a manager role or a single-use 2-minute approval token; the PIN hash is scrypt, server-only. | Tokens can't be minted offline. OFF-07 needs a different proof (§9). |
+| F11 | The self-report payment is one per order (key derived from `orderId`), `pending`, and never settles the order on its own. | **Correction to Tauri §3.8.** It can't carry offline UPI (§8.2). |
+| F12 | Menu is one blob with a `revision` bumped in every catalog write transaction (BE-READ-02). No history is kept. | Honouring an offline price needs a price book of past revisions (§4.1). |
+| F13 | `Order.dailyNumber` is unique per `(business, businessDay)`; order numbers are random `ORD-<ts36>-<rand>`. | Devices can't mint either safely; they mint a local reference instead (§7.1). |
+| F14 | E-invoicing still produces only `simulated` IRNs. | B2B offline is moot until a real IRP integration exists; B2B stays online-only (§7.5). |
+
+---
+
+## 2. Scope and principles
+
+### 2.1 Where offline writes run
+
+| Target | Offline writes | Why |
+|---|---|---|
+| Tauri desktop (Windows), **shared** device | Yes | Durable SQLCipher store (read-layer A2) |
+| Capacitor Android, **shared** device (counter, captain, kitchen) | Yes (NAT-12) | Same store, same code |
+| Personal phone (owner, a captain's own phone) | No | No grant on personal devices (native brief §4.3) |
+| Web, PWA | **No** | A2: durable unsynced data never lives in the browser. The PWA stays read-only offline (READ-08). **Changes D7.** **default — confirm** |
+| Impersonation, super admin, ACCOUNTANT | No | Tauri §2.4 |
+
+### 2.2 What can be done offline
+
+| Action | Offline | Who | Phase |
+|---|---|---|---|
+| Create order (dine-in, takeaway) | yes | STAFF+ | OFF-04 |
+| Add a round | on orders this device created, or orders cached before the outage (§4.4) | STAFF+ | OFF-04 |
+| KOT print, reprint | yes, local | STAFF+ | OFF-04 |
+| KDS bump (item status forward only) | yes | STAFF+ | OFF-04 (local), LAN-02 (shared) |
+| Void a line before KOT | yes | STAFF+ | OFF-04 |
+| Void a line after KOT | yes, with reason | MANAGER, or STAFF with offline approval | OFF-04 / OFF-07 |
+| Discount ≤ 20 % | yes | STAFF+ | OFF-04 |
+| Discount > 20 % | within offline caps | MANAGER on device, or offline approval | OFF-07 |
+| Provisional bill print | yes | STAFF+ | OFF-04 |
+| Cash, card terminal, UPI (unverified) | yes, within caps | STAFF+ | OFF-06 |
+| Complete order, free table | yes | STAFF+ | OFF-04 |
+| Cancel a whole order | unpaid, nothing printed to the kitchen: STAFF; otherwise MANAGER | | OFF-04 |
+| Transfer table, merge, split | **no** without a hub; with a hub, LAN-02 | | LAN-02 |
+| Refunds, credit notes | **no** | | — |
+| Customer lookup or creation, loyalty, coupons, gateway payments, delivery, QR accept | **no** | | — |
+| Drawer open/close, payouts | **no** (online only) | | §8.3 |
+| Settings, menu edits, reports | no | | — |
+
+STAFF still see no money aggregates offline (memory: staff see only accessible). A provisional bill shows the guest's own bill; the device's offline cash total is MANAGER-only.
+
+### 2.3 Principles
+
+1. **Commands carry intent; the server decides results.** Totals on the device are estimates (except honoured prices, §4.1).
+2. **The sale happened.** If food went out, the replay commits and flags; it does not refuse. Refusal is for things that genuinely can't be recorded.
+3. **Nothing vanishes.** A command is never deleted while unsynced. Discard is a manager action, audited, uploaded.
+4. **One code path.** Online and offline both go through the outbox on writing devices (§3.8). **default — confirm**
+5. **Tenancy and money rules unchanged.** Every replayed command goes through the existing guards, `restaurantId` filters, `withLockedOrder`, re-pricing and in-transaction side effects.
+
+---
+
+## 3. The outbox (Q1)
+
+### 3.1 Command log vs state sync
+
+| Option | For | Against | Verdict |
+|---|---|---|---|
+| **Command log** (each user action is a command replayed through the domain services) | Money logic stays in NestJS; idempotency already exists; failures are per action and explainable; audit is natural | We write a replayer and a local reducer | **Chosen** (agrees with Tauri D2) |
+| State sync (push rows/diffs, server merges) | Generic | Bypasses re-pricing, stock, numbering, approvals; merging money rows is wrong | Rejected |
+| CRDTs | Automatic merges | Money needs one authority and visible conflicts | Rejected |
+
+### 3.2 Command schema
+
+Defined once in `@ocopus/domain` (`offline-commands.ts`), so the device, the hub and the API share it.
+
+```ts
+interface OfflineCommand {
+  v: 1;
+  id: string;              // UUIDv7, minted at capture; = idempotency key
+  businessId: string;
+  deviceId: string;
+  seq: number;             // per device, monotonic, never reused (survives restarts)
+  prevHash: string;        // sha256 of the previous command's canonical bytes on this device ('' for the first)
+  actorUserId: string;     // who tapped it (unlocked with their device PIN)
+  capturedAt: string;      // device time, ISO
+  clock: { skewMs: number; highWater: string };   // last server skew estimate; device clock high-water mark
+  grantId: string;         // the offline grant in force (§6); 'online' when captured online
+  menuRevision: number;    // the menu revision the device priced from
+  kind: CommandKind;
+  dependsOn: string[];     // command ids that must be applied first
+  payload: object;         // the contract DTO for the target route, plus the offline fields below
+  approval?: OfflineApproval;  // §9
+  sig: string;             // Ed25519/P-256 over canonical(command without sig), base64url
+}
+```
+
+`canonical` = the same sorted-key JSON as `idempotency.util.ts` `canonical()`, moved to `@ocopus/domain` so both sides hash the same bytes.
+
+**Command kinds (v1):**
+
+| `kind` | Server method | Idempotency today | Added by this brief | Typical `dependsOn` |
+|---|---|---|---|---|
+| `order.create` | `createOrder` | `Order.idempotencyKey` (F1) | client `orderId`, client line ids, offline fields | — |
+| `order.addItems` | `addItemsToOrder` | none | `sync_commands` row in the order tx; client line ids | the order's create, if local |
+| `order.kot` | `recordKotPrint` | none | `printedAt`, `source: 'offline'`, `lineIds` printed | the create/round it printed |
+| `order.voidItem` | `cancelItem` | none | `sync_commands`; already-cancelled = replayed | the line's create/round |
+| `order.discount` | `applyDiscount` | none | `sync_commands`; offline approval | the create |
+| `order.status` | `updateOrderStatus` (`served`, `completed`, `cancelled`) | none | `sync_commands`; monotonic | everything earlier on that order |
+| `kds.itemStatus` | `bulkUpdateItemStatuses` | none | `sync_commands`; never regress (§4.6) | the line's create/round |
+| `payment.record` | `createPayment` | `Payment.idempotencyKey` (409 only, F2) | idempotent replay + fingerprint; client `paymentId`; `verification` | the order's create and rounds |
+| `audit.event` | `AuditLogService.create` | — | for local-only facts: reprint, drawer kick, discard, PIN lockout | — |
+
+Offline fields carried in `payload` (validated only on the sync path, never accepted from the plain HTTP routes):
+
+```ts
+offline: {
+  orderId?: string; lineIds?: string[]; paymentId?: string;  // client-minted UUIDv7
+  localRef?: string;          // 'A1-0042' (§7.1)
+  callLabel?: string;         // 'A12' kitchen call number shown to the guest
+  capturedUnitPrices?: number[];  // per line, from menuRevision (§4.1)
+  stockOverrideReason?: 'offline';
+}
+```
+
+### 3.3 Signing and the hash chain
+
+- At capture, the device signs the canonical command with its **device key** (already in the OS keystore; Ed25519 on Windows/Android, P-256 where the platform forces it).
+- `prevHash` chains commands per device. The server stores the last accepted `(deviceId, seq, hash)`.
+- A gap (a missing `seq`) or a broken chain means commands were deleted or edited locally. The server still applies what arrives (the sale happened), flags the device `chain_broken`, and the manager sees it (§12.4).
+- Why sign at capture rather than rely on the request signature (F8): the upload may happen days later, from another staff session, or through the hub. The signature proves the device recorded exactly this, at this `seq`.
+
+### 3.4 Ids (W2)
+
+- **Option A (Tauri §3.5):** local ids, rewritten to server ids after the parent syncs. Every dependent command must be rewritten; KDS bumps and voids need line-id maps; the hub needs the same rewrite.
+- **Option B (chosen):** the device mints UUIDv7 for the order, every line and every payment; the server uses them as primary keys **on the sync path only**.
+  - Safe because: ids are random 74-bit+; the PK is unique, so a collision or a malicious reuse fails the insert; the error is a generic `OFFLINE_ID_CONFLICT` (no cross-tenant hint); tenant scoping is unchanged.
+  - Dependent commands are self-contained; the hub needs no translation.
+- Order **numbers** stay server-assigned (F13). The device shows `localRef` until the server number arrives; both stay searchable (§7.1).
+
+### 3.5 Ordering and dependencies
+
+1. **Per device, by `seq`.** The replayer sends commands in `seq` order.
+2. **Causal edges are explicit.** `dependsOn` lists the parent commands (order → round → KOT → payment → status). The device computes them from its local reducer.
+3. **A blocked chain blocks only itself.** If a command is `rejected` or parked in review, its dependants wait (`deferred: DEPENDENCY_PENDING`); independent commands keep flowing.
+4. **Across devices.** Without a hub, a device can only reference orders it created or orders that existed on the server before the outage; both resolve on the server without cross-device ordering. With a hub, the hub's forward order is the order (§10).
+5. **One replayer per device:** a single Rust-side worker (Tauri) or a single native worker + JS lock (Capacitor). Never two.
+
+### 3.6 Replay API (BE-OFF-03)
+
+`POST /api/v1/business/:businessId/sync/commands`
+
+- Guards: Auth (device bearer) + BusinessAccess + device verified + device belongs to this business and isn't revoked. Feature `pos`.
+- Body: `{ commands: OfflineCommand[] }`, at most **50 commands or 1 MB**.
+- Throttle: its own bucket per device (1 batch/s, burst 5), outside the per-IP tiers. After a 4 h outage with 300 orders × ~4 commands, 1 200 single requests from one NAT would hit 100/10 s; 24 batches won't. That is the reason for a batch endpoint from day one (BE-OFF-03 was optional in the Tauri brief).
+- Processing, per command, in array order:
+  1. Verify `sig` with the device's registered key, `businessId`, `deviceId`, `seq` > last accepted (or a known gap).
+  2. Dedupe: `sync_commands (restaurant_id, command_id)` row exists → return its stored result (`replayed`). For `order.create`/`payment.record` the existing key columns also catch it.
+  3. Check `dependsOn` are applied (looked up in `sync_commands`). Not yet → `deferred`.
+  4. Check the actor (§6.6) and the grant (`grantId` issued to this device, `capturedAt` ≤ its `exp` + 10 min tolerance).
+  5. Call the service method with an `OfflineContext { command, deviceId, capturedAt, actor }`. The method writes the `sync_commands` row **inside its own transaction** (the same transaction as the effect: CLAUDE.md money-path rule).
+  6. Build the result.
+- Each command is its own transaction. The batch is not atomic.
+- Batch-level failures only: 401 (session gone), 403 `DEVICE_REVOKED`, 426 `CLIENT_TOO_OLD`. Otherwise HTTP 200 with per-command results.
+
+Response:
+
+```ts
+{
+  results: Array<{
+    id: string;
+    outcome: 'applied' | 'replayed' | 'applied_with_flags' | 'rejected' | 'deferred' | 'retry';
+    code?: string;            // from ERROR_CODES
+    message?: string;
+    refs?: { orderId?: string; orderNumber?: string; dailyNumber?: number;
+             paymentId?: string; invoiceNumber?: string };
+    server?: { total: number; balanceDue: number; paymentStatus: string; status: string };
+    flags?: OfflineFlag[];    // §4.8
+  }>;
+  cursor: string;             // change-feed cursor after this batch (§5)
+}
+```
+
+New error codes (all added to `ERROR_CODES`): `OFFLINE_SIGNATURE_INVALID`, `OFFLINE_SEQ_REPLAYED`, `OFFLINE_ID_CONFLICT`, `OFFLINE_GRANT_UNKNOWN`, `OFFLINE_GRANT_EXPIRED`, `OFFLINE_ACTOR_NOT_MEMBER`, `DEPENDENCY_PENDING`, `DEPENDENCY_REJECTED`, `OFFLINE_COMMAND_UNSUPPORTED`.
+
+### 3.7 Failure classes on the device
+
+| Result | Device action | Dependants |
+|---|---|---|
+| `applied`, `replayed` | mark `synced`, store `refs`/`server` on the local projection | released |
+| `applied_with_flags` | `synced`; show the flag (re-priced, oversold…); the server has queued a manager review | released |
+| `deferred` | keep `pending`; retry after its dependency | wait |
+| `retry`, network error, 5xx, 429 | backoff 1 s → 60 s, jittered; batch shrinks to 1 command after two failed batches | wait |
+| `rejected` (4xx business rule) | `needs_review` on the device: Edit and resend (new command id) or Discard (manager) | wait |
+| `IDEMPOTENCY_KEY_REUSED` | `failed` + bug report (should never happen: payloads are stored canonical) | wait |
+| 401 | pause the whole outbox; sign-in over the POS (FND-FR-70) | — |
+| 403 `DEVICE_REVOKED` | stop; follow the wipe rules (§13.3) | — |
+| 426 | keep the outbox; update **after** it drains if the server still accepts sync (sync stays compatible for 2 minor versions, Tauri §3.12) | — |
+
+**Poison commands.** A command that gets 5xx **3 times while other commands succeed** is marked `stuck`: it and its dependants stop, the rest continue, telemetry reports the command kind and code (never the payload), and the manager screen shows it. The server logs the failing command id. Support can re-drive it after a fix (`POST …/sync/commands/:id/retry` is not needed: the device retries `stuck` on every app start and every hour).
+
+### 3.8 Local projection (what the device shows)
+
+- A pure reducer `applyCommand(state, command)` in `@ocopus/domain` (`offline-reducer.ts`) builds `orders_local` rows in the **server's order DTO shape**, so the POS, KDS and print code read one shape.
+- The pricing it uses is the server's: `priceSubmittedLines` and `priceOrder` move from `apps/api` to `@ocopus/domain` (OFF-03a), so a device and the server compute the same totals from the same menu revision.
+- When a server copy arrives (sync result or change feed), it replaces the local row; pending local commands are re-applied on top (rebase). The read layer's `ReadCache.apply(…, { provenance: 'local' })` overlay (read-layer §11.2) is used for the orders family; the outbox's own table is the durable copy (§11.5 there).
+- **Online too** (principle 4): on writing devices the POS always enqueues and the replayer sends at once. Online latency is one batch round-trip (~same as today). One path removes the "offline mode" switch where bugs hide. **default — confirm** (the alternative is direct calls online and the outbox only when offline).
+
+### 3.9 Device tables (new named statements)
+
+Added to `local-store/statements.json` (v2), compiled into both native stores. No generic SQL.
+
+| Table | Content | Cleared |
+|---|---|---|
+| `outbox` | `id, business_id, seq, kind, status, depends_on, canonical BLOB, attempts, last_error, result, created_at, synced_at` | 7 days after `synced` |
+| `device_seq` | next `seq`, last hash | never (wipe only) |
+| `orders_local` | projection rows (server DTO shape) + `pending_count` | 7 days after the order is closed and synced |
+| `local_refs` | per business day: next `localRef`, next `callLabel` | after 7 days |
+| `print_jobs` | pending ESC/POS jobs | after printed |
+| `grant` | the current signed grant (§6) | replaced; wipe |
+| `device_pins` | per user: Argon2id PIN hash, failures, locked-until | user removal, wipe |
+| `audit_local` | local-only events not yet sent as `audit.event` | after upload |
+
+Statements: `outbox.enqueue`, `outbox.next_batch`, `outbox.mark`, `outbox.pending_count`, `outbox.list_review`, `orders_local.put`, `orders_local.get`, `orders_local.list_open`, `refs.next`, `print.enqueue/next/done`, `grant.put/get`, `pin.put/get/fail/reset`, `audit.add/next/done`. Every enqueue runs in one `batch` with the projection write and the `device_seq` bump (atomic).
+
+---
+
+## 4. Conflicts (Q2)
+
+### 4.1 Price or menu changed while offline (W4)
+
+| Option | Effect | Problem |
+|---|---|---|
+| a. Re-price at sync, write off increases on paid orders (D15) | Server total = today's menu | A price **decrease** online during the outage makes a paid offline order look over-paid → `refundRequired`. The printed bill and the server total disagree in both directions. |
+| b. Trust the device's prices | Totals match the bill | A tampered device sets any price. Breaks the money-path rule. |
+| c. Cap the difference (±₹1 / 1 %) | Small diffs vanish | Arbitrary; larger diffs still need (a). |
+| **d. Honour verified prices (chosen)** | The server prices each line from the menu **revision the device cites**, if that revision really existed and was current recently; else (a). | Needs a price book. |
+
+Design:
+
+- **Price book.** New table `menu_revisions (restaurant_id, revision, published_at, pricing jsonb)`: per item and option, `price`, `taxRate/taxCode`, `isAvailable`, name. Written in the same transaction that bumps `menu.revision` (BE-READ-02 writers). Kept **30 days**. Size ≈ the gzip menu (17 KB for 149 items, read-layer §16a).
+- **Rule at replay** for each line of `order.create`/`order.addItems`:
+  1. The command's `menuRevision` R exists in the price book, and R was the current revision at some moment in `[capturedAt − grant window, capturedAt]` (R's `published_at` ≤ `capturedAt`, and the next revision's `published_at` > `grant.iat` of the grant used). That means the device could honestly have had R.
+  2. `capturedUnitPrices[i]` equals R's price for that item + options (ε ₹0.01).
+  3. Both hold → the line is priced **from R** (name, price, tax rate). No flag if R is still current; flag `priced_from_offline_menu` otherwise (informational, no action).
+  4. Either fails → price from the current menu, flag `repriced` with both figures. If the order is already paid at the device total, the difference becomes an audited `offline_price_adjustment` discount line (D15's mechanism, now only the fallback). It's never charged to the guest.
+- The `basePrice`-mismatch refusal (F3) is skipped on the sync path because the server, not the client, now chooses the price source.
+- **Tax rates** come from R too, unless the business's tax settings version changed between R and now, in which case the server uses the settings in force at `capturedAt` (tax settings get the same 30-day history row on every save: `tax_settings_history`). A rate is a legal fact of the supply date. **CA — confirm** that the rate at capture time (supply time) is the right one for an invoice issued at sync.
+
+**default — confirm:** honour verified prices (d) instead of D15's re-price-and-write-off.
+
+### 4.2 Item 86'd, deleted or stock-out
+
+| Server state at replay | Rule | Flag |
+|---|---|---|
+| Stock-out (`ITEM_OUT_OF_STOCK`, overridable) | Replay sets `stockOverride` with reason `offline`; the ledger records an oversell | `oversold` (daily report, Tauri D16) |
+| `isAvailable: false` (86'd by hand) | Sync path passes `allowUnavailable` for lines captured offline. The kitchen may already have cooked it. | `sold_while_unavailable` |
+| Item or option deleted | Priced and named from the price book revision R; no stock consumption for it | `item_deleted` (manager review) |
+| Not in R either (tampered or > 30 days) | `rejected` `ORDER_ITEM_INVALID` → device review: replace the item or discard | — |
+
+### 4.3 Tables
+
+- Seat on create: no conflict (F5). A table may end up with orders from two devices; the floor shows both, as it does online.
+- Table set `out_of_service`/`maintenance` online during the outage: the sync path stores the order **without seating** and flags `table_unseatable`; the manager picks a table or leaves it.
+- Transfer and merge are not offline without a hub (§2.2).
+
+### 4.4 Orders edited on two devices
+
+- Without a hub, a device may add rounds only to (a) orders it created, or (b) orders cached before the outage, after a confirm "Another till may be changing this order" if `orders_local.lastDeviceId` isn't this device. **default — confirm**
+- All replays serialise in `withLockedOrder`. Adds commute. Voids of an already-cancelled line → `replayed` (same end state). A round on an order completed elsewhere → `rejected`, review offers "Create a new order for these items" (one tap, new command, same table).
+- Order **merged** online during the outage: new column `orders.merged_into_order_id`; `addItems`/`kot`/`payment` on a merged source are redirected to the target and flagged `redirected_to_merged_order`.
+
+### 4.5 Void after print
+
+- Allowed offline with a reason (`CancelItemDto.reason`), MANAGER on the device or offline approval (§9). The till prints a **VOID** slip to the station printer.
+- Server re-check: a line already `served` on the server (bumped by a KDS online) → `rejected`, review "Line was served before the void".
+- If the provisional bill was already printed, the device reprints it marked "Revised". Under W7 nothing numbered is cancelled, because the tax invoice doesn't exist yet. (Under OFF-05b, a void after a numbered invoice is a Table 13 cancellation, never a reused number.)
+
+### 4.6 KDS status
+
+Item status is monotonic: `pending < preparing < ready < served`. Replay applies `max(server, command)`; a regression is ignored and reported `replayed`. Server `completed`/`cancelled` wins.
+
+### 4.7 Staff deactivated while offline
+
+- The device keeps letting them unlock until the grant expires or the device reaches the cloud or hub (§6.5).
+- At replay the server checks the actor **was an active member with a sufficient role at `capturedAt`** (new `business_users.deactivated_at`, plus the role-change audit). True → applied (the sale happened while they were allowed). False → `rejected` `OFFLINE_ACTOR_NOT_MEMBER`; a manager can "Adopt" the command in review (re-signed under the manager, flagged).
+
+### 4.8 Flags and the manager review queue
+
+`orders.offline_flags text[]` + `GET /business/:id/sync/reviews` (MANAGER+). Flags: `repriced`, `priced_from_offline_menu`, `oversold`, `sold_while_unavailable`, `item_deleted`, `table_unseatable`, `redirected_to_merged_order`, `discount_over_offline_cap`, `late_cash`, `upi_unverified`, `chain_broken`, `clock_suspect`. Each review item: order, device, actor, captured time, what happened, actions (Acknowledge, Fix table, Confirm UPI, Write off). Device-side reviews (rejected commands) are separate (§12.3).
+
+---
+
+## 5. Change log and feed (Q3)
+
+### 5.1 What it replaces
+
+The read layer persists the menu, tables, open orders, stations and KDS boards per family and refetches volatile families on reconnect (§16b). That works for minutes. For a till offline for hours, or a hub replica, refetching every open order is wasteful, and it can't tell the device which of **its** orders changed. The feed fixes that.
+
+**BE-OFF-01 (monolithic POS snapshot) is dropped.** The per-family reads plus the grant kit (§6.2) cover cold starts. **default — confirm**
+
+### 5.2 Table and writes (BE-OFF-02)
+
+```sql
+CREATE TABLE change_log (
+  id          bigserial PRIMARY KEY,
+  restaurant_id uuid NOT NULL,
+  xid         xid8 NOT NULL DEFAULT pg_current_xact_id(),
+  entity      text NOT NULL,      -- order | table | floor | menu | stock | settings | member
+  entity_id   text NOT NULL,
+  op          text NOT NULL,      -- upsert | delete
+  version     bigint NOT NULL,    -- order.updatedAt epoch ms, menu.revision, …
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX ON change_log (restaurant_id, id);
+```
+
+- Written **inside the same transaction** as the change, by a small helper `recordChange(tx, …)` called from `withLockedOrder` callers, `createOrderTx`, table session changes, `saveMenuData`, stock state changes, `bumpSettingsVersions`, `TeamService` member changes.
+- Pruned after **7 days** by a nightly job.
+
+### 5.3 Reading safely (the commit-order problem)
+
+`bigserial` ids are taken before commit. A reader that sees id 105 committed may later find id 104 committing. A naive `id > cursor` skips 104 forever.
+
+- Fix: the feed returns only rows whose `xid < pg_snapshot_xmin(pg_current_snapshot())`, i.e. from transactions that are no longer in flight. Rows behind an open transaction wait for the next read (milliseconds). This is the standard transactional-outbox read.
+- Cursor = the last returned `id`, opaque to the client (base64 `{id}`).
+
+### 5.4 Endpoint
+
+`GET /business/:businessId/pos/changes?since=<cursor>&limit=500` (STAFF+, `private, no-store`, feature `pos`):
+
+```ts
+{ cursor: string; more: boolean;
+  changes: Array<{ entity; entityId; op; version; data?: unknown }> }
+```
+
+- Changes are coalesced per `(entity, entityId)` to the latest version within the page.
+- `data` is **inlined** for `order` (through `toPersistedOrder`, role-filtered: no money aggregates for STAFF), `table` (`toPersistedTable`) and `stock`. For `menu`, `floor`, `settings`, `member` only the version is sent; the client refetches that family (existing read-layer code).
+- `since` older than the oldest kept row → **410 `CHANGES_CURSOR_EXPIRED`**; the client refetches all families (today's catch-up) and takes the new cursor.
+
+### 5.5 `sync-state` extension
+
+`GET …/sync-state` gains `changes: { cursor, minCursor }`. The reconcile step (read-layer §5.3) switches from "refetch volatile families" to "apply `changes?since`" when the stored cursor is ≥ `minCursor`. Socket events still trigger a coalesced feed read (≤ 1 per 500 ms). The batch response also returns a cursor, so a device's own writes don't echo as refetches (read-layer §11.6).
+
+---
+
+## 6. Offline grant and staff unlock (Q4)
+
+### 6.1 Per device, not per user
+
+The Tauri sketch issued a grant per user. On a shared till, many staff use one device, and the useful question offline is "may *this* person do *this* on *this* device". So:
+
+- One grant per **shared device and business**, refreshed on every online contact.
+- It lists the staff allowed to unlock on that device and their offline limits.
+- Staff unlock locally with a **device PIN** they set on that device while online. The PIN never leaves the device.
+
+### 6.2 Contents (BE-TAURI-04: `POST /devices/:deviceId/offline-grant`)
+
+Compact JWS, `alg: EdDSA`, `kid`:
+
+```ts
+{
+  iss: 'luna', typ: 'offline-grant+v1',
+  jti: string,                     // grant id, cited by commands
+  sub: deviceId, bid: businessId,
+  iat, nbf, exp,                   // exp = iat + window
+  srv: string,                     // server time at issue (clock anchor)
+  deviceCode: 'A1',                // 2 chars, from devices.series_code (§7.1)
+  tz: 'Asia/Kolkata', fyStart: 4,
+  menuRevision: number, taxVersion: number,
+  staff: Array<{ uid; name; role; caps: OfflineCaps }>,
+  device: { mode: 'counter' | 'captain' | 'kitchen' },
+  limits: { cashPerPeriod: 50000, upiPerTxn: 10000, discountPctMax: 20, ... }
+}
+
+interface OfflineCaps {
+  orders: boolean; voidAfterKot: boolean; discountPct: number;
+  tenders: Array<'cash' | 'card_terminal' | 'upi_unverified'>;
+  approveOffline: boolean;          // may approve others (§9)
+  approveMaxPct: number; approveMaxAmount: number;
+}
+```
+
+- `staff` = active members of this business, STAFF/MANAGER/OWNER/FRANCHISE_OWNER, who have a device PIN registered on this device (`device_pin_users (device_id, user_id, set_at)` on the server: it records *that* a PIN exists, never the PIN).
+- `caps` derive from role + the business's offline settings (§12.6). STAFF get no `approveOffline`.
+- No email, phone or customer data. Display names only.
+
+### 6.3 Signing
+
+- Server key: Ed25519, private key in the secrets manager (`OFFLINE_GRANT_SIGNING_KEY`), `kid`-tagged. Rotation: publish the new public key a release ahead; `GET /devices/grant-keys` returns the active set; apps also ship the current keys.
+- Why sign at all: (1) a cashier with Windows admin rights who edits the SQLCipher store (if they get the key) can't extend `exp` or add roles: the app verifies the signature with pinned keys; (2) the hub verifies tills' grants; (3) the server checks `grantId` on replay.
+
+### 6.4 Window
+
+- Default **72 h**, configurable per business **24 h – 5 days** (Tauri D4 stands). **default — confirm**
+- Refreshed on every online start and hourly while online (sliding).
+- **Clock rules on the device:**
+  - `now` = device clock, but never earlier than the stored **high-water mark** (the latest time ever seen from the server or the device). A clock set backwards → offline writes stop with "The device clock changed. Connect to continue."
+  - Expiry is checked against `max(device clock, highWater)`.
+  - Commands record `skewMs` and `highWater`; the server flags `clock_suspect` when `capturedAt` is outside `[grant.iat − 10 min, exp + 10 min]`.
+- Past `exp`: the POS stops new orders. KOT reprints, KDS bumps on existing orders and **syncing** stay allowed. **default — confirm**
+
+### 6.5 Device PINs on shared devices
+
+- Set: online, signed in with the full credential, on that device. 6 digits (4 is too weak for an offline hash). `isWeakPin` from `@ocopus/domain` applies. **default — confirm**
+- Stored: Argon2id hash (m = 64 MiB, t = 3) in `device_pins`, in SQLCipher. 5 wrong tries → 15 min lock, then the user must sign in online. Lockouts are `audit.event` commands.
+- Unlock offline: PIN → the local session is that user with that grant entry's caps. Switching user keeps the device's data (Tauri §3.3 step 7).
+- Personal devices: no grant, no PIN (native brief §4.3).
+
+### 6.6 Revocation
+
+| Event | Effect | Bound while offline |
+|---|---|---|
+| Device revoked / wipe requested | Next contact: stop, drain the outbox (unless "discard"), wipe (§13.3) | grant `exp` |
+| Staff removed or demoted | Next grant omits or narrows them; `member:changed` on the socket clears their PIN locally at once | grant `exp`; replay checks role at `capturedAt` (§4.7) |
+| Business suspended | Next contact: writes stop; the outbox still drains (the server accepts sync from a suspended business for already-captured sales) | grant `exp` |
+| Emergency (stolen device) | Owner revokes; the hub (if any) receives revocations while online and refuses that device on the LAN | until it reaches the cloud or hub |
+
+---
+
+## 7. Numbering and GST (Q5)
+
+### 7.1 Order references and call numbers
+
+| Number | Online | Offline |
+|---|---|---|
+| Order number (`ORD-…`) | server | server, at sync |
+| Daily call number (`dailyNumber`) | server, unique per business day | server, at sync (reports) |
+| **Local reference** | — | `{deviceCode}-{seq4}` per business day, e.g. `A1-0042`; printed on KOT and provisional bill; stored as `orders.offline_ref`, searchable |
+| **Call label** (what the guest hears) | `dailyNumber` | `{letter}{n}`, e.g. `A12`, device-prefixed so two tills never call the same number; stored `orders.call_label`; screens prefer it over `dailyNumber` when present |
+
+`deviceCode` reuses `devices.series_code` (`char(2)`, unique per business, never reused), assigned when a device first gets offline writes. Letters `C` and `D` are never used as the first character (they mark credit/debit notes, `GST_SERIES_MARK`).
+
+### 7.2 The law in short (all **CA — confirm**)
+
+- **Rule 46(b):** a consecutive serial number, ≤ 16 characters, letters/digits/`-`/`/`, one or multiple series, unique for a financial year [25].
+- **Rule 47:** for a taxable supply of **services**, the invoice is issued **within 30 days** of the supply [41][42]. Restaurant service (food as part of a service, Schedule II para 6(b)) is a supply of services. Late issue is interest exposure, not invalidity (secondary source) [43].
+- **Section 31(3)(b) + Rule 46 fourth proviso:** below ₹200 to an unregistered buyer who doesn't ask for an invoice, a consolidated tax invoice may be issued at the close of each day [44].
+- **GSTR-1 Table 13** (documents issued, per series: from, to, total, cancelled, net) is mandatory from the May 2025 period [29][40].
+- **E-invoicing (IRN):** B2B only, AATO above ₹5 cr [27]; for AATO ≥ ₹10 cr an IRN must be obtained within 30 days of the invoice date (from 1 April 2025) [28].
+- A composition-scheme outlet issues **bills of supply** under the same series rules.
+
+### 7.3 Options
+
+| Option | How | For | Against |
+|---|---|---|---|
+| **A. Provisional bill offline, tax invoice numbered by the cloud at sync (chosen default)** | The device prints "Bill — not a tax invoice — A1-0042". At sync, the order is paid and numbered in the **main series** by today's code (F9). The invoice is available to reprint, and on the order tracking link. | No device series, no lost-device gaps, Table 13 unchanged (one series), works on Android, works with the hub, uses code already built. Rule 47 gives 30 days; the grant window is ≤ 5 days. | The guest leaves with a provisional bill. A guest who asks for a tax invoice during an outage gets it later. Interest exposure if issue after supply counts as late (it shouldn't within 30 days). |
+| B. Per-device series assigned at payment offline (Tauri D8) | Each device numbers from its own series. | The guest gets a final tax invoice at once. | Series per device per FY in Table 13; lost-device unused ranges; clock and FY-boundary rules on the device; Tauri-only (D7); hub series too. |
+| C. Hybrid: A by default, B where the CA requires a tax invoice at the time of payment | | Covers both answers | Two paths |
+
+**Recommendation: A**, with B built only if the CA says a tax invoice must be handed over at payment for restaurant service (OFF-05b, conditional). **CA — confirm** (this is the central question). **Changes D8/D10.**
+
+### 7.4 Details of option A
+
+- **Invoice date** = the sync (issue) date; the order keeps `client_captured_at` as the supply time, printed on the invoice as "Date of supply". **CA — confirm**
+- **FY boundary:** supply on 31 March offline, synced on 1 April → numbered in the **new** FY's series (issue date), supply date shown. **CA — confirm** (alternative: number in the old FY's series; possible because the counter is per FY, but then old-FY numbers are issued after new-FY ones).
+- **Below ₹200:** no special handling; every paid order still gets an invoice number (we don't use consolidated daily invoices).
+- **Voids before sync:** nothing numbered exists, so nothing is cancelled in Table 13.
+- **Reprint:** the receipt screen and the tracking link show the tax invoice once synced; the provisional bill says "Your tax invoice will be available at <tracking URL> or at the counter".
+- **Hub:** the hub prints provisional bills too; it never numbers.
+
+### 7.5 E-invoicing offline
+
+- B2B (buyer GSTIN) invoices are **online only** in v1: buyer lookup is a Customer read (encrypted PII path, never on devices). Offline, the cashier prints a provisional bill and issues the B2B invoice after sync from the order page, which also obtains the IRN.
+- IRN generation needs a real IRP/GSP integration first (F14). Until then, don't onboard a B2B-heavy outlet above ₹5 cr. **CA — confirm** (unchanged D12).
+- Dynamic B2C QR (AATO > ₹500 cr) is out of scope.
+
+### 7.6 Option B design, if the CA requires it (OFF-05b)
+
+- **Format.** The Tauri `A12627/000045` collides with OFF-00's compact main format (`A1` is a legal 2-character prefix). Use the notes' approach instead: `{prefix≤4}{fy4}/{deviceCode}{seq5}`, e.g. `INV2627/A100045` (15). The main series' sequence segment is all digits, notes start `C`/`D`, device codes start with another letter, so the three never collide. Max 16 at a 4-character prefix gives 99 999 invoices per device per FY. Implemented in `invoiceNumberFor` as a new series kind. **CA — confirm**
+- Series = `(restaurant, FY, deviceCode)`; `invoice_counters.series_code` (`''` = main), unique `(restaurant_id, financial_year, series_code)`.
+- The device counts locally; the server records `last_number_seen`; numbers > last seen + 1 are recorded as gaps for review; a lost device's series is closed and its unused range reported. **CA — confirm** how to report a closed series' unissued numbers.
+- Refuse device numbering when the clock is suspect (§6.4) or within 1 h of the FY boundary in the business time zone (R13).
+- `GET …/tax/document-series?fy=` returns Table 13 rows per series.
+
+---
+
+## 8. Tenders, cash drawer, refunds (Q5, Q6)
+
+### 8.1 Tenders offline (OFF-06)
+
+| Tender | Offline | Recorded as | Confirmation |
+|---|---|---|---|
+| Cash | yes | `method: cash`, `status: completed` | drawer kick; reconciled at close |
+| Card on a standalone terminal (bank EDC, Pine Labs, Paytm) | yes, if the terminal has its own SIM | `method: card`, `verification: manual`, last 4 + approval code (required) | terminal settlement report |
+| UPI on a static QR / soundbox | yes | `method: upi`, `status: completed`, `verification: unverified`, UTR or last 4 if typed | manager confirms after sync (§8.2) |
+| Integrated card terminal, gateway, dynamic UPI intent, loyalty, coupons, gift | **no** (hidden) | — | — |
+| Split | cash + card terminal + UPI only | one command per part | per part |
+
+"Offline card" is the **terminal's** own connectivity or its own offline mode; we only record the result. We never store card data beyond last 4. **default — confirm**
+
+Caps (Tauri D13): **₹50 000 cash+card+UPI per device per offline period**, **₹10 000 per UPI-unverified transaction**. Above: a MANAGER on the device or offline approval (§9). Caps travel in the grant. **default — confirm**
+
+### 8.2 UPI unverified (not the self-report flow)
+
+- The self-report flow is one per order and doesn't settle the order (F11). An offline UPI must settle it, because the guest paid and (under B) an invoice may be issued.
+- New column `payments.verification` (`null` | `manual` | `unverified` | `verified` | `disputed`). An `unverified` payment **counts** toward the order being paid.
+- After sync: **Payments › UPI to verify** (MANAGER+) lists them with amount, time, UTR. Confirm → `verified`. Mark not received → `disputed`: the order gets a receivable (balance re-opened, `paymentStatus: partial`, flagged), never a cancelled invoice (D11 stands). **CA — confirm** receivable treatment.
+- Risk: a cashier records UPI that never arrived. Bounded by the per-transaction cap, the daily verify list, and the soundbox. Stated plainly in the offline settings.
+
+### 8.3 Cash drawer
+
+- Drawer open, close and payouts stay **online only**. **default — confirm**
+- Cash replayed later is attached to the session that was **open at `capturedAt`** (new lookup by time in `recordTransaction` when an `OfflineContext` is present), not the one open at replay time (F7).
+- That session already closed → the cash is attached to it as **late cash** (`cashIn` entry with `late: true`), the session's expected total and variance are recomputed, the session shows "₹X offline cash arrived after close", flag `late_cash` for the manager.
+- No session open at `capturedAt` → today's `CASH_NOT_IN_DRAWER` warning, flag `late_cash`, the manager assigns it at the next close.
+- Close-time warning: the close screen lists devices with unsynced sales (from heartbeats: `outboxPending` added to `POST /devices/:id/heartbeat`) and devices last seen offline: "Till A1 last seen 14:02, may hold offline sales."
+- The device shows its own offline cash total to a MANAGER only (staff money rule).
+
+### 8.4 Refunds offline
+
+**Not offline.** Reasons: money leaves the till; gateway refunds are impossible offline; credit notes need numbering and Table 13; the refund path is the classic fraud vector; outages are hours. A guest owed money during an outage is handled after sync. Voiding an unpaid line is not a refund and is allowed (§4.5). **default — confirm**
+
+---
+
+## 9. Manager approvals offline (OFF-07)
+
+Today (F10): above 20 % a STAFF discount needs a manager's server-verified PIN or a remote approval (with `maxAmount` and a daily cap per approver). Neither works offline.
+
+| Option | Verdict |
+|---|---|
+| Ship the server's scrypt PIN hashes to devices | **No.** A 6-digit PIN hash is brute-forced in minutes by anyone who extracts the store; it would also expose the PIN used online. |
+| A pre-approved offline allowance per device (manager approves a budget before the outage) | Outages aren't planned. |
+| **The manager's own device PIN on that device (chosen)** | The manager must have set a device PIN on this device while online (§6.5); the grant lists them with `approveOffline` and limits. The PIN verifier never leaves the device and is separate from the till PIN. |
+
+Rules:
+
+- Approval = the manager enters their device PIN on the cashier's screen. The device records `approval: { approverUserId, method: 'device_pin', at }` in the command, inside the signature.
+- Limits (from the grant): **≤ 50 % and ≤ ₹2 000 per order, ≤ ₹10 000 of approved discounts per device per offline period**. Above → refused offline ("Needs a manager online"). **default — confirm**
+- Voids after KOT and cash-cap overrides use the same approval.
+- Server at replay: checks the approver was a MANAGER+ member at `capturedAt`, was in the grant cited, and the amount is within the grant's limits. Within → applied, `discountsApplied[].approvedBy` = approver, `approval: 'offline_device_pin'` in the audit. Outside (a tampered device) → applied (the bill was paid) with flag `discount_over_offline_cap` and an owner alert.
+- Honest limit: the server can't prove a PIN was typed; it trusts the device's signature. Caps, audit and the chain bound it. **default — confirm**
+
+---
+
+## 10. LAN hub (LAN-01/02, Q7)
+
+### 10.1 Role
+
+- One **wired Windows** Tauri device per outlet, designated by a manager (`POST /devices/:id/hub`, BE-LAN-01). Manual, no auto-election, no dual hubs (D17 stands). **default — confirm**
+- Always on, even online: it relays cloud events to LAN clients and keeps the outlet replica warm, so the path is exercised daily.
+
+### 10.2 Discovery and transport
+
+- mDNS `_luna-hub._tcp.local` (`mdns-sd`), plus the last hub IP, plus a typed IP fallback.
+- An `axum` HTTPS + WebSocket server on port **47800**, bound to private interfaces only.
+- TLS with the hub's **device key** as the certificate key (self-signed cert over the registered public key).
+
+### 10.3 Trust (refines Tauri §3.9)
+
+- Every device is already registered in the cloud with its public key (TAURI-03). While online, each device fetches the outlet's device list with keys and hub flag (`GET /business/:id/devices/keys`, shared devices only).
+- Clients **pin the hub's registered key**; the hub **accepts only requests signed by registered, non-revoked devices** of the business. No QR/X25519 pairing step on the LAN.
+- A device paired while the cloud is down can't join the hub until the cloud returns. Acceptable.
+- Guests on the Wi-Fi reach nothing useful: every call is signed.
+
+### 10.4 What goes through the hub
+
+| Traffic | Hub reachable, cloud up | Hub reachable, cloud down | Hub down |
+|---|---|---|---|
+| Outbox commands (all kinds) | till → hub → cloud (hub forwards immediately, keeps nothing pending) | till → hub; hub queues in its own durable outbox | till → its own outbox (device autonomy) |
+| Order/KDS events | cloud socket + hub relay | hub fans out from its replica | none: KOTs print at the till |
+| Reads (menu, tables, open orders) | cloud | hub replica (`GET /hub/state`, `/hub/changes?since`) | local store |
+| Grants, PIN checks | local | local; hub verifies grants on its side too | local |
+| Invoice numbers | cloud | **none** (provisional bills, W7) | none |
+
+- Commands keep their **original device signature** end to end. The hub adds a `via: hubDeviceId` envelope. The server dedupes by command id, so a command sent both directly and via the hub applies once.
+- The hub applies commands to its replica with the same `applyCommand` reducer, in arrival order. That serialises tills during an outage: a second void of the same line is already a no-op on the replica; transfers and merges become possible (LAN-02) because one writer sees all orders.
+- Call labels: while the hub is authority it assigns an outlet-wide label sequence (`H` prefix); device prefixes are used only in device autonomy.
+
+### 10.5 Authority and handover
+
+- Cloud unreachable from the hub for **> 40 s**: the hub becomes authority for **new** commands; tills show "Offline — kitchen connected".
+- Cloud back: the hub drains its outbox in order (batches of 50) **before** returning authority; tills keep sending to the hub until it reports `drained`, then reads switch back to the cloud. Tills' own outboxes (from device autonomy) drain directly to the cloud.
+- Hub dies while offline: tills fall back to device autonomy; KDS shows "Kitchen link lost — KOTs print at the till"; KOT printing at the till is forced on.
+
+### 10.6 KDS and captains
+
+- KDS (Tauri or Android NAT-13) connects to the hub WS; bumps are `kds.itemStatus` commands via the hub.
+- Shared captain tablets/phones are hub clients and can write offline. Personal captain phones can't (no grant) and show "Offline".
+- Browser KDS: cloud only, loses the kitchen in an outage (D17 stands).
+
+### 10.7 Printing as the safety net
+
+When offline, the till always prints KOTs to the station printers, KDS or not. **default — confirm** (on by default while offline; a setting can turn it off when a hub is healthy).
+
+---
+
+## 11. Android offline (NAT-12/13, Q8)
+
+| Topic | Android difference |
+|---|---|
+| Store | `@ocopus/capacitor-store` (built): SQLCipher, Keystore-wrapped key; add the v2 statements |
+| Replayer | Runs in the app process while foreground; a WorkManager one-shot job with a network constraint drains the outbox after the app is killed or backgrounded (Doze-friendly). The JS and the worker take the same native lock. |
+| Process death | Every capture is one atomic native `batch`; nothing lives only in JS memory |
+| Device key | Android Keystore (StrongBox where present), Ed25519 or P-256 (recorded on the device row) |
+| Clock | Cheap tablets drift more: the high-water rule (§6.4) matters most here |
+| Printing | Built-in Sunmi/iMin, BT SPP, LAN (NAT-05) |
+| Tenders and numbering | Under W7 there's no device series, so offline cash/terminal/UPI can run on Android shared counters too. **default — confirm** (native brief D-N14 kept them Tauri-only because of series) |
+| Hub client (NAT-13) | Native WebSocket in a plugin with the pinned hub key; mDNS via `NsdManager`; network-security config for the LAN host |
+| Kiosk | Screen pinning + wake lock; unlocking another user = device PIN |
+
+---
+
+## 12. UX (Q9)
+
+### 12.1 What is disabled offline
+
+Everything not in §2.2 stays disabled with the existing offline reason. The read-only offline boot (READ-08) becomes "write-enabled offline" when a valid grant exists and the user has unlocked with their PIN.
+
+### 12.2 Indicators
+
+| State | Shown (in the existing connection indicator) |
+|---|---|
+| Live, outbox empty | nothing extra |
+| Live, sending | "Sending 3…" |
+| Offline, grant valid | "Offline · 4 to send · until Thu 14:00" (grant expiry in business tz) |
+| Offline, hub authority | "Offline — kitchen connected" |
+| Grant < 6 h left | warning tone + "Connect before 14:00 to keep billing" |
+| Grant expired | "Offline billing stopped. Connect to continue." New orders blocked. |
+| Needs review > 0 | badge on the indicator; tap opens the sync sheet |
+
+Order rows and tickets show `localRef` and a "Not sent" mark until synced, then the server number.
+
+### 12.3 Sync sheet (every staff member, own device)
+
+Pending / sending / done today / needs review. A rejected command shows the plain reason and **Edit and resend** or **Discard**. Discard on anything printed or paid needs a MANAGER (PIN), writes `audit.event`. Sign-out with pending commands is blocked for that user's commands until they sync or a manager takes them over (FND-FR-74).
+
+### 12.4 Manager review screen (online)
+
+`Orders › Offline review` (MANAGER+): the §4.8 queue grouped by device and day: re-priced orders with both totals, oversells, items sold while unavailable, late cash, UPI to verify, discounts over cap, broken chains, suspect clocks. Each item: Acknowledge / Fix / Confirm. Settings › Devices shows per device: last seen, outbox pending, last sync, chain status.
+
+### 12.5 The 4-hour outage drill (acceptance test for OFF-04, OFF-06, NAT-12, LAN-02)
+
+Setup: 2 tills (Windows, Android), 1 KDS, 2 printers, test DB, real menu. Script (automated with the fuzz harness, then once by hand in a pilot):
+
+1. Start online; 10 orders.
+2. Cut the internet (router WAN). Run 4 h of scripted service: 150 orders, 2–3 rounds each, 40 voids (10 after KOT), 20 discounts (5 needing approval), payments (OFF-06 builds: 60 % cash, 25 % terminal, 15 % UPI), table completions.
+3. During the outage, online changes from a phone on 4G: 3 price changes (one up, one down, one item deleted), 2 items 86'd, one table out of service, one order merged.
+4. Kill and restart each till twice; reboot one with the network still down; set one device clock back 2 h (expect writes blocked on that device).
+5. Restore the internet.
+
+Pass criteria:
+
+- **0 lost:** every captured command is `synced` or visible in review; server order count = captured orders.
+- **0 duplicates:** one server row per command id; payment sum per order = captured payment sum.
+- Every order with a kitchen line printed a KOT; every void after KOT printed a VOID slip.
+- Price changes produced the expected outcomes (honoured from R, or re-priced + flagged); no guest-facing total changed on a paid order.
+- Drain finishes in < 2 min for ~600 commands; no `RATE_LIMITED`.
+- Every flag appears in the manager review.
+- With LAN-02: the KDS received every order during the outage.
+
+---
+
+## 13. Security and privacy (Q10)
+
+### 13.1 What is stored on a device
+
+| Data | Stored | Notes |
+|---|---|---|
+| Menu, tables, open orders (projected), stations | yes (read layer) | no customer fields (`toPersistedOrder`) |
+| Outbox commands, local orders | yes | no Customer PII by construction: offline orders can't carry a customer (§2.2); free-text notes carry the existing PII warning |
+| Grant | yes | display names and roles only |
+| Device PIN hashes | yes | Argon2id |
+| Money aggregates | no for STAFF; the device's own offline cash total for MANAGER, computed on demand, not stored | |
+
+### 13.2 Encryption
+
+SQLCipher on both native stores, keys in Credential Manager (DPAPI) / Android Keystore (built). Session token and device key in the OS keystore (built).
+
+### 13.3 Wipe
+
+- Sign-out: user rows (PIN stays only if the user chose "keep my PIN on this device"; default: removed). **default — confirm**
+- Unregister / revoke with wipe: everything **except unsynced commands**, which sync first unless the owner chose "discard unsynced" (audited server-side as discarded, with counts and the last `seq`).
+- Lost device that never returns: SQLCipher + grant expiry; its unsynced sales are lost, and the server shows the `seq` gap.
+
+### 13.4 Tamper resistance
+
+| Threat | Control |
+|---|---|
+| Edit grant to extend expiry or raise caps | Server signature, verified against pinned keys |
+| Edit or delete commands locally | Capture signatures + `prevHash` chain + `seq` gaps → `chain_broken` |
+| Forge commands from another machine | Device key is non-exportable in the keystore |
+| Set the clock back to stay inside the window | High-water mark; server `clock_suspect` |
+| Inflate offline prices | Price book check (§4.1) |
+| Abuse discounts or UPI | Caps in the grant, re-checked at replay; review queue; owner alert |
+| Replay old commands | `seq` and command id dedupe |
+
+### 13.5 Audit replay
+
+Every replayed command writes the normal audit entries with `source: 'offline'`, `capturedAt`, `deviceId`, `actorUserId`, `grantId`, and `via` (hub). `audit.event` carries local-only facts (reprints, drawer kicks, PIN lockouts, discards). Order audit trails show the captured time, not the sync time.
+
+### 13.6 DPDP / legal
+
+The device stores staff display names and the device PIN hash. **Legal — confirm** that the staff privacy notice covers device PINs and offline order data on outlet devices (extends D21/D-R18).
+
+---
+
+## 14. Server changes (summary)
+
+| ID | Change | Item |
+|---|---|---|
+| BE-OFF-02 | `change_log` + `recordChange` in the order/table/menu/stock/settings/member writers; `GET …/pos/changes`; `sync-state.changes` | OFF-02a |
+| BE-OFF-07 | `menu_revisions` price book (30 days), `tax_settings_history` | OFF-02a |
+| BE-TAURI-04 | `POST /devices/:id/offline-grant`, `GET /devices/grant-keys`, `device_pin_users`, offline settings on the business | OFF-02b |
+| BE-OFF-03 | `POST …/sync/commands`, `sync_commands` table, `device_sync_state (device_id, last_seq, last_hash)`, command verification, `OfflineContext` through the order/payment services | OFF-03a |
+| BE-OFF-04 | Order: client ids on the sync path, `client_captured_at`, `offline_device_id`, `offline_ref`, `call_label`, `offline_flags`, `merged_into_order_id`; price-book pricing; `allowUnavailable` for offline lines; table-unseatable path; KOT `printedAt`/`source` | OFF-03a |
+| BE-OFF-04b | Payment idempotent replay with fingerprint (F2), client `paymentId`, `verification` column | OFF-03a (replay), OFF-06 (verification) |
+| BE-OFF-08 | `business_users.deactivated_at`; actor-at-capture check | OFF-03a |
+| BE-OFF-09 | `GET …/sync/reviews` + actions | OFF-04 |
+| BE-OFF-10 | Drawer: session-at-time lookup, late cash; heartbeat `outboxPending` | OFF-06 |
+| BE-OFF-11 | UPI to verify list, confirm/dispute | OFF-06 |
+| BE-OFF-05/06 | Device series + Table 13 per series (only for OFF-05b) | OFF-05b |
+| BE-LAN-01 | Hub designation; `GET …/devices/keys` | LAN-01 |
+
+All new queries filter by `restaurantId`. All codes go into `ERROR_CODES`. Migrations are hand-authored (CLAUDE.md), applied to `pos_test` and dev, **not** to staging/prod in these PRs.
+
+```sql
+-- OFF-02a
+CREATE TABLE change_log (...);                       -- §5.2
+CREATE TABLE menu_revisions (restaurant_id uuid NOT NULL, revision int NOT NULL,
+  published_at timestamptz NOT NULL, pricing jsonb NOT NULL, PRIMARY KEY (restaurant_id, revision));
+CREATE TABLE tax_settings_history (restaurant_id uuid NOT NULL, version int NOT NULL,
+  effective_at timestamptz NOT NULL, settings jsonb NOT NULL, PRIMARY KEY (restaurant_id, version));
+-- OFF-02b
+CREATE TABLE device_pin_users (device_id uuid NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  user_id text NOT NULL, restaurant_id uuid NOT NULL, set_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (device_id, user_id));
+ALTER TABLE restaurants ADD COLUMN offline_settings jsonb;  -- window, caps, toggles (or inside settings, versioned)
+-- OFF-03a
+CREATE TABLE sync_commands (restaurant_id uuid NOT NULL, command_id uuid NOT NULL, device_id uuid NOT NULL,
+  seq bigint NOT NULL, kind text NOT NULL, fingerprint text NOT NULL, outcome text NOT NULL,
+  result jsonb, captured_at timestamptz NOT NULL, applied_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (restaurant_id, command_id));
+CREATE INDEX ON sync_commands (device_id, seq);
+CREATE TABLE device_sync_state (device_id uuid PRIMARY KEY, last_seq bigint NOT NULL, last_hash text NOT NULL,
+  chain_broken_at timestamptz);
+ALTER TABLE orders ADD COLUMN client_captured_at timestamptz, ADD COLUMN offline_device_id uuid,
+  ADD COLUMN offline_ref text, ADD COLUMN call_label text, ADD COLUMN offline_flags text[] NOT NULL DEFAULT '{}',
+  ADD COLUMN merged_into_order_id uuid;
+CREATE INDEX ON orders (restaurant_id, offline_ref) WHERE offline_ref IS NOT NULL;
+ALTER TABLE payments ADD COLUMN idempotency_hash text, ADD COLUMN client_captured_at timestamptz;
+ALTER TABLE business_users ADD COLUMN deactivated_at timestamptz;
+-- OFF-06
+ALTER TABLE payments ADD COLUMN verification text;
+```
+
+`sync_commands` is pruned after 30 days (the outbox keeps synced records 7 days, so 30 is ample). Tauri §5.3's generic `idempotent_commands` table is folded into `sync_commands`.
+
+---
+
+## 15. Testing
+
+| Layer | What |
+|---|---|
+| Domain unit (Vitest) | `canonical`, command signing/verification, reducer parity with server pricing for every fixture, `localRef`/`callLabel`, grant verification, clock high-water, `invoiceNumberFor` device series (OFF-05b only) |
+| client-core unit | outbox ordering with `fast-check` (random captures, crashes between enqueue and send, duplicate sends), dependency blocking, failure classes, poison detection, 401 pause, rebase on server copies |
+| API unit (Jest, money path mandatory) | every command kind applied/replayed/rejected; price book honour vs re-price; `allowUnavailable` only on the sync path; payment replay + fingerprint; drawer session-at-time and late cash; actor-at-capture; tenant isolation of `sync/commands` and `pos/changes` (another business's ids → generic error); change-log xid read under concurrent transactions |
+| Sync fuzz (nightly) | real API on `pos_test` behind a chaos proxy; 10 000 iterations; invariants: one row per command id, payment sums match, nothing vanished, no `seq` reused |
+| Native | `cargo test` and JVM tests for the new statements; Tauri WebDriver offline E2E; Android instrumented test with airplane mode and process kill |
+| Hub | 1 hub + 3 clients in-process; kill the hub mid-order; partition; clock skew ±10 min; drain while new commands arrive |
+| Drill | §12.5 |
+
+---
+
+## 16. Build plan (Q11)
+
+One agent per item, in order. Effort: S 1–2 agent-days, M 3–5, L 6–10. Every item ships tests and passes `pnpm turbo run typecheck test build`; API items run the `money-path-reviewer` and `tenant-isolation-auditor` agents.
+
+| # | ID | Scope | Depends on | Tests | Acceptance | Effort |
+|---|---|---|---|---|---|---|
+| 1 | **OFF-02a** Change feed + price book | `change_log`, `recordChange` in all writers (same tx), xid-safe `GET …/pos/changes`, `sync-state.changes`; `menu_revisions`, `tax_settings_history` written with every revision/save; pruning jobs | — | API unit incl. concurrent-commit test; tenant tests | A device offline 2 h catches up with one `changes` read per 500 rows; 410 path refetches | M |
+| 2 | **OFF-02b** Offline grant (BE) | grant endpoint, signing key + rotation, `grant-keys`, `device_pin_users`, offline settings (window 24 h–5 d, caps), grant contents per §6.2 | TAURI-03 (built) | signature, contents per role, revoked/suspended refusal, personal device refusal | Grant issued only to shared, non-revoked devices; STAFF caps exclude approval | M |
+| 3 | **OFF-02c** Client feed, grant, PIN | client reconcile through the feed; grant fetch/verify/store; device PIN set/unlock/lockout (Argon2id in Rust/Kotlin); clock high-water; `canWriteOffline()` beside `canReadOffline()`; offline user switch | 1, 2 | client-core unit; native tests for PIN | Reboot offline → PIN unlock → POS opens writable within the window; clock set back → writes blocked | L |
+| 4 | **OFF-03a** Sync endpoint (BE, money path) | `POST …/sync/commands`, `sync_commands`, `device_sync_state`, capture signature + chain checks, `OfflineContext` into `createOrder`/`addItemsToOrder`/`cancelItem`/`applyDiscount`/`updateOrderStatus`/`bulkUpdateItemStatuses`/`recordKotPrint`/`createPayment`; client ids; price-book pricing; offline flags; merged redirect; actor-at-capture; payment replay fix (F2); move `priceSubmittedLines`/`priceOrder`/`canonical` to `@ocopus/domain` | 1, 2 | API unit for every row of §3.2 and §4 | Fuzz harness (API side) passes 1 000 iterations | L |
+| 5 | **OFF-03b** Outbox + replayer (client) | statements v2; outbox, `device_seq`, `orders_local`; `applyCommand` reducer; replayer (batching, backoff, dependencies, poison, 401 pause); echo suppression; one path online and offline | 3, 4 | client-core unit + property tests; native conformance | Fuzz harness end to end, 10 000 iterations nightly green | L |
+| 6 | **OFF-04** Offline POS flows | POS create, rounds, voids (+ VOID slip), discounts ≤ 20 %, complete/cancel, local KOT print with `localRef`/`callLabel`, provisional bill, KDS local bump; indicators, sync sheet, manager review screen (BE-OFF-09); Tauri first | 5 | Playwright + Tauri WebDriver offline E2E | §12.5 drill without payments: 0 lost, 0 duplicates | L |
+| 7 | **OFF-05a** Invoice at sync | invoice date vs supply date on invoice/receipt, FY rule per CA answer, provisional bill copy, tracking-link invoice, receipts reprint; **gate: CA answer to W7** | 6, CA | API unit (FY boundary in business tz) | CA reviews a sample provisional bill and synced invoice | S |
+| 7b | OFF-05b Device series (only if the CA requires) | §7.6 | 6, CA | as Tauri OFF-05 | CA reviews Table 13 export | M |
+| 8 | **OFF-06** Offline tenders | cash/terminal/UPI-unverified on device; caps; drawer session-at-time + late cash + heartbeat `outboxPending`; UPI to verify (BE-OFF-10/11); write-off line fallback | 7 | money-path unit; drill with payments | §12.5 drill with payments passes; drawer variances correct | L |
+| 9 | **OFF-07** Offline approvals | manager device-PIN approval, limits in the grant, server re-check, owner alert over cap | 8 | unit + E2E | Approved discount syncs with `approvedBy`; over-cap flagged | M |
+| 10 | **NAT-12** Android offline | v2 statements in `capacitor-store`, WorkManager drain, Keystore signing, PIN, all OFF-04/06/07 flows on Android | 6 (8, 9 for tenders/approvals) | instrumented tests, process kill | Drill on Android passes | L |
+| 11 | **LAN-01** Hub server | `axum` HTTPS/WS, mDNS, trust from the cloud registry (`devices/keys`), designation, hub replica + durable outbox, online relay | 5 | Rust integration | LAN KDS receives orders via the hub while online | L |
+| 12 | **LAN-02** Authority and failover | 40 s takeover, drain-then-handback, tills/KDS as hub clients, outlet call labels, transfer/merge under the hub, failover to autonomy | 11, 6 | hub partition drills | Internet down, LAN up → kitchen keeps receiving; 0 lost/duplicate | L |
+| 13 | **NAT-13** Android hub client | native WS with pinned key, `NsdManager`, failover banner | 10, 12 | instrumented | Android KDS works through a hub outage drill | M |
+
+Serial ≈ 15–21 agent-weeks plus the CA cycle and a pilot. Parallel pairs where safe: 1 ∥ 2; NAT-12 ∥ OFF-07; LAN-01 ∥ OFF-06 (different code). Remember the standing rule: one build agent at a time on the dev machine.
+
+---
+
+## 17. Risks
+
+| # | Risk | Mitigation |
+|---|---|---|
+| R1 | CA rejects "invoice at sync" | OFF-05b is designed and sized; only OFF-05a waits on the answer |
+| R2 | Price book misses an edge (combos, modifier groups changed) | Fallback is re-price + flag; fuzz with menu edits mid-outage |
+| R3 | Duplicate or lost money records | Command-id dedupe in the same tx, signatures, fuzz harness as an exit criterion |
+| R4 | Change-feed gaps | xid filter; 410 fallback to full refetch |
+| R5 | Offline approval abuse | Caps, review queue, owner alert, audit |
+| R6 | UPI marked paid that never arrived | Per-txn cap, verify list, receivable |
+| R7 | Late cash confuses drawer counts | Session-at-time attach + visible recompute + close-time device warning |
+| R8 | Hub complexity | Last; cloud-registry trust; manual designation; KOT printing fallback; skip if pilots don't need it |
+| R9 | Android background limits drop syncs | WorkManager; drain also on next foreground |
+| R10 | Grant window too long for a fired employee | Per-business window; `member:changed` clears PINs when online; replay checks role at capture |
+
+---
+
+## 18. Decisions for the user
+
+### 18.1 default — confirm
+
+1. **W1:** command log + one batch sync endpoint from day one.
+2. **W2:** client-minted UUIDv7 ids for orders, lines and payments on the sync path (no id rewrite).
+3. **W3:** commands signed at capture and hash-chained per device.
+4. **W4:** honour verified offline prices from a 30-day menu price book; re-price + write-off only as the fallback (changes D15).
+5. **W5:** drop the monolithic POS snapshot endpoint; use the read-layer families + the change feed.
+6. **W11:** no offline writes in the web/PWA (changes D7).
+7. Online and offline share one path on writing devices (the outbox even online).
+8. Offline grant per device; window 72 h, per business 24 h–5 d (D4 kept).
+9. Device PIN: 6 digits, Argon2id on the device, 5 tries → 15 min lock; removed on sign-out unless kept.
+10. Past grant expiry: no new orders; reprints, KDS bumps and syncing still allowed.
+11. Rounds offline only on this device's orders or pre-outage orders, with a confirm when another till last touched it.
+12. Tenders: cash, standalone card terminal (last 4 + approval code), UPI as `unverified`; no integrated card or gateway.
+13. Caps: ₹50 000 per device per offline period; ₹10 000 per UPI-unverified transaction.
+14. UPI unverified settles the order and goes to a verify list; not received → receivable.
+15. Drawer open/close/payout online only; offline cash attached to the session open at capture, late cash recomputes a closed session.
+16. No refunds offline.
+17. **W9:** offline approval with the manager's own device PIN; limits ≤ 50 % and ≤ ₹2 000 per order, ≤ ₹10 000 per device per offline period (changes D14).
+18. Hub: one wired Windows PC, manual designation, trust from the cloud device registry, never numbers invoices (refines D17).
+19. KOTs always print at the till while offline.
+20. Offline tenders allowed on Android shared counters if W7 is confirmed.
+
+### 18.2 CA — confirm
+
+1. **W7 (central):** for restaurant service, may an outlet hand the guest a provisional bill during an outage and issue the tax invoice at sync (within days), relying on Rule 47's 30 days for services? Does this hold for takeaway too?
+2. Invoice date = issue (sync) date with the supply date printed; and which FY's series an invoice for a 31 March supply synced on 1 April belongs to.
+3. Tax rate applied = the rate in force at the supply (capture) time.
+4. If W7 is refused: the device series format `INV2627/A100045` (≤ 16), one series per device per FY in Table 13, and how to report a lost device's unissued numbers (D8 amended).
+5. An unconfirmed offline UPI payment treated as a receivable, not a cancelled invoice (D11).
+6. B2B invoices online-only, IRN at issue; no B2B-heavy outlet above ₹5 cr until a real IRP integration exists (D12).
+7. OFF-00's transition rule (`COMPACT_INVOICE_FORMAT_FROM`, D9) is still pending; unchanged by this brief.
+
+### 18.3 Legal — confirm
+
+1. Staff notice covers device PINs and offline order data on outlet devices (extends D21, D-R18).
+
+---
+
+## 19. Amendments to existing specs (when the build starts)
+
+- **tauri-offline-brief:** §3.5 rule 4 (id rewrite) → W2; §3.6 tables row (TABLE_OCCUPIED) → §4.3; §3.7 device series → conditional OFF-05b with the new format; §3.8 UPI via self-report → §8.2; §3.9 LAN pairing → §10.3; §5.1 BE-OFF-01 dropped, BE-OFF-03 required; §5.3 `idempotent_commands` → `sync_commands`; §8 phases 3–5 → §16 here; D7, D8, D10, D14, D15, D17 as marked.
+- **native-apps-brief:** D-N14 (offline payments on Android) reopened by W7; NAT-12/13 scope per §11.
+- **read-layer-brief:** §11 seams used as designed; `canWriteOffline` added beside `canReadOffline`.
+- **PRD 00 §10:** FND-FR-65..74 rewritten for native-only offline writes (A2), command schema per §3.2.
+- **PRD 03/04:** offline column per §2.2.
+
+---
+
+## 20. References
+
+Reused from the Tauri brief (same numbers): [25] Rule 46, [27] e-invoice threshold, [28] 30-day IRN limit, [29] Table 13 mandatory, [30]–[36] vendor offline behaviour (Toast, Square, Petpooja, Loyverse, Restroworks), [38] `mdns-sd`, [39] axum WebSocket.
+
+- [25] CGST Rule 46. https://taxinformation.cbic.gov.in/content/html/tax_repository/gst/rules/cgst_rules/active/chapter6/rule46_v1.00.html
+- [27] E-invoicing at ₹5 cr. https://taxguru.in/goods-and-service-tax/invoicing-applicable-1st-august-2023.html
+- [28] 30-day IRN reporting limit for AATO ≥ ₹10 cr from 1 April 2025 (e-invoice portal). https://einvoice6.gst.gov.in/content/revised-time-limit-for-e-invoice-reporting-for-businesses-with-aato-of-%E2%82%B910-crores-above/
+- [29] Table 13 mandatory. https://www.taxscan.in/attention-gstr-1-1a-filers-new-filing-rules-you-must-follow/522913
+- [30] Toast offline mode. https://support.toasttab.com/en/article/Using-Toast-in-Offline-Mode
+- [31] Toast local sync hub. https://doc.toasttab.com/doc/platformguide/platformOfflineModeLocalSync.html
+- [32] Square offline payments. https://squareup.com/help/us/en/article/7777-process-card-payments-with-offline-mode
+- [34] Petpooja POS Local. https://blog.petpooja.com/industry-business-guides/petpooja-pos-local-that-keeps-data-in-house/
+- [35] Loyverse offline. https://support.loyverse.com/en/articles/3178196-offline-use-of-loyverse-pos
+- [40] GSTN advisory 1 May 2025: HSN in Table 12, Table 13 mandatory. https://www.taxmann.com/post/blog/hsn-dropdown-table-13-mandatory-in-gstr-1 · https://taxo.online/latest-news/02-05-2025-gstn-issued-advisory-relating-to-reporting-of-hsn-codes-in-table-12-and-list-of-documents-in-table-13-of-gstr-1-1a/
+- [41] CGST Rules, Rule 47 (time limit for issuing a tax invoice for services). https://cbic-gst.gov.in/pdf/cgst-rules-30122017.pdf · https://gstzen.in/a/time-limit-for-issuing-tax-invoice-cgst-rule-47.html
+- [42] CBIC Handbook on Invoicing under GST (June 2025). https://d23z1tp9il9etb.cloudfront.net/download/pdf25/Handbook_on_Invoicing_under_GST17-06-2025.pdf
+- [43] Late invoice interest (secondary). https://www.taxilla.com/gst-invoice-time-limit-guide
+- [44] Section 31(3)(b) and Rule 46 fourth proviso (consolidated invoice under ₹200). https://gstgyaan.com/rule-46-of-the-cgst-rules-tax-invoice · https://taxguru.in/goods-and-service-tax/tax-invoice-gst-section-31-cgst-act-2017.html
+- [45] Petpooja offline billing and Captain app sync. https://www.petpooja.com/poss/captain-ordering-app · https://www.indifi.com/blog/how-are-payments-managed-on-petpooja/
+- [46] Transactional outbox reads with `pg_snapshot_xmin` (PostgreSQL docs, snapshot functions). https://www.postgresql.org/docs/current/functions-info.html#FUNCTIONS-PG-SNAPSHOT
+
+Not found in sources (flagged for the CA, not assumed): any circular or ruling applying Rule 47's 30 days specifically to restaurant service under Schedule II para 6(b).
