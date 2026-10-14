@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from '$lib/files/save';
   import { accountDate } from '$lib/account/time.svelte';
   import { backupCodesFile } from '@ocopus/client-core';
   import { Button, CopyButton, Icon } from '@ocopus/ui';
@@ -13,12 +14,7 @@
 
   function download() {
     const text = backupCodesFile({ appName, email, codes, generatedOn: accountDate(new Date()) });
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain' }));
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${appName.toLowerCase().replace(/\s+/g, '-')}-backup-codes.txt`;
-    a.click();
-    URL.revokeObjectURL(url);
+    void saveText(text, `${appName.toLowerCase().replace(/\s+/g, '-')}-backup-codes.txt`);
   }
 </script>
 

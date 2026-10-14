@@ -11,6 +11,7 @@
   import { page } from '$app/state';
   import { publicEnv } from '$lib/env';
   import ClientTooOld from '$lib/native/ClientTooOld.svelte';
+  import { installApiDownloads } from '$lib/files/save';
   import { IS_SPA } from '$lib/platform';
   import { rememberBootPalette } from '$lib/shell/theme';
 
@@ -36,6 +37,9 @@
     if (IS_SPA && detectRuntime() === 'capacitor-android') {
       void import('$lib/native/capacitor').then((native) => native.startCapacitorShell());
     }
+    // The SPA with the bearer session: export links are fetched and saved,
+    // not followed (they'd arrive without a cookie). The web never installs it.
+    if (IS_SPA) return installApiDownloads();
   });
 
   const queryClient = createQueryClient({

@@ -4,6 +4,7 @@ import {
   DEVICE_ENROLL_ID,
   DEVICE_HEADERS,
   DEVICE_SOCKET_SIGNING,
+  TWO_FACTOR_PENDING_HEADER,
   devicePairingPayload,
   deviceSigningPayload,
   normalizePairingCode,
@@ -32,6 +33,13 @@ import type { DeviceIdStore, DeviceKey, DeviceKeyStore, SessionTokenStore } from
  *
  * Cookies are never sent (`credentials: 'omit'`): the native origins get
  * uncredentialed CORS only.
+ *
+ * Two-step verification: a password sign-in that needs a second factor
+ * answers with the pending challenge sealed to this device
+ * (`x-ocopus-two-factor`, where the web gets a cookie). The transport keeps
+ * it **in memory only** (never in storage: it is half a sign-in) and sends it
+ * back on the code step (`/api/auth/two-factor/…`). A new session or a new
+ * password step replaces it; it expires on the server after 10 minutes.
  */
 
 export const SET_AUTH_TOKEN_HEADER = 'set-auth-token';
@@ -123,6 +131,9 @@ export interface BearerTransport {
 
 const DEVICE_ERROR_CODES = new Set(['DEVICE_REVOKED', 'DEVICE_SIGNATURE_INVALID']);
 
+/** Where the pending second factor goes back (Better Auth's code step). */
+const TWO_FACTOR_PATH_PREFIX = '/api/auth/two-factor/';
+
 async function errorCode(response: Response): Promise<string | null> {
   try {
     const body: unknown = await response.clone().json();
@@ -185,11 +196,19 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
     return headers;
   }
 
+  // The sealed pending second factor (see above). Memory only.
+  let pendingTwoFactor: string | null = null;
+
   async function capture(response: Response, signedWithId: boolean): Promise<void> {
     const issuedId = response.headers.get(DEVICE_ID_RESPONSE_HEADER);
     if (issuedId) await deviceIds.set(issuedId);
     const token = response.headers.get(SET_AUTH_TOKEN_HEADER);
-    if (token) await tokens.set(token);
+    if (token) {
+      await tokens.set(token);
+      pendingTwoFactor = null;
+    }
+    const pending = response.headers.get(TWO_FACTOR_PENDING_HEADER);
+    if (pending) pendingTwoFactor = pending;
     if (response.status !== 401) return;
     const code = await errorCode(response);
     if (!code || !DEVICE_ERROR_CODES.has(code)) return;
@@ -212,6 +231,11 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
         const token = await tokens.get();
         if (token) headers.set('authorization', `Bearer ${token}`);
         else headers.delete('authorization');
+        headers.delete(TWO_FACTOR_PENDING_HEADER);
+        const path = new URL(request.url).pathname;
+        if (pendingTwoFactor && path.startsWith(TWO_FACTOR_PATH_PREFIX)) {
+          headers.set(TWO_FACTOR_PENDING_HEADER, pendingTwoFactor);
+        }
         const response = await fetchImpl(new Request(request, { headers, credentials: 'omit' }));
         await capture(response, signed[DEVICE_HEADERS.id] !== DEVICE_ENROLL_ID);
         if (response.status === CLIENT_TOO_OLD_STATUS) options.onClientTooOld?.(response);
@@ -238,6 +262,7 @@ export function createBearerTransport(options: BearerTransportOptions): BearerTr
       return !!(await tokens.get());
     },
     async forgetSession() {
+      pendingTwoFactor = null;
       await tokens.clear();
     },
     deviceId: () => deviceIds.get(),

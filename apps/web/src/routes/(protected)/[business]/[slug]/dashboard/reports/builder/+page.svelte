@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveFile } from '$lib/files/save';
   import { browser } from '$app/environment';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
@@ -282,14 +283,10 @@
     exportError = null;
     try {
       const blob = await exportReportResult(client, businessId, submitted);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `report-${submitted.filters?.from ?? ''}-to-${submitted.filters?.to ?? ''}.csv`;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      await saveFile(
+        blob,
+        `report-${submitted.filters?.from ?? ''}-to-${submitted.filters?.to ?? ''}.csv`,
+      );
     } catch (e) {
       exportError = toPresentedError(e).message;
     } finally {

@@ -1,5 +1,5 @@
 import { App } from '@capacitor/app';
-import { OcopusDevice, type AppInfo } from '@ocopus/capacitor-device';
+import { OcopusDevice, type AppInfo, type SavedFile } from '@ocopus/capacitor-device';
 import { kioskState, startKiosk, type KioskBridge } from '$lib/device/kiosk.svelte';
 import type { NativeDeviceBridge } from '@ocopus/client-core';
 import { goto } from '$app/navigation';
@@ -115,6 +115,41 @@ export function openStoreListing(): Promise<void> {
   return OcopusDevice.openStoreListing();
 }
 
+/** Sign-in through the system browser (TAURI-07): a Custom Tab over the app. */
+export function openAuthSession(url: string): Promise<void> {
+  return OcopusDevice.openAuthSession({ url });
+}
+
+/** Calls `fn` once, the next time the app comes back to the foreground. */
+export async function onNextResume(fn: () => void): Promise<() => void> {
+  const handle = await App.addListener('resume', () => {
+    void handle.remove();
+    fn();
+  });
+  return () => void handle.remove();
+}
+
+function base64Of(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(reader.error ?? new Error('Could not read the file'));
+    reader.onload = () => {
+      const url = String(reader.result ?? '');
+      resolve(url.slice(url.indexOf(',') + 1));
+    };
+    reader.readAsDataURL(blob);
+  });
+}
+
+/** Save downloaded bytes as a file (Downloads on Android 10+, else the share sheet). */
+export async function saveNativeFile(blob: Blob, filename: string): Promise<SavedFile> {
+  return OcopusDevice.saveFile({
+    filename,
+    mimeType: blob.type.split(';')[0] || 'application/octet-stream',
+    data: await base64Of(blob),
+  });
+}
+
 const OVERLAY_SELECTOR = ['dialog', 'alertdialog', 'menu', 'listbox']
   .map((role) => `[role="${role}"][data-state="open"]`)
   .join(', ');
@@ -136,6 +171,12 @@ function closeTopOverlay(): void {
 async function openLink(url: string): Promise<void> {
   const action = resolveDeepLink(url);
   if (action.kind === 'navigate') await goto(action.path);
+  else if (action.kind === 'auth-callback') {
+    // The system-browser sign-in came back (TAURI-07): never navigated, the
+    // one-time code goes straight to the pending sign-in.
+    const google = await import('$lib/auth/native-google');
+    await google.completeNativeSignIn(action);
+  }
 }
 
 let barsKey = '';

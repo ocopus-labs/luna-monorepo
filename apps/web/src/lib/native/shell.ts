@@ -98,7 +98,11 @@ export function backAction(input: {
   return 'history-back';
 }
 
-export type DeepLinkAction = { kind: 'navigate'; path: string } | { kind: 'ignore' };
+export type DeepLinkAction =
+  | { kind: 'navigate'; path: string }
+  /** The system-browser sign-in came back (TAURI-07): `code` or `error`. */
+  | { kind: 'auth-callback'; code: string | null; error: string | null }
+  | { kind: 'ignore' };
 
 /**
  * Where an opened link goes (Android App Links, native-apps-brief §4.3). Only
@@ -107,6 +111,11 @@ export type DeepLinkAction = { kind: 'navigate'; path: string } | { kind: 'ignor
  * steer the WebView to another origin. Every path the intent filter claims
  * opens in the app: `/invite/…` (the SPA ships the invitation page) and
  * `/pair/…` (the device pairing screen), NAT-04.
+ *
+ * The sign-in callback (`https://<host>/auth/callback?code=…`, or the app's
+ * own scheme `<applicationId>://auth/callback?code=…`) is never navigated: it
+ * goes to the pending sign-in (`$lib/auth/native-google.ts`), so the one-time
+ * code never lands in the WebView's history or address bar.
  */
 export function resolveDeepLink(raw: string): DeepLinkAction {
   let url: URL;
@@ -114,6 +123,17 @@ export function resolveDeepLink(raw: string): DeepLinkAction {
     url = new URL(raw);
   } catch {
     return { kind: 'ignore' };
+  }
+  const callback =
+    url.protocol === 'https:'
+      ? url.pathname === '/auth/callback'
+      : url.protocol !== 'http:' && `/${url.host}${url.pathname}` === '/auth/callback';
+  if (callback) {
+    return {
+      kind: 'auth-callback',
+      code: url.searchParams.get('code'),
+      error: url.searchParams.get('error'),
+    };
   }
   if (url.protocol !== 'https:') return { kind: 'ignore' };
   return { kind: 'navigate', path: `${url.pathname}${url.search}${url.hash}` || '/' };

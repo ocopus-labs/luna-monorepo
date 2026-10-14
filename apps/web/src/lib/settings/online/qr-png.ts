@@ -1,3 +1,5 @@
+import { saveFile } from '$lib/files/save';
+
 /**
  * Save a locally drawn QR code (`QrCode`, one SVG path) as a PNG, with no
  * third-party QR service (SET-FR-42). Always dark modules on white with a
@@ -32,11 +34,7 @@ export async function downloadQrPng(
     ctx.drawImage(img, 0, 0, size, size);
     const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, 'image/png'));
     if (!blob) throw new Error("Couldn't save the QR code.");
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    await saveFile(blob, filename);
   } finally {
     URL.revokeObjectURL(url);
   }

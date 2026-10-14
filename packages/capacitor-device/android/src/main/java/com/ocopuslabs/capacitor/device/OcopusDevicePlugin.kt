@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.util.Base64
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.view.WindowCompat
 import com.getcapacitor.JSObject
@@ -372,8 +373,57 @@ class OcopusDevicePlugin : Plugin() {
                 .put("webViewVersion", webView.version ?: JSObject.NULL)
                 .put("webViewMajor", webView.major)
                 .put("minWebViewMajor", WebViewGate.MIN_MAJOR)
-                .put("hasStrongBox", DeviceKeys.hasStrongBox(context)),
+                .put("hasStrongBox", DeviceKeys.hasStrongBox(context))
+                .put("appLinkHost", NativeSignIn.appLinkHost(context) ?: JSObject.NULL)
+                .put("appLinkVerified", NativeSignIn.appLinkVerified(context, NativeSignIn.appLinkHost(context))),
         )
+    }
+
+    // ── Sign-in through the system browser (TAURI-07 shared design) ─────
+
+    @PluginMethod
+    fun openAuthSession(call: PluginCall) {
+        val uri = Uri.parse(call.getString("url") ?: "")
+        // The API's own sign-in page only: https (http only in a debug build
+        // against a local API, which the network security config allows).
+        if (uri.scheme != "https" && uri.scheme != "http") {
+            call.reject("Only http(s) URLs")
+            return
+        }
+        bridge.executeOnMainThread {
+            if (NativeSignIn.open(activity, context, uri)) call.resolve()
+            else call.reject("No browser installed")
+        }
+    }
+
+    // ── Files the app downloaded itself ─────────────────────────────────
+
+    @PluginMethod
+    fun saveFile(call: PluginCall) {
+        val name = call.getString("filename") ?: "download"
+        val mime = call.getString("mimeType")?.takeIf { it.matches(Regex("^[\\w.+-]+/[\\w.+-]+\$")) }
+            ?: "application/octet-stream"
+        val data = call.getString("data")
+        if (data.isNullOrEmpty()) {
+            call.reject("data is required")
+            return
+        }
+        try {
+            val bytes = Base64.decode(data, Base64.DEFAULT)
+            if (bytes.size > MAX_FILE_BYTES) {
+                call.reject("File too large")
+                return
+            }
+            val saved = NativeFiles.save(context, name, mime, bytes)
+            call.resolve(
+                JSObject()
+                    .put("location", saved.location)
+                    .put("uri", saved.uri)
+                    .put("filename", NativeFiles.safeName(name)),
+            )
+        } catch (e: Exception) {
+            call.reject("Couldn't save the file", "FILE", e)
+        }
     }
 
     /**
@@ -461,6 +511,7 @@ class OcopusDevicePlugin : Plugin() {
         private const val KEY_DEVICE_ID = "device.id"
         private const val KEY_GATE = "biometric.gate"
         private const val MAX_PAYLOAD = 4096
+        private const val MAX_FILE_BYTES = 50 * 1024 * 1024
         private const val DEFAULT_PROMPT_TITLE = "Unlock"
     }
 }

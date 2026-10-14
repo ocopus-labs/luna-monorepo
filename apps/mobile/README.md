@@ -40,7 +40,13 @@ Only debug builds allow cleartext http, and only to `localhost`, `127.0.0.1` and
 
 - The intent filter claims `https://<appLinkHost>/invite/…` and `/pair/…`. The host is a placeholder (`app.example.in`). Override it per build with `--app-link-host=<host>` or `MOBILE_APP_LINK_HOST`.
 - The web app serves `/.well-known/assetlinks.json` from `ANDROID_APP_LINKS_PACKAGE` + `ANDROID_APP_LINKS_SHA256` (`apps/web/.env.example`). Use the Play App Signing certificate's SHA-256 from Play Console, plus the upload or debug key for sideloaded tests. If either is empty, the file is `[]` and nothing is claimed.
-- The SPA doesn't ship `/invite/…` (it's in the web's `(public)` group), and there's no device-side pairing screen yet. Until those exist, the app opens both kinds of link in the browser (`$lib/native/shell.ts` `resolveDeepLink`). Every other path on the host is opened in the app.
+- `/invite/…` and `/pair/…` open in the app (`$lib/native/shell.ts` `resolveDeepLink`).
+
+## Sign-in without cookies
+
+- **Two-step verification**: the API returns the pending second factor sealed to this device (`x-ocopus-two-factor`); the bearer transport keeps it in memory for the code step. "Trust this device" isn't offered in the app.
+- **Google** (TAURI-07 shared design, `apps/api/src/lib/auth/native-oauth.ts`, `$lib/auth/native-google.ts`): the app starts a device-signed flow with a PKCE challenge, opens the API's sign-in URL in a Custom Tab (`openAuthSession`), Google returns to the API's registered callback, and the API sends the browser to `https://<appLinkHost>/auth/callback` (when Android 12+ verified the host for this install) or `<applicationId>://auth/callback` with a one-time code (single use, 60 s, bound to this install's key and verifier). The app exchanges it for a bearer session. The API's `NATIVE_AUTH_SCHEMES` must include the applicationId being built (the default lists `com.ocopuslabs.luna` and `.spike`).
+- **Downloads** (exports, backup codes): fetched through the bearer transport and saved with `saveFile` (Downloads on Android 10+, the share sheet on 8–9).
 
 ## What lives where
 

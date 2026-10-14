@@ -52,6 +52,20 @@ export interface AppInfo {
   /** The minimum WebView major the app runs on (native-apps-brief §3.4). */
   minWebViewMajor: number;
   hasStrongBox: boolean;
+  /** The App Links host in the manifest (app-identity.properties), or null. */
+  appLinkHost: string | null;
+  /** Android 12+ verified the App Links host for this app (else the app uses its scheme). */
+  appLinkVerified: boolean;
+}
+
+/** What `saveFile` did with the bytes. */
+export interface SavedFile {
+  /** `downloads`: in the shared Downloads folder (Android 10+); `shared`: handed to the share sheet. */
+  location: 'downloads' | 'shared';
+  /** The content uri. */
+  uri: string;
+  /** The name it was saved under (made safe). */
+  filename: string;
 }
 
 export type BiometricUnavailableReason =
@@ -84,6 +98,7 @@ export interface AuthenticateOptions {
  * - `KEYSTORE`: the Keystore refused (key invalidated, device reset).
  * - `BIOMETRIC_UNAVAILABLE`, `BIOMETRIC_CANCELLED`, `BIOMETRIC_FAILED`.
  * - `KIOSK`: Android refused to start or stop the lock task.
+ * - `FILE`: a file couldn't be saved.
  */
 export type OcopusDeviceErrorCode =
   | 'LOCKED'
@@ -92,7 +107,8 @@ export type OcopusDeviceErrorCode =
   | 'BIOMETRIC_UNAVAILABLE'
   | 'BIOMETRIC_CANCELLED'
   | 'BIOMETRIC_FAILED'
-  | 'KIOSK';
+  | 'KIOSK'
+  | 'FILE';
 
 export interface SystemBarsTheme {
   /** The page background behind the status and navigation bars, `#rrggbb`. */
@@ -165,6 +181,17 @@ export interface OcopusDevicePlugin {
   openInBrowser(options: { url: string }): Promise<void>;
   /** Open this app's store listing (the 426 "update the app" screen). */
   openStoreListing(): Promise<void>;
+  /**
+   * Sign-in through the system browser (TAURI-07): open the API's sign-in URL
+   * in a Custom Tab (else the browser). The result comes back as an App Link
+   * or `<applicationId>://auth/callback` (`appUrlOpen`).
+   */
+  openAuthSession(options: { url: string }): Promise<void>;
+  /**
+   * Save bytes the app downloaded (base64) as a file the user can open:
+   * Downloads on Android 10+, the share sheet below. Rejects `FILE`.
+   */
+  saveFile(options: { filename: string; mimeType: string; data: string }): Promise<SavedFile>;
 
   // Kiosk (NAT-06)
   kioskStatus(): Promise<KioskStatus>;

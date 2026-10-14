@@ -16,7 +16,7 @@
   import Brand from '$lib/shell/Brand.svelte';
   import BusinessMark from '$lib/shell/BusinessMark.svelte';
   import { browserStaffAuth } from '$lib/session/staff';
-  import { apiFetch } from '$lib/session/transport';
+  import { apiFetch, bearerTransport } from '$lib/session/transport';
   import { teamErrorMessage } from '$lib/team/errors';
   import { tenantBase } from '$lib/tenant/paths';
 
@@ -123,6 +123,8 @@
     try {
       await auth.signOut();
     } finally {
+      // The app's keystore token goes with the session (bearer mode).
+      await bearerTransport()?.forgetSession();
       busy = false;
       window.location.assign(loginHref);
     }

@@ -28,6 +28,13 @@
   import { FormField, validateFields } from '$lib/forms/field.svelte';
   import { RetryCountdown } from '$lib/session/retry-countdown.svelte';
   import { afterSignIn, browserStaffAuth } from '$lib/session/staff';
+  import { usesBearer } from '$lib/session/transport';
+  import {
+    NativeSignInError,
+    googleSignInAvailable,
+    signInWithGoogleNative,
+    usesNativeGoogle,
+  } from '$lib/auth/native-google';
   import GoogleIcon from '$lib/shell/GoogleIcon.svelte';
 
   const { PUBLIC_APP_NAME: appName, PUBLIC_SUPPORT_EMAIL: support } = publicEnv();
@@ -48,6 +55,14 @@
   );
   let rememberMe = $state(true);
   let trustDevice = $state(false);
+  // The apps (bearer session): Google goes through the system browser
+  // (TAURI-07), and "trust this device" isn't offered, because the device
+  // key already identifies the install and the web's trust cookie can't
+  // reach the app.
+  const bearer = usesBearer();
+  const offerGoogle = googleSignInAvailable();
+  const nativeGoogle = usesNativeGoogle();
+  let nativeGoogleError = $state<string | null>(null);
   let submitting = $state(false);
   let googleLoading = $state(false);
   let failure = $state<PresentedError | null>(null);
@@ -66,6 +81,7 @@
 
   const blocked = $derived(submitting || googleLoading || countdown.active);
   const googleError = $derived.by(() => {
+    if (nativeGoogleError) return nativeGoogleError;
     const err = params.get('error');
     if (!err) return null;
     return err === 'access_denied'
@@ -227,6 +243,26 @@
     if (blocked) return;
     googleLoading = true;
     failure = null;
+    nativeGoogleError = null;
+    if (nativeGoogle) {
+      try {
+        const user = await signInWithGoogleNative();
+        await finish(user);
+        return;
+      } catch (error) {
+        if (error instanceof NativeSignInError) {
+          nativeGoogleError =
+            error.reason === 'cancelled'
+              ? 'Google sign-in was cancelled. Try again, or use your email and password.'
+              : "Google sign-in didn't finish. Try again, or use your email and password.";
+        } else {
+          fail(error);
+        }
+      } finally {
+        googleLoading = false;
+      }
+      return;
+    }
     try {
       // AUTH-FR-04: absolute, same-origin URLs only.
       const callbackURL = new URL(returnTo, window.location.origin).toString();
@@ -273,8 +309,10 @@
   <AuthHeading title="Sign in to {appName}" focusKey={step} focusOnMount={stepChanged}>
     {#if shared}
       Sign in with your own account. This device opens {shared.business.name}.
-    {:else}
+    {:else if offerGoogle}
       Use the email you registered with, or continue with Google.
+    {:else}
+      Use the email you registered with.
     {/if}
   </AuthHeading>
 
@@ -350,17 +388,19 @@
     </Button>
   </form>
 
-  <OrDivider />
+  {#if offerGoogle}
+    <OrDivider />
 
-  <Button
-    variant="outline"
-    block
-    loading={googleLoading}
-    disabled={blocked}
-    onclick={signInWithGoogle}
-  >
-    {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
-  </Button>
+    <Button
+      variant="outline"
+      block
+      loading={googleLoading}
+      disabled={blocked}
+      onclick={signInWithGoogle}
+    >
+      {#if !googleLoading}<GoogleIcon />{/if} Continue with Google
+    </Button>
+  {/if}
 
   <p class="text-sm text-muted-foreground">
     New here?
@@ -455,10 +495,12 @@
         <Field.Error message={backup.error} />
       </Field.Root>
     {/if}
-    <Field.Root orientation="horizontal">
-      <Checkbox bind:checked={trustDevice} name="trustDevice" />
-      <Field.Label class="font-normal">Trust this device for 30 days</Field.Label>
-    </Field.Root>
+    {#if !bearer}
+      <Field.Root orientation="horizontal">
+        <Checkbox bind:checked={trustDevice} name="trustDevice" />
+        <Field.Label class="font-normal">Trust this device for 30 days</Field.Label>
+      </Field.Root>
+    {/if}
     <Button type="submit" block loading={submitting} disabled={countdown.active}>
       {submitting ? 'Checking…' : 'Verify'}
     </Button>

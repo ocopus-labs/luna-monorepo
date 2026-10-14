@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from '$lib/files/save';
   import { dateKey, exportAccountData, toPresentedError } from '@ocopus/client-core';
   import { Button, Icon, toast } from '@ocopus/ui';
   import PageHeader from '$lib/account/PageHeader.svelte';
@@ -24,14 +25,11 @@
     exportNote = null;
     try {
       const doc = await exportAccountData(browserStaffClient());
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(doc, null, 2)], { type: 'application/json' }),
+      await saveText(
+        JSON.stringify(doc, null, 2),
+        `account-data-${dateKey(new Date())}.json`,
+        'application/json',
       );
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `account-data-${dateKey(new Date())}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
       toast.success('Your data is downloading');
     } catch (error) {
       const presented = toPresentedError(error);

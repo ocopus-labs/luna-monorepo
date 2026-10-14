@@ -2,7 +2,7 @@ import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { parseSetCookieHeader, setRequestCookie } from 'better-auth/cookies';
 import type { PrismaClient } from '@prisma/client';
-import { DEVICE_LIMITS } from '@ocopus/domain';
+import { DEVICE_LIMITS, TWO_FACTOR_PENDING_HEADER } from '@ocopus/domain';
 import {
   resolveBusinessMembership,
   type MembershipPrisma,
@@ -13,6 +13,12 @@ import {
   readDeviceEnrollment,
   readVerifiedDevice,
 } from './device-auth';
+import {
+  TWO_FACTOR_CARRY_PATHS,
+  deviceBinding,
+  sealTwoFactor,
+  twoFactorRequestHeaders,
+} from './two-factor-carry';
 
 /**
  * Device-bound bearer sessions for the native apps (BE-TAURI-02).
@@ -30,7 +36,14 @@ import {
  * 2FA verify), the token is returned in `set-auth-token` for the app to keep
  * in the OS keystore. A browser response never gets it. A personal device's
  * first sign-in also gets `x-ocopus-device-id`, the id it signs with next.
+ *
+ * Two-step verification works the same way (`two-factor-carry.ts`): the
+ * pending-challenge cookie of a password step goes back to the device sealed
+ * in `x-ocopus-two-factor`, and comes back on the code step as that header.
  */
+
+/** Better Auth's pending second-factor cookie (twoFactor plugin). */
+const TWO_FACTOR_COOKIE = 'two_factor';
 
 export const DEVICE_ID_RESPONSE_HEADER = 'x-ocopus-device-id';
 
@@ -87,9 +100,9 @@ export const deviceBearer = (lookup: DeviceSessionLookup): BetterAuthPlugin =>
       before: [
         {
           matcher(context) {
+            const h = context.request?.headers ?? context.headers;
             return Boolean(
-              context.request?.headers.get('authorization') ||
-              context.headers?.get('authorization'),
+              h?.get('authorization') || h?.get(TWO_FACTOR_PENDING_HEADER),
             );
           },
           handler: createAuthMiddleware(async (c) => {
@@ -97,16 +110,41 @@ export const deviceBearer = (lookup: DeviceSessionLookup): BetterAuthPlugin =>
             if (!headers) return;
             // A device request authenticates by its bearer token only, never
             // by a cookie that happens to ride along.
-            const out = await deviceBearerHeaders(
+            let out = await deviceBearerHeaders(
               headers,
               c.context.authCookies.sessionToken.name,
               lookup,
             );
+            // The code step of a 2FA sign-in: the sealed pending challenge
+            // becomes Better Auth's cookie again, for the same device only.
+            if (c.path && TWO_FACTOR_CARRY_PATHS.has(c.path)) {
+              const carried = twoFactorRequestHeaders(
+                out ?? headers,
+                headers,
+                c.context.createAuthCookie(TWO_FACTOR_COOKIE).name,
+                c.context.secret,
+              );
+              if (carried) out = carried;
+            }
             if (!out) return;
             return { context: { headers: out } };
           }),
         },
       ],
+    },
+  }) satisfies BetterAuthPlugin;
+
+/**
+ * The response half of {@link deviceBearer}: hands a device the session
+ * token (`set-auth-token`), its new device id and the sealed pending second
+ * factor. **Register it after every other plugin** (auth.config.ts): it must
+ * see the response the other plugins' after hooks leave, e.g. the twoFactor
+ * plugin swapping a password sign-in's session for a pending challenge.
+ */
+export const deviceBearerResponse = (): BetterAuthPlugin =>
+  ({
+    id: 'device-bearer-response',
+    hooks: {
       after: [
         {
           matcher() {
@@ -120,11 +158,28 @@ export const deviceBearer = (lookup: DeviceSessionLookup): BetterAuthPlugin =>
             // (cors-options.util.ts); setting it here per hook run clobbers.
             const setCookie = ctx.context.responseHeaders?.get('set-cookie');
             if (setCookie) {
-              const cookie = parseSetCookieHeader(setCookie).get(
+              const cookies = parseSetCookieHeader(setCookie);
+              const cookie = cookies.get(
                 ctx.context.authCookies.sessionToken.name,
               );
               if (cookie?.value && cookie['max-age'] !== 0) {
                 ctx.setHeader('set-auth-token', cookie.value);
+              }
+              // A password step that needs a second factor: hand the
+              // pending challenge back sealed to this device.
+              const pending = cookies.get(
+                ctx.context.createAuthCookie(TWO_FACTOR_COOKIE).name,
+              );
+              const binding = deviceBinding(headers);
+              if (pending?.value && pending['max-age'] !== 0 && binding) {
+                ctx.setHeader(
+                  TWO_FACTOR_PENDING_HEADER,
+                  sealTwoFactor(
+                    decode(pending.value),
+                    binding,
+                    ctx.context.secret,
+                  ),
+                );
               }
             }
             const created = ctx.context.newSession?.session as
