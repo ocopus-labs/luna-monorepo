@@ -61,7 +61,7 @@ export const APP_MODE_DESCRIPTIONS: Record<AppMode, string> = {
   counter: 'Opens the till, for the billing counter.',
   captain: 'Opens the floor: pick a table, take the order, send it to the kitchen.',
   kitchen: 'Opens the kitchen display in large type and keeps the screen on.',
-  owner: 'Opens a short home for owners and managers, with a way into the dashboard.',
+  owner: 'Today’s figures, approvals from the till and your alerts, for owners and managers.',
 };
 
 /**
