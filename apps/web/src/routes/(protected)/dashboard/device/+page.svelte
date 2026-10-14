@@ -17,6 +17,7 @@
   import { setSharedMode } from '$lib/device/pairing';
   import { deviceProfile } from '$lib/device/profile.svelte';
   import { publicEnv } from '$lib/env';
+  import { devicePrinting } from '$lib/print/device-printing.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { tenantBase } from '$lib/tenant/paths';
   import type { PageProps } from './$types';
@@ -34,6 +35,8 @@
    */
   let { data }: PageProps = $props();
   const appName = publicEnv().PUBLIC_APP_NAME;
+  devicePrinting.load();
+  const printerCount = $derived(devicePrinting.config.printers.length);
   $effect.pre(() => {
     if (data.app) deviceProfile.load(data.user.id);
   });
@@ -169,6 +172,29 @@
       </p>
     {/if}
     {#if error}<Alert tone="destructive">{error}</Alert>{/if}
+  </SettingsSection>
+
+  <SettingsSection
+    id="device-printers"
+    title="Printers"
+    description="Receipt and kitchen printers this device prints to directly, and the cash drawer."
+  >
+    <div class="flex items-start gap-3">
+      <Icon name="printer" class="mt-0.5 shrink-0 text-muted-foreground" />
+      <p class="text-sm text-pretty text-muted-foreground">
+        {printerCount === 0
+          ? 'None yet: tickets open the print dialog.'
+          : printerCount === 1
+            ? '1 printer set up.'
+            : `${printerCount} printers set up.`}
+      </p>
+    </div>
+    <Button href="/device/printers" variant="outline" class="self-start">
+      {printerCount === 0 ? 'Set up printers' : 'Manage printers'}<Icon
+        name="chevron-right"
+        size={16}
+      />
+    </Button>
   </SettingsSection>
 
   {#if shared && kioskMode && kiosk}

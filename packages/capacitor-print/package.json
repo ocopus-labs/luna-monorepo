@@ -1,0 +1,39 @@
+{
+  "name": "@ocopus/capacitor-print",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Capacitor plugin for the Luna staff app (NAT-05): moves ESC/POS bytes to LAN (TCP 9100), Bluetooth Classic SPP, USB OTG and Sunmi built-in printers. The layout is @ocopus/print. Source-only TS; the Android side is a Gradle library module Capacitor links on sync.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./src/index.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "files": [
+    "src",
+    "android/src/main",
+    "android/build.gradle"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "format": "prettier --write ."
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^8.5.3"
+  },
+  "devDependencies": {
+    "@capacitor/core": "8.5.3",
+    "@ocopus/config": "workspace:*",
+    "prettier": "^3.9.9",
+    "typescript": "^6.0.3"
+  }
+}

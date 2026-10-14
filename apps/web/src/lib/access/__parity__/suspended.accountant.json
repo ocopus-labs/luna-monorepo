@@ -94,6 +94,7 @@
     "addRounds": false,
     "printKot": false,
     "sendReceipt": false,
+    "openDrawer": false,
     "canEnableFeature": false
   },
   "stock": false,

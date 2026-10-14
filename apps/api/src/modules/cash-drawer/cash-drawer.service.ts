@@ -13,7 +13,7 @@ import {
 } from '@ocopus/domain';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
 import { isUniqueViolation } from 'src/lib/common';
-import { OpenDrawerDto, CloseDrawerDto } from './dto';
+import { OpenDrawerDto, CloseDrawerDto, NoSaleDto } from './dto';
 import type {
   CurrentDrawerResponseDto,
   DrawerHistoryResponseDto,
@@ -21,6 +21,7 @@ import type {
   DrawerSessionDto,
   DrawerSessionResponseDto,
   DrawerUserDto,
+  NoSaleResponseDto,
 } from './dto';
 import type {
   CashTransaction,
@@ -207,6 +208,43 @@ export class CashDrawerService {
     return {
       message: 'Cash drawer opened',
       session: await this.presentDetail(session, currency),
+    };
+  }
+
+  /**
+   * A manager's "Open drawer" with no sale (tauri-offline-brief §3.10): the
+   * till kicks its printer's drawer port itself; this writes the audit row
+   * (`cash_drawer.no_sale`), linked to the open session when there is one.
+   * No money moves, so the drawer ledger is untouched.
+   */
+  async recordNoSale(
+    restaurantId: string,
+    userId: string,
+    dto: NoSaleDto,
+  ): Promise<NoSaleResponseDto> {
+    const open = await this.prisma.cashDrawerSession.findFirst({
+      where: { restaurantId, status: 'open' },
+      orderBy: { openedAt: 'desc' },
+      select: { id: true },
+    });
+    const recordedAt = new Date();
+    await this.prisma.auditLog.create({
+      data: {
+        restaurantId,
+        userId,
+        action: 'cash_drawer.no_sale',
+        resource: 'cash_drawer',
+        resourceId: open?.id ?? null,
+        details: {
+          reason: dto.reason?.trim() || null,
+          printerName: dto.printerName?.trim() || null,
+        } as object,
+        createdAt: recordedAt,
+      },
+    });
+    return {
+      recordedAt: recordedAt.toISOString(),
+      sessionId: open?.id ?? null,
     };
   }
 

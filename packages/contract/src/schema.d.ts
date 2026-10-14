@@ -3048,6 +3048,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/business/{businessId}/cash-drawer/no-sale": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * "Open drawer" without a sale (tauri-offline-brief §3.10): managers and
+         *     up. The till pulses the drawer through its own printer once this is
+         *     recorded; the audit row is the record (`cash_drawer.no_sale`).
+         */
+        post: operations["CashDrawerController_recordNoSale"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/business/{businessId}/cash-drawer/open": {
         parameters: {
             query?: never;
@@ -15231,6 +15252,11 @@ export interface components {
             approver: components["schemas"]["ManagerApprovalResponseApproverDto"];
         };
         KotItemDto: {
+            /**
+             * @description The menu category the line was sold from: a till routes the line to the
+             *     printer of every kitchen station whose `categoryIds` hold it (TAURI-05).
+             */
+            categoryId?: string | null;
             id: string;
             menuItemId: string;
             /** @description Options as stored on the order line. */
@@ -15940,6 +15966,18 @@ export interface components {
             menuItemId: string | null;
             name: string;
             sales: string;
+        };
+        NoSaleDto: {
+            /** @description The printer the pulse went to, as named on the device (not an id). */
+            printerName?: string;
+            /** @description Why the drawer was opened ("change for a 2000 note"). */
+            reason?: string;
+        };
+        NoSaleResponseDto: {
+            /** @description When the audit row was written (ISO). */
+            recordedAt: string;
+            /** @description The open drawer session at the time, if any. */
+            sessionId: string | null;
         };
         NotificationRecipientResponseDto: {
             recipient: components["schemas"]["NotificationRecipientViewDto"];
@@ -25426,6 +25464,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DrawerHistoryResponseDto"];
+                };
+            };
+        };
+    };
+    CashDrawerController_recordNoSale: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                businessId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NoSaleDto"];
+            };
+        };
+        responses: {
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NoSaleResponseDto"];
                 };
             };
         };

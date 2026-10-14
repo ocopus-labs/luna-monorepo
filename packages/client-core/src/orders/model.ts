@@ -89,7 +89,7 @@ export interface OrderView {
   };
   readonly notes: string | null;
   /** BE-OO-28 staff hints on a QR order (`tableNotSeated`, `newDevice`, …); [] elsewhere. */
-  readonly riskFlags: readonly string[];  /** AG-05: the app of an app (Swiggy/Zomato) order; null on every other order. */
+  readonly riskFlags: readonly string[]; /** AG-05: the app of an app (Swiggy/Zomato) order; null on every other order. */
   readonly channel: AggregatorChannel | null;
   /** The app's own order id (no `#`); null unless `channel` is set. */
   readonly externalOrderId: string | null;
@@ -142,7 +142,12 @@ function parseAudit(raw: unknown): OrderAuditEntry[] {
         {
           action: s(e.action),
           actorName: name,
-          actorKind: e.performedBy === 'customer' ? 'customer' : e.performedBy === 'system' ? 'system' : 'staff',
+          actorKind:
+            e.performedBy === 'customer'
+              ? 'customer'
+              : e.performedBy === 'system'
+                ? 'system'
+                : 'staff',
           at: s(e.performedAt ?? e.at),
           details: isRecord(e.details) ? e.details : {},
         },
@@ -434,6 +439,8 @@ export interface KitchenStation {
   readonly name: string;
   readonly color: string | null;
   readonly isActive: boolean;
+  /** Menu categories this station cooks: its KOT lines and its printer (TAURI-05). */
+  readonly categoryIds: readonly string[];
 }
 
 export function parseStations(raw: unknown): KitchenStation[] {
@@ -453,6 +460,9 @@ export function parseStations(raw: unknown): KitchenStation[] {
             name: s(x.name) || 'Station',
             color: sn(x.color),
             isActive: x.isActive !== false,
+            categoryIds: Array.isArray(x.categoryIds)
+              ? x.categoryIds.filter((c): c is string => typeof c === 'string')
+              : [],
           },
         ]
       : [],

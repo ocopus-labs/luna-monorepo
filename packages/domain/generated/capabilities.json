@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 730,
+  "routeCount": 731,
   "routes": [
     {
       "method": "GET",
@@ -4996,6 +4996,32 @@
       "routePath": "/business/:businessId/cash-drawer/history",
       "controller": "CashDrawerController",
       "handler": "getHistory",
+      "file": "src/modules/cash-drawer/cash-drawer.controller.ts",
+      "mounted": true,
+      "public": false,
+      "optionalAuth": false,
+      "roles": [
+        "super_admin",
+        "franchise_owner",
+        "restaurant_owner",
+        "manager"
+      ],
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": null,
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/business/:businessId/cash-drawer/no-sale",
+      "routePath": "/business/:businessId/cash-drawer/no-sale",
+      "controller": "CashDrawerController",
+      "handler": "recordNoSale",
       "file": "src/modules/cash-drawer/cash-drawer.controller.ts",
       "mounted": true,
       "public": false,

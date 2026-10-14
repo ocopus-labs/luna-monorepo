@@ -49,6 +49,12 @@ export interface PosAccess {
   readonly printKot: boolean;
   /** Send the receipt by WhatsApp or email. */
   readonly sendReceipt: boolean;
+  /**
+   * A manager's audited "Open drawer" with no sale (`POST …/cash-drawer/no-sale`,
+   * tauri-offline-brief §3.10). Offered only on a device with a drawer on its
+   * receipt printer.
+   */
+  readonly openDrawer: boolean;
   /** The caller may switch features on (for the "turned off" state). */
   readonly canEnableFeature: boolean;
 }

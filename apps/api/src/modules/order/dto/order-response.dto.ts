@@ -341,6 +341,11 @@ export class KotItemDto {
   status: string;
   /** Options as stored on the order line. */
   modifiers?: Record<string, unknown>;
+  /**
+   * The menu category the line was sold from: a till routes the line to the
+   * printer of every kitchen station whose `categoryIds` hold it (TAURI-05).
+   */
+  categoryId?: string | null;
 }
 
 export class KotPayloadDto {

@@ -4142,6 +4142,7 @@ export const zKioskExitApprovalDto = z.object({
 });
 
 export const zKotItemDto = z.object({
+    categoryId: z.string().nullish(),
     id: z.string(),
     menuItemId: z.string(),
     modifiers: z.record(z.string(), z.unknown()).optional(),
@@ -4811,6 +4812,16 @@ export const zNoRecipeSaleDto = z.object({
     menuItemId: z.string().nullable(),
     name: z.string(),
     sales: z.string()
+});
+
+export const zNoSaleDto = z.object({
+    printerName: z.string().max(80).optional(),
+    reason: z.string().max(200).optional()
+});
+
+export const zNoSaleResponseDto = z.object({
+    recordedAt: z.string(),
+    sessionId: z.string().nullable()
 });
 
 export const zOnDutyEntryDto = z.object({
@@ -11421,6 +11432,14 @@ export const zCashDrawerControllerGetHistoryQuery = z.object({
 });
 
 export const zCashDrawerControllerGetHistoryResponse = zDrawerHistoryResponseDto;
+
+export const zCashDrawerControllerRecordNoSaleBody = zNoSaleDto;
+
+export const zCashDrawerControllerRecordNoSalePath = z.object({
+    businessId: z.string()
+});
+
+export const zCashDrawerControllerRecordNoSaleResponse = zNoSaleResponseDto;
 
 export const zCashDrawerControllerOpenDrawerBody = zOpenDrawerDto;
 

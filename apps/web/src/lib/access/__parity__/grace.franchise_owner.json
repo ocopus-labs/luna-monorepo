@@ -508,6 +508,7 @@
     "addRounds": false,
     "printKot": false,
     "sendReceipt": false,
+    "openDrawer": false,
     "canEnableFeature": true
   },
   "stock": true,

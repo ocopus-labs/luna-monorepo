@@ -1,0 +1,134 @@
+import {
+  EMPTY_PRINTER_CONFIG,
+  browserStorage,
+  createTillPrinter,
+  detectRuntime,
+  fetchStations,
+  formatDateTime,
+  readPrinterConfig,
+  tauriPrintTransport,
+  writePrinterConfig,
+  type CreateCanvas,
+  type DevicePrinterConfig,
+  type KitchenStation,
+  type NativePrintTransport,
+  type PolicyClient,
+  type TillPrinter,
+} from '@ocopus/client-core';
+import { IS_SPA } from '$lib/platform';
+
+/**
+ * Printing on this device (TAURI-05 / NAT-05). The web build never prints
+ * natively: it has no transport and keeps `window.print()` (tauri-offline-
+ * brief B8). In the app build (SPA) the shell's transport is picked at
+ * runtime: the Capacitor plugin on Android (its own lazy chunk), the Tauri
+ * stub until TAURI-04, nothing in a plain browser.
+ *
+ * The printer config is device storage (`device-printers`), read once and
+ * kept in this rune state so the setup screen and the till see the same.
+ */
+
+export type PrintRuntime = 'capacitor' | 'tauri' | 'preview' | null;
+
+/**
+ * Screenshot and e2e runs of the SPA in a desktop browser have no printer
+ * plugin. A test injects a fake transport as `window.__ocopusPrintPreview`
+ * (Playwright `addInitScript`); it's honoured only under automation
+ * (`navigator.webdriver`), so a real browser or app never picks it up.
+ */
+function previewTransport(): NativePrintTransport | null {
+  const w = window as unknown as { __ocopusPrintPreview?: NativePrintTransport };
+  return navigator.webdriver && w.__ocopusPrintPreview ? w.__ocopusPrintPreview : null;
+}
+
+export function printRuntime(): PrintRuntime {
+  if (!IS_SPA || typeof window === 'undefined') return null;
+  if (previewTransport()) return 'preview';
+  const runtime = detectRuntime();
+  if (runtime === 'capacitor-android') return 'capacitor';
+  if (runtime === 'tauri') return 'tauri';
+  return null;
+}
+
+/** A browser canvas for raster (bitmap) printers. */
+const createCanvas: CreateCanvas = (width, height) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  return canvas as unknown as ReturnType<CreateCanvas>;
+};
+
+class DevicePrinting {
+  config = $state.raw<DevicePrinterConfig>(EMPTY_PRINTER_CONFIG);
+  #loaded = false;
+  #transport: Promise<NativePrintTransport | null> | null = null;
+  #stations = new Map<string, Promise<KitchenStation[]>>();
+
+  /** Reads the stored config (app build only; the web build stays empty). */
+  load(): DevicePrinterConfig {
+    if (!this.#loaded && printRuntime()) {
+      this.#loaded = true;
+      this.config = readPrinterConfig(browserStorage());
+    }
+    return this.config;
+  }
+
+  save(next: DevicePrinterConfig): void {
+    writePrinterConfig(browserStorage(), next);
+    this.config = readPrinterConfig(browserStorage());
+    this.#loaded = true;
+  }
+
+  /** The shell's transport, or null (web build, plain browser). */
+  transport(): Promise<NativePrintTransport | null> {
+    const runtime = printRuntime();
+    this.#transport ??=
+      runtime === 'capacitor'
+        ? import('$lib/native/print')
+            .then((m) => m.capacitorPrintTransport())
+            .catch(() => {
+              this.#transport = null;
+              return null;
+            })
+        : Promise.resolve(
+            runtime === 'tauri'
+              ? tauriPrintTransport()
+              : runtime === 'preview'
+                ? previewTransport()
+                : null,
+          );
+    return this.#transport;
+  }
+
+  /** The till's printer when this device has printers set up, else null (use `window.print()`). */
+  async till(timezone: string): Promise<TillPrinter | null> {
+    if (this.load().printers.length === 0) return null;
+    const transport = await this.transport();
+    if (!transport || transport.kind === 'tauri') return null;
+    return createTillPrinter({
+      transport,
+      config: () => this.config,
+      formatTimestamp: (at) => formatDateTime(at, { timeZone: timezone }),
+      createCanvas,
+    });
+  }
+
+  /**
+   * The business's kitchen stations for KOT routing, fetched once per
+   * business per app session. No stations (or no access to them) means one
+   * ticket on the KOT printer.
+   */
+  stations(client: PolicyClient, businessId: string, refresh = false): Promise<KitchenStation[]> {
+    let p = refresh ? undefined : this.#stations.get(businessId);
+    if (!p) {
+      p = fetchStations(client, businessId).catch(() => {
+        this.#stations.delete(businessId);
+        return [];
+      });
+      this.#stations.set(businessId, p);
+    }
+    return p;
+  }
+}
+
+export const devicePrinting = new DevicePrinting();

@@ -266,6 +266,8 @@ export interface PosKot {
   /** AG-03: "SWIGGY #4521" for the ticket header; null on the till's own orders. */
   readonly appHeader: string | null;
   readonly tableNumber: string | null;
+  /** BE-OO-26: the table's QR PIN for the diners, when table PINs are on. */
+  readonly tableQrPin: string | null;
   readonly staffName: string | null;
   readonly printedAt: string;
   readonly isReprint: boolean;
@@ -274,6 +276,8 @@ export interface PosKot {
     readonly quantity: number;
     readonly details: readonly string[];
     readonly note: string | null;
+    /** The menu category: routes the line to its station's printer (TAURI-05). */
+    readonly categoryId: string | null;
   }[];
 }
 
@@ -288,6 +292,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
         ? aggregatorOrderLabel(k.channel, k.externalOrderId).toUpperCase()
         : null,
     tableNumber: k.tableNumber ?? null,
+    tableQrPin: k.tableQrPin ?? null,
     staffName: k.staffName ?? null,
     printedAt: k.reprintedAt || k.printedAt,
     isReprint: k.isReprint,
@@ -302,6 +307,7 @@ export function parseKot(raw: Schema<'KotPrintResponseDto'>): PosKot {
           quantity: i.quantity,
           details: orderOptionNames(mods),
           note: note || null,
+          categoryId: i.categoryId || null,
         };
       }),
   };

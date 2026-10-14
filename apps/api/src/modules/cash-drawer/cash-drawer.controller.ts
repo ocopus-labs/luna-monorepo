@@ -20,6 +20,8 @@ import {
   CurrentDrawerResponseDto,
   DrawerHistoryResponseDto,
   DrawerSessionResponseDto,
+  NoSaleDto,
+  NoSaleResponseDto,
 } from './dto';
 import { FinancePageQueryDto } from 'src/modules/payment/dto/payment-finance.dto';
 import {
@@ -109,6 +111,32 @@ export class CashDrawerController {
       { blind },
     );
     return blind ? blindSessionResponse(closed) : closed;
+  }
+
+  /**
+   * "Open drawer" without a sale (tauri-offline-brief §3.10): managers and
+   * up. The till pulses the drawer through its own printer once this is
+   * recorded; the audit row is the record (`cash_drawer.no_sale`).
+   */
+  @Post('no-sale')
+  @HttpCode(HttpStatus.OK)
+  @ApiOkResponse({ type: NoSaleResponseDto })
+  @BusinessRoles(
+    USER_ROLES.SUPER_ADMIN,
+    USER_ROLES.FRANCHISE_OWNER,
+    USER_ROLES.RESTAURANT_OWNER,
+    USER_ROLES.MANAGER,
+  )
+  async recordNoSale(
+    @Param('businessId') businessId: string,
+    @Body() dto: NoSaleDto,
+    @Session() session: UserSession,
+  ) {
+    return this.cashDrawerService.recordNoSale(
+      businessId,
+      session.user.id,
+      dto,
+    );
   }
 
   @Get('history')

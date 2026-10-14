@@ -48,6 +48,7 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
     addRounds: allowed('pos.addRounds'),
     printKot: POS_API.printKot && allowed('pos.printKot'),
     sendReceipt: allowed('pos.sendReceipt'),
+    openDrawer: allowed('pos.openDrawer'),
     canEnableFeature: allowed('business.features.enable'),
   };
 }
