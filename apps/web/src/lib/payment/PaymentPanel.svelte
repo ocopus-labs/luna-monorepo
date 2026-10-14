@@ -73,6 +73,11 @@
     onUpdate: (order: PosOrder) => void;
     onPaid: (order: PosOrder, changeMinor: bigint | null) => void;
     onPayLater: (order: PosOrder) => void;
+    /**
+     * A payment with a cash part was recorded: the till kicks the drawer on
+     * this device's receipt printer (tauri-offline-brief §3.10).
+     */
+    onCashTendered?: () => void;
   }
 
   let {
@@ -89,6 +94,7 @@
     onUpdate,
     onPaid,
     onPayLater,
+    onCashTendered,
   }: Props = $props();
 
   const client = browserStaffClient();
@@ -316,6 +322,7 @@
       );
       await settle(async () => {
         await recordSplitPayment(client, businessId, order.id, list, k, currency);
+        if (list.some((p) => p.method === 'cash')) onCashTendered?.();
         finish(await fetchPosOrder(client, businessId, order.id), null);
       });
       return;
@@ -357,6 +364,7 @@
         currency,
       );
       const changeMinor = r.changeMinor ?? (cashIn !== null ? cashIn - amountMinor : null);
+      if (method === 'cash') onCashTendered?.();
       reference = '';
       const fresh = await fetchPosOrder(client, businessId, order.id).catch(() => ({
         ...order,

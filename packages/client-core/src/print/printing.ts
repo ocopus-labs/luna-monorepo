@@ -41,8 +41,12 @@ export interface KotPrintOutcome {
   readonly printed: number;
   /** Lines nothing here could print: send them through the browser print. */
   readonly unrouted: readonly KotLine[];
-  /** Printers that failed, by name, with the error. */
-  readonly failures: readonly { readonly printer: string; readonly error: unknown }[];
+  /** Printers that failed, by name, with the error and the lines that didn't print. */
+  readonly failures: readonly {
+    readonly printer: string;
+    readonly error: unknown;
+    readonly items: readonly KotLine[];
+  }[];
 }
 
 export interface TillPrinter {
@@ -93,7 +97,7 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
     async printKot(kot, context) {
       const cfg = config();
       const { tickets, unrouted } = routeKot(kot.items, context.stations, cfg);
-      const failures: { printer: string; error: unknown }[] = [];
+      const failures: { printer: string; error: unknown; items: readonly KotLine[] }[] = [];
       let printed = 0;
       // Each printer is its own transport; send them side by side (G3: KOT < 1 s).
       await Promise.all(
@@ -113,7 +117,7 @@ export function createTillPrinter(options: TillPrinterOptions): TillPrinter {
             await transport.write(printer.target, encode(printer, doc));
             printed += 1;
           } catch (error) {
-            failures.push({ printer: printer.name, error });
+            failures.push({ printer: printer.name, error, items: t.items });
           }
         }),
       );

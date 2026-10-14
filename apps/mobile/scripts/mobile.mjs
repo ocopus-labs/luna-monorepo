@@ -216,7 +216,10 @@ try {
         );
       }
       step('Gradle: plugin unit tests');
-      gradle([':ocopus-capacitor-device:testDebugUnitTest'], env);
+      gradle(
+        [':ocopus-capacitor-device:testDebugUnitTest', ':ocopus-capacitor-print:testDebugUnitTest'],
+        env,
+      );
       break;
     }
     default:

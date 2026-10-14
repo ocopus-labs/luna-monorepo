@@ -115,6 +115,10 @@ export const ICON_REGISTRY = {
   'device-phone': 'smartphone',
   'device-tablet': 'tablet',
   'device-unknown': 'monitor',
+  // Printer transports (TAURI-05 / NAT-05, /device/printers)
+  'printer-network': 'wi-fi-router-minimalistic',
+  bluetooth: 'bluetooth',
+  usb: 'usb',
   'data-export': 'database',
 
   // Status

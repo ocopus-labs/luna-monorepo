@@ -27,3 +27,9 @@ Assets bundled into the apps that carry attribution requirements.
 - **What:** the bar-chart components vendored into `packages/ui/src/charts/evilcharts` (bar chart, chart container, tooltip, legend, brush, background, dither), the Svelte 5 port of [EvilCharts](https://github.com/legions-developer/evilcharts) by [miel](https://github.com/mielsense) ([evilcharts-sv](https://github.com/mielsense/evilcharts-sv)). Drawn with [LayerChart](https://github.com/techniq/layerchart) (MIT), an npm dependency of `@ocopus/ui`.
 - **License:** MIT. The full notice is `packages/ui/src/charts/NOTICE.md` (and the upstream copy `packages/ui/src/charts/evilcharts/UPSTREAM-NOTICE.md`).
 - **Where we credit it:** this file, `docs/DEPENDENCIES.md`, and the in-app credits page (`/credits`).
+
+## Sunmi printer library (Android app)
+
+- **What:** `com.sunmi:printerlibrary` 1.0.24, the AIDL client the Android staff app uses to reach the printer built into Sunmi terminals (`packages/capacitor-print`, NAT-05). Linked into the APK; only bound on a device that has Sunmi's print service.
+- **Author:** SUNMI.
+- **License:** [Apache License 2.0](https://www.apache.org/licenses/LICENSE-2.0).

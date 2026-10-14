@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- LAN printers: raw TCP 9100. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Bluetooth Classic SPP to paired printers. Android 12+: the runtime
+         "Nearby devices" permission, asked when someone adds a Bluetooth
+         printer. Below 12, the install-time BLUETOOTH permission. No
+         BLUETOOTH_SCAN and no location: the app never scans, it lists
+         printers already paired in system settings. -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+
+    <!-- Neither is required: phones without Bluetooth or USB host still install. -->
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+
+    <!-- Android 11+ package visibility: the built-in printer services we look
+         for at runtime (Sunmi's print service; iMin's, detection only). -->
+    <queries>
+        <package android:name="woyou.aidlservice.jiuiv5" />
+        <package android:name="com.imin.printerservice" />
+        <intent>
+            <action android:name="woyou.aidlservice.jiuiv5.IWoyouService" />
+        </intent>
+    </queries>
+</manifest>

@@ -82,6 +82,8 @@ export function activeAccountHref(pathname: string): string | null {
   const path = pathname.replace(/\/+$/, '') || '/';
   if (path === '/dashboard') return '/dashboard';
   if (path.startsWith('/dashboard/subscriptions')) return '/dashboard/billing';
+  // The device's printers (TAURI-05) belong to This device.
+  if (path === '/device/printers') return '/dashboard/device';
   const match = ALL.filter(
     (i) => i.href !== '/dashboard' && (path === i.href || path.startsWith(`${i.href}/`)),
   );

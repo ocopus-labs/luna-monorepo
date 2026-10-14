@@ -14,6 +14,7 @@
   import { browserStaffClient } from '$lib/session/staff';
   import { money } from './money';
   import { printElement } from './print';
+  import { failureMessage, printReceiptOnDevice } from '$lib/print/till';
   import ReceiptDocument from './ReceiptDocument.svelte';
   import { aggregatorPayee } from '@ocopus/domain/browser';
   import AppOrderChip from '$lib/orders/AppOrderChip.svelte';
@@ -77,6 +78,26 @@
       .then((r) => (receipt = r))
       .catch((e) => (receiptError = toPresentedError(e).message));
   });
+
+  let printingReceipt = $state(false);
+
+  /** The receipt printer on this device when there is one, else the browser print. */
+  async function printReceipt() {
+    if (!receipt) return;
+    printingReceipt = true;
+    try {
+      if (await printReceiptOnDevice(receipt, timezone)) {
+        toast.success('Receipt printing');
+        return;
+      }
+    } catch (e) {
+      toast.error("Couldn't print the receipt", { description: failureMessage(e) });
+      return;
+    } finally {
+      printingReceipt = false;
+    }
+    printElement(printRef);
+  }
 
   function openSend(channel: ReceiptChannel) {
     sendOpen = sendOpen === channel ? null : channel;
@@ -155,7 +176,8 @@
             variant="secondary"
             class="h-14 rounded-2xl"
             disabled={!receipt}
-            onclick={() => printElement(printRef)}
+            loading={printingReceipt}
+            onclick={printReceipt}
           >
             <Icon name="printer" size={20} />Print
           </Button>

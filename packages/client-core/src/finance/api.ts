@@ -171,6 +171,26 @@ export async function openDrawer(
   return res.session;
 }
 
+/**
+ * Records a manager's "Open drawer" with no sale (`cash_drawer.no_sale`);
+ * the till pulses the drawer only after this succeeds.
+ */
+export async function recordNoSale(
+  client: PolicyClient,
+  businessId: string,
+  input: { reason?: string; printerName?: string },
+): Promise<{ recordedAt: string; sessionId: string | null }> {
+  return unwrap(
+    client.api.POST('/api/v1/business/{businessId}/cash-drawer/no-sale', {
+      params: { path: biz(businessId) },
+      body: {
+        ...(input.reason && { reason: input.reason }),
+        ...(input.printerName && { printerName: input.printerName.slice(0, 80) }),
+      },
+    }),
+  );
+}
+
 export async function closeDrawer(
   client: PolicyClient,
   businessId: string,

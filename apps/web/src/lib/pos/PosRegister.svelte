@@ -112,6 +112,14 @@
   import PaymentPanel from '$lib/payment/PaymentPanel.svelte';
   import { planTillEntry, type TillEntry } from './entry';
   import { printElement } from './print';
+  import { devicePrinting } from '$lib/print/device-printing.svelte';
+  import {
+    failureMessage,
+    hasCashDrawer,
+    kickDrawerOnCash,
+    openDrawerAudited,
+    printKotOnDevice,
+  } from '$lib/print/till';
   import { shortName, type TicketPromotions } from './promotions';
   import RedeemPointsSheet from './RedeemPointsSheet.svelte';
   import { Register, discountKey } from './register.svelte';
@@ -623,6 +631,26 @@
   let paidChange = $state<bigint | null>(null);
   let quotedForPay = $state<bigint | null>(null);
   let lastUnpaid = $state.raw<PosOrder | null>(null);
+  // This device's printers (app build only; the web build has none).
+  devicePrinting.load();
+  const drawerHere = $derived(hasCashDrawer(devicePrinting.config));
+
+  /** A manager's "Open drawer": audited first, then the pulse. */
+  async function openDrawerNow() {
+    try {
+      await openDrawerAudited(client, businessId, page.timezone);
+      toast.success('Drawer opened', { description: 'Recorded with your name.' });
+    } catch (e) {
+      toast.error("Couldn't open the drawer", { description: failureMessage(e) });
+    }
+  }
+
+  /** A cash payment was recorded: kick the drawer (best effort; the sale stands). */
+  async function cashTendered() {
+    const problem = await kickDrawerOnCash(page.timezone);
+    if (problem) toast.error("The drawer didn't open", { description: problem });
+  }
+
   let kotPrinted = $state.raw<string[]>([]);
   let kot = $state.raw<PosKot | null>(null);
   let kotElement = $state<HTMLElement | null>(null);
@@ -736,12 +764,25 @@
     if (order && !hasKitchenLines(order)) return;
     printingKot = true;
     try {
-      kot = await printKot(client, businessId, orderId);
+      const ticket = await printKot(client, businessId, orderId);
       kotPrinted = [...kotPrinted, orderId];
-      await tick();
-      printElement(kotElement);
-      if (!quiet)
-        toast.success(kot.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print');
+      // This device's kitchen printers first (TAURI-05 / NAT-05); whatever
+      // they can't take goes through the browser print, as on the web.
+      const native = await printKotOnDevice(ticket, {
+        client,
+        businessId,
+        timezone: page.timezone,
+      });
+      if (native.fallback) {
+        kot = native.fallback;
+        await tick();
+        printElement(kotElement);
+      }
+      if (native.problem) toast.error(native.problem);
+      else if (!quiet)
+        toast.success(
+          ticket.isReprint ? 'Kitchen ticket reprinted' : 'Kitchen ticket sent to print',
+        );
     } catch (e) {
       toast.error("Couldn't print the kitchen ticket", {
         description: toPresentedError(e).message,
@@ -1524,6 +1565,7 @@
         timezone={page.timezone}
         {showKeys}
         onUpdate={(o) => (paying = o)}
+        onCashTendered={cashTendered}
         onPaid={paid}
         onPayLater={payLater}
       />
@@ -1946,6 +1988,16 @@
                 icon: 'open-orders' as const,
                 badge: openCount,
                 onSelect: () => openPanel('orders'),
+              },
+            ]
+          : []),
+        ...(access.openDrawer && drawerHere
+          ? [
+              {
+                id: 'drawer',
+                label: 'Open drawer',
+                icon: 'cash' as const,
+                onSelect: () => void openDrawerNow(),
               },
             ]
           : []),
