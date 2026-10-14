@@ -795,7 +795,7 @@ Effort: **S** ≈ 1–2 agent-days, **M** ≈ 3–5, **L** ≈ 6–10. These are
 
 | ID | Item | Effort |
 |---|---|---|
-| **OFF-01** | `client-core/local` store interface + IndexedDB and memory adapters + `ocopus-store` (SQLCipher, typed commands) | M |
+| **OFF-01** | `client-core/local` store interface + IndexedDB and memory adapters + `ocopus-store` (SQLCipher, typed commands). **Built** (read-layer parts A and B, read-layer-brief §16a/§16b): KV half only, on the named-statement allow-list `client-core/local-store/statements.json` shared with `@ocopus/capacitor-store`; the outbox/`orders_local` tables and `tx` come with OFF-02/phase 3 | M |
 | **OFF-02** | BE-OFF-01/02 snapshot + `change_log` + changes feed (tenant tests); client snapshot/delta sync; POS/KDS read from the local store; offline grant (BE-TAURI-04); cold start offline | L |
 
 *Exit:* pull the cable, reboot, and the till opens with the menu, tables and open orders.

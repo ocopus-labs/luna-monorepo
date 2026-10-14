@@ -21,8 +21,16 @@ let menu: PosMenuSeed;
 let staff: { email: string };
 
 const MENU_PATH = /\/api\/v1\/business\/[^/]+\/menu$/;
-const COST = /"(foodCost|costPerUnit|ingredients|commissionType|commissionValue|costPrice|unitCost)"\s*:/;
-const PII = [/\+?91\s?9\d{9}/, /@example\.(com|org)/, /MG Road/i, /560001/, /Asha Rao/, /trk_live_/];
+const COST =
+  /"(foodCost|costPerUnit|ingredients|commissionType|commissionValue|costPrice|unitCost)"\s*:/;
+const PII = [
+  /\+?91\s?9\d{9}/,
+  /@example\.(com|org)/,
+  /MG Road/i,
+  /560001/,
+  /Asha Rao/,
+  /trk_live_/,
+];
 
 async function db<T>(fn: (c: pg.Client) => Promise<T>): Promise<T> {
   const client = new pg.Client({
@@ -103,9 +111,13 @@ async function dumpStore(page: Page): Promise<{ entries: DumpedEntry[]; keys: st
             const aad = new TextEncoder().encode(`${r.ns}\n${r.key}\n${r.buster}`);
             plain = dec.decode(
               await crypto.subtle.decrypt(
-                { name: 'AES-GCM', iv: r.payload.subarray(0, 12), additionalData: aad },
+                {
+                  name: 'AES-GCM',
+                  iv: r.payload.slice(0, 12) as BufferSource,
+                  additionalData: aad,
+                },
                 k,
-                r.payload.subarray(12),
+                r.payload.slice(12) as BufferSource,
               ),
             );
           } catch {
@@ -141,14 +153,22 @@ test.beforeAll(async () => {
       `update orders set customer_info = $2, delivery_address = $3, delivery_notes = $4 where id = $1`,
       [
         created.order.id,
-        { name: 'Asha Rao', phone: '+919812345678', email: 'asha@example.com', trackingToken: 'trk_live_x' },
+        {
+          name: 'Asha Rao',
+          phone: '+919812345678',
+          email: 'asha@example.com',
+          trackingToken: 'trk_live_x',
+        },
         '12 MG Road, 560001',
         'Call Asha on +919812345678',
       ],
     ),
   );
   await db(async (c) => {
-    const { rows } = await c.query<{ id: string; categories: { items: Record<string, unknown>[] } }>(
+    const { rows } = await c.query<{
+      id: string;
+      categories: { items: Record<string, unknown>[] };
+    }>(
       'select id, categories from menu_items where restaurant_id = $1 order by created_at asc limit 1',
       [host.business.id],
     );
@@ -173,9 +193,13 @@ test('warm boot: the POS paints the menu from the device before the network retu
     await expect(tile(page, 'Paneer tikka')).toBeVisible();
     // The first load wrote the menu to the device (encrypted).
     await expect
-      .poll(async () => (await dumpStore(page)).entries.filter((e) => e.key.includes('"menu"')).length)
+      .poll(
+        async () => (await dumpStore(page)).entries.filter((e) => e.key.includes('"menu"')).length,
+      )
       .toBeGreaterThan(0);
-    const stored = (await dumpStore(page)).entries.find((e) => e.key === `["biz","${host.business.id}","menu"]`);
+    const stored = (await dumpStore(page)).entries.find(
+      (e) => e.key === `["biz","${host.business.id}","menu"]`,
+    );
     expect(stored?.codec).toBe('json+aesgcm');
     expect(stored?.raw).not.toContain('Paneer');
     expect(stored?.plain).toContain('Paneer tikka');
@@ -250,7 +274,10 @@ test('sign-out wipes the store and the user key', async ({ browser }) => {
     await expect.poll(async () => (await dumpStore(page)).entries.length).toBeGreaterThan(0);
     expect((await dumpStore(page)).keys.length).toBe(1);
     // Account menu → Sign out.
-    await page.getByRole('button', { name: /account|profile|user menu/i }).first().click();
+    await page
+      .getByRole('button', { name: /account|profile|user menu/i })
+      .first()
+      .click();
     await page.getByRole('menuitem', { name: /sign out/i }).click();
     await page.waitForURL((u) => u.pathname.startsWith('/login'));
     const after = await dumpStore(page);
@@ -261,9 +288,7 @@ test('sign-out wipes the store and the user key', async ({ browser }) => {
   }
 });
 
-test('reconnect catch-up refetches only the families whose versions moved', async ({
-  browser,
-}) => {
+test('reconnect catch-up refetches only the families whose versions moved', async ({ browser }) => {
   test.setTimeout(180_000);
   const context = await browser.newContext({ baseURL: BASE_URL });
   try {
@@ -273,7 +298,8 @@ test('reconnect catch-up refetches only the families whose versions moved', asyn
     const seen: string[] = [];
     page.on('request', (r) => {
       const p = new URL(r.url()).pathname;
-      if (p.includes('/api/v1/business/')) seen.push(p.replace(/\/business\/[^/]+/, '/business/:id'));
+      if (p.includes('/api/v1/business/'))
+        seen.push(p.replace(/\/business\/[^/]+/, '/business/:id'));
     });
 
     // 1. Offline and back with nothing changed: sync-state, the volatile
@@ -282,11 +308,15 @@ test('reconnect catch-up refetches only the families whose versions moved', asyn
     await page.waitForTimeout(3_000);
     seen.length = 0;
     await context.setOffline(false);
-    await expect.poll(() => seen.filter((p) => p.endsWith('/sync-state')).length, { timeout: 25_000 }).toBeGreaterThan(0);
+    await expect
+      .poll(() => seen.filter((p) => p.endsWith('/sync-state')).length, { timeout: 25_000 })
+      .toBeGreaterThan(0);
     await page.waitForTimeout(2_000);
     expect(seen.filter((p) => p.endsWith('/menu'))).toEqual([]);
     expect(seen.some((p) => p.endsWith('/orders/active'))).toBe(true);
-    expect(seen.filter((p) => p.endsWith('/kitchen-stations') || p.endsWith('/floor-areas'))).toEqual([]);
+    expect(
+      seen.filter((p) => p.endsWith('/kitchen-stations') || p.endsWith('/floor-areas')),
+    ).toEqual([]);
 
     // 2. Offline while a manager changes a price elsewhere: the menu moved,
     //    so it (and only it among the stable families) is refetched.
@@ -297,10 +327,14 @@ test('reconnect catch-up refetches only the families whose versions moved', asyn
     });
     seen.length = 0;
     await context.setOffline(false);
-    await expect.poll(() => seen.filter((p) => p.endsWith('/sync-state')).length, { timeout: 25_000 }).toBeGreaterThan(0);
+    await expect
+      .poll(() => seen.filter((p) => p.endsWith('/sync-state')).length, { timeout: 25_000 })
+      .toBeGreaterThan(0);
     await expect(tile(page, 'Paneer tikka')).toContainText('290', { timeout: 15_000 });
     expect(seen.filter((p) => p.endsWith('/menu')).length).toBeGreaterThan(0);
-    expect(seen.filter((p) => p.endsWith('/kitchen-stations') || p.endsWith('/floor-areas'))).toEqual([]);
+    expect(
+      seen.filter((p) => p.endsWith('/kitchen-stations') || p.endsWith('/floor-areas')),
+    ).toEqual([]);
   } finally {
     await context.close();
   }
