@@ -17475,6 +17475,11 @@
       },
       "KotItemDto": {
         "properties": {
+          "categoryId": {
+            "description": "The menu category the line was sold from: a till routes the line to the\nprinter of every kitchen station whose `categoryIds` hold it (TAURI-05).",
+            "nullable": true,
+            "type": "string"
+          },
           "id": {
             "type": "string"
           },
@@ -19909,6 +19914,39 @@
           "menuItemId",
           "name",
           "sales"
+        ],
+        "type": "object"
+      },
+      "NoSaleDto": {
+        "properties": {
+          "printerName": {
+            "description": "The printer the pulse went to, as named on the device (not an id).",
+            "maxLength": 80,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Why the drawer was opened (\"change for a 2000 note\").",
+            "maxLength": 200,
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "NoSaleResponseDto": {
+        "properties": {
+          "recordedAt": {
+            "description": "When the audit row was written (ISO).",
+            "type": "string"
+          },
+          "sessionId": {
+            "description": "The open drawer session at the time, if any.",
+            "nullable": true,
+            "type": "string"
+          }
+        },
+        "required": [
+          "recordedAt",
+          "sessionId"
         ],
         "type": "object"
       },
@@ -43960,6 +43998,47 @@
             "description": ""
           }
         },
+        "tags": [
+          "CashDrawer"
+        ]
+      }
+    },
+    "/api/v1/business/{businessId}/cash-drawer/no-sale": {
+      "post": {
+        "operationId": "CashDrawerController_recordNoSale",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "businessId",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NoSaleDto"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NoSaleResponseDto"
+                }
+              }
+            },
+            "description": ""
+          }
+        },
+        "summary": "\"Open drawer\" without a sale (tauri-offline-brief §3.10): managers and\nup. The till pulses the drawer through its own printer once this is\nrecorded; the audit row is the record (`cash_drawer.no_sale`).",
         "tags": [
           "CashDrawer"
         ]

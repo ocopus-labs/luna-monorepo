@@ -1,0 +1,45 @@
+{
+  "name": "@ocopus/print",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The one ESC/POS layout (TAURI-05): KOT and receipt documents as pure payload -> bytes over @point-of-sale/receipt-printer-encoder, the cash drawer pulse and the raster (bitmap) fallback. The API's PrintService and every client (web SPA, Capacitor, Tauri) import it.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.cts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "format": "prettier --write ."
+  },
+  "dependencies": {
+    "@point-of-sale/receipt-printer-encoder": "^4.0.1"
+  },
+  "devDependencies": {
+    "@ocopus/config": "workspace:*",
+    "@types/node": "^24.19.1",
+    "prettier": "^3.9.9",
+    "tsup": "^8.5.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

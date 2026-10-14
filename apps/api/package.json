@@ -51,7 +51,7 @@
     "@nestjs/throttler": "^6.7.1",
     "@nestjs/websockets": "^12.1.2",
     "@ocopus/domain": "workspace:*",
-    "@point-of-sale/receipt-printer-encoder": "^4.0.1",
+    "@ocopus/print": "workspace:*",
     "@prisma/adapter-pg": "7.10.0",
     "@prisma/client": "7.10.0",
     "@socket.io/redis-adapter": "^8.3.0",

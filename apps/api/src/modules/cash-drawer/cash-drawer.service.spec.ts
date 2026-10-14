@@ -578,3 +578,41 @@ describe('CashDrawerService', () => {
     expect(history.sessions[0].totals.expectedAmount).toBe(2000);
   });
 });
+
+describe('recordNoSale (manager "Open drawer", tauri-offline-brief §3.10)', () => {
+  it('audits who opened the drawer, linked to the open session, and moves no money', async () => {
+    const { state, service } = makeDb({ sessions: [OPEN] });
+    const res = await service.recordNoSale('r-1', 'u-ravi', {
+      reason: '  change for a 2000 note ',
+      printerName: 'Counter',
+    });
+    expect(res.sessionId).toBe(OPEN.id);
+    expect(new Date(res.recordedAt).toISOString()).toBe(res.recordedAt);
+    expect(state.audit).toEqual([
+      expect.objectContaining({
+        restaurantId: 'r-1',
+        userId: 'u-ravi',
+        action: 'cash_drawer.no_sale',
+        resource: 'cash_drawer',
+        resourceId: OPEN.id,
+        details: { reason: 'change for a 2000 note', printerName: 'Counter' },
+      }),
+    ]);
+    const { session } = await service.getCurrentSession('r-1');
+    expect(session?.movements).toHaveLength(0);
+    expect(session?.expectedAmount).toBe(2000);
+  });
+
+  it('is recorded without an open session (another business never matches)', async () => {
+    const { state, service } = makeDb({
+      sessions: [{ ...OPEN, restaurantId: 'r-2' }],
+    });
+    const res = await service.recordNoSale('r-1', 'u-ravi', {});
+    expect(res.sessionId).toBeNull();
+    expect(state.audit[0]).toMatchObject({
+      restaurantId: 'r-1',
+      resourceId: null,
+      details: { reason: null, printerName: null },
+    });
+  });
+});

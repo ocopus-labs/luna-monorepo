@@ -108,6 +108,8 @@ export const UI_CAPABILITIES = {
   'pos.openOrders': op('orders/active', 'GET', POS),
   'pos.addRounds': op('orders/:orderId/items', 'POST', POS),
   'pos.printKot': op('orders/:orderId/print-kot', 'POST', POS),
+  /** A manager's audited "Open drawer" with no sale (tauri-offline-brief §3.10). */
+  'pos.openDrawer': op('cash-drawer/no-sale', 'POST', POS),
   'pos.sendReceipt': op('orders/:orderId/send-receipt', 'POST', POS),
   /** Stock states on tiles and menus (D24). */
   'inventory.stockStates': gate('inventory/stock-states'),
