@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { STAFF_MAX_DISCOUNT_PERCENT } from '@ocopus/domain/browser';
 
 /**
  * POS field rules (PRD 03 §6 "Validation"): discount entry, customer
@@ -7,8 +8,8 @@ import * as z from 'zod';
  * here does arithmetic on a float.
  */
 
-/** The STAFF discount cap the server enforces (`STAFF_MAX_DISCOUNT_PERCENT`). */
-export const STAFF_MAX_DISCOUNT_PERCENT = 20;
+/** The STAFF discount cap the server enforces (from `@ocopus/domain`). */
+export { STAFF_MAX_DISCOUNT_PERCENT };
 
 const DECIMAL = /^\d+(?:\.\d{1,2})?$/;
 

@@ -2179,6 +2179,37 @@ export const ERROR_CODES = {
     description:
       'This account cannot sign in on this device: not a member of the business it is paired to, a support session, or the device belongs to someone else.',
   },
+  // ── Offline grant (OFF-02b) ──────────────────────────────────────────
+  OFFLINE_GRANT_DEVICE_INELIGIBLE: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'Offline grants and device PINs are only for shared (paired) devices. A personal phone never works offline.',
+  },
+  OFFLINE_GRANT_DISABLED: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'The owner turned offline selling off in Settings › Offline, so no grant is issued and the device stays read-only offline.',
+  },
+  OFFLINE_ROLE_INELIGIBLE: {
+    httpStatus: 403,
+    area: 'devices',
+    description:
+      'Your role can’t work offline (accountants and support sessions never do), so you can’t fetch a grant or set a device PIN.',
+  },
+  OFFLINE_GRANT_UNAVAILABLE: {
+    httpStatus: 503,
+    area: 'devices',
+    description:
+      'The server has no offline grant signing key configured (`OFFLINE_GRANT_SIGNING_KEY`). Online use is unaffected.',
+  },
+  DEVICE_PIN_USER_LIMIT: {
+    httpStatus: 409,
+    area: 'devices',
+    description:
+      'This device already has the most people with a device PIN (50). Someone must remove theirs first.',
+  },
   PAIRING_CODE_INVALID: {
     httpStatus: 400,
     area: 'devices',

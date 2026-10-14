@@ -2199,11 +2199,55 @@ model Device {
 
   /// NAT-02: the app's push subscriptions (deleted with a revoke).
   pushSubscriptions PushSubscription[]
+  /// OFF-02b: who set a device PIN on it, and the offline grants it was issued.
+  pinUsers          DevicePinUser[]
+  offlineGrants     OfflineGrant[]
 
   @@unique([restaurantId, seriesCode])
   @@index([restaurantId, revokedAt])
   @@index([userId, revokedAt])
   @@map("devices")
+}
+
+/// OFF-02b (offline-write-brief §6.2, §6.5): THAT a person set a device PIN on
+/// a shared device. Never the PIN or a hash of it (that stays on the device).
+/// Only people listed here appear in the device's offline grant. SQL-only FKs
+/// to users and restaurants (ON DELETE CASCADE).
+model DevicePinUser {
+  deviceId     String   @map("device_id")
+  userId       String   @map("user_id")
+  /// The device's business when the PIN was set (tenant scope).
+  restaurantId String   @map("restaurant_id")
+  setAt        DateTime @default(now()) @map("set_at")
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@id([deviceId, userId])
+  @@index([restaurantId, userId])
+  @@map("device_pin_users")
+}
+
+/// OFF-02b: every offline grant issued (`id` = the signed `jti`), with the
+/// exact signed claims, so replay (OFF-03a) can check a command's grantId and
+/// its caps. Display names, roles, caps and limits only. Kept 30 days past
+/// expiry. SQL-only FK to restaurants (ON DELETE CASCADE).
+model OfflineGrant {
+  id           String   @id
+  restaurantId String   @map("restaurant_id")
+  deviceId     String   @map("device_id")
+  /// The signed-in user whose request fetched it (not necessarily in `claims.staff`).
+  issuedTo     String   @map("issued_to")
+  /// Signing key id.
+  kid          String
+  issuedAt     DateTime @default(now()) @map("issued_at")
+  expiresAt    DateTime @map("expires_at")
+  claims       Json
+
+  device Device @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([restaurantId, deviceId, issuedAt])
+  @@index([expiresAt])
+  @@map("offline_grants")
 }
 
 /// TAURI-03: a short-lived, single-use pairing code (10 minutes). Only the

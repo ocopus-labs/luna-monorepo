@@ -25,6 +25,7 @@ import {
   deriveOrderStatus as deriveStatusFromLines,
   isKitchenLine,
   resolveReadyToServe,
+  STAFF_MAX_DISCOUNT_PERCENT,
 } from '@ocopus/domain';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { formatDateOnlyInTz } from 'src/lib/common/utils/date.util';
@@ -305,8 +306,8 @@ const ITEM_STATUS_TRANSITIONS: Record<string, ItemStatus[]> = {
   cancelled: [],
 };
 
-/** Largest discount (percent of subtotal) STAFF may give without a manager. */
-export const STAFF_MAX_DISCOUNT_PERCENT = 20;
+/** Largest discount (percent of subtotal) STAFF may give without a manager (`@ocopus/domain`). */
+export { STAFF_MAX_DISCOUNT_PERCENT };
 
 /** BE-ORD-08: a completed order can be recalled for this long. */
 export const RECALL_WINDOW_MINUTES = 10;

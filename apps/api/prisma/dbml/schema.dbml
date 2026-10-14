@@ -1764,6 +1764,8 @@ Table devices {
   createdAt DateTime [default: `now()`, not null]
   updatedAt DateTime [not null]
   pushSubscriptions push_subscriptions [not null, note: 'NAT-02: the app\'s push subscriptions (deleted with a revoke).']
+  pinUsers device_pin_users [not null, note: 'OFF-02b: who set a device PIN on it, and the offline grants it was issued.']
+  offlineGrants offline_grants [not null]
 
   indexes {
     (restaurantId, seriesCode) [unique]
@@ -1775,6 +1777,40 @@ one business by a MANAGER+; `personal` devices enrol on their owner\'s
 sign-in and belong to the user. Holds no PII. Never deleted: revoked.
 Tenant (`restaurant_id`) and owner (`user_id`) FKs are SQL-only (listed in
 prisma/schema-drift-allowlist.sql) so the shared models stay untouched.'
+}
+
+Table device_pin_users {
+  deviceId String [not null]
+  userId String [not null]
+  restaurantId String [not null, note: 'The device\'s business when the PIN was set (tenant scope).']
+  setAt DateTime [default: `now()`, not null]
+  device devices [not null]
+
+  indexes {
+    (deviceId, userId) [pk]
+  }
+
+  Note: 'OFF-02b (offline-write-brief §6.2, §6.5): THAT a person set a device PIN on
+a shared device. Never the PIN or a hash of it (that stays on the device).
+Only people listed here appear in the device\'s offline grant. SQL-only FKs
+to users and restaurants (ON DELETE CASCADE).'
+}
+
+Table offline_grants {
+  id String [pk]
+  restaurantId String [not null]
+  deviceId String [not null]
+  issuedTo String [not null, note: 'The signed-in user whose request fetched it (not necessarily in `claims.staff`).']
+  kid String [not null, note: 'Signing key id.']
+  issuedAt DateTime [default: `now()`, not null]
+  expiresAt DateTime [not null]
+  claims Json [not null]
+  device devices [not null]
+
+  Note: 'OFF-02b: every offline grant issued (`id` = the signed `jti`), with the
+exact signed claims, so replay (OFF-03a) can check a command\'s grantId and
+its caps. Display names, roles, caps and limits only. Kept 30 days past
+expiry. SQL-only FK to restaurants (ON DELETE CASCADE).'
 }
 
 Table device_pairing_codes {
@@ -3585,6 +3621,10 @@ Ref: audit_logs.restaurantId > restaurants.id [delete: Cascade]
 Ref: audit_logs.userId > users.id
 
 Ref: session.userId > users.id [delete: Cascade]
+
+Ref: device_pin_users.deviceId > devices.id [delete: Cascade]
+
+Ref: offline_grants.deviceId > devices.id [delete: Cascade]
 
 Ref: two_factor.userId > users.id [delete: Cascade]
 

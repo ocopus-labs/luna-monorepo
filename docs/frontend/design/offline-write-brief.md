@@ -487,6 +487,15 @@ interface OfflineCaps {
 | Business suspended | Next contact: writes stop; the outbox still drains (the server accepts sync from a suspended business for already-captured sales) | grant `exp` |
 | Emergency (stolen device) | Owner revokes; the hub (if any) receives revocations while online and refuses that device on the LAN | until it reaches the cloud or hub |
 
+### 6.7 As built (OFF-02b, 2026-10-15)
+
+- Routes: `POST /devices/:deviceId/offline-grant` and `PUT|DELETE /devices/:deviceId/pin-users/me` need the device signature **and** a session created on that device; `GET /devices/grant-keys` is public (JWK-shaped Ed25519 keys, `active` flag). `GET|PUT /business/:businessId/offline/settings`: MANAGER+ read, owners write (the caps bound what a manager may approve).
+- Settings live in `settings.offline` (section `offline`, versioned, so the change feed carries `settings/offline`). Stored values out of range are clamped, never loosened to a default. A business whose currency isn't INR starts with offline **off** and without `upi_unverified` (the default caps are rupees).
+- Caps add `discountMaxAmount`: a MANAGER+ discount above 20 % on their own is held to the same limits as an approval (≤ `approveMaxPct`, ≤ `approveMaxPerOrder` per order, counted against `approvePerPeriod`). Any approval limit set to 0 turns `approveOffline` off. Percentages are of the subtotal before tax, as online.
+- Every issued grant is kept in `offline_grants` (id = `jti`, the exact signed claims) for 30 days past expiry, so OFF-03a can check a command's `grantId` and caps. Account erasure removes the person's PIN registrations and their name from kept grants.
+- Signing key: `OFFLINE_GRANT_SIGNING_KEY` (secret, `<kid>:<base64 PKCS#8>`), `OFFLINE_GRANT_VERIFY_KEYS` (public, next and retiring keys). Unset outside production = a throwaway key per process; unset in production = 503 `OFFLINE_GRANT_UNAVAILABLE`.
+- `@ocopus/domain` holds the claim types, caps, canonical encoding and `verifyOfflineGrant` (WebCrypto Ed25519) for OFF-02c.
+
 ---
 
 ## 7. Numbering and GST (Q5)
