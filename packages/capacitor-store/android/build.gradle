@@ -1,0 +1,62 @@
+// @ocopus/capacitor-store (OFF-01 / READ-09): Android library module.
+// Capacitor links it into apps/mobile/android on `cap sync` (project
+// ':ocopus-capacitor-store'); it is only ever built inside that project, so
+// the Android Gradle and Kotlin plugin versions come from its root build.gradle.
+
+ext {
+    junitVersion = project.hasProperty('junitVersion') ? rootProject.ext.junitVersion : '4.13.2'
+}
+
+apply plugin: 'com.android.library'
+apply plugin: 'org.jetbrains.kotlin.android'
+
+android {
+    namespace = "com.ocopuslabs.capacitor.store"
+    compileSdk = project.hasProperty('compileSdkVersion') ? rootProject.ext.compileSdkVersion : 36
+    defaultConfig {
+        minSdkVersion project.hasProperty('minSdkVersion') ? rootProject.ext.minSdkVersion : 26
+        targetSdkVersion project.hasProperty('targetSdkVersion') ? rootProject.ext.targetSdkVersion : 36
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        // SQLCipher's JNI classes must survive R8 in the app's release build.
+        consumerProguardFiles 'consumer-rules.pro'
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+    lint {
+        abortOnError = false
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    testOptions {
+        unitTests.returnDefaultValues = true
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_21
+    }
+}
+
+repositories {
+    google()
+    mavenCentral()
+}
+
+dependencies {
+    implementation project(':capacitor-android')
+    // SQLCipher for Android (Zetetic, BSD-style licence) and the androidx
+    // SQLite interfaces it implements.
+    implementation "net.zetetic:sqlcipher-android:4.19.1@aar"
+    implementation "androidx.sqlite:sqlite:2.7.0"
+    testImplementation "junit:junit:$junitVersion"
+    // JVM unit tests run the same KvStore over plain SQLite (JDBC): SQLCipher's
+    // native library only loads on a device. org.json is a stub in android.jar.
+    testImplementation "org.xerial:sqlite-jdbc:3.53.4.0"
+    testImplementation "org.json:json:20260814"
+}

@@ -1,5 +1,6 @@
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { emitOrderAwaitingApproval } from 'src/lib/events/push.events';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import { consumeOrderQuota } from 'src/lib/billing';
 import { assignDailyNumber } from 'src/lib/common/utils/daily-number.util';
 import { assertQrOrderPayable } from './qr-order-guard';
@@ -1424,57 +1425,68 @@ export class OnlineOrderService {
         : null;
     // Read-modify-write under the business row lock (business-settings.util):
     // the QR ordering screen writes the same `ordering` key.
-    return this.prisma.$transaction(async (tx) => {
-      const existingSettings = await readSettingsForUpdate(tx, businessId);
-      const existingOrdering = {
-        ...DEFAULT_ORDERING_SETTINGS,
-        ...(existingSettings?.ordering as Partial<OrderingSettings>),
-      };
+    return this.prisma
+      .$transaction(async (tx) => {
+        const existingSettings = await readSettingsForUpdate(tx, businessId);
+        const existingOrdering = {
+          ...DEFAULT_ORDERING_SETTINGS,
+          ...(existingSettings?.ordering as Partial<OrderingSettings>),
+        };
 
-      assertSettingsVersion(
-        existingSettings,
-        'onlineOrdering',
-        expectedVersion,
-      );
-      const newOnlineConfig: OnlineOrderingConfig = {
-        ...DEFAULT_ONLINE_ORDERING_CONFIG,
-        ...(existingOrdering.onlineOrdering || {}),
-        ...dto,
-      };
-      assertOnlineOrderingConfig(newOnlineConfig, readiness);
+        assertSettingsVersion(
+          existingSettings,
+          'onlineOrdering',
+          expectedVersion,
+        );
+        const newOnlineConfig: OnlineOrderingConfig = {
+          ...DEFAULT_ONLINE_ORDERING_CONFIG,
+          ...(existingOrdering.onlineOrdering || {}),
+          ...dto,
+        };
+        assertOnlineOrderingConfig(newOnlineConfig, readiness);
 
-      // The QR keys are written back as stored, never as defaults: a
-      // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
-      // default change.
-      const nextSettings = bumpSettingsVersions(
-        {
-          ...existingSettings,
-          ordering: {
-            ...(existingSettings?.ordering as Partial<OrderingSettings>),
-            onlineOrdering: newOnlineConfig,
+        // The QR keys are written back as stored, never as defaults: a
+        // persisted default (BE-OO-25 `qrRequireSeated`) would outlive a
+        // default change.
+        const nextSettings = bumpSettingsVersions(
+          {
+            ...existingSettings,
+            ordering: {
+              ...(existingSettings?.ordering as Partial<OrderingSettings>),
+              onlineOrdering: newOnlineConfig,
+            },
           },
-        },
-        ['onlineOrdering'],
-      );
-      await tx.restaurant.update({
-        where: { id: businessId },
-        data: { settings: nextSettings as object },
-      });
+          ['onlineOrdering'],
+        );
+        await tx.restaurant.update({
+          where: { id: businessId },
+          data: { settings: nextSettings as object },
+        });
 
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'online_ordering.settings_updated',
-          resource: 'ordering',
-          details: { changes: dto } as object,
-        },
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'online_ordering.settings_updated',
+            resource: 'ordering',
+            details: { changes: dto } as object,
+          },
+        });
+        return {
+          ...newOnlineConfig,
+          version: settingsVersionOf(nextSettings, 'onlineOrdering'),
+        };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.events,
+          businessId,
+          { versions: { onlineOrdering: saved.version } },
+          ['onlineOrdering'],
+        );
+        return saved;
       });
-      return {
-        ...newOnlineConfig,
-        version: settingsVersionOf(nextSettings, 'onlineOrdering'),
-      };
-    });
   }
 }
 

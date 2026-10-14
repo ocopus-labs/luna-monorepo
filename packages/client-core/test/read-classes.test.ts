@@ -155,4 +155,24 @@ describe('read classes (READ-00)', () => {
       if (p.class === 'A') expect(p.maxAgeMs).toBeGreaterThan(0);
     }
   });
+
+  it('every class-A family is projected unless its wire DTO is known to carry nothing personal', () => {
+    // Stations (name/colour/categories), favorites (item ids), stock states
+    // (item/option/state/portions) and floor areas (layout) carry no guest,
+    // cost or secret fields; everything else must be projected.
+    const UNPROJECTED_OK = new Set([
+      'posKeys.favorites',
+      'ordersKeys.stations',
+      'inventoryKeys.stockStates',
+      'floorKeys.areas',
+    ]);
+    for (const [name, key] of keys) {
+      const p = readPolicyOf(key);
+      if (p.class !== 'A' || UNPROJECTED_OK.has(name)) continue;
+      expect(p.projection, name).toBeDefined();
+    }
+    expect(readPolicyOf(['biz', 'b', 'pos', 'tables'])).toMatchObject({
+      projection: 'tableNoGuests',
+    });
+  });
 });

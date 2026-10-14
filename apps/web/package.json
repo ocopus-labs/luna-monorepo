@@ -28,6 +28,7 @@
     "@ocopus/brand": "workspace:*",
     "@ocopus/capacitor-device": "workspace:*",
     "@ocopus/capacitor-print": "workspace:*",
+    "@ocopus/capacitor-store": "workspace:*",
     "@ocopus/client-core": "workspace:*",
     "@ocopus/contract": "workspace:*",
     "@ocopus/domain": "workspace:*",

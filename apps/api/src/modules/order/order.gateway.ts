@@ -29,12 +29,17 @@ import {
   MENU_PUBLISHED_SOCKET_EVENT,
   orderCallNumber,
   REMOTE_APPROVAL_SOCKET_EVENT,
+  SETTINGS_CHANGED_SOCKET_EVENT,
   toSocketOrder,
 } from '@ocopus/domain';
 import {
   CATALOG_CHANGED_EVENT,
   CatalogChangedEvent,
 } from 'src/lib/events/catalog.events';
+import {
+  SETTINGS_CHANGED_EVENT,
+  SettingsChangedEvent,
+} from 'src/lib/events/settings.events';
 import { CatalogChangedCoalescer } from 'src/lib/events/catalog-changed.coalescer';
 import {
   MANAGER_APPROVAL_CHANGED_EVENT,
@@ -601,6 +606,22 @@ export class OrderGateway
   @OnEvent(CATALOG_CHANGED_EVENT)
   handleCatalogChanged(event: CatalogChangedEvent) {
     this.catalogChanged.push(event.businessId, event.revision, event.scopes);
+  }
+
+  /**
+   * A versioned settings save committed (BE-READ-03): `settings:changed
+   * {businessId, versions, sections}` on the business room. Section names
+   * and version numbers only, never a setting's value.
+   */
+  @OnEvent(SETTINGS_CHANGED_EVENT)
+  handleSettingsChanged(event: SettingsChangedEvent) {
+    this.server
+      ?.to(`business:${event.businessId}`)
+      .emit(SETTINGS_CHANGED_SOCKET_EVENT, {
+        businessId: event.businessId,
+        versions: event.versions,
+        sections: event.sections,
+      });
   }
 
   @OnEvent('menu.published')

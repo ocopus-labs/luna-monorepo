@@ -2,8 +2,10 @@ import type { QueryClient } from '@tanstack/query-core';
 import {
   CATALOG_CHANGED_SOCKET_EVENT,
   MENU_PUBLISHED_SOCKET_EVENT,
+  SETTINGS_CHANGED_SOCKET_EVENT,
   SUBSCRIPTION_PLAN_CHANGED_SOCKET_EVENT,
   parseCatalogChanged,
+  parseSettingsChanged,
 } from '@ocopus/domain';
 import { catalogKeys } from '../catalog/api';
 import { posKeys } from '../pos/api';
@@ -35,6 +37,14 @@ export interface BusinessSignalOptions {
   readonly onPlanChanged?: () => void;
   /** The menu was invalidated (published or edited elsewhere). */
   readonly onMenuChanged?: (reason: 'published' | 'changed') => void;
+  /**
+   * A versioned settings save committed (BE-READ-03): the web reloads the
+   * business context; open settings forms compare the section versions.
+   */
+  readonly onSettingsChanged?: (change: {
+    sections: readonly string[];
+    versions: Readonly<Record<string, number>>;
+  }) => void;
   readonly setTimer?: (fn: () => void, ms: number) => unknown;
   readonly clearTimer?: (handle: unknown) => void;
 }
@@ -105,6 +115,16 @@ export function businessSignalHandlers(opts: BusinessSignalOptions): BusinessSig
         // Our own write already refetched past it.
         if (have !== null && have >= change.revision) return;
         schedule({ favorites: false, reason: 'changed' });
+      },
+      [SETTINGS_CHANGED_SOCKET_EVENT]: (payload) => {
+        const change = parseSettingsChanged(payload);
+        const id = opts.businessId();
+        if (!change || !id || change.businessId !== id) return;
+        // The till's tender list is a settings slice (brief §5.1).
+        if (change.sections.length === 0 || change.sections.includes('paymentMethods')) {
+          void opts.queryClient.invalidateQueries({ queryKey: posKeys.settings(id) });
+        }
+        opts.onSettingsChanged?.({ sections: change.sections, versions: change.versions });
       },
       [SUBSCRIPTION_PLAN_CHANGED_SOCKET_EVENT]: (payload) => {
         const id = opts.businessId();

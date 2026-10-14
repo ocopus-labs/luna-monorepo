@@ -7,12 +7,15 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import { normaliseBusinessHoursInput } from 'src/lib/common/utils/business-hours.util';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { Cache } from 'cache-manager';
@@ -96,6 +99,8 @@ export class BusinessService {
     private subscriptionService: SubscriptionService,
     private readonly auditLogService: AuditLogService,
     @Inject(CACHE_MANAGER) private cacheManager: Cache,
+    // Relays `settings:changed` to other devices (BE-READ-03).
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   /**
@@ -574,6 +579,10 @@ export class BusinessService {
       },
     );
 
+    emitSettingsChanged(this.eventEmitter, id, business.settings, [
+      ...(touchesIdentity ? ['identity'] : []),
+      ...nestedSections,
+    ]);
     await this.invalidateBusinessCaches(business.slug);
     // Name/type/logo appear in every member's switcher list.
     await invalidateBusinessAccess(this.cacheManager, this.prisma, id);
@@ -644,6 +653,7 @@ export class BusinessService {
       { updatedFields: Object.keys(changes) },
     );
 
+    emitSettingsChanged(this.eventEmitter, id, updated.settings, sections);
     await this.invalidateBusinessCaches(updated.slug);
     return updated;
   }

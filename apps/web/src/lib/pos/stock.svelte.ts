@@ -11,6 +11,7 @@ import { createQuery, useQueryClient, useRoom } from '@ocopus/client-core/svelte
 import { browser } from '$app/environment';
 import { publicEnv } from '$lib/env';
 import { browserStaffClient } from '$lib/session/staff';
+import { persisted } from '$lib/local/persisted';
 
 /**
  * Stock-derived dish states at the till (inventory-brief §5.3): loaded once
@@ -40,13 +41,20 @@ export function usePosStock(
       },
     }),
   );
-  const query = createQuery(() => ({
-    queryKey: inventoryKeys.stockStates(businessId()),
-    queryFn: () => fetchStockStates(client, businessId()),
-    enabled: browser && enabled(),
-    refetchInterval: room.state.live ? false : 60_000,
-    refetchOnWindowFocus: true,
-  }));
+  // Class A (read-layer-brief §3): sold-out tiles survive a reload; states
+  // carry no costs. Socket patches stay in memory until the next fetch.
+  const query = createQuery(() =>
+    persisted(
+      {
+        queryKey: inventoryKeys.stockStates(businessId()),
+        queryFn: () => fetchStockStates(client, businessId()),
+        enabled: browser && enabled(),
+        refetchInterval: room.state.live ? (false as const) : 60_000,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
   const states = $derived(stockStateMap(enabled() ? query.data : []));
   return {
     get states() {

@@ -1,4 +1,6 @@
-import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ForbiddenException, Injectable, Optional } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import {
   assistantAllowsRole,
   isAgentRole,
@@ -41,6 +43,7 @@ export class AgentSettingsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly providers: AiProviderService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
   ) {}
 
   async get(restaurantId: string): Promise<AgentSettingsView> {
@@ -121,42 +124,54 @@ export class AgentSettingsService {
     userId: string,
     input: UpdateAgentSettingsInput,
   ): Promise<AgentSettingsView> {
-    return this.prisma.$transaction(async (tx) => {
-      const settings = await readSettingsForUpdate(tx, restaurantId);
-      assertSettingsVersion(settings, 'assistant', input.expectedVersion);
-      const current = readAssistantSettings(settings.assistant);
-      // Normalised through the reader, so what is stored is exactly what the
-      // next read returns (unknown roles and duplicate slugs drop out).
-      const next = readAssistantSettings({
-        dailyLimitPerPerson:
-          input.dailyLimitPerPerson === undefined
-            ? current.dailyLimitPerPerson
-            : input.dailyLimitPerPerson,
-        roles: input.roles ?? current.roles,
-        disabledProviders: input.disabledProviders ?? current.disabledProviders,
-      });
-      const nextSettings = bumpSettingsVersions(
-        { ...settings, assistant: next },
-        ['assistant'],
-      );
-      await tx.restaurant.update({
-        where: { id: restaurantId },
-        data: { settings: nextSettings as object },
-      });
-      await tx.auditLog.create({
-        data: {
+    return this.prisma
+      .$transaction(async (tx) => {
+        const settings = await readSettingsForUpdate(tx, restaurantId);
+        assertSettingsVersion(settings, 'assistant', input.expectedVersion);
+        const current = readAssistantSettings(settings.assistant);
+        // Normalised through the reader, so what is stored is exactly what the
+        // next read returns (unknown roles and duplicate slugs drop out).
+        const next = readAssistantSettings({
+          dailyLimitPerPerson:
+            input.dailyLimitPerPerson === undefined
+              ? current.dailyLimitPerPerson
+              : input.dailyLimitPerPerson,
+          roles: input.roles ?? current.roles,
+          disabledProviders:
+            input.disabledProviders ?? current.disabledProviders,
+        });
+        const nextSettings = bumpSettingsVersions(
+          { ...settings, assistant: next },
+          ['assistant'],
+        );
+        await tx.restaurant.update({
+          where: { id: restaurantId },
+          data: { settings: nextSettings as object },
+        });
+        await tx.auditLog.create({
+          data: {
+            restaurantId,
+            userId,
+            action: 'assistant.settings_updated',
+            resource: 'assistant',
+            details: { before: current, after: next } as object,
+          },
+        });
+        return {
+          ...next,
+          version: settingsVersionOf(nextSettings, 'assistant'),
+        };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.eventEmitter,
           restaurantId,
-          userId,
-          action: 'assistant.settings_updated',
-          resource: 'assistant',
-          details: { before: current, after: next } as object,
-        },
+          { versions: { assistant: saved.version } },
+          ['assistant'],
+        );
+        return saved;
       });
-      return {
-        ...next,
-        version: settingsVersionOf(nextSettings, 'assistant'),
-      };
-    });
   }
 }
 

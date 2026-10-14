@@ -5,10 +5,12 @@
     autoKdsTextSize,
     browserStorage,
     dateKey,
-    fetchActiveOrders,
+    fetchActiveOrdersRaw,
     fetchOrders,
-    fetchStations,
+    fetchStationsRaw,
+    kdsOrdersSelect,
     ordersKeys,
+    stationsSelect,
     readFlag,
     readKdsTextSize,
     readKdsTheme,
@@ -68,6 +70,8 @@
   import { goto } from '$app/navigation';
   import { page as appPage } from '$app/state';
   import type { ShellNav } from '$lib/nav/tenant-nav';
+  import { persisted } from '$lib/local/persisted';
+  import { useSavedLabel } from '$lib/local/saved-label.svelte';
   import { classifyWrite } from '$lib/orders/errors';
   import {
     ageText,
@@ -134,11 +138,17 @@
 
   // ── Station (ORD-FR-54, -62) ─────────────────────────────────────────
   const stationId = $derived(appPage.url.searchParams.get('stationId'));
-  const stations = createQuery(() => ({
-    queryKey: ordersKeys.stations(businessId),
-    queryFn: () => fetchStations(client, businessId),
-    staleTime: 60_000,
-  }));
+  const stations = createQuery(() =>
+    persisted(
+      {
+        queryKey: ordersKeys.stations(businessId),
+        queryFn: () => fetchStationsRaw(client, businessId),
+        select: stationsSelect,
+        staleTime: 60_000,
+      },
+      queryClient,
+    ),
+  );
   // BE-15: the server checks the business owner's plan; a plan change since
   // this page loaded answers PLAN_FEATURE_REQUIRED, shown as the upgrade state.
   const planRequired = $derived(
@@ -158,12 +168,34 @@
   const refresh = () =>
     void queryClient.invalidateQueries({ queryKey: ordersKeys.all(businessId) });
   const live = useOrdersLive(() => businessId, refresh);
-  const tickets = createQuery(() => ({
-    queryKey: ['biz', businessId, 'orders', 'kds', stationId ?? 'all'] as const,
-    queryFn: () => fetchActiveOrders(client, businessId, { stationId, kitchen: true }),
-    refetchInterval: () => live.poll(POLL_INTERVALS.kds),
-    refetchOnWindowFocus: true,
-  }));
+  // Class A (read-layer-brief §3): the board's raw DTO is persisted without
+  // any customer field (`toPersistedOrder`), so a reload during a blip shows
+  // the saved board at once; the parsed view comes from `select`.
+  const tickets = createQuery(() =>
+    persisted(
+      {
+        queryKey: ['biz', businessId, 'orders', 'kds', stationId ?? 'all'] as const,
+        queryFn: () => fetchActiveOrdersRaw(client, businessId, { stationId, kitchen: true }),
+        select: kdsOrdersSelect,
+        refetchInterval: () => live.poll(POLL_INTERVALS.kds),
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
+
+  // "Offline · saved 10:42" in the connection indicator (read-layer-brief §5.5).
+  const saved = useSavedLabel(
+    () => [
+      {
+        key: ['biz', businessId, 'orders', 'kds', stationId ?? 'all'],
+        volatile: true,
+        failed: tickets.isError,
+      },
+    ],
+    () => live.indicator === 'live',
+    () => timezone,
+  );
 
   // Optimistic item states, cleared once the server agrees (ORD-FR-51).
   const overrides = new SvelteMap<string, string>();
@@ -623,7 +655,13 @@
       />
     {/if}
     <span class="ml-auto flex items-center gap-1">
-      <ConnectionIndicator state={live.indicator} pollSeconds={10} compact class="max-sm:hidden" />
+      <ConnectionIndicator
+        state={live.indicator}
+        pollSeconds={10}
+        saved={saved.current?.text ?? null}
+        compact={!saved.current}
+        class={saved.current ? undefined : 'max-sm:hidden'}
+      />
       <span class="px-2 text-xl font-semibold tabular-nums max-sm:hidden">{clock}</span>
       {#if !planRequired}
         <SoundGate
@@ -709,6 +747,14 @@
 
   <div class="flex min-h-0 flex-1">
     <main class="relative min-w-0 flex-1 max-md:overflow-y-auto" aria-label="Tickets">
+      {#if saved.current?.note}
+        <p
+          class="border-b bg-warning-soft px-5 py-2.5 text-sm text-warning-soft-foreground"
+          role="status"
+        >
+          <Icon name="info" size={16} class="mr-1.5 inline" />{saved.current.note}
+        </p>
+      {/if}
       {#if refusal === 'BUSINESS_SUSPENDED' || refusal === 'BUSINESS_DELETED'}
         <div class="p-8">
           <EmptyState

@@ -86,6 +86,32 @@ describe('order projections', () => {
     expect(toSocketOrder(raw)).toHaveProperty('deliveryNotes');
   });
 
+  it('drops the audit trail, replay fingerprints and the table row secrets', () => {
+    const raw = {
+      ...order,
+      auditTrail: [
+        { action: 'created', details: { customerName: 'Asha', deliveryAddress: '12 MG Road' } },
+        { action: 'paid', details: { razorpayPaymentId: 'pay_123' } },
+      ],
+      qrDeviceHash: 'dev_hash',
+      idempotencyKey: 'idem',
+      idempotencyHash: 'idem_hash',
+      table: {
+        id: 't1',
+        tableNumber: '4',
+        displayName: 'Window 4',
+        qrToken: 'qr_secret_token',
+        qrCode: { url: '?t=qr_secret_token' },
+        currentSession: { qrPin: '4821', qrPinDevices: ['hmac1'] },
+      },
+    };
+    const p = toPersistedOrder(raw) as Record<string, unknown>;
+    expect(p.table).toEqual({ id: 't1', tableNumber: '4', displayName: 'Window 4' });
+    expect(JSON.stringify(p)).not.toMatch(
+      /Asha|MG Road|pay_123|dev_hash|idem|qr_secret|4821|hmac1/,
+    );
+  });
+
   it('projects a list', () => {
     expect(toPersistedOrders([order, order]).every((o) => !('customerInfo' in o))).toBe(true);
   });
@@ -126,8 +152,31 @@ describe('table projection', () => {
     expect(p).not.toHaveProperty('reservations');
     expect(p.currentSession).toEqual({ orderId: 'o1', currentTotal: 640 });
     expect(toPersistedTable(null)).toBeNull();
-    const plain = { id: 't2' };
-    expect(toPersistedTable(plain)).toBe(plain);
+    expect(toPersistedTable({ id: 't2' })).toEqual({ id: 't2' });
+  });
+
+  it('never stores the QR secret, the session PIN or its device HMACs', () => {
+    const t = {
+      id: 't1',
+      tableNumber: '4',
+      displayName: 'Window 4',
+      status: 'occupied',
+      qrToken: 'qr_secret_token',
+      qrCode: { url: 'https://x/t/4?t=qr_secret_token', dataUrl: 'data:image/png;base64,AAA' },
+      maintenanceLog: [{ note: 'wobbly leg' }],
+      currentSession: {
+        orderId: 'o1',
+        orderNumber: 'A-1',
+        currentTotal: 640,
+        qrPin: '4821',
+        qrPinDevices: ['hmac1'],
+        guestName: 'Asha',
+      },
+    };
+    const json = JSON.stringify(toPersistedTable(t));
+    expect(json).not.toMatch(/qr_secret_token|qrCode|4821|hmac1|wobbly|Asha/);
+    expect(json).toContain('"currentTotal":640');
+    expect(json).toContain('"displayName":"Window 4"');
   });
 });
 

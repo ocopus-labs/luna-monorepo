@@ -105,6 +105,44 @@ describe('Restaurant.settings writers merge under the row lock', () => {
     });
   });
 
+  it('emits settings.changed after commit with section versions only (BE-READ-03)', async () => {
+    const { prisma } = fakeDb({ versions: { tax: 3 } });
+    const emitted: unknown[] = [];
+    let committed = false;
+    const tx = prisma.$transaction;
+    prisma.$transaction = jest.fn(
+      async (cb: (t: unknown) => Promise<unknown>) => {
+        const out = await tx(cb);
+        committed = true;
+        return out;
+      },
+    ) as never;
+    const emitter = {
+      emit: jest.fn((event: string, payload: unknown) => {
+        expect(committed).toBe(true);
+        emitted.push([event, payload]);
+      }),
+    };
+    const tax = new TaxService(prisma as never, emitter as never);
+    await tax.updateSettings(
+      'r-1',
+      { enabled: true, gstConfig: { gstin: '29ABCDE1234F1Z5' } } as never,
+      'u-1',
+    );
+    expect(emitted).toEqual([
+      [
+        'settings.changed',
+        expect.objectContaining({
+          businessId: 'r-1',
+          versions: { tax: 4 },
+          sections: ['tax'],
+        }),
+      ],
+    ]);
+    // Never a setting's value (the GSTIN stays on the server).
+    expect(JSON.stringify(emitted)).not.toContain('29ABCDE');
+  });
+
   it('without the lock the same interleaving loses writes (the old bug)', async () => {
     const { row, prisma } = fakeDb({});
     // Read-modify-write with no lock, as every writer used to do.

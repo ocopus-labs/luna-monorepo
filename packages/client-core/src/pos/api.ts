@@ -18,7 +18,14 @@ import {
   type PosTable,
 } from './model';
 import { toApiAmount } from './cart';
-import { parseKot, parseQuote, parseReceipt, type PosKot, type PosQuote, type PosReceipt } from './documents';
+import {
+  parseKot,
+  parseQuote,
+  parseReceipt,
+  type PosKot,
+  type PosQuote,
+  type PosReceipt,
+} from './documents';
 import { normaliseCouponCode } from './promotions';
 import type { ManualTender } from './tender';
 
@@ -75,7 +82,8 @@ export const posKeys = {
   tables: (businessId: string) => ['biz', businessId, 'pos', 'tables'] as const,
   customer: (businessId: string, customerId: string) =>
     ['biz', businessId, 'pos', 'customer', customerId] as const,
-  order: (businessId: string, orderId: string) => ['biz', businessId, 'pos', 'order', orderId] as const,
+  order: (businessId: string, orderId: string) =>
+    ['biz', businessId, 'pos', 'order', orderId] as const,
   receipt: (businessId: string, orderId: string) =>
     ['biz', businessId, 'pos', 'receipt', orderId] as const,
   approvers: (businessId: string) => ['biz', businessId, 'pos', 'approvers'] as const,
@@ -100,8 +108,34 @@ export async function fetchPosMenu(
   );
 }
 
+/** The menu as the wire sent it (JSON-safe): what a class-A query caches and persists (read-layer-brief §4.3). */
+export type PosMenuRaw = Schema<'MenuResponseDto'>;
+
+export async function fetchPosMenuRaw(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PosMenuRaw> {
+  return unwrap(client.api.GET('/api/v1/business/{businessId}/menu', biz(businessId)));
+}
+
+const menuSelects = new Map<string, (raw: PosMenuRaw) => PosMenu>();
+/**
+ * `select` for a raw menu query: one function per currency, so TanStack
+ * memoises the parse per data reference (parse once per fetch or restore).
+ */
+export function posMenuSelect(currency: string): (raw: PosMenuRaw) => PosMenu {
+  let fn = menuSelects.get(currency);
+  if (!fn) {
+    fn = (raw) => parsePosMenu(raw, currency);
+    menuSelects.set(currency, fn);
+  }
+  return fn;
+}
+
 export async function fetchFavorites(client: PolicyClient, businessId: string): Promise<string[]> {
-  const raw = await unwrap(client.api.GET('/api/v1/business/{businessId}/menu/favorites', biz(businessId)));
+  const raw = await unwrap(
+    client.api.GET('/api/v1/business/{businessId}/menu/favorites', biz(businessId)),
+  );
   return raw.favorites;
 }
 
@@ -124,7 +158,9 @@ export async function setFavorite(
         }),
       );
   const favorites = (raw as unknown as { favorites?: unknown } | null)?.favorites;
-  return Array.isArray(favorites) ? favorites.filter((x): x is string => typeof x === 'string') : [];
+  return Array.isArray(favorites)
+    ? favorites.filter((x): x is string => typeof x === 'string')
+    : [];
 }
 
 // ── Settings the till reads ─────────────────────────────────────────────
@@ -135,7 +171,10 @@ export interface PosSettings {
 }
 
 /** `GET /business/:id` (any member) for the tender list; the context DTO doesn't carry it. */
-export async function fetchPosSettings(client: PolicyClient, businessId: string): Promise<PosSettings> {
+export async function fetchPosSettings(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PosSettings> {
   const raw = (await unwrap(
     client.api.GET('/api/v1/business/{businessId}', { params: { path: { businessId } } }),
   )) as unknown as { business?: { settings?: { paymentMethods?: unknown } } };
@@ -294,15 +333,24 @@ export async function fetchOpenOrders(
   client: PolicyClient,
   businessId: string,
 ): Promise<PosOpenOrder[]> {
-  return parseOpenOrders(
-    await unwrap(
-      client.api.GET('/api/v1/business/{businessId}/orders/active', {
-        // The contract marks `stationId` required; it's an optional KDS filter.
-        params: { path: { businessId }, query: {} as { stationId: string } },
-      }),
-    ),
+  return parseOpenOrders(await fetchOpenOrdersRaw(client, businessId));
+}
+
+/** `GET …/orders/active` as sent (class A: persisted through `toPersistedOrder`). */
+export async function fetchOpenOrdersRaw(
+  client: PolicyClient,
+  businessId: string,
+): Promise<unknown> {
+  return unwrap(
+    client.api.GET('/api/v1/business/{businessId}/orders/active', {
+      // The contract marks `stationId` required; it's an optional KDS filter.
+      params: { path: { businessId }, query: {} as { stationId: string } },
+    }),
   );
 }
+
+/** `select` for {@link fetchOpenOrdersRaw}. */
+export const openOrdersSelect = (raw: unknown): PosOpenOrder[] => parseOpenOrders(raw);
 
 /**
  * Add a round to an open order (`POST …/orders/:id/items`). The server
@@ -400,10 +448,26 @@ export async function fetchPosTables(
   businessId: string,
   currency = 'INR',
 ): Promise<PosTable[]> {
-  return parsePosTables(
-    await unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId))),
-    currency,
-  );
+  return parsePosTables(await fetchPosTablesRaw(client, businessId), currency);
+}
+
+/** `GET …/tables` as sent (class A: persisted through `toPersistedTable`). */
+export async function fetchPosTablesRaw(
+  client: PolicyClient,
+  businessId: string,
+): Promise<unknown> {
+  return unwrap(client.api.GET('/api/v1/business/{businessId}/tables', biz(businessId)));
+}
+
+const tableSelects = new Map<string, (raw: unknown) => PosTable[]>();
+/** `select` for {@link fetchPosTablesRaw}, one function per currency. */
+export function posTablesSelect(currency: string): (raw: unknown) => PosTable[] {
+  let fn = tableSelects.get(currency);
+  if (!fn) {
+    fn = (raw) => parsePosTables(raw, currency);
+    tableSelects.set(currency, fn);
+  }
+  return fn;
 }
 
 export async function startTableSession(
@@ -493,7 +557,10 @@ export interface RecordedPayment {
 }
 
 /** `CreatePaymentDto` for a manual tender. The method type has no gateway in it (POS-FR-41). */
-export function paymentBody(input: ManualPaymentInput, currency: string): Schema<'CreatePaymentDto'> {
+export function paymentBody(
+  input: ManualPaymentInput,
+  currency: string,
+): Schema<'CreatePaymentDto'> {
   const amt = (m: bigint) => toApiAmount(m, currency);
   return {
     orderId: input.orderId,
@@ -548,7 +615,9 @@ export function splitBody(
     payments: rows.map((r) => ({
       method: r.method,
       amount: amt(r.amountMinor),
-      ...(r.method === 'cash' && r.cashReceivedMinor != null ? { cashReceived: amt(r.cashReceivedMinor) } : {}),
+      ...(r.method === 'cash' && r.cashReceivedMinor != null
+        ? { cashReceived: amt(r.cashReceivedMinor) }
+        : {}),
       ...(r.reference?.trim() ? { transactionReference: r.reference.trim() } : {}),
     })),
   };
@@ -585,13 +654,17 @@ export async function generateUpiQr(
       body: { amount: toApiAmount(amountMinor, currency), transactionNote: note },
     }),
   )) as { upiString?: unknown };
-  if (typeof raw.upiString !== 'string' || !raw.upiString) throw new Error('No UPI QR was returned');
+  if (typeof raw.upiString !== 'string' || !raw.upiString)
+    throw new Error('No UPI QR was returned');
   return { upiString: raw.upiString };
 }
 
 // ── Manager approval (BE-POS-03) ────────────────────────────────────────
 
-export async function fetchApprovers(client: PolicyClient, businessId: string): Promise<PosApprover[]> {
+export async function fetchApprovers(
+  client: PolicyClient,
+  businessId: string,
+): Promise<PosApprover[]> {
   return parseApprovers(
     await unwrap(
       client.api.GET('/api/v1/business/{businessId}/manager-pin/approvers', biz(businessId)),
@@ -613,10 +686,17 @@ export interface Approval {
 export async function requestApproval(
   client: PolicyClient,
   businessId: string,
-  body: { approverMemberId: string; pin: string; discount: { type: 'fixed' | 'percentage'; value: number } },
+  body: {
+    approverMemberId: string;
+    pin: string;
+    discount: { type: 'fixed' | 'percentage'; value: number };
+  },
 ): Promise<Approval> {
   const raw = await unwrap(
-    client.api.POST('/api/v1/business/{businessId}/manager-approvals', { ...biz(businessId), body }),
+    client.api.POST('/api/v1/business/{businessId}/manager-approvals', {
+      ...biz(businessId),
+      body,
+    }),
   );
   return {
     token: raw.approvalToken,

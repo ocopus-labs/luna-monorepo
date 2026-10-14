@@ -1,9 +1,10 @@
 <script lang="ts">
   import {
     fetchOrders,
-    fetchPosTables,
+    fetchPosTablesRaw,
     ordersKeys,
     posKeys,
+    posTablesSelect,
     shortOrderNumber,
     toSectionState,
     type PosTable,
@@ -23,6 +24,7 @@
   import { SvelteSet } from 'svelte/reactivity';
   import { goto } from '$app/navigation';
   import { page } from '$app/state';
+  import { persisted } from '$lib/local/persisted';
   import {
     elapsedLabel,
     floorAction,
@@ -55,14 +57,22 @@
   const now = useNow(30_000);
   const WARN_AFTER = 60;
 
-  const tables = createQuery(() => ({
-    queryKey: posKeys.tables(c?.businessId ?? ''),
-    queryFn: () => fetchPosTables(client, c!.businessId, c!.currency),
-    enabled: !!c?.allowed,
-    staleTime: 0,
-    refetchInterval: 30_000,
-    refetchOnWindowFocus: true,
-  }));
+  // The till's table key (class A, read-layer-brief §3): the raw DTO is
+  // shared with the POS and parsed here.
+  const tables = createQuery(() =>
+    persisted(
+      {
+        queryKey: posKeys.tables(c?.businessId ?? ''),
+        queryFn: () => fetchPosTablesRaw(client, c!.businessId),
+        select: posTablesSelect(c?.currency ?? 'INR'),
+        enabled: !!c?.allowed,
+        staleTime: 0,
+        refetchInterval: 30_000,
+        refetchOnWindowFocus: true,
+      },
+      queryClient,
+    ),
+  );
   const QUEUE_SIZE = 50;
   const queue = createQuery(() => ({
     queryKey: ordersKeys.approvals(c?.businessId ?? '', 0, QUEUE_SIZE),

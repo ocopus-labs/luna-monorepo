@@ -50,7 +50,12 @@ export const READ_CLASSES: readonly (readonly [readonly string[], ReadPolicy])[]
     { class: 'A', maxAgeMs: 72 * H, scope: 'business', projection: 'menuForRole' },
   ],
   [['biz', '*', 'pos', 'favorites'], { class: 'A', maxAgeMs: 30 * D, scope: 'user+business' }],
-  [['biz', '*', 'pos', 'tables'], { class: 'A', maxAgeMs: 12 * H, scope: 'business' }],
+  // `GET …/tables` carries reservations, the QR token and the session PIN:
+  // only the allow-listed table fields are stored.
+  [
+    ['biz', '*', 'pos', 'tables'],
+    { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'tableNoGuests' },
+  ],
   [
     ['biz', '*', 'pos', 'open-orders'],
     { class: 'A', maxAgeMs: 12 * H, scope: 'business', projection: 'orderNoPii' },

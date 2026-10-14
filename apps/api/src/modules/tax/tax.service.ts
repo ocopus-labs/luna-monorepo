@@ -4,7 +4,10 @@ import {
   NotFoundException,
   BadRequestException,
   ConflictException,
+  Optional,
 } from '@nestjs/common';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import {
   assertSettingsVersion,
   bumpSettingsVersions,
@@ -96,7 +99,10 @@ export interface GstSummary {
 export class TaxService {
   private readonly logger = new Logger(TaxService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly eventEmitter?: EventEmitter2,
+  ) {}
 
   async getSettings(
     businessId: string,
@@ -149,91 +155,102 @@ export class TaxService {
       updates.invoicePrefix = prefix;
     }
     // Read-modify-write under the business row lock (business-settings.util).
-    return this.prisma.$transaction(async (tx) => {
-      const existingSettings = await readSettingsForUpdate(tx, businessId);
-      assertSettingsVersion(existingSettings, 'tax', expectedVersion);
-      const locale = await tx.restaurant.findUnique({
-        where: { id: businessId },
-        select: { currency: true, address: true },
-      });
-      const storedTax = (existingSettings?.tax ?? {}) as Partial<TaxSettings>;
-      const currentTax = resolveTaxSettings({
-        ...locale,
-        settings: existingSettings,
-      });
-      // An FY start the business never chose follows the merged regime and
-      // the business's country (April in India), and is stored from now on,
-      // so a save that doesn't send it (switching tax off, MCP) can't pin
-      // January.
-      const financialYearStart =
-        updates.financialYearStart ??
-        resolveTaxSettings({
+    return this.prisma
+      .$transaction(async (tx) => {
+        const existingSettings = await readSettingsForUpdate(tx, businessId);
+        assertSettingsVersion(existingSettings, 'tax', expectedVersion);
+        const locale = await tx.restaurant.findUnique({
+          where: { id: businessId },
+          select: { currency: true, address: true },
+        });
+        const storedTax = (existingSettings?.tax ?? {}) as Partial<TaxSettings>;
+        const currentTax = resolveTaxSettings({
           ...locale,
-          settings: {
-            ...existingSettings,
-            tax: { ...storedTax, ...updates },
-          },
-        }).financialYearStart;
+          settings: existingSettings,
+        });
+        // An FY start the business never chose follows the merged regime and
+        // the business's country (April in India), and is stored from now on,
+        // so a save that doesn't send it (switching tax off, MCP) can't pin
+        // January.
+        const financialYearStart =
+          updates.financialYearStart ??
+          resolveTaxSettings({
+            ...locale,
+            settings: {
+              ...existingSettings,
+              tax: { ...storedTax, ...updates },
+            },
+          }).financialYearStart;
 
-      const newTax: TaxSettings = {
-        ...currentTax,
-        ...updates,
-        financialYearStart,
-        // Merge nested configs rather than replacing
-        ...(updates.gstConfig && {
-          gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },
-        }),
-        ...(updates.vatConfig && {
-          vatConfig: { ...currentTax.vatConfig, ...updates.vatConfig },
-        }),
-        ...(updates.salesTaxConfig && {
-          salesTaxConfig: {
-            ...currentTax.salesTaxConfig,
-            ...updates.salesTaxConfig,
-          },
-        }),
-      };
+        const newTax: TaxSettings = {
+          ...currentTax,
+          ...updates,
+          financialYearStart,
+          // Merge nested configs rather than replacing
+          ...(updates.gstConfig && {
+            gstConfig: { ...currentTax.gstConfig, ...updates.gstConfig },
+          }),
+          ...(updates.vatConfig && {
+            vatConfig: { ...currentTax.vatConfig, ...updates.vatConfig },
+          }),
+          ...(updates.salesTaxConfig && {
+            salesTaxConfig: {
+              ...currentTax.salesTaxConfig,
+              ...updates.salesTaxConfig,
+            },
+          }),
+        };
 
-      // A registration number is checked on save, not only by Validate:
-      // an invalid GSTIN would print on every invoice (BE-SET-06).
-      if (
-        newTax.registrationNumber &&
-        (updates.registrationNumber !== undefined ||
-          updates.regime !== undefined)
-      ) {
-        const check = validateRegistrationNumber(
-          newTax.regime,
-          newTax.registrationNumber,
-        );
-        if (!check.valid) {
-          throw new BadRequestException({
-            code: 'TAX_REGISTRATION_INVALID',
-            message: check.error || 'Not a valid registration number.',
-            details: { error: check.error ?? null },
-          });
+        // A registration number is checked on save, not only by Validate:
+        // an invalid GSTIN would print on every invoice (BE-SET-06).
+        if (
+          newTax.registrationNumber &&
+          (updates.registrationNumber !== undefined ||
+            updates.regime !== undefined)
+        ) {
+          const check = validateRegistrationNumber(
+            newTax.regime,
+            newTax.registrationNumber,
+          );
+          if (!check.valid) {
+            throw new BadRequestException({
+              code: 'TAX_REGISTRATION_INVALID',
+              message: check.error || 'Not a valid registration number.',
+              details: { error: check.error ?? null },
+            });
+          }
         }
-      }
 
-      const nextSettings = bumpSettingsVersions(
-        { ...existingSettings, tax: newTax },
-        ['tax'],
-      );
-      await tx.restaurant.update({
-        where: { id: businessId },
-        data: { settings: nextSettings as object },
-      });
+        const nextSettings = bumpSettingsVersions(
+          { ...existingSettings, tax: newTax },
+          ['tax'],
+        );
+        await tx.restaurant.update({
+          where: { id: businessId },
+          data: { settings: nextSettings as object },
+        });
 
-      await tx.auditLog.create({
-        data: {
-          restaurantId: businessId,
-          userId,
-          action: 'tax.settings_updated',
-          resource: 'tax',
-          details: { changes: updates } as object,
-        },
+        await tx.auditLog.create({
+          data: {
+            restaurantId: businessId,
+            userId,
+            action: 'tax.settings_updated',
+            resource: 'tax',
+            details: { changes: updates } as object,
+          },
+        });
+        return { ...newTax, version: settingsVersionOf(nextSettings, 'tax') };
+      })
+      .then((saved) => {
+        // After commit: other devices reload (BE-READ-03).
+        emitSettingsChanged(
+          this.eventEmitter,
+          businessId,
+          { versions: { tax: saved.version } },
+          ['tax'],
+        );
+        return saved;
       });
-      return { ...newTax, version: settingsVersionOf(nextSettings, 'tax') };
-    });
   }
 
   async validateRegistration(regime: TaxRegime, registrationNumber: string) {

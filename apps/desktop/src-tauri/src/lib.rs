@@ -14,6 +14,7 @@ mod print;
 mod secrets;
 mod session;
 mod shell;
+mod store;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -49,6 +50,7 @@ const DEEP_LINK_EVENT: &str = "ocopus://deep-link";
 struct AppState {
     session: Session,
     keys: DeviceKeys,
+    store: store::Store,
     kiosk_active: AtomicBool,
     keep_awake: AtomicBool,
     settings: Mutex<DesktopSettings>,
@@ -121,6 +123,48 @@ async fn device_id_set(state: Shared<'_>, device_id: String) -> CmdResult<()> {
 #[tauri::command]
 async fn device_id_clear(state: Shared<'_>) -> CmdResult<()> {
     blocking(&state, |s| s.session.clear_device_id()).await
+}
+
+// ── Local store (OFF-01) ─────────────────────────────────────────────────
+// Allow-listed statement ids and typed parameters only; the SQL is in
+// `store.rs` (from client-core's statements.json). No generic execute.
+
+#[derive(Serialize)]
+struct RowsReply {
+    rows: Vec<Vec<serde_json::Value>>,
+}
+
+#[tauri::command]
+async fn store_open(state: Shared<'_>) -> CmdResult<()> {
+    blocking(&state, |s| s.store.open()).await
+}
+
+#[tauri::command]
+async fn store_run(
+    state: Shared<'_>,
+    id: String,
+    params: Vec<serde_json::Value>,
+) -> CmdResult<RowsReply> {
+    blocking(&state, move |s| {
+        Ok(RowsReply {
+            rows: s.store.run(&id, &params)?,
+        })
+    })
+    .await
+}
+
+#[tauri::command]
+async fn store_batch(state: Shared<'_>, steps: Vec<store::Step>) -> CmdResult<()> {
+    blocking(&state, move |s| s.store.batch(&steps)).await
+}
+
+#[tauri::command]
+async fn store_close(state: Shared<'_>) -> CmdResult<()> {
+    blocking(&state, |s| {
+        s.store.close();
+        Ok(())
+    })
+    .await
 }
 
 // ── Device key ───────────────────────────────────────────────────────────
@@ -548,6 +592,16 @@ pub fn run() {
             let state = Arc::new(AppState {
                 session: Session::new(Box::new(secrets::KeyringStore::new(secrets::SERVICE))),
                 keys: DeviceKeys::new(DEVICE_KEY_NAME, PREFER_TPM),
+                // The local store (OFF-01): SQLCipher in the local app data
+                // folder, its key beside the session token in Credential Manager.
+                store: store::Store::new(
+                    handle
+                        .path()
+                        .app_local_data_dir()
+                        .ok()
+                        .map(|d| d.join("ocopus-store").join("local.db")),
+                    Box::new(secrets::KeyringStore::new(secrets::SERVICE)),
+                ),
                 kiosk_active: AtomicBool::new(false),
                 keep_awake: AtomicBool::new(false),
                 settings: Mutex::new(settings),
@@ -626,6 +680,10 @@ pub fn run() {
             kiosk_set_keep_awake,
             update_check,
             update_install,
+            store_open,
+            store_run,
+            store_batch,
+            store_close,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the Luna desktop app");

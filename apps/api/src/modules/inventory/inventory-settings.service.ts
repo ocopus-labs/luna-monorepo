@@ -12,6 +12,7 @@ import {
   readSettingsForUpdate,
 } from 'src/lib/common/utils/business-settings.util';
 import { emitCatalogStockState } from 'src/lib/events/inventory.events';
+import { emitSettingsChanged } from 'src/lib/events/settings.events';
 import type { ToleranceSettingDto, UpdateInventorySettingsDto } from './dto';
 import { StockAvailabilityService } from './stock-availability.service';
 
@@ -147,6 +148,13 @@ export class InventorySettingsService {
       },
     );
     emitCatalogStockState(this.eventEmitter, restaurantId, changes);
+    // After commit: other devices reload (BE-READ-03).
+    emitSettingsChanged(
+      this.eventEmitter,
+      restaurantId,
+      { versions: { inventory: version } },
+      ['inventory'],
+    );
     return { ...next, version };
   }
 }

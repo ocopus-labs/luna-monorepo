@@ -7,7 +7,11 @@ jest.mock('@thallesp/nestjs-better-auth', () => ({
 
 import type { Server, Socket } from 'socket.io';
 import { OrderGateway } from './order.gateway';
-import { CatalogChangedEvent, TableUpdatedEvent } from 'src/lib/events';
+import {
+  CatalogChangedEvent,
+  SettingsChangedEvent,
+  TableUpdatedEvent,
+} from 'src/lib/events';
 
 type GatewayArgs = ConstructorParameters<typeof OrderGateway>;
 const asSocket = (c: unknown) => c as Socket;
@@ -669,6 +673,22 @@ describe('OrderGateway', () => {
       expect(to).toHaveBeenCalledWith('business:biz-1');
       expect(roomEmit).toHaveBeenCalledWith('menu:published', {
         businessId: 'biz-1',
+      });
+    });
+
+    it('settings:changed carries section versions only, to its own room (BE-READ-03)', () => {
+      const { gateway, to, roomEmit } = makeGateway();
+      gateway.handleSettingsChanged(
+        new SettingsChangedEvent('biz-1', { paymentMethods: 4, tax: 2 }, [
+          'paymentMethods',
+        ]),
+      );
+      expect(to).toHaveBeenCalledTimes(1);
+      expect(to).toHaveBeenCalledWith('business:biz-1');
+      expect(roomEmit).toHaveBeenCalledWith('settings:changed', {
+        businessId: 'biz-1',
+        versions: { paymentMethods: 4, tax: 2 },
+        sections: ['paymentMethods'],
       });
     });
   });

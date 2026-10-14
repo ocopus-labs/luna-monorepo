@@ -7,3 +7,4 @@ export * from './device.events';
 export * from './push.events';
 export * from './manager-approval.events';
 export * from './catalog.events';
+export * from './settings.events';

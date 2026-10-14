@@ -18,6 +18,7 @@
         <ConnectionIndicator state="live" />
         <ConnectionIndicator state="reconnecting" pollSeconds={15} />
         <ConnectionIndicator state="offline" />
+        <ConnectionIndicator state="offline" saved="Offline · saved 10:42" />
       </div>
       <PageTabs
         label="Orders"

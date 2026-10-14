@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/svelte';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import OrdersHarness from './fixtures/OrdersHarness.svelte';
+import ConnectionIndicator from '../src/connection-indicator/ConnectionIndicator.svelte';
 import { expectAccessible } from './axe';
 
 describe('orders and kitchen primitives', () => {
@@ -38,6 +39,11 @@ describe('orders and kitchen primitives', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Reconnecting · updating every 15 s');
   });
 
+  it('ConnectionIndicator: a saved-data label replaces the state words', () => {
+    render(ConnectionIndicator, { props: { state: 'offline', saved: 'Offline · saved 10:42' } });
+    expect(screen.getByRole('status')).toHaveTextContent('Offline · saved 10:42');
+  });
+
   it('SegmentedControl: counts sit inside the option name', () => {
     render(OrdersHarness);
     expect(screen.getByRole('radio', { name: /^New\s*5$/ })).toBeInTheDocument();
@@ -57,7 +63,9 @@ describe('orders and kitchen primitives', () => {
     const ticket = screen.getByRole('article', {
       name: /^Order C2D4, T4 · Dine-in, 12 min, late by 4 min$/,
     });
-    await userEvent.click(within(ticket).getByRole('button', { name: /^2\s*Masala dosa\b.*Queued$/ }));
+    await userEvent.click(
+      within(ticket).getByRole('button', { name: /^2\s*Masala dosa\b.*Queued$/ }),
+    );
     expect(onStep).toHaveBeenCalledWith('a');
     await userEvent.click(within(ticket).getByRole('button', { name: 'More for Paneer tikka' }));
     expect(onMenu).toHaveBeenCalledWith('b');

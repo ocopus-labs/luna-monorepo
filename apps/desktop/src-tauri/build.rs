@@ -37,6 +37,10 @@ const COMMANDS: &[&str] = &[
     "kiosk_set_keep_awake",
     "update_check",
     "update_install",
+    "store_open",
+    "store_run",
+    "store_batch",
+    "store_close",
 ];
 
 fn main() {
