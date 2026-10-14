@@ -598,6 +598,9 @@ importers:
       '@ocopus/domain':
         specifier: workspace:*
         version: link:../domain
+      '@ocopus/print':
+        specifier: workspace:*
+        version: link:../print
       '@ocopus/validation':
         specifier: workspace:*
         version: link:../validation

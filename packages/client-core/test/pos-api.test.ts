@@ -128,7 +128,7 @@ describe('server documents', () => {
       },
     });
     expect(k).toMatchObject({ isReprint: true, printedAt: 'r', tableNumber: 'T1' });
-    expect(k.items).toEqual([{ name: 'Dosa', quantity: 2, details: ['Large'], note: 'crisp' }]);
+    expect(k.items).toEqual([{ name: 'Dosa', quantity: 2, details: ['Large'], note: 'crisp', categoryId: null }]);
   });
 });
 

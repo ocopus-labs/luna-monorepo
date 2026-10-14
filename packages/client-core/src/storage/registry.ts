@@ -202,6 +202,20 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * This device's printers (TAURI-05 / NAT-05, tauri-offline-brief §3.10):
+   * each printer's transport address (LAN IP:port, Bluetooth MAC, USB
+   * vendor/product), name, paper width, the receipt printer, the kitchen
+   * station → KOT printer map and the cash drawer switch. Device config in
+   * phase 1 (a business setting later); no personal data; survives sign-out.
+   */
+  devicePrinters: {
+    name: 'device-printers',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Print the KOT as soon as a takeaway order is created (device default until a business setting exists). */
   posPrintKotOnCreate: {
     name: 'pos-print-kot-on-create',

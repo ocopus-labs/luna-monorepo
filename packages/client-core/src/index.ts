@@ -168,6 +168,7 @@ export * from './native/keystore-stores';
 export * from './native/bearer-transport';
 export * from './native/platform';
 export * from './native/pkce';
+export * from './print';
 export * from './files/download-name';
 export * from './tables/model';
 export * from './tables/api';
