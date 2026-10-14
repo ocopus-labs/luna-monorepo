@@ -35,8 +35,12 @@ import { IS_SPA } from '$lib/platform';
  * - the Android app (Capacitor, NAT-03): the Android Keystore, through the
  *   `@ocopus/capacitor-device` plugin, loaded lazily (`$lib/native/capacitor`);
  *   it also sends `x-ocopus-client: android/<version>`;
- * - a plain browser (a static host; the Tauri app until TAURI-04 implements
- *   the same native bridge): browser storage and a WebCrypto key in IndexedDB.
+ * - the Windows desktop app (Tauri, TAURI-04): Windows Credential Manager for
+ *   the token and device id and a non-exportable CNG key, through our own
+ *   Rust commands (`$lib/native/tauri`, lazy); it sends
+ *   `x-ocopus-client: desktop/<version>`;
+ * - a plain browser (a static host): browser storage and a WebCrypto key in
+ *   IndexedDB.
  */
 
 /** The API origin the browser calls (`''` = same origin). */
@@ -97,6 +101,25 @@ function androidOptions(): BearerTransportOptions {
   };
 }
 
+/**
+ * The desktop app (TAURI-04): the same bridge shape over Rust commands. The
+ * token is handed back only while the app isn't locked with the device PIN.
+ */
+function desktopOptions(): BearerTransportOptions {
+  const native = () => import('$lib/native/tauri');
+  const info = async () => (await native()).appInfo();
+  return {
+    ...keystoreStores(deferredBridge(async () => (await native()).deviceBridge())),
+    platform: 'windows',
+    // The PC's name stays off the API (device rows hold no personal
+    // data); a manager renames the till in Settings › Devices.
+    deviceName: `${publicEnv().PUBLIC_APP_NAME} on Windows`,
+    appVersion: async () => (await info()).version,
+    client: async () => clientHeaderValue('desktop', (await info()).version),
+    onClientTooOld: markClientTooOld,
+  };
+}
+
 /** The page's bearer transport, or null when it uses the session cookie. */
 export function bearerTransport(): BearerTransport | null {
   if (transport !== undefined) return transport;
@@ -104,8 +127,13 @@ export function bearerTransport(): BearerTransport | null {
     transport = null;
     return transport;
   }
+  const runtime = detectRuntime();
   const t = createBearerTransport(
-    detectRuntime() === 'capacitor-android' ? androidOptions() : browserOptions(),
+    runtime === 'capacitor-android'
+      ? androidOptions()
+      : runtime === 'tauri'
+        ? desktopOptions()
+        : browserOptions(),
   );
   // Staff sockets authenticate with the same session (token + signature).
   setSocketAuthProvider(async () => {

@@ -222,12 +222,6 @@
       title="Receipt printers connect to the {appName} app"
       body="Here, receipts and kitchen tickets print through your browser’s print dialog. Install the app on the till to print straight to a network, Bluetooth, USB or built-in printer."
     />
-  {:else if runtime === 'tauri'}
-    <StateNotice
-      icon="printer"
-      title="Desktop printing is on its way"
-      body="For now the desktop app prints through the print dialog. Printing straight to a receipt printer arrives with the next desktop update."
-    />
   {:else if !ready}
     <ul class="divide-y" aria-hidden="true">
       {#each [0, 1] as i (i)}
@@ -245,7 +239,9 @@
     <SettingsSection
       id="printers-list"
       title="Printers"
-      description="Network printers are best for kitchens. Bluetooth suits a small printer next to a phone or tablet."
+      description={runtime === 'tauri'
+        ? 'Network printers are best for kitchens. A USB printer at the counter is used through its Windows driver.'
+        : 'Network printers are best for kitchens. Bluetooth suits a small printer next to a phone or tablet.'}
     >
       {#if cfg.printers.length === 0}
         <StateNotice

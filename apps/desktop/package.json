@@ -1,0 +1,30 @@
+{
+  "name": "desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The Luna desktop app for Windows (TAURI-04): a Tauri 2 shell around the TAURI-02 SPA build (apps/web/build-spa), with the session in Windows Credential Manager, a non-exportable CNG device key, native ESC/POS printing and the signed updater.",
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "desktop:dev": "node scripts/desktop.mjs dev",
+    "desktop:run": "node scripts/desktop.mjs run",
+    "desktop:build": "node scripts/desktop.mjs build",
+    "typecheck": "node scripts/desktop.mjs clippy",
+    "test": "node scripts/desktop.mjs test && vitest run",
+    "icons": "node scripts/icons.mjs",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "@ocopus/brand": "workspace:*",
+    "@ocopus/config": "workspace:*",
+    "@tauri-apps/cli": "^2.11.0",
+    "@types/node": "^24.19.1",
+    "prettier": "^3.9.9",
+    "sharp": "^0.35.5",
+    "typescript": "^6.0.3",
+    "vitest": "^5.0.3"
+  }
+}

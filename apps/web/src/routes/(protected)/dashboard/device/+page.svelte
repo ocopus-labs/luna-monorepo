@@ -16,7 +16,10 @@
   import ModePicker from '$lib/device/ModePicker.svelte';
   import { setSharedMode } from '$lib/device/pairing';
   import { deviceProfile } from '$lib/device/profile.svelte';
+  import { detectRuntime } from '@ocopus/client-core';
+  import DesktopSettings from '$lib/device/DesktopSettings.svelte';
   import { publicEnv } from '$lib/env';
+  import { IS_SPA } from '$lib/platform';
   import { devicePrinting } from '$lib/print/device-printing.svelte';
   import StateNotice from '$lib/section/StateNotice.svelte';
   import { tenantBase } from '$lib/tenant/paths';
@@ -46,9 +49,14 @@
   let saving = $state(false);
   let error = $state<string | null>(null);
 
+  // The Windows desktop app (TAURI-04): device PIN, start-up, updates.
+  const desktop = IS_SPA && detectRuntime() === 'tauri';
   const kioskMode = $derived(isKioskMode(shared?.mode) && kioskState.available);
   const kiosk = $derived(kioskState.status);
-  const summary = $derived(lockSummary(kiosk?.lockTaskMode ?? 'none', kiosk?.deviceOwner ?? false));
+  const summary = $derived(
+    lockSummary(kiosk?.lockTaskMode ?? 'none', kiosk?.deviceOwner ?? false, desktop),
+  );
+  const platformName = desktop ? 'Windows' : 'Android';
   const modeLocked = $derived(!!shared && kioskState.holdsApp);
   // The person may have unpinned with Android's gesture since: look again.
   // A failed native read keeps the last known state (the plugin is local;
@@ -71,13 +79,13 @@
   }
 
   const lockNow = () =>
-    kioskAction(() => kioskState.enable(), 'Android didn’t pin the app. Try again.');
+    kioskAction(() => kioskState.enable(), `${platformName} didn’t lock the app. Try again.`);
 
   async function released(approverName: string) {
     await kioskAction(async () => {
       await kioskState.release();
       toast.success(`Unlocked by ${approverName}`);
-    }, 'Approved, but Android didn’t unpin the app. Try again.');
+    }, `Approved, but ${platformName} didn’t unlock the app. Try again.`);
   }
 
   function bootStart(on: boolean) {
@@ -108,7 +116,9 @@
 
 <PageHeader
   title="This device"
-  lead="What this phone or tablet is, and the screen {appName} opens on."
+  lead={desktop
+    ? `What this computer is, and the screen ${appName} opens on.`
+    : `What this phone or tablet is, and the screen ${appName} opens on.`}
 />
 
 {#if !data.app}
@@ -139,9 +149,14 @@
       </div>
     {:else}
       <div class="flex items-start gap-3">
-        <Icon name="device-phone" class="mt-0.5 shrink-0 text-muted-foreground" />
+        <Icon
+          name={desktop ? 'monitor' : 'device-phone'}
+          class="mt-0.5 shrink-0 text-muted-foreground"
+        />
         <div class="flex min-w-0 flex-col gap-0.5">
-          <p class="text-sm font-medium text-foreground">Your own phone</p>
+          <p class="text-sm font-medium text-foreground">
+            {desktop ? 'Your own computer' : 'Your own phone'}
+          </p>
           <p class="text-sm text-pretty text-muted-foreground">
             It signs in as you and opens any of your businesses. A till, kitchen screen or waiter
             phone the whole team uses should be paired instead.
@@ -249,9 +264,11 @@
 
       {#if kioskError}<Alert tone="destructive">{kioskError}</Alert>{/if}
 
-      <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
-        Set up a dedicated device<Icon name="chevron-right" size={16} />
-      </Button>
+      {#if !desktop}
+        <Button href="/dashboard/device/dedicated" variant="link" class="-my-2 self-start px-0">
+          Set up a dedicated device<Icon name="chevron-right" size={16} />
+        </Button>
+      {/if}
     </SettingsSection>
 
     <KioskExitDialog
@@ -260,5 +277,9 @@
       onOpenChange={(o) => (exitOpen = o)}
       onApproved={released}
     />
+  {/if}
+
+  {#if desktop}
+    <DesktopSettings showStartup={!(shared && kioskMode && kiosk)} />
   {/if}
 {/if}

@@ -16,7 +16,7 @@ import {
  *   now (`webSessionTokenStore`); the Tauri and Capacitor shells replace it
  *   with the OS keystore (Windows Credential Manager, Android Keystore, iOS
  *   Keychain) exposed through a native bridge: `keystoreStores()` in
- *   `keystore-stores.ts` (NAT-03 on Android; TAURI-04 can reuse the bridge).
+ *   `keystore-stores.ts` (NAT-03 on Android, TAURI-04 on Windows).
  * - `DeviceKeyStore`: the device's signing key. In a browser a non-extractable
  *   WebCrypto P-256 key kept in IndexedDB (`indexedDbDeviceKeyStore`); the
  *   shells keep the key natively (Android Keystore P-256, StrongBox when
@@ -105,9 +105,9 @@ export function memoryDeviceKeyStore(
 /**
  * The bearer token in `localStorage` under the registry's
  * `nativeSessionToken` key (cleared by `clearUserStorage` on sign-out).
- * Only for an SPA running in a plain browser (a static host, or the Tauri
- * app until TAURI-04 ships its bridge). The Capacitor app injects
- * `keystoreSessionTokenStore` instead (NAT-03).
+ * Only for an SPA running in a plain browser (a static host). The
+ * Capacitor and Tauri apps inject
+ * `keystoreSessionTokenStore` instead (NAT-03, TAURI-04).
  */
 export function webSessionTokenStore(areas: StorageAreas): SessionTokenStore {
   return {
@@ -194,7 +194,7 @@ async function openDeviceDb(factory: IDBFactory): Promise<IDBDatabase> {
  * The device key in IndexedDB as a structured-cloned `CryptoKeyPair` (the
  * private half stays non-extractable). Device scope: kept across sign-out,
  * like the device id. The Capacitor app uses `keystoreDeviceKeyStore`
- * (NAT-03); the Tauri app will too once TAURI-04 implements the bridge.
+ * (NAT-03), and so does the Tauri app (TAURI-04).
  */
 export function indexedDbDeviceKeyStore(
   factory: IDBFactory = globalThis.indexedDB,

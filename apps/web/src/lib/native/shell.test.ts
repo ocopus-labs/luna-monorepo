@@ -120,6 +120,24 @@ describe('App Links (NAT-03)', () => {
     expect(resolveDeepLink('http://app.example.in/x')).toEqual({ kind: 'ignore' });
     expect(resolveDeepLink('not a url')).toEqual({ kind: 'ignore' });
   });
+
+  it('opens the desktop app’s ocopus:// pairing and invite links, nothing else (TAURI-04)', () => {
+    expect(resolveDeepLink('ocopus://pair/ABCD2345')).toEqual({
+      kind: 'navigate',
+      path: '/pair/ABCD2345',
+    });
+    expect(resolveDeepLink('ocopus://invite/tok_1?x=1')).toEqual({
+      kind: 'navigate',
+      path: '/invite/tok_1?x=1',
+    });
+    expect(resolveDeepLink('ocopus://auth/callback?code=c1')).toEqual({
+      kind: 'auth-callback',
+      code: 'c1',
+      error: null,
+    });
+    expect(resolveDeepLink('ocopus://admin/users')).toEqual({ kind: 'ignore' });
+    expect(resolveDeepLink('ocopus://evil.example/pair/x')).toEqual({ kind: 'ignore' });
+  });
 });
 
 describe('426 (tauri-offline-brief §3.12)', () => {

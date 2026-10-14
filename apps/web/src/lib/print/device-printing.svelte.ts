@@ -6,7 +6,6 @@ import {
   fetchStations,
   formatDateTime,
   readPrinterConfig,
-  tauriPrintTransport,
   writePrinterConfig,
   type CreateCanvas,
   type DevicePrinterConfig,
@@ -21,8 +20,8 @@ import { IS_SPA } from '$lib/platform';
  * Printing on this device (TAURI-05 / NAT-05). The web build never prints
  * natively: it has no transport and keeps `window.print()` (tauri-offline-
  * brief B8). In the app build (SPA) the shell's transport is picked at
- * runtime: the Capacitor plugin on Android (its own lazy chunk), the Tauri
- * stub until TAURI-04, nothing in a plain browser.
+ * runtime: the Capacitor plugin on Android, the Rust commands in the Windows
+ * desktop app (each its own lazy chunk), nothing in a plain browser.
  *
  * The printer config is device storage (`device-printers`), read once and
  * kept in this rune state so the setup screen and the till see the same.
@@ -82,21 +81,17 @@ class DevicePrinting {
   /** The shell's transport, or null (web build, plain browser). */
   transport(): Promise<NativePrintTransport | null> {
     const runtime = printRuntime();
+    const lazy = (load: () => Promise<NativePrintTransport>) =>
+      load().catch(() => {
+        this.#transport = null;
+        return null;
+      });
     this.#transport ??=
       runtime === 'capacitor'
-        ? import('$lib/native/print')
-            .then((m) => m.capacitorPrintTransport())
-            .catch(() => {
-              this.#transport = null;
-              return null;
-            })
-        : Promise.resolve(
-            runtime === 'tauri'
-              ? tauriPrintTransport()
-              : runtime === 'preview'
-                ? previewTransport()
-                : null,
-          );
+        ? lazy(() => import('$lib/native/print').then((m) => m.capacitorPrintTransport()))
+        : runtime === 'tauri'
+          ? lazy(() => import('$lib/native/tauri').then((m) => m.printTransport()))
+          : Promise.resolve(runtime === 'preview' ? previewTransport() : null);
     return this.#transport;
   }
 
@@ -104,7 +99,7 @@ class DevicePrinting {
   async till(timezone: string): Promise<TillPrinter | null> {
     if (this.load().printers.length === 0) return null;
     const transport = await this.transport();
-    if (!transport || transport.kind === 'tauri') return null;
+    if (!transport) return null;
     return createTillPrinter({
       transport,
       config: () => this.config,

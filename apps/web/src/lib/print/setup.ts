@@ -11,6 +11,7 @@ import type { BadgeTone, IconName } from '@ocopus/ui';
 
 export const TRANSPORT_LABELS: Readonly<Record<PrinterTransport, string>> = {
   lan: 'Network',
+  system: 'Installed',
   bluetooth: 'Bluetooth',
   usb: 'USB',
   sunmi: 'Built-in',
@@ -19,6 +20,7 @@ export const TRANSPORT_LABELS: Readonly<Record<PrinterTransport, string>> = {
 
 export const TRANSPORT_ICONS: Readonly<Record<PrinterTransport, IconName>> = {
   lan: 'printer-network',
+  system: 'printer',
   bluetooth: 'bluetooth',
   usb: 'usb',
   sunmi: 'printer',
@@ -30,6 +32,7 @@ export function offeredTransports(a: TransportAvailability | null): PrinterTrans
   if (!a) return ['lan'];
   const out: PrinterTransport[] = [];
   if (a.sunmi) out.push('sunmi');
+  if (a.system) out.push('system');
   if (a.lan) out.push('lan');
   if (a.bluetooth) out.push('bluetooth');
   if (a.usb) out.push('usb');

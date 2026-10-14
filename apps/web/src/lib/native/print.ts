@@ -46,6 +46,8 @@ export function capacitorPrintTransport(): NativePrintTransport {
     availability: () => call(() => OcopusPrint.availability()),
     discover: (transport) =>
       call(async () => {
+        // Installed (OS spooler) printers are a desktop transport only.
+        if (transport === 'system') return [];
         const { printers } = await OcopusPrint.discover({ transport });
         return printers.flatMap((p): DiscoveredPrinter[] => {
           const target = parseTarget(p.target);

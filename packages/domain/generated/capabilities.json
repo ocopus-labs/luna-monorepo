@@ -14,7 +14,7 @@
     "api/auth/{*path}",
     "api/customer-auth/{*path}"
   ],
-  "routeCount": 731,
+  "routeCount": 732,
   "routes": [
     {
       "method": "GET",
@@ -16450,6 +16450,32 @@
         "medium": {
           "ttl": 60000,
           "limit": 60
+        }
+      },
+      "skipThrottle": false,
+      "cacheTtlSeconds": null
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/desktop/updates/:target/:arch/:version",
+      "routePath": "/desktop/updates/:target/:arch/:version",
+      "controller": "DesktopUpdateController",
+      "handler": "latest",
+      "file": "src/modules/desktop/desktop-update.controller.ts",
+      "mounted": true,
+      "public": true,
+      "optionalAuth": false,
+      "roles": null,
+      "platformRoles": null,
+      "permissions": null,
+      "features": [],
+      "plan": null,
+      "allowInactiveBusiness": false,
+      "allowGraceWrites": false,
+      "throttle": {
+        "medium": {
+          "ttl": 10000,
+          "limit": 10
         }
       },
       "skipThrottle": false,

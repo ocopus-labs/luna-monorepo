@@ -9,8 +9,8 @@ import type { DeviceIdStore, DeviceKey, DeviceKeyStore, SessionTokenStore } from
  *
  * `NativeDeviceBridge` is the shape both shells expose. The Capacitor app
  * implements it with `@ocopus/capacitor-device` (Android Keystore, StrongBox
- * when the device has one); the Tauri app (TAURI-04) can implement the same
- * shape with Rust commands, so the transport and these stores don't change.
+ * when the device has one); the Tauri app (TAURI-04) implements the same
+ * shape with Rust commands (`apps/web/src/lib/native/tauri.ts`).
  * client-core never imports a shell: the app passes the bridge in.
  *
  * The private key never crosses the bridge. JS hands over the exact bytes to

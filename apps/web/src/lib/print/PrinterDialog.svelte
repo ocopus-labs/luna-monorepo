@@ -102,7 +102,9 @@
       ? t.address
       : t.transport === 'usb'
         ? `${t.vendorId}:${t.productId}`
-        : t.transport;
+        : t.transport === 'system'
+          ? `system:${t.name}`
+          : t.transport;
   }
 
   async function find(t: PrinterTransport) {
@@ -172,7 +174,11 @@
     const listed = (found ?? []).find((p) => keyOf(p.target) === picked)?.target;
     if (listed) return listed;
     if (editing && keyOf(editing.target) === picked) return editing.target;
-    return kind === 'bluetooth' ? 'Choose a paired printer.' : 'Choose a USB printer.';
+    return kind === 'bluetooth'
+      ? 'Choose a paired printer.'
+      : kind === 'system'
+        ? 'Choose a printer.'
+        : 'Choose a USB printer.';
   }
 
   function draft(): ConfiguredPrinter | string {
@@ -312,11 +318,19 @@
         </div>
       {:else}
         <Field.Root required>
-          <Field.Label>{kind === 'bluetooth' ? 'Paired printer' : 'USB printer'}</Field.Label>
+          <Field.Label
+            >{kind === 'bluetooth'
+              ? 'Paired printer'
+              : kind === 'system'
+                ? 'Printer in Windows'
+                : 'USB printer'}</Field.Label
+          >
           <Field.Description>
             {kind === 'bluetooth'
               ? 'Pair it first in Android Settings › Bluetooth (the PIN is usually 0000 or 1234).'
-              : 'Plug it in with an OTG cable. Android asks once to allow access.'}
+              : kind === 'system'
+                ? 'A USB receipt printer installed with its Windows driver (or “Generic / Text Only”). Tickets go to it as raw ESC/POS.'
+                : 'Plug it in with an OTG cable. Android asks once to allow access.'}
           </Field.Description>
           {#if finding && !found}
             <div class="flex flex-col gap-2" aria-hidden="true">
@@ -329,7 +343,9 @@
             <p class="text-sm text-muted-foreground">
               {kind === 'bluetooth'
                 ? 'No paired Bluetooth devices yet.'
-                : 'No USB printer is plugged in.'}
+                : kind === 'system'
+                  ? 'No printers are installed in Windows. Install the printer’s driver, then look again.'
+                  : 'No USB printer is plugged in.'}
             </p>
           {:else}
             <RadioGroup

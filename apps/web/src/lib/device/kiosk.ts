@@ -66,11 +66,27 @@ export function shouldStartLock(input: {
   return input.deviceOwner || !input.askedThisLaunch;
 }
 
-/** What the status line says about the lock. */
+/**
+ * What the status line says about the lock. `desktop`: the Windows app,
+ * whose kiosk is the app full screen and on top with closing blocked
+ * (TAURI-04); real lockdown there is Windows Assigned Access.
+ */
 export function lockSummary(
   mode: LockTaskMode,
   deviceOwner: boolean,
+  desktop = false,
 ): { title: string; body: string } {
+  if (desktop) {
+    return mode === 'none'
+      ? {
+          title: 'Not locked',
+          body: 'Lock it to keep the app full screen and on top. Only a manager’s PIN lets it out.',
+        }
+      : {
+          title: 'Locked to the app',
+          body: 'Full screen, on top, and it can’t be closed until a manager lets it out. For a PC that runs nothing else, also set up Windows Assigned Access.',
+        };
+  }
   if (mode === 'locked') {
     return {
       title: 'Locked to the app',

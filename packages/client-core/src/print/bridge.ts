@@ -6,7 +6,7 @@ import { drawerKick, type CodepageMapping, type PaperWidth } from '@ocopus/print
  * moves bytes. Two layers:
  *
  * - `NativePrintTransport`: what a shell implements (the Capacitor plugin
- *   `@ocopus/capacitor-print`, Tauri commands in TAURI-04). Stateless: every
+ *   `@ocopus/capacitor-print`, the Tauri Rust commands from TAURI-04). Stateless: every
  *   call carries the printer's address (`PrinterTarget`).
  * - `PrinterBridge`: the brief's `list/print/openDrawer/status` by printer
  *   id, over this device's printer config.
@@ -14,12 +14,18 @@ import { drawerKick, type CodepageMapping, type PaperWidth } from '@ocopus/print
  * The web build has no transport: it keeps `window.print()` (B8).
  */
 
-export const PRINTER_TRANSPORTS = ['lan', 'bluetooth', 'usb', 'sunmi', 'imin'] as const;
+export const PRINTER_TRANSPORTS = ['lan', 'system', 'bluetooth', 'usb', 'sunmi', 'imin'] as const;
 export type PrinterTransport = (typeof PRINTER_TRANSPORTS)[number];
 
 export type PrinterTarget =
   /** Raw TCP, usually port 9100. */
   | { readonly transport: 'lan'; readonly host: string; readonly port: number }
+  /**
+   * A printer installed in the operating system (the desktop app: a USB
+   * receipt printer with its Windows driver), by the name the OS lists. The
+   * job goes through the spooler as RAW bytes.
+   */
+  | { readonly transport: 'system'; readonly name: string }
   /** Bluetooth Classic SPP, by MAC address (paired in system settings). */
   | { readonly transport: 'bluetooth'; readonly address: string }
   /** USB OTG printer class / bulk OUT endpoint. */
@@ -66,6 +72,8 @@ export interface TransportAvailability {
   readonly sunmi: boolean;
   /** An iMin terminal was detected (its SDK isn't wired yet; see the plugin). */
   readonly imin: boolean;
+  /** Printers installed in the OS can be listed and printed to (the desktop app). */
+  readonly system?: boolean;
 }
 
 /** Implemented by each native shell. Errors reject with a `code` (`PRINTER_*`). */
@@ -78,6 +86,11 @@ export interface NativePrintTransport {
   requestAccess(target: PrinterTarget): Promise<boolean>;
   write(target: PrinterTarget, bytes: Uint8Array): Promise<PrintResult>;
   status(target: PrinterTarget): Promise<PrinterStatus>;
+  /**
+   * The drawer pulse, when the shell has a command for it (Tauri's
+   * `print_open_drawer`); otherwise the bridge writes `drawerKick()`.
+   */
+  openDrawer?(target: PrinterTarget): Promise<void>;
 }
 
 /** Text (ESC/POS code pages) or a bitmap of the same layout (Indic scripts, mangled code pages). */
@@ -128,7 +141,9 @@ export function createPrinterBridge(
     list: async () => [...printers()],
     print: async (id, bytes) => transport.write(find(id).target, bytes),
     openDrawer: async (id) => {
-      await transport.write(find(id).target, drawerKick());
+      const target = find(id).target;
+      if (transport.openDrawer) await transport.openDrawer(target);
+      else await transport.write(target, drawerKick());
     },
     status: async (id) => transport.status(find(id).target),
   };
@@ -139,6 +154,8 @@ export function describeTarget(target: PrinterTarget): string {
   switch (target.transport) {
     case 'lan':
       return `Network ${target.host}:${target.port}`;
+    case 'system':
+      return `Installed printer “${target.name}”`;
     case 'bluetooth':
       return `Bluetooth ${target.address}`;
     case 'usb':
@@ -157,6 +174,8 @@ export function targetKey(target: PrinterTarget): string {
   switch (target.transport) {
     case 'lan':
       return `lan:${target.host.toLowerCase()}:${target.port}`;
+    case 'system':
+      return `system:${target.name.toLowerCase()}`;
     case 'bluetooth':
       return `bt:${target.address.toUpperCase()}`;
     case 'usb':
@@ -187,6 +206,13 @@ export function parseTarget(raw: unknown): PrinterTarget | null {
   switch (r.transport) {
     case 'lan':
       return typeof r.host === 'string' ? parseLanAddress(r.host, Number(r.port)) : null;
+    case 'system':
+      return typeof r.name === 'string' &&
+        r.name.trim() !== '' &&
+        r.name.length <= 256 &&
+        ![...r.name].some((c) => c.charCodeAt(0) < 0x20 || c.charCodeAt(0) === 0x7f)
+        ? { transport: 'system', name: r.name }
+        : null;
     case 'bluetooth':
       return typeof r.address === 'string' && MAC.test(r.address)
         ? { transport: 'bluetooth', address: r.address.toUpperCase() }

@@ -2921,6 +2921,14 @@ export const zCustomerPlaceOrderDto = z.object({
     tableToken: z.string().max(64).optional()
 });
 
+export const zDesktopUpdateDto = z.object({
+    notes: z.string(),
+    pub_date: z.string().nullable(),
+    signature: z.string(),
+    url: z.string(),
+    version: z.string()
+});
+
 export const zDeviceHeartbeatDto = z.object({
     appVersion: z.string().regex(/^[0-9A-Za-z.+-]{1,32}$/).optional()
 });
@@ -14851,6 +14859,17 @@ export const zDeliveryTrackingControllerCalculateFeeResponse = z.record(z.string
 export const zDeliveryTrackingControllerTrackDeliveryPath = z.object({
     token: z.string()
 });
+
+export const zDesktopUpdateControllerLatestPath = z.object({
+    target: z.string(),
+    arch: z.string(),
+    version: z.string()
+});
+
+export const zDesktopUpdateControllerLatestResponse = z.union([
+    zDesktopUpdateDto,
+    z.void()
+]);
 
 export const zDevicePublicControllerRegisterBody = zRegisterDeviceDto;
 
