@@ -269,3 +269,26 @@ export class PushBusinessPrefsDto {
   @ApiProperty({ type: [PushEventPrefDto] })
   events: PushEventPrefDto[];
 }
+
+/** One push the caller got from this business (Owner home alerts, NAT-08). */
+export class PushAlertDto {
+  id: string;
+  @ApiProperty({ enum: PUSH_EVENT_KEYS })
+  event: PushEventKey;
+  /** E1–E9. */
+  eventId: string;
+  title: string;
+  /** The lock-screen text: never an amount, a name or an item (D-B7). */
+  body: string;
+  /** The in-app path the notification opened, under the tenant base. */
+  path: string | null;
+  createdAt: Date;
+}
+
+/** `GET /business/:businessId/push/alerts`: the caller's own pushes, last 7 days. */
+export class PushAlertListDto {
+  @ApiProperty({ type: [PushAlertDto] })
+  alerts: PushAlertDto[];
+  /** Start of the window (now − 7 days). */
+  since: Date;
+}

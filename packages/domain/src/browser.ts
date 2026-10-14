@@ -46,6 +46,7 @@ export * from './service-requests';
 export * from './daily-summary';
 export * from './devices';
 export * from './push';
+export * from './remote-approval';
 export * from './ui-capability-set';
 export type * from './capabilities';
 export type * from './can';

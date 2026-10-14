@@ -333,6 +333,7 @@
     "loyalty": false,
     "coupons": false,
     "managerApproval": false,
+    "remoteApproval": false,
     "staffDiscountCap": false,
     "favorites": false,
     "toggleAvailability": false,

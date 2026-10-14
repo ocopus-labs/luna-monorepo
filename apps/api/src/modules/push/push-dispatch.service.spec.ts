@@ -487,6 +487,55 @@ describe('PushDispatchService.fanOut', () => {
     ).not.toContain(USER_ROLES.ACCOUNTANT);
   });
 
+  it('E8 (BE-NAT-01): a waiting request reaches owners (on by default), never the requester, STAFF or ACCOUNTANT; the log lists who got it', async () => {
+    const w = world();
+    const { prisma, q, d } = make(w);
+    prisma.managerApprovalRequest = {
+      findFirst: jest.fn(async ({ where }: any) =>
+        where.id === 'mar-1' &&
+        where.restaurantId === BIZ &&
+        where.status === 'pending' &&
+        where.expiresAt.gt instanceof Date
+          ? { id: 'mar-1' }
+          : null,
+      ),
+    };
+    const r = await d.fanOut(
+      {
+        event: 'approval_request',
+        businessId: BIZ,
+        requestId: 'mar-1',
+        actorUserId: 'staff',
+      },
+      'k',
+      NOW,
+    );
+    expect(r.status).toBe('sent');
+    // Managers opt in (on by default for owners only, brief §6.3).
+    expect(queuedUsers(q)).toEqual(['owner']);
+    const content = q.addBulk.mock.calls[0][0][0].data.content;
+    expect(content.path).toBe('/restaurant/spice-route/owner?approval=mar-1');
+    expect(JSON.stringify(content)).not.toMatch(MONEY);
+    expect(w.logs[0].metadata).toMatchObject({
+      event: 'approval_request',
+      userIds: ['owner'],
+      path: '/restaurant/spice-route/owner?approval=mar-1',
+    });
+  });
+
+  it('E8: a request already decided or expired sends nothing', async () => {
+    const { prisma, q, d } = make();
+    prisma.managerApprovalRequest = { findFirst: jest.fn(async () => null) };
+    await expect(
+      d.fanOut(
+        { event: 'approval_request', businessId: BIZ, requestId: 'mar-1' },
+        'k',
+        NOW,
+      ),
+    ).resolves.toMatchObject({ status: 'skipped', reason: 'stale' });
+    expect(q.addBulk).not.toHaveBeenCalled();
+  });
+
   it('E7 goes once per business day: a durable marker and a Redis first-hit stop a repeat', async () => {
     const w = world();
     const first = make(w);

@@ -24,7 +24,11 @@ import {
   type SocketUser,
 } from 'src/lib/common/utils';
 import { PrismaService } from 'src/modules/prisma/prisma.service';
-import { orderCallNumber } from '@ocopus/domain';
+import { orderCallNumber, REMOTE_APPROVAL_SOCKET_EVENT } from '@ocopus/domain';
+import {
+  MANAGER_APPROVAL_CHANGED_EVENT,
+  ManagerApprovalChangedEvent,
+} from 'src/lib/events/manager-approval.events';
 import { DisplayService } from './display.service';
 import { MaintenanceService } from 'src/modules/maintenance/maintenance.service';
 import {
@@ -584,6 +588,22 @@ export class OrderGateway
     this.server
       ?.to(`business:${event.businessId}`)
       .emit(CATALOG_STOCK_STATE_SOCKET_EVENT, { changes: event.changes });
+  }
+
+  /**
+   * A remote approval request changed (BE-NAT-01): the waiting till and
+   * every Owner home on this business hear the id and status only. No
+   * discount, amount or token rides the socket; the till claims its token
+   * over HTTP, as the requesting cashier.
+   */
+  @OnEvent(MANAGER_APPROVAL_CHANGED_EVENT)
+  handleManagerApprovalChanged(event: ManagerApprovalChangedEvent) {
+    this.server
+      ?.to(`business:${event.businessId}`)
+      .emit(REMOTE_APPROVAL_SOCKET_EVENT, {
+        requestId: event.requestId,
+        status: event.status,
+      });
   }
 
   @OnEvent('menu.published')

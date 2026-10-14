@@ -16,7 +16,11 @@ import { BusinessRoles, Session, type UserSession } from 'src/lib/common';
 import { USER_ROLES } from 'src/lib/auth/roles.constants';
 import type { RequestBusinessUser } from 'src/lib/common/types/business-user.type';
 import { PushService, type PushBusinessScope } from './push.service';
-import { PushBusinessPrefsDto, UpdatePushBusinessPrefsDto } from './dto';
+import {
+  PushAlertListDto,
+  PushBusinessPrefsDto,
+  UpdatePushBusinessPrefsDto,
+} from './dto';
 
 /** Members who may get business alerts (D-B2). Platform roles get none. */
 const MEMBERS = [
@@ -92,5 +96,20 @@ export class PushBusinessController {
     @Req() req: { businessUser?: RequestBusinessUser },
   ): Promise<void> {
     await this.push.deletePrefs(scopeOf(businessId, session, req), id);
+  }
+
+  /**
+   * The caller's own pushes from this business, last 7 days (Owner home,
+   * NAT-08). Only rows that list the caller as a recipient; the text is the
+   * lock-screen copy, which never carries money or customer data.
+   */
+  @Get('alerts')
+  @BusinessRoles(...MEMBERS)
+  @ApiOkResponse({ type: PushAlertListDto })
+  alerts(
+    @Param('businessId') businessId: string,
+    @Session() session: UserSession,
+  ): Promise<PushAlertListDto> {
+    return this.push.listAlerts(businessId, session.user.id);
   }
 }

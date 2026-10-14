@@ -373,6 +373,7 @@ export class PushDispatchService implements OnModuleDestroy {
       [];
     let summaries = 0;
     let dropped = 0;
+    const queuedUsers = new Set<string>();
     for (const [userId, devices] of byUser) {
       // Per user per business per hour, counted once per fan-out.
       const n = await this.counters.incrBy(
@@ -395,6 +396,7 @@ export class PushDispatchService implements OnModuleDestroy {
             )
           : content;
       if (decision === 'summary') summaries += 1;
+      queuedUsers.add(userId);
       for (const d of devices) {
         jobs.push({
           name: 'send',
@@ -437,6 +439,11 @@ export class PushDispatchService implements OnModuleDestroy {
             capSummaries: summaries,
             capDropped: dropped,
             ...(dedupe && { dedupe }),
+            // Owner home's 7-day alerts list reads the caller's own pushes
+            // (NAT-08): the users the push was queued for (not dropped by
+            // the cap) and the in-app path the tap opens.
+            userIds: [...queuedUsers],
+            path: content.path,
           },
         },
       })
@@ -621,9 +628,21 @@ export class PushDispatchService implements OnModuleDestroy {
           order: null,
         };
       }
-      case 'approval_request':
-        // BE-NAT-01 hasn't shipped: nothing produces E8 yet.
-        return null;
+      case 'approval_request': {
+        // BE-NAT-01: only a request still waiting is worth a push.
+        if (!job.requestId) return null;
+        const r = await this.prisma.managerApprovalRequest.findFirst({
+          where: {
+            id: job.requestId,
+            restaurantId: business.id,
+            status: 'pending',
+            expiresAt: { gt: now },
+          },
+          select: { id: true },
+        });
+        if (!r) return null;
+        return { ctx: { ...base, requestId: r.id }, order: null };
+      }
     }
   }
 

@@ -226,7 +226,7 @@ export const PUSH_EVENTS: Readonly<Record<PushEventKey, PushEventInfo>> = {
   approval_request: {
     id: 'E8',
     label: 'Approval requests',
-    description: 'When a till asks you to approve a discount, void or refund.',
+    description: 'When a till asks you to approve a discount.',
     roles: MANAGERS_UP,
     defaultOn: true,
     defaultOnFor: OWNERS,
@@ -235,8 +235,8 @@ export const PUSH_EVENTS: Readonly<Record<PushEventKey, PushEventInfo>> = {
     ttlSeconds: 300,
     urgency: 'high',
     timeSensitive: true,
-    // BE-NAT-01 (remote approvals) hasn't shipped.
-    produced: false,
+    // BE-NAT-01 (NAT-08): a till's remote approval request.
+    produced: true,
   },
   device_attention: {
     id: 'E9',

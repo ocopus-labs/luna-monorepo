@@ -12,5 +12,9 @@ export interface UserSession {
     expiresAt?: Date | string;
     /** Set on a support (impersonation) session: the admin's user id. */
     impersonatedBy?: string | null;
+    /** When this session was created (sign-in time; remote-approval re-auth). */
+    createdAt?: Date | string;
+    /** The device a native session is bound to (TAURI-03); null for a browser. */
+    deviceId?: string | null;
   };
 }

@@ -136,3 +136,25 @@ export function emitDeviceAttention(
 ): void {
   emitSafely(emitter, DEVICE_ATTENTION_EVENT, event);
 }
+
+/**
+ * A till asked for a remote manager approval (E8, BE-NAT-01). Carries ids
+ * only: the push never says what or how much (native-apps-brief §6.4).
+ */
+export const APPROVAL_REQUESTED_EVENT = 'manager_approval.requested';
+
+export class ApprovalRequestedEvent {
+  constructor(
+    public readonly businessId: string,
+    public readonly requestId: string,
+    /** The requesting cashier: never told about their own request. */
+    public readonly actorUserId: string,
+  ) {}
+}
+
+export function emitApprovalRequested(
+  emitter: Emitter | undefined,
+  event: ApprovalRequestedEvent,
+): void {
+  emitSafely(emitter, APPROVAL_REQUESTED_EVENT, event);
+}

@@ -50,7 +50,7 @@ export interface PushContext {
   countNumber?: number;
   /** E5: catalogue item names (not PII). */
   lowItems?: string[];
-  /** E6. */
+  /** E6 (service request) and E8 (remote approval request). */
   requestId?: string;
   requestKind?: 'waiter' | 'bill' | 'water';
   /** E7. */
@@ -238,12 +238,17 @@ function copyFor(ctx: PushContext): Copy {
         path: bizPath(b, 'dashboard'),
       };
     case 'approval_request':
+      // Never the discount or the amount (native-apps-brief §6.4): what is
+      // being approved is shown in the app, after the biometric unlock.
       return {
         title: 'Approval requested',
-        body: 'A till is waiting for your approval.',
-        tag: `approve:${b.id}`,
-        topicSeed: `approve:${b.id}`,
-        path: bizPath(b, 'orders'),
+        body: `A till at ${clip(b.name, 40)} is waiting for your approval.`,
+        tag: `approve:${ctx.requestId ?? b.id}`,
+        topicSeed: `approve:${ctx.requestId ?? b.id}`,
+        path: bizPath(
+          b,
+          `owner${ctx.requestId ? `?approval=${encodeURIComponent(ctx.requestId)}` : ''}`,
+        ),
       };
     case 'device_attention':
       return {

@@ -29,6 +29,8 @@ export interface PosAccess {
   readonly coupons: boolean;
   /** Ask a manager to approve a STAFF discount by PIN (BE-POS-03). */
   readonly managerApproval: boolean;
+  /** Or ask an owner or manager to approve it from their phone (BE-NAT-01, NAT-08). */
+  readonly remoteApproval: boolean;
   /** The caller is capped at the STAFF discount limit. */
   readonly staffDiscountCap: boolean;
   /** Toggle favourites. */

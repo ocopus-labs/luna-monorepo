@@ -182,6 +182,18 @@ export const STORAGE_KEYS = {
     pii: false,
     clearOn: 'never',
   },
+  /**
+   * Owner home re-lock (NAT-08): `{minutes, pausedAt}`, the chosen minutes in
+   * the background before the biometric unlock and when the app last went
+   * to the background (so a relaunch after a kill still locks).
+   */
+  ownerLock: {
+    name: 'owner-lock',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Till tile density on this device: `auto` (by the menu's photos), `photo` or `compact`. */
   posTileDensity: {
     name: 'pos-tile-density',
@@ -203,34 +215,112 @@ export const STORAGE_KEYS = {
   /** Kitchen display theme: `dark` (default, decision 2026-10-07) or `light`. */
   kdsTheme: { name: 'kds-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
   /** Kitchen display text size: `m` | `l` | `xl` (unset = by screen width). */
-  kdsTextSize: { name: 'kds-text-size', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  kdsTextSize: {
+    name: 'kds-text-size',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Kitchen display all-day panel open. */
-  kdsAllDay: { name: 'kds-all-day', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  kdsAllDay: {
+    name: 'kds-all-day',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Hall board sound (off by default) and theme. */
-  hallSound: { name: 'hall-sound', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
-  hallTheme: { name: 'hall-theme', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  hallSound: {
+    name: 'hall-sound',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
+  hallTheme: {
+    name: 'hall-theme',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Floor view: `plan` | `cards` (TBL-FR-41; unset = by screen width). */
-  tablesView: { name: 'tables-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  tablesView: {
+    name: 'tables-view',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Last floor section shown on this device. */
-  tablesSection: { name: 'tables-section', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  tablesSection: {
+    name: 'tables-section',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Host rail folded on this device (`true` = folded). */
-  tablesRailFolded: { name: 'tables-rail-folded', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  tablesRailFolded: {
+    name: 'tables-rail-folded',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Host view (full-screen floor) chosen on this device (D1). */
-  tablesHostView: { name: 'tables-host-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  tablesHostView: {
+    name: 'tables-host-view',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Cards sort: `number` | `seated` | `bill`. */
-  tablesSort: { name: 'tables-sort', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  tablesSort: {
+    name: 'tables-sort',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Reservations view: `list` | `timeline`. */
-  reservationsView: { name: 'reservations-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  reservationsView: {
+    name: 'reservations-view',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Open orders layout: `table` | `by-table` (ORD-FR-07). */
-  ordersPendingView: { name: 'orders-pending-view', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  ordersPendingView: {
+    name: 'orders-pending-view',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** Approval alerts muted on this device (ORD-FR-49). */
-  approvalMuted: { name: 'approval-muted', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  approvalMuted: {
+    name: 'approval-muted',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /**
    * How many staff sessions (browser tabs that opened the staff app) this
    * device has had, for the one-time install hint after the third
    * (pwa-brief §5.1, D-A6). A number; no PII.
    */
-  staffSessions: { name: 'staff-sessions', storage: 'local', scope: 'device', pii: false, clearOn: 'never' },
+  staffSessions: {
+    name: 'staff-sessions',
+    storage: 'local',
+    scope: 'device',
+    pii: false,
+    clearOn: 'never',
+  },
   /** This tab was counted in `staffSessions` already. */
   staffSessionCounted: {
     name: 'staff-session-counted',

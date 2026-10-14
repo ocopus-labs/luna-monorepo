@@ -36,6 +36,9 @@ export function posAccess(context: BusinessContext, set: UiCapabilitySet): PosAc
       context.role === 'staff' &&
       allowed('pos.approvals.request') &&
       allowed('pos.approvals.approvers'),
+    // BE-NAT-01: or ask a manager's phone instead of the PIN.
+    remoteApproval:
+      POS_API.managerApproval && context.role === 'staff' && allowed('pos.approvals.remote'),
     staffDiscountCap: context.role === 'staff',
     favorites: allowed('pos.favorites'),
     toggleAvailability: allowed('pos.availability'),

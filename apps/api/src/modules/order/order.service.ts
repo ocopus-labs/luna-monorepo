@@ -91,6 +91,7 @@ import {
 } from 'src/modules/delivery/delivery-zone-charge';
 import {
   consumeManagerApproval,
+  discountAmountOn,
   findUsableManagerApproval,
   type ApprovalGrant,
 } from 'src/modules/manager-approval/manager-approval.tokens';
@@ -901,6 +902,7 @@ export class OrderService {
     businessId: string,
     token: string,
     discount: { type: 'percentage' | 'fixed'; value: number },
+    subtotal: number,
     actor?: OrderActor,
     orderId?: string,
   ): Promise<ApprovalGrant> {
@@ -909,6 +911,8 @@ export class OrderService {
       token,
       requestedByUserId: actor?.userId ?? '',
       discount,
+      // A remote approval's cap is checked against the server's price.
+      discountAmount: discountAmountOn(discount, subtotal),
       ...(orderId && { orderId }),
     });
   }
@@ -1440,9 +1444,12 @@ export class OrderService {
     }));
 
     if (dto.discount) {
+      const linesSubtotal = roundMoney(
+        lines.reduce((sum, l) => sum + l.totalPrice, 0),
+      );
       const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
-        roundMoney(lines.reduce((sum, l) => sum + l.totalPrice, 0)),
+        linesSubtotal,
         actor,
         !!dto.managerApprovalToken,
       );
@@ -1451,6 +1458,7 @@ export class OrderService {
           businessId,
           dto.managerApprovalToken!,
           dto.discount,
+          linesSubtotal,
           actor,
         );
       }
@@ -1690,9 +1698,12 @@ export class OrderService {
     let approval: ApprovalGrant | null = null;
     if (dto.discount) {
       const actor = { role: context?.actorRole, userId: staffId };
+      const itemsSubtotal = roundMoney(
+        orderItems.reduce((sum, i) => sum + i.totalPrice, 0),
+      );
       const needsApproval = OrderService.assertDiscountAllowed(
         dto.discount,
-        roundMoney(orderItems.reduce((sum, i) => sum + i.totalPrice, 0)),
+        itemsSubtotal,
         actor,
         !!dto.managerApprovalToken,
       );
@@ -1701,6 +1712,7 @@ export class OrderService {
           businessId,
           dto.managerApprovalToken!,
           dto.discount,
+          itemsSubtotal,
           actor,
         );
       }
@@ -2179,6 +2191,8 @@ export class OrderService {
           token: p.managerApprovalToken,
           requestedByUserId: staffId ?? '',
           discount: { type: dto.discount.type, value: dto.discount.value },
+          // The order's own priced discount (BE-NAT-01 cap).
+          discountAmount: Number(pricing.discountAmount),
           orderId: created.id,
         });
       }
@@ -4994,13 +5008,18 @@ export class OrderService {
           actor,
           !!dto.managerApprovalToken,
         );
-        // Used once, inside this order's transaction (BE-POS-03).
+        // Used once, inside this order's transaction (BE-POS-03), against
+        // the discount priced on the order's current items (BE-NAT-01 cap).
         const approval = needsApproval
           ? await consumeManagerApproval(tx, {
               restaurantId: businessId,
               token: dto.managerApprovalToken!,
               requestedByUserId: actor?.userId ?? '',
               discount: { type: dto.type, value: dto.value },
+              discountAmount: discountAmountOn(
+                { type: dto.type, value: dto.value },
+                subtotal,
+              ),
               orderId,
             })
           : null;

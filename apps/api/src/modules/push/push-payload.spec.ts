@@ -87,7 +87,7 @@ function contextFor(event: PushEventKey): PushContext {
     case 'daily_summary':
       return { event, business: BUSINESS, businessDay: '2026-10-12' };
     case 'approval_request':
-      return { event, business: BUSINESS };
+      return { event, business: BUSINESS, requestId: 'mar-1' };
     case 'device_attention':
       return {
         event,
@@ -157,6 +157,17 @@ describe('push payloads: the money rule and no PII (fixture scan)', () => {
     const c = buildPushContent(contextFor('daily_summary'), ORIGIN, NOW);
     expect(c.title).toBe("Yesterday's summary is ready");
     expect(c.body).toBe('Spice Route');
+  });
+
+  it('E8 says only that a till is waiting and opens Owner home on that request', () => {
+    const c = buildPushContent(contextFor('approval_request'), ORIGIN, NOW);
+    expect(c.title).toBe('Approval requested');
+    expect(c.body).toBe('A till at Spice Route is waiting for your approval.');
+    expect(c.body).not.toMatch(/%|discount|off/i);
+    expect(c.path).toBe('/restaurant/spice-route/owner?approval=mar-1');
+    expect(c.androidChannel).toBe('approvals');
+    expect(c.timeSensitive).toBe(true);
+    expect(c.tag).toBe('approve:mar-1');
   });
 
   it('the context type itself has no money or customer field', () => {

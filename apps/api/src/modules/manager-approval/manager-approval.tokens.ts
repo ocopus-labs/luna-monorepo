@@ -52,6 +52,12 @@ export interface ApprovalRequest {
   discount: { type: 'percentage' | 'fixed'; value: number };
   /** The order it is applied to, when known. */
   orderId?: string;
+  /**
+   * What the discount takes off, as the order route priced it (server).
+   * Required for a token that carries a cap (remote approval): without it,
+   * such a token is refused.
+   */
+  discountAmount?: number;
 }
 
 export interface ApprovalGrant {
@@ -70,6 +76,31 @@ function expired(): ForbiddenException {
 
 const sameMoney = (a: unknown, b: number) =>
   Math.abs(Number(a) - Number(b)) < 0.005;
+
+/**
+ * What a discount takes off a subtotal, the same way the order routes price
+ * it (`OrderService.repriceFrom`): a percentage of the subtotal (at most
+ * 100 %), or the fixed value, never more than the subtotal; to the paisa.
+ */
+export function discountAmountOn(
+  discount: { type: 'percentage' | 'fixed'; value: number },
+  subtotal: number,
+): number {
+  const value = Math.max(0, Number(discount.value) || 0);
+  const raw =
+    discount.type === 'percentage'
+      ? (subtotal * Math.min(100, value)) / 100
+      : value;
+  return Math.round(Math.min(raw, Math.max(0, subtotal)) * 100) / 100;
+}
+
+function overCap(): ForbiddenException {
+  return new ForbiddenException({
+    code: 'MANAGER_APPROVAL_AMOUNT_EXCEEDED',
+    message:
+      'The discount is now worth more than the manager approved (the order grew). Ask the manager to approve again.',
+  });
+}
 
 type ApprovalClient = Pick<Prisma.TransactionClient, 'managerApproval'>;
 
@@ -98,6 +129,16 @@ export async function findUsableManagerApproval(
     (row.orderId && req.orderId && row.orderId !== req.orderId)
   ) {
     throw expired();
+  }
+  // A remote approval was decided on an amount; the order may not have grown
+  // past it. Fail closed when the caller didn't price the discount.
+  if (row.maxAmount !== null && row.maxAmount !== undefined) {
+    if (
+      req.discountAmount === undefined ||
+      req.discountAmount > Number(row.maxAmount) + 0.005
+    ) {
+      throw overCap();
+    }
   }
   return {
     id: row.id,

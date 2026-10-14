@@ -3,6 +3,8 @@ import { AnalyticsController, HomeController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
 import { AnalyticsChannelsService } from './channels.service';
 import { HomeService } from './home.service';
+import { OwnerHomeController } from './owner-home.controller';
+import { OwnerHomeService } from './owner-home.service';
 import { AnalyticsTrendsService } from './trends.service';
 import { AnalyticsCacheService } from './analytics-cache.service';
 import { ReportBuilderController } from './reports/report-builder.controller';
@@ -33,6 +35,7 @@ import { TeamModule } from '../team/team.module';
   ],
   controllers: [
     HomeController,
+    OwnerHomeController,
     AnalyticsController,
     ReportBuilderController,
     PredictionController,
@@ -43,6 +46,7 @@ import { TeamModule } from '../team/team.module';
     AnalyticsTrendsService,
     AnalyticsCacheService,
     HomeService,
+    OwnerHomeService,
     ReportBuilderService,
     ReportsService,
     SalesRollupService,

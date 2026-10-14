@@ -4424,6 +4424,12 @@ export const zManagerApprovalDiscountDto = z.object({
     value: z.number().gte(0).lte(999999.99)
 });
 
+export const zCreateRemoteApprovalDto = z.object({
+    discount: zManagerApprovalDiscountDto,
+    orderId: z.string().max(64).optional(),
+    subtotal: z.number().gte(0).lte(9999999.99).optional()
+});
+
 export const zManagerApprovalResponseApproverDto = z.object({
     memberId: z.string(),
     name: z.string().nullable()
@@ -5566,6 +5572,40 @@ export const zAnalyticsOverviewResponseDto = z.object({
     topItems: zOverviewItemsDto
 });
 
+export const zOwnerHomeHourDto = z.object({
+    hour: z.number(),
+    previousValue: z.number(),
+    value: z.number()
+});
+
+export const zOwnerHomeTablesDto = z.object({
+    occupied: z.number(),
+    total: z.number()
+});
+
+export const zOwnerHomeTradingHoursDto = z.object({
+    first: z.number(),
+    last: z.number()
+});
+
+export const zOwnerHomeTodayDto = z.object({
+    asOf: z.string(),
+    averageBill: zAnalyticsAverageFigureDto,
+    bills: zAnalyticsCountFigureDto,
+    comparison: zAnalyticsComparisonDto,
+    currency: z.string(),
+    currentHour: z.number(),
+    excluded: zAnalyticsExcludedDto,
+    hours: z.array(zOwnerHomeHourDto),
+    netSales: zAnalyticsMoneyFigureDto,
+    openOrders: z.number(),
+    orders: z.number(),
+    pendingOrders: z.number(),
+    range: zAnalyticsRangeDto,
+    tables: zOwnerHomeTablesDto.nullable(),
+    tradingHours: zOwnerHomeTradingHoursDto.nullable()
+});
+
 export const zPairingCodeResponseDto = z.object({
     code: z.string(),
     expiresAt: z.string(),
@@ -6187,6 +6227,31 @@ export const zPurchaseOrderResponseDto = z.object({
     purchaseOrder: zPurchaseOrderDto
 });
 
+export const zPushAlertDto = z.object({
+    body: z.string(),
+    createdAt: z.iso.datetime(),
+    event: z.enum([
+        'qr_waiting',
+        'manager_approval',
+        'order_ready',
+        'count_variance',
+        'low_stock',
+        'waiter_call',
+        'daily_summary',
+        'approval_request',
+        'device_attention'
+    ]),
+    eventId: z.string(),
+    id: z.string(),
+    path: z.string().nullable(),
+    title: z.string()
+});
+
+export const zPushAlertListDto = z.object({
+    alerts: z.array(zPushAlertDto),
+    since: z.iso.datetime()
+});
+
 export const zPushChannelsDto = z.object({
     apns: z.boolean(),
     fcm: z.boolean(),
@@ -6726,6 +6791,86 @@ export const zRejectOrderResponseDto = z.object({
     order: zOrderDto,
     refunds: z.array(zRejectionRefundDto).optional(),
     tableQrPaused: z.boolean().optional()
+});
+
+export const zRemoteApprovalCancelledDto = z.object({
+    id: z.string(),
+    status: z.enum(['cancelled'])
+});
+
+export const zRemoteApprovalCreatedDto = z.object({
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    status: z.enum(['pending'])
+});
+
+export const zRemoteApprovalDecidedDto = z.object({
+    decidedAt: z.iso.datetime().nullable(),
+    id: z.string(),
+    status: z.enum(['approved', 'denied'])
+});
+
+export const zRemoteApprovalPendingDiscountDto = z.object({
+    amount: z.number().nullable(),
+    type: z.enum(['fixed', 'percentage']),
+    value: z.number()
+});
+
+export const zRemoteApprovalPendingOrderDto = z.object({
+    currency: z.string(),
+    id: z.string(),
+    orderNumber: z.string(),
+    subtotal: z.number().nullable()
+});
+
+export const zRemoteApprovalPendingRequesterDto = z.object({
+    name: z.string().nullable(),
+    userId: z.string()
+});
+
+export const zRemoteApprovalPendingDto = z.object({
+    action: z.enum(['discount']),
+    createdAt: z.iso.datetime(),
+    discount: zRemoteApprovalPendingDiscountDto,
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    order: zRemoteApprovalPendingOrderDto.nullable(),
+    own: z.boolean(),
+    requestedBy: zRemoteApprovalPendingRequesterDto,
+    subtotal: z.number().nullable(),
+    subtotalSource: z.enum(['order', 'till'])
+});
+
+export const zRemoteApprovalPendingListDto = z.object({
+    requests: z.array(zRemoteApprovalPendingDto)
+});
+
+export const zRemoteApprovalReauthDto = z.object({
+    method: z.enum([
+        'session',
+        'password',
+        'device'
+    ]),
+    password: z.string().max(256).optional()
+});
+
+export const zRemoteApprovalDecisionDto = z.object({
+    reauth: zRemoteApprovalReauthDto.optional()
+});
+
+export const zRemoteApprovalRequestStatusDto = z.object({
+    claimed: z.boolean(),
+    decidedAt: z.iso.datetime().nullable(),
+    decidedByName: z.string().nullable(),
+    expiresAt: z.iso.datetime(),
+    id: z.string(),
+    status: z.enum([
+        'approved',
+        'expired',
+        'pending',
+        'cancelled',
+        'denied'
+    ])
 });
 
 export const zRemoveDeviceTokenDto = z.object({
@@ -12587,6 +12732,57 @@ export const zManagerApprovalControllerApproveKioskExitPath = z.object({
 
 export const zManagerApprovalControllerApproveKioskExitResponse = zKioskExitApprovalResponseDto;
 
+export const zManagerApprovalControllerListPendingPath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerListPendingResponse = zRemoteApprovalPendingListDto;
+
+export const zManagerApprovalControllerCreateRemoteBody = zCreateRemoteApprovalDto;
+
+export const zManagerApprovalControllerCreateRemotePath = z.object({
+    businessId: z.string()
+});
+
+export const zManagerApprovalControllerCreateRemoteResponse = zRemoteApprovalCreatedDto;
+
+export const zManagerApprovalControllerGetRemotePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zManagerApprovalControllerGetRemoteResponse = zRemoteApprovalRequestStatusDto;
+
+export const zManagerApprovalControllerCancelRemotePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zManagerApprovalControllerCancelRemoteResponse = zRemoteApprovalCancelledDto;
+
+export const zManagerApprovalControllerClaimRemotePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zManagerApprovalControllerClaimRemoteResponse = zManagerApprovalResponseDto;
+
+export const zManagerApprovalControllerApproveRemoteBody = zRemoteApprovalDecisionDto;
+
+export const zManagerApprovalControllerApproveRemotePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zManagerApprovalControllerApproveRemoteResponse = zRemoteApprovalDecidedDto;
+
+export const zManagerApprovalControllerRejectRemotePath = z.object({
+    businessId: z.string(),
+    requestId: z.string()
+});
+
+export const zManagerApprovalControllerRejectRemoteResponse = zRemoteApprovalDecidedDto;
+
 export const zManagerApprovalControllerSetOwnPinBody = zSetManagerPinDto;
 
 export const zManagerApprovalControllerSetOwnPinPath = z.object({
@@ -13463,6 +13659,12 @@ export const zOrderControllerTransferOrderPath = z.object({
     orderId: z.string()
 });
 
+export const zOwnerHomeControllerTodayPath = z.object({
+    businessId: z.string()
+});
+
+export const zOwnerHomeControllerTodayResponse = zOwnerHomeTodayDto;
+
 export const zPaymentCredentialsControllerGetAllPath = z.object({
     businessId: z.string()
 });
@@ -13738,6 +13940,12 @@ export const zPurchaseOrderControllerMarkSentPath = z.object({
 });
 
 export const zPurchaseOrderControllerMarkSentResponse = zPurchaseOrderResponseDto;
+
+export const zPushBusinessControllerAlertsPath = z.object({
+    businessId: z.string()
+});
+
+export const zPushBusinessControllerAlertsResponse = zPushAlertListDto;
 
 export const zPushBusinessControllerRemovePath = z.object({
     businessId: z.string(),

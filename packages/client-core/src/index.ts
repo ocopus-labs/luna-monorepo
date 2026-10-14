@@ -184,6 +184,7 @@ export * from './settings/daily-summary';
 export * from './settings/logic';
 export * from './devices/api';
 export * from './push/api';
+export * from './owner/api';
 export * from './push/native-registration';
 export * from './push/native-store';
 export * from './team/api';

@@ -36,6 +36,7 @@ export * from './service-requests';
 export * from './daily-summary';
 export * from './devices';
 export * from './push';
+export * from './remote-approval';
 export * from './nav-capabilities';
 export * from './onboarding-capabilities';
 export * from './ui-capabilities';

@@ -1,6 +1,8 @@
 export { AnalyticsModule } from './analytics.module';
 export { AnalyticsService } from './analytics.service';
 export { HomeService } from './home.service';
+export { OwnerHomeService } from './owner-home.service';
+export { OwnerHomeController } from './owner-home.controller';
 export { AnalyticsTrendsService } from './trends.service';
 export { AnalyticsCacheService } from './analytics-cache.service';
 export { AnalyticsController, HomeController } from './analytics.controller';
