@@ -229,10 +229,18 @@
       body="For now the desktop app prints through the print dialog. Printing straight to a receipt printer arrives with the next desktop update."
     />
   {:else if !ready}
-    <div class="flex flex-col gap-3" aria-hidden="true">
-      <Skeleton class="h-16 w-full rounded-xl" />
-      <Skeleton class="h-16 w-full rounded-xl" />
-    </div>
+    <ul class="divide-y" aria-hidden="true">
+      {#each [0, 1] as i (i)}
+        <li class="flex items-center gap-3 py-4">
+          <Skeleton class="size-10 rounded-lg" />
+          <div class="flex flex-1 flex-col gap-1.5">
+            <Skeleton class="h-4 w-32" />
+            <Skeleton class="h-3.5 w-48" />
+          </div>
+          <Skeleton class="h-12 w-28 rounded-md" />
+        </li>
+      {/each}
+    </ul>
   {:else}
     <SettingsSection
       id="printers-list"
